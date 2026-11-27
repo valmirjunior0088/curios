@@ -19,3 +19,4 @@ A `!` belongs to the body a `=>` begins, and to a program's final term ([Bang se
 - **A constructor told by scope**, as Agda's and F#'s patterns are: `let name(…) =` would mean a function or a case by what is in scope where it is written.
 - **Lean's `.ctor` sigil** for a constructor pattern: a second spelling for what `let refl() = p` already writes.
 - **A guard's action lifted ahead of its match**, as Lean's nested actions are: it runs the actions of arms the match never reaches.
+- **A guard's action run where the guard is tried**, as Rust, OCaml, F# and Scala run a guard's effects: the arms after an acting guard are then decided inside its action's continuation, a staircase the match as written does not show, to save the `let` that binds the action in the arm that tests it.

@@ -40,6 +40,7 @@ Every other fact is on disk: `documentation/language.md` for Curios itself, `cur
   - Test code alone: the tests it changed, by name, in one run however many crates they sit in, since one `--filterset` reads every package named: `cargo xtask compiler test --package curios-elab --package curios-verdict --filterset 'test(~<a test of curios-elab>) | test(~<a test of curios-verdict>)'` runs both in one compilation. A run a crate, or a run a test, compiles the suite again for nothing.
   - Markdown alone: nothing, and it is committed at once.
 - No `cargo check`, and no retaking of measurements — name any figure the change may have moved. While a check runs, draft the next step in a scratchpad mirror, not in the tree.
+- A handoff that stopped at one step has taken every step that reads nothing of it: once the step is fixed, run its subject by name, `cargo xtask distribution`, which takes what it requires and nothing else, and the handoff whole again only where the fix changed what a step before it reads.
 - Run a long command as a tracked background task with nothing after it and its output unredirected: the harness keeps the whole of it, both streams, in the file it names at the launch, where the user can watch it, and the task's notification reports the command's own exit code. Read that file for what a run printed, never the run again; report a finished check by the runner's own lines. Never detach one with `&` or add a shell that waits on it.
 
 ## Where the rest is
