@@ -4,8 +4,7 @@
 
 ## What is wrong today
 
-- **`Map`'s descent, written twice.** `Node/insert` (293 lines, `curios-prelude-build/std/Map/internal/Node.crs`) and `Node/remove` (157) each find the twig at the key's digit and its placement, rebuild a branch over a twig that still stands where the old one did (`branch_stands` with `restand`, beside `branch_answers`: `insert`'s `added` and `replaced` arms and `remove`'s `kept` arm, alike but for what the branch answers), and keep a branch over a twig that came back unchanged (`List/set/itself` and `Vec/eq_of_list`, in three arms).
-- **`Node/canonical`** (199 lines, 12 deep) writes each of its three mirrored pairs of arms twice: an empty node against a branch, a leaf against a branch, and a branch whose position is below the other's.
+- **`Node/canonical`** (199 lines, 12 deep, `curios-prelude-build/std/Map/internal/Node.crs`) writes each of its three mirrored pairs of arms twice: an empty node against a branch, a leaf against a branch, and a branch whose position is below the other's.
 - **Steps written as locals.** `Tui/Input/decode` (162 lines, `curios-prelude-build/std/Tui/Input/decode.crs`) and `Tui`'s `running` (137, `curios-prelude-build/std/Tui.crs`) name their steps as local functions, closed over the bytes and over the session, its scope and its queue.
 - **`Toml/build`'s `walk`** (133 lines, 11 deep, `curios-prelude-build/std/Toml/build.crs`) descends into a table or into an array's element and puts what comes back in its place in five arms, each forwarding a failure as `Result`'s `!` forwards one.
 - **`Str/search/occurrence`** (87 lines, 10 deep, `curios-prelude-build/std/Str/search.crs`) proves where a found needle's two ends stand in place, sixty lines inside its walk.
@@ -17,7 +16,6 @@
 
 ## Stages
 
-3. **`Map`'s descent.** The twig at the key's digit and its placement, a branch over a twig that stands where the old one did, and a branch over a twig that came back unchanged, each a lemma `insert` and `remove` take; each body's own steps named. Check: `Map`'s tests pass.
 4. **`Node/canonical`.** Each mirrored pair a lemma taken both ways round. Check: `Map`'s tests pass.
 5. **`Tui/Input/decode`.** Its steps top-level functions of the bytes. Check: `Tui`'s tests pass.
 6. **`Tui`'s `running`.** Its steps top-level functions of what they read. Check: `Tui`'s tests pass.
