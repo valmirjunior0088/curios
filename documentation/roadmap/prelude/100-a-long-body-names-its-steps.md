@@ -1,29 +1,36 @@
 # A long body names its steps
 
-The longest bodies of `/std` spell every step in place, nested ten deep and more, so none reads as what it does and a change to one step is a change inside all of it. Each names its steps as top-level functions, one body a stage.
+[A body names its steps](../../../curios-prelude-build/README.md#a-body-names-its-steps), and the longest bodies of `/std` spell their steps in place, nested ten deep and more, so none reads as what it does, a step two bodies take is written twice, and a change to one step is a change inside all of it.
 
 ## What is wrong today
 
-- `Str/fold` and the walk `Str/leading` unroll one UTF-8 decoder, a lead byte's class, then each continuation byte's range, its bits shifted in and its proof carried: 119 and 161 lines nested 18 and 16 deep (`curios-prelude-build/std/Str.crs`).
-- `Node/insert` is 332 lines (`curios-prelude-build/std/Map/internal/Node.crs`), and `Map/insert`'s `parted` arm builds its proof inline, an `Eq/subst` carrying `Node/wedged`'s thirteen arguments across `back`. The facts of where a key parts from a node (the position `c` the keys part at, the node's digit `d` there, `apart`, `past`, `at_d` and `small_d`) travel loose through `Inserted`'s `parted` (nine fields), `wedged` and `wedge_twigs` (thirteen arguments each) and `wedge_count` (ten).
-- `Node/canonical` (198 lines), `Tui/Input/decode` (162), `Node/remove` (156), `Tui`'s `running` (136) and `Toml/build`'s `walk` (133) write each step in place, several nested ten deep or more.
+- **One UTF-8 decoder, written three times.** `Str/fold` (119 lines, nested 18 deep) and the walk `Str/leading` (153, 16) in `curios-prelude-build/std/Str.crs`, and `Str/Valid/finish` (76, 13), which `Str/Valid/decode_head` reads for `Str/At/next` and `Str/At/prev`, each unroll a lead byte's class and then, for each continuation byte, its match off the bytes, a test of its range and a match on how many are still owed, its bits shifted in and its proof carried at each width. The test's false arm is a contradiction: it tests at run time what the text's validity proves, where [`/std` invents no value where a proof belongs](../../../curios-prelude-build/README.md#std-invents-no-value-where-a-proof-belongs-and-text-is-addressed-by-position) builds "a value built under a bound … from the bound's proof, never re-established by a mask".
+- **`Map`'s insertion.** `Node/insert` is 332 lines (`curios-prelude-build/std/Map/internal/Node.crs`), and `Map/insert`'s `parted` arm builds its proof inline, an `Eq/subst` carrying `Node/wedged`'s thirteen arguments across `back`. The facts of where a key parts from a node — the position `c` the keys part at, the node's digit `d` there, `full`, `apart`, `past`, `at_d` and `small_d` — travel loose through `Inserted`'s `parted` (nine fields), `wedged` and `wedge_twigs` (thirteen arguments each), `wedge_first` (fifteen), `wedge_answers` (twelve) and `wedge_count` (ten).
+- **`Map`'s descent, written twice.** `Node/insert` and `Node/remove` (157 lines) each find the twig at the key's digit and its placement, rebuild a branch over a twig that still stands where the old one did (`branch_stands` with `restand`, beside `branch_answers`: `insert`'s `added` and `replaced` arms and `remove`'s `kept` arm, alike but for what the branch answers), and keep a branch over a twig that came back unchanged (`List/set/itself` and `Vec/eq_of_list`, in three arms).
+- **`Node/canonical`** (199 lines, 12 deep) writes each of its three mirrored pairs of arms twice: an empty node against a branch, a leaf against a branch, and a branch whose position is below the other's.
+- **Steps written as locals.** `Tui/Input/decode` (162 lines, `curios-prelude-build/std/Tui/Input/decode.crs`) and `Tui`'s `running` (137, `curios-prelude-build/std/Tui.crs`) name their steps as local functions, closed over the bytes and over the session, its scope and its queue.
+- **`Toml/build`'s `walk`** (133 lines, 11 deep, `curios-prelude-build/std/Toml/build.crs`) descends into a table or into an array's element and puts what comes back in its place in five arms, each forwarding a failure as `Result`'s `!` forwards one.
+- **`Str/search/occurrence`** (87 lines, 10 deep, `curios-prelude-build/std/Str/search.crs`) proves where a found needle's two ends stand in place, sixty lines inside its walk.
 
 ## Settled
 
 - A step is a top-level function, never a new local.
-- A character is still read whole at its lead byte, as the comment above `Str/fold` argues.
-- The facts of a parting are one structure, `Parting(t, k)`, holding `c`, `d` and the facts by name.
+- A character is read whole at its lead byte, its continuation bytes in a line, and each continuation byte's range is read off the text's validity, never tested: lemmas of `Str/Valid` state that a continuation byte valid bytes hold lies in its range, that the bytes after it are valid from where it leaves the character, and that they hold every continuation byte the character still owes, and with what `Str/utf8` states a character can be owed, those facts rule out the arms the line no longer writes.
+- `fold`, `leading` and `Valid/finish` stay three lines, each with its own recursion, calling the steps they share: one walk they share costs a type nearly twice what `fold` does, and a decoder handed their recursion costs a type half as much again and the compiled walk its loop, the two shapes [`/std` invents no value where a proof belongs](../../../curios-prelude-build/README.md#std-invents-no-value-where-a-proof-belongs-and-text-is-addressed-by-position) rejects.
+- The facts of a parting are one structure, `Wedging(t, k)`, holding `c`, `d` and the facts by name: what a leaf is wedged in beside `t` at, and why. `/std/Map/digits/Parting(a, b, found)` keeps its word, what an answer of `crit` says of two runs.
+- `running`'s steps, lifted, each take what they read of the program, the session, its scope and its queue; its loop, `after` and `step`, is the body itself.
 
 ## Stages
 
-1. **`Str`'s decoder.** The lead byte's class, a continuation byte read with its proof, and the character it builds, each a function `fold` and `leading` share. Check: `Str`'s tests pass, and `string_walk_ladder_measurements` reads a walk again.
-2. **`Map`'s insertion.** `Parting(t, k)`, which `parted` carries and `wedged`, `wedge_twigs` and `wedge_count` take; `Node/insert`'s steps named; `Map/insert`'s `parted` arm a named lemma. Check: `Map`'s tests pass, and `spines_insert_slope` reads an insert again.
-3. **`Node/canonical`.** Check: `Map`'s tests pass.
-4. **`Tui/Input/decode`.** Check: `Tui`'s tests pass.
-5. **`Node/remove`.** Check: `Map`'s tests pass.
-6. **`Tui`'s `running`.** Check: `Tui`'s tests pass.
-7. **`Toml/build`'s `walk`.** Check: `Toml`'s tests pass and `cargo xtask conformance` holds.
+1. **`Str`'s decoder.** The three lemmas, the bound on what a character can be owed, and the character each width spells, each named once in `Str/Valid` or `Str/utf8`; `fold`, `leading` and `Valid/finish` read with them, the bytes read in the order today's lines read them. Check: `Str`'s, `Fmt`'s and `Parse`'s tests pass; `Nat/of_str`'s compiled walk over `programs/parse_digits.crs` keeps its loops and slices nothing; `string_walk_ladder_measurements`' instrument counts no closure or environment site in `parse_digits`, and no more slice calls or wat bytes than over `/std` at the branch's base; and what a fold costs a type does not rise, read as the least `--budget` under which `check` accepts a program whose one declaration states `Str/fold` counting the characters of a text of a hundred, once ASCII and once a third multi-byte, in a package copy of `/std` beside the copy of its base, each step of the bisection over a fresh copy of a cabinet holding the library alone.
+2. **`Map`'s parting.** The structure, which `parted` carries and the wedge lemmas take; `Map/insert`'s `parted` arm a named lemma. Check: `Map`'s tests pass, and `programs/spines/spines.crs` at the `wasm` rung builds no structure in `/std/Map`'s functions it did not.
+3. **`Map`'s descent.** The twig at the key's digit and its placement, a branch over a twig that stands where the old one did, and a branch over a twig that came back unchanged, each a lemma `insert` and `remove` take; each body's own steps named. Check: `Map`'s tests pass.
+4. **`Node/canonical`.** Each mirrored pair a lemma taken both ways round. Check: `Map`'s tests pass.
+5. **`Tui/Input/decode`.** Its steps top-level functions of the bytes. Check: `Tui`'s tests pass.
+6. **`Tui`'s `running`.** Its steps top-level functions of what they read. Check: `Tui`'s tests pass.
+7. **`Toml/build`'s `walk`.** A descent into a table and one into an array's element, each a named step, a failure forwarded by `!`. Check: `Toml`'s tests pass and `cargo xtask conformance` holds.
+8. **`Str/search/occurrence`.** That a found needle's two ends are boundaries, a lemma the walk calls. Check: `Str`'s tests pass.
 
 ## Verification and retirement
 
-Each stage is `/std`'s build and its module's tests, with the cost a named step could move read again where its stage names a measurement. Retired when the last body is named: the library is what states it.
+Each stage is `/std`'s build and its module's tests, with what its check names read again. What stage 1 stops testing at run time is timed after the handoff, as the cost a walk over text could move. Retired when the last body is named: the rule stays [the prelude build's](../../../curios-prelude-build/README.md#a-body-names-its-steps), and stage 1's reading of a range off the text's validity joins [`/std` invents no value where a proof belongs](../../../curios-prelude-build/README.md#std-invents-no-value-where-a-proof-belongs-and-text-is-addressed-by-position) as it lands.
