@@ -274,6 +274,25 @@ fn function_field_sugar_in_values() {
     assert!(field.func_params.is_some());
 }
 
+/// A literal's field over parameters written in the old form, `label(params) = value`, is refused at its `=` for the arrow it takes, in a tuple and in a structure alike, as a head is: no positional field holds a lone `=`, so the field's reader owns the report. Mutation-checked: with the arrow read uncommitted, the tuple's report expects `)` at the parameter's `:` and the structure's `}`.
+#[test]
+fn an_old_form_field_over_parameters_is_refused_at_its_equals_for_the_arrow() {
+    for source in [
+        "(twice(n: Nat) = n * 2, ten = 10)",
+        "(twice(n) = n * 2)",
+        "Step { next(n) = n + 1 }",
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("obtained: `=`\n│  expected: `=>`"),
+            "{source} reported {report}"
+        );
+    }
+
+    // A comparison of a call is a positional field still: `==` is no lone `=`.
+    assert!("(f(x) == y, 2)".parse::<Term>().is_ok());
+}
+
 #[test]
 fn positional_fields_that_start_like_the_sugar_backtrack() {
     // A positional application field is not the sugar: without `->` / `=` the sugared alternative backtracks and the field re-parses as a term.

@@ -161,7 +161,7 @@ pub fn parse_tuple_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
 // A parsed labeled-field prefix: the label and, for the definition sugar, the written lambda-parameter list.
 type TupleFieldPrefix<D> = (Label, Option<Vec<FuncParam<D>>>);
 
-// The committing prefix of a labeled tuple/struct-literal field: `label =` or the definition sugar `label(params) =>`. It fails recoverably, so a positional field that merely starts with an identifier or an application backtracks cleanly; the `=` is guarded against `==` and `=>` via `not_ahead`, mirroring the bind arm's idiom, since `(a == b, 2)` is a positional field whose value begins with a name and must not be read as the label `a`. The sugar's list is a call's as far as its closing parenthesis — `f(@A, use dict, x)` is both — so a member the sugar refuses is held until the `=` and raised past it.
+// The committing prefix of a labeled tuple/struct-literal field: `label =` or the definition sugar `label(params) =>`. It fails recoverably but for the old form of the sugar ([`parse_field_arrow`]), so a positional field that merely starts with an identifier or an application backtracks cleanly; the `=` is guarded against `==` and `=>` via `not_ahead`, mirroring the bind arm's idiom, since `(a == b, 2)` is a positional field whose value begins with a name and must not be read as the label `a`. The sugar's list is a call's as far as its closing parenthesis — `f(@A, use dict, x)` is both — so a member the sugar refuses is held until the `=` and raised past it.
 pub fn parse_tuple_field_prefix<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, TupleFieldPrefix<D>> {
@@ -172,7 +172,7 @@ pub fn parse_tuple_field_prefix<'a, D: Grammar>(
                     parse_literal(",")
                 }))
                 .and_drop(parse_literal(")"))
-                .and_drop(parse_literal("=>"))
+                .and_drop(parse_field_arrow)
                 .map(Some)
                 .or(parse_field_equals.map(|()| None)),
         )
@@ -181,6 +181,18 @@ pub fn parse_tuple_field_prefix<'a, D: Grammar>(
                 .map(move |params| (label, Some(params)))
                 .boxed(),
             None => pure((label, None)).boxed(),
+        })
+        .parse(state)
+}
+
+// The `=>` a field over parameters takes. A lone `=` in its place is the old form, `label(params) = value`, which no positional field reads as, a term holding no `=` at its top: the field then commits, so the arrow is what the report expects there, where the positional reading would leave the list's close to complain at a parameter.
+fn parse_field_arrow<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
+    look_ahead(parse_field_equals)
+        .map(|()| true)
+        .or(pure(false))
+        .flat_map(|old| match old {
+            true => commit(parse_literal("=>")).boxed(),
+            false => parse_literal("=>").boxed(),
         })
         .parse(state)
 }
