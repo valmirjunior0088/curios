@@ -4,7 +4,6 @@
 
 ## What is wrong today
 
-- **`Node/canonical`** (199 lines, 12 deep, `curios-prelude-build/std/Map/internal/Node.crs`) writes each of its three mirrored pairs of arms twice: an empty node against a branch, a leaf against a branch, and a branch whose position is below the other's.
 - **Steps written as locals.** `Tui/Input/decode` (162 lines, `curios-prelude-build/std/Tui/Input/decode.crs`) and `Tui`'s `running` (137, `curios-prelude-build/std/Tui.crs`) name their steps as local functions, closed over the bytes and over the session, its scope and its queue.
 - **`Toml/build`'s `walk`** (133 lines, 11 deep, `curios-prelude-build/std/Toml/build.crs`) descends into a table or into an array's element and puts what comes back in its place in five arms, each forwarding a failure as `Result`'s `!` forwards one.
 - **`Str/search/occurrence`** (87 lines, 10 deep, `curios-prelude-build/std/Str/search.crs`) proves where a found needle's two ends stand in place, sixty lines inside its walk.
@@ -16,7 +15,6 @@
 
 ## Stages
 
-4. **`Node/canonical`.** Each mirrored pair a lemma taken both ways round. Check: `Map`'s tests pass.
 5. **`Tui/Input/decode`.** Its steps top-level functions of the bytes. Check: `Tui`'s tests pass.
 6. **`Tui`'s `running`.** Its steps top-level functions of what they read. Check: `Tui`'s tests pass.
 7. **`Toml/build`'s `walk`.** A descent into a table and one into an array's element, each a named step, a failure forwarded by `!`. Check: `Toml`'s tests pass and `cargo xtask conformance` holds.
