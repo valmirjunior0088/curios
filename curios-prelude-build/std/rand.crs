@@ -1,6 +1,6 @@
 mod tests;
 
-use /std/{Nat, Bytes, List, Io, proved};
+use /std/{Nat, Bytes, List, Io, prove};
 use /std/Bool/{Holds};
 
 --- So many random bytes.
@@ -16,7 +16,7 @@ let drawn(n: Nat, @ok: Holds(0 < n)) -> Io({value: Nat, below: Holds(value < n)}
     let raw = rand_bytes((bits + 7) / 8)!;
     let value = Bytes/to_nat(raw) % Nat/pow(2, bits);
     match value < n
-    | true => Io/pure((value = value, below = proved()))
+    | true => Io/pure((value = value, below = prove()))
     | false => drawn(n, @ok)
     end;
 
@@ -30,16 +30,16 @@ let shuffled(@T: Type, l: List(T), i: Nat, @within: Holds(i < List/length(l))) -
     match i
     | 0 => Io/pure(l)
     | k + 1 =>
-        let j = drawn(i + 1, @proved())!;
+        let j = drawn(i + 1, @prove())!;
         let a = List/get(l, i);
         let b = List/get(l, j.value);
         let traded = List/set(List/set(l, i, b), j.value, a);
-        shuffled(traded, k, @proved())
+        shuffled(traded, k, @prove())
     end;
 
 --- `l` in an order drawn from the operating system's generator, each order as likely as any other.
 pub let shuffle(@T: Type, l: List(T)) -> Io(List(T)) =>
     match List/length(l)
     | 0 => Io/pure(l)
-    | n + 1 => shuffled(l, n, @proved())
+    | n + 1 => shuffled(l, n, @prove())
     end;

@@ -1,7 +1,7 @@
 --- The rules of UAX #29 that decide where an extended grapheme cluster ends.
 mod grapheme;
 
-use /std/{Nat, Bytes, Bool, Char, Option, Str, Eq, proved};
+use /std/{Nat, Bytes, Bool, Char, Option, Str, Eq, prove};
 use /std/ops/{Ord, Eql};
 use /std/Char/{GraphemeBreak};
 use /std/Str/{utf8};
@@ -77,7 +77,7 @@ pub let to_after(
                         starts(Bytes/drop(s.bytes, n, @within))),
                 back,
                 (_) => p.boundary)(
-                proved()) };
+                prove()) };
 
 --- How many bytes continuing a character open `rest`.
 let run(rest: Bytes) -> Nat =>
@@ -142,7 +142,7 @@ pub let skip(
     @here: Holds(at.offset < Bytes/length(s.bytes)),
 ) -> {past: At(s), progress: Holds(at.offset < past.offset)} =>
     let rest = Str/after(s, at);
-    let hopped = hop(@rest.bytes, proved());
+    let hopped = hop(@rest.bytes, prove());
     (
         past = At { offset = at.offset + hopped.width, @_, @boundary = hopped.boundary },
         progress = hopped.positive);
@@ -154,9 +154,9 @@ pub let next(
     @here: Holds(at.offset < Bytes/length(s.bytes)),
 ) -> {char: Char, past: At(s), progress: Holds(at.offset < past.offset)} =>
     let rest = Str/after(s, at);
-    let hopped = hop(@rest.bytes, proved());
+    let hopped = hop(@rest.bytes, prove());
     (
-        char = lead(rest.valid, proved()),
+        char = lead(rest.valid, prove()),
         past = At { offset = at.offset + hopped.width, @_, @boundary = hopped.boundary },
         progress = hopped.positive);
 
@@ -182,8 +182,8 @@ let floor(
         match starts(Bytes/drop(s.bytes, j + 1, @within))
         | true => (at = At { offset = j + 1 }, below = Nat/le/refl(j + 1))
         | false =>
-            let back = floor(s, j, proved());
-            (at = back.at, below = proved())
+            let back = floor(s, j, prove());
+            (at = back.at, below = prove())
         end
     end;
 
@@ -196,8 +196,8 @@ pub let prev(
     match at.offset
     | 0 => match here end
     | j + 1 =>
-        let back = floor(s, j, proved());
-        (char = lead(Str/after(s, back.at).valid, proved()), past = back.at, progress = back.below)
+        let back = floor(s, j, prove());
+        (char = lead(Str/after(s, back.at).valid, prove()), past = back.at, progress = back.below)
     end;
 
 --- The character before `at`, the position before it and the proof that it lies before, or `none` at the start of `s`.
@@ -265,7 +265,7 @@ pub let try_prev_grapheme(
                 let cluster = next_grapheme(s, p);
                 match cluster.past.offset < at.offset
                 | true => again(cluster.past, cluster.progress)
-                | false => Option/some((past = p, progress = proved()))
+                | false => Option/some((past = p, progress = prove()))
                 end
             end,
         start(s));
@@ -282,7 +282,7 @@ pub let forward(
     Nat/descend(
         (p: At(s)) => Bytes/length(s.bytes) - p.offset,
         P,
-        (at, again) => step(at, (p, progress) => again(p, proved())),
+        (at, again) => step(at, (p, progress) => again(p, prove())),
         at);
 
 --- Recursion back through the positions of `s`: `step` may recur at any position before `at`, with the proof that it lies before, which is what [`prev`] answers. [`forward`] read the other way, the offset itself the measure that descends.
@@ -350,7 +350,7 @@ let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) 
 --- Two positions are equal when their offsets are.
 satisfy (@s: Str) -> Eql(At(s)) {
     eql(a, b) => a.offset == b.offset,
-    eq(a, b, h) => eq_of_offset(a, b, proved()),
+    eq(a, b, h) => eq_of_offset(a, b, prove()),
     refl(a) => Eql/refl(a.offset),
 }
 

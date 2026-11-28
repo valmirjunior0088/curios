@@ -1,4 +1,4 @@
-use /std/{Bytes, Bool, Eq, Hash, Ordering, proved};
+use /std/{Bytes, Bool, Eq, Hash, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{False, Holds};
 
@@ -43,7 +43,7 @@ pub let same(
     b: K,
     h: Holds(Hash/hash(a) == Hash/hash(b)),
 ) -> Eq()(a, b) =>
-    inj(a, b, proved());
+    inj(a, b, prove());
 
 --- Two keys whose encodings compare unequal are two keys: one key encodes as itself.
 pub let apart(

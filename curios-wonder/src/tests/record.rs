@@ -132,10 +132,10 @@ fn lints_are_reported_after_a_goal_and_after_an_error() {
     assert_eq!(severities, [Severity::Error, Severity::Lint]);
 }
 
-/// A binder only a proof the elaborator wrote reads is used: `p` is read by the proof `proved` stands for and `q` by nothing, and that holds beside an error elsewhere as beside none.
+/// A binder only a proof the elaborator wrote reads is used: `p` is read by the proof `prove` stands for and `q` by nothing, and that holds beside an error elsewhere as beside none.
 #[test]
 fn a_binder_only_a_proof_the_elaborator_wrote_reads_is_not_reported() {
-    let credited = "use /std/{Nat, proved}; use /std/Bool/{Holds};\nlet _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => proved();\n";
+    let credited = "use /std/{Nat, prove}; use /std/Bool/{Holds};\nlet _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => prove();\n";
     let lints = |source: &str| {
         of(source)
             .into_iter()

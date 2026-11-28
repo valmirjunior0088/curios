@@ -1,4 +1,4 @@
-use /std/{Nat, Bool, Option, List, Vec, Eq, Hash, Bytes, Map, proved};
+use /std/{Nat, Bool, Option, List, Vec, Eq, Hash, Bytes, Map, prove};
 use /std/List/{Member};
 use /std/Map/internal/{Node};
 use /std/Map/digits/{digit, small, Apart};
@@ -18,7 +18,7 @@ let apart_codes(
 ) -> Eq()(Hash/hash(key) == Hash/hash(other), false) =>
     match Hash/hash(key) == Hash/hash(other)
     | false => Eq/refl()
-    | true => match apart(Eq/sym(Hash/Key/inj(key, other, proved()))) end
+    | true => match apart(Eq/sym(Hash/Key/inj(key, other, prove()))) end
     end;
 
 -- What a node answering `x` at `key`'s encoding in place of `n` answers at another key's: what `n` does.
@@ -287,13 +287,13 @@ let either(
             Node/first_in(tw.list),
             sound.twigs,
             k,
-            proved(),
+            prove(),
             f,
             keeps,
             r),
         Eq/cong(
             (n: Node(K, V)) => f(Node/find(n, k), r),
-            Eq/sym(Node/picked(tw.list, digit(k, at), @proved()))));
+            Eq/sym(Node/picked(tw.list, digit(k, at), @prove()))));
 
 -- Inserting a sound node's entries into a Map/map one by one leaves at a key the node's value there, and the Map/map's where the node Map/has none.
 let inserted_all(

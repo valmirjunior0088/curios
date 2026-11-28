@@ -390,18 +390,18 @@ fn a_failed_guard_at_a_step_is_a_fact_a_proof_by_induction_reads() {
     let proof = |guards: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool, Eq, proved};
+            use /std/{Nat, Bool, Eq, prove};
             use /std/Bool/{True, Holds};
             let below(k: Nat, p: (Nat) -> Bool) -> Bool =>
                 match k | 0 => true | j + 1 => p(j) && below(j, p) end;
             let at(k: Nat, p: (Nat) -> Bool, n: Nat, all: Holds(below(k, p)), under: Holds(n < k)) -> Holds(p(n)) =>
                 match k
                 | 0 => match under end
-                | j + 1, ${guards} => at(j, p, n, Bool/and/second(p(j), below(j, p), all), proved())
+                | j + 1, ${guards} => at(j, p, n, Bool/and/second(p(j), below(j, p), all), prove())
                 | j + 1 =>
                     Eq/subst(
                         (m: Nat) => Holds(p(m)),
-                        Nat/le/antisym(j, n, proved(), proved()),
+                        Nat/le/antisym(j, n, prove(), prove()),
                         Bool/and/first(p(j), below(j, p), all))
                 end;
             let small: Holds(3 < 9) = at(5, (x) => x < 9, 3, True/qed(), True/qed());

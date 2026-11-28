@@ -1,4 +1,4 @@
-use /std/{Nat, Byte, Bytes, proved};
+use /std/{Nat, Byte, Bytes, prove};
 use /std/Bool/{True, Holds};
 
 -- One structural recursion, because the least significant byte arrives first and carries a weight the rest's reading already knows. Reading a big-endian run back would need the length before it could weigh its first byte.
@@ -18,5 +18,5 @@ pub let below(b: Bytes) -> Holds(to_nat(b) < Nat/pow(256, Bytes/length(b))) =>
     | 0x[h, ..t] =>
         let top: Holds(Byte/to_nat(h) <= 255) = True/qed();
         let _ = below(t);
-        proved()
+        prove()
     end;

@@ -1,4 +1,4 @@
-use /std/{Nat, Eq, proved};
+use /std/{Nat, Eq, prove};
 use /std/Bool/{True, Holds};
 
 --- A positive `n` as an odd number at a binary scale: `n` is `2 * half + 1` shifted left by `count`.
@@ -25,10 +25,10 @@ pub let of(n: Nat, @ok: Holds(0 < n)) -> Scale(n) =>
             Scale {
                 count = 0,
                 half = n / 2,
-                joined = Nat/le/antisym(n, 2 * (n / 2) + 1, proved(), proved()) }
+                joined = Nat/le/antisym(n, 2 * (n / 2) + 1, prove(), prove()) }
         | false =>
             let inner = of(n / 2);
-            let even: Eq()(n, 2 * (n / 2)) = Nat/le/antisym(n, 2 * (n / 2), proved(), proved());
+            let even: Eq()(n, 2 * (n / 2)) = Nat/le/antisym(n, 2 * (n / 2), prove(), prove());
             Scale {
                 count = inner.count + 1,
                 half = inner.half,
@@ -49,7 +49,7 @@ pub let unique(
     match k
     | 0 =>
         match j
-        | 0 => (count = Eq/refl(), half = Nat/le/antisym(m, n, proved(), proved()))
+        | 0 => (count = Eq/refl(), half = Nat/le/antisym(m, n, prove(), prove()))
         | _ + 1 =>
             match Eq/subst((t: Nat) => Holds(2 * m + 1 == t), e, True/qed()) end
         end
@@ -60,7 +60,7 @@ pub let unique(
             end
         | jp + 1 =>
             let halved: Eq()(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp)) =
-                Nat/le/antisym(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp), proved(), proved());
+                Nat/le/antisym(Nat/shl(2 * m + 1, kp), Nat/shl(2 * n + 1, jp), prove(), prove());
             let inner = unique(kp, m, jp, n, halved);
             (count = Eq/cong((x: Nat) => x + 1, inner.count), half = inner.half)
         end

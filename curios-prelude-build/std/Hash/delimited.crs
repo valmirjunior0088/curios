@@ -1,4 +1,4 @@
-use /std/{Nat, Byte, Bytes, Eq, Ordering, proved};
+use /std/{Nat, Byte, Bytes, Eq, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{True, Holds};
 
@@ -23,14 +23,14 @@ let apart(
         match y
         | 0x[] => match under end
         | 0x[0, .._] => True/qed()
-        | 0x[k, ..r] => Bytes/ord/below/of_heads(0x0, k, 0x[0x1], delimited(r), proved())
+        | 0x[k, ..r] => Bytes/ord/below/of_heads(0x0, k, 0x[0x1], delimited(r), prove())
         end
     | 0x[0, ..t] =>
         match y
         | 0x[] => match under end
         | 0x[0, ..r] => apart(t, r, under)
         | 0x[k, ..r] =>
-            Bytes/ord/below/of_heads(0x0, k, 0x[0xFF, ..delimited(t)], delimited(r), proved())
+            Bytes/ord/below/of_heads(0x0, k, 0x[0xFF, ..delimited(t)], delimited(r), prove())
         end
     | 0x[h, ..t] =>
         match y

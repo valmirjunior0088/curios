@@ -24,7 +24,7 @@ pub use decode/{let decode};
 mod encode;
 pub use encode/{let encode};
 
-use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, proved};
+use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, prove};
 use /std/ops/{Eql};
 use /std/time/{Date, Time, DateTime, OffsetDateTime, rfc3339};
 
@@ -81,7 +81,7 @@ satisfy Eql(Toml) {
         | str(x) =>
             match b
             | str(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | int(_)
             | flt(_)
@@ -96,7 +96,7 @@ satisfy Eql(Toml) {
         | int(x) =>
             match b
             | int(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | flt(_)
@@ -126,7 +126,7 @@ satisfy Eql(Toml) {
         | bool(x) =>
             match b
             | bool(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -141,7 +141,7 @@ satisfy Eql(Toml) {
         | offset_date_time(x) =>
             match b
             | offset_date_time(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -156,7 +156,7 @@ satisfy Eql(Toml) {
         | local_date_time(x) =>
             match b
             | local_date_time(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -171,7 +171,7 @@ satisfy Eql(Toml) {
         | local_date(x) =>
             match b
             | local_date(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -186,7 +186,7 @@ satisfy Eql(Toml) {
         | local_time(x) =>
             match b
             | local_time(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -201,7 +201,7 @@ satisfy Eql(Toml) {
         | arr(x) =>
             match b
             | arr(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)
@@ -216,7 +216,7 @@ satisfy Eql(Toml) {
         | table(x) =>
             match b
             | table(y) =>
-                let refl() = proved(@Eq()(x, y));
+                let refl() = prove(@Eq()(x, y));
                 Eq/refl()
             | str(_)
             | int(_)

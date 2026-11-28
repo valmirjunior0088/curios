@@ -353,10 +353,10 @@ fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
 fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
     control(
         r#"
-        use /std/{Nat, Eq, Bool, proved};
+        use /std/{Nat, Eq, Bool, prove};
 
         let below(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Bool/Holds(g(m) <= g(n)) =>
-            match h | refl() => proved() end;
+            match h | refl() => prove() end;
 
         /std/print("ok")
         "#,

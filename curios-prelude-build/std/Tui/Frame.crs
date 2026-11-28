@@ -1,4 +1,4 @@
-use /std/{Nat, Str, List, Vec, Option, proved};
+use /std/{Nat, Str, List, Vec, Option, prove};
 use /std/Tui/{Style, Glyph, Line, Tile, View};
 use /std/Bool/{Holds};
 
@@ -25,16 +25,16 @@ let padded_length(
     m: Nat,
 ) -> (l: List(T)) -> Vec/Counted(padded(fill, m)(l), m) =>
     match m
-    | 0 => (_) => proved()
+    | 0 => (_) => prove()
     | k + 1 =>
         (l) =>
             match l
             | [] =>
                 let shorter = padded_length(fill, k)([]);
-                proved()
+                prove()
             | [_, ..t] =>
                 let shorter = padded_length(fill, k)(t);
-                proved()
+                prove()
             end
     end;
 

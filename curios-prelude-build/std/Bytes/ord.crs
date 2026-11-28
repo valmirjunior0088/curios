@@ -2,7 +2,7 @@
 pub mod below;
 pub use below/{let below};
 
-use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, proved};
+use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{True, Holds};
 
@@ -136,7 +136,7 @@ let trans: Ord/Trans(Ord/le_by(ord)) =
                             let second: Holds(kn < jn) = Ord/below(kn, jn, Eq/refl());
                             Eq/subst(
                                 (o: Ordering) => Holds(after(o, t, s)),
-                                Eq/sym(Ord/of_lt(hn, jn, proved())),
+                                Eq/sym(Ord/of_lt(hn, jn, prove())),
                                 True/qed())
                         | eq() =>
                             let second: Eq()(kn, jn) = Ord/eq(kn, jn, Eq/refl());

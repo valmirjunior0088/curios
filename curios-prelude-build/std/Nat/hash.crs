@@ -1,4 +1,4 @@
-use /std/{Nat, Bytes, Eq, Ordering, proved};
+use /std/{Nat, Bytes, Eq, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{True, False, Holds};
 
@@ -15,7 +15,7 @@ let top_below(n: Nat) -> Holds(top(n) < 16) =>
         (m: Nat) => m,
         (m) => Holds(top(m) < 16),
         (m, ih) =>
-            match m < 16 | true => proved() | false => ih(m / 256, proved()) end,
+            match m < 16 | true => prove() | false => ih(m / 256, prove()) end,
         n);
 
 -- The first byte of a number of rank `l` and top `t`, behind a `0xFF` for every seven of its rank past six.
@@ -63,7 +63,7 @@ let from_count(
                 | false =>
                     Eq/cong(
                         (z: Bytes) => 0x[..z, Nat/to_byte(m % 256)],
-                        ih(m / 256, proved())(l + 1))
+                        ih(m / 256, prove())(l + 1))
                 end,
         n)(
         l);
@@ -76,12 +76,12 @@ let rank_mono(a: Nat, b: Nat, le: Holds(a <= b)) -> Holds(rank(a) <= rank(b)) =>
         (m, ih) =>
             (b, le) =>
                 match
-                | m < 16 => proved()
-                | b < 16 => match proved(@False) end
+                | m < 16 => prove()
+                | b < 16 => match prove(@False) end
                 | _ =>
                     let inner: Holds(rank(m / 256) <= rank(b / 256)) =
-                        ih(m / 256, proved())(b / 256, proved());
-                    proved()
+                        ih(m / 256, prove())(b / 256, prove());
+                    prove()
                 end,
         a)(
         b,
@@ -104,12 +104,12 @@ let top_mono(
                 match m < 16
                 | true =>
                     match b < 16
-                    | true => proved()
+                    | true => prove()
                     | false => match ranks end
                     end
                 | false =>
                     match b < 16
-                    | false => ih(m / 256, proved())(b / 256, proved(), proved())
+                    | false => ih(m / 256, prove())(b / 256, prove(), prove())
                     end
                 end,
         a)(
@@ -145,17 +145,17 @@ let first_ranks(
                             Nat/to_byte(0x80 + 16 * lb + tb),
                             s,
                             u,
-                            proved())
+                            prove())
                     | false =>
                         Bytes/ord/below/of_heads(
                             Nat/to_byte(0x80 + 16 * l + ta),
                             0xFF,
                             s,
                             0x[..first(lb - 7, tb), ..u],
-                            proved())
+                            prove())
                     end
                 | false =>
-                    match lb < 7 | false => ih(l - 7, proved())(lb - 7, proved()) end
+                    match lb < 7 | false => ih(l - 7, prove())(lb - 7, prove()) end
                 end,
         la)(
         lb,
@@ -190,16 +190,16 @@ let first_tops(
                             Nat/to_byte(0x80 + 16 * lb + tb),
                             s,
                             u,
-                            proved())
+                            prove())
                     end
                 | false =>
                     match lb < 7
                     | false =>
-                        ih(l - 7, proved())(
+                        ih(l - 7, prove())(
                             lb - 7,
                             Eq/subst(
                                 (v: Nat) => Holds(l - 7 == v - 7),
-                                proved(@Eq()(l, lb)),
+                                prove(@Eq()(l, lb)),
                                 True/qed()))
                     end
                 end,
@@ -247,18 +247,18 @@ let first_same(
                                     Nat/le/antisym(
                                         0x80 + 16 * l + ta,
                                         0x80 + 16 * lb + tb,
-                                        proved(),
-                                        proved()))),
+                                        prove(),
+                                        prove()))),
                             parted)
                     end
                 | false =>
                     match lb < 7
                     | false =>
-                        ih(l - 7, proved())(
+                        ih(l - 7, prove())(
                             lb - 7,
                             Eq/subst(
                                 (v: Nat) => Holds(l - 7 == v - 7),
-                                proved(@Eq()(l, lb)),
+                                prove(@Eq()(l, lb)),
                                 True/qed()))
                     end
                 end,
@@ -291,14 +291,14 @@ let tails(
                     end
                 | false =>
                     match
-                    | b < 16 => match proved(@False) end
+                    | b < 16 => match prove(@False) end
                     | m / 256 < b / 256 =>
                         Bytes/ord/below/onto(
                             rest(m / 256),
                             rest(b / 256),
                             0x[Nat/to_byte(m % 256)],
                             0x[Nat/to_byte(b % 256)],
-                            ih(m / 256, proved())(b / 256, True/qed(), proved(), tops))
+                            ih(m / 256, prove())(b / 256, True/qed(), prove(), tops))
                     | _ =>
                         Eq/subst(
                             (q: Nat) =>
@@ -306,7 +306,7 @@ let tails(
                                     Bytes/ord/below(
                                         0x[..rest(m / 256), Nat/to_byte(m % 256)],
                                         0x[..rest(q), Nat/to_byte(b % 256)])),
-                            Nat/le/antisym(m / 256, b / 256, proved(), proved()),
+                            Nat/le/antisym(m / 256, b / 256, prove(), prove()),
                             Bytes/ord/below/past(
                                 rest(m / 256),
                                 0x[Nat/to_byte(m % 256)],
@@ -316,7 +316,7 @@ let tails(
                                     Nat/to_byte(b % 256),
                                     0x[],
                                     0x[],
-                                    proved())))
+                                    prove())))
                     end
                 end,
         a)(
@@ -351,20 +351,20 @@ let split(
 pub let of_lt(a: Nat, b: Nat, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash(a), hash(b))) =>
     let top_a: Holds(top(a) < 16) = top_below(a);
     let top_b: Holds(top(b) < 16) = top_below(b);
-    let ranks: Holds(rank(a) <= rank(b)) = rank_mono(a, b, proved());
+    let ranks: Holds(rank(a) <= rank(b)) = rank_mono(a, b, prove());
     split(
         a,
         b,
         match rank(a) < rank(b)
         | true => first_ranks(rank(a), top(a), rank(b), top(b), rest(a), rest(b), True/qed())
         | false =>
-            let same_rank: Holds(rank(a) == rank(b)) = level(rank(a), rank(b), ranks, proved());
-            let tops: Holds(top(a) <= top(b)) = top_mono(a, b, proved(), same_rank);
+            let same_rank: Holds(rank(a) == rank(b)) = level(rank(a), rank(b), ranks, prove());
+            let tops: Holds(top(a) <= top(b)) = top_mono(a, b, prove(), same_rank);
             match top(a) < top(b)
             | true =>
-                first_tops(rank(a), top(a), rank(b), top(b), rest(a), rest(b), proved(), True/qed())
+                first_tops(rank(a), top(a), rank(b), top(b), rest(a), rest(b), prove(), True/qed())
             | false =>
-                let same_top: Holds(top(a) == top(b)) = level(top(a), top(b), tops, proved());
+                let same_top: Holds(top(a) == top(b)) = level(top(a), top(b), tops, prove());
                 first_same(
                     rank(a),
                     top(a),
@@ -372,9 +372,9 @@ pub let of_lt(a: Nat, b: Nat, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash
                     top(b),
                     rest(a),
                     rest(b),
-                    proved(),
-                    proved(),
-                    tails(a, b, under, proved(), proved()))
+                    prove(),
+                    prove(),
+                    tails(a, b, under, prove(), prove()))
             end
         end);
 
@@ -394,7 +394,7 @@ pub let mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b)))
     | _ =>
         Eq/subst(
             (y: Nat) => Eq()(Nat/ord(a, y), Bytes/ord(hash(a), hash(y))),
-            Nat/le/antisym(a, b, proved(), proved()),
+            Nat/le/antisym(a, b, prove(), prove()),
             Eq/sym(Ord/refl(hash(a))))
     end;
 
@@ -411,7 +411,7 @@ pub let leads(n: Nat) -> Holds(Bytes/ord/below(0x[0x7F], hash(n))) =>
                 Nat/to_byte(0x80 + 16 * rank(n) + top(n)),
                 0x[],
                 rest(n),
-                proved())
+                prove())
         | false =>
             Bytes/ord/below/of_heads(
                 0x7F,

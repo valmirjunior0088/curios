@@ -11,7 +11,7 @@ use {
 };
 
 const IMPORTS: &str =
-    "use /std/{Nat, Int, Bool, List, Eq, Io, proved}; use /std/Bool/{Holds, True};";
+    "use /std/{Nat, Int, Bool, List, Eq, Io, prove}; use /std/Bool/{Holds, True};";
 
 /// Three recursive definitions over a list of any element type. Every written call of one takes a universe level of its own, so one call written twice is two spellings apart in an instance, which no unfolding settles. A predicate, a wrapper of it and an alias of `Nat` give the respellings of an argument no implicit takes part in; a family indexed by a truth value is the index a respelling is put at, and a pair of naturals the projection one is spelled through; a proof stuck on a binder, a struct and a family each bounding a field, and a division's bound give the proofs one is spelled through; a structure over a natural, and a structure, a family and an indexed family over a proof, give the types one is spelled in; a match on a call's result, that call behind a definition and a match in another's arm give the guards that meet a second match's scrutinee only where one of the two is unfolded; and a guard whose spelling is a case of another's gives two equations an arm's solution restates together.
 const DEFINITIONS: &str =
@@ -217,7 +217,7 @@ enum Arm {
     Top,
     /// `Holds` of the respelling, in the guard's `true` arm, by `True/qed()`.
     Qed,
-    /// The same, by `proved()`.
+    /// The same, by `prove()`.
     Proved,
     /// A `match` on the respelling in a term, in the guard's `true` arm.
     Term,
@@ -545,7 +545,7 @@ impl Guard {
                         "Eq/refl()".to_owned(),
                     ),
                     Arm::Qed => in_true(format!("let _: Holds({respelled}) = True/qed();")),
-                    Arm::Proved => in_true(format!("let _: Holds({respelled}) = proved();")),
+                    Arm::Proved => in_true(format!("let _: Holds({respelled}) = prove();")),
                     Arm::Term => in_true(format!(
                         "let _: Eq()(match {respelled} | true => 0 | false => 1 end, 0) = Eq/refl();"
                     )),
@@ -765,7 +765,7 @@ enum Under {
     Outside,
     /// The fact as written, by `True/qed()`.
     Qed,
-    /// The fact as written, by `proved()`.
+    /// The fact as written, by `prove()`.
     Proved,
     /// The fact with the case's value written, by `True/qed()`.
     AtCase,
@@ -980,7 +980,7 @@ impl Substitution {
                         "match {variable} | {case} => (match {guard} | true => let _: Holds({guard}) = True/qed(); () | false => () end) | {other} => () end"
                     ),
                     Under::Qed => inside(guard, "True/qed()"),
-                    Under::Proved => inside(guard, "proved()"),
+                    Under::Proved => inside(guard, "prove()"),
                     Under::AtCase => inside(at_case, "True/qed()"),
                     Under::Reversed => format!(
                         "match {variable} | {case} => (match {guard} | true => let _: Holds({at_case}) = True/qed(); () | false => () end) | {other} => () end"

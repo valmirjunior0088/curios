@@ -1,4 +1,4 @@
-use /std/{Str, Char, Bool, Bytes, Nat, Option, Eq, proved};
+use /std/{Str, Char, Bool, Bytes, Nat, Option, Eq, prove};
 use /std/Str/{At};
 use /std/Bool/{Holds};
 
@@ -12,7 +12,7 @@ pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), ch
             (c) => Bool/not(pred(c)),
             0,
             @rest.bytes,
-            @proved(),
+            @prove(),
             @Eq/refl());
     match walked.stop
     | some(c) =>
@@ -75,7 +75,7 @@ pub let occurrence(
                     | false => go(t, k + 1, @onward.within, @onward.cut)
                     | true =>
                         let fits: Holds(n <= Bytes/length(b)) =
-                            Eq/subst((x: Bytes) => Holds(n <= Bytes/length(x)), e, proved());
+                            Eq/subst((x: Bytes) => Holds(n <= Bytes/length(x)), e, prove());
                         let held: Eq()(Bytes/slice(b, 0, n, @fits), needle.bytes) =
                             Eq/subst(
                                 (x: Bytes) =>
@@ -83,7 +83,7 @@ pub let occurrence(
                                         Bytes/slice(x, 0, n, @q),
                                         needle.bytes),
                                 e,
-                                (_) => proved())(
+                                (_) => prove())(
                                 fits);
                         let split: Eq()(b, 0x[..needle.bytes, ..Bytes/drop(b, n, @fits)]) =
                             Eq/trans(
@@ -124,13 +124,13 @@ pub let occurrence(
                         Option/some((
                             start = At { offset = from.offset + k, @_, @boundary = begins },
                             past = At { offset = from.offset + k + n, @_, @boundary = ends },
-                            ordered = proved(),
-                            progress = proved()))
+                            ordered = prove(),
+                            progress = prove()))
                     end
                 end
             end
         end;
-    go(rest.bytes, 0, @proved(), @Eq/refl());
+    go(rest.bytes, 0, @prove(), @Eq/refl());
 
 --- The first occurrence of `needle` in `s`: where it starts and the position past it, or `none`. An empty needle occurs at the start.
 pub let first_occurrence(s: Str, needle: Str) -> Option({start: At(s), past: At(s)}) =>

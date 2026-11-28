@@ -1,6 +1,6 @@
 pub use /sys/Nat/{pow};
 
-use /std/{Nat, Eq, proved};
+use /std/{Nat, Eq, prove};
 use /std/Bool/{True, Holds};
 
 -- By induction on `b`, each step the exponent's law at a successor.
@@ -28,5 +28,5 @@ pub let positive(x: Nat, k: Nat, p: Holds(0 < x)) -> Holds(0 < pow(x, k)) =>
     | 0 => True/qed()
     | kp + 1 =>
         let inner: Holds(0 < pow(x, kp)) = positive(x, kp, p);
-        proved()
+        prove()
     end;

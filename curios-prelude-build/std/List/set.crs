@@ -1,6 +1,6 @@
 pub use /sys/List/{set};
 
-use /std/{List, Nat, Eq, proved};
+use /std/{List, Nat, Eq, prove};
 use /std/Bool/{Holds};
 
 --- An update keeps the length, by reduction: the measure passes through it.
@@ -24,7 +24,7 @@ pub let at(
     match l
     | [] => match ok end
     | [_, ..t] =>
-        match i | 0 => Eq/refl() | j + 1 => at(t, j, x, @proved()) end
+        match i | 0 => Eq/refl() | j + 1 => at(t, j, x, @prove()) end
     end;
 
 --- An element at another index than the one an update writes is the one there before.
@@ -50,7 +50,7 @@ pub let other(
         | i1 + 1 =>
             match j
             | 0 => Eq/refl()
-            | j1 + 1 => other(t, i1, j1, x, @proved(), @proved(), proved())
+            | j1 + 1 => other(t, i1, j1, x, @prove(), @prove(), prove())
             end
         end
     end;
@@ -67,6 +67,6 @@ pub let itself(
     | [h, ..r] =>
         match i
         | 0 => Eq/refl()
-        | j + 1 => Eq/cong((t: List(T)) => [h, ..t], itself(r, j, @proved()))
+        | j + 1 => Eq/cong((t: List(T)) => [h, ..t], itself(r, j, @prove()))
         end
     end;

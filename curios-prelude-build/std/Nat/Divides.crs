@@ -1,4 +1,4 @@
-use /std/{Nat, Eq, proved};
+use /std/{Nat, Eq, prove};
 use /std/Bool/{True, Holds};
 
 --- That `d` divides `n`: some multiple of `d` is `n`.
@@ -54,8 +54,8 @@ pub let sub(@d: Nat, @a: Nat, @b: Nat, p: Divides(d, a + b), q: Divides(d, a)) -
                     Eq/subst((x: Nat) => Eq()(m * d + b, x * d), Eq/sym(split), sum);
                 Divides/intro(k - m, Eq/cong((x: Nat) => x - m * d, spread))
             | false =>
-                let grown: Holds((k + 1) * d <= m * d) = Nat/le/mul_mono_r(@k + 1, @m, d, proved());
-                Divides/intro(0, Nat/le/antisym(b, 0, proved(), True/qed()))
+                let grown: Holds((k + 1) * d <= m * d) = Nat/le/mul_mono_r(@k + 1, @m, d, prove());
+                Divides/intro(0, Nat/le/antisym(b, 0, prove(), True/qed()))
             end
         end
     end;
@@ -75,7 +75,7 @@ pub let antisym(@a: Nat, @b: Nat, p: Divides(a, b), q: Divides(b, a)) -> Eq()(a,
                 | 0 =>
                     let gone: Eq()(a, 0) = f;
                     Eq/trans(gone, Eq/sym(Eq/subst((x: Nat) => Eq()(b, (kp + 1) * x), gone, e)))
-                | _ + 1 => Nat/le/antisym(a, b, proved(), proved())
+                | _ + 1 => Nat/le/antisym(a, b, prove(), prove())
                 end
             end
         end
@@ -86,7 +86,7 @@ pub let of_rem(n: Nat, d: Nat, @ok: Holds(0 < d), h: Holds(n % d == 0)) -> Divid
     let joined: Eq()(n, n / d * d + n % d) = Eq/refl();
     Divides/intro(
         n / d,
-        Eq/subst((r: Nat) => Eq()(n, n / d * d + r), proved(@Eq()(n % d, 0)), joined));
+        Eq/subst((r: Nat) => Eq()(n, n / d * d + r), prove(@Eq()(n % d, 0)), joined));
 
 --- A divisor leaves no remainder: `Divides(d, n)` gives `n % d == 0`, the converse of [`of_rem`].
 ---
@@ -96,7 +96,7 @@ pub let to_rem(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Holds(n %
     | intro(k, e) =>
         Eq/subst(
             (r: Nat) => Holds(r == 0),
-            Nat/DivMod/unique(n, d, k, 0, e, proved()).remainder,
+            Nat/DivMod/unique(n, d, k, 0, e, prove()).remainder,
             True/qed())
     end;
 
@@ -106,7 +106,7 @@ pub let to_rem(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Holds(n %
 pub let exact(n: Nat, d: Nat, @ok: Holds(0 < d), p: Divides(d, n)) -> Eq()(n, n / d * d) =>
     match p
     | intro(k, e) =>
-        Eq/subst((x: Nat) => Eq()(n, x * d), Nat/DivMod/unique(n, d, k, 0, e, proved()).quotient, e)
+        Eq/subst((x: Nat) => Eq()(n, x * d), Nat/DivMod/unique(n, d, k, 0, e, prove()).quotient, e)
     end;
 
 -- The dividend is the divisor's multiple and the remainder, by Euclid's identity, and a divisor of the first two divides the third by [`sub`]: the step Euclid's algorithm takes.

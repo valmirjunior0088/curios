@@ -1,4 +1,4 @@
-use /std/{Result, Nat, Byte, Bytes, Char, Str, Bool, Option, Parse, Fmt, proved};
+use /std/{Result, Nat, Byte, Bytes, Char, Str, Bool, Option, Parse, Fmt, prove};
 use /std/Parse/{Of, At, Pos, Input, Error};
 use /std/Bool/{True, Holds};
 
@@ -106,11 +106,11 @@ let leading_within(
     taken: Nat,
 ) -> Holds(leading(rest, pred, taken) <= taken + Bytes/length(rest)) =>
     match rest
-    | 0x[] => proved()
+    | 0x[] => prove()
     | 0x[h, ..t] =>
         match pred(h)
         | true => leading_within(t, pred, taken + 1)
-        | false => proved()
+        | false => prove()
         end
     end;
 
@@ -122,7 +122,7 @@ pub let take_while(pred: (Byte) -> Bool) -> Parse(Bytes, Bytes) =>
             let taken = leading(rest, pred, 0);
             let fits = leading_within(rest, pred, 0);
             Result/success((
-                At { offset = at.offset + taken, holds = proved() },
+                At { offset = at.offset + taken, holds = prove() },
                 Bytes/slice(input, at.offset, taken))) };
 
 --- Everything from the current position to the end of the input.

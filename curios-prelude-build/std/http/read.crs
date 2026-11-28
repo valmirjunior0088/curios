@@ -1,4 +1,4 @@
-use /std/{Bytes, Byte, Nat, Bool, Option, Result, proved};
+use /std/{Bytes, Byte, Nat, Bool, Option, Result, prove};
 use /std/http/{Limits, Refusal, Framing, Field};
 use /std/Io/{Reader};
 use /std/Bool/{Holds};
@@ -24,7 +24,7 @@ let line_end_from(
     | none() => Option/none()
     | some(room) =>
         match is(b, i, '\r') && is(b, i + 1, '\n')
-        | true => Option/some((at = i, onward = onward, within = proved()))
+        | true => Option/some((at = i, onward = onward, within = prove()))
         | false => line_end_from(b, from, i + 1)
         end
     end;

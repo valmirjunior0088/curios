@@ -36,7 +36,7 @@ mod normalization;
 use normalization/{normalized};
 
 use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, Ordering, Hash,
-    proved};
+    prove};
 use /std/ops/{Ord, Eql};
 use /std/Bool/{True, Holds};
 
@@ -319,7 +319,7 @@ pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
                                     Byte/to_nat(c1),
                                     p,
                                     True/qed(),
-                                    proved());
+                                    prove());
                             match t1
                             | 0x[] => match v end
                             | 0x[c2, ..t2] =>
@@ -354,7 +354,7 @@ pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
                                                 Byte/to_nat(c2),
                                                 p1,
                                                 True/qed(),
-                                                proved());
+                                                prove());
                                         match t2
                                         | 0x[] => match v end
                                         | 0x[c3, ..t3] =>
@@ -415,9 +415,9 @@ let passing(
     within: Holds(taken + Bytes/length(passed) <= Bytes/length(whole)),
     cut: Eq()(Bytes/drop(whole, taken + Bytes/length(passed), @within), t)} =>
     let room: Holds(Bytes/length(passed) <= Bytes/length(Bytes/drop(whole, taken, @w))) =
-        Eq/subst((b: Bytes) => Holds(Bytes/length(passed) <= Bytes/length(b)), Eq/sym(e), proved());
+        Eq/subst((b: Bytes) => Holds(Bytes/length(passed) <= Bytes/length(b)), Eq/sym(e), prove());
     (
-        within = proved(),
+        within = prove(),
         cut =
             Eq/subst(
                 (b: Bytes) =>
@@ -492,15 +492,7 @@ let leading(
                         end
                     | r2 + 2 =>
                         let p1 =
-                            advanced(
-                                rem,
-                                lo,
-                                hi,
-                                partial,
-                                Byte/to_nat(c1),
-                                p,
-                                True/qed(),
-                                proved());
+                            advanced(rem, lo, hi, partial, Byte/to_nat(c1), p, True/qed(), prove());
                         match t1
                         | 0x[] => match v end
                         | 0x[c2, ..t2] =>
@@ -545,7 +537,7 @@ let leading(
                                             Byte/to_nat(c2),
                                             p1,
                                             True/qed(),
-                                            proved());
+                                            prove());
                                     match t2
                                     | 0x[] => match v end
                                     | 0x[c3, ..t3] =>
@@ -692,11 +684,11 @@ pub let follows(
                 piece.valid,
                 Eq/subst(
                     (p: Bytes) => Valid(0x[..p, ..Bytes/drop(rest.bytes, n, @fits)]),
-                    proved(@Eq()(Bytes/slice(rest.bytes, 0, n, @fits), piece.bytes)),
+                    prove(@Eq()(Bytes/slice(rest.bytes, 0, n, @fits), piece.bytes)),
                     Eq/subst((w: Bytes) => Valid(w), split_at(rest.bytes, n, fits), rest.valid)));
         Option/some((
             past = At { offset = from.offset + n, @_, @boundary = Valid/begins(onward) },
-            reach = proved()))
+            reach = prove()))
     | _ => Option/none()
     end;
 
@@ -707,10 +699,10 @@ pub let span(
     pred: (Char) -> Bool,
 ) -> {past: At(s), reach: Holds(from.offset <= past.offset)} =>
     let rest = after(s, from);
-    let walked = leading(rest.bytes, rest.valid, pred, 0, @rest.bytes, @proved(), @Eq/refl());
+    let walked = leading(rest.bytes, rest.valid, pred, 0, @rest.bytes, @prove(), @Eq/refl());
     (
         past = At { offset = from.offset + walked.taken, @_, @boundary = walked.boundary },
-        reach = proved());
+        reach = prove());
 
 --- Where `needle` first occurs in `s`, or `none`; an empty needle occurs at the start.
 pub let index_of_substr(s: Str, needle: Str) -> Option(At(s)) =>
@@ -750,7 +742,7 @@ pub let strip_suffix(s: Str, suffix: Str) -> Option(Str) =>
                         Eq/subst(
                             (w: Bytes) => Holds(At/starts(w)),
                             Eq/sym(
-                                proved(
+                                prove(
                                     @Eq()(
                                         Bytes/drop(s.bytes, Bytes/length(s.bytes) - n),
                                         suffix.bytes))),
@@ -787,7 +779,7 @@ pub let split(s: Str, sep: Str) -> List(Str) =>
                 (pieces) =>
                     match occurrence(s, at, sep, first)
                     | some(found) =>
-                        again(found.past, proved())(
+                        again(found.past, prove())(
                             [..pieces, between(s, at, found.start, @found.ordered)])
                     | none() => [..pieces, after(s, at)]
                     end,
@@ -806,7 +798,7 @@ pub let replace(s: Str, from: Str, to: Str) -> Str =>
                 (written) =>
                     match occurrence(s, at, from, first)
                     | some(found) =>
-                        again(found.past, proved())(
+                        again(found.past, prove())(
                             concat(
                                 concat(written, between(s, at, found.start, @found.ordered)),
                                 to))
@@ -826,7 +818,7 @@ pub let escape(s: Str, with: (Char) -> Option(Str)) -> Str =>
                 | none() => concat(written, between(s, run, at, @ordered))
                 | some(n) =>
                     match with(n.char)
-                    | none() => again(n.past, n.progress)(written, run, proved())
+                    | none() => again(n.past, n.progress)(written, run, prove())
                     | some(replacement) =>
                         again(n.past, n.progress)(
                             concat(concat(written, between(s, run, at, @ordered)), replacement),
@@ -853,7 +845,7 @@ pub let lines(s: Str) -> List(Str) =>
             (read) =>
                 match occurrence(s, at, "\n", newline)
                 | some(found) =>
-                    again(found.past, proved())(
+                    again(found.past, prove())(
                         [..read, strip(between(s, at, found.start, @found.ordered))])
                 | none() =>
                     let rest = after(s, at);
@@ -875,7 +867,7 @@ pub let pad_end(s: Str, n: Nat, c: Char) -> Str =>
 
 -- Their bytes are one run by `Bytes`'s own law, and a string is its bytes.
 let eq_of_eql(a: Str, b: Str, h: Holds(eql(a, b))) -> Eq()(a, b) =>
-    eq_of_bytes(a, b, proved());
+    eq_of_bytes(a, b, prove());
 
 satisfy Eql(Str) {
     eql = eql,

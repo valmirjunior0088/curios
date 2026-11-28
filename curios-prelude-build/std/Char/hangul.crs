@@ -1,4 +1,4 @@
-use /std/{Nat, Char, Option, Str, proved};
+use /std/{Nat, Char, Option, Str, prove};
 use /std/Char/{Valid};
 use /std/Bool/{Holds};
 
@@ -6,15 +6,14 @@ use /std/Bool/{Holds};
 -- The jamo the syllable at `offset` past U+AC00 decomposes to: its leading consonant, its vowel, and its trailing consonant where it has one.
 let syllable_decomposed(offset: Nat, @inside: Holds(offset < 11172)) -> Str =>
     let leading_bound: Holds(offset / 588 < 19) =
-        Nat/DivMod/div_lt_of_lt_mul(19, offset, 588, proved());
+        Nat/DivMod/div_lt_of_lt_mul(19, offset, 588, prove());
     let trailing_bound = Nat/DivMod/of(offset, 28).bounded;
     let leading = 0x1100 + offset / 588;
     let vowel = 0x1161 + offset % 588 / 28;
     let first =
         Str/concat(
-            Str/of_char(
-                Char { code = leading, @valid = Valid/below_surrogates(leading, proved()) }),
-            Str/of_char(Char { code = vowel, @valid = Valid/below_surrogates(vowel, proved()) }));
+            Str/of_char(Char { code = leading, @valid = Valid/below_surrogates(leading, prove()) }),
+            Str/of_char(Char { code = vowel, @valid = Valid/below_surrogates(vowel, prove()) }));
     match offset % 28
     | 0 => first
     | _ =>
@@ -22,7 +21,7 @@ let syllable_decomposed(offset: Nat, @inside: Holds(offset < 11172)) -> Str =>
         Str/concat(
             first,
             Str/of_char(
-                Char { code = trailing, @valid = Valid/below_surrogates(trailing, proved()) }))
+                Char { code = trailing, @valid = Valid/below_surrogates(trailing, prove()) }))
     end;
 
 -- The jamo `c` decomposes to where it is a Hangul syllable, or `none` where it is none.
@@ -40,10 +39,10 @@ pub let composed(first: Char, second: Char) -> Option(Char) =>
     match
     | 0x1100 <= a && a < 0x1100 + 19 && 0x1161 <= b && b < 0x1161 + 21 =>
         let code = 0xAC00 + ((a - 0x1100) * 21 + (b - 0x1161)) * 28;
-        Option/some(Char { code = code, @valid = Valid/below_surrogates(code, proved()) })
+        Option/some(Char { code = code, @valid = Valid/below_surrogates(code, prove()) })
     | 0xAC00 <= a && a < 0xAC00 + 11172 && (a - 0xAC00) % 28 == 0 && 0x11A7 < b
         && b < 0x11A7 + 28 =>
         let code = a + (b - 0x11A7);
-        Option/some(Char { code = code, @valid = Valid/below_surrogates(code, proved()) })
+        Option/some(Char { code = code, @valid = Valid/below_surrogates(code, prove()) })
     | _ => Option/none()
     end;

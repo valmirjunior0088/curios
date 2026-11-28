@@ -124,11 +124,11 @@ fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
     );
 }
 
-/// A declaration whose hypothesis `p` only the proof `proved` stands for reads.
-const PROVED: &str = "use /std/{Nat, proved};
+/// A declaration whose hypothesis `p` only the proof `prove` stands for reads.
+const PROVED: &str = "use /std/{Nat, prove};
 use /std/Bool/{Holds};
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => proved();
+pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 ";
 
 /// A declaration a recompile takes from a cabinet keeps what its proofs read: the record the cabinet held carries the binders its proof read, so `p` is credited as a whole compile credits it, with nothing elaborated.
@@ -137,7 +137,7 @@ fn a_declaration_taken_from_the_cabinet_keeps_what_its_proofs_read() {
     let first = unit_of(PROVED);
     assert!(
         unused_binders(&first).is_empty(),
-        "`p` is read by the proof `proved` stands for"
+        "`p` is read by the proof `prove` stands for"
     );
     let mut cabinet = Cabinet::default();
     cabinet.file(&first);

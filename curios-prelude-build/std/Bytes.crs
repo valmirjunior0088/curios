@@ -11,7 +11,7 @@ pub use to_nat/{let to_nat};
 pub mod ord;
 pub use ord/{let ord};
 
-use /std/{List, Nat, Byte, Bool, Option, Eq, Char, Str, Show, Spell, Fmt, Hash, proved};
+use /std/{List, Nat, Byte, Bool, Option, Eq, Char, Str, Show, Spell, Fmt, Hash, prove};
 use /std/ops/{Eql};
 use /std/Bool/{True, False, Holds};
 
@@ -66,7 +66,7 @@ pub let to_nat_inj(
 
 -- The recursion `of_nat` performs terminates, which is what lets injectivity recurse the same way.
 let high_below(n: Nat, positive: Holds(0 < n)) -> Holds(n / 256 < n) =>
-    proved();
+    prove();
 
 -- A cons taken apart, or `none` for no bytes: one function of the whole value, which congruence needs, and no half invented for the run that has none.
 let uncons(z: Bytes) -> Option({Byte, Bytes}) =>
@@ -111,7 +111,7 @@ let eq_of_eql(a: Bytes, b: Bytes, h: Holds(eql(a, b))) -> Eq()(a, b) =>
             match Byte/to_nat(y) == Byte/to_nat(k)
             | true =>
                 Eq/trans(
-                    Eq/cong((c: Byte) => 0x[c, ..t], proved(@Eq()(y, k))),
+                    Eq/cong((c: Byte) => 0x[c, ..t], prove(@Eq()(y, k))),
                     Eq/cong((q: Bytes) => 0x[k, ..q], eq_of_eql(t, p, h)))
             | false => match h end
             end
@@ -256,7 +256,7 @@ pub let find_index(
             | some(inside) =>
                 match pred(get(b, i, @inside))
                 | true => Option/some((at = i, within = inside))
-                | false => ih(i + 1, proved())
+                | false => ih(i + 1, prove())
                 end
             end,
         0);
@@ -300,7 +300,7 @@ pub let split(b: Bytes, sep: Byte) -> List(Bytes) =>
                     Cutting {
                         rest = drop(c.rest, cut.at + 1),
                         found = [slice(c.rest, 0, cut.at), ..c.found] },
-                    proved())
+                    prove())
             end,
         Cutting { rest = b, found = [] });
 

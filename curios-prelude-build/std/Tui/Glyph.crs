@@ -1,4 +1,4 @@
-use /std/{Nat, Bool, Str, Char, List, Option, Spell, proved};
+use /std/{Nat, Bool, Str, Char, List, Option, Spell, prove};
 use /std/ops/{Eql};
 use /std/Char/{GraphemeBreak, EastAsianWidth};
 use /std/Bool/{True, Holds};
@@ -68,8 +68,8 @@ pub let of_char(c: Char, @drawn: Holds(printable(c))) -> Glyph =>
 
 -- The glyph of the character `code` of the Control Pictures block, which is printable: every code of the block lies past the C1 controls and below the surrogates. The block is drawn one column wide.
 let pictured(code: Nat, @block: Holds(0x2400 <= code && code < 0x2440)) -> Glyph =>
-    let shown = Char { code = code, @valid = Char/Valid/below_surrogates(code, proved()) };
-    let drawn: Holds(printable(shown)) = proved();
+    let shown = Char { code = code, @valid = Char/Valid/below_surrogates(code, prove()) };
+    let drawn: Holds(printable(shown)) = prove();
     Glyph {
         chars = [shown],
         wide = false,

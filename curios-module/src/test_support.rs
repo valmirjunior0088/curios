@@ -136,7 +136,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         in_range: registry_name(&["std", "Nat", "in_range"]),
         or_first: registry_name(&["std", "Bool", "or", "of_first"]),
         or_second: registry_name(&["std", "Bool", "or", "of_second"]),
-        proved: registry_name(&["std", "proved"]),
+        prove: registry_name(&["std", "prove"]),
         nat: OrderSyntax {
             add: registry_name(&["std", "Nat", "le", "add"]),
             scale: registry_name(&["std", "Nat", "le", "mul_mono_r"]),

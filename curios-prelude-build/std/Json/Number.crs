@@ -1,4 +1,4 @@
-use /std/{Int, Nat, Flt, Bool, Str, Option, Spell, proved};
+use /std/{Int, Nat, Flt, Bool, Str, Option, Spell, prove};
 use /std/ops/{Eql};
 use /std/Bool/{True, Holds};
 
@@ -29,7 +29,7 @@ pub let of(mantissa: Int, exponent: Int) -> Number =>
     match
     | mantissa == +0 => Number { mantissa = +0, exponent = +0, @canonical = True/qed() }
     | Int/rem(mantissa, +10) == +0 => of(Int/div(mantissa, +10), exponent + +1)
-    | _ => Number { mantissa = mantissa, exponent = exponent, @canonical = proved() }
+    | _ => Number { mantissa = mantissa, exponent = exponent, @canonical = prove() }
     end;
 
 --- `i` as a number.

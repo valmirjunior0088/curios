@@ -40,10 +40,10 @@ fn a_broken_item_withholds_its_dependents_and_reports_as_the_whole_compile_does(
 }
 
 /// A hypothesis only a proof the elaborator writes reads, in `below`, beside one nothing reads, in `idle`.
-const CREDITED: &str = "use /std/{Nat, proved};
+const CREDITED: &str = "use /std/{Nat, prove};
 use /std/Bool/{Holds};
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => proved();
+pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 
 pub let idle(i: Nat, q: Holds(i < 3)) -> Nat => i;
 
@@ -56,7 +56,7 @@ fn a_binder_a_reused_items_proof_reads_stays_credited_as_in_a_whole_compile() {
     assert_eq!(
         unused_binders(&baseline),
         ["unused binder\n  `q` is never used\n  write `_` in its name's place"],
-        "`p` is read by the proof `proved` stands for, and `q` by nothing"
+        "`p` is read by the proof `prove` stands for, and `q` by nothing"
     );
 
     let edited = CREDITED.replace("= 7", "= 8");
@@ -70,14 +70,14 @@ fn a_binder_a_reused_items_proof_reads_stays_credited_as_in_a_whole_compile() {
 }
 
 /// A hypothesis a proof reads in `below`, and one in `above` under it, whose statement reaches `limit`; and in each a binder nothing reads.
-const CREDITED_TWICE: &str = "use /std/{Nat, proved};
+const CREDITED_TWICE: &str = "use /std/{Nat, prove};
 use /std/Bool/{Holds};
 
 pub let limit: Nat = 7;
 
-pub let below(i: Nat, n: Nat, p: Holds(i < n), spare: Nat) -> Holds(i <= n) => proved();
+pub let below(i: Nat, n: Nat, p: Holds(i < n), spare: Nat) -> Holds(i <= n) => prove();
 
-pub let above(i: Nat, q: Holds(limit < i), spare: Nat) -> Holds(limit <= i) => proved();
+pub let above(i: Nat, q: Holds(limit < i), spare: Nat) -> Holds(limit <= i) => prove();
 ";
 
 /// A unit's binder lints are held alike in its declarations' records whichever pass decided them, and a hypothesis a proof reads is in none.

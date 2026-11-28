@@ -597,7 +597,7 @@ Embeddings never chain: an action of `Io` sequences in a `Sched` region only whe
 
 A `match` has a scrutinee, an arm `| pattern => body` for each case — or for several, written as [alternatives](#alternatives) — and a closing `end`. Its result is the type expected where it stands, and a match writes no result type of its own. Why: [An arm is checked in a context specialized by index inversion](design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md).
 
-An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Sized(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: Vec(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. A match left with one arm whose body reads nothing its case states decides nothing, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `proved(@False)` is the contradiction to match on.
+An arm may be left out where its constructor's indices cannot meet the scrutinee's: a match over a `Sized(T)(n + 1)` needs no `empty()` arm, and one over a type with no constructors, `match contradiction end`, writes no arm at all. An arm may also be left out where the facts in scope rule its case out, as they would prove a bound ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)): over `r: Vec(Nat, 3)`, `match r.list | [a, b, c] => a + b + c end` needs no arm for a list of any other length, and under `Holds(n < 3)`, `match n | 0 => … | 1 => … | 2 => … end` needs none for the naturals past `2`. A match left with one arm whose body reads nothing its case states decides nothing, which `unused-case` reports ([`curios check`](usage.md#check)). Where the facts in scope contradict each other elsewhere, `prove(@False)` is the contradiction to match on.
 
 ### Inductive patterns
 
@@ -1513,7 +1513,7 @@ pub let get(
     List/get(xs, i);
 ```
 
-`proved`, imported loose from `/std` as `print` is, reaches the same proof where no bound asks for it. It states a fact a term needs, its proposition written or set by the expected type, and at `False` it is the contradiction a match with no arms takes apart. A case of a match the facts rule out takes no arm at all: the same proof closes it where it stands.
+`prove`, imported loose from `/std` as `print` is, reaches the same proof where no bound asks for it. It states a fact a term needs, its proposition written or set by the expected type, and at `False` it is the contradiction a match with no arms takes apart. A case of a match the facts rule out takes no arm at all: the same proof closes it where it stands.
 
 ```crs
 use /std/{Nat};
@@ -1523,17 +1523,17 @@ pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
-An equation at a type whose equality is decided, one with an `Eql` witness, is proved as its decision is: `proved()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses `Eql`'s law to the equation. A program writes the equation's proof as `proved()` where the expected type names both sides, and as `proved(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/eq` is written by name only where the decision lies beyond what the facts state, as a conjunct of a conjunction that only a match arm's reduct holds.
+An equation at a type whose equality is decided, one with an `Eql` witness, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses `Eql`'s law to the equation. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/eq` is written by name only where the decision lies beyond what the facts state, as a conjunct of a conjunction that only a match arm's reduct holds.
 
 ```crs
-use /std/{Eq, Str, proved};
+use /std/{Eq, Str, prove};
 use /std/Bool/{Holds};
 
 pub let same(a: Str, b: Str, h: Holds(a == b)) -> Eq()(a, b) =>
-    proved();
+    prove();
 
 pub let moved(F: (Str) -> Type, a: Str, b: Str, h: Holds(a == b), x: F(a)) -> F(b) =>
-    Eq/subst(F, proved(@Eq()(a, b)), x);
+    Eq/subst(F, prove(@Eq()(a, b)), x);
 ```
 
 A bound the facts do not imply is refused, the report naming the facts it read and values under which they hold and the bound fails, and so is a case of a match they do not rule out.

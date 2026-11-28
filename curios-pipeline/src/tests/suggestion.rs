@@ -181,7 +181,7 @@ fn a_goal_in_a_witness_is_offered_a_module_function() {
 
 #[test]
 fn an_imported_lemma_is_suggested_with_its_proof_slot_filled_from_the_scope() {
-    // Pool 5 and the scope fill together. `Eq/sym` is never mentioned by the program — it arrives through `use /std/{Eq}` — and its explicit slot is a proof the goal cannot pin; the output pins `x := k, y := c`, and `h : Eq()(k, c)` is the one binder whose type then fits the slot. The complete fit leads; `Eq/cong(?, h)` follows as the refinement whose function is open. Spelled `Eq/sym`, the path the import resolves under, not the `/std/Eq/sym` Core holds. The type is a parameter, which decides no equality: at `Nat` the equation follows from `h` by arithmetic, and the report leads with `proved()` in the place of a fit.
+    // Pool 5 and the scope fill together. `Eq/sym` is never mentioned by the program — it arrives through `use /std/{Eq}` — and its explicit slot is a proof the goal cannot pin; the output pins `x := k, y := c`, and `h : Eq()(k, c)` is the one binder whose type then fits the slot. The complete fit leads; `Eq/cong(?, h)` follows as the refinement whose function is open. Spelled `Eq/sym`, the path the import resolves under, not the `/std/Eq/sym` Core holds. The type is a parameter, which decides no equality: at `Nat` the equation follows from `h` by arithmetic, and the report leads with `prove()` in the place of a fit.
     let source = r#"
         use /std/{Eq};
         let flip(@T : Type, k : T, c : T, h : Eq()(k, c)) -> Eq()(c, k) => ?;
@@ -205,7 +205,7 @@ fn an_imported_lemma_is_suggested_with_its_proof_slot_filled_from_the_scope() {
 
 #[test]
 fn a_hypothesis_fills_an_imported_lemmas_proof_slot_under_an_open_function() {
-    // The step case of a proof about two functions the normalizer cannot unfold on a variable: `double(s(p))` against `twice(z(), s(p))` is two successors over each call at `p`, two functions of two shapes conversion holds apart, which is not refl, and `Eq/cong`'s output `Eq()(f(x), f(y))` is undecided on `f` alone once `ih`, the call at the predecessor, pins `x` and `y` — undecided on exactly the open slot, which is the advisory the report keeps. The vacuous `Eq/sym(?)` and `Eq/trans(?, ?)`, true of every equation, are not offered. The naturals are the program's own, which decide no equality: at `Nat` the step follows from `ih` by arithmetic, and the report leads with `proved()`.
+    // The step case of a proof about two functions the normalizer cannot unfold on a variable: `double(s(p))` against `twice(z(), s(p))` is two successors over each call at `p`, two functions of two shapes conversion holds apart, which is not refl, and `Eq/cong`'s output `Eq()(f(x), f(y))` is undecided on `f` alone once `ih`, the call at the predecessor, pins `x` and `y` — undecided on exactly the open slot, which is the advisory the report keeps. The vacuous `Eq/sym(?)` and `Eq/trans(?, ?)`, true of every equation, are not offered. The naturals are the program's own, which decide no equality: at `Nat` the step follows from `ih` by arithmetic, and the report leads with `prove()`.
     let source = r#"
         use /std/{Eq};
         induct N : Type | z() | s(N) end
@@ -412,7 +412,7 @@ fn a_candidate_of_the_other_sort_is_not_suggested() {
     assert!(!error.contains("? \u{2248} p"), "unexpected error: {error}");
 }
 
-/// A goal written under two guards holds by its inner guard under the outer, and is offered `proved()`. `q(p(x), y) <= z` is `y <= z` once the outer guard has made `p(x)` true, and the goal is answered standing on the frames it was born under, the inner guard's inside the outer's. With the two registered side by side in one frame the inner one said nothing, and the report read `a proof was found and did not check, which is the compiler's fault`, where a proof written in the goal's place compiled.
+/// A goal written under two guards holds by its inner guard under the outer, and is offered `prove()`. `q(p(x), y) <= z` is `y <= z` once the outer guard has made `p(x)` true, and the goal is answered standing on the frames it was born under, the inner guard's inside the outer's. With the two registered side by side in one frame the inner one said nothing, and the report read `a proof was found and did not check, which is the compiler's fault`, where a proof written in the goal's place compiled.
 #[test]
 fn a_goal_under_two_guards_is_offered_the_proof_the_inner_one_gives() {
     let source = r#"
@@ -437,7 +437,7 @@ fn a_goal_under_two_guards_is_offered_the_proof_the_inner_one_gives() {
     let error = compile(source).unwrap_err();
 
     assert!(
-        error.contains("? \u{2248} /std/proved()") && !error.contains("True/qed()"),
+        error.contains("? \u{2248} /std/prove()") && !error.contains("True/qed()"),
         "unexpected error: {error}"
     );
     assert!(
@@ -446,9 +446,9 @@ fn a_goal_under_two_guards_is_offered_the_proof_the_inner_one_gives() {
     );
 }
 
-/// A goal its guard decides is answered as the bound it stands for would be filled had it been left out: the report names the guard it follows from and offers `proved()`, never `True/qed()`, the term the fill writes. Pasted, the call asks the same fill, so it compiles.
+/// A goal its guard decides is answered as the bound it stands for would be filled had it been left out: the report names the guard it follows from and offers `prove()`, never `True/qed()`, the term the fill writes. Pasted, the call asks the same fill, so it compiles.
 #[test]
-fn a_goal_its_guard_decides_names_the_guard_and_offers_proved() {
+fn a_goal_its_guard_decides_names_the_guard_and_offers_prove() {
     let source = r#"
         use /std/{Nat};
         use /std/Bool/{Holds};
@@ -463,16 +463,16 @@ fn a_goal_its_guard_decides_names_the_guard_and_offers_proved() {
     assert!(
         error.contains("it follows from the facts in scope:")
             && error.contains("a guard, `0 < guests`")
-            && error.contains("? \u{2248} /std/proved()")
+            && error.contains("? \u{2248} /std/prove()")
             && !error.contains("True/qed()"),
         "unexpected error: {error}"
     );
-    assert!(compile(&source.replace("@?", "@/std/proved()")).is_ok());
+    assert!(compile(&source.replace("@?", "@/std/prove()")).is_ok());
 }
 
 /// A goal a hypothesis written `@_` proves is answered too: the proof the procedure writes reads a binder no program can name, so offered as the fit it left the report silent, and the call that proves it again names none.
 #[test]
-fn a_goal_an_unnamed_hypothesis_proves_is_offered_proved() {
+fn a_goal_an_unnamed_hypothesis_proves_is_offered_prove() {
     let source = r#"
         use /std/{Nat};
         use /std/Bool/{Holds};
@@ -486,10 +486,10 @@ fn a_goal_an_unnamed_hypothesis_proves_is_offered_proved() {
 
     assert!(
         error.contains("it follows from the facts in scope:")
-            && error.contains("? \u{2248} /std/proved()"),
+            && error.contains("? \u{2248} /std/prove()"),
         "unexpected error: {error}"
     );
-    assert!(compile(&source.replace("@?", "@/std/proved()")).is_ok());
+    assert!(compile(&source.replace("@?", "@/std/prove()")).is_ok());
 }
 
 /// A head whose result is one of its own parameters meets every goal once that parameter is solved to it, so it is offered only with every explicit argument written: at a bound, with a list and an index in scope, `List/get(?, i)` and `List/fold(xs, ?, ?)` say nothing of it.

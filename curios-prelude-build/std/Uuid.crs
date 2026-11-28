@@ -1,7 +1,7 @@
 mod tests;
 
 use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Ordering, Hash, Show, Spell,
-    Fmt, Io, rand, proved};
+    Fmt, Io, rand, prove};
 use /std/ops/{Ord, Eql};
 use /std/time/{Timestamp};
 use /std/Bool/{Holds};
@@ -156,7 +156,7 @@ pub let eq_of_bytes(a: Uuid, b: Uuid, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =
 
 satisfy Eql(Uuid) {
     eql(a, b) => a.bytes == b.bytes,
-    eq(a, b, h) => eq_of_bytes(a, b, proved()),
+    eq(a, b, h) => eq_of_bytes(a, b, prove()),
     refl(a) => Eql/refl(a.bytes),
 }
 

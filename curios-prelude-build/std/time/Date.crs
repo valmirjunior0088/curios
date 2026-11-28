@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Bool, List, Option, Hash, Spell, Str, Show, proved};
+use /std/{Nat, Int, Bool, List, Option, Hash, Spell, Str, Show, prove};
 use /std/ops/{Ord, Eql};
 use /std/time/{Month, Weekday, iso8601};
 use /std/Bool/{Holds};
@@ -102,8 +102,8 @@ let in_months(
                 year,
                 m,
                 r + 1,
-                @Nat/le/to_in_range(r + 1, 1, days_in_month(year, m), proved(), proved()))
-        | false => in_months(year, rest, r - days_in_month(year, m), proved())
+                @Nat/le/to_in_range(r + 1, 1, days_in_month(year, m), prove(), prove()))
+        | false => in_months(year, rest, r - days_in_month(year, m), prove())
         end
     end;
 
@@ -120,9 +120,9 @@ let forward(s: Ahead) -> Date =>
         (_) => Date,
         (t, ih) =>
             match t.days < days_in_year(t.year)
-            | true => in_months(t.year, Month/all, t.days, proved())
+            | true => in_months(t.year, Month/all, t.days, prove())
             | false =>
-                ih(Ahead { year = t.year + 1, days = t.days - days_in_year(t.year) }, proved())
+                ih(Ahead { year = t.year + 1, days = t.days - days_in_year(t.year) }, prove())
             end,
         s);
 
@@ -144,7 +144,7 @@ let backward(s: Behind) -> Date =>
             | false =>
                 ih(
                     Behind { year = t.year - 1, short = t.short - days_in_year(t.year - 1) },
-                    proved())
+                    prove())
             end,
         s);
 

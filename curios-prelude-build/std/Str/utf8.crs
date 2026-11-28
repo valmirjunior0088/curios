@@ -1,4 +1,4 @@
-use /std/{Byte, Bytes, Bool, Char, Eq, Nat, proved};
+use /std/{Byte, Bytes, Bool, Char, Eq, Nat, prove};
 use /std/Str/{Class, Scan};
 use /std/Bool/{True, Holds};
 
@@ -85,8 +85,8 @@ pub let concluded(
         partial * 0x40 + (c - 0x80),
         partial * 0x40 + (c - 0x80),
         p,
-        proved(),
-        proved());
+        prove(),
+        prove());
 
 --- A byte read in range, with more still owed, leaves a character that can still only end at a scalar value: its range narrows to the one below that byte.
 pub let advanced(
@@ -109,8 +109,8 @@ pub let advanced(
             (partial * 0x40 + (c - 0x80)) * 0x40,
             (partial * 0x40 + (c - 0x80)) * 0x40 + 0x3F,
             p,
-            proved(),
-            proved())
+            prove(),
+            prove())
     | 3 =>
         Char/Valid/scalars/within(
             (partial * 0x40 + (lo - 0x80)) * 0x40 * 0x40,
@@ -118,8 +118,8 @@ pub let advanced(
             (partial * 0x40 + (c - 0x80)) * 0x40 * 0x40,
             ((partial * 0x40 + (c - 0x80)) * 0x40 + 0x3F) * 0x40 + 0x3F,
             p,
-            proved(),
-            proved())
+            prove(),
+            prove())
     | _ + 4 => match p end
     end;
 
@@ -159,7 +159,7 @@ let begins_below(
             | false =>
                 Eq/subst(
                     (k: Nat) => Holds(begins_scalars(Nat/to_byte(k % 256))),
-                    Nat/le/antisym(mp, n, proved(), inside),
+                    Nat/le/antisym(mp, n, prove(), inside),
                     True/qed())
             end
         end

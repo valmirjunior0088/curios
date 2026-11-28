@@ -46,7 +46,7 @@ mod grammar;
 use grammar/{of_decimal_in, of_str_in, of_hex_str_in};
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
-    Vec, Eq, proved};
+    Vec, Eq, prove};
 use /std/ops/{Add, Sub, Mul, Div, Rem};
 use /std/Bool/{True, Holds};
 
@@ -422,7 +422,7 @@ pub let identical(a: Flt, b: Flt) -> Bool =>
 
 --- Two identical floats are one float.
 pub let eq_of_identical(a: Flt, b: Flt, same: Holds(identical(a, b))) -> Eq()(a, b) =>
-    eq_of_le_bytes(a, b, proved());
+    eq_of_le_bytes(a, b, prove());
 
 -- So the order `Nat/ord` reads through the key is a total order that answers `eq` exactly at an equation, by `Nat/ord`'s own laws. A key at or above `2^63` is a pattern with its sign clear, lifted, and one below it a pattern with its sign set, complemented, and neither map folds two patterns into one below `2^64`, where eight bytes keep every pattern.
 --- Two floats with one [`total_key`] are one float: the key tells every pattern apart.
@@ -439,8 +439,8 @@ pub let total_key_inj(a: Flt, b: Flt, e: Eq()(total_key(a), total_key(b))) -> Eq
                 Nat/le/antisym(
                     Bytes/to_nat(to_le_bytes(a)),
                     Bytes/to_nat(to_le_bytes(b)),
-                    proved(),
-                    proved())
+                    prove(),
+                    prove())
             end
         | false =>
             match Bytes/to_nat(to_le_bytes(b)) >= 9223372036854775808
@@ -448,8 +448,8 @@ pub let total_key_inj(a: Flt, b: Flt, e: Eq()(total_key(a), total_key(b))) -> Eq
                 Nat/le/antisym(
                     Bytes/to_nat(to_le_bytes(a)),
                     Bytes/to_nat(to_le_bytes(b)),
-                    proved(),
-                    proved())
+                    prove(),
+                    prove())
             end
         end;
     eq_of_le_bytes(a, b, Bytes/to_nat_inj(to_le_bytes(a), to_le_bytes(b), Eq/refl(), bits));

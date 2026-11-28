@@ -443,7 +443,7 @@ fn a_default_named_as_a_constructor_is_refused() {
     });
 }
 
-// A case the facts in scope refute is left unwritten. Over a vector of three the list holds three elements, so the run of three is the match's one arm, and each leaf no arm reaches — the empty list, one element, two, and four or more — is closed by the contradiction the facts prove there, as `match proved(@False) end` written there would be. The refusal loosens the count, under which nothing refutes the empty list, and names the facts it read.
+// A case the facts in scope refute is left unwritten. Over a vector of three the list holds three elements, so the run of three is the match's one arm, and each leaf no arm reaches — the empty list, one element, two, and four or more — is closed by the contradiction the facts prove there, as `match prove(@False) end` written there would be. The refusal loosens the count, under which nothing refutes the empty list, and names the facts it read.
 #[test]
 fn a_run_the_facts_refute_is_left_unwritten() {
     control(

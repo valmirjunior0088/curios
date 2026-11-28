@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Byte, Bytes, Eq, Ordering, proved};
+use /std/{Nat, Int, Byte, Bytes, Eq, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{True, Holds};
 
@@ -26,7 +26,7 @@ let reversed(
             | gt() => match parted end
             | lt() =>
                 let under: Holds(hn < kn) = Ord/below(hn, kn, Eq/refl());
-                Bytes/ord/below/of_heads(Byte/not(k), Byte/not(h), flipped(r), flipped(t), proved())
+                Bytes/ord/below/of_heads(Byte/not(k), Byte/not(h), flipped(r), flipped(t), prove())
             | eq() =>
                 let same: Eq()(hn, kn) = Ord/eq(hn, kn, Eq/refl());
                 Eq/subst(
@@ -64,7 +64,7 @@ let halves(
                 match Nat/ord(127, kn)
                 | lt() =>
                     let over_k: Holds(127 < kn) = Ord/below(127, kn, Eq/refl());
-                    Bytes/ord/below/of_heads(Byte/not(h), k, flipped(t), r, proved())
+                    Bytes/ord/below/of_heads(Byte/not(h), k, flipped(t), r, prove())
                 | eq() | gt() => match upper_b end
                 end
             | eq() | gt() => match upper_a end
@@ -86,7 +86,7 @@ pub let of_lt(a: Int, b: Int, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash
     match a >= +0
     | true =>
         match b >= +0
-        | true => Nat/hash/of_lt(Int/abs(a), Int/abs(b), proved())
+        | true => Nat/hash/of_lt(Int/abs(a), Int/abs(b), prove())
         end
     | false =>
         match b >= +0
@@ -100,7 +100,7 @@ pub let of_lt(a: Int, b: Int, under: Holds(a < b)) -> Holds(Bytes/ord/below(hash
             reversed(
                 Nat/hash(Int/abs(b) - 1),
                 Nat/hash(Int/abs(a) - 1),
-                Nat/hash/of_lt(Int/abs(b) - 1, Int/abs(a) - 1, proved()))
+                Nat/hash/of_lt(Int/abs(b) - 1, Int/abs(a) - 1, prove()))
         end
     end;
 
@@ -120,6 +120,6 @@ pub let mono(a: Int, b: Int) -> Eq()(Int/ord(a, b), Bytes/ord(hash(a), hash(b)))
     | _ =>
         Eq/subst(
             (y: Int) => Eq()(Int/ord(a, y), Bytes/ord(hash(a), hash(y))),
-            Int/le/antisym(a, b, proved(), proved()),
+            Int/le/antisym(a, b, prove(), prove()),
             Eq/sym(Ord/refl(hash(a))))
     end;

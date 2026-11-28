@@ -39,7 +39,7 @@ pub use sort/{let sort};
 pub mod ord;
 pub use ord/{let ord};
 
-use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Monad, Hash, proved};
+use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Monad, Hash, prove};
 use /std/ops/{Eql};
 use /std/Bool/{True, Holds};
 
@@ -218,9 +218,9 @@ pub let balanced(
             match half + half < count
             | false => combine(go(lo, half), go(lo + half, half))
             | true =>
-                combine(go(lo, half), combine(single(lo + half, proved()), go(lo + half + 1, half)))
+                combine(go(lo, half), combine(single(lo + half, prove()), go(lo + half + 1, half)))
             end
-        | 0 < count => single(lo, proved())
+        | 0 < count => single(lo, prove())
         | _ => empty
         end;
     go(0, n);

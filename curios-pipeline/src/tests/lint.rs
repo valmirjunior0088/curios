@@ -117,16 +117,16 @@ pub let holder(m: Nat, idle: Nat) -> Nat =>
     );
 }
 
-/// `below(t)` is bound to `_` for the fact it states, which nothing names: the proof `proved` stands for reads it, so the `let` does something, and no lint stands.
+/// `below(t)` is bound to `_` for the fact it states, which nothing names: the proof `prove` stands for reads it, so the `let` does something, and no lint stands.
 #[test]
 fn a_wildcard_a_proof_reads_is_used() {
     let unit = unit_of(
-        "use /std/{Bytes, Nat, proved};
+        "use /std/{Bytes, Nat, prove};
 use /std/Bool/{Holds};
 
 pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
     let _ = Bytes/to_nat/below(t);
-    proved();
+    prove();
 ",
     );
 

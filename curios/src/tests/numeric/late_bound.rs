@@ -72,9 +72,9 @@ fn a_late_pinned_bound_that_fails_reports_what_it_reduces_to() {
 fn a_refused_bound_reduction_does_not_move_is_said_once() {
     let error = typecheck(
         r#"
-        use /std/{Nat, proved};
+        use /std/{Nat, prove};
         induct Even: (Nat) -> Prop | zero(): (0) end
-        let other(n: Nat, m: Nat, p: Even(m)) -> Even(n) => proved();
+        let other(n: Nat, m: Nat, p: Even(m)) -> Even(n) => prove();
         /std/print("unreachable")
         "#,
     )
@@ -117,15 +117,15 @@ fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
     );
 }
 
-// **A bound whose proposition is pinned after its insertion is filled on retry.** `proved`'s `p` has type `P`, an unsolved metavariable when the call inserts it, so it is a bound only because `P`'s own type is `Prop`: the sort is read off the metavariable's type rather than defaulted to `Type`, the bound is parked, and the expectation's `Holds(n <= n + 1)` brings it to truth once `P` is solved. The control is a proposition that reduces to `False`, which the retry refuses as it would a bound known at insertion.
+// **A bound whose proposition is pinned after its insertion is filled on retry.** `prove`'s `p` has type `P`, an unsolved metavariable when the call inserts it, so it is a bound only because `P`'s own type is `Prop`: the sort is read off the metavariable's type rather than defaulted to `Type`, the bound is parked, and the expectation's `Holds(n <= n + 1)` brings it to truth once `P` is solved. The control is a proposition that reduces to `False`, which the retry refuses as it would a bound known at insertion.
 #[test]
 fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
     assert_eq!(
         run(r#"
         use /std/{Nat};
         use /std/Bool/{Holds};
-        let proved(@P: Prop, @p: P) -> P => p;
-        let filled(n : Nat) -> Holds(n <= n + 1) => proved();
+        let prove(@P: Prop, @p: P) -> P => p;
+        let filled(n : Nat) -> Holds(n <= n + 1) => prove();
         /std/print("ok")
         "#),
         b"ok"
@@ -135,8 +135,8 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
         r#"
         use /std/{Nat, Bool};
         use /std/Bool/{Holds};
-        let proved(@P: Prop, @p: P) -> P => p;
-        let refused(n : Nat) -> Holds(n + 1 <= n) => proved();
+        let prove(@P: Prop, @p: P) -> P => p;
+        let refused(n : Nat) -> Holds(n + 1 <= n) => prove();
         /std/print("unreachable")
         "#,
     )
@@ -148,16 +148,16 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
     );
 }
 
-// **The retry sees the guard its slot was born under.** A fill made on retry is a metavariable solution, so it is decided as re-validation decides one: under `a < b`, a `proved()` whose proposition the annotation pins afterwards is filled on retry, as the same call with its proposition written is at insertion. The control is a `proved()` made before the match and pinned inside its arm: its slot was born outside the arm, so the guard does not fill it.
+// **The retry sees the guard its slot was born under.** A fill made on retry is a metavariable solution, so it is decided as re-validation decides one: under `a < b`, a `prove()` whose proposition the annotation pins afterwards is filled on retry, as the same call with its proposition written is at insertion. The control is a `prove()` made before the match and pinned inside its arm: its slot was born outside the arm, so the guard does not fill it.
 #[test]
 fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
     assert_eq!(
         run(r#"
         use /std/{Nat};
         use /std/Bool/{Holds};
-        let proved(@P: Prop, @p: P) -> P => p;
+        let prove(@P: Prop, @p: P) -> P => p;
         let guarded(a : Nat, b : Nat) -> Nat =>
-            match a < b | true => let q: Holds(a < b) = proved(); a | false => b end;
+            match a < b | true => let q: Holds(a < b) = prove(); a | false => b end;
         /std/print("ok")
         "#),
         b"ok"
@@ -167,9 +167,9 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
         r#"
         use /std/{Nat};
         use /std/Bool/{Holds};
-        let proved(@P: Prop, @p: P) -> P => p;
+        let prove(@P: Prop, @p: P) -> P => p;
         let guarded(a : Nat, b : Nat) -> Nat =>
-            let early = proved();
+            let early = prove();
             match a < b | true => let q: Holds(a < b) = early; a | false => b end;
         /std/print("unreachable")
         "#,

@@ -908,7 +908,7 @@ struct /u/R: #{level = u + 1} Type { field: #{level = u} Type }
 
 /// The carrier the summary histories below build on: `N`, whose successor is a constructor, so a call that unfolds to its own successor converts with `N/s` of itself in one step, and `no_fix`, which takes an `n` equal to its own successor to `False`.
 const SUCCESSOR: &str = "\
-use /std/{Nat, Eq, proved};
+use /std/{Nat, Eq, prove};
 use /std/Bool/{False, Holds};
 
 pub induct N: pub Type
@@ -923,8 +923,8 @@ pub let depth(n: N) -> Nat =>
     end;
 
 pub let no_fix_nat(n: Nat, e: Eq()(n, n + 1)) -> False =>
-    let h: Holds(n + 1 < n + 1) = Eq/subst((m: Nat) => Holds(m < n + 1), e, proved());
-    proved(@False);
+    let h: Holds(n + 1 < n + 1) = Eq/subst((m: Nat) => Holds(m < n + 1), e, prove());
+    prove(@False);
 
 pub let no_fix(n: N, e: Eq()(n, N/s(n))) -> False =>
     no_fix_nat(depth(n), Eq/cong(depth, e));

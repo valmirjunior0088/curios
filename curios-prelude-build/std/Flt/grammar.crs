@@ -1,4 +1,4 @@
-use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, proved};
+use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, prove};
 use /std/Flt/{Rounding, exact};
 use /std/Flt/internal/{Dyadic};
 use /std/Flt/digits/{pow2, div_mod};
@@ -28,9 +28,8 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) 
     | _ =>
         let spelled: Ratio =
             match e >= +0
-            | true =>
-                (numerator = d * Nat/pow(10, Int/abs(e)), denominator = 1, positive = proved())
-            | false => (numerator = d, denominator = Nat/pow(10, Int/abs(e)), positive = proved())
+            | true => (numerator = d * Nat/pow(10, Int/abs(e)), denominator = 1, positive = prove())
+            | false => (numerator = d, denominator = Nat/pow(10, Int/abs(e)), positive = prove())
             end;
         let whole: Holds(0 < spelled.denominator) = spelled.positive;
         let sh =
@@ -47,7 +46,7 @@ pub let of_decimal_in(r: Rounding, negative: Bool, d: Nat, e: Int, digits: Nat) 
                 (
                     numerator = spelled.numerator,
                     denominator = Nat/shl(spelled.denominator, Int/abs(sh)),
-                    positive = proved())
+                    positive = prove())
             end;
         let top = Nat/shl(aligned.denominator, 54);
         let (n2, sh2) =

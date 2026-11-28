@@ -1,7 +1,7 @@
 use /std/Str/{Class, Scan};
 use /std/Str/utf8/{classify, step, scan_from, pending, concluded, advanced, begins_scalars_of,
     continues};
-use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, proved};
+use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, prove};
 use /std/Bool/{True, False, Holds};
 
 --- That a class asks its continuation bytes for a range inside `0x80..=0xBF`.
@@ -34,10 +34,10 @@ let classify_continues(c: Byte) -> Holds(class_continues(classify(c))) =>
 let step_of_continuing(c: Byte, q: Holds(continues(c))) -> Eq()(step(c, Scan/lead()), Scan/bad()) =>
     let n = Byte/to_nat(c);
     match
-    | Nat/in_range(n, 0x0, 0x7F) => match proved(@False) end
-    | Nat/in_range(n, 0xC2, 0xDF) => match proved(@False) end
-    | Nat/in_range(n, 0xE0, 0xEF) => match proved(@False) end
-    | Nat/in_range(n, 0xF0, 0xF4) => match proved(@False) end
+    | Nat/in_range(n, 0x0, 0x7F) => match prove(@False) end
+    | Nat/in_range(n, 0xC2, 0xDF) => match prove(@False) end
+    | Nat/in_range(n, 0xE0, 0xEF) => match prove(@False) end
+    | Nat/in_range(n, 0xF0, 0xF4) => match prove(@False) end
     | _ => Eq/refl()
     end;
 
@@ -147,7 +147,7 @@ let interrupted(
         match 0x80 <= lo
         | false => match h end
         | true =>
-            let continuing = Nat/le/to_in_range(n, 0x80, 0xBF, proved(), proved());
+            let continuing = Nat/le/to_in_range(n, 0x80, 0xBF, prove(), prove());
             match Nat/in_range(n, 0x80, 0xBF)
             | true => match q end
             | false => match continuing end
@@ -279,7 +279,7 @@ let finish(
                     code = one,
                     @valid = concluded(lo, hi, partial, Byte/to_nat(c1), p, True/qed()) }
             | r2 + 2 =>
-                let p1 = advanced(rem, lo, hi, partial, Byte/to_nat(c1), p, True/qed(), proved());
+                let p1 = advanced(rem, lo, hi, partial, Byte/to_nat(c1), p, True/qed(), prove());
                 match t1
                 | 0x[] => match w end
                 | 0x[c2, ..t2] =>
@@ -303,7 +303,7 @@ let finish(
                                     Byte/to_nat(c2),
                                     p1,
                                     True/qed(),
-                                    proved());
+                                    prove());
                             match t2
                             | 0x[] => match w end
                             | 0x[c3, ..t3] =>
@@ -369,8 +369,8 @@ pub let encoded(c: Char) -> Valid(Char/to_utf8(c)) =>
                     match c.code % 0x1000 / 0x40 <= 0x1F
                     | true => True/qed()
                     | false =>
-                        let high = Char/Valid/below_surrogates_of(c.code, c.valid, proved());
-                        match proved(@False) end
+                        let high = Char/Valid/below_surrogates_of(c.code, c.valid, prove());
+                        match prove(@False) end
                     end
                 | false => True/qed()
                 end

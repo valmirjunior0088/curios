@@ -1,4 +1,4 @@
-use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, proved};
+use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove};
 use /std/ops/{Ord};
 use /std/Bool/{True, Holds};
 
@@ -31,7 +31,7 @@ pub let of_heads(
     Eq/subst(
         (o: Ordering) => Holds(
             match o | eq() => below(t, r) | lt() => true | gt() => false end),
-        Eq/sym(Ord/of_lt(Byte/to_nat(h), Byte/to_nat(k), proved())),
+        Eq/sym(Ord/of_lt(Byte/to_nat(h), Byte/to_nat(k), prove())),
         True/qed());
 
 --- A run below another at a byte is `lt` to it.

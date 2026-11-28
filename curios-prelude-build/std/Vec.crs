@@ -1,6 +1,6 @@
 mod tests;
 
-use /std/{Nat, List, Eq, Show, Spell, Fmt, proved};
+use /std/{Nat, List, Eq, Show, Spell, Fmt, prove};
 use /std/ops/{Eql};
 use /std/Bool/{False, Holds};
 
@@ -53,7 +53,7 @@ pub let set(@T: Type, @n: Nat, v: Vec(T, n), i: Nat, x: T, @ok: Holds(i < n)) ->
 --- Everything after the first element.
 pub let rest(@T: Type, @n: Nat, v: Vec(T, n + 1)) -> Vec(T, n) =>
     match v.list
-    | [] => match proved(@False) end
+    | [] => match prove(@False) end
     | [_, ..t] => Vec { list = t }
     end;
 
@@ -68,10 +68,10 @@ pub let map(@A: Type, @B: Type, @n: Nat, v: Vec(A, n), f: (A) -> B) -> Vec(B, n)
 -- A run of one value is as long as the count it was built from, which the recursion's own shape gives.
 let replicate_length(@T: Type, n: Nat, x: T) -> Counted(List/replicate(n, x), n) =>
     match n
-    | 0 => proved()
+    | 0 => prove()
     | k + 1 =>
         let shorter = replicate_length(k, x);
-        proved()
+        prove()
     end;
 
 --- `n` copies of `x`.
@@ -87,7 +87,7 @@ pub let zip(@A: Type, @B: Type, @n: Nat, v: Vec(A, n), w: Vec(B, n)) -> Vec({A, 
 
 satisfy (@T: Type, @n: Nat, use Eql(T)) -> Eql(Vec(T, n)) {
     eql(v, w) => v.list == w.list,
-    eq(v, w, h) => eq_of_list(v, w, proved()),
+    eq(v, w, h) => eq_of_list(v, w, prove()),
     refl(v) => Eql/refl(v.list),
 }
 

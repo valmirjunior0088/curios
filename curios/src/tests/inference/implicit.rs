@@ -178,7 +178,7 @@ fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {
 #[test]
 fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
     let output = run(r#"
-        use /std/{Bytes, Nat, Eq, print, proved};
+        use /std/{Bytes, Nat, Eq, print, prove};
         use /std/Bool/{True, Holds};
 
         let hop(@b: Bytes, some: Holds(0 < Bytes/length(b))) -> Nat =>
@@ -188,7 +188,7 @@ fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
             end;
 
         let reach(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b))) -> Nat =>
-            k + hop(@Bytes/drop(b, k, @within), proved());
+            k + hop(@Bytes/drop(b, k, @within), prove());
 
         pub let same(b: Bytes, k: Nat, @within: Holds(k <= Bytes/length(b)), @here: Holds(k < Bytes/length(b)))
             -> Eq()(reach(b, k, @within, @here), reach(b, k, @within, @here)) =>
@@ -312,7 +312,7 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
     typecheck_within(
         2_000_000,
         r#"
-        use /std/{Nat, Eq, Io, proved};
+        use /std/{Nat, Eq, Io, prove};
         use /std/Bool/{Holds};
 
         struct Scale(n: Nat): Type {
@@ -329,12 +329,12 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
                     Scale {
                         count = 0,
                         half = n / 2,
-                        joined = Nat/le/antisym(n, 2 * (n / 2) + 1, proved(), proved()),
+                        joined = Nat/le/antisym(n, 2 * (n / 2) + 1, prove(), prove()),
                     }
                 | false =>
                     let inner = of(n / 2);
                     let even: Eq()(n, 2 * (n / 2)) =
-                        Nat/le/antisym(n, 2 * (n / 2), proved(), proved());
+                        Nat/le/antisym(n, 2 * (n / 2), prove(), prove());
                     Scale {
                         count = inner.count + 1,
                         half = inner.half,
@@ -365,7 +365,7 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
     typecheck_within(
         2_000_000,
         r#"
-        use /std/{Nat, Eq, Io, proved};
+        use /std/{Nat, Eq, Io, prove};
         use /std/Bool/{Holds};
 
         struct Scale(n: Nat): Type {
@@ -384,12 +384,12 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
                             count = 0,
                             half = n / 2,
                             joined =
-                                Nat/le/antisym(n, 2 * (n / 2) + 1, proved(), proved()),
+                                Nat/le/antisym(n, 2 * (n / 2) + 1, prove(), prove()),
                         }
                     | false =>
                         let inner = of(n / 2);
                         let even: Eq()(n, 2 * (n / 2)) =
-                            Nat/le/antisym(n, 2 * (n / 2), proved(), proved());
+                            Nat/le/antisym(n, 2 * (n / 2), prove(), prove());
                         Scale {
                             count = inner.count + 1,
                             half = inner.half,

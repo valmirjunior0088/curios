@@ -139,7 +139,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         in_range: name(&[STD, "Nat", "in_range"]),
         or_first: name(&[STD, "Bool", "or", "of_first"]),
         or_second: name(&[STD, "Bool", "or", "of_second"]),
-        proved: name(&[STD, "proved"]),
+        prove: name(&[STD, "prove"]),
         nat: OrderSyntax {
             add: name(&[STD, "Nat", "le", "add"]),
             scale: name(&[STD, "Nat", "le", "mul_mono_r"]),

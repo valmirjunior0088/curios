@@ -1,4 +1,4 @@
-use /std/{Nat, Eq, Option, proved};
+use /std/{Nat, Eq, Option, prove};
 use /std/Nat/{Divides, Gcd};
 use /std/Bool/{Holds};
 
@@ -9,7 +9,7 @@ pub let Coprime(a: Nat, b: Nat) -> Prop =>
 --- The procedure that decides `Coprime(a, b)`: the evidence when it holds, `none` otherwise.
 pub let try(a: Nat, b: Nat) -> Option(Coprime(a, b)) =>
     match Nat/gcd(a, b) == 1
-    | true => Option/some(proved())
+    | true => Option/some(prove())
     | false => Option/none()
     end;
 
@@ -55,7 +55,7 @@ pub let quotients(
             (t: Nat) => Eq()(Nat/gcd(t, b), Nat/gcd(x, y) * g),
             Eq/sym(left),
             Eq/subst((t: Nat) => Eq()(Nat/gcd(x * g, t), Nat/gcd(x, y) * g), Eq/sym(right), whole));
-    Nat/le/antisym(Nat/gcd(x, y), 1, proved(), proved());
+    Nat/le/antisym(Nat/gcd(x, y), 1, prove(), prove());
 
 -- It divides `a * k` and `b * k`, so it divides their greatest common divisor, which is `gcd(a, b) * k` by [`Gcd/scaled`] and so `k`.
 --- Euclid's lemma: a number coprime to `b` that divides `b * k` divides `k`.

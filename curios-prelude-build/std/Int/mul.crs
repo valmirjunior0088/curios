@@ -1,6 +1,6 @@
 pub use /sys/Int/{mul};
 
-use /std/{Int, Eq, proved};
+use /std/{Int, Eq, prove};
 use /std/ops/{Ord};
 use /std/Bool/{Holds};
 
@@ -12,7 +12,7 @@ let cancel_positive(
     e: Eq()(a * k, b * k),
     p: Holds(+0 < k),
 ) -> Eq()(a, b) =>
-    Int/le/antisym(a, b, proved(), proved());
+    Int/le/antisym(a, b, prove(), prove());
 
 --- A nonzero factor on the right cancels: `a * k = b * k` gives `a = b`.
 ---

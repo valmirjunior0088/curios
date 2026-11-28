@@ -22,7 +22,7 @@ pub use IndicConjunctBreak/{let IndicConjunctBreak};
 pub mod EastAsianWidth;
 pub use EastAsianWidth/{let EastAsianWidth};
 
-use /std/{Nat, Byte, Bool, Bytes, Option, Ordering, Eq, Str, Show, Spell, Fmt, proved};
+use /std/{Nat, Byte, Bool, Bytes, Option, Ordering, Eq, Str, Show, Spell, Fmt, prove};
 use /std/ops/{Ord, Eql};
 use /std/Bool/{True, Holds};
 
@@ -115,16 +115,14 @@ pub let is_ascii_alphanumeric(c: Char) -> Bool =>
 --- An ASCII uppercase letter lowered; anything else unchanged.
 pub let to_ascii_lower(c: Char) -> Char =>
     match is_ascii_upper(c)
-    | true =>
-        Char { code = c.code + 0x20, @valid = Valid/below_surrogates(c.code + 0x20, proved()) }
+    | true => Char { code = c.code + 0x20, @valid = Valid/below_surrogates(c.code + 0x20, prove()) }
     | false => c
     end;
 
 --- An ASCII lowercase letter raised; anything else unchanged.
 pub let to_ascii_upper(c: Char) -> Char =>
     match is_ascii_lower(c)
-    | true =>
-        Char { code = c.code - 0x20, @valid = Valid/below_surrogates(c.code - 0x20, proved()) }
+    | true => Char { code = c.code - 0x20, @valid = Valid/below_surrogates(c.code - 0x20, prove()) }
     | false => c
     end;
 
@@ -306,7 +304,7 @@ let eq_of_eql(a: Char, b: Char, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     ) -> Eq()(Char { code = code1, @valid = valid1 }, Char { code = code2, @valid = valid2 }) =>
         let refl() = code;
         Eq/refl();
-    fields(a.code, a.valid, b.code, b.valid, proved());
+    fields(a.code, a.valid, b.code, b.valid, prove());
 
 satisfy Eql(Char) {
     eql = eql,

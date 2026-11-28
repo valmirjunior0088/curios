@@ -1,4 +1,4 @@
-use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, proved};
+use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, prove};
 use /std/ops/{Ord, Eql};
 use /std/Bool/{True};
 
@@ -494,19 +494,19 @@ satisfy Eql({}) {
 
 satisfy (@A: Type, use Eql(A)) -> Eql({A}) {
     eql(a, b) => a.0 == b.0,
-    eq(a, b, h) => same1(a.0, b.0, proved()),
+    eq(a, b, h) => same1(a.0, b.0, prove()),
     refl(a) => Eql/refl(a.0),
 }
 
 satisfy (@A: Type, @B: Type, use Eql(A), use Eql(B)) -> Eql({A, B}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1,
-    eq(a, b, h) => same2(a.0, a.1, b.0, b.1, proved(), proved()),
+    eq(a, b, h) => same2(a.0, a.1, b.0, b.1, prove(), prove()),
     refl(a) => Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
 }
 
 satisfy (@A: Type, @B: Type, @C: Type, use Eql(A), use Eql(B), use Eql(C)) -> Eql({A, B, C}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2,
-    eq(a, b, h) => same3(a.0, a.1, a.2, b.0, b.1, b.2, proved(), proved(), proved()),
+    eq(a, b, h) => same3(a.0, a.1, a.2, b.0, b.1, b.2, prove(), prove(), prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1,
@@ -527,7 +527,7 @@ satisfy (
 ) -> Eql({A, B, C, D}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3,
     eq(a, b, h) =>
-        same4(a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, proved(), proved(), proved(), proved()),
+        same4(a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, prove(), prove(), prove(), prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
@@ -565,11 +565,11 @@ satisfy (
             b.2,
             b.3,
             b.4,
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved()),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3,
@@ -615,12 +615,12 @@ satisfy (
             b.3,
             b.4,
             b.5,
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved()),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4,
@@ -676,13 +676,13 @@ satisfy (
             b.4,
             b.5,
             b.6,
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved()),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5,
@@ -747,14 +747,14 @@ satisfy (
             b.5,
             b.6,
             b.7,
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved(),
-            proved()),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove(),
+            prove()),
     refl(a) =>
         Bool/and/both(
             a.0 == a.0 && a.1 == a.1 && a.2 == a.2 && a.3 == a.3 && a.4 == a.4 && a.5 == a.5

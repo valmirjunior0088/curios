@@ -1,4 +1,4 @@
-use /std/{Nat, Byte, Bytes, Bool, Char, Option, Str, proved};
+use /std/{Nat, Byte, Bytes, Bool, Char, Option, Str, prove};
 use /std/Char/{Valid};
 use /std/Bool/{True, Holds};
 
@@ -43,12 +43,12 @@ let find(
             | false => Option/none()
             | true =>
                 let mid = (span.lo + span.hi) / 2;
-                let inside: Holds(mid < records) = proved();
+                let inside: Holds(mid < records) = prove();
                 match
                 | key < first(mid, inside) =>
-                    again(Span(records) { lo = span.lo, hi = mid }, proved())
+                    again(Span(records) { lo = span.lo, hi = mid }, prove())
                 | last(mid, inside) < key =>
-                    again(Span(records) { lo = mid + 1, hi = span.hi }, proved())
+                    again(Span(records) { lo = mid + 1, hi = span.hi }, prove())
                 | _ => Option/some(Found(records) { index = mid })
                 end
             end,
@@ -63,7 +63,7 @@ pub let class(table: Bytes, missing: Nat, c: Char) -> Nat =>
         (i, _) => number(table, 7 * i + 3),
         Char/to_nat(c))
     | some(found) =>
-        let room: Holds(7 * found.index + 7 <= Bytes/length(table)) = proved();
+        let room: Holds(7 * found.index + 7 <= Bytes/length(table)) = prove();
         Byte/to_nat(Bytes/get(table, 7 * found.index + 6))
     | none() => missing
     end;
@@ -154,8 +154,8 @@ let moved(
                 to,
                 to,
                 range,
-                proved(),
-                proved()) };
+                prove(),
+                prove()) };
 
 -- What a record that lands among the scalars states of its shape: the conjuncts `shaped` decides, before the last.
 let counted(
@@ -260,7 +260,7 @@ pub let mapping(table: Bytes, landing: Holds(every_record_lands(table)), c: Char
                 found.inside);
         match record_at(table, found.index)
         | some(r) => onto(c, r, fact)
-        | none() => match present(table, found.index, proved()) end
+        | none() => match present(table, found.index, prove()) end
         end
     end;
 
@@ -327,8 +327,8 @@ let spelled(
     | 0 => ""
     | rest + 1 =>
         Str/concat(
-            Str/of_char(scalar_at(scalars, landing, start, proved())),
-            spelled(scalars, landing, start + 1, rest, proved()))
+            Str/of_char(scalar_at(scalars, landing, start, prove())),
+            spelled(scalars, landing, start + 1, rest, prove()))
     end;
 
 --- What `c` decomposes to under the decomposition `entries` and `scalars` pack, every place of which spells a scalar value and every entry of which names places `scalars` holds: the characters its entry names, or `none` where it has none.
