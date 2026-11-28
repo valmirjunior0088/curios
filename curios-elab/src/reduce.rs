@@ -1879,19 +1879,11 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
 
 /// What reduction hands back for a `call` it unfolded to `reduct` since it last made progress: `call` itself where `reduct` is the stuck `match` its unfolding ends on, and `reduct` otherwise. A recursive member's call is kept folded where its unfolding sticks again ([`finished`]); this is that rule for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces, and a pair a stuck term is taken apart into holds the call the problem wrote. The call kept is the first one unfolded since the last arm, field or answer: one its unfolding makes on the way is a helper the problem never wrote. The certifier's `whnf` keeps one by the same test.
 ///
-/// A definition whose unfolding names it again — a witness whose method recurses through the witness — is unfolded as before: its recursion is no group's, so the unfolding of a pair against itself, which ends a recursive member's ([`restuck`]), has nothing to end it by.
+/// A recursive item's member is defined as its group's projection, so a call of it steps to the member's call, a normal form here, and never to the `match` its body is stuck on: the member's rule keeps it ([`force_rec`]).
 fn kept_call(call: Option<&Term>, reduct: Term) -> Term {
     match (call, &*reduct) {
-        (Some(call), Subterm::Match(_)) if !names_itself(call, &reduct) => call.clone(),
+        (Some(call), Subterm::Match(_)) => call.clone(),
         _ => reduct,
-    }
-}
-
-/// Whether `reduct`, what the call `call` unfolds to, names the definition `call` is a call of.
-fn names_itself(call: &Term, reduct: &Term) -> bool {
-    match &**call.call_root() {
-        Subterm::Instance(Instance { name, .. }) => reduct.mentions_declaration(name),
-        _ => false,
     }
 }
 

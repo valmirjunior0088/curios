@@ -9,7 +9,8 @@ use {
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
-        Certification, Definitions, Entrypoint, Free, Global, Places, Subterm, Term, Universes,
+        Certification, Definitions, Entrypoint, Free, Global, Item, Places, Subterm, Term,
+        Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
     std::{cell::RefCell, collections::BTreeSet},
@@ -165,7 +166,7 @@ pub fn closing(text: &str) -> Term {
     entry.expect("a term's text closes with it").body
 }
 
-/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body. What a suite below the walk reads its declarations from.
+/// Declare in `certifier` what `text` declares, Curios/Core read with nothing in scope, judging none of it: each family's and record's entry, and each definition, a family's constructors among them, at its type with its body, a recursive item's member as its group's projection, as the module's check defines one (`define_as_stated`). What a suite below the walk reads its declarations from.
 ///
 /// # Panics
 ///
@@ -186,15 +187,31 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
                     .expect("a name is declared once");
             }
         }
-        for definition in item.definitions() {
-            certifier
-                .define(
-                    &definition.name,
-                    &definition.type_,
-                    &definition.body,
-                    &definition.universe_context,
-                )
-                .expect("a name is declared once");
+        match item {
+            Item::Rec(rec) => {
+                for (index, export) in rec.exports().iter().enumerate() {
+                    certifier
+                        .define(
+                            &export.name,
+                            &rec.group().member_type(index),
+                            &Term::rec_proj(rec.group().clone(), index),
+                            rec.universe_context(),
+                        )
+                        .expect("a name is declared once");
+                }
+            }
+            _ => {
+                for definition in item.definitions() {
+                    certifier
+                        .define(
+                            &definition.name,
+                            &definition.type_,
+                            &definition.body,
+                            &definition.universe_context,
+                        )
+                        .expect("a name is declared once");
+                }
+            }
         }
         for made in item.formers().into_iter().chain(item.constructors()) {
             certifier

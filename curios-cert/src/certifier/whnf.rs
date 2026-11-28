@@ -1019,19 +1019,11 @@ pub fn unfold_kept_call(certifier: &mut ByValue, mut term: Term) -> Result<Term,
 
 /// What the main loop hands back for a `call` it unfolded to `value` since it last made progress: `call` itself where `value` is the stuck `match` its unfolding ends on, and `value` otherwise — [`force`]'s rule for a recursive member's call, for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces. The call kept is the first one unfolded since the last arm, field or answer. The elaborator's reducer keeps one by the same test.
 ///
-/// A definition whose unfolding names it again — a witness whose method recurses through the witness — is unfolded as before: its recursion is no group's, so the unfolding of a pair against itself, which ends a recursive member's ([`restuck`]), has nothing to end it by.
+/// A recursive item's member is defined as its group's projection, so a call of it steps to the member's call, a normal form here, and never to the `match` its body is stuck on: the member's rule keeps it ([`force`]).
 fn kept_call(call: Option<&Term>, value: Term) -> Term {
     match (call, &*value) {
-        (Some(call), Subterm::Match(_)) if !names_itself(call, &value) => call.clone(),
+        (Some(call), Subterm::Match(_)) => call.clone(),
         _ => value,
-    }
-}
-
-/// Whether `value`, what the call `call` unfolds to, names the definition `call` is a call of.
-fn names_itself(call: &Term, value: &Term) -> bool {
-    match &**call.call_root() {
-        Subterm::Instance(Instance { name, .. }) => value.mentions_declaration(name),
-        _ => false,
     }
 }
 
