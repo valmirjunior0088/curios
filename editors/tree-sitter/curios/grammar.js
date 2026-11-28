@@ -201,7 +201,7 @@ module.exports = grammar({
         optional(seq(":", "(", commaList($._term), ")")),
       ),
 
-    // Plain or `@`, named or the type alone.
+    // Plain, named or the type alone, or `@` under its name.
     payload: ($) =>
       choice(
         seq(
@@ -210,7 +210,7 @@ module.exports = grammar({
           ":",
           field("type", $._term),
         ),
-        seq(optional("@"), field("type", $._term)),
+        field("type", $._term),
       ),
 
     // One structure, or a `struct A … and B …` group whose fields name one another; each member takes its own `pub`.
@@ -230,13 +230,21 @@ module.exports = grammar({
         optional("pub"),
         $._result_sort,
         "{",
-        // A structure's field is plain or hidden under `@`; a tuple type's takes no mark.
-        commaList(seq(optional("@"), $.field_declaration)),
+        // A structure's field is plain, or hidden under `@` with its name; a tuple type's takes no mark.
+        commaList(
+          choice(
+            seq("@", alias($._labelled_field, $.field_declaration)),
+            $.field_declaration,
+          ),
+        ),
         "}",
       ),
 
-    // A tuple-type or struct field: `label: T`, the signature sugar `label(params) -> T`, or a bare type.
-    field_declaration: ($) =>
+    // A tuple-type or struct field: a labelled one, or a bare type.
+    field_declaration: ($) => choice($._labelled_field, field("type", $._term)),
+
+    // A field under its label: `label: T`, or the signature sugar `label(params) -> T`.
+    _labelled_field: ($) =>
       choice(
         seq(
           field("name", $._binder),
@@ -245,7 +253,6 @@ module.exports = grammar({
           field("type", $._term),
         ),
         seq(field("name", $._binder), ":", field("type", $._term)),
-        field("type", $._term),
       ),
 
     // One concept, or a `concept A … and B …` group whose method types name one another's dictionaries.
@@ -357,7 +364,7 @@ module.exports = grammar({
           ":",
           field("type", $._term),
         ),
-        seq(optional("@"), field("type", $._term)),
+        field("type", $._term),
       ),
 
     lambda_parameters: ($) => seq("(", commaList($.lambda_parameter), ")"),

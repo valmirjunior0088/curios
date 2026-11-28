@@ -895,13 +895,13 @@ let two: Slot(Nat, use other, Str) = Slot(Nat, use other, Str) { key = 2 };
             (number)))))))
 
 ================================================================================
-A structure's hidden field, named and as its type alone
+A structure's hidden fields, each under its name
 ================================================================================
 
 struct Positive: pub Type {
     n: Nat,
     @ok: Holds(0 < n),
-    @Holds(n < 10),
+    @small: Holds(n < 10),
 }
 
 --------------------------------------------------------------------------------
@@ -927,6 +927,7 @@ struct Positive: pub Type {
                 (path
                   (identifier)))))))
       (field_declaration
+        (identifier)
         (call
           (path
             (identifier))
