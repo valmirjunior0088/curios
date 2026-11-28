@@ -1,0 +1,80 @@
+-- `/Kd3`'s first level is named only by its parameter's type, a proposition, and by what its match on that parameter reads off the proof: the match states no instance, so it reduces by the proof's value, and its arm `C` is `Type u` at `trefl(@Type u)`. Variance reads the head as written, a variable, the goal and the arm at a fresh binder, so it names the level nowhere and grants it irrelevant, and two instances apart in it compare their proofs, which irrelevance holds one. So `/coerce` takes a `Kd3` at `Type 1` to one at `Type 0`, and `/down` lowers any `Type 1` to a `Type 0`, which it is by reduction. Russell's paradox follows over `/Fam`, whose payload stands at `Type 0`: `/R` is the family of every family not its own member.
+induct /Void: pub Type
+end
+
+#{universe_context = {parameter_count = 1}}
+induct /TEq: (a: #{level = u} Type, b: #{level = u} Type) -> pub #{level = u + 1} Prop
+| trefl(@c: #{level = u} Type): (c, c)
+end
+
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
+induct /Kd3(
+    p:
+        #{node = InductType, universes = {levels = [v]}}
+        /TEq()(#{level = u} Type, #{level = u} Type),
+): pub #{level = v} Type
+| c(T: #{goal = #{level = v} Type} match p | trefl(@C) => C end)
+end
+
+let /coerce: (
+    x:
+        #{node = InductType, universes = {levels = [1, 2]}}
+        /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) ->
+    #{node = InductType, universes = {levels = [0, 2]}}
+    /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type)) =
+    (
+        x:
+            #{node = InductType, universes = {levels = [1, 2]}}
+            /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) => x;
+
+let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
+    (A: #{level = 1} Type) =>
+        #{goal = #{level = 0} Type}
+        match /coerce(
+            #{node = Variant, universes = {levels = [1, 2]}}
+            /Kd3/c(@(#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type), A))
+        | c(T) => T
+        end;
+
+induct /Fam: pub #{level = 1} Type
+| mk(A: #{level = 0} Type, f: (a: A) -> #{node = InductType} /Fam())
+end
+
+induct /Id(A: #{level = 1} Type): (x: A, y: A) -> pub #{level = 1} Type
+| idrefl(@z: A): (z, z)
+end
+
+let /Mem: (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) -> #{level = 1} Type =
+    (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) =>
+        #{goal = #{level = 1} Type}
+        match y
+        | mk(A, f) => {a: A, e: #{node = InductType} /Id(#{node = InductType} /Fam())(f(a), x)}
+        end;
+
+let /NotSelf: (x: #{node = InductType} /Fam()) -> #{level = 1} Type =
+    (x: #{node = InductType} /Fam()) => (m: /Mem(x, x)) -> #{node = InductType} /Void();
+
+let /R: #{node = InductType} /Fam() =
+    #{node = Variant}
+    /Fam/mk(
+        /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)}),
+        (p: /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)})) => p.0);
+
+let /tr: (
+    x: #{node = InductType} /Fam(),
+    y: #{node = InductType} /Fam(),
+    e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
+    h: /NotSelf(x)) -> /NotSelf(y) =
+    (
+        x: #{node = InductType} /Fam(),
+        y: #{node = InductType} /Fam(),
+        e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
+        h: /NotSelf(x)) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
+
+let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
+    (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);
+
+let /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
+    (h: /NotSelf(/R)) => ((/R, h), /Id/idrefl(@#{node = InductType} /Fam(), @/R));
+
+#{goal = /sys/Bool/False} match /bad(/self(/bad)) end

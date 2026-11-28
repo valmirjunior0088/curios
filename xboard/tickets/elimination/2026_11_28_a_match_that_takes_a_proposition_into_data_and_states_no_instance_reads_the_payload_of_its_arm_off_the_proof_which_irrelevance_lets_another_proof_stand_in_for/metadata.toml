@@ -1,0 +1,17 @@
+title = "A match that takes a proposition into data and states no instance reads the payload of its arm off the proof, which irrelevance lets another proof stand in for"
+status = "open"
+
+[[witness]]
+what = "Curry's paradox through `/E`, which strict positivity admits holding a `/D(E, E, pf)` whose match reads its arm's type off a proof that names nothing of `/E`, the type one by irrelevance with `/D(E, E, trefl(@E))`, where the arm is a function out of `/E`"
+source = "curry_through_a_proof_parameter.crsc"
+refused = [{ by = "certifier" }]
+
+[[witness]]
+what = "Russell's paradox over a family whose payload stands at `Type 0`, a `Type 1` lowered to it through two instances of `/Kd3` apart in the level its match on a proof parameter reads off the proof, which variance grants irrelevant"
+source = "russell_through_a_proof_parameter.crsc"
+refused = [{ by = "certifier" }]
+
+[[witness]]
+what = "the same paradox with the `Type 1` lowered through two calls of a recursive group apart in the level its member's match on a proof parameter reads off the proof, which the fixpoint of the group's unfolding holds nowhere"
+source = "russell_through_a_groups_proof_parameter.crsc"
+refused = [{ by = "certifier" }]

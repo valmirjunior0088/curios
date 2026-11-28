@@ -1,0 +1,97 @@
+-- The member of the group `/m` unfolds to reads `Type u` off its proof parameter by a match that states no instance, which reduces by the proof's value: the fixpoint of the group's unfolding, reading that match's head as written, a variable, and its arm at a fresh binder, holds the level nowhere, and two of its calls apart in it are compared at no level and at their proofs by irrelevance. So `/lowered` takes a `Type 1`, `m.{1, 2}(trefl(@Type 1), 0)` there, to a `Type 0`, `m.{0, 2}(trefl(@Type 0), 0)`, typed under `n` where the two calls are stuck, and `/down` lowers any `Type 1` to a `Type 0`, which it is by reduction. Russell's paradox follows over `/Fam`, whose payload stands at `Type 0`: `/R` is the family of every family not its own member.
+induct /Void: pub Type
+end
+
+#{universe_context = {parameter_count = 1}}
+induct /TEq: (a: #{level = u} Type, b: #{level = u} Type) -> pub #{level = u + 1} Prop
+| trefl(@c: #{level = u} Type): (c, c)
+end
+
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}}
+let /m: (
+    p:
+        #{node = InductType, universes = {levels = [v]}}
+        /TEq()(#{level = u} Type, #{level = u} Type),
+    n: #NatType) -> #{level = v} Type =
+    (
+        p:
+            #{node = InductType, universes = {levels = [v]}}
+            /TEq()(#{level = u} Type, #{level = u} Type),
+        n: #NatType) =>
+        (
+            #{node = Rec}
+            (let g: (
+                q:
+                    #{node = InductType, universes = {levels = [v]}}
+                    /TEq()(#{level = u} Type, #{level = u} Type),
+                k: #NatType) -> #{level = v} Type =
+                (
+                    q:
+                        #{node = InductType, universes = {levels = [v]}}
+                        /TEq()(#{level = u} Type, #{level = u} Type),
+                    k: #NatType) =>
+                    #{goal = #{level = v} Type}
+                    match k
+                    | 0 => #{goal = #{level = v} Type} match q | trefl(@C) => C end
+                    | j + 1 => g(q, j)
+                    end;
+            g))(p, n);
+
+let /lowered: (
+    n: #NatType,
+    x: (#{universes = {levels = [1, 2]}} /m)(
+        (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type),
+        n)) -> (#{universes = {levels = [0, 2]}} /m)(
+    (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type),
+    n) =
+    (
+        n: #NatType,
+        x: (#{universes = {levels = [1, 2]}} /m)(
+            (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type),
+            n)) => x;
+
+let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
+    (A: #{level = 1} Type) => /lowered(0, A);
+
+induct /Fam: pub #{level = 1} Type
+| mk(A: #{level = 0} Type, f: (a: A) -> #{node = InductType} /Fam())
+end
+
+induct /Id(A: #{level = 1} Type): (x: A, y: A) -> pub #{level = 1} Type
+| idrefl(@z: A): (z, z)
+end
+
+let /Mem: (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) -> #{level = 1} Type =
+    (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) =>
+        #{goal = #{level = 1} Type}
+        match y
+        | mk(A, f) => {a: A, e: #{node = InductType} /Id(#{node = InductType} /Fam())(f(a), x)}
+        end;
+
+let /NotSelf: (x: #{node = InductType} /Fam()) -> #{level = 1} Type =
+    (x: #{node = InductType} /Fam()) => (m: /Mem(x, x)) -> #{node = InductType} /Void();
+
+let /R: #{node = InductType} /Fam() =
+    #{node = Variant}
+    /Fam/mk(
+        /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)}),
+        (p: /down({x: #{node = InductType} /Fam(), h: /NotSelf(x)})) => p.0);
+
+let /tr: (
+    x: #{node = InductType} /Fam(),
+    y: #{node = InductType} /Fam(),
+    e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
+    h: /NotSelf(x)) -> /NotSelf(y) =
+    (
+        x: #{node = InductType} /Fam(),
+        y: #{node = InductType} /Fam(),
+        e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
+        h: /NotSelf(x)) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
+
+let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
+    (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);
+
+let /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
+    (h: /NotSelf(/R)) => ((/R, h), /Id/idrefl(@#{node = InductType} /Fam(), @/R));
+
+#{goal = /sys/Bool/False} match /bad(/self(/bad)) end

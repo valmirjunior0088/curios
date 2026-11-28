@@ -1,0 +1,57 @@
+-- `/D(X, Y, h)` holds a function out of the type its match on the proof `h` reads off the proof's value, the match stating no instance: the arm reads the binder its head supplies, so `h` is read at `Mixed` and `X` and `Y` nowhere. `/E` holds a `/D(E, E, pf)` whose proof, published before `/E`, unfolds to nothing and names nothing of `/E` where the walk reads it, so `/E` reaches itself nowhere. Irrelevance holds `/D(E, E, pf)` one with `/D(E, E, trefl(@E))`, at which the match is its arm at `E`, and the term this closes with is Curry's paradox through `/E`.
+induct /Void: pub Type
+end
+
+induct /TEq: (a: Type, b: Type) -> pub #{level = 1} Prop
+| trefl(@c: Type): (c, c)
+end
+
+induct /D(X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)): pub Type
+| c(
+    f:
+        #{goal = Type}
+        match h | trefl(@C) => (x: C) -> #{node = InductType} /Void() end)
+end
+
+let /pf: #{node = InductType} /TEq()(#{node = InductType} /E(), #{node = InductType} /E()) =
+    /TEq/trefl(@#{node = InductType} /E());
+
+induct /E: pub Type
+| e(d: #{node = InductType} /D(#{node = InductType} /E(), #{node = InductType} /E(), /pf))
+end
+
+let /open: (
+    d:
+        #{node = InductType}
+        /D(
+            #{node = InductType} /E(),
+            #{node = InductType} /E(),
+            /TEq/trefl(@#{node = InductType} /E()))) -> (x: #{node = InductType} /E()) ->
+    #{node = InductType}
+    /Void() =
+    (
+        d:
+            #{node = InductType}
+            /D(
+                #{node = InductType} /E(),
+                #{node = InductType} /E(),
+                /TEq/trefl(@#{node = InductType} /E()))) =>
+        #{goal = (x: #{node = InductType} /E()) -> #{node = InductType} /Void()}
+        match d | c(f) => f end;
+
+let /sa: (x: #{node = InductType} /E()) -> #{node = InductType} /Void() =
+    (x: #{node = InductType} /E()) =>
+        #{goal = #{node = InductType} /Void()}
+        match x | e(d) => /open(d)(x) end;
+
+#{goal = /sys/Bool/False}
+match /sa(
+    #{node = Variant}
+    /E/e(
+        #{node = Variant}
+        /D/c(
+            @#{node = InductType} /E(),
+            @#{node = InductType} /E(),
+            @/TEq/trefl(@#{node = InductType} /E()),
+            /sa)))
+end
