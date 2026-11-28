@@ -83,6 +83,9 @@ use prelude_trees::*;
 mod prelude_image;
 use prelude_image::*;
 
+mod inventories;
+use inventories::*;
+
 mod machine;
 use machine::*;
 
@@ -349,6 +352,31 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "stored_prelude_measurements",
         spread: Spread::Moves,
         take: stored_prelude_measurements,
+    },
+    Measurement {
+        name: "certifier_disagreements",
+        spread: Spread::Repeats,
+        take: certifier_disagreements,
+    },
+    Measurement {
+        name: "universe_parameter_census",
+        spread: Spread::Repeats,
+        take: universe_parameter_census,
+    },
+    Measurement {
+        name: "family_variance_inventory",
+        spread: Spread::Repeats,
+        take: family_variance_inventory,
+    },
+    Measurement {
+        name: "polarity_census",
+        spread: Spread::Repeats,
+        take: polarity_census,
+    },
+    Measurement {
+        name: "definition_variance_inventory",
+        spread: Spread::Repeats,
+        take: definition_variance_inventory,
     },
     Measurement {
         name: "spend_probe",

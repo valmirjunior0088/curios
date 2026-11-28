@@ -21,7 +21,7 @@ curios-abi = { workspace = true }
 curios-anf = { workspace = true }
 # The bytes a stored unit is archived as, which the standard library's image division weighs and its reproductions compare.
 curios-archive = { workspace = true }
-# The certifier, which the stored prelude's measurement puts the library's definitions to again.
+# The certifier, which the stored prelude's measurement and the inventory of its disagreements put the library's definitions to again.
 curios-cert = { workspace = true }
 # The arena ids a CPS module's nodes are keyed by, which the census walks, and its test support's `fill!`, which spells the programs a reduction measurement grows.
 curios-common = { workspace = true, features = ["test-support"] }
@@ -50,7 +50,7 @@ curios-prelude = { workspace = true, features = ["test-support"] }
 curios-prelude-build = { workspace = true }
 # The instructions each contestant retires, `Instructions`, opened before it starts and inherited into it.
 curios-profile = { workspace = true }
-# The program a measurement's text is parsed as.
+# The program a measurement's text is parsed as, and the printing an inventory names a type and a level with.
 curios-surface = { workspace = true }
 # The unit a build files, its test support with it: the halves and packs the standard library's censuses divide.
 curios-unit = { workspace = true, features = ["test-support"] }
