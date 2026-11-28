@@ -941,6 +941,28 @@ pub let wedge(
 ) -> Node(K, V) =>
     Node/branch(c, wedge_vec(c, d, h, key, k, v, @small_d));
 
+--- Why a leaf of a key encoding to `k` may be wedged in beside `t` at the position `c`, where it first parts from `t`'s keys, `t`'s first key having the digit `d` there: the facts every wedge lemma reads.
+pub struct Wedging(
+    @K: Type,
+    use Hash/Key(K),
+    @V: Type,
+    t: Node(K, V),
+    k: Bytes,
+    c: Nat,
+    d: Nat,
+): pub Prop {
+    --- `t` holds something.
+    full: Holds(filled(t)),
+    --- The key and `t`'s first key are apart at `c`.
+    apart: Apart(k, first(t), c),
+    --- `t` forks past `c`.
+    past: Holds(deeper(t, c)),
+    --- `t`'s first key's digit at `c` is `d`.
+    at_d: Eq()(digit(first(t), c), d),
+    --- `d` picks a twig.
+    small_d: Holds(d < 16),
+}
+
 -- The twigs of a wedge, placed under `k`.
 let wedge_twigs(
     @K: Type,
@@ -952,14 +974,11 @@ let wedge_twigs(
     key: K,
     k: Bytes,
     v: V,
-    @small_d: Holds(d < 16),
     same: Eq()(Hash/hash(key), k),
     sound: Sound(h),
-    full: Holds(filled(h)),
-    apart: Apart(k, first(h), c),
-    past: Holds(deeper(h, c)),
-    at_d: Eq()(digit(first(h), c), d),
+    wedging: Wedging(h, k, c, d),
 ) -> Twigs(wedge_vec(c, d, h, key, k, v).list, c, 0, k) =>
+    let Wedging { full, apart, past, at_d } = wedging;
     let s = small(k, c);
     let e = empties(@K, @V).list;
     let twig_h =
@@ -1008,11 +1027,9 @@ let wedge_count(
     key: K,
     k: Bytes,
     v: V,
-    @small_d: Holds(d < 16),
-    full: Holds(filled(h)),
-    apart: Apart(k, first(h), c),
-    at_d: Eq()(digit(first(h), c), d),
+    wedging: Wedging(h, k, c, d),
 ) -> Holds(1 < count(wedge_vec(c, d, h, key, k, v).list)) =>
+    let Wedging { full, apart, at_d = at_d } = wedging;
     let s = small(k, c);
     let e = empties(@K, @V).list;
     let one = List/set(e, d, h);
@@ -1056,18 +1073,14 @@ pub let wedge_first(
     key: K,
     k: Bytes,
     v: V,
-    @small_d: Holds(d < 16),
     same: Eq()(Hash/hash(key), k),
     sound: Sound(h),
-    full: Holds(filled(h)),
-    apart: Apart(k, first(h), c),
-    past: Holds(deeper(h, c)),
-    at_d: Eq()(digit(first(h), c), d),
+    wedging: Wedging(h, k, c, d),
     j: Nat,
     under: Holds(j < c),
 ) -> Eq()(digit(first(wedge(c, d, h, key, k, v)), j), digit(k, j)) =>
-    let twigs = wedge_twigs(c, d, h, key, k, v, @small_d, same, sound, full, apart, past, at_d);
-    let two = wedge_count(c, d, h, key, k, v, @small_d, full, apart, at_d);
+    let twigs = wedge_twigs(c, d, h, key, k, v, same, sound, wedging);
+    let two = wedge_count(c, d, h, key, k, v, wedging);
     first_agrees(wedge_vec(c, d, h, key, k, v).list, c, 0, k, twigs, prove(), j, under);
 
 --- A leaf of `key`, whose encoding is `k`, wedged in beside a sound node it parts from at `c`, the node forking past `c` and at the digit `d` there, is sound.
@@ -1081,17 +1094,13 @@ pub let wedged(
     key: K,
     k: Bytes,
     v: V,
-    @small_d: Holds(d < 16),
     same: Eq()(Hash/hash(key), k),
     sound: Sound(h),
-    full: Holds(filled(h)),
-    apart: Apart(k, first(h), c),
-    past: Holds(deeper(h, c)),
-    at_d: Eq()(digit(first(h), c), d),
+    wedging: Wedging(h, k, c, d),
 ) -> Sound(wedge(c, d, h, key, k, v)) =>
     let l = wedge_vec(c, d, h, key, k, v).list;
-    let twigs = wedge_twigs(c, d, h, key, k, v, @small_d, same, sound, full, apart, past, at_d);
-    let two = wedge_count(c, d, h, key, k, v, @small_d, full, apart, at_d);
+    let twigs = wedge_twigs(c, d, h, key, k, v, same, sound, wedging);
+    let two = wedge_count(c, d, h, key, k, v, wedging);
     let some: Holds(0 < count(l)) = prove();
     Branched {
         twigs =
@@ -1116,13 +1125,11 @@ pub let wedge_answers(
     key: K,
     k: Bytes,
     v: V,
-    @small_d: Holds(d < 16),
     same: Eq()(Hash/hash(key), k),
     sound: Sound(h),
-    apart: Apart(k, first(h), c),
-    past: Holds(deeper(h, c)),
-    at_d: Eq()(digit(first(h), c), d),
-) -> Answers(wedge(c, d, h, key, k, v, @small_d), h, k, Option/some(v)) =>
+    wedging: Wedging(h, k, c, d),
+) -> Answers(wedge(c, d, h, key, k, v, @wedging.small_d), h, k, Option/some(v)) =>
+    let Wedging { apart = apart, past = past, at_d = at_d, small_d = small_d } = wedging;
     (j) =>
         let s = small(k, c);
         let sj = small(j, c);
@@ -1254,16 +1261,7 @@ pub induct Inserted(K: Type, use Hash/Key(K), V: Type, t: Node(K, V), k: Bytes, 
     @stands: Stands(n, t),
     @answers: Answers(n, t, k, Option/some(v)),
     @full: Holds(filled(t)))
-| parted(
-    n: Node(K, V),
-    c: Nat,
-    d: Nat,
-    @back: Eq()(n, t),
-    @full: Holds(filled(t)),
-    @apart: Apart(k, first(t), c),
-    @past: Holds(deeper(t, c)),
-    @at_d: Eq()(digit(first(t), c), d),
-    @small_d: Holds(d < 16))
+| parted(n: Node(K, V), c: Nat, d: Nat, @back: Eq()(n, t), @wedging: Wedging(t, k, c, d))
 end
 
 -- One descent: a branch reads the twig at `k`'s digit, inserts under it, and updates its twigs at that digit with what comes back, which writes the twigs in place where nothing else holds them. A twig that held nothing takes the key's leaf where the key agrees with the branch's first key below the branch's position, and the branch parts from the key above it otherwise; the node comes back through the answer where its leaf is still to be wedged, so no caller holds it across the call.
@@ -1305,11 +1303,12 @@ pub let insert(
                     c,
                     digit(e0, c),
                     @Eq/refl(),
-                    @True/qed(),
-                    @found,
-                    @True/qed(),
-                    @Eq/refl(),
-                    @small(e0, c))
+                    @Wedging {
+                        full = True/qed(),
+                        apart = found,
+                        past = True/qed(),
+                        at_d = Eq/refl(),
+                        small_d = small(e0, c) })
             end
         end
     | branch(at, tw) =>
@@ -1358,11 +1357,12 @@ pub let insert(
                         @Eq/cong(
                             (w: Vec(Node(K, V), 16)) => Node/branch(at, w),
                             Vec/eq_of_list(Vec/set(tw, i, Node/empty()), tw, kept)),
-                        @True/qed(),
-                        @found,
-                        @prove(),
-                        @Eq/refl(),
-                        @small(a, c))
+                        @Wedging {
+                            full = True/qed(),
+                            apart = found,
+                            past = prove(),
+                            at_d = Eq/refl(),
+                            small_d = small(a, c) })
                 | false =>
                     let twig_leaf: Twig(Node/leaf(key, v), at, i, a) =
                         Placed {
@@ -1452,35 +1452,20 @@ pub let insert(
                     Eq/refl(),
                     Eq/subst((m: Node(K, V)) => Answers(n2, m, k, Option/some(v)), here, answers)),
                 @True/qed())
-        | parted(n2, c, d, @back, @full, @apart, @past, @at_d, @small_d) =>
+        | parted(n2, c, d, @back, @wedging) =>
+            let Wedging { full, apart, at_d = at_d, small_d = small_d } = wedging;
             let h = List/get(l, i);
             let old = placed_of(h, at, i, first_in(l), full, twig);
             match at < c
             | true =>
                 let sound_h = twig_sound(h, at, i, first_in(l), twig);
-                let wedged_h =
-                    wedged(c, d, h, key, k, v, @small_d, same, sound_h, full, apart, past, at_d);
+                let wedged_h = wedged(c, d, h, key, k, v, same, sound_h, wedging);
                 let twig_w: Twig(wedge(c, d, h, key, k, v, @small_d), at, i, first_in(l)) =
                     Placed {
                         sound = wedged_h,
                         under = prove(),
                         placed =
-                            wedge_first(
-                                c,
-                                d,
-                                h,
-                                key,
-                                k,
-                                v,
-                                @small_d,
-                                same,
-                                sound_h,
-                                full,
-                                apart,
-                                past,
-                                at_d,
-                                at,
-                                prove()),
+                            wedge_first(c, d, h, key, k, v, same, sound_h, wedging, at, prove()),
                         agree =
                             (j, under) =>
                                 Eq/trans(
@@ -1491,13 +1476,9 @@ pub let insert(
                                         key,
                                         k,
                                         v,
-                                        @small_d,
                                         same,
                                         sound_h,
-                                        full,
-                                        apart,
-                                        past,
-                                        at_d,
+                                        wedging,
                                         j,
                                         prove()),
                                     Eq/trans(apart.below(j, prove()), old.agree(j, under))) };
@@ -1525,19 +1506,7 @@ pub let insert(
                             (m: Node(K, V)) =>
                                 Answers(wedge(c, d, h, key, k, v, @small_d), m, k, Option/some(v)),
                             here,
-                            wedge_answers(
-                                c,
-                                d,
-                                h,
-                                key,
-                                k,
-                                v,
-                                @small_d,
-                                same,
-                                sound_h,
-                                apart,
-                                past,
-                                at_d)));
+                            wedge_answers(c, d, h, key, k, v, same, sound_h, wedging)));
                 Inserted/added(
                     Node/branch(at, Vec/set(tw, i, wedge(c, d, n2, key, k, v, @small_d))),
                     @Eq/subst(
@@ -1586,17 +1555,19 @@ pub let insert(
                     @Eq/cong(
                         (w: Vec(Node(K, V), 16)) => Node/branch(at, w),
                         Vec/eq_of_list(Vec/set(tw, i, n2), tw, kept)),
-                    @True/qed(),
-                    @rebased(
-                        k,
-                        first(h),
-                        first_in(l),
-                        c,
-                        apart,
-                        (j, within) => Eq/sym(old.agree(j, prove()))),
-                    @before,
-                    @Eq/trans(Eq/sym(old.agree(c, before)), at_d),
-                    @small_d)
+                    @Wedging {
+                        full = True/qed(),
+                        apart =
+                            rebased(
+                                k,
+                                first(h),
+                                first_in(l),
+                                c,
+                                apart,
+                                (j, within) => Eq/sym(old.agree(j, prove()))),
+                        past = before,
+                        at_d = Eq/trans(Eq/sym(old.agree(c, before)), at_d),
+                        small_d = small_d })
             end
         end
     end;

@@ -69,28 +69,32 @@ pub let insert(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K, v: V) 
     | vacant(_) => Map { root = Node/leaf(key, v), @sound = True/qed() }
     | added(n2, @stands, @_, @_) | replaced(n2, @stands, @_, @_) =>
         Map { root = n2, @sound = stands.sound }
-    | parted(n2, c, d, @back, @full, @apart, @past, @at_d, @small_d) =>
+    | parted(n2, c, d, @back, @wedging) =>
         Map {
-            root = Node/wedge(c, d, n2, key, k, v, @small_d),
-            @sound =
-                Eq/subst(
-                    (t: Node(K, V)) => Node/Sound(Node/wedge(c, d, t, key, k, v, @small_d)),
-                    Eq/sym(back),
-                    Node/wedged(
-                        c,
-                        d,
-                        m.root,
-                        key,
-                        k,
-                        v,
-                        @small_d,
-                        Eq/refl(),
-                        m.sound,
-                        full,
-                        apart,
-                        past,
-                        at_d)) }
+            root = Node/wedge(c, d, n2, key, k, v, @wedging.small_d),
+            @sound = parted_sound(m.root, n2, key, v, c, d, back, m.sound, wedging) }
     end;
+
+-- The leaf an insertion wedges in beside the node it parted from is sound in that node's place.
+let parted_sound(
+    @K: Type,
+    use Hash/Key(K),
+    @V: Type,
+    n: Node(K, V),
+    n2: Node(K, V),
+    key: K,
+    v: V,
+    c: Nat,
+    d: Nat,
+    back: Eq()(n2, n),
+    sound: Node/Sound(n),
+    wedging: Node/Wedging(n, Hash/hash(key), c, d),
+) -> Node/Sound(Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d)) =>
+    Eq/subst(
+        (t: Node(K, V)) =>
+            Node/Sound(Node/wedge(c, d, t, key, Hash/hash(key), v, @wedging.small_d)),
+        Eq/sym(back),
+        Node/wedged(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging));
 
 --- `m` without `key`; unchanged when absent.
 pub let remove(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Map(K, V) =>

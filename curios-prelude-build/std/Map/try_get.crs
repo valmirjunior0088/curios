@@ -1,7 +1,7 @@
 use /std/{Nat, Bool, Option, List, Vec, Eq, Hash, Bytes, Map, prove};
 use /std/List/{Member};
 use /std/Map/internal/{Node};
-use /std/Map/digits/{digit, small, Apart};
+use /std/Map/digits/{digit, small};
 use /std/Bool/{True, False, Holds};
 
 --- The value at `key`, or `none`.
@@ -55,38 +55,23 @@ let parted_answers(
     v: V,
     c: Nat,
     d: Nat,
-    @small_d: Holds(d < 16),
     back: Eq()(n2, n),
     sound: Node/Sound(n),
-    apart: Apart(Hash/hash(key), Node/first(n), c),
-    past: Holds(Node/deeper(n, c)),
-    at_d: Eq()(digit(Node/first(n), c), d),
+    wedging: Node/Wedging(n, Hash/hash(key), c, d),
 ) -> Node/Answers(
-    Node/wedge(c, d, n2, key, Hash/hash(key), v, @small_d),
+    Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d),
     n,
     Hash/hash(key),
     Option/some(v)) =>
     Eq/subst(
         (t: Node(K, V)) =>
             Node/Answers(
-                Node/wedge(c, d, t, key, Hash/hash(key), v, @small_d),
+                Node/wedge(c, d, t, key, Hash/hash(key), v, @wedging.small_d),
                 n,
                 Hash/hash(key),
                 Option/some(v)),
         Eq/sym(back),
-        Node/wedge_answers(
-            c,
-            d,
-            n,
-            key,
-            Hash/hash(key),
-            v,
-            @small_d,
-            Eq/refl(),
-            sound,
-            apart,
-            past,
-            at_d));
+        Node/wedge_answers(c, d, n, key, Hash/hash(key), v, Eq/refl(), sound, wedging));
 
 --- The empty map has no value at any key.
 pub let of_empty(
@@ -109,9 +94,8 @@ pub let of_insert(
     match Node/insert(m.root, key, Hash/hash(key), v, @Eq/refl(), @m.sound)
     | vacant(_) => Eq/refl()
     | added(_, @_, @answers, @_) | replaced(_, @_, @answers, @_) => answers(Hash/hash(key))
-    | parted(n2, c, d, @back, @_, @apart, @past, @at_d, @small_d) =>
-        parted_answers(m.root, n2, key, v, c, d, @small_d, back, m.sound, apart, past, at_d)(
-            Hash/hash(key))
+    | parted(n2, c, d, @back, @wedging) =>
+        parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging)(Hash/hash(key))
     end;
 
 --- `Map/insert` leaves the value at every other key as it was.
@@ -143,15 +127,15 @@ pub let of_insert_other(
                 Eq/refl()))
     | added(n2, @_, @answers, @_) | replaced(n2, @_, @answers, @_) =>
         elsewhere(m.root, n2, key, Option/some(v), other, codes, answers)
-    | parted(n2, c, d, @back, @_, @apart, @past, @at_d, @small_d) =>
+    | parted(n2, c, d, @back, @wedging) =>
         elsewhere(
             m.root,
-            Node/wedge(c, d, n2, key, Hash/hash(key), v, @small_d),
+            Node/wedge(c, d, n2, key, Hash/hash(key), v, @wedging.small_d),
             key,
             Option/some(v),
             other,
             codes,
-            parted_answers(m.root, n2, key, v, c, d, @small_d, back, m.sound, apart, past, at_d))
+            parted_answers(m.root, n2, key, v, c, d, back, m.sound, wedging))
     end;
 
 --- `Map/remove` leaves no value at its key.
