@@ -74,7 +74,6 @@ fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
 ///
 /// Every rung is compiled, the ones past the first acceptance included: the floor measurements in `reduction` walk the same ladder and stop at the first budget that accepts, which is reading a floor off the very property this asserts.
 #[test]
-#[ignore = "a sweep: compiles every program at every rung of a doubling ladder"]
 fn acceptance_is_upward_closed_in_the_budget() {
     let programs = [
         (
@@ -153,7 +152,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
                 (Ok(()), None) => accepted_at = Some(*budget),
                 (Ok(()), Some(_)) => {}
                 (Err(refusal), None) => assert!(
-                    refusal.contains("ran out"),
+                    refusal.contains("budget spent"),
                     "{label}, at {budget}: refused below its first acceptance for something other than the budget:\n{refusal}",
                 ),
                 (Err(refusal), Some(floor)) => panic!(

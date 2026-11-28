@@ -58,7 +58,6 @@ fn a_nonzero_result_past_the_limb_array_capacity_refuses_before_allocating_the_r
 
 /// A count is read from the host-tainted table so neither folder can answer it. Each run retains and shifts a half-gibibyte magnitude, reaching both sides of the old saturation boundary.
 #[test]
-#[ignore = "requires about 1 GiB of guest heap per run"]
 fn a_count_past_one_word_keeps_each_bit_of_the_result() {
     let rows = [
         "Nat/to_str(Nat/shr(Nat/shl(1, 4294967295 + n), 4294967294 + n))",

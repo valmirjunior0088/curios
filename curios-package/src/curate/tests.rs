@@ -241,13 +241,8 @@ fn a_path_catalog_row_resolves_against_the_umbrella() {
 
 /// A revision this machine is serving, fetched end to end.
 ///
-/// Ignored because it shells out to `git`, which the rest of the suite does not depend on — but the remote is a `file://` URL on this machine, so it needs no network, and it exercises every step the real path takes: init, fetch, checkout, dropping the repository's metadata, hashing what is left, and placing it under that hash. Run it with
-///
-/// ```sh
-/// cargo test --package curios-package -- --ignored a_fetched_revision
-/// ```
+/// It shells out to `git`, as the fetch it holds does, and the remote is a `file://` URL on this machine, so it needs no network, and it exercises every step the real path takes: init, fetch, checkout, dropping the repository's metadata, hashing what is left, and placing it under that hash.
 #[test]
-#[ignore = "shells out to git; the remote is local, so this needs no network"]
 fn a_fetched_revision_is_verified_and_placed() {
     let files = &[
         (
@@ -348,7 +343,6 @@ fn pinned(origin: &Path, rev: &str, hash: &TreeHash) -> Acquisition {
 ///
 /// **The deep fetch never reaches for `FETCH_HEAD`.** A refspec-less fetch points `FETCH_HEAD` at the remote's default branch, so falling back to it would deliver *that* for any pin the shallow fetch could not serve — a wrong `rev` included. The hash would then refuse what arrived, which reads as "your hash is wrong" and sends a reader to correct the one column that is right; correcting it would pin whatever the default branch held that day.
 #[test]
-#[ignore = "shells out to git; the remote is local, so this needs no network"]
 fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
     let files = &[
         (
@@ -397,7 +391,6 @@ fn a_revision_the_remote_does_not_hold_is_refused_naming_the_revision() {
 ///
 /// The other side of the refusal above, and the reason it is not simply a deleted fallback: a shallow fetch of a *ref* leaves no local branch of that name, so `FETCH_HEAD` is the only spelling of what it brought. Checking out by name is what the deep fetch does, and only it.
 #[test]
-#[ignore = "shells out to git; the remote is local, so this needs no network"]
 fn a_pin_naming_a_branch_or_a_tag_is_delivered() {
     let files = &[
         (
@@ -448,7 +441,6 @@ fn a_pin_naming_a_branch_or_a_tag_is_delivered() {
 
 /// A tree pinned through two mirrors is one acquisition: `app` pins `shape` through its origin and `app`'s path dependency `mid` pins the same snapshot through a bare clone of it, and `curate` fetches it once and reports it once. The set of acquisitions tells the two apart by `url`, so this is the loop's own dedup under test, not the set's.
 #[test]
-#[ignore = "shells out to git; the remote is local, so this needs no network"]
 fn a_tree_pinned_through_two_mirrors_is_fetched_once() {
     let files = &[
         (
