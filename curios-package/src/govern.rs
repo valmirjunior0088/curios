@@ -14,8 +14,7 @@ use {
         Cabinet, FormatSettings, MANIFEST, Manifest, Package, Refused, Step, Umbrella,
         compiler_requirement, format_owner, require_compiler,
     },
-    curios_common::{OsError, Report},
-    curios_module::identity,
+    curios_common::{OsError, Report, identity},
     std::{
         collections::BTreeMap,
         path::{Path, PathBuf},

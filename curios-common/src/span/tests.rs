@@ -1,4 +1,7 @@
-use super::*;
+use {
+    super::*,
+    std::{env, ptr},
+};
 
 /// The line of `span`'s pane, and its marks behind the padding that stands them under what they mark.
 fn paned(span: &Span) -> (String, String) {
@@ -415,5 +418,41 @@ fn an_os_error_is_worded_without_its_number() {
         ))
         .to_string(),
         "stream did not contain valid UTF-8"
+    );
+}
+
+/// A file that does not exist is spelled by its canonical parent and its name, and a bare name's parent is the current directory — not the empty path, which canonicalizes to nothing and left the relative name as given, so every caller read it as a path with no directory at all.
+#[test]
+fn a_bare_name_the_disk_does_not_hold_is_spelled_under_the_current_directory() {
+    let here = env::current_dir().unwrap().canonicalize().unwrap();
+
+    assert_eq!(
+        identity(Path::new("curios-does-not-exist.crs")),
+        here.join("curios-does-not-exist.crs")
+    );
+    assert_eq!(
+        identity(Path::new("src/curios-does-not-exist.crs")),
+        here.join("src").join("curios-does-not-exist.crs")
+    );
+}
+
+/// A source spells its file once: asked again it hands back the spelling it found, the same allocation, which is what a reader telling many sources' files apart at every check pays once a source; text no file holds spells none, and a source held as another file's spells that file. Mutation-checked: with the spelling made at each asking, the two askings hand back two allocations.
+#[test]
+fn a_source_spells_its_file_once() {
+    let file = Path::new("src/curios-does-not-exist.crs");
+    let source = Source::held(file, "");
+    let first = source
+        .identity()
+        .expect("a source held as a file's spells it");
+
+    assert_eq!(first, identity(file));
+    assert!(ptr::eq(first, source.identity().expect("spelled again")));
+    assert_eq!(Source::inline("").identity(), None);
+
+    let moved = Source::of(None, Some(file.to_path_buf()), "")
+        .with_file(Some("src/curios-is-elsewhere.crs".into()));
+    assert_eq!(
+        moved.identity(),
+        Some(identity(Path::new("src/curios-is-elsewhere.crs")).as_path())
     );
 }

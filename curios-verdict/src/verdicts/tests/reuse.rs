@@ -3,9 +3,9 @@
 use {
     super::test_support::*,
     crate::verdicts::*,
-    curios_common::{Qualifier, fill, test_support::*},
+    curios_common::{Qualifier, fill, identity, test_support::*},
     curios_core::{Anchors, Certification, Global},
-    curios_module::{identity, open_entrypoint},
+    curios_module::open_entrypoint,
     curios_package::{Governing, order},
     curios_pipeline::{Fold, Progress},
     std::{cell::RefCell, collections::BTreeMap, path::Path},
@@ -190,8 +190,8 @@ fn a_reused_unit_lies_in_its_packages_files() {
         Some("/shape/lib.crs")
     );
     assert_eq!(
-        label.source.file().map(identity),
-        Some(identity(&shape.join("lib.crs")))
+        label.source.identity(),
+        Some(identity(&shape.join("lib.crs")).as_path())
     );
 }
 

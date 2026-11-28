@@ -42,7 +42,6 @@ pub fn clusters(text: &str) -> impl Iterator<Item = (&str, usize)> {
 /// One unit of input text — its name and its file where it has them, or inline text with neither — always handed out as `Arc<Source>` so every [`Span`] into it shares the one allocation instead of copying or re-reading the text, and so a span can cross a thread. Reference-counted rather than interned: a language server loads a new text on every edit, and a count is what frees the old one once nothing points into it.
 ///
 /// **A name is stored and a file is not.** What a source is named ([`SourceName`]) is what everything stored, recorded or keyed beyond one process holds, so a stored unit is the same bytes wherever its package stands. The file is where this process found the text, a path of this machine: it is resolved where a source is read, or restored for a unit whose package stands on the machine, and nothing archives it.
-#[derive(Debug)]
 #[curios_archive::archived]
 pub struct Source {
     /// What the source is named by its package, where a unit read it for one, or [`SourceName::stdin`].
@@ -54,6 +53,39 @@ pub struct Source {
     /// The byte offset each line begins at, found the first time a place in the text is named or a report quotes it, so that naming a place is a search rather than a count of every line before it. Never stored, being read off `text`.
     #[archived_skip]
     lines: OnceLock<Box<[usize]>>,
+    /// The one spelling two paths to `file` share ([`identity`]), found the first time anything asks, so that telling this source's file from another's spells it once however often it is asked. Never stored, being read off `file`.
+    #[archived_skip]
+    identity: OnceLock<Option<PathBuf>>,
+}
+
+/// The one spelling two paths to a file share: canonical when the file exists, and the canonical parent joined with the file name when it does not — so a document an editor has not saved yet still meets the `mod` declaration that will read it. A bare name's parent is the empty path, which spells the current directory and canonicalizes only when asked as one.
+pub fn identity(path: &Path) -> PathBuf {
+    if let Ok(canonical) = path.canonicalize() {
+        return canonical;
+    }
+
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) => match parent.as_os_str().is_empty() {
+            true => Path::new("."),
+            false => parent,
+        }
+        .canonicalize()
+        .map(|parent| parent.join(name))
+        .unwrap_or_else(|_| path.to_path_buf()),
+        _ => path.to_path_buf(),
+    }
+}
+
+/// A source prints as what it is, its name, its file and its text: what it has found of them since it was made, its line starts and its file's one spelling, is no part of it, so two sources of one text print alike whichever has been asked more.
+impl fmt::Debug for Source {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Source")
+            .field("name", &self.name)
+            .field("file", &self.file)
+            .field("text", &self.text)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Source {
@@ -64,6 +96,7 @@ impl Source {
             file,
             text: text.into(),
             lines: OnceLock::new(),
+            identity: OnceLock::new(),
         }
     }
 
@@ -96,7 +129,11 @@ impl Source {
 
     /// This source, held as the text of `file`: what a source restored for a unit is given, its name resolved where the unit's package stands.
     pub fn with_file(self, file: Option<PathBuf>) -> Self {
-        Self { file, ..self }
+        Self {
+            file,
+            identity: OnceLock::new(),
+            ..self
+        }
     }
 
     /// What the source is named: by the package a unit read it for, or as the text read from standard input; `None` for a source read for no package.
@@ -107,6 +144,13 @@ impl Source {
     /// The file the text was read from or stands in for, within this process; `None` for text no file holds, a source restored with no package standing on the machine among them.
     pub fn file(&self) -> Option<&Path> {
         self.file.as_deref()
+    }
+
+    /// The one spelling two paths to this source's file share ([`identity`]), spelled the first time it is asked for and kept; `None` for text no file holds.
+    pub fn identity(&self) -> Option<&Path> {
+        self.identity
+            .get_or_init(|| self.file.as_deref().map(identity))
+            .as_deref()
     }
 
     /// The text, which every [`Span`] into this source indexes by byte offset.

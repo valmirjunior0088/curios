@@ -12,8 +12,7 @@ use {
         Cabinet, FileHash, MANIFEST, Manifest, Refused, Row, Step, Target, TreeHash, deliver,
         deliver_module, misshapen, nearest_manifest, umbrella_over, unwritable,
     },
-    curios_common::{Code, OsError, Report, Source, write_whole},
-    curios_module::identity,
+    curios_common::{Code, OsError, Report, Source, identity, write_whole},
     std::{
         fs,
         path::{Component, Path, PathBuf},

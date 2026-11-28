@@ -19,7 +19,7 @@ use {
         Diagnosed, Diagnosis, Origin, Overlaid, Severity, Subject, checked, of_error, open,
         overlaid, tested_last,
     },
-    curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span},
+    curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
         Anchors, Binds, Certification, Declared, Definitions, Entrypoint, Free, Global, HeadKey,
         Imports, Item, Lexicon, Places, Spellings, StructDecl, Subterm, Term, Totality, UnitPaths,
@@ -28,7 +28,7 @@ use {
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
     curios_module::{
-        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, heading, identity,
+        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, heading,
     },
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Progress, prelude_documentation, spelling_at,
@@ -728,8 +728,8 @@ impl Reading {
             .borrow_mut()
             .entry(ptr::from_ref(source))
             .or_insert_with(|| {
-                curios_tracing::profile!("lies" => match source.file() {
-                    Some(file) => identity(file) == self.file,
+                curios_tracing::profile!("lies" => match source.identity() {
+                    Some(file) => file == self.file,
                     None => source
                         .name()
                         .is_some_and(|name| Path::new(name.as_str()) == self.asked),

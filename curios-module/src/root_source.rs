@@ -8,7 +8,7 @@
 
 use {
     super::{Error, LoadError, PackageRoot},
-    curios_common::{Mount, Qualifier, RootKind, Source, SourceName, is_identifier},
+    curios_common::{Mount, Qualifier, RootKind, Source, SourceName, identity, is_identifier},
     curios_parse::ParserError,
     curios_surface::{Module, TopItem},
     std::{
@@ -659,11 +659,11 @@ fn sourced(
 ///
 /// A parse that succeeds is the file's last good one from then on. One that fails is not entered and evicts nothing, and a source the thread does not hold — an earlier text of its file, or a text with no file — is parsed and not remembered.
 pub fn tree_of(source: &Arc<Source>) -> Result<Module, LoadError> {
-    let key = source.file().map(identity);
+    let key = source.identity();
 
     let hit = PARSED.with(|parsed| {
         let parsed = parsed.borrow();
-        let (held, tree) = parsed.get(key.as_ref()?)?.parsed.as_ref()?;
+        let (held, tree) = parsed.get(key?)?.parsed.as_ref()?;
 
         Arc::ptr_eq(held, source).then(|| tree.clone())
     });
@@ -675,7 +675,7 @@ pub fn tree_of(source: &Arc<Source>) -> Result<Module, LoadError> {
     PARSED.with(|parsed| {
         let mut parsed = parsed.borrow_mut();
 
-        if let Some(held) = key.as_ref().and_then(|key| parsed.get_mut(key))
+        if let Some(held) = key.and_then(|key| parsed.get_mut(key))
             && held
                 .read
                 .as_ref()
@@ -730,24 +730,6 @@ impl Overlay {
     /// The text held for `path`, if any.
     pub fn get(&self, path: &Path) -> Option<&str> {
         self.texts.get(&identity(path)).map(String::as_str)
-    }
-}
-
-/// The one spelling two paths to a file share: canonical when the file exists, and the canonical parent joined with the file name when it does not — so a document an editor has not saved yet still meets the `mod` declaration that will read it. A bare name's parent is the empty path, which spells the current directory and canonicalizes only when asked as one.
-pub fn identity(path: &Path) -> PathBuf {
-    if let Ok(canonical) = path.canonicalize() {
-        return canonical;
-    }
-
-    match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) => match parent.as_os_str().is_empty() {
-            true => Path::new("."),
-            false => parent,
-        }
-        .canonicalize()
-        .map(|parent| parent.join(name))
-        .unwrap_or_else(|_| path.to_path_buf()),
-        _ => path.to_path_buf(),
     }
 }
 

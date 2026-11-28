@@ -16,10 +16,8 @@ use {
         Cabinet, EXECUTABLE, Executable, Governing, LIBRARY, Package, Products, Refused, Target,
         module_below, module_of, order, reachable,
     },
-    curios_common::{Qualifier, Report, RootKind, Source, SourceName, is_identifier},
-    curios_module::{
-        Overlay, PackageRoot, RootSource, identity, open_entrypoint, overlay_entrypoint,
-    },
+    curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity, is_identifier},
+    curios_module::{Overlay, PackageRoot, RootSource, open_entrypoint, overlay_entrypoint},
     curios_surface::{Form, WrittenIn},
     std::{
         fs,

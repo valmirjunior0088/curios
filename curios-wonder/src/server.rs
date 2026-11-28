@@ -28,7 +28,7 @@ use {
     crate::{
         Answer, Asked, Diagnosed, Diagnosis, Ended, Placed, Severity, Silent, Stands, Telling,
     },
-    curios_common::{Class, Source, Span, Style, is_identifier_char},
+    curios_common::{Class, Source, Span, Style, identity, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
     curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Spelling},
@@ -610,8 +610,8 @@ impl Server {
 
     /// `span` as a place an editor opens. In a document the editor holds it is where the span stands in the buffer, and nothing where the buffer was edited there since the span was taken; in any other file it is the span's own range.
     fn located(&self, span: &Span) -> Option<Location> {
-        let path = curios_module::identity(span.source.file()?);
-        let range = match self.documents.get(&path) {
+        let path = span.source.identity()?;
+        let range = match self.documents.get(path) {
             Some(buffer) => {
                 let moved = Standing::of(span.source.text(), buffer).moved(span)?;
 
@@ -624,7 +624,7 @@ impl Server {
         };
 
         Some(Location {
-            uri: uri_of(&path)?,
+            uri: uri_of(path)?,
             range,
         })
     }
@@ -1463,7 +1463,7 @@ fn adapt(document: &Path, record: &Diagnosis) -> (PathBuf, Diagnostic) {
         Severity::Lint => DiagnosticSeverity::WARNING,
     };
 
-    let filed = |span: &Span| span.source.file().map(curios_module::identity);
+    let filed = |span: &Span| span.source.identity().map(Path::to_path_buf);
     let placed = record
         .report
         .span()
@@ -1646,7 +1646,7 @@ fn path_of(uri: &Uri) -> Option<PathBuf> {
         }
     }
 
-    Some(curios_module::identity(Path::new(
+    Some(identity(Path::new(
         &String::from_utf8_lossy(&bytes).into_owned(),
     )))
 }
