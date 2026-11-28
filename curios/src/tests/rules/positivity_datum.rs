@@ -1,4 +1,4 @@
-//! A value standing where data is expected, read past the type parameters it carries: a list beside a proof of its length, a vector, a proposition a stuck `match` computes, a callback, and what is no datum.
+//! A value standing where data is expected, read past the type parameters it carries: a list beside a proof of its length, a vector, a proposition a stuck `match` computes, a callback, and what is no datum: a value a proof casts to a variable it equates with a sort, a parameter answering a type where it stands outside a datum, and a family at a sort its caller states.
 
 use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curios_elab::Error};
 
@@ -143,4 +143,134 @@ fn what_is_no_datum_is_read_as_before() {
         vec![Polarity::Strict, Polarity::Mixed]
     );
     assert_eq!(polarities["/Tupled"], vec![Polarity::Mixed]);
+}
+
+// A value at a type a proof equates with a sort can be the type parameter itself: `W`'s `T` stands only inside the cast `G`'s `x` is handed, at `A`, a variable `p` equates with `Type`, and `G` puts what `x` casts back to left of an arrow. Read as a datum, `W` would be `Unused` in `T`, and a family holding a `W` of itself would hold a function out of itself; `T` reads `Neg`, while the cast's head and its instance, which only select its one arm, are read past.
+//
+// Mutation-checked at `curios-analysis`'s data classification: reading a variable as data reads `W` `Unused` in `T`.
+#[test]
+fn a_value_a_proof_casts_to_a_variable_it_equates_with_a_sort_carries_the_type_parameter() {
+    let polarities = family_polarities(
+        r#"
+        use /std/{Eq};
+
+        pub induct E: pub Type
+        end
+
+        pub let down(@B: Type, q: Eq()(B, Type), x: B) -> Type =>
+            Eq/subst((X: Type) => X, q, x);
+
+        pub induct G(B: Type, q: Eq()(B, Type), x: B): pub Type
+        | mk(f: (down(q, x)) -> E)
+        end
+
+        pub induct W(T: Type, A: Type, p: Eq()(A, Type)): pub Type
+        | mk(g: G(A, p, Eq/subst((X: Type) => X, Eq/sym(p), T)))
+        end
+
+        /std/print("")
+        "#,
+    );
+    assert_eq!(
+        polarities["/W"],
+        vec![Polarity::Neg, Polarity::Unused, Polarity::Unused]
+    );
+}
+
+// A proof standing as a datum may equate a variable with a sort: `IsType(A)` holds no payload, so its proof is data and is read past, but the value `G` casts by it stands at `A`, which `W` hands `Type`, a sort, so `T` there is read where it stands, left of the arrow `G` puts the cast's answer in.
+//
+// Mutation-checked at `curios-analysis`'s data classification: reading a sort as data reads `W` `Unused` in `T`.
+#[test]
+fn a_proof_datum_equating_a_variable_with_a_sort_leaves_the_value_it_casts_read() {
+    let polarities = family_polarities(
+        r#"
+        pub induct E: pub Type
+        end
+
+        pub induct IsType: (X: Type) -> pub Prop
+        | is(): (Type)
+        end
+
+        pub let castT(@A: Type, p: IsType(A), x: A) -> Type =>
+            match p | is() => x end;
+
+        pub induct G(A: Type, p: IsType(A), x: A): pub Type
+        | mk(f: (castT(p, x)) -> E)
+        end
+
+        pub induct W(T: Type): pub Type
+        | mk(g: G(Type, IsType/is(), T))
+        end
+
+        /std/print("")
+        "#,
+    );
+    assert_eq!(polarities["/W"], vec![Polarity::Neg]);
+}
+
+// A parameter answering a type is read past inside a datum and nowhere else: `W`'s `F` stands in the count `Measure` makes of `m`, which alone reads `Unused`, and is handed to `G` at a parameter that answers a type, which is no datum, so it is read there at what `G` makes of its `H`, applied left of an arrow, and `W` is `Mixed` in it.
+#[test]
+fn a_parameter_answering_a_type_read_past_in_a_datum_is_read_where_else_it_stands() {
+    let polarities = family_polarities(
+        r#"
+        use /std/{Nat, Eq};
+
+        pub induct E: pub Type
+        end
+
+        pub let Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
+            match k | 0 => 0 | m + 1 => Measure(@G, m) end;
+
+        pub induct G(H: (Nat) -> Type, n: Nat): pub Type
+        | mk(f: (H(n)) -> E)
+        end
+
+        pub induct W(F: (Nat) -> Type, k: Nat): pub Type
+        | mk(m: Nat, @ok: Eq()(Measure(@F, m), k), g: G(F, k))
+        end
+
+        /std/print("")
+        "#,
+    );
+    assert_eq!(polarities["/W"], vec![Polarity::Mixed, Polarity::Mixed]);
+}
+
+// A family that leaves its parameter's sort to its caller is data only where its payloads are at the sort a use states: `Maybe(Type)` holds a type, so the `some(T)` `G` is handed is no datum, and `N`, holding a `W` of itself through it, reaches itself left of the arrow `G` puts `Unwrap` in. The control hands `G` a `none()`.
+#[test]
+fn a_family_leaving_its_sort_to_its_caller_is_no_datum_at_a_sort() {
+    control(
+        r#"
+        induct E: pub Type
+        end
+
+        induct Maybe(A: Sort): pub Type
+        | some(x: A)
+        | none()
+        end
+
+        let Unwrap(d: Maybe(Type)) -> Type =>
+            match d | some(x) => x | none() => {} end;
+
+        induct G(d: Maybe(Type)): pub Type
+        | mk(f: (Unwrap(d)) -> E)
+        end
+
+        induct W(T: Type): pub Type
+        | mk(g: G(Maybe/none()))
+        end
+
+        induct N: pub Type
+        | tip()
+        | node(w: W(N))
+        end
+
+        /std/print("maybe")
+        "#,
+        b"maybe",
+    )
+    .refused(&[("G(Maybe/none())", "G(Maybe/some(T))")])
+    .by_elaborator_in(
+        "/N",
+        |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/N")),
+    );
 }
