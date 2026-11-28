@@ -16,6 +16,6 @@ The attribute macro behind `curios-archive`: `#[archived]`, which derives rkyv's
 
 ### The field markers are inert
 
-**Decision.** `#[archived_with(Adapter)]` and `#[archived_omit_bounds]` are declared by nothing; the macro consumes them and rewrites them into the `rkyv(…)` helper.
+**Decision.** `#[archived_with(Adapter)]`, `#[archived_skip]` and `#[archived_omit_bounds]` are declared by nothing; the macro consumes them and rewrites them into the `rkyv(…)` helper.
 
 **Rationale.** A marker written outside an `#[archived]` item is an unresolved-attribute error rather than a line that silently does nothing, and consuming them here lets rkyv be spelled nowhere but its two owning crates.

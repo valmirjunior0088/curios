@@ -8,6 +8,11 @@
 
 use {curios_abi::ForeignStore, curios_common::grown, std::collections::HashMap};
 
+// Declared first, under `#[macro_use]`: `wasm!` reaches every module after this one by its text, and takes no path.
+#[macro_use]
+mod shorthand;
+use shorthand::*;
+
 mod machine;
 use machine::*;
 
@@ -65,9 +70,6 @@ use flt_emitter::*;
 
 mod turn_emitter;
 use turn_emitter::*;
-
-mod shorthand;
-use shorthand::*;
 
 mod types;
 use types::*;

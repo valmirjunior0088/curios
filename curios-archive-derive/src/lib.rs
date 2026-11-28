@@ -20,9 +20,9 @@ use proc_macro::{Delimiter, Group, TokenStream, TokenTree};
 ///
 /// # Field markers
 ///
-/// A field says `#[archived_with(SomeAdapter)]` or `#[archived_omit_bounds]`, and this rewrites it into the `rkyv(…)` helper. Both are inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
+/// A field says `#[archived_with(SomeAdapter)]`, `#[archived_skip]`, which leaves it out of the archive and restores its default, or `#[archived_omit_bounds]`, and this rewrites it into the `rkyv(…)` helper. Each is inert: nothing declares them, so a field carrying one outside an `#[archived]` item is an unresolved-attribute error rather than a silently ignored line.
 ///
-/// Recognizing a marker needs no grammar — it is `#`, a bracket group, and one of two idents — so the walk is over token trees and this crate depends on nothing.
+/// Recognizing a marker needs no grammar — it is `#`, a bracket group, and one of three idents — so the walk is over token trees and this crate depends on nothing.
 #[proc_macro_attribute]
 pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
     let arguments = args.to_string();
@@ -43,9 +43,9 @@ pub fn archived(args: TokenStream, item: TokenStream) -> TokenStream {
     };
 
     let derives = "derive(\
-        ::curios_archive::Archive, \
-        ::curios_archive::Serialize, \
-        ::curios_archive::Deserialize\
+        ::curios_archive::rkyv::Archive, \
+        ::curios_archive::rkyv::Serialize, \
+        ::curios_archive::rkyv::Deserialize\
     )";
     let redirect = format!("rkyv(crate = ::curios_archive::rkyv{forwarded})");
 
@@ -71,6 +71,7 @@ fn field_clause(group: &Group) -> Option<String> {
 
     match name.to_string().as_str() {
         "archived_omit_bounds" => Some("omit_bounds".to_string()),
+        "archived_skip" => Some("with = ::curios_archive::rkyv::with::Skip".to_string()),
         "archived_with" => match inner.next()? {
             TokenTree::Group(argument) if argument.delimiter() == Delimiter::Parenthesis => {
                 Some(format!("with = {}", argument.stream()))
@@ -83,7 +84,7 @@ fn field_clause(group: &Group) -> Option<String> {
 
 /// Rewrite this crate's inert field markers into the rkyv helper attributes they stand for, everywhere in `stream`.
 ///
-/// The walk is over token trees rather than a parsed item, which is what keeps this crate free of `syn`. It can afford to be: a marker is `#` followed by a bracket group whose first token is one of two idents, and recognizing that needs no grammar. Anything else is copied through untouched, so a form this does not know is a form it cannot damage.
+/// The walk is over token trees rather than a parsed item, which is what keeps this crate free of `syn`. It can afford to be: a marker is `#` followed by a bracket group whose first token is one of three idents, and recognizing that needs no grammar. Anything else is copied through untouched, so a form this does not know is a form it cannot damage.
 fn rewrite_markers(stream: TokenStream) -> TokenStream {
     let mut rewritten = Vec::new();
     let mut trees = stream.into_iter().peekable();

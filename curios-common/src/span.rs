@@ -48,11 +48,11 @@ pub struct Source {
     /// What the source is named by its package, where a unit read it for one, or [`SourceName::stdin`].
     name: Option<SourceName>,
     /// The file the text was read from or stands in for, within this process.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     file: Option<PathBuf>,
     text: String,
     /// The byte offset each line begins at, found the first time a place in the text is named or a report quotes it, so that naming a place is a search rather than a count of every line before it. Never stored, being read off `text`.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lines: OnceLock<Box<[usize]>>,
 }
 
@@ -237,7 +237,7 @@ impl Span {
 #[curios_archive::archived]
 pub struct Location {
     pub name: Option<SourceName>,
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     pub file: Option<PathBuf>,
     pub line: usize,
     pub column: usize,
@@ -306,7 +306,7 @@ pub struct Report {
 #[curios_archive::archived]
 pub enum About {
     Place(Span),
-    Path(#[archived_with(curios_archive::AsString)] PathBuf),
+    Path(#[archived_with(curios_archive::rkyv::with::AsString)] PathBuf),
     Named(String),
 }
 

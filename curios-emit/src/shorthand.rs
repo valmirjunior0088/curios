@@ -144,7 +144,7 @@ pub fn either(
     }
 }
 
-/// One piece of an instruction sequence: a single instruction or a run of them, so [`wasm!`] can splice either.
+/// One piece of an instruction sequence: a single instruction or a run of them, so `wasm!` can splice either.
 pub trait Chunk {
     fn push_into(self, instrs: &mut Vec<curios_wasm::Instr>);
 }
@@ -169,8 +169,6 @@ macro_rules! wasm {
         instrs
     }};
 }
-
-pub(super) use wasm;
 
 /// One helper's parameters and locals, declared as its body names them.
 #[derive(Default)]

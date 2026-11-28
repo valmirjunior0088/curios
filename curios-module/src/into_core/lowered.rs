@@ -408,10 +408,10 @@ pub fn in_walk_order(records: impl IntoIterator<Item = HeldRecord>) -> Records {
 #[curios_archive::archived]
 pub struct BaselineHalf {
     /// What each source declaration lowered to beside its items, by the place of its first item (`Records`).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     pub declarations: Records,
     /// Each file-backed module's scan, by the module.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     pub scans: Scans,
     /// Every binding the `use` declarations of each module body read, by the module: what the scope of its body can move with. A body that reads none holds none.
     #[archived_with(curios_common::InSharedKeyOrder)]

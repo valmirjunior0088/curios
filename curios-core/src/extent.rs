@@ -210,7 +210,7 @@ struct Sited {
 #[curios_archive::archived]
 pub struct Anchors {
     /// By anchor and then by stamp, so an anchor's texts are neighbours, and ordered by what is anchored, so a stored table is the same bytes whichever process wrote it.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     texts: Sorted<(Anchor, u32), Sited>,
     /// Where each definition's name was written, for the ones a name was written for: a constructor's tag and a method's label as much as a `let`'s, the head of a `satisfy` for the witness it declares.
     #[archived_with(InKeyOrder)]

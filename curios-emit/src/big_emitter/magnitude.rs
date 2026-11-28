@@ -4,7 +4,7 @@
 
 use super::{
     BigEmitter, BigHelper, Chunk, Scope, block, br, br_if, either, get, i32_const, i32_type,
-    i64_const, i64_type, len, repeat, return_if, set, tee, walk, wasm, when,
+    i64_const, i64_type, len, repeat, return_if, set, tee, walk, when,
 };
 
 /// The limb base, `2³²`, as the 64-bit intermediates compare against it.

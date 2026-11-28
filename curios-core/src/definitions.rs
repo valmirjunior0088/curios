@@ -77,10 +77,10 @@ pub struct Certification {
     /// What judging each definition read of other items: what a later walk over the unit decides by which of these verdicts stand, and what nothing compiled after the unit reads.
     ///
     /// **Of the unit's baseline half**, as its traces are: skipped where the record is stored, stored beside it, each definition's reads a blob ([`Certification::recorded`]), handed back where it is restored ([`Certification::with_reads`]), and read when a walk over the unit first asks.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     reads: Recorded<Read>,
     /// What judging each definition read, read backwards. See [`ReadBy`].
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     read_by: OnceCell<ReadBy>,
 }
 
@@ -289,7 +289,7 @@ pub type HeldReads = Rc<ReadRecord>;
 #[curios_archive::archived]
 pub struct Read {
     /// What judging each definition read of other items: stored apart, a blob for each ([`ReadTable`]), and handed back where the record is restored ([`Records`]), what is archived with it being the rest.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     by: Sorted<Global, HeldReads>,
     /// What the walk read of each declaration its unit does not hold, another unit's. See [`Abroad`].
     #[archived_with(InKeyOrder)]

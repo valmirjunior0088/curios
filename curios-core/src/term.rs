@@ -78,16 +78,16 @@ pub struct Term {
 #[curios_archive::archived]
 struct Node {
     /// The eager derivations — hash, `reach`, and the containment flags — packed behind one filled bit; see [`ScalarCache`].
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     scalars: ScalarCache,
     /// The one derivation left lazy. A set of mentions per node would dominate the archive it is stored in, and unlike the scalars it is wanted by a minority of nodes on a given compilation.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     mentions: MentionCache,
     /// The node's universe-erased projection, filled on first demand and only for a node that carries universe data — a node that carries none projects to itself and stores nothing. What the elaborator's reduction cache keys on beside the exact term, so that two spellings of one term differing in nothing but their levels — the one checking wrote with metavariables and the one totality reads with them solved — reach one entry.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     erased: std::cell::OnceCell<Term>,
     /// What the node is ranked by among the atoms of a reading, made of its children's and filled on first demand for the node and every node beneath it (`term/rank.rs`); a node that holds no minted identity is ranked by its structural hash, which the scalars keep, and summarized as that hash where an atom above it asks. Behind a pointer, since a minority of nodes are ever ranked and a rank hands the summary out as its tie.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     ranked: std::cell::OnceCell<Rc<rank::Ranked>>,
     subterm: Subterm,
 }

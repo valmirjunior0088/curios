@@ -128,9 +128,9 @@ pub struct Module {
     items: Vec<StatementId>,
     entry: Option<BlockId>,
     imports: Imports,
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     constant_index: HashMap<Constant, ConstantId>,
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     imported_at: BTreeMap<(FamilyId, u32), ConstructorId>,
 }
 

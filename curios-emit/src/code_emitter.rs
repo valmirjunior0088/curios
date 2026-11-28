@@ -3,7 +3,7 @@ use {
         BigHelper, Bitwise, Chunk, Context, EmissionArg, EmissionCode, EmissionValueName, Envelope,
         FltHelper, ImmediateLayout, LoadAs, RopeData, Table, block, box_instrs, br, br_if, call,
         concrete_val, either, get, i32_const, i32_type, null, rounding_code, set, slot_zero_instrs,
-        tee, wasm, when,
+        tee, when,
     },
     curios_num::Rounding,
 };

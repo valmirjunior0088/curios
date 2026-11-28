@@ -2,7 +2,7 @@
 //!
 //! **What only some readers want is restored by the reader that wants it.** A value restored with everything around it is paid for by every reader of what is around it. One held as the bytes it was stored as costs a reader that never asks nothing but the bytes, and the first that asks one decoding.
 //!
-//! The bytes are the value's own archive, written apart from the archive of whatever holds the [`Deferred`]: the holder skips the field (`#[archived_with(curios_archive::Skip)]`), stores [`Deferred::bytes`] where it stores itself, and hands them back through [`Deferred::stored`] where it is restored. So nothing of the value is shared by pointer with the holder's archive, and a value that shares nodes with it does not belong in one.
+//! The bytes are the value's own archive, written apart from the archive of whatever holds the [`Deferred`]: the holder skips the field (`#[archived_skip]`), stores [`Deferred::bytes`] where it stores itself, and hands them back through [`Deferred::stored`] where it is restored. So nothing of the value is shared by pointer with the holder's archive, and a value that shares nodes with it does not belong in one.
 //!
 //! **Many values stored apart share the buffer they were read from.** A holder of one deferred value for each of its declarations stores their bytes one after another ([`joined`]) and hands each back as a run of the one buffer ([`parted`]), so opening it copies nothing and decodes nothing, and a holder made from another's values stores the bytes of each one it kept as they are.
 

@@ -2,7 +2,7 @@
 //!
 //! Why the dependency is named here and nowhere else, why a type rkyv cannot archive is described by a stand-in written once, and why the entry points fix rkyv's error type are `README.md`'s decisions.
 //!
-//! **Nothing outside this crate and its `curios-archive-derive` companion names `rkyv` in code** — not a type, not a trait, not a function, not the helper attribute — so grepping the workspace finds it only in prose and file names.
+//! **Nothing outside this crate and its `curios-archive-derive` companion names `rkyv` but through this crate's door**, `curios_archive::rkyv`, which the derive's expansion writes and a field taking one of rkyv's own adapters names — not a type, not a trait, not a function, not the helper attribute otherwise.
 //!
 //! # Using it
 //!
@@ -18,7 +18,7 @@
 //!
 //! [`archived`] takes one keyword, `recursive`, which emits the serialize/deserialize/bytecheck bounds a type that reaches itself needs. Anything else is forwarded verbatim into rkyv's own clause, which is how `derive(PartialEq, Eq, Hash)` reaches the archived type.
 //!
-//! Fields say `#[archived_with(Adapter)]` and `#[archived_omit_bounds]`. Both are inert markers the macro consumes; nothing declares them, so one written outside an `#[archived]` item is an unresolved-attribute error rather than a line that silently does nothing.
+//! Fields say `#[archived_with(Adapter)]`, `#[archived_skip]` and `#[archived_omit_bounds]`. Each is an inert marker the macro consumes; nothing declares them, so one written outside an `#[archived]` item is an unresolved-attribute error rather than a line that silently does nothing.
 //!
 //! # When rkyv cannot archive a type directly
 //!
@@ -45,11 +45,5 @@ pub use spelled::{BySpelling, ByText, Segments, Spelled, SpelledText};
 mod serialize;
 pub use serialize::{Serialized, access, deserialize, from_bytes, to_bytes};
 
+// The door [`archived`]'s expansion names rkyv through, and a field one of rkyv's own adapters, `#[archived_with(curios_archive::rkyv::with::AsString)]`: the crate this one seals, once and whole.
 pub use rkyv;
-
-pub use rkyv::{Archive, Deserialize, Serialize};
-
-/// rkyv's stock field adapters, flat, so a `with =` clause reads `curios_archive::Skip` rather than reaching three modules deep through the [`rkyv`] re-export.
-///
-/// Only the ones the workspace uses are here, and that is deliberate: a name absent from this list is a name nothing needed, so adding one is a decision someone makes rather than something a glob does silently.
-pub use rkyv::with::{AsString, Map, Skip};

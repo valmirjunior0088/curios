@@ -175,7 +175,7 @@ pub type HeldAsked = Rc<AskedRecord>;
 #[curios_archive::archived]
 pub struct AskedItems {
     /// **Stored apart, a blob for each**, and handed back where the records are restored ([`Records`]): what is archived with the unit is the rest.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     items: Sorted<curios_core::Global, HeldAsked>,
     /// What the items read of declarations the unit does not hold, another unit's or no one's: each part with the digest it had, `None` where the name held no such part.
     ///

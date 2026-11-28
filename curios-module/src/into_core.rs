@@ -605,16 +605,16 @@ pub struct PreparedText {
     #[archived_with(curios_common::InSharedKeyOrder)]
     public: Table<PublicInterface>,
     /// Who can see each declaration of this unit: decided where it was lowered, or the first time something asks of a restored one, and kept. Never stored, being read off `table` and `public`.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     audiences: OnceCell<Audiences>,
     /// The unit's aliases, made the first time an audit asks and kept: a unit lowered over this one that changes no alias holds the same. Never stored, being read off the records.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     aliases: OnceCell<Rc<Aliases>>,
     /// Every absolute path this unit gives a global, made the first time a report spells a name over it or a unit lowered over it and kept — see [`PathsCell`]. Never stored, being read off `table`, `public` and `audiences`.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     paths: OnceCell<Rc<PathsCell>>,
     /// What a report spells this unit's own names by, made the first time a report over it or a unit lowered over it asks and kept — see [`LexiconCell`]. Never stored, being read off the lowered module.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lexicon: OnceCell<Rc<LexiconCell>>,
     /// The lowered module: what its elaboration reads, each item in hand where the unit was lowered in this process and read out of the bytes it was stored as where it was restored.
     ///
@@ -622,13 +622,13 @@ pub struct PreparedText {
     #[archived_with(curios_core::WithoutItems)]
     core: curios_core::Definitions,
     /// Where the unit's lowered items hold each name it declares, made the first time something asks: what finds a declaration's lowered form by its name, and says what it is with nothing read.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     places: OnceCell<curios_core::Places>,
     /// The declarations the unit's lowered items make, made the first time something asks: what its elaboration asks a declaration for by name.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     declarations: OnceCell<curios_core::Declarations>,
     /// What this unit, lowered over a baseline, holds otherwise than the baseline does ([`PreparedText::lowered_anew`], [`PreparedText::dropped`]). `None` for a unit lowered over none, and for one restored.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     revision: Option<Revision>,
     /// What this unit's lowering minted, which its elaboration's counters start above, with the names of each declaration that resolved to nothing. A count within the unit: nothing here resumes above a predecessor. Shared with the elaboration that seeds from it.
     #[archived_with(curios_archive::Shared)]
@@ -636,12 +636,12 @@ pub struct PreparedText {
     /// Every binding a `use` brought into scope, with the spelling a reader wrote it under and, per definition, the ones in scope where it was written — see `Context::imports`. What a goal report's candidate pool reaches beyond the names the program already mentions, and half of what a report spells a name by ([`PreparedText::spellings`]).
     ///
     /// **Stored apart from the unit**, each body's imports and each module's offer a blob ([`PreparedText::imports_recorded`]): they are read by the unit's own reports and its documentation, and by nothing compiled after it.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     imports: Recorded<curios_core::Imports>,
     /// The mounts this unit may name: the ones it declared a dependency on, or every open one in scope where it declared none, and its own. What its references were guarded by, and what drops a path it may not write from the table a report spells by.
     visible: Vec<Mount>,
     /// Every lint resolution alone decides — an import nothing resolved through, a declaration nothing reaches — worded here: what the unit's lints are gathered from where the unit is made, beside the binder lints elaboration decides from the sites each declaration's mints hold ([`curios_core::Mints::unread`]). Held by a unit lowered in this process alone: a unit stores the lints gathered of it, and a lowering over it reads its baseline half's.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lints: Vec<curios_core::Lint>,
     /// The prefix of every mount some reference of this unit was *written* under — see `Context::note_written`.
     reached: BTreeSet<Qualifier>,
@@ -650,33 +650,33 @@ pub struct PreparedText {
     /// Where each source declaration this unit was lowered from lies: what a position in one of its terms is resolved against where a report is made — see `curios_core::Anchors`.
     ///
     /// **Stored apart from the unit**, each source's texts a blob ([`PreparedText::anchors_recorded`]): a report placed in one of the unit's declarations reads them, and a lowering over the unit, and no compilation that reports nothing.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     anchors: Recorded<curios_core::Anchors>,
     /// The packages the unit was restored for, each standing where this machine holds it: what each source of its stored texts and of its files' scans is given its file by where they are restored ([`PreparedText::read_for`]). None for a unit lowered here, whose sources hold their files, and for one restored for no source, the prelude's image among them, whose sources hold their names alone.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     packages: Vec<PackageRoot>,
     /// What each source declaration lowered to beside its items, with what it asked of its scope, held by pointer since a unit lowered over this one keeps the ones that stand, and what each of the unit's files declared — see `lowered`.
     ///
     /// **The unit's baseline half: what a later lowering of the same sources reads, and nothing compiled after this unit does.** So it is no part of what the unit is stored as for its successors. It is stored beside that, each record and each file's scan a blob ([`PreparedText::baseline_digests`]), handed back where the unit is restored ([`PreparedText::with_baseline`]), and read when a lowering first asks.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     baseline: Recorded<BaselineHalf>,
     /// Who read each binding, of the unit's lowered declarations read backwards: made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline ([`LookupReaders`]).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lookups: OnceCell<LookupReaders>,
     /// Each module body's declarations, by the place of each one's first item, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline ([`Bodies`]).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     bodies: OnceCell<Bodies>,
     /// The declarations a later lowering may keep, by the text each was lowered from, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     by_text: OnceCell<Persistent<Key, i64>>,
     /// What the `unused-declaration` lint's roots reach of the unit's items, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline ([`Reachability`]).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     reachability: OnceCell<Rc<Reachability>>,
     /// How many module bodies import each module, made the first time a lowering over the unit asks, or handed over by the lowering that made the unit over a baseline: what says whether a module is still offered once a body stops importing it.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     importers: OnceCell<Persistent<Qualifier, usize>>,
     /// What the entry's terms name, each a root of the lint, where the unit was lowered in this process: nothing for a unit with no entry, and `None` for one restored, whose entry no unit holds.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     entry_roots: Option<Rc<BTreeSet<curios_core::Global>>>,
 }
 

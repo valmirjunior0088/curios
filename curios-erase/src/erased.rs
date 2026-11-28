@@ -404,10 +404,10 @@ pub struct ErasedUnit {
     /// What erasing each item read of the declarations around it, by the first name the item declares — see the module documentation.
     ///
     /// **The unit's baseline half**, as a lowered unit keeps its own: stored beside what the unit is for its successors, each item's record a blob ([`ErasedUnit::recorded`]), handed back where the unit is restored ([`ErasedUnit::with_baseline`]), and read when an erasure over the unit first asks.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     asked: Recorded<AskedItems>,
     /// Who read what, of what erasing each item read, read backwards the first time an erasure over the unit asks ([`AskedBy`]).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     readers: OnceCell<AskedBy>,
 }
 

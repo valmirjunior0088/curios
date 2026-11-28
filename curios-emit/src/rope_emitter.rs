@@ -20,7 +20,7 @@ use {
     super::{
         BigHelper, Chunk, ImmediateLayout, RopeData, Scope, Table, block, br, br_if, branch, call,
         cast, concrete_val, declare_helper, either, field_get, field_set, get, i32_const, i32_type,
-        i64_const, i64_type, null, repeat, set, tee, wasm, when,
+        i64_const, i64_type, null, repeat, set, tee, when,
     },
     curios_abi::{WireLeaf, WireType},
 };

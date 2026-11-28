@@ -2,7 +2,7 @@
 
 use super::{
     Chunk, RopeData, br, branch, call, cast, concrete_val, either, field_get, field_set, get,
-    i32_const, i32_type, i64_const, i64_type, null, repeat, set, tee, wasm, when,
+    i32_const, i32_type, i64_const, i64_type, null, repeat, set, tee, when,
 };
 
 /// The flattening of [`RopeEmitter::emit_force_func`](super::RopeEmitter::emit_force_func) and the `write` it calls: the names of both functions' parameters and locals, and the instruction blocks that bear the invariants — the entry shortcuts, the first piece and where it puts the run, the write, memoization.

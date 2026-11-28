@@ -591,7 +591,7 @@ impl Imported<'_> {
 #[curios_archive::archived]
 pub struct Imports {
     /// Each module body's imports, in the order its `use` declarations bring them in, by the body. A body that imports nothing holds none.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     bodies: Sorted<Qualifier, Rc<Filed<Vec<Import>>>>,
     /// Per definition, where it was written.
     #[archived_with(InKeyOrder)]
@@ -599,10 +599,10 @@ pub struct Imports {
     /// Where the entrypoint tail was written: the end of the root body.
     tail: InScope,
     /// The public bindings of each module an entry imports: each label with what it resolves to, by label.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     members: Sorted<Qualifier, Rc<Filed<Offer>>>,
     /// What each module body's `use` and `mod` lines name, where they write it ([`LineName`]), by the body: a blob of its own, apart from the body's imports, so a line's place moving moves nothing a scope reads. A body whose lines name nothing holds none.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lines: Sorted<Qualifier, Rc<Filed<Vec<LineName>>>>,
 }
 

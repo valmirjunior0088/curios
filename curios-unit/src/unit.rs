@@ -31,7 +31,7 @@ enum Written {
     CoreText {
         mounts: Vec<Mount>,
         foreigns: ForeignStore,
-        #[archived_with(curios_archive::Skip)]
+        #[archived_skip]
         anchors: Rc<Anchors>,
     },
 }
@@ -51,27 +51,27 @@ struct Produced {
     #[archived_with(curios_core::WithoutItems)]
     core: Rc<Definitions>,
     /// Where `core` holds each name it defines, made the first time the unit is read by name and kept for as long as it is held: no compilation keys the unit again. Never stored, being read off `core`.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     places: Rc<OnceCell<Places>>,
     /// What a report spells this unit's names by, made the first time a report is made over the unit and kept beside its places: no report builds a table over the unit again. Never stored, being read off `core`.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     lexicon: Rc<OnceCell<Lexicon>>,
     /// What each of the unit's items erased to, in identities of its own and naming what another item binds by its name: this unit's alone, saying nothing of the units before it. Why is the crate `README.md`'s "An erased form is its item's".
     erased: Rc<ErasedUnit>,
     /// What each of the unit's declarations asked of the declarations around it as it elaborated: what a later compile of the same sources keeps a declaration's elaboration by.
     ///
     /// **Of the unit's baseline half, with the text's** ([`PreparedText::baseline_digests`]): nothing compiled after the unit reads it, so it is stored beside what the unit is for its successors, each declaration's trace a blob, and read when a compile over the unit first asks.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     traces: Rc<Recorded<Traces>>,
     /// What elaboration concluded of each of the unit's definitions besides their terms ([`Classifications`]): all that the elaboration of a unit compiled after this one reads of it. Gathered off the traces where the unit is made and stored with the unit, of its successors' half, so a compile after the unit restores none of its declarations' records.
     classifications: Rc<Classifications>,
     /// Who asked what, of the unit's traces read backwards: what a recompile over the unit finds what an edit could reach by. Made the first time a recompile over the unit asks, or handed over by the recompile that made the unit, and kept beside its places; never stored, being read off the traces.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     readers: Rc<OnceCell<Readers>>,
     /// Whether the unit is the compiler's own: restored out of bytes that are a constant of the executable, so one thing under one compiler. Never stored, being where the unit came from.
     ///
     /// **Nothing records a read of a fixed unit.** A baseline is offered by the compiler that made it — an object's header names the compiler that filed it, and a session lives in one process — so a fixed unit is the one every baseline was compiled after, and what a unit read of it is never asked again (`curios_elab::Established::fixed`).
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     fixed: bool,
 }
 

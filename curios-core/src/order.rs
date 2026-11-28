@@ -37,10 +37,10 @@ pub struct Order {
     #[archived_with(OrderTabled)]
     items: Sorted<Global, Rc<Reach>>,
     /// Every item by its key, its depth then its first name: the order itself, read off `items` the first time a revision asks and handed on by one. Never stored.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     keys: OnceCell<Sorted<(u32, Global), ()>>,
     /// The items that reach each name, by their first names: `items` read backwards the first time a revision asks, and handed on by one. Looked up, never walked. Never stored.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     readers: OnceCell<Persistent<Global, Rc<BTreeSet<Global>>>>,
 }
 

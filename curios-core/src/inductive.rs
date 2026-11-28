@@ -114,7 +114,7 @@ impl InductParam {
 #[curios_archive::archived]
 pub struct Constructors {
     cases: Vec<(Atom, InductParam)>,
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     positions: OnceLock<HashMap<Atom, usize>>,
 }
 

@@ -16,7 +16,7 @@
 use {
     super::{
         Chunk, Scope, Table, block, br, br_if, branch, call, declare_helper, either, f64_type, get,
-        i32_const, i32_type, i64_const, i64_type, repeat, set, tee, wasm, when,
+        i32_const, i32_type, i64_const, i64_type, repeat, set, tee, when,
     },
     curios_num::Rounding,
 };

@@ -11,7 +11,7 @@ mod magnitude;
 use super::{
     BigData, Chunk, FltHelper, Scope, Table, block, br, br_if, branch, call, cast, concrete_val,
     declare_helper, either, f64_type, field_get, get, i32_const, i32_type, i64_const, i64_type,
-    repeat, set, tee, wasm, when,
+    repeat, set, tee, when,
 };
 
 /// Every big-number helper, named by what it computes.

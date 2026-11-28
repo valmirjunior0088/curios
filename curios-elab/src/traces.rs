@@ -197,7 +197,7 @@ pub type Entry<'t> = (
 #[curios_archive::archived]
 pub struct Traces {
     /// **Stored apart, a blob for each**, and handed back where the traces are restored ([`Records`]): what is archived with the unit is the rest.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     declarations: Sorted<Global, HeldTrace>,
     /// What the declarations read of declarations the unit does not hold. See [`Foreign`].
     foreign: Rc<Foreign>,
@@ -209,7 +209,7 @@ pub struct Traces {
     /// The order the unit's items are stored in, with what each reaches of the unit and its depth: what a unit compiled over this one gives the order again from the items it made by ([`Order::revised`]).
     order: Order,
     /// The name each definition a record concludes of is filed under: the declaration's whose record holds what elaboration concluded of the definition ([`Concluded`]). Never stored, being read off the records where they are filed or restored.
-    #[archived_with(curios_archive::Skip)]
+    #[archived_skip]
     concluding: Sorted<Global, Global>,
 }
 
