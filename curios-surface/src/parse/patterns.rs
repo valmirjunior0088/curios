@@ -1,11 +1,12 @@
 use {
     super::{
-        BINDER_FOLLOWS_IMPLICIT, Grammar, MEMO_MATCH_PATTERN, MEMO_PATTERN, PARAMETER_IS_A_PATTERN,
-        PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led, member_ends, members,
-        parse_binder_label, parse_block_str, parse_keyword, parse_label, parse_line_str,
-        parse_literal, parse_mark, parse_name, parse_named_premise, parse_nat_digits, parse_number,
-        parse_place, parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
-        parse_written_word, refused, require_space, trimmed, unbindable,
+        BINDER_FOLLOWS_IMPLICIT, Grammar, IMPLICIT_MEMBER_IS_NAMED, MEMO_MATCH_PATTERN,
+        MEMO_PATTERN, PARAMETER_IS_A_PATTERN, PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led,
+        member_ends, members, parse_binder_label, parse_block_str, parse_keyword, parse_label,
+        parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
+        parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
+        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, trimmed,
+        unbindable,
     },
     crate::{
         Binder, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
@@ -34,7 +35,7 @@ fn parse_declared_member<'a, D: Grammar>(
         .parse(state)
 }
 
-// One Π-binder: `use Concept(args)`, or under `@` or no mark `label: type` or the type alone. A word no term can read, written with its type, is read and its report held ([`parse_unreadable_binder`]): the list is a lambda's as readily until the arrow after it says it is a function type's, which raises it.
+// One Π-binder: `use Concept(args)`, under no mark `label: type` or the type alone, or under `@` `label: type`. A word no term can read, written with its type, is read and its report held ([`parse_unreadable_binder`]): the list is a lambda's as readily until the arrow after it says it is a function type's, which raises it.
 pub fn parse_func_type_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncTypeParam<D>>> {
@@ -52,13 +53,20 @@ pub fn parse_func_type_param<'a, D: Grammar>(
                 })
                 .boxed(),
             Plicity::Explicit | Plicity::Implicit => parse_unreadable_binder::<_, D>
-                .or(parse_declared_member.map(move |(core, label, type_)| {
-                    Ok(FuncTypeParam {
-                        plicity,
-                        core,
-                        label,
-                        type_,
-                    })
+                // A hidden member is written under its name, so one written as its type alone is read and its report held, the list being a lambda's as readily until its arrow.
+                .or(parse_declared_member.flat_map(move |(core, label, type_)| {
+                    match (plicity, &label) {
+                        (Plicity::Implicit, None) => {
+                            refused(&start, IMPLICIT_MEMBER_IS_NAMED).boxed()
+                        }
+                        _ => pure(Ok(FuncTypeParam {
+                            plicity,
+                            core,
+                            label,
+                            type_,
+                        }))
+                        .boxed(),
+                    }
                 }))
                 .boxed(),
         })

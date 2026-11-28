@@ -41,6 +41,25 @@ pub const DEFINITION_NAMES_ITS_MEMBERS: &[&str] = &[
     "write `_` in the name's place where the body never names it",
 ];
 
+/// What refuses an `@` member written as its type alone where the site declares a binder: a function type's parameter and a constructor's payload.
+pub const IMPLICIT_MEMBER_IS_NAMED: &[&str] = &[
+    "an `@` member is written with its name",
+    "write `@x: T`",
+    "write `_` in the name's place where nothing names it",
+];
+
+/// What refuses a structure's `@` field written as its type alone: a field has a name of its own, which `_` is not ([`FIELD_HAS_A_NAME`]).
+pub const HIDDEN_FIELD_IS_NAMED: &[&str] = &[
+    "a structure's `@` field is written with its name",
+    "write `@x: T`",
+];
+
+/// What refuses `_` where a field is labelled, in a structure or a tuple type.
+pub const FIELD_HAS_A_NAME: &[&str] = &[
+    "`_` is no field's name",
+    "name the field, `x: T`, or write a plain field as its type alone",
+];
+
 /// What refuses a type after `use` where the site binds.
 pub const BINDER_STATES_NO_USE_TYPE: &[&str] = &[
     "a `use` member is written `use _` here",
@@ -88,7 +107,7 @@ pub const CONCEPT_FIELD_TAKES_NO_IMPLICIT: &[&str] = &[
 /// What refuses a mark on a field of a tuple type.
 pub const TUPLE_FIELD_TAKES_NO_MARK: &[&str] = &[
     "a tuple type's field takes no mark",
-    "a hidden field is a structure's, `struct S: Type { n: Nat, @Holds(0 < n) }`",
+    "a hidden field is a structure's, `struct S: Type { n: Nat, @positive: Holds(0 < n) }`",
 ];
 
 /// What refuses a `use` member in a constructor pattern.

@@ -96,7 +96,7 @@ fn a_payload_takes_an_unnamed_implicit_member() {
         use /std/{Nat, Str, print};
         use /std/Bool/{Holds};
         induct Positive: pub Type
-        | at(n: Nat, @Holds(0 < n))
+        | at(n: Nat, @_: Holds(0 < n))
         end
         let value(p: Positive) -> Nat => match p | at(n, @_) => n end;
         print(Nat/to_str(value(Positive/at(4))))

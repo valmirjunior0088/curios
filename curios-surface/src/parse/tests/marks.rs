@@ -2,16 +2,16 @@
 
 use {crate::*, curios_common::Plicity, curios_module::SYNTAX};
 
-/// Every form a signature takes — a function type, a definition telescope, a payload, a type parameter — parses and prints back as written: a plain or `@` member named, or as its type alone where nothing after it reads the name, and a `use` premise as its type.
+/// Every form a signature takes — a function type, a definition telescope, a payload, a type parameter — parses and prints back as written: a plain member named, or as its type alone where nothing after it reads the name, an `@` member under its name, `_` where a binder is read by nothing, a structure's field under a name of its own, and a `use` premise as its type.
 #[test]
 fn a_signature_member_is_a_type_under_its_mark() {
     for source in [
-        "(n : Nat, Nat, @m : Nat, @Holds(0 < n), @_ : Holds(0 < n), use Show(Nat)) -> Nat",
+        "(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat",
         "let f(n : Nat, _ : Nat, @m : Nat, @_ : Holds(0 < n), use Show(Nat)) -> Nat => n; f",
         "satisfy (@A : Type, @_ : Holds(0 < 1), use Show(A)) -> Show(List(A)) { show = f } u",
-        "induct Pos : Type | at(n : Nat, Nat, @m : Nat, @Holds(0 < n)) end u",
+        "induct Pos : Type | at(n : Nat, Nat, @m : Nat, @_ : Holds(0 < n)) end u",
         "struct Slot(K : Type, @V : Type, use Key(K)) : Type { key : K } u",
-        "struct At : Type { n : Nat, @ok : Holds(0 < n), @Holds(0 < n) } u",
+        "struct At : Type { n : Nat, @ok : Holds(0 < n), @pos : Holds(0 < n) } u",
         "concept Fm(A : Type) : Type { use Show(A), fm(@B : Type, use Show(B), A, B) -> Str } u",
     ] {
         let entrypoint = source.parse::<Entrypoint>().unwrap();
@@ -90,11 +90,11 @@ fn a_list_two_grammars_share_is_refused_by_neither_before_its_arrow() {
     }
 }
 
-/// A structure's field is declared under `@` as a plain one is written, named or as its type alone, and a literal writes it the same way: named, alone in its run, or its place held.
+/// A structure's field is declared under `@` with its name, and a literal writes it named, alone in its run, or its place held.
 #[test]
 fn a_structures_field_and_its_entry_are_written_under_their_mark() {
     let TopItem::Struct(members) =
-        &"struct At : Type { n : Nat, @ok : Holds(0 < n), @Holds(0 < n) } u"
+        &"struct At : Type { n : Nat, @ok : Holds(0 < n), @pos : Holds(0 < n) } u"
             .parse::<Entrypoint>()
             .unwrap()
             .module
@@ -108,7 +108,7 @@ fn a_structures_field_and_its_entry_are_written_under_their_mark() {
         [Plicity::Explicit, Plicity::Implicit, Plicity::Implicit]
     );
     assert!(fields[1].param.label.is_some());
-    assert!(fields[2].param.label.is_none());
+    assert_eq!(fields[2].param.label.as_deref(), Some("pos"));
 
     for source in [
         "At { n = 1, @ok = p }",
@@ -225,6 +225,24 @@ fn a_refused_form_names_its_rule() {
             "let f(@_, n : Nat) -> Nat => n; u",
             "a definition names its plain and `@` parameters",
         ),
+        (
+            "(n : Nat, @Holds(0 < n)) -> Nat",
+            "an `@` member is written with its name",
+        ),
+        (
+            "induct Pos : Type | at(n : Nat, @Holds(0 < n)) end u",
+            "an `@` member is written with its name",
+        ),
+        (
+            "struct At : Type { n : Nat, @Holds(0 < n) } u",
+            "a structure's `@` field is written with its name",
+        ),
+        (
+            "struct At : Type { n : Nat, @_ : Holds(0 < n) } u",
+            "`_` is no field's name",
+        ),
+        ("struct At : Type { _ : Nat } u", "`_` is no field's name"),
+        ("{_ : Nat, Nat}", "`_` is no field's name"),
         (
             "satisfy (@A, use Show(A)) -> Show(List(A)) { show = f } u",
             "a definition names its plain and `@` parameters",

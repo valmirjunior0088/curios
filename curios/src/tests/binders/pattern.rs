@@ -59,7 +59,7 @@ fn a_hidden_payload_left_out_is_a_fact_in_the_arm() {
         use /std/{Nat, Str, print};
         use /std/Bool/{Holds};
         induct Positive: pub Type
-        | at(n: Nat, @Holds(0 < n))
+        | at(n: Nat, @_: Holds(0 < n))
         end
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
         let below(p: Positive) -> Nat => match p | at(n) => halve(n) end;

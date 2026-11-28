@@ -1,6 +1,6 @@
 use {
     super::{
-        Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led, members,
+        FIELD_HAS_A_NAME, Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led, members,
         parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
         parse_bytes_literal, parse_char_lit, parse_decorated_label, parse_func_pattern_param,
         parse_func_type_param, parse_held, parse_list_literal, parse_literal, parse_mark,
@@ -54,14 +54,14 @@ type SugaredField<D> = (Binder<D>, Vec<FuncTypeParam<D>>);
 
 // A Σ-type / struct-declaration field, past whatever mark its site takes: an optional label and the field type, or the signature sugar `label(params) -> type` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar. Shared by tuple types and `struct` decls. The sugared catch spans through `->`, so a positional field that merely starts with an application (`f(x)`) backtracks cleanly.
 pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TupleTypeParam<D>> {
-    parse_decorated_label::<D>
-        .and(
+    refuse_underscore_field_label
+        .or(parse_decorated_label::<D>.and(
             parse_literal("(")
                 .and_keep(sep_by0_trailing(parse_func_type_param, || {
                     parse_literal(",")
                 }))
                 .and_drop(parse_literal(")")),
-        )
+        ))
         .and_drop(parse_literal("->"))
         // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
         .flat_map(|(labelled, params)| {
@@ -110,6 +110,19 @@ fn refuse_numbered_field_label<'a, D: Grammar>(
         .and_drop(parse_whitespace)
         .and_drop(look_ahead(parse_literal(":")))
         .flat_map(|report| commit(raise(report)))
+        .parse(state)
+}
+
+// `_` written where a field is labelled. A field has a name of its own, which a projection reads it by and a literal sets it by, and `_` holds a place and names nothing: tried ahead of the labelled forms, which would take it for a label, and committed, since no type is `_` and then a colon or a parameter list.
+fn refuse_underscore_field_label<'a, T: 'a>(state: ParserState<'a>) -> Parsed<'a, T> {
+    mark()
+        .and(parse_identifier_raw)
+        .and_drop(parse_whitespace)
+        .and_drop(look_ahead(parse_literal(":").or(parse_literal("("))))
+        .flat_map(|(start, word)| match word == "_" {
+            true => commit(fail_from(&start, FIELD_HAS_A_NAME)).boxed(),
+            false => fail("not `_` written as a field label").boxed(),
+        })
         .parse(state)
 }
 

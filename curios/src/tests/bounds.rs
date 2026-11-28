@@ -95,7 +95,7 @@ const ROWS: &[Row] = &[
     ),
     // The same through a call: a bound the callee demands is the one the caller was handed.
     body(
-        "f: (Nat) -> Bool, n: Nat, p: Holds(f(n)), needs: (m: Nat, @Holds(f(m))) -> Nat",
+        "f: (Nat) -> Bool, n: Nat, p: Holds(f(n)), needs: (m: Nat, @_: Holds(f(m))) -> Nat",
         "Nat",
         "needs(n)",
     ),
@@ -765,7 +765,7 @@ const ROWS: &[Row] = &[
     claim("n: Nat, p: Holds(0 < n)", "Nat/NonZero(n)"),
     // A bound over an operand reduction opens, written over a local definition: the split on the bound answers the goal its arm is checked at, which names the definition where the split's key is read through it.
     body(
-        "a: Nat, b: Nat, g: Nat, p: Holds(0 < g), back: Eq()(g, Nat/gcd(a, b) * g), needs: (m: Nat, @Holds(m <= 1)) -> Nat",
+        "a: Nat, b: Nat, g: Nat, p: Holds(0 < g), back: Eq()(g, Nat/gcd(a, b) * g), needs: (m: Nat, @_: Holds(m <= 1)) -> Nat",
         "Nat",
         "let x = a; needs(Nat/gcd(x, b))",
     ),
@@ -1490,7 +1490,7 @@ fn a_refused_bound_names_each_guard_once_and_a_guard_as_the_way_out() {
 
     // A hidden field's bound is decided before the literal.
     let field = refusal(
-        "struct Positive: Type { n: Nat, @Holds(0 < n) }",
+        "struct Positive: Type { n: Nat, @positive: Holds(0 < n) }",
         "n: Nat",
         "Positive { n = n }.n",
     );
@@ -1521,7 +1521,7 @@ fn an_undischarged_bound_is_headed_alike_at_a_call_a_literal_and_an_operator() {
     };
     let call = refusal("", "xs: List(Nat), i: Nat", "List/get(xs, i)");
     let literal = refusal(
-        "struct Positive: Type { n: Nat, @Holds(0 < n) }",
+        "struct Positive: Type { n: Nat, @positive: Holds(0 < n) }",
         "n: Nat",
         "Positive { n = n }.n",
     );
@@ -1529,7 +1529,7 @@ fn an_undischarged_bound_is_headed_alike_at_a_call_a_literal_and_an_operator() {
 
     for (report, whose) in [
         (call, "the bound `ok` of `List/get`"),
-        (literal, "the bound of `Positive`"),
+        (literal, "the bound `positive` of `Positive`"),
         (operator, "the bound of the `/` operator"),
     ] {
         assert!(

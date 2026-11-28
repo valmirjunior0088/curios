@@ -107,7 +107,7 @@ impl FromStr for Term {
     }
 }
 
-/// One Π-binder as written: its mark, an optional binder name, and the domain type. A `use` member is the type alone — the parser never writes a name beside the witness mark — and a plain or `@` member is named or not: `n: Nat`, `Nat`, `@n: Nat`, `@Holds(0 < n)`.
+/// One Π-binder as written: its mark, an optional binder name, and the domain type. A `use` member is the type alone — the parser never writes a name beside the witness mark — a plain member is named or not, `n: Nat`, `Nat`, and an `@` member is written under its name, `@n: Nat`, `@_: Holds(0 < n)`, one with no name being what a report's tree holds and the printer writes under `_`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FuncTypeParam<D: Dialect = Program> {
     pub plicity: Plicity,

@@ -131,7 +131,7 @@ pub struct TopForeign<D: Dialect = Program> {
     pub signature: WireSignature,
 }
 
-/// One payload binder of an `induct` case. The name is optional (`success(A)` stays positional); it is required when a later payload type or the case target mentions the binder. `plicity` is plain or `@` — implicit at the value-constructor function, named (`cons(@m : Nat, …)`, `m` recoverable from a later payload's type) or not (`at(n : Nat, @Holds(0 < n))`); the parser refuses `use` here. Erasure is sort-driven, so no per-field mark is kept.
+/// One payload binder of an `induct` case. The name is optional (`success(A)` stays positional); it is required when a later payload type or the case target mentions the binder. `plicity` is plain or `@` — implicit at the value-constructor function, written under its name (`cons(@m : Nat, …)`, `m` recoverable from a later payload's type) or under `_` (`at(n : Nat, @_ : Holds(0 < n))`); the parser refuses `use` here. Erasure is sort-driven, so no per-field mark is kept.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CasePayloadParam<D: Dialect = Program> {
     pub plicity: Plicity,

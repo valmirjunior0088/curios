@@ -244,13 +244,13 @@ Why: [`Prop` is strict, proof-irrelevant, and definitionally K](design/theory/pr
 
 A function type is a parenthesized parameter list, `->` and its result. The list may be empty: `() -> T` is a function of no parameters, called `f()`.
 
-A parameter is plain, implicit (`@`) or a witness (`use`), and its type follows the mark. A plain or implicit parameter is written `name: type`, or as its type alone. A witness parameter is its type alone, `use Show(A)`: a witness is never named.
+A parameter is plain, implicit (`@`) or a witness (`use`), and its type follows the mark. A plain parameter is written `name: type`, or as its type alone. An implicit one is written with its name, `@name: type`, and `_` holds the place of a name nothing reads, `@_: type`. A witness parameter is its type alone, `use Show(A)`: a witness is never named.
 
 ```text
 (Nat) -> Nat
 (x: Nat, y: Nat) -> Nat
 (@A: Type, x: A) -> A
-(n: Nat, @Holds(0 < n)) -> Nat
+(n: Nat, @_: Holds(0 < n)) -> Nat
 (@A: Type, use Show(A), value: A) -> Str
 ```
 
@@ -1075,7 +1075,7 @@ end
 
 Each constructor of an indexed family states the indices it produces after `:`, and a constructor of a family with no indices states none.
 
-A constructor's payload is a signature: each member is `name: type` or its type alone, plain or `@`, so `at(n: Nat, @Holds(0 < n))` takes its bound as an implicit argument. A payload takes no `use` member, and an index takes no mark.
+A constructor's payload is a signature: each member is plain, `name: type` or its type alone, or `@`, written with its name, so `at(n: Nat, @_: Holds(0 < n))` takes its bound as an implicit argument. A payload takes no `use` member, and an index takes no mark.
 
 An inductive proposition is declared at `Prop`:
 
@@ -1114,7 +1114,7 @@ The outer `pub` exports the type's name. The inner one exports building it and p
 
 Parameters are written as an inductive's are: plain, `@`, or a premise `use Concept(args)` ([A type declared under a premise](#a-type-declared-under-a-premise)).
 
-A field is plain or hidden. A hidden field is written under `@`, as `@label: type` or its type alone, and takes no position among the plain fields an author writes: a literal and a pattern leave it out or write it under its mark, `@label = …` or alone from the first of its run, a projection `.N` and a pattern's positional fields count only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
+A field is plain or hidden, and a label is a name of its own: `_` labels no field, in a structure or a tuple type. A hidden field is written under `@` with its label, `@label: type`, and takes no position among the plain fields an author writes: a literal and a pattern leave it out or write it under its mark, `@label = …` or alone from the first of its run, a projection `.N` and a pattern's positional fields count only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
 
 ```crs
 use /std/{Nat, Vec};
@@ -1122,7 +1122,7 @@ use /std/Bool/{Holds};
 
 pub struct Positive: pub Type {
     n: Nat,
-    @Holds(0 < n),
+    @positive: Holds(0 < n),
 }
 
 pub struct Sized: pub Type {
@@ -1545,7 +1545,7 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `-- ` | Line comment |
 | `--- ` | Documentation comment, attached to the declaration below it |
 | `{}` / `()` | Unit type / unit value |
-| `@A: Type` / `@T` / `@value` | Implicit parameter or hidden structure field, named or as its type alone / implicit argument or hidden field written explicitly |
+| `@A: Type` / `@_: T` / `@value` | Implicit parameter or hidden structure field under its name / implicit parameter nothing names / implicit argument or hidden field written explicitly |
 | `use C(A)` / `use _` / `use value` | Witness parameter of a signature / its place in a lambda / witness argument written explicitly, or a concept literal's superclass |
 | `?` | Goal — reports the scope, the type and the fits, and fails the compilation |
 | `term!` | Monadic bind through `Monad`, lifting an action of another monad through `Monad/Lift` |

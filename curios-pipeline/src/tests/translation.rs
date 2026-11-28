@@ -211,7 +211,7 @@ fn a_hidden_proof_elaboration_fills_again_is_left_out() {
         use /std/Bool/{Holds, True};
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
         pub induct Positive: pub Type
-        | at(n: Nat, @Holds(0 < n))
+        | at(n: Nat, @_: Holds(0 < n))
         end
         pub let below(a: Nat, b: Nat, @_: Holds(a <= b)) -> Nat => a;
         pub let called(n: Nat, @small: Holds(n < 10)) -> Nat => below(n, 10);

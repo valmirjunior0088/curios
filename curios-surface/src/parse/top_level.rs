@@ -1,11 +1,12 @@
 use {
     super::{
-        CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, INDEX_TAKES_NO_MARK, LAMBDA_TAKES_PARENTHESES,
-        PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments,
-        parse_apply_argument, parse_bound_word, parse_field_equals, parse_field_member,
-        parse_func_pattern_param, parse_func_sugar_param, parse_func_type_param, parse_identifier,
-        parse_keyword, parse_keyword_at, parse_let_signature, parse_literal, parse_mark,
-        parse_name, parse_named_premise, parse_prop, parse_terminator, parse_type, parse_word_raw,
+        CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, IMPLICIT_MEMBER_IS_NAMED,
+        INDEX_TAKES_NO_MARK, LAMBDA_TAKES_PARENTHESES, PAYLOAD_TAKES_NO_USE,
+        STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments, parse_apply_argument,
+        parse_bound_word, parse_field_equals, parse_field_member, parse_func_pattern_param,
+        parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
+        parse_keyword_at, parse_let_signature, parse_literal, parse_mark, parse_name,
+        parse_named_premise, parse_prop, parse_terminator, parse_type, parse_word_raw,
         parse_written_word, raised, refusing,
     },
     crate::{
@@ -576,7 +577,7 @@ pub fn parse_top_use<'a>(vis_pub: bool, start: Mark) -> impl Parser<'a, TopItem>
     }
 }
 
-// A payload binder, plain or `@` (implicit at the constructor function): `m : Nat` (named) or a bare type (positional), under either mark. A payload is no other grammar's, so `use` is refused where it stands.
+// A payload binder, plain or `@` (implicit at the constructor function): `m : Nat` (named) or, where plain, a bare type (positional). A payload is no other grammar's, so `use` is refused where it stands.
 pub fn parse_induct_payload_field<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, CasePayloadParam<D>> {
@@ -589,11 +590,18 @@ pub fn parse_induct_payload_field<'a, D: Grammar>(
                 .and(parse_term::<D>)
                 .map(|((core, name), type_)| (core, Some(name), type_))
                 .or(parse_term::<D>.map(|type_| (D::Fields::default(), None, type_)))
-                .map(move |(core, label, type_)| CasePayloadParam {
-                    plicity,
-                    core,
-                    label,
-                    type_,
+                // A hidden member is written under its name: a payload is no other grammar's, so its type alone is refused where it stands.
+                .flat_map(move |(core, label, type_)| match (plicity, &label) {
+                    (Plicity::Implicit, None) => {
+                        commit(fail_from(&start, IMPLICIT_MEMBER_IS_NAMED)).boxed()
+                    }
+                    _ => pure(CasePayloadParam {
+                        plicity,
+                        core,
+                        label,
+                        type_,
+                    })
+                    .boxed(),
                 })
                 .boxed(),
         })
@@ -847,8 +855,14 @@ fn parse_struct_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Stru
                     Plicity::Witness => {
                         commit(fail_from(&start, STRUCT_FIELD_TAKES_NO_USE)).boxed()
                     }
+                    // A hidden field is written under its name, which `_` is not: a field's label is what a projection reads it by.
                     Plicity::Explicit | Plicity::Implicit => parse_field_member
-                        .map(move |param| (plicity, param))
+                        .flat_map(move |param| match (plicity, &param.label) {
+                            (Plicity::Implicit, None) => {
+                                commit(fail_from(&start, HIDDEN_FIELD_IS_NAMED)).boxed()
+                            }
+                            _ => pure((plicity, param)).boxed(),
+                        })
                         .boxed(),
                 })
                 .map(move |(plicity, param)| StructField {

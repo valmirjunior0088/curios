@@ -60,6 +60,14 @@ fn print_plicity(plicity: Plicity) -> Printer {
     }
 }
 
+/// The `_: ` a hidden payload nothing names is written under, ahead of its type: an `@` member is written with its name wherever a site declares a binder.
+fn unnamed(plicity: Plicity, labelled: bool) -> Printer {
+    match (plicity, labelled) {
+        (Plicity::Implicit, false) => pure("_: "),
+        _ => pure(""),
+    }
+}
+
 /// A bracketed **sequence**: flat when the group fits (`f(a, b)`), otherwise one element per line at the next indent with the closer *riding* the last one (`c)`).
 ///
 /// The closer rides because the last element already ends the sequence; following it with `,` and a bracket on a line of its own spends two lines on punctuation. Calls, tuple literals and types, and variant payloads are all this shape — what they delimit is a run of expressions, and none of them cares what kind the last one is. [`listed_block`] is this shape padded, for the brace forms that read as records.
@@ -973,6 +981,8 @@ impl<D: Layout> TreePrinter<D> {
         let typed = self.term(param.type_);
         let body = match param.label {
             Some(label) => flat([D::bound(self, param.core, pure(label)), pure(": "), typed]),
+            // A hidden member is written under its name, and `_` holds the place of one nothing names.
+            None if param.plicity == Plicity::Implicit => flat([pure("_: "), typed]),
             None => typed,
         };
         flat([print_plicity(param.plicity), body])
@@ -1555,6 +1565,7 @@ impl<D: Layout> TreePrinter<D> {
                 // Plicity prefixes the name (`@x` = implicit) — shared with `field`.
                 flat([
                     print_plicity(param.plicity),
+                    unnamed(param.plicity, param.label.is_some()),
                     self.field(TupleTypeParam {
                         core: param.core,
                         label: param.label,

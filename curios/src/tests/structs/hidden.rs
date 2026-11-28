@@ -8,7 +8,7 @@ fn a_hidden_field_is_filled_where_the_value_is_built_and_a_fact_where_it_is_read
     let source = r#"
         use /std/{Nat, Str, print};
         use /std/Bool/{Holds};
-        struct Positive: pub Type { n: Nat, @Holds(0 < n) }
+        struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
         let below(p: Positive) -> Nat => halve(p.n);
         print(Nat/to_str(below(Positive { n = 4 })))
@@ -60,13 +60,13 @@ fn a_hidden_field_takes_no_position_where_the_value_is_read() {
     assert_eq!(run(source), b"10");
 }
 
-// A pattern writes a hidden field under its mark wherever it stands — a `let`, a lambda's parameter, an arm — and one declared as its type alone is bound by its place in its run, a fact under the name the pattern gives it.
+// A pattern writes a hidden field under its mark wherever it stands — a `let`, a lambda's parameter, an arm — and one a pattern writes alone is bound by its place in its run, a fact under the name the pattern gives it.
 #[test]
 fn a_pattern_writes_a_hidden_field_under_its_mark() {
     let source = r#"
         use /std/{Nat, Str, print};
         use /std/Bool/{Holds};
-        struct Positive: pub Type { n: Nat, @Holds(0 < n) }
+        struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         struct Sized: pub Type { @len: Nat, items: Nat }
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
         let proved(p: Positive) -> Nat => let Positive { n, @ok } = p; halve(n, @ok);
@@ -120,14 +120,16 @@ fn a_hidden_field_nothing_fills_is_refused_at_the_literal() {
     let source = r#"
         use /std/{Nat, Str, print};
         use /std/Bool/{Holds};
-        struct Positive: pub Type { n: Nat, @Holds(0 < n) }
+        struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         let first(m: Nat) -> Nat => Positive { n = m }.n;
         print(Nat/to_str(first(1)))
         "#;
 
     let report = error(source);
     assert!(
-        report.contains("undischarged bound\n│  the bound of `Positive` was not discharged"),
+        report.contains(
+            "undischarged bound\n│  the bound `positive` of `Positive` was not discharged"
+        ),
         "{report}"
     );
     assert!(
