@@ -1,15 +1,16 @@
-//! What the standard library's suites and the bench's measurements of it compile it over, the library read as `curios_prelude_build::std_source` reads it: the edits measured, and a module's declarations.
+//! What the standard library's suites and the bench's measurements of it compile it over, the library read as `curios_prelude_build::std_source` reads it: the edits measured, a module's declarations, and the library compiled whole, over a baseline, and from a floor of its binder counters.
 
 use {
     crate::*,
-    curios_core::{Definitions, Global},
+    curios_common::Candidates,
+    curios_core::{Definitions, Global, Minted, Mints},
     curios_elab::{
         Context, DEFAULT_BUDGET, Error, Established, Recompile, Recompiled,
-        elaborate_and_zonk_unit_over,
+        elaborate_and_zonk_unit, elaborate_and_zonk_unit_over,
     },
-    curios_module::{PreparedText, SYNTAX, UnitSource},
+    curios_module::{PreparedText, SYNTAX, UnitSource, into_core_unit},
     curios_unit::{Predecessors, Unit},
-    std::collections::BTreeSet,
+    std::{collections::BTreeSet, rc::Rc},
 };
 
 /// One edit the census measures: what it is, the file it touches, and the text it leaves there.
@@ -44,12 +45,29 @@ pub fn declarations(definitions: &Definitions) -> Vec<BTreeSet<Global>> {
         .collect()
 }
 
-/// `source`, the standard library with an edit in it, compiled over `baseline`, its unit before the edit, as the product's cache compiles a unit no record agrees with: under `budget`, after `predecessors`, whose one unit has not moved since the baseline was compiled, with no candidates offered and nothing told.
+/// `source`, the standard library as it stands or with an edit in it, compiled whole, as its build compiles it: under `budget`, after `predecessors`, nothing told.
+pub fn compiled_whole(
+    budget: u64,
+    predecessors: Predecessors<'_>,
+    source: &UnitSource<'_>,
+) -> Result<Unit, CompileError> {
+    compile_unit(
+        budget,
+        predecessors,
+        &SYNTAX,
+        source,
+        &|_| {},
+        Telling::default(),
+    )
+}
+
+/// `source`, the standard library with an edit in it, compiled over `baseline`, its unit before the edit, as the product's cache compiles a unit no record agrees with: under `budget`, after `predecessors`, whose one unit has not moved since the baseline was compiled, offered `candidates`, what a cabinet holds of declarations elaborated before, and nothing told.
 pub fn recompiled_over(
     budget: u64,
     predecessors: Predecessors<'_>,
     source: &UnitSource<'_>,
     baseline: &Unit,
+    candidates: Option<&dyn Candidates>,
 ) -> Result<Unit, CompileError> {
     compile_unit_over(
         budget,
@@ -59,11 +77,48 @@ pub fn recompiled_over(
         Over {
             baseline,
             moved: &[false],
-            candidates: None,
+            candidates,
         },
         &|_| {},
         Telling::default(),
     )
+}
+
+/// `source` lowered once over `predecessors` and elaborated with each declaration's binders counted from `floor` above what its lowering minted: the elaborated module, which no floor may move, since an order the elaborator puts atoms in reads an identity by its age and never by its value. Each declaration's elaboration counts its binders from above its lowering's count, so a count raised starts every binder elaboration opens that much higher, the order among them kept.
+pub fn elaborated_above(
+    source: &UnitSource<'_>,
+    predecessors: Predecessors<'_>,
+    floor: u64,
+) -> Definitions {
+    let lowered = into_core_unit(source, &predecessors.text(), &SYNTAX).expect("the unit lowers");
+    let mut raised = Minted::default();
+    for (name, mints) in lowered.minted().each() {
+        let mints = Mints {
+            binders: mints.binders + floor,
+            ..mints.clone()
+        };
+        raised.declare(&Rc::new(mints), [*name]);
+    }
+    raised.entry = Mints {
+        binders: lowered.minted().entry.binders + floor,
+        ..lowered.minted().entry.clone()
+    };
+    let minted = Rc::new(raised);
+
+    let placed = predecessors.placed();
+    let fixed = predecessors.fixed();
+    let established = Established::placed(&placed).fixed(&fixed);
+    let mut context = Context::new(DEFAULT_BUDGET, SYNTAX);
+    context.set_imports(lowered.imports().clone());
+    elaborate_and_zonk_unit(
+        &mut context,
+        &established,
+        lowered.core(),
+        lowered.mounts(),
+        &minted,
+    )
+    .map(|(definitions, _)| definitions)
+    .expect("the unit elaborates")
 }
 
 /// `lowered`, the library's sources lowered over the archived unit `std`, elaborated over it: every name of `relowered` is offered to the walk as one the lowering made anew, and the walk keeps each declaration whose reads stand.

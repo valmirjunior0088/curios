@@ -19,7 +19,7 @@ curios = { workspace = true, features = ["test-support"] }
 curios-abi = { workspace = true }
 # The field shapes an ANF module settles on, which the census of shapes reads.
 curios-anf = { workspace = true }
-# The bytes a stored unit is archived as, which the standard library's image division weighs.
+# The bytes a stored unit is archived as, which the standard library's image division weighs and its reproductions compare.
 curios-archive = { workspace = true }
 # The certifier, which the stored prelude's measurement puts the library's definitions to again.
 curios-cert = { workspace = true }
@@ -42,7 +42,7 @@ curios-module = { workspace = true }
 curios-native = { workspace = true, features = ["test-support"] }
 # The float model's test support: the checks that hold it to the host's, and the exhaustive low-mantissa sweep the bench takes as a measurement.
 curios-num = { workspace = true, features = ["test-support"] }
-# The fold a measurement compiles a program through, the fixed prelude in front of it, and its test support: the puts, and the standard library's tree and edits.
+# The fold a measurement compiles a program through, the fixed prelude in front of it, and its test support: the puts, the standard library's tree and edits, and what two of its units are stored apart in.
 curios-pipeline = { workspace = true, features = ["test-support"] }
 # The prelude's units, its test support with it: the certified library the prelude's measurements read whole.
 curios-prelude = { workspace = true, features = ["test-support"] }

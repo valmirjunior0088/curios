@@ -3,10 +3,14 @@
 //! Behind the `test-support` feature, so no build that ships holds it, and compiled for this crate's own tests.
 
 mod standard;
-pub use standard::{Edit, declarations, edits, elaborated_over, recompiled_over};
+pub use standard::{
+    Edit, compiled_whole, declarations, edits, elaborated_above, elaborated_over, recompiled_over,
+};
 
 mod stored;
-pub use stored::{asked_stored, lowering_stored, traces_stored};
+pub use stored::{
+    Filings, StoredApart, asked_stored, lowering_stored, restored, stored_apart, traces_stored,
+};
 
 use {
     crate::{

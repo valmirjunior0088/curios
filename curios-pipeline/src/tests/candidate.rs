@@ -2,7 +2,7 @@
 
 use {
     super::test_support::*,
-    crate::*,
+    crate::{test_support::*, *},
     curios_common::{Candidates, Digest, Facet, Qualifier},
     curios_core::{Global, ItemRun},
     curios_elab::{DEFAULT_BUDGET, declaration_input, lowered_digest},
@@ -12,7 +12,7 @@ use {
 };
 
 /// `source` compiled as the unit `/lib` over `baseline`, against the prelude, taking what it can from `cabinet`.
-fn recompile_from(source: &str, baseline: &Unit, cabinet: &Cabinet) -> Unit {
+fn recompile_from(source: &str, baseline: &Unit, cabinet: &Filings) -> Unit {
     let modules = mounted("lib", source);
 
     with_prelude(|prelude| {
@@ -99,7 +99,7 @@ const EDITED: &str = "use /std/{Nat};\n\npub let base: Nat = 2;\n\npub let next:
 #[test]
 fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
     let first = unit_of(FIRST);
-    let mut cabinet = Cabinet::default();
+    let mut cabinet = Filings::default();
     cabinet.file(&first);
     let edited = recompile_over(EDITED, &first).expect("the edit compiles");
     cabinet.file(&edited);
@@ -139,7 +139,7 @@ fn a_declaration_taken_from_the_cabinet_keeps_what_its_proofs_read() {
         unused_binders(&first).is_empty(),
         "`p` is read by the proof `prove` stands for"
     );
-    let mut cabinet = Cabinet::default();
+    let mut cabinet = Filings::default();
     cabinet.file(&first);
     let respelled = PROVED.replace(
         "n: Nat, p: Holds(i < n)) -> Holds(i <= n)",
@@ -170,7 +170,7 @@ const RETYPED: &str =
 #[test]
 fn a_candidate_that_read_a_part_since_moved_is_passed_over() {
     let first = unit_of(ALIASED);
-    let mut cabinet = Cabinet::default();
+    let mut cabinet = Filings::default();
     cabinet.file(&first);
     let respelled = recompile_over(RESPELLED, &first).expect("the respelling compiles");
     cabinet.file(&respelled);

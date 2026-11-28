@@ -2,6 +2,7 @@
 
 use {
     super::test_support::*,
+    crate::test_support::*,
     curios_core::Definitions,
     curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,

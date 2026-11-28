@@ -3,10 +3,8 @@
 use {
     crate::{compile::test_support::*, test_support::*, *},
     curios_cert::Rechecked,
-    curios_common::{
-        Blob, Candidates, Digest, Facet, Report, RootKind, candidate_prefix, test_support::*,
-    },
-    curios_core::{Definitions, Enter, Item, LintKind, Nominal, Sharing, Term, Variance},
+    curios_common::{Blob, Digest, Facet, Report, RootKind, test_support::*},
+    curios_core::{Definitions, Enter, Item, LintKind, Nominal, Term, Variance},
     curios_elab::DEFAULT_BUDGET,
     curios_erase::{Erasures, erase_program},
     curios_module::{RootSource, SYNTAX, UnitSource},
@@ -15,50 +13,11 @@ use {
     curios_unit::{Pack, Predecessors, Unit, packed},
     std::{
         cell::{Cell, RefCell},
-        collections::{BTreeMap, BTreeSet},
+        collections::BTreeSet,
         fs,
         rc::Rc,
     },
 };
-
-/// What a cabinet holds of the units filed into it, by name, and the name of every blob a compile read out of it: a cabinet's candidates, held in memory.
-#[derive(Default)]
-pub struct Cabinet {
-    blobs: BTreeMap<Digest, Blob>,
-    read: RefCell<Vec<Digest>>,
-}
-
-impl Cabinet {
-    /// File `unit`: every blob it names, each once, its records completed as a cabinet's filing completes them.
-    pub fn file(&mut self, unit: &Unit) {
-        complete_records(unit);
-        let stored = unit.stored().expect("a unit serializes");
-        for blob in stored.blobs(|_| true).expect("a unit's blobs are made") {
-            self.blobs.entry(blob.digest).or_insert(blob);
-        }
-    }
-
-    /// The name of every blob a compile read out of the cabinet, in the order it was read.
-    pub fn read(&self) -> Vec<Digest> {
-        self.read.borrow().clone()
-    }
-}
-
-impl Candidates for Cabinet {
-    fn candidates(&self, facet: Facet, input: &Digest) -> Vec<Blob> {
-        let prefix = candidate_prefix(facet, input);
-        self.blobs
-            .values()
-            .filter(|blob| blob.digest.as_bytes().starts_with(&prefix))
-            .cloned()
-            .collect()
-    }
-
-    fn blob(&self, digest: &Digest) -> Option<Blob> {
-        self.read.borrow_mut().push(*digest);
-        self.blobs.get(digest).cloned()
-    }
-}
 
 /// A cache as a session is one: it never hits, keeps the last unit it was handed, and offers it as the baseline of the next compile, and it counts what it was asked.
 #[derive(Default)]
@@ -366,44 +325,6 @@ pub fn unit_of(source: &str) -> Unit {
     compile_modules(&mounted("lib", source)).expect("the unit compiles")
 }
 
-/// `source` lowered once over `predecessors` and elaborated with each declaration's binders counted from `floor` above what its lowering minted: the elaborated module, which no floor may move, since an order the elaborator puts atoms in reads an identity by its age and never by its value. Each declaration's elaboration counts its binders from above its lowering's count, so a count raised starts every binder elaboration opens that much higher, the order among them kept.
-pub fn elaborated_above(
-    source: &UnitSource<'_>,
-    predecessors: Predecessors<'_>,
-    floor: u64,
-) -> Definitions {
-    let lowered = curios_module::into_core_unit(source, &predecessors.text(), &SYNTAX)
-        .expect("the unit lowers");
-    let mut raised = curios_core::Minted::default();
-    for (name, mints) in lowered.minted().each() {
-        let mints = curios_core::Mints {
-            binders: mints.binders + floor,
-            ..mints.clone()
-        };
-        raised.declare(&Rc::new(mints), [*name]);
-    }
-    raised.entry = curios_core::Mints {
-        binders: lowered.minted().entry.binders + floor,
-        ..lowered.minted().entry.clone()
-    };
-    let minted = Rc::new(raised);
-
-    let placed = predecessors.placed();
-    let fixed = predecessors.fixed();
-    let established = curios_elab::Established::placed(&placed).fixed(&fixed);
-    let mut context = curios_elab::Context::new(DEFAULT_BUDGET, SYNTAX);
-    context.set_imports(lowered.imports().clone());
-    curios_elab::elaborate_and_zonk_unit(
-        &mut context,
-        &established,
-        lowered.core(),
-        lowered.mounts(),
-        &minted,
-    )
-    .map(|(definitions, _)| definitions)
-    .expect("the unit elaborates")
-}
-
 /// Every lint of a unit, decided where it was made, each as `kind: message`.
 pub fn lints_of(unit: &Unit) -> Vec<String> {
     unit.lints()
@@ -581,16 +502,6 @@ pub fn assert_definitions_agree(whole: &Definitions, incremental: &Definitions) 
     assert_eq!(whole.concepts(), incremental.concepts());
 }
 
-/// `unit` stored and restored, the blobs its index names found in one pack of their own, as a cabinet keeps them beside an object's unit file.
-pub fn restored(unit: &Unit) -> Unit {
-    let stored = unit.stored().expect("a unit serializes");
-    let blobs = stored.blobs(|_| true).expect("a unit's blobs serialize");
-    let pack =
-        Pack::read(curios_archive::Bytes::from(packed(&blobs))).expect("a unit's blobs pack");
-
-    Unit::restored(stored.index(), |digest| pack.get(digest)).expect("a stored unit restores")
-}
-
 /// `unit` stored and restored as [`restored`] restores one, with every record its elaboration filed unreadable: its bytes are no run of traces, so a compile that restored one stops there.
 pub fn restored_with_unreadable_records(unit: &Unit) -> Unit {
     restored_unreadable(unit, || {
@@ -641,86 +552,21 @@ fn restored_unreadable(unit: &Unit, unreadable: impl FnOnce() -> BTreeSet<Digest
     .expect("a stored unit restores")
 }
 
-/// That `incremental` is filed as `whole` is: each with its records completed as a filing completes them ([`complete_records`]), the same index, which names each blob by its digest, and where they are not, which parts.
-///
-/// A unit is stored with its elaborated module consed up to spelling under no position ([`Unit::stored`]), so what is left to differ is what the two compilations concluded.
+/// That `incremental` is filed as `whole` is, and where it is not, the parts and the records the two hold apart ([`stored_apart`]).
 pub fn assert_stored_alike(whole: &Unit, incremental: &Unit) {
-    complete_records(whole);
-    complete_records(incremental);
-    let stored = |unit: &Unit| unit.stored().expect("a unit serializes").index().to_vec();
-    if stored(whole) == stored(incremental) {
-        return;
+    if let Some(apart) = stored_apart(whole, incremental) {
+        panic!(
+            "a unit compiled over a baseline is stored differently, in {:?}, {} of its records named apart, the first {:?}",
+            apart.parts,
+            apart.records.len(),
+            apart
+                .records
+                .iter()
+                .take(8)
+                .map(|name| name.faithful().to_string())
+                .collect::<Vec<_>>()
+        );
     }
-
-    let consed = |unit: &Unit| {
-        curios_archive::to_bytes(&unit.core().shared(&Sharing::new())).expect("a module serializes")
-    };
-    let judgments = |unit: &Unit| {
-        unit.certification()
-            .records()
-            .map(|(name, record)| record.digest(name).ok())
-            .collect::<Vec<_>>()
-    };
-    let baseline =
-        |unit: &Unit| lowering_stored(unit.text().expect("a program's unit holds its lowering"));
-    let traces = traces_stored;
-    let erasures = |unit: &Unit| {
-        asked_stored(
-            unit.erased()
-                .recorded()
-                .get()
-                .expect("what erasing a unit read restores"),
-        )
-    };
-    let parts = [
-        (
-            "the text's baseline half",
-            baseline(whole) == baseline(incremental),
-        ),
-        (
-            "what its declarations asked",
-            traces(whole.traces()) == traces(incremental.traces()),
-        ),
-        (
-            "what its erasures asked",
-            erasures(whole) == erasures(incremental),
-        ),
-        (
-            "the text stage's part",
-            curios_archive::to_bytes(whole.text().expect("a program's unit holds its lowering"))
-                .unwrap()[..]
-                == curios_archive::to_bytes(
-                    incremental
-                        .text()
-                        .expect("a program's unit holds its lowering"),
-                )
-                .unwrap()[..],
-        ),
-        (
-            "the elaborated module",
-            consed(whole)[..] == consed(incremental)[..],
-        ),
-        (
-            "the erased forms",
-            curios_archive::to_bytes(whole.erased()).unwrap()[..]
-                == curios_archive::to_bytes(incremental.erased()).unwrap()[..],
-        ),
-        (
-            "the certifier's record",
-            whole.certification() == incremental.certification(),
-        ),
-        (
-            "the names of the certifier's records",
-            judgments(whole) == judgments(incremental),
-        ),
-    ];
-    let differing = parts
-        .iter()
-        .filter(|(_, alike)| !alike)
-        .map(|(part, _)| *part)
-        .collect::<Vec<_>>();
-
-    panic!("a unit compiled over a baseline is stored differently, in {differing:?}");
 }
 
 /// Whether `unit` holds the very allocation `baseline` holds for the body of the `let` named `name`, or for the entry of the declaration named `name` — which nothing but reuse can produce, since every elaboration builds its own terms.

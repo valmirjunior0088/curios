@@ -74,6 +74,9 @@ use nested::*;
 mod standard;
 use standard::*;
 
+mod reproductions;
+use reproductions::*;
+
 mod prelude_trees;
 use prelude_trees::*;
 
@@ -301,6 +304,36 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "std_replay_census",
         spread: Spread::Repeats,
         take: std_replay_census,
+    },
+    Measurement {
+        name: "std_unit_reproduction",
+        spread: Spread::Repeats,
+        take: std_unit_reproduction,
+    },
+    Measurement {
+        name: "std_identity_census",
+        spread: Spread::Repeats,
+        take: std_identity_census,
+    },
+    Measurement {
+        name: "std_part_digest_census",
+        spread: Spread::Repeats,
+        take: std_part_digest_census,
+    },
+    Measurement {
+        name: "std_recompile_reproduction",
+        spread: Spread::Repeats,
+        take: std_recompile_reproduction,
+    },
+    Measurement {
+        name: "std_undo_reproduction",
+        spread: Spread::Repeats,
+        take: std_undo_reproduction,
+    },
+    Measurement {
+        name: "std_vocabulary_reach_reproduction",
+        spread: Spread::Repeats,
+        take: std_vocabulary_reach_reproduction,
     },
     Measurement {
         name: "family_slot_probe",

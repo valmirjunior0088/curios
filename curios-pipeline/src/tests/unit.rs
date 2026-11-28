@@ -2,6 +2,7 @@
 
 use {
     super::test_support::*,
+    crate::test_support::*,
     curios_common::{Qualifier, fill},
     curios_core::{Definitions, Global, Subterm, Totality},
     curios_module::{PreparedText, RootSource},

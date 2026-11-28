@@ -1,7 +1,6 @@
 //! A text of Curios/Core read through the product's door, and a unit read from Curios/Core: compiled where a program's unit is lowered and elaborated, judged and erased as any unit is, holding no lowering, and placed where its text writes each declaration.
 
 use {
-    super::test_support::*,
     crate::{
         After, CompileError, Earlier, Read, Unmade, Unread, compile_read, read_core_text,
         test_support::*,
