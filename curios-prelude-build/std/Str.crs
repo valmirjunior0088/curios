@@ -3,7 +3,7 @@ mod tests;
 -- How UTF-8 reads bytes: what a byte begins, how far through a character a walk has come, and the ranges a character in flight can still end in.
 mod utf8;
 pub use utf8/{classify, step, scan_from, count_scalars};
-use utf8/{concluded, advanced, begins_scalars_of};
+use utf8/{begins_scalars_of, two, three, four};
 
 --- That bytes are well-formed UTF-8, which is what `Str` carries: what that rests on, from any scan state, and what the operations carry it through.
 pub mod Valid;
@@ -273,7 +273,7 @@ pub let repeat(s: Str, n: Nat) -> Str =>
         match n % 2 | 0 => doubled | _ => concat(doubled, s) end
     end;
 
--- A character is read whole at its lead byte, its continuation bytes in a line rather than a turn each, so no bits of one are carried from a turn to the next. The walk carries the string's validity between characters, and each byte it reads steps it as the scan does: a byte the encoding does not admit is a contradiction rather than an arm, and the proof that a character in flight can only end at a scalar value goes from byte to byte with it, so every character it hands `f` is built with its proof. Both proofs erase.
+-- A character is read whole at its lead byte, its continuation bytes in a line rather than a turn each, so no bits of one are carried from a turn to the next. The walk carries the string's validity between characters and reads off it what the scan would find, that the continuation bytes a lead byte owes are there, each in its range, so it tests none of them and a character cut short is no arm at all; every character it hands `f` is built with its proof. The proofs erase.
 --- Left to right over the characters with `f(char, acc)`.
 pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
     let go(b: Bytes, v: Valid(b), acc: A) -> A =>
@@ -282,115 +282,47 @@ pub let fold(@A: Type, s: Str, init: A, f: (Char, A) -> A) -> A =>
         | 0x[h, ..t] =>
             match classify(h)
             | ascii() => go(t, v, f(Char { code = Byte/to_nat(h) }, acc))
+            | bad() => match Valid/from_bad(@t, v) end
             | lead(rem, lo, hi, partial) =>
                 let p = begins_scalars_of(h);
                 match t
-                | 0x[] => match v end
                 | 0x[c1, ..t1] =>
-                    match Nat/in_range(Byte/to_nat(c1), lo, hi)
-                    | false => match Valid/from_bad(@t1, v) end
-                    | true =>
-                        let one = partial * 0x40 + (Byte/to_nat(c1) - 0x80);
-                        match rem
-                        | 0 => match p end
-                        | 1 =>
-                            go(
-                                t1,
-                                v,
-                                f(
-                                    Char {
-                                        code = one,
-                                        @valid =
-                                            concluded(
-                                                lo,
-                                                hi,
-                                                partial,
-                                                Byte/to_nat(c1),
-                                                p,
-                                                True/qed()) },
-                                    acc))
-                        | r2 + 2 =>
-                            let p1 =
-                                advanced(
-                                    rem,
-                                    lo,
-                                    hi,
-                                    partial,
-                                    Byte/to_nat(c1),
-                                    p,
-                                    True/qed(),
-                                    prove());
-                            match t1
-                            | 0x[] => match v end
-                            | 0x[c2, ..t2] =>
-                                match Nat/in_range(Byte/to_nat(c2), 0x80, 0xBF)
-                                | false => match Valid/from_bad(@t2, v) end
-                                | true =>
-                                    let two = one * 0x40 + (Byte/to_nat(c2) - 0x80);
-                                    match r2
-                                    | 0 =>
-                                        go(
-                                            t2,
-                                            v,
-                                            f(
-                                                Char {
-                                                    code = two,
-                                                    @valid =
-                                                        concluded(
-                                                            0x80,
-                                                            0xBF,
-                                                            one,
-                                                            Byte/to_nat(c2),
-                                                            p1,
-                                                            True/qed()) },
-                                                acc))
-                                    | r3 + 1 =>
-                                        let p2 =
-                                            advanced(
-                                                rem - 1,
-                                                0x80,
-                                                0xBF,
-                                                one,
-                                                Byte/to_nat(c2),
-                                                p1,
-                                                True/qed(),
-                                                prove());
-                                        match t2
-                                        | 0x[] => match v end
-                                        | 0x[c3, ..t3] =>
-                                            match Nat/in_range(Byte/to_nat(c3), 0x80, 0xBF)
-                                            | false => match Valid/from_bad(@t3, v) end
-                                            | true =>
-                                                match r3
-                                                | 0 =>
-                                                    go(
-                                                        t3,
-                                                        v,
-                                                        f(
-                                                            Char {
-                                                                code =
-                                                                    two * 0x40
-                                                                        + (Byte/to_nat(c3) - 0x80),
-                                                                @valid =
-                                                                    concluded(
-                                                                        0x80,
-                                                                        0xBF,
-                                                                        two,
-                                                                        Byte/to_nat(c3),
-                                                                        p2,
-                                                                        True/qed()) },
-                                                            acc))
-                                                | _ + 1 => match p end
-                                                end
-                                            end
-                                        end
-                                    end
+                    let first = Valid/continuing(rem, lo, hi, @c1, @t1, v);
+                    match rem
+                    | 1 => go(t1, first.onward, f(two(lo, hi, partial, c1, p, first.inside), acc))
+                    | r2 + 2 =>
+                        match t1
+                        | 0x[c2, ..t2] =>
+                            let second =
+                                Valid/continuing(rem - 1, 0x80, 0xBF, @c2, @t2, first.onward);
+                            match r2
+                            | 0 =>
+                                let c =
+                                    three(lo, hi, partial, c1, c2, p, first.inside, second.inside);
+                                go(t2, second.onward, f(c, acc))
+                            | 1 =>
+                                match t2
+                                | 0x[c3, ..t3] =>
+                                    let third =
+                                        Valid/continuing(1, 0x80, 0xBF, @c3, @t3, second.onward);
+                                    let c =
+                                        four(
+                                            lo,
+                                            hi,
+                                            partial,
+                                            c1,
+                                            c2,
+                                            c3,
+                                            p,
+                                            first.inside,
+                                            second.inside,
+                                            third.inside);
+                                    go(t3, third.onward, f(c, acc))
                                 end
                             end
                         end
                     end
                 end
-            | bad() => match Valid/from_bad(@t, v) end
             end
         end;
     go(s.bytes, s.valid, init);
@@ -467,136 +399,77 @@ let leading(
                 leading(t, v, pred, taken + 1, @whole, @step.within, @step.cut)
             | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
             end
+        | bad() => match Valid/from_bad(@t, v) end
         | lead(rem, lo, hi, partial) =>
             let p = begins_scalars_of(h);
             match t
-            | 0x[] => match v end
             | 0x[c1, ..t1] =>
-                match Nat/in_range(Byte/to_nat(c1), lo, hi)
-                | false => match Valid/from_bad(@t1, v) end
-                | true =>
-                    let one = partial * 0x40 + (Byte/to_nat(c1) - 0x80);
-                    match rem
-                    | 0 => match p end
-                    | 1 =>
-                        let c =
-                            Char {
-                                code = one,
-                                @valid =
-                                    concluded(lo, hi, partial, Byte/to_nat(c1), p, True/qed()) };
-                        match pred(c)
-                        | true =>
-                            let step = passing(@whole, @0x[h, c1], @t1, taken, w, e);
-                            leading(t1, v, pred, taken + 2, @whole, @step.within, @step.cut)
-                        | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
-                        end
-                    | r2 + 2 =>
-                        let p1 =
-                            advanced(rem, lo, hi, partial, Byte/to_nat(c1), p, True/qed(), prove());
-                        match t1
-                        | 0x[] => match v end
-                        | 0x[c2, ..t2] =>
-                            match Nat/in_range(Byte/to_nat(c2), 0x80, 0xBF)
-                            | false => match Valid/from_bad(@t2, v) end
+                let first = Valid/continuing(rem, lo, hi, @c1, @t1, v);
+                match rem
+                | 1 =>
+                    let c = two(lo, hi, partial, c1, p, first.inside);
+                    match pred(c)
+                    | true =>
+                        let step = passing(@whole, @0x[h, c1], @t1, taken, w, e);
+                        leading(t1, first.onward, pred, taken + 2, @whole, @step.within, @step.cut)
+                    | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
+                    end
+                | r2 + 2 =>
+                    match t1
+                    | 0x[c2, ..t2] =>
+                        let second = Valid/continuing(rem - 1, 0x80, 0xBF, @c2, @t2, first.onward);
+                        match r2
+                        | 0 =>
+                            let c = three(lo, hi, partial, c1, c2, p, first.inside, second.inside);
+                            match pred(c)
                             | true =>
-                                let two = one * 0x40 + (Byte/to_nat(c2) - 0x80);
-                                match r2
-                                | 0 =>
-                                    let c =
-                                        Char {
-                                            code = two,
-                                            @valid =
-                                                concluded(
-                                                    0x80,
-                                                    0xBF,
-                                                    one,
-                                                    Byte/to_nat(c2),
-                                                    p1,
-                                                    True/qed()) };
-                                    match pred(c)
-                                    | true =>
-                                        let step =
-                                            passing(@whole, @0x[h, c1, c2], @t2, taken, w, e);
-                                        leading(
-                                            t2,
-                                            v,
-                                            pred,
-                                            taken + 3,
-                                            @whole,
-                                            @step.within,
-                                            @step.cut)
-                                    | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
-                                    end
-                                | r3 + 1 =>
-                                    let p2 =
-                                        advanced(
-                                            rem - 1,
-                                            0x80,
-                                            0xBF,
-                                            one,
-                                            Byte/to_nat(c2),
-                                            p1,
-                                            True/qed(),
-                                            prove());
-                                    match t2
-                                    | 0x[] => match v end
-                                    | 0x[c3, ..t3] =>
-                                        match Nat/in_range(Byte/to_nat(c3), 0x80, 0xBF)
-                                        | false => match Valid/from_bad(@t3, v) end
-                                        | true =>
-                                            match r3
-                                            | 0 =>
-                                                let c =
-                                                    Char {
-                                                        code =
-                                                            two * 0x40 + (Byte/to_nat(c3) - 0x80),
-                                                        @valid =
-                                                            concluded(
-                                                                0x80,
-                                                                0xBF,
-                                                                two,
-                                                                Byte/to_nat(c3),
-                                                                p2,
-                                                                True/qed()) };
-                                                match pred(c)
-                                                | true =>
-                                                    let step =
-                                                        passing(
-                                                            @whole,
-                                                            @0x[h, c1, c2, c3],
-                                                            @t3,
-                                                            taken,
-                                                            w,
-                                                            e);
-                                                    leading(
-                                                        t3,
-                                                        v,
-                                                        pred,
-                                                        taken + 4,
-                                                        @whole,
-                                                        @step.within,
-                                                        @step.cut)
-                                                | false =>
-                                                    stopped(
-                                                        @whole,
-                                                        @b,
-                                                        v,
-                                                        taken,
-                                                        Option/some(c),
-                                                        @w,
-                                                        @e)
-                                                end
-                                            | _ + 1 => match p end
-                                            end
-                                        end
-                                    end
+                                let step = passing(@whole, @0x[h, c1, c2], @t2, taken, w, e);
+                                leading(
+                                    t2,
+                                    second.onward,
+                                    pred,
+                                    taken + 3,
+                                    @whole,
+                                    @step.within,
+                                    @step.cut)
+                            | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
+                            end
+                        | 1 =>
+                            match t2
+                            | 0x[c3, ..t3] =>
+                                let third =
+                                    Valid/continuing(1, 0x80, 0xBF, @c3, @t3, second.onward);
+                                let c =
+                                    four(
+                                        lo,
+                                        hi,
+                                        partial,
+                                        c1,
+                                        c2,
+                                        c3,
+                                        p,
+                                        first.inside,
+                                        second.inside,
+                                        third.inside);
+                                match pred(c)
+                                | true =>
+                                    let step =
+                                        passing(@whole, @0x[h, c1, c2, c3], @t3, taken, w, e);
+                                    leading(
+                                        t3,
+                                        third.onward,
+                                        pred,
+                                        taken + 4,
+                                        @whole,
+                                        @step.within,
+                                        @step.cut)
+                                | false => stopped(@whole, @b, v, taken, Option/some(c), @w, @e)
                                 end
                             end
                         end
                     end
                 end
             end
-        | bad() => match Valid/from_bad(@t, v) end
         end
     end;
 

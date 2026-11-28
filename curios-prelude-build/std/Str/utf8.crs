@@ -123,6 +123,76 @@ pub let advanced(
     | _ + 4 => match p end
     end;
 
+--- The character a lead byte's bits `partial` and its one continuation byte `c1`, in `lo..=hi`, spell.
+pub let two(
+    lo: Nat,
+    hi: Nat,
+    partial: Nat,
+    c1: Byte,
+    p: Holds(pending(1, lo, hi, partial)),
+    in1: Holds(Nat/in_range(Byte/to_nat(c1), lo, hi)),
+) -> Char =>
+    Char {
+        code = partial * 0x40 + (Byte/to_nat(c1) - 0x80),
+        @valid = concluded(lo, hi, partial, Byte/to_nat(c1), p, in1) };
+
+--- The character a lead byte's bits `partial` and its two continuation bytes spell, the first in `lo..=hi`.
+pub let three(
+    lo: Nat,
+    hi: Nat,
+    partial: Nat,
+    c1: Byte,
+    c2: Byte,
+    p: Holds(pending(2, lo, hi, partial)),
+    in1: Holds(Nat/in_range(Byte/to_nat(c1), lo, hi)),
+    in2: Holds(Nat/in_range(Byte/to_nat(c2), 0x80, 0xBF)),
+) -> Char =>
+    let one = partial * 0x40 + (Byte/to_nat(c1) - 0x80);
+    Char {
+        code = one * 0x40 + (Byte/to_nat(c2) - 0x80),
+        @valid =
+            concluded(
+                0x80,
+                0xBF,
+                one,
+                Byte/to_nat(c2),
+                advanced(2, lo, hi, partial, Byte/to_nat(c1), p, in1, True/qed()),
+                in2) };
+
+--- The character a lead byte's bits `partial` and its three continuation bytes spell, the first in `lo..=hi`.
+pub let four(
+    lo: Nat,
+    hi: Nat,
+    partial: Nat,
+    c1: Byte,
+    c2: Byte,
+    c3: Byte,
+    p: Holds(pending(3, lo, hi, partial)),
+    in1: Holds(Nat/in_range(Byte/to_nat(c1), lo, hi)),
+    in2: Holds(Nat/in_range(Byte/to_nat(c2), 0x80, 0xBF)),
+    in3: Holds(Nat/in_range(Byte/to_nat(c3), 0x80, 0xBF)),
+) -> Char =>
+    let one = partial * 0x40 + (Byte/to_nat(c1) - 0x80);
+    let both = one * 0x40 + (Byte/to_nat(c2) - 0x80);
+    Char {
+        code = both * 0x40 + (Byte/to_nat(c3) - 0x80),
+        @valid =
+            concluded(
+                0x80,
+                0xBF,
+                both,
+                Byte/to_nat(c3),
+                advanced(
+                    2,
+                    0x80,
+                    0xBF,
+                    one,
+                    Byte/to_nat(c2),
+                    advanced(3, lo, hi, partial, Byte/to_nat(c1), p, in1, True/qed()),
+                    in2,
+                    True/qed()),
+                in3) };
+
 --- Whether the character `c` begins can only end at a scalar value: what `classify`'s ranges promise of a lead byte, and nothing to promise of any other.
 pub let begins_scalars(c: Byte) -> Bool =>
     match classify(c)

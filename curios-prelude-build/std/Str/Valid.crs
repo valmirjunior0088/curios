@@ -1,6 +1,5 @@
 use /std/Str/{Class, Scan};
-use /std/Str/utf8/{classify, step, scan_from, pending, concluded, advanced, begins_scalars_of,
-    continues};
+use /std/Str/utf8/{classify, step, scan_from, begins_scalars_of, continues, two, three, four};
 use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, prove};
 use /std/Bool/{True, False, Holds};
 
@@ -254,91 +253,74 @@ pub let begins(@b: Bytes, v: Valid(b)) -> Holds(Str/At/starts(b)) =>
         end
     end;
 
--- Each byte steps the evidence as the scan does, specialized by its guard, so a byte out of range is the bad state that valid bytes never reach, and a character cut short is a scan left inside it at the end.
---- The rest of a character still owed `rem` continuation bytes, the first in `lo..=hi`, over the bits `partial` holds. It reads the bytes the evidence says follow and ends at a scalar value, the only place it can end.
-let finish(
+--- Where a character owed `rem` continuation bytes stands once it reads one more in its range, as `step` leaves the scan: between characters where that was the last it owed, and owed one fewer, each in `0x80..=0xBF`, where it was not.
+pub let past(rem: Nat) -> Scan =>
+    match
+    | rem == 1 => Scan/lead()
+    | _ => Scan/cont(rem - 1, 0x80, 0xBF)
+    end;
+
+--- What bytes valid from inside a character owed `rem` continuation bytes, the next in `lo..=hi`, say of the byte `c` they hold next, before `t`.
+pub struct Continuing(rem: Nat, lo: Nat, hi: Nat, c: Byte, t: Bytes): pub Prop {
+    --- It lies in the range the character asks of it.
+    inside: Holds(Nat/in_range(Byte/to_nat(c), lo, hi)),
+    --- The bytes after it are valid from where it leaves the character.
+    onward: from(past(rem), t),
+}
+
+--- A continuation byte that bytes valid from inside a character hold is one the character asks for.
+pub let continuing(
     rem: Nat,
     lo: Nat,
     hi: Nat,
-    partial: Nat,
+    @c: Byte,
     @t: Bytes,
-    p: Holds(pending(rem, lo, hi, partial)),
-    w: from(Scan/cont(rem, lo, hi), t),
-) -> Char =>
-    match t
-    | 0x[] => match w end
-    | 0x[c1, ..t1] =>
-        match Nat/in_range(Byte/to_nat(c1), lo, hi)
-        | false => match from_bad(@t1, w) end
-        | true =>
-            let one = partial * 0x40 + (Byte/to_nat(c1) - 0x80);
+    w: from(Scan/cont(rem, lo, hi), 0x[c, ..t]),
+) -> Continuing(rem, lo, hi, c, t) =>
+    match Nat/in_range(Byte/to_nat(c), lo, hi)
+    | false => match from_bad(@t, w) end
+    | true => Continuing { inside = True/qed(), onward = w }
+    end;
+
+-- A lead byte's class says how many continuation bytes follow it, which bytes valid from it hold, each in its range: read off the validity, each is read once, in a line, and tested for nothing, and a character cut short or a width past what a lead byte begins is no arm at all, the validity and the lead byte's promise ruling each out.
+--- The first character of bytes valid from the first byte.
+pub let decode_head(h: Byte, @t: Bytes, w: from(Scan/lead(), 0x[h, ..t])) -> Char =>
+    match classify(h)
+    | ascii() => Char { code = Byte/to_nat(h) }
+    | bad() => match from_bad(@t, w) end
+    | lead(rem, lo, hi, partial) =>
+        let p = begins_scalars_of(h);
+        match t
+        | 0x[c1, ..t1] =>
+            let first = continuing(rem, lo, hi, @c1, @t1, w);
             match rem
-            | 0 => match p end
-            | 1 =>
-                Char {
-                    code = one,
-                    @valid = concluded(lo, hi, partial, Byte/to_nat(c1), p, True/qed()) }
+            | 1 => two(lo, hi, partial, c1, p, first.inside)
             | r2 + 2 =>
-                let p1 = advanced(rem, lo, hi, partial, Byte/to_nat(c1), p, True/qed(), prove());
                 match t1
-                | 0x[] => match w end
                 | 0x[c2, ..t2] =>
-                    match Nat/in_range(Byte/to_nat(c2), 0x80, 0xBF)
-                    | false => match from_bad(@t2, w) end
-                    | true =>
-                        let two = one * 0x40 + (Byte/to_nat(c2) - 0x80);
-                        match r2
-                        | 0 =>
-                            Char {
-                                code = two,
-                                @valid =
-                                    concluded(0x80, 0xBF, one, Byte/to_nat(c2), p1, True/qed()) }
-                        | r3 + 1 =>
-                            let p2 =
-                                advanced(
-                                    rem - 1,
-                                    0x80,
-                                    0xBF,
-                                    one,
-                                    Byte/to_nat(c2),
-                                    p1,
-                                    True/qed(),
-                                    prove());
-                            match t2
-                            | 0x[] => match w end
-                            | 0x[c3, ..t3] =>
-                                match Nat/in_range(Byte/to_nat(c3), 0x80, 0xBF)
-                                | false => match from_bad(@t3, w) end
-                                | true =>
-                                    match r3
-                                    | 0 =>
-                                        Char {
-                                            code = two * 0x40 + (Byte/to_nat(c3) - 0x80),
-                                            @valid =
-                                                concluded(
-                                                    0x80,
-                                                    0xBF,
-                                                    two,
-                                                    Byte/to_nat(c3),
-                                                    p2,
-                                                    True/qed()) }
-                                    | _ + 1 => match p end
-                                    end
-                                end
-                            end
+                    let second = continuing(rem - 1, 0x80, 0xBF, @c2, @t2, first.onward);
+                    match r2
+                    | 0 => three(lo, hi, partial, c1, c2, p, first.inside, second.inside)
+                    | 1 =>
+                        match t2
+                        | 0x[c3, ..t3] =>
+                            let third = continuing(1, 0x80, 0xBF, @c3, @t3, second.onward);
+                            four(
+                                lo,
+                                hi,
+                                partial,
+                                c1,
+                                c2,
+                                c3,
+                                p,
+                                first.inside,
+                                second.inside,
+                                third.inside)
                         end
                     end
                 end
             end
         end
-    end;
-
---- The first character of bytes valid from the first byte.
-pub let decode_head(c: Byte, @t: Bytes, w: from(Scan/lead(), 0x[c, ..t])) -> Char =>
-    match classify(c)
-    | ascii() => Char { code = Byte/to_nat(c) }
-    | lead(rem, lo, hi, partial) => finish(rem, lo, hi, partial, @t, begins_scalars_of(c), w)
-    | bad() => match from_bad(@t, w) end
     end;
 
 -- Walked by the guards `Char/to_utf8` chose its family by, so each arm's goal reduces to that family's bytes read through `classify`. What reduction cannot see is where a lead byte narrows its first continuation's range, and each such edge is one arm: `E0` floors it at `A0`, so a three-byte form cannot spell what two bytes hold; `ED` caps it at `9F`, which excludes the surrogates; `F0` floors it at `90`, lifting a four-byte value past `U+FFFF`; and `F4` caps it at `8F`, at `U+10FFFF`. The code point's own bounds settle each — its guards, and `c.valid` where the ceiling is the scalar values' — and every other byte's range reduction decides.
