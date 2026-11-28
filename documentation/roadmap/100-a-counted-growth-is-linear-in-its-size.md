@@ -1,6 +1,6 @@
 # A counted growth is linear in its size
 
-**Not refined yet.** The bench's growth slopes read past 3.0, a square's or a cube's where a form should cost its size, across erasure, parsing, the ANF optimizer and elaboration, and how many causes they are is not known. It waits on its first stage, which counts each growth on a wider grid.
+**Not refined yet.** [Every stage but reduction costs the graph it is handed](../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and the bench's growth slopes read past 3.0, a square's or a cube's where a form should cost its size, across erasure, parsing, the ANF optimizer and elaboration, and how many causes they are is not known. It waits on its first stage, which counts each growth on a wider grid.
 
 ## What is wrong today
 

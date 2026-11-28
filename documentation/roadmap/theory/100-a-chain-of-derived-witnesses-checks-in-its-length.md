@@ -1,6 +1,6 @@
 # A chain of derived witnesses checks in its length
 
-**Not refined yet.** Each link of a chain of recursive families with derived witnesses doubles the check, where each should add its own cost. It waits on its first stage, a keyed climb profiled at two sizes, which names what still grows.
+**Not refined yet.** [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and each link of a chain of recursive families with derived witnesses doubles the check, in walks that are no reduction, where each should add its own cost. It waits on its first stage, a keyed climb profiled at two sizes, which names what still grows.
 
 ## What is wrong today
 

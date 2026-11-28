@@ -1,6 +1,6 @@
 # A match settles each fact above its arms once
 
-**Not refined yet.** A `match` settles every fact above an arm again at each arm's height, so a match of `n` arms settles a square of times and asks a cube of decisions, and `/std`'s build pays for it. It waits on the choice of lever, tried over the two matches below.
+**Not refined yet.** [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and a `match` settles every fact above an arm again at each arm's height, so a match of `n` arms settles a square of times and asks a cube of decisions, and `/std`'s build pays for it. It waits on the choice of lever, tried over the two matches below.
 
 ## What is wrong today
 
