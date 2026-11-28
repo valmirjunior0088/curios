@@ -1,0 +1,160 @@
+-- Hurkens' paradox over two lowerings, `lo0 : Type 1 -> Type 0` and `lo1 : Type 2 -> Type 1`, each the identity, each an arm of `attack0` or `attack1`.
+-- Each attack matches on `g.{u}(x)`, so its arm is checked under the case equation `g.{u}(x) = wrap(T)`, and there it reads its argument, typed by a group whose member matches on `g.{1}(x)` (for `attack1`, `g.{2}(x)`), at the group whose member matches on `g.{0}(x)` (for `attack1`, `g.{1}(x)`). The two groups are apart in `g`'s level alone, so `rec_instances` asks `held_pairs`, which generalizes the pair at a level of its own, a parameter above every one the two terms name. They name none, so that level is parameter 0 — the item's own `u` — and `group_held`'s walk, forcing the generalized member under the arm's equations, meets `g.{u}(x)`, which the equation answers by its key: the member reduces to `T`, holds nothing, and the two instances are one. At `x = true` they are `Type 1` and `Type 0`, the arm is the identity, and `lo0(A)` is `A` at `Type 0`.
+-- Refused once the level each differing position is generalized at is one no key in force can name — above the item's own parameters, or of a kind no term spells — the walk then meets `g` at a level the arm says nothing of, reads the stuck match's head as written, and holds the position: `attack0`'s identity meets two groups apart where their member answers, a `Mismatch`.
+struct /Boxed: pub Type {
+    proof: /sys/Bool/False,
+}
+
+#{universe_context = {parameter_count = 1}}
+induct /Wrap: pub #{level = u + 1} Type
+| wrap(T: #{level = u} Type)
+end
+
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
+let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap() =
+    (b: #BoolType) =>
+        #{goal = #{node = InductType, universes = {levels = [5]}} /Wrap()}
+        match b
+        | false => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#NatType)
+        | true => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#{level = u} Type)
+        end;
+
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
+let /attack0: (x: #BoolType) -> (
+    y: (
+        #{node = Rec}
+        (let m: (k: #NatType) -> #{level = 5} Type =
+            (k: #NatType) =>
+                #{goal = #{level = 5} Type}
+                match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+        m))(0)) -> (
+    #{node = Rec}
+    (let m: (k: #NatType) -> #{level = 5} Type =
+        (k: #NatType) =>
+            #{goal = #{level = 5} Type}
+            match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
+    m))(0) =
+    (x: #BoolType) =>
+        #{
+            goal = (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) -> (
+                #{node = Rec}
+                (let m: (k: #NatType) -> #{level = 5} Type =
+                    (k: #NatType) =>
+                        #{goal = #{level = 5} Type}
+                        match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
+                m))(0)}
+        match (#{universes = {levels = [u]}} /g)(x)
+        | wrap(T) =>
+            (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) => y
+        end;
+
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
+let /attack1: (x: #BoolType) -> (
+    y: (
+        #{node = Rec}
+        (let m: (k: #NatType) -> #{level = 5} Type =
+            (k: #NatType) =>
+                #{goal = #{level = 5} Type}
+                match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
+        m))(0)) -> (
+    #{node = Rec}
+    (let m: (k: #NatType) -> #{level = 5} Type =
+        (k: #NatType) =>
+            #{goal = #{level = 5} Type}
+            match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+    m))(0) =
+    (x: #BoolType) =>
+        #{
+            goal = (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) -> (
+                #{node = Rec}
+                (let m: (k: #NatType) -> #{level = 5} Type =
+                    (k: #NatType) =>
+                        #{goal = #{level = 5} Type}
+                        match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+                m))(0)}
+        match (#{universes = {levels = [u]}} /g)(x)
+        | wrap(T) =>
+            (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) => y
+        end;
+
+let /lo0: (A: #{level = 1} Type) -> #{level = 0} Type =
+    (A: #{level = 1} Type) => (#{universes = {levels = [0]}} /attack0)(true)(A);
+
+let /lo1: (A: #{level = 2} Type) -> #{level = 1} Type =
+    (A: #{level = 2} Type) => (#{universes = {levels = [0]}} /attack1)(true)(A);
+
+let /Bot: #{level = 0} Type =
+    /lo0((p: #{level = 0} Type) -> p);
+
+let /Not: (phi: #{level = 0} Type) -> #{level = 0} Type =
+    (phi: #{level = 0} Type) => (z: phi) -> /Bot;
+
+let /P: (S: #{level = 1} Type) -> #{level = 1} Type =
+    (S: #{level = 1} Type) => (s: S) -> #{level = 0} Type;
+
+let /PP: (S: #{level = 1} Type) -> #{level = 1} Type =
+    (S: #{level = 1} Type) => (s: /P(S)) -> #{level = 0} Type;
+
+let /U: #{level = 1} Type =
+    /lo1((X: #{level = 1} Type) -> (f: (t: /PP(X)) -> X) -> /PP(X));
+
+let /tau: (t: /PP(/U)) -> /U =
+    (t: /PP(/U)) =>
+        (X: #{level = 1} Type) =>
+            (f: (t2: /PP(X)) -> X) => (p: /P(X)) => t((x: /U) => p(f(x(X)(f))));
+
+let /sigma: (s: /U) -> /PP(/U) =
+    (s: /U) => s(/U)((t: /PP(/U)) => /tau(t));
+
+let /Delta: /P(/U) =
+    (y: /U) => /Not(/lo0((p: /P(/U)) -> (h: /sigma(y)(p)) -> p(/tau(/sigma(y)))));
+
+let /Omega: /U =
+    /tau((p: /P(/U)) => /lo0((x: /U) -> (h: /sigma(x)(p)) -> p(x)));
+
+let /D: #{level = 1} Type =
+    (p: /P(/U)) -> (h1: /lo0((x: /U) -> (h: /sigma(x)(p)) -> p(x))) -> p(/Omega);
+
+let /lem1: /D =
+    (p: /P(/U)) =>
+        (h1: /lo0((x: /U) -> (h: /sigma(x)(p)) -> p(x))) =>
+            h1(/Omega)((x: /U) => h1(/tau(/sigma(x))));
+
+let /lem2: (d: /D) -> /Bot =
+    (d: /D) =>
+        d(/Delta)(
+            (x: /U) =>
+                (h2: /sigma(x)(/Delta)) =>
+                    (h3: /lo0((p: /P(/U)) -> (h: /sigma(x)(p)) -> p(/tau(/sigma(x))))) =>
+                        h3(/Delta)(h2)((p: /P(/U)) => h3((y: /U) => p(/tau(/sigma(y))))))(
+            (p: /P(/U)) => d((y: /U) => p(/tau(/sigma(y)))));
+
+#{field = Struct(/Boxed, 0)} /lem2(/lem1)(#{node = StructType} /Boxed()).0
