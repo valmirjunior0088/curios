@@ -5,6 +5,9 @@ use {crate::*, std::collections::BTreeSet};
 /// The check workflow, whose jobs are the machines the steps run on.
 const CHECK_WORKFLOW: &str = include_str!("../../.github/workflows/check.yml");
 
+/// The scheduled workflow, whose job runs the step too long for a push.
+const REPRODUCTIONS_WORKFLOW: &str = include_str!("../../.github/workflows/reproductions.yml");
+
 /// The release workflow, whose jobs build what a release publishes and publish it.
 const RELEASE_WORKFLOW: &str = include_str!("../../.github/workflows/release.yml");
 
@@ -84,8 +87,10 @@ fn every_step_the_handoff_runs_has_a_job() {
     let tree = tree();
     let mut run = BTreeSet::new();
 
-    for words in tasks_of(CHECK_WORKFLOW) {
-        run.extend(scheduled(&tree, words));
+    for workflow in [CHECK_WORKFLOW, REPRODUCTIONS_WORKFLOW] {
+        for words in tasks_of(workflow) {
+            run.extend(scheduled(&tree, words));
+        }
     }
 
     let handoff = vec!["handoff".to_string()];
@@ -129,7 +134,11 @@ fn jobs_of(workflow: &str) -> Vec<(&str, Vec<&str>)> {
 /// Every job of either workflow that runs `cargo` installs the toolchain `rust-toolchain.toml` pins through the shared setup step before it, so no job leaves the toolchain to rustup's first `cargo`, which installs it with a warning and caches nothing. Mutation-checked: with the release job's setup step taken out, the job is named here.
 #[test]
 fn every_job_that_runs_cargo_installs_the_pinned_toolchain_first() {
-    for (workflow, text) in [("check", CHECK_WORKFLOW), ("release", RELEASE_WORKFLOW)] {
+    for (workflow, text) in [
+        ("check", CHECK_WORKFLOW),
+        ("reproductions", REPRODUCTIONS_WORKFLOW),
+        ("release", RELEASE_WORKFLOW),
+    ] {
         for (job, lines) in jobs_of(text) {
             let runs = |line: &&str| {
                 let line = line.trim();

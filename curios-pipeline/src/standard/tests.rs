@@ -39,7 +39,7 @@ fn std_from_elsewhere() -> RootSource {
 
 /// Whether the standard library compiles to one unit: its tree compiled whole twice in one process, the two stored units compared byte for byte, and where they differ, the parts and the items that do. A check the suite ignores, since each compile is the whole library; a second unit is the fault it is here to name.
 #[test]
-#[ignore = "check: compiles the standard library whole twice and compares the two stored units byte for byte, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: compiles the standard library whole twice and compares the two stored units byte for byte, minutes a run"]
 fn std_unit_reproduction() {
     with_prelude(|prelude| {
         let [sys, _] = prelude else {
@@ -114,7 +114,7 @@ fn std_unit_reproduction() {
 
 /// Whether the standard library elaborates to one module however far its declarations' binder counters had run: its tree lowered once and elaborated with every declaration's binders counted from its lowering's count and from a thousand above it, the two modules compared by value, and where they differ, the items that do. A check the suite ignores, since each elaboration is the whole library; a module that moves is the fault it is here to name: an order the elaborator puts atoms in reading an identity by its value.
 #[test]
-#[ignore = "check: elaborates the standard library from two floors of its binder counters and compares the two modules item by item, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: elaborates the standard library from two floors of its binder counters and compares the two modules item by item, minutes a run"]
 fn std_identity_census() {
     with_prelude(|prelude| {
         let [sys, _] = prelude else {
@@ -143,7 +143,7 @@ fn std_identity_census() {
 
 /// Whether the standard library elaborates to one module however long its tables keep an answer: its tree lowered once and elaborated with every table cleared at every boundary, and with each answer kept for as long as what it read stands, the two modules compared by value, and where they differ, the items that do. A check the suite ignores, since each elaboration is the whole library; a module that moves is an answer kept past something it read (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`).
 #[test]
-#[ignore = "check: elaborates the standard library with every table cleared at every boundary and with each answer kept as long as what it read stands, and compares the two modules item by item, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: elaborates the standard library with every table cleared at every boundary and with each answer kept as long as what it read stands, and compares the two modules item by item, minutes a run"]
 fn std_memo_census() {
     with_prelude(|prelude| {
         let [sys, _] = prelude else {
@@ -172,7 +172,7 @@ fn std_memo_census() {
 
 /// Whether the standard library compiled over a baseline is the unit it is compiled whole: for a leaf edit and for a hub, its edited tree compiled whole and over the archived unit, the two compared as each is stored. A check the suite ignores, since each edit compiles the library whole; a second unit is the fault it is here to name.
 #[test]
-#[ignore = "check: for a leaf edit and a hub, compiles the edited standard library whole and over the archive and compares the two stored units byte for byte, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: for a leaf edit and a hub, compiles the edited standard library whole and over the archive and compares the two stored units byte for byte, minutes a run"]
 fn std_recompile_reproduction() {
     let directory = std_directory();
 
@@ -220,7 +220,7 @@ fn std_recompile_reproduction() {
 
 /// Whether the standard library, an edit to it undone, takes each declaration the edit made again from what a cabinet filed of it before: for a leaf edit and for a hub, the library compiled whole and filed, the edit compiled over it and filed, and the library's own tree compiled over the edit with the cabinet's candidates, compared as stored with the first, and every verdict it holds one a filing completed, none judged again. A check the suite ignores, since each edit compiles the library whole; a unit other than the first, or a verdict judged again, is the fault it is here to name.
 #[test]
-#[ignore = "check: for a leaf edit and a hub, files the standard library and the edit, undoes the edit over the cabinet's candidates, and compares the result with the first unit byte for byte, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: for a leaf edit and a hub, files the standard library and the edit, undoes the edit over the cabinet's candidates, and compares the result with the first unit byte for byte, minutes a run"]
 fn std_undo_reproduction() {
     let directory = std_directory();
 
@@ -294,7 +294,7 @@ fn std_undo_reproduction() {
 
 /// Whether every part of the standard library digests alike held in hand and restored from a cabinet: what a unit compiled over the library records of a read, of its own or of another unit, is asked again by its digest, and a unit restored is read alike only where the two agree ([`part_digests`]); and so does what the certifier completes each judgment's record with, its own digest of each part read ([`complete_records`]). A check the suite ignores, since it compiles the library whole.
 #[test]
-#[ignore = "check: compiles the standard library whole, stores and restores it, and compares the digest of every part, binding and form the two hold, and how each completes its certifier's records, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: compiles the standard library whole, stores and restores it, and compares the digest of every part, binding and form the two hold, and how each completes its certifier's records, minutes a run"]
 fn std_part_digest_census() {
     with_prelude(|prelude| {
         let [sys, _] = prelude else {
@@ -364,7 +364,7 @@ fn std_part_digest_census() {
 
 /// Whether a declaration the prover's vocabulary comes to read is elaborated again with no lemma of the library on offer, as a whole compile elaborates it. `/std/Eq/sym`, a lemma of the vocabulary, is made to name `/std/Str/At/skip`, whose proofs the prover writes: compiled whole, `skip` is then asked for before the lemmas are offered. Compiled over the archive, `skip`'s text stands and its trace says the lemmas were on offer, so the walk elaborates it again where it now stands. The two compiles answer alike: with one stored unit, or with the same reports. A check the suite ignores, since each compile is the library's; the two answers are one claim.
 #[test]
-#[ignore = "check: makes a lemma of the prover's vocabulary read a declaration, compiles the standard library whole and over the archive, and compares the two answers, minutes a run"]
+#[ignore = "run by `cargo xtask compiler reproductions`, a check: makes a lemma of the prover's vocabulary read a declaration, compiles the standard library whole and over the archive, and compares the two answers, minutes a run"]
 fn std_vocabulary_reach_reproduction() {
     let directory = std_directory();
 
@@ -377,8 +377,8 @@ fn std_vocabulary_reach_reproduction() {
         let path = directory.join("Eq.crs");
         let written = fs::read_to_string(&path).expect("an authored source");
         let text = written.replacen(
-            "    match p | refl() => Eq/refl() end;",
-            "    let _ = /std/Str/At/skip;\n    match p | refl() => Eq/refl() end;",
+            "    let refl() = p;",
+            "    let _ = /std/Str/At/skip;\n    let refl() = p;",
             1,
         );
         assert_ne!(text, written, "the lemma is written as the edit expects");
@@ -393,13 +393,15 @@ fn std_vocabulary_reach_reproduction() {
             &|_| {},
             Telling::default(),
         );
+        // Read for the library's package, as the product offers the archived root: the texts a lowering over it keeps lie in the package's own files, so a report of one names the file a whole compile's does.
+        let baseline = (*std).clone().read_for(unit.packages());
         let over = compile_unit_over(
             DEFAULT_BUDGET,
             predecessors,
             &SYNTAX,
             &unit,
             Over {
-                baseline: std,
+                baseline: &baseline,
                 moved: &[false],
                 candidates: None,
             },

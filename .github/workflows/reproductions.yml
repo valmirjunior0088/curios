@@ -1,0 +1,31 @@
+name: Reproductions
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# The step the check workflow leaves to a schedule: the tests too long for a push, which the handoff runs on the machine that hands off. `every_step_the_handoff_runs_has_a_job` reads this workflow beside the check one.
+jobs:
+  reproductions:
+    name: Reproductions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          cache-directories: |
+            curios/.artifacts
+            curios-binaryen/.artifacts
+            curios-profile/.artifacts
+            curios-unicode/.artifacts
+            xtask/.artifacts
+      - name: Reproductions
+        run: cargo xtask compiler reproductions

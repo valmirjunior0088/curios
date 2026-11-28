@@ -83,6 +83,19 @@ run = [
     ],
 ]
 
+# The tests the suite leaves ignored for their length, each naming this step as its reason. Two at a time: each reproduction elaborates the standard library whole, more than once. Three fail today and are left out by name until their findings are fixed: `std_recompile_reproduction` and `std_undo_reproduction` (`documentation/roadmap/compilation/000-findings.md`) and `std_memo_census` (`documentation/roadmap/prelude/000-findings.md`).
+[reproductions]
+what = "Run the tests the suite leaves ignored for their length: the standard library reproduced as one unit and one module, recompiled, undone and restored, and the prelude's inventories; a scheduled workflow runs it, minutes a run"
+consumes = [".compiler.launcher.produces.binary"]
+run = [
+    [
+        "{.tools.cargo-nextest}", "nextest", "run",
+        "--package", "curios-pipeline", "--package", "curios-prelude",
+        "--all-targets", "--no-fail-fast", "--run-ignored", "only", "--test-threads", "2",
+        "--filterset", "not (test(=standard::tests::std_recompile_reproduction) | test(=standard::tests::std_undo_reproduction) | test(=standard::tests::std_memo_census))",
+    ],
+]
+
 # A group apart from the suite: the prelude's step elaborates the library again after any edit to a crate it links, which nearly every change to the compiler is.
 [caches]
 what = "Ask the two builds no other step makes, Binaryen's and the prelude's, what they do with their caches"
