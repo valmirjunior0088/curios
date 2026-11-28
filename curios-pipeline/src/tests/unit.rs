@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     curios_common::{Qualifier, fill},
-    curios_core::{Definitions, Global, Totality},
+    curios_core::{Definitions, Global, Subterm, Totality},
     curios_module::{PreparedText, RootSource},
     curios_prelude::with_prelude,
     curios_surface::spell,
@@ -366,6 +366,31 @@ fn a_unit_compiled_after_another_restores_none_of_its_records() {
         .is_err(),
         "a record of the unit is read by nothing that asked for one"
     );
+}
+
+/// What the record of `/lib/<name>` in `unit` calls the type its second written binder was opened at.
+fn opened_at<'u>(unit: &'u Unit, name: &str) -> Option<&'u str> {
+    let name = Global::Authored(Qualifier::from(["lib", name]));
+    let held = unit.traces().held(&name).expect("the declaration's record");
+    let (_, type_) = &held.concluded().binders[1];
+    let Subterm::Var(var) = type_.as_ref() else {
+        panic!("the binder is opened at no local: {type_:?}");
+    };
+
+    var.as_free().expect("a free local").hint()
+}
+
+/// A record restored from a stored unit calls a local what its own declaration's text does. `first` and `second` each bind a type first, one as `A` and one as `B`, and a declaration counts its binders from its own floor, so the two types are one index; a unit stores its declarations' records as one run, consed in one table, and each record comes back holding its own.
+///
+/// Mutation-checked: with a free local consed by its index alone, `second`'s record is restored calling its type `A`.
+#[test]
+fn a_restored_record_calls_a_local_what_its_own_declaration_does() {
+    let unit = restored(&unit_of(
+        "pub let first(@A: Type, a: A) -> A => a;\n\npub let second(@B: Type, b: B) -> B => b;\n",
+    ));
+
+    assert_eq!(opened_at(&unit, "first"), Some("A"));
+    assert_eq!(opened_at(&unit, "second"), Some("B"));
 }
 
 /// A program that checks restores no anchors of the units before it, where their declarations lie in their texts. The anchors are gathered where a report is first placed, and a program that checks and schedules no test places none: so a unit whose stored texts are unreadable stands before one.

@@ -826,9 +826,9 @@ impl<A: Arity + Hash, B: Bound> Hash for Scope<A, B> {
 
 // === Visit ===================================================================
 
-/// What tells a node from another of its structure: the names its scopes bind under, in the order a traversal crosses them, and the very nodes it holds.
+/// What tells a node from another of its structure: the names its scopes bind under, in the order a traversal crosses them, what it is called where it is a free local, and the very nodes it holds.
 ///
-/// A term's equality is α-equivalence and reads no label, so two nodes equal as terms may be two spellings; and it reads through a child to its structure, so two nodes equal as terms may hold two allocations of one child. Neither pair is one stored node.
+/// A term's equality is α-equivalence and reads no label, so two nodes equal as terms may be two spellings; and it reads through a child to its structure, so two nodes equal as terms may hold two allocations of one child. Neither pair is one stored node. A free local's equality is its index, which a declaration counts from its own floor, so two declarations' locals equal as terms may be called two things, and a table that conses both stores each as it was called.
 #[derive(Debug, Default, PartialEq, Eq, Hash)]
 struct Spelling {
     labels: Vec<Option<Vec<Label>>>,
@@ -837,7 +837,7 @@ struct Spelling {
 
 /// A hash-consing table, shared rather than owned so one canonicalization spans a whole module: two definitions that build the same type collapse onto one node only if they consult the same table.
 ///
-/// **One node for each structure as it is spelled, and no position on any.** A node is adopted unless the table holds one of its structure, under the same binder names, over the very same children; children are canonical before their parent is asked for, so the test is one node deep. Up to α it would hand `pow(base: Nat, exp: Nat)` the node of `min(a: Nat, b: Nat)`, and every report of `pow`'s type would name `a` and `b`. A canonical node sits under no extent and holds its children under none, and a constraint holds no position ([`UniverseConstraint`](crate::UniverseConstraint)): a position is an occurrence's, a canonical node is every occurrence's, and what is consed says what it means and not where it was written, so a group built in hand and one a cabinet restored are consed alike.
+/// **One node for each structure as it is spelled, and no position on any.** A node is adopted unless the table holds one of its structure, under the same binder names, called the same where it is a free local, over the very same children; children are canonical before their parent is asked for, so the test is one node deep. Up to α it would hand `pow(base: Nat, exp: Nat)` the node of `min(a: Nat, b: Nat)`, and every report of `pow`'s type would name `a` and `b`. A canonical node sits under no extent and holds its children under none, and a constraint holds no position ([`UniverseConstraint`](crate::UniverseConstraint)): a position is an occurrence's, a canonical node is every occurrence's, and what is consed says what it means and not where it was written, so a group built in hand and one a cabinet restored are consed alike.
 #[derive(Debug, Clone, Default)]
 pub struct Sharing {
     table: Rc<RefCell<HashSet<Adopted>>>,
@@ -1504,6 +1504,11 @@ where
             } => read.push(labels.clone()),
             _ => {}
         }
+    }
+
+    /// A free local is being adopted: what `binder` is called is part of the spelling of its leaf, as the names a scope binds under are of the node that holds the scope.
+    pub(crate) fn name(&mut self, binder: Free) {
+        self.cross(&Some(vec![Label::of(binder)]));
     }
 
     /// The canonical node of the input node `at`, where a consing visit's table has met it: handed to every occurrence as it is, since a canonical node sits under no extent and there is none to make an occurrence's own.

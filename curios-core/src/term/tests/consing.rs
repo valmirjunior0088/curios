@@ -45,6 +45,15 @@ fn hints(term: &Term) -> Vec<String> {
         .collect()
 }
 
+/// What the free local `term` is is called.
+fn called(term: &Term) -> Option<&str> {
+    let Subterm::Var(var) = term.as_ref() else {
+        panic!("consing changed the term's shape: {term:?}");
+    };
+
+    var.as_free().expect("a free local").hint()
+}
+
 /// A structure met under two parents is one node: the second parent is built over the node the first adopted, and is not handed back holding the copy it came with.
 ///
 /// Mutation-checked: answered with the node it had whenever its rebuilt payload equals its own, as every other rebuild is, a parent met for the first time keeps every duplicate beneath it.
@@ -79,6 +88,24 @@ fn a_structure_keeps_the_binder_names_it_was_written_with() {
     assert_eq!(hints(&pow), ["base", "exp"]);
     assert!(!Rc::ptr_eq(&min.inner, &pow.inner));
     assert!(Rc::ptr_eq(&min.inner, &max.inner));
+}
+
+/// Two free locals of one index called apart are two nodes, each under the name it was written with, and a local called as one already met is that one's node: an index is its declaration's own, counted from that declaration's floor, and one table conses every declaration a unit stores.
+///
+/// Mutation-checked: told by its structure alone, whose equality reads no hint, the second is handed the first's node and its name with it.
+#[test]
+fn a_free_local_keeps_the_name_it_was_written_with() {
+    let local = |hint| Term::free_var(&Free::local(0, Some(hint)));
+    let sharing = Sharing::new();
+
+    let first = sharing.share(&local("A"));
+    let second = sharing.share(&local("b"));
+    let again = sharing.share(&local("A"));
+
+    assert_eq!(first, second, "the two are one local");
+    assert_eq!(called(&first), Some("A"));
+    assert_eq!(called(&second), Some("b"));
+    assert!(Rc::ptr_eq(&first.inner, &again.inner));
 }
 
 /// A term consed already is consed again as the nodes it is, each adopted as itself rather than copied.

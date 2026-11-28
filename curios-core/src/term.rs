@@ -2307,6 +2307,11 @@ impl Term {
             true => self.clone().occurring_at(None),
             false => Term::from(traversed),
         };
+        if let Subterm::Var(var) = fresh.as_ref()
+            && let Some(binder) = var.as_free()
+        {
+            visit.name(*binder);
+        }
         let mut children = Vec::new();
         fresh.as_ref().any_child_term(&mut |child| {
             children.push(Rc::as_ptr(&child.inner) as usize);
