@@ -141,35 +141,6 @@ fn std_identity_census() {
     });
 }
 
-/// Whether the standard library elaborates to one module however long its tables keep an answer: its tree lowered once and elaborated with every table cleared at every boundary, and with each answer kept for as long as what it read stands, the two modules compared by value, and where they differ, the items that do. A check the suite ignores, since each elaboration is the whole library; a module that moves is an answer kept past something it read (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`).
-#[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, a check: elaborates the standard library with every table cleared at every boundary and with each answer kept as long as what it read stands, and compares the two modules item by item, minutes a run"]
-fn std_memo_census() {
-    with_prelude(|prelude| {
-        let [sys, _] = prelude else {
-            panic!("the prelude has two roots")
-        };
-        let roots = [*sys];
-        let source = std_source();
-        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
-        let wholesale = elaborated_wholesale(&unit, Predecessors::over(&roots));
-        let kept = elaborated_above(&unit, Predecessors::over(&roots), 0);
-
-        let differing = wholesale
-            .items
-            .iter()
-            .zip(kept.items.iter())
-            .filter(|(one, other)| one != other)
-            .map(|(one, _)| one.describe())
-            .collect::<Vec<_>>();
-        assert!(
-            wholesale == kept,
-            "keeping an answer moves the module of {} items, in {differing:?}",
-            wholesale.items.len()
-        );
-    });
-}
-
 /// Whether the standard library compiled over a baseline is the unit it is compiled whole: for a leaf edit and for a hub, its edited tree compiled whole and over the archived unit, the two compared as each is stored. A check the suite ignores, since each edit compiles the library whole; a second unit is the fault it is here to name.
 #[test]
 #[ignore = "run by `cargo xtask compiler reproductions`, a check: for a leaf edit and a hub, compiles the edited standard library whole and over the archive and compares the two stored units byte for byte, minutes a run"]

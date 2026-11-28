@@ -32,8 +32,8 @@ curios-core = { workspace = true, features = ["test-support"] }
 curios-cps = { workspace = true }
 # Cranelift's compile of a module Binaryen never saw, which the ladder runs raw.
 curios-cranelift = { workspace = true }
-# The budget a measurement compiles under, the elaborator's, and the elaboration the standard library's censuses read of a recompile.
-curios-elab = { workspace = true }
+# The budget a measurement compiles under, the elaborator's, the elaboration the standard library's censuses read of a recompile, and its test support: the context whose caches clear every table at every boundary, which the memo census elaborates the library under.
+curios-elab = { workspace = true, features = ["test-support"] }
 # Erasure, its test support with it: what the stored prelude erases, and the erased units the standard library's censuses read.
 curios-erase = { workspace = true, features = ["test-support"] }
 # The empty root a loose program is compiled against.

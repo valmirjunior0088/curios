@@ -372,24 +372,6 @@ pub fn elaborated_above(
     predecessors: Predecessors<'_>,
     floor: u64,
 ) -> Definitions {
-    elaborated(source, predecessors, floor, false)
-}
-
-/// `source` lowered once over `predecessors` and elaborated in a context whose caches clear every table at every boundary ([`curios_elab::Context::wholesale`]): the module keeping an answer for as long as what it read stands must not move.
-pub fn elaborated_wholesale(
-    source: &UnitSource<'_>,
-    predecessors: Predecessors<'_>,
-) -> Definitions {
-    elaborated(source, predecessors, 0, true)
-}
-
-/// [`elaborated_above`], in a context whose caches clear every table at every boundary where `wholesale`.
-fn elaborated(
-    source: &UnitSource<'_>,
-    predecessors: Predecessors<'_>,
-    floor: u64,
-    wholesale: bool,
-) -> Definitions {
     let lowered = curios_module::into_core_unit(source, &predecessors.text(), &SYNTAX)
         .expect("the unit lowers");
     let mut raised = curios_core::Minted::default();
@@ -409,10 +391,7 @@ fn elaborated(
     let placed = predecessors.placed();
     let fixed = predecessors.fixed();
     let established = curios_elab::Established::placed(&placed).fixed(&fixed);
-    let mut context = match wholesale {
-        true => curios_elab::Context::wholesale(DEFAULT_BUDGET, SYNTAX),
-        false => curios_elab::Context::new(DEFAULT_BUDGET, SYNTAX),
-    };
+    let mut context = curios_elab::Context::new(DEFAULT_BUDGET, SYNTAX);
     context.set_imports(lowered.imports().clone());
     curios_elab::elaborate_and_zonk_unit(
         &mut context,

@@ -288,6 +288,11 @@ const MEASUREMENTS: &[Measurement] = &[
         take: std_recompile_census,
     },
     Measurement {
+        name: "std_memo_census",
+        spread: Spread::Repeats,
+        take: std_memo_census,
+    },
+    Measurement {
         name: "std_image_division",
         spread: Spread::Moves,
         take: std_image_division,

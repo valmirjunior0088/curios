@@ -1,11 +1,11 @@
-//! What the standard library's build does as it is built again: a recompile's census of what each edit reads, the images a build divides the library into, a replay's census, and the slots a family's declarations take.
+//! What the standard library's build does as it is built again: a recompile's census of what each edit reads, the images a build divides the library into, a replay's census, the library elaborated with every table cleared, and the slots a family's declarations take.
 
 use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
-    curios_common::digest,
-    curios_core::{Certification, DefinitionKind, Definitions, Global, Item, Sharing},
-    curios_elab::{DEFAULT_BUDGET, Traces},
+    curios_common::{Qualifier, digest},
+    curios_core::{Certification, Consumption, DefinitionKind, Definitions, Global, Item, Sharing},
+    curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
     curios_module::{
         Overlay, PreparedText, SYNTAX, UnitSource, into_core_unit, into_core_unit_over,
@@ -598,6 +598,82 @@ fn replays(next: &AtomicUsize) -> Share {
             replays,
         }
     })
+}
+
+/// Whether the standard library elaborates to one module however long its tables keep an answer, and what keeping one saves its heaviest judgment: its tree lowered once and elaborated with every table cleared at every boundary ([`Context::wholesale`]), under no budget, since what clearing costs is no part of the claim, and with each answer kept for as long as what it read stands, under the default budget. The two modules are compared by value, and a sitting stops where they differ, naming the items that do: a module that moves is an answer kept past something it read (`documentation/design/soundness/a-reduction-step-costs-what-it-builds.md`). So a record filed is a library that elaborated alike both ways.
+///
+/// # How to take it
+///
+/// `cargo xbench measure std_memo_census` takes it: `items`, how many the two modules hold, and `kept/heaviest judgment` and `cleared/heaviest judgment`, the units the heaviest single judgment of each elaboration spent, the first what the default budget is set against.
+///
+/// # Its records
+///
+/// `cargo xbench report std_memo_census` reads them: each figure's readings by group, and what each sitting was taken under.
+pub fn std_memo_census() {
+    with_prelude(|prelude| {
+        let [sys, _] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let roots = [*sys];
+        let predecessors = Predecessors::over(&roots);
+        let source = std_source();
+        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
+        let lowered =
+            into_core_unit(&unit, &predecessors.text(), &SYNTAX).expect("the library lowers");
+        let placed = predecessors.placed();
+        let fixed = predecessors.fixed();
+        let established = Established::placed(&placed).fixed(&fixed);
+        let (cleared, cleared_heaviest) =
+            elaborated_whole(Context::wholesale(u64::MAX, SYNTAX), &established, &lowered);
+        let (kept, kept_heaviest) =
+            elaborated_whole(Context::new(DEFAULT_BUDGET, SYNTAX), &established, &lowered);
+
+        let differing = cleared
+            .items
+            .iter()
+            .zip(kept.items.iter())
+            .filter(|(one, other)| one != other)
+            .map(|(one, _)| one.describe())
+            .collect::<Vec<_>>();
+        assert!(
+            cleared == kept,
+            "keeping an answer moves the module of {} items, in {differing:?}",
+            cleared.items.len()
+        );
+
+        read("items", Measure::Count, None, kept.items.len() as u64);
+        read(
+            "kept/heaviest judgment",
+            Measure::Count,
+            None,
+            kept_heaviest.units(),
+        );
+        read(
+            "cleared/heaviest judgment",
+            Measure::Count,
+            None,
+            cleared_heaviest.units(),
+        );
+    });
+}
+
+/// `lowered`, the library's lowering, elaborated whole in `context` over `established`: its module, and what the heaviest judgment of the elaboration spent.
+fn elaborated_whole<'s>(
+    mut context: Context<'s>,
+    established: &'s Established<'_>,
+    lowered: &PreparedText,
+) -> (Definitions, Consumption) {
+    context.set_imports(lowered.imports().clone());
+    let (definitions, _) = elaborate_and_zonk_unit(
+        &mut context,
+        established,
+        lowered.core(),
+        lowered.mounts(),
+        lowered.minted(),
+    )
+    .unwrap_or_else(|error| panic!("the library elaborates: {}", error.faithful(&SYNTAX)));
+
+    (definitions, context.heaviest_declaration())
 }
 
 /// The family-slot probe: what typing a tagged family's reference fields would cost, family by family, over every family the prelude's units declare.
