@@ -13,18 +13,18 @@ use {
 fn readable_now_follows_a_pipe_end_as_its_writer_fills_and_closes_it() {
     let (mut reader, mut writer) = std::io::pipe().expect("a pipe");
 
-    assert!(!readable_now(reader.as_fd()));
+    assert!(!readable_now(reader.as_fd(), true));
     writer.write_all(b"x").expect("the pipe takes a byte");
-    assert!(readable_now(reader.as_fd()));
+    assert!(readable_now(reader.as_fd(), true));
 
     let mut byte = [0u8; 1];
     reader.read_exact(&mut byte).expect("the byte is there");
-    assert!(!readable_now(reader.as_fd()));
+    assert!(!readable_now(reader.as_fd(), true));
 
     // A child another test spawns while this pipe's close-on-exec flag is being set — macOS has no `pipe2`, so `std` sets it after the pipe exists — holds the write end until it exits or is killed, so the end of the stream may arrive late rather than at once.
     drop(writer);
     let closed = (0..100).any(|_| {
-        let readable = readable_now(reader.as_fd());
+        let readable = readable_now(reader.as_fd(), true);
 
         if !readable {
             std::thread::sleep(std::time::Duration::from_millis(10));
@@ -44,8 +44,8 @@ fn the_null_device_is_ready_to_read_and_to_write() {
         .open("/dev/null")
         .expect("the null device opens to write");
 
-    assert!(readable_now(reader.as_fd()));
-    assert!(writable_now(writer.as_fd()));
+    assert!(readable_now(reader.as_fd(), false));
+    assert!(writable_now(writer.as_fd(), false));
 }
 
 /// A wait made with `select` finds what one made with a poll finds, so the descriptors a poll cannot watch are waited on alike: a pipe's write end is ready to write, and its read end ready to read once a byte is there and not before.
@@ -56,10 +56,12 @@ fn a_select_finds_a_pipe_ready_as_a_poll_does() {
         Watched {
             fd: reader.as_fd(),
             asked: PollFlags::IN,
+            fifo: true,
         },
         Watched {
             fd: writer.as_fd(),
             asked: PollFlags::OUT,
+            fifo: true,
         },
     ];
     let now = || Some(std::time::Instant::now());
@@ -77,7 +79,7 @@ fn a_select_finds_a_pipe_ready_as_a_poll_does() {
 fn writable_now_follows_a_pipe_end_as_its_reader_drains_it() {
     let (mut reader, writer) = std::io::pipe().expect("a pipe");
 
-    assert!(writable_now(writer.as_fd()));
+    assert!(writable_now(writer.as_fd(), true));
     assert!(pipe_or_socket(writer.as_fd()));
     let device = std::fs::File::open("/dev/null").expect("the null device");
     assert!(!pipe_or_socket(device.as_fd()));
@@ -86,12 +88,12 @@ fn writable_now_follows_a_pipe_end_as_its_reader_drains_it() {
     rustix::fs::fcntl_setfl(&writer, rustix::fs::OFlags::NONBLOCK).expect("the write end switched");
     let chunk = [0u8; 4096];
     while rustix::io::write(&writer, &chunk).is_ok() {}
-    assert!(!writable_now(writer.as_fd()));
+    assert!(!writable_now(writer.as_fd(), true));
 
     let mut drained = vec![0u8; 1 << 20];
     let read = reader.read(&mut drained).expect("the pipe drains");
     assert!(read > 0);
-    assert!(writable_now(writer.as_fd()));
+    assert!(writable_now(writer.as_fd(), true));
 }
 
 /// A reply filed for later is waited on as any handle is: it is not ready while the work it waits for runs elsewhere, the wait sleeps until that work wakes it, and it is read back once, naming nothing after.

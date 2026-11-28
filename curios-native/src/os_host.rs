@@ -175,11 +175,11 @@ enum OsResource {
     Deadline(Option<std::time::Instant>),
 }
 
-/// The standard streams' owners, kept alive while a poll borrows their descriptors: none for one the program closed.
+/// The standard streams' owners, each with whether it is a FIFO, kept alive while a poll borrows their descriptors: none for one the program closed.
 type Streams = (
-    Option<std::io::Stdin>,
-    Option<std::io::Stdout>,
-    Option<std::io::Stderr>,
+    Option<(std::io::Stdin, bool)>,
+    Option<(std::io::Stdout, bool)>,
+    Option<(std::io::Stderr, bool)>,
 );
 
 /// A standard stream's place among input, output and error, or none for any other handle.
@@ -198,28 +198,41 @@ fn descriptor<'a>(
     streams: &'a Streams,
     handle: &Handle,
     asked: PollFlags,
-) -> Option<(BorrowedFd<'a>, PollFlags)> {
+) -> Option<Watched<'a>> {
+    let watched = |fd, asked, fifo| Some(Watched { fd, asked, fifo });
+
     match handle {
-        Handle::Stdin => streams.0.as_ref().map(|stream| (stream.as_fd(), asked)),
-        Handle::Stdout => streams.1.as_ref().map(|stream| (stream.as_fd(), asked)),
-        Handle::Stderr => streams.2.as_ref().map(|stream| (stream.as_fd(), asked)),
+        Handle::Stdin => streams
+            .0
+            .as_ref()
+            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
+        Handle::Stdout => streams
+            .1
+            .as_ref()
+            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
+        Handle::Stderr => streams
+            .2
+            .as_ref()
+            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
         Handle::Other(_) => table.get(handle).and_then(|resource| match resource {
-            OsResource::File(file) => Some((file.as_fd(), asked)),
+            OsResource::File(file) => watched(file.as_fd(), asked, false),
             // A connecting socket is ready to write once the connect has settled either way, which is what the kernel reports.
             OsResource::Connected(socket)
             | OsResource::Connecting(socket)
             | OsResource::Unconnected(socket)
-            | OsResource::Listener(socket) => Some((socket.as_fd(), asked)),
-            OsResource::Descriptor(fd) | OsResource::Fifo(fd) => Some((fd.as_fd(), asked)),
-            OsResource::Serial(port) => Some((port.as_fd(), asked)),
+            | OsResource::Listener(socket) => watched(socket.as_fd(), asked, false),
+            // What a path opened is a FIFO or is none, told apart where it was opened.
+            OsResource::Descriptor(fd) => watched(fd.as_fd(), asked, false),
+            OsResource::Fifo(fd) => watched(fd.as_fd(), asked, true),
+            OsResource::Serial(port) => watched(port.as_fd(), asked, false),
             // The reaper's pipe read end: ready to read once the child's end is recorded, which is when `proc_wait` answers.
-            OsResource::Child { running, .. } => Some((running.done(), asked)),
+            OsResource::Child { running, .. } => watched(running.done(), asked, true),
             // A TLS stream is watched through its socket, for what `rustls` itself needs while the handshake is under way and for the guest's own interest afterwards.
             OsResource::ClientTls(stream) => {
-                Some((stream.sock.as_fd(), tls_watch(&stream.conn, asked)))
+                watched(stream.sock.as_fd(), tls_watch(&stream.conn, asked), false)
             }
             OsResource::ServerTls(stream) => {
-                Some((stream.sock.as_fd(), tls_watch(&stream.conn, asked)))
+                watched(stream.sock.as_fd(), tls_watch(&stream.conn, asked), false)
             }
             OsResource::TlsConfig(_)
             | OsResource::Watch { .. }
@@ -320,10 +333,11 @@ impl WakePipe {
     }
 }
 
-/// One descriptor a wait watches, and what it asks of it.
+/// One descriptor a wait watches, what it asks of it, and whether it is a FIFO, which a wait is told and never asks: a descriptor's kind is found once, where the host opens or makes it, and a standard stream's the first time one is waited on ([`OsHost::standard_fifo`]).
 struct Watched<'a> {
     fd: BorrowedFd<'a>,
     asked: PollFlags,
+    fifo: bool,
 }
 
 /// Wait until a descriptor of `watched` is ready for what it asks, has failed or has hung up, or until `deadline` passes — at once where `deadline` is now — and say which by their places among `watched`.
@@ -333,7 +347,7 @@ fn ready(
     watched: &[Watched<'_>],
     deadline: Option<std::time::Instant>,
 ) -> Result<Vec<usize>, rustix::io::Errno> {
-    if watched.iter().any(|watched| fifo(watched.fd)) {
+    if watched.iter().any(|watched| watched.fifo) {
         return selected(watched, deadline);
     }
 
@@ -459,8 +473,8 @@ impl<'a> Waits<'a> {
                 Some(OsResource::Later { .. }) => later = true,
                 Some(OsResource::Watch { target, asked }) => {
                     match descriptor(table, streams, target, *asked) {
-                        Some((fd, asked)) => {
-                            waits.watched.push(Watched { fd, asked });
+                        Some(watched) => {
+                            waits.watched.push(watched);
                             waits.places.push(place);
                         }
                         None => reports[place] = EventCodes::READY,
@@ -482,6 +496,7 @@ impl<'a> Waits<'a> {
             (true, Some(fd)) => waits.watched.push(Watched {
                 fd,
                 asked: PollFlags::IN,
+                fifo: true,
             }),
             (true, None) => waits.stranded = true,
             (false, _) => {}
@@ -515,6 +530,8 @@ pub struct OsHost {
     signals: OnceLock<()>,
     /// Whether standard output and standard error are a pipe or a socket, read on the first write to each: a gated write to one is bounded by what it takes without blocking. See [`OsHost::hand_on_standard`].
     bounded: [OnceLock<bool>; 2],
+    /// Whether each standard stream is a FIFO, by its place among input, output and error, read the first time one is waited on. See [`OsHost::standard_fifo`].
+    fifos: [OnceLock<bool>; 3],
     /// Which standard streams the program closed, by their place among input, output and error: a closed one's token names nothing, as any closed handle's does. See [`OsHost::close_standard`].
     closed: [AtomicBool; 3],
     /// What the host still holds of the writes it took, by the token of the handle they were written to: a write takes its whole message here, and every write, flush and finish of the handle hands on what is here before anything else, so no message is cut by what a peer has not yet taken. A handle that holds nothing has no entry, and closing one drops its entry, as a close never waits on the wire. Locked before the table wherever both are.
@@ -536,6 +553,7 @@ impl OsHost {
             taken: Arc::new(Mutex::new(Vec::new())),
             signals: OnceLock::new(),
             bounded: [OnceLock::new(), OnceLock::new()],
+            fifos: [OnceLock::new(), OnceLock::new(), OnceLock::new()],
             closed: [
                 AtomicBool::new(false),
                 AtomicBool::new(false),
@@ -555,10 +573,27 @@ impl OsHost {
         let open = |place: usize| !self.closed[place].load(Ordering::Acquire);
 
         (
-            open(0).then(std::io::stdin),
-            open(1).then(std::io::stdout),
-            open(2).then(std::io::stderr),
+            open(0).then(std::io::stdin).map(|stream| {
+                let fifo = self.standard_fifo(0, stream.as_fd());
+
+                (stream, fifo)
+            }),
+            open(1).then(std::io::stdout).map(|stream| {
+                let fifo = self.standard_fifo(1, stream.as_fd());
+
+                (stream, fifo)
+            }),
+            open(2).then(std::io::stderr).map(|stream| {
+                let fifo = self.standard_fifo(2, stream.as_fd());
+
+                (stream, fifo)
+            }),
         )
+    }
+
+    /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the process's, what it was when the process began.
+    fn standard_fifo(&self, place: usize, fd: BorrowedFd<'_>) -> bool {
+        *self.fifos[place].get_or_init(|| fifo(fd))
     }
 
     /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. The null device then takes the descriptor's number, which lets go of the stream — its reader reads the end, its writer meets a broken pipe, once nothing else holds it — and keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the stream held until the process exits, its token naming nothing all the same.
@@ -644,7 +679,7 @@ impl OsHost {
         let bounded = *self.bounded[stream].get_or_init(|| pipe_or_socket(fd));
 
         while !held.is_empty() {
-            if !writable_now(fd) {
+            if !writable_now(fd, self.standard_fifo(stream + 1, fd)) {
                 return Err(Failure::WouldBlock);
             }
             let (front, _) = held.as_slices();
@@ -674,6 +709,7 @@ impl OsHost {
                     &[Watched {
                         fd,
                         asked: PollFlags::OUT,
+                        fifo: self.standard_fifo(stream + 1, fd),
                     }],
                     None,
                 );
@@ -851,6 +887,7 @@ fn watch_endings() {
                 .map(|read| Watched {
                     fd: read.as_fd(),
                     asked: PollFlags::IN,
+                    fifo: true,
                 })
                 .collect::<Vec<_>>();
 
@@ -906,9 +943,11 @@ fn give_back(taken: &Taken) -> Result<(), rustix::io::Errno> {
 
 /// Whether `fd` takes a write within `wait`.
 fn writable_within(fd: BorrowedFd<'_>, wait: std::time::Duration) -> bool {
+    // A terminal's descriptor, which is no FIFO.
     let watched = [Watched {
         fd,
         asked: PollFlags::OUT,
+        fifo: false,
     }];
 
     ready(&watched, Some(std::time::Instant::now() + wait)).is_ok_and(|ready| !ready.is_empty())
@@ -1329,7 +1368,7 @@ impl HostOps for OsHost {
             Handle::Stdin => {
                 let input = std::io::stdin();
 
-                if !readable_now(input.as_fd()) {
+                if !readable_now(input.as_fd(), self.standard_fifo(0, input.as_fd())) {
                     return Err(Failure::WouldBlock);
                 }
 
@@ -1360,7 +1399,7 @@ impl HostOps for OsHost {
                     }
                     // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
                     Some(OsResource::Fifo(fd)) => {
-                        if !readable_now(fd.as_fd()) {
+                        if !readable_now(fd.as_fd(), true) {
                             return Err(Failure::WouldBlock);
                         }
 
@@ -1741,17 +1780,18 @@ impl HostOps for OsHost {
     }
 }
 
-/// Whether `fd` would take a write now, as [`readable_now`] asks of a read; a wait the system refuses answers yes, so the write that follows says why.
-fn writable_now(fd: BorrowedFd<'_>) -> bool {
+/// Whether `fd`, a FIFO or none as `fifo` says, would take a write now, as [`readable_now`] asks of a read; a wait the system refuses answers yes, so the write that follows says why.
+fn writable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
     let watched = [Watched {
         fd,
         asked: PollFlags::OUT,
+        fifo,
     }];
 
     ready(&watched, Some(std::time::Instant::now())).map_or(true, |ready| !ready.is_empty())
 }
 
-/// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. One whose kind cannot be read is taken to be none, and is polled.
+/// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. Asked once of a standard stream ([`OsHost::standard_fifo`]) and of no other descriptor, whose kind the host knows where it opens or makes one. One whose kind cannot be read is taken to be none, and is polled.
 fn fifo(fd: BorrowedFd<'_>) -> bool {
     rustix::fs::fstat(fd).is_ok_and(|stat| {
         rustix::fs::FileType::from_raw_mode(stat.st_mode) == rustix::fs::FileType::Fifo
@@ -1769,10 +1809,11 @@ fn pipe_or_socket(fd: BorrowedFd<'_>) -> bool {
 }
 
 /// Whether `fd` has input to read right now: a wait for `IN` that ends at once ([`ready`]), with a hang-up or an error counting as readable, since a read then answers at once with the end of the stream or the fault. A wait the system refuses answers `true`, so the read runs and reports the fault itself.
-fn readable_now(fd: BorrowedFd<'_>) -> bool {
+fn readable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
     let watched = [Watched {
         fd,
         asked: PollFlags::IN,
+        fifo,
     }];
 
     ready(&watched, Some(std::time::Instant::now())).map_or(true, |ready| !ready.is_empty())

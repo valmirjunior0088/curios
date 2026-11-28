@@ -81,6 +81,7 @@ fn read_until(near: &OwnedFd, marker: &[u8]) -> Vec<u8> {
         let watched = [Watched {
             fd: near.as_fd(),
             asked: PollFlags::IN,
+            fifo: false,
         }];
         let ready = ready(&watched, Some(deadline)).expect("the near end is waited on");
         assert!(!ready.is_empty(), "nothing arrived in time; read {seen:?}");
