@@ -265,14 +265,17 @@ fn a_match_over_indices_that_differ_stands() {
     assert_eq!(certifier.reduce(matched.clone()), Ok(matched));
 }
 
-/// What a match fires on is the instance it states, and a match that states none stands: the scrutinee is assumed at `Same(n, n)`, whose indices pin the payload, and no rule looks that up.
+/// What a match fires on is the instance it states, and a match that states none stands: the scrutinee is assumed at `Same(n, n)`, whose indices pin the payload, and no rule looks that up. Naming the payload, it is refused where it is typed, since on a proof in hand it would read the payload off the proof's value.
 #[test]
-fn a_match_that_states_no_instance_stands() {
+fn a_match_that_states_no_instance_stands_and_is_refused_naming_its_payload() {
     let mut certifier = certifier();
     same(&mut certifier);
     let [_, matched] = over_same(&mut certifier, "n: #NatType", "n, n", None, "z");
 
-    assert_eq!(infer(&mut certifier, &matched), Ok(term("#NatType")));
+    assert!(matches!(
+        infer(&mut certifier, &matched),
+        Err(Error::UnstatedOverProposition { .. })
+    ));
     assert_eq!(certifier.reduce(matched.clone()), Ok(matched));
 }
 

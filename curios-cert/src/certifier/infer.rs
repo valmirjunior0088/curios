@@ -687,7 +687,17 @@ fn check_cases(
 
             // A match with no arms and no catch-all is a vacuous elimination: the coverage loop must then prove *every* constructor impossible at the scrutinee's indices, so the eliminated instance is uninhabited and discharging it into a relevant result leaks nothing. The guard exists for eliminations that can run; this one cannot. It sits here rather than inside the arm rule because the sort it consumes is derived here, by `goal_sort`, and a second derivation is what this clause exists to avoid.
             if !(cases.is_empty() && default.is_none()) {
-                eliminate::guard_large_elimination(certifier, &at, family, goal_sort)?;
+                // An arm that names none of its payload reads nothing of the proof whichever way the match fires, so only one that names some owes the instance its payload is read off.
+                let names_a_payload = cases
+                    .iter()
+                    .any(|(_, arm)| (0..arm.arity()).any(|index| arm.body().uses(index)));
+                eliminate::guard_large_elimination(
+                    certifier,
+                    &at,
+                    family,
+                    goal_sort,
+                    stated.is_some() || !names_a_payload,
+                )?;
             }
 
             check_induct_arms(

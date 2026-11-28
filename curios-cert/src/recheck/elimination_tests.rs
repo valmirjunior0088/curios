@@ -645,6 +645,43 @@ let /forged: (d: #{node = InductType} /F()(0)) -> #NatType =
     );
 }
 
+/// A match that names a proposition's payload in data states the instance it eliminates: `read` takes a `TEq(X, Y)` apart into the type its arm reads off the proof's payload, and stating no instance it would read it off the proof's value, which irrelevance lets another proof stand in for, so it is refused; stating `TEq(X, Y)`, it stands. Mutation-checked: without the refusal the `read` that states none stands.
+#[test]
+fn a_match_naming_a_propositions_payload_in_data_states_its_instance() {
+    let read = |stated: &str| {
+        text_refusals(&fill!(
+            r#"
+induct /TEq: (a: Type, b: Type) -> pub #{level = 1} Prop
+| trefl(@c: Type): (c, c)
+end
+
+let /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
+    (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) =>
+        #{goal = Type${stated}}
+        match h
+        | trefl(@C) => C
+        end;
+"#,
+            stated
+        ))
+    };
+
+    assert_eq!(
+        read(", cases = {stated = #{node = InductType} /TEq()(X, Y)}"),
+        Vec::new(),
+        "a match stating the instance it eliminates was refused",
+    );
+
+    let verdicts = read("");
+    assert!(
+        refuses(&verdicts, Some("read"), |error| matches!(
+            error,
+            Error::UnstatedOverProposition { .. }
+        )),
+        "{verdicts:?}",
+    );
+}
+
 /// `Shape(f: F) -> Type` is `{}` at `stop` and `Sink(Shape(rest))` past it, where `Sink(A)` holds a function from `A` to `False`; `/Trap(f)` holds a `Shape(f)`, and `/delta` takes a `Trap(instance)` apart twice, to hand its function a unit. `/inf` is `F/more(/inf)`, which does not descend.
 fn a_family_instantiated_at(instance: &str) -> String {
     fill!(

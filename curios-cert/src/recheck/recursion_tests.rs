@@ -767,7 +767,7 @@ let /X : (
             #{node = InductType}
             /S()(n)
     ) =>
-        #{goal = Type}
+        #{goal = Type, cases = {stated = #{node = InductType} /S()(n)}}
         match p
         | mk(m) =>
             /X(m, /S/mk(m))

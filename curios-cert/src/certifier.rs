@@ -197,6 +197,8 @@ pub enum Error {
     UndeclaredCase { family: Global, tag: Atom },
     /// A match stating the instance it eliminates over a family that is no proposition: a match that states one reads nothing of its closed scrutinee, which a proof's totality licenses and a value's does not, so a stated instance stands on a proposition alone.
     StatedOverData { family: Global },
+    /// A match that takes a proposition into data, names its arm's payload and states no instance of the family it eliminates: stating none it would read the payload off its scrutinee's value, a proof irrelevance lets another stand in for, so a match that names a proof's payload in data states the instance the payload is read off.
+    UnstatedOverProposition { family: Global },
     /// A recursive member that is a proof or a type, in a group whose recursion does not descend. Assuming such a member at its declared type is what certifies `rec f : False = f` — erasure deletes proofs and types wholesale, so a non-descending one proves anything. A non-descending *value* recursion is not an error: `rec` is general recursion by design, and a program that loops is only a program that loops.
     NotDescending { type_: Box<Term> },
     /// A declaration that is not strictly positive: `part` of `name` reaches back to `name` at a non-accepting polarity. Without this gate, `induct Bad | c(f : (Bad) -> False) end` inhabits `False` in four lines with no recursion at all.
@@ -236,6 +238,7 @@ variants!(Error {
     Undeclared,
     UndeclaredCase,
     StatedOverData,
+    UnstatedOverProposition,
     Redeclared,
     Unclassified,
     NotASort,
@@ -474,6 +477,11 @@ impl fmt::Display for Displayed<'_> {
             Error::StatedOverData { family } => write!(
                 formatter,
                 "a match states the instance it eliminates over `{}`, which is no proposition",
+                family.faithful()
+            ),
+            Error::UnstatedOverProposition { family } => write!(
+                formatter,
+                "a match reads the payload of the proposition `{}` into data and states no instance of it",
                 family.faithful()
             ),
             Error::NotDescending { type_ } => {

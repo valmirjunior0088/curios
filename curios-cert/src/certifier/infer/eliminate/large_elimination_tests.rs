@@ -18,7 +18,7 @@ fn at_zero(certifier: &mut Certifier, family: &str, goal: &str, arms: &[&str]) -
     matched
 }
 
-/// A proposition whose single constructor's payload is *pinned* by its index target — the `Eq`/`refl` shape. Matching `(z)` against a value recovers `z`, so eliminating tells a program nothing it did not already know, and the large elimination is admitted, Without this, `Eq/subst` is unstatable.
+/// A proposition whose single constructor's payload is *pinned* by its index target — the `Eq`/`refl` shape. Matching `(z)` against a value recovers `z`, so eliminating tells a program nothing it did not already know, and the large elimination is admitted where the match states the instance `z` is read off. Without this, `Eq/subst` is unstatable.
 #[test]
 fn a_singleton_whose_index_pins_its_payload_eliminates_into_a_type() {
     let mut certifier = certifier();
@@ -29,7 +29,14 @@ fn a_singleton_whose_index_pins_its_payload_eliminates_into_a_type() {
         "Prop",
         &["refl(z: #NatType): (z)"],
     );
-    let matched = at_zero(&mut certifier, "Pinned", "#NatType", &["refl(z) => z"]);
+    let [matched] = under(
+        &mut certifier,
+        &fill!("subject: ${at}", at = family_at("Pinned", "0")),
+        &fill!(
+            "#{goal = #NatType, cases = {stated = ${at}}} match subject | refl(z) => z end,",
+            at = family_at("Pinned", "0")
+        ),
+    );
 
     assert_eq!(infer(&mut certifier, &matched), Ok(term("#NatType")));
 }

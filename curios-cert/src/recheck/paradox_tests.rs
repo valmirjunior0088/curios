@@ -398,7 +398,7 @@ let /readUnder : (x: #{node = InductType} /W(), p: #{node = InductType} /Under()
         end;
 let /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
     (b: #BoolType, p: #{node = InductType} /Pin()(b)) =>
-        #{goal = #BoolType} match p
+        #{goal = #BoolType, cases = {stated = #{node = InductType} /Pin()(b)}} match p
         | mk(n) => n
         end;
 ((h: (x: /T(/read(#{node = Variant} /Bx/mk(true)))) -> /T(/read(#{node = Variant} /Bx/mk(false)))) =>
@@ -409,7 +409,7 @@ let /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
 )
 "#;
 
-/// A proposition is taken apart into data only where its index targets pin every payload, a target being the payload itself and nothing built around it: `/read` and `/readUnder` are refused, `/readPin` stands, and the closing term types at `False` once `/read` is admitted.
+/// A proposition is taken apart into data only where its index targets pin every payload, a target being the payload itself and nothing built around it: `/read` and `/readUnder` are refused, `/readPin`, stating the instance its payload is read off, stands, and the closing term types at `False` once `/read` is admitted.
 #[test]
 fn a_payload_no_index_pins_is_read_out_of_no_proposition() {
     let verdicts = core_text_refusals(&fill!(

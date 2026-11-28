@@ -84,7 +84,7 @@ fn a_prop_record_read_by_irrelevance_before_it_is_judged_is_refused_for_its_info
 const A_SINGLETON_READ_BEFORE_ITS_TARGET_IS_TYPED: &str = r#"
 let /E : (p: #{node = InductType} /P()(5)) -> #BoolType =
     (p: #{node = InductType} /P()(5)) =>
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {stated = #{node = InductType} /P()(5)}}
         match p
         | mk(b) => b
         end;
