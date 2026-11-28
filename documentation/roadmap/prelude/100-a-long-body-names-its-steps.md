@@ -4,7 +4,6 @@
 
 ## What is wrong today
 
-- **`Toml/build`'s `walk`** (133 lines, 11 deep, `curios-prelude-build/std/Toml/build.crs`) descends into a table or into an array's element and puts what comes back in its place in five arms, each forwarding a failure as `Result`'s `!` forwards one.
 - **`Str/search/occurrence`** (87 lines, 10 deep, `curios-prelude-build/std/Str/search.crs`) proves where a found needle's two ends stand in place, sixty lines inside its walk.
 
 ## Settled
@@ -13,7 +12,6 @@
 
 ## Stages
 
-7. **`Toml/build`'s `walk`.** A descent into a table and one into an array's element, each a named step, a failure forwarded by `!`. Check: `Toml`'s tests pass and `cargo xtask conformance` holds.
 8. **`Str/search/occurrence`.** That a found needle's two ends are boundaries, a lemma the walk calls. Check: `Str`'s tests pass.
 
 ## Verification and retirement

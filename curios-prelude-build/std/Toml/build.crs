@@ -162,125 +162,149 @@ let walk(
     | [seg] => walk_final(m, side, pre, seg_name(seg), act)
     | [seg, ..rest] =>
         match unchecked > 0
-        | true =>
-            match seg
-            | plain(name) =>
-                match Map/try_get(m, name)
-                | some(existing) =>
-                    match existing
-                    | table(inner) =>
-                        match walk(inner, side, seg_key(pre, seg), rest, unchecked - 1, act)
-                        | success((inner2, side2, res)) =>
-                            Result/success((
-                                Map/insert(m, name, Toml/table(inner2)),
-                                side2,
-                                [seg, ..res]))
-                        | failure(msg) => Result/failure(msg)
-                        end
-                    | _ => Result/failure(Rule/invariant("scope is not a table"))
-                    end
-                | none() => Result/failure(Rule/invariant("scope is missing"))
-                end
-            | at(name, index) =>
-                match Map/try_get(m, name)
-                | some(existing) =>
-                    match existing
-                    | arr(items) =>
-                        match Bool/holds(index < List/length(items))
-                        | some(in_range) =>
-                            match List/get(@Toml, items, index, @in_range)
-                            | table(inner) =>
-                                match walk(inner, side, seg_key(pre, seg), rest, unchecked - 1, act)
-                                | success((inner2, side2, res)) =>
-                                    let items2 =
-                                        replace_at(items, index, in_range, Toml/table(inner2));
-                                    Result/success((
-                                        Map/insert(m, name, Toml/arr(items2)),
-                                        side2,
-                                        [seg, ..res]))
-                                | failure(msg) => Result/failure(msg)
-                                end
-                            | _ => Result/failure(Rule/invariant("scope element is not a table"))
-                            end
-                        | none() => Result/failure(Rule/invariant("scope element is missing"))
-                        end
-                    | _ => Result/failure(Rule/invariant("scope is not an array of tables"))
-                    end
-                | none() => Result/failure(Rule/invariant("scope is missing"))
-                end
-            end
-        | false =>
-            let name = seg_name(seg);
-            let kp = seg_key(pre, Seg/plain(name));
-            match Map/try_get(m, name)
-            | none() =>
-                let created: Origin =
-                    match act
-                    | act_value(_) => Origin/dotted()
-                    | _ => Origin/implicit()
-                    end;
-                match walk(Map/empty(), Map/insert(side, kp, created), kp, rest, 0, act)
-                | success((inner2, side2, res)) =>
-                    Result/success((
-                        Map/insert(m, name, Toml/table(inner2)),
-                        side2,
-                        [Seg/plain(name), ..res]))
-                | failure(msg) => Result/failure(msg)
-                end
-            | some(existing) =>
-                match existing
-                | table(inner) =>
-                    match may_extend(side, kp, act)
-                    | failure(msg) => Result/failure(msg)
-                    | success(()) =>
-                        match walk(inner, side, kp, rest, 0, act)
-                        | success((inner2, side2, res)) =>
-                            Result/success((
-                                Map/insert(m, name, Toml/table(inner2)),
-                                side2,
-                                [Seg/plain(name), ..res]))
-                        | failure(msg) => Result/failure(msg)
-                        end
-                    end
-                | arr(items) =>
-                    let is_many: Bool =
-                        match Map/try_get(side, kp)
-                        | some(st) => match st | many() => true | _ => false end
-                        | none() => false
-                        end;
-                    match is_many
-                    | true =>
-                        match act
-                        | act_value(_) => Result/failure(Rule/extends_array_with_dotted_keys())
-                        | _ =>
-                            let index = List/length(items) - 1;
-                            let seg2 = Seg/at(name, index);
-                            match Bool/holds(index < List/length(items))
-                            | some(in_range) =>
-                                match List/get(@Toml, items, index, @in_range)
-                                | table(inner) =>
-                                    match walk(inner, side, seg_key(pre, seg2), rest, 0, act)
-                                    | success((inner2, side2, res)) =>
-                                        let items2 =
-                                            replace_at(items, index, in_range, Toml/table(inner2));
-                                        Result/success((
-                                            Map/insert(m, name, Toml/arr(items2)),
-                                            side2,
-                                            [seg2, ..res]))
-                                    | failure(msg) => Result/failure(msg)
-                                    end
-                                | _ =>
-                                    Result/failure(Rule/invariant("array element is not a table"))
-                                end
-                            | none() => Result/failure(Rule/invariant("array of tables is empty"))
-                            end
-                        end
-                    | false => Result/failure(Rule/extends_static_array())
-                    end
-                | _ => Result/failure(Rule/conflicts_with_value())
-                end
-            end
+        | true => walk_scoped(m, side, pre, seg, rest, unchecked - 1, act)
+        | false => walk_open(m, side, pre, seg_name(seg), rest, act)
         end
+    end
+--- A step into the scope a header set, which a pair under it takes as resolved: the table, or the element of an array of tables, that `seg` names.
+and walk_scoped(
+    m: Map(Str, Toml),
+    side: Map(Bytes, Origin),
+    pre: Bytes,
+    seg: Seg,
+    rest: List(Seg),
+    unchecked: Nat,
+    act: Act,
+) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
+    match seg
+    | plain(name) =>
+        match Map/try_get(m, name)
+        | some(table(inner)) =>
+            into_table(m, side, name, inner, seg_key(pre, seg), seg, rest, unchecked, act)
+        | some(_) => Result/failure(Rule/invariant("scope is not a table"))
+        | none() => Result/failure(Rule/invariant("scope is missing"))
+        end
+    | at(name, index) =>
+        match Map/try_get(m, name)
+        | some(arr(items)) =>
+            match Bool/holds(index < List/length(items))
+            | some(in_range) =>
+                into_element(
+                    m,
+                    side,
+                    name,
+                    items,
+                    index,
+                    in_range,
+                    seg_key(pre, seg),
+                    seg,
+                    rest,
+                    unchecked,
+                    act,
+                    "scope element is not a table")
+            | none() => Result/failure(Rule/invariant("scope element is missing"))
+            end
+        | some(_) => Result/failure(Rule/invariant("scope is not an array of tables"))
+        | none() => Result/failure(Rule/invariant("scope is missing"))
+        end
+    end
+--- A step past the scope, by a dotted key or a header's own path: a table made where `name` holds nothing, one extended where the rules let it be, or the last element of an array of tables.
+and walk_open(
+    m: Map(Str, Toml),
+    side: Map(Bytes, Origin),
+    pre: Bytes,
+    name: Str,
+    rest: List(Seg),
+    act: Act,
+) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
+    let kp = seg_key(pre, Seg/plain(name));
+    match Map/try_get(m, name)
+    | none() =>
+        let created: Origin =
+            match act
+            | act_value(_) => Origin/dotted()
+            | _ => Origin/implicit()
+            end;
+        into_table(
+            m,
+            Map/insert(side, kp, created),
+            name,
+            Map/empty(),
+            kp,
+            Seg/plain(name),
+            rest,
+            0,
+            act)
+    | some(table(inner)) =>
+        let () = may_extend(side, kp, act)!;
+        into_table(m, side, name, inner, kp, Seg/plain(name), rest, 0, act)
+    | some(arr(items)) =>
+        match Map/try_get(side, kp)
+        | some(many()) =>
+            match act
+            | act_value(_) => Result/failure(Rule/extends_array_with_dotted_keys())
+            | _ =>
+                let index = List/length(items) - 1;
+                let seg = Seg/at(name, index);
+                match Bool/holds(index < List/length(items))
+                | some(in_range) =>
+                    into_element(
+                        m,
+                        side,
+                        name,
+                        items,
+                        index,
+                        in_range,
+                        seg_key(pre, seg),
+                        seg,
+                        rest,
+                        0,
+                        act,
+                        "array element is not a table")
+                | none() => Result/failure(Rule/invariant("array of tables is empty"))
+                end
+            end
+        | _ => Result/failure(Rule/extends_static_array())
+        end
+    | some(_) => Result/failure(Rule/conflicts_with_value())
+    end
+--- The walk into the table `inner` that `name` holds, its keys under `key` and its path `seg`, and the table it comes back as put in its place.
+and into_table(
+    m: Map(Str, Toml),
+    side: Map(Bytes, Origin),
+    name: Str,
+    inner: Map(Str, Toml),
+    key: Bytes,
+    seg: Seg,
+    rest: List(Seg),
+    unchecked: Nat,
+    act: Act,
+) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
+    let (inner2, side2, res) = walk(inner, side, key, rest, unchecked, act)!;
+    Result/success((Map/insert(m, name, Toml/table(inner2)), side2, [seg, ..res]))
+--- The walk into the table at `index` of the array of tables `items` that `name` holds, its keys under `key` and its path `seg`, and the table it comes back as put in its place; an element that is no table breaks the invariant `not_table` states.
+and into_element(
+    m: Map(Str, Toml),
+    side: Map(Bytes, Origin),
+    name: Str,
+    items: List(Toml),
+    index: Nat,
+    in_range: Holds(index < List/length(items)),
+    key: Bytes,
+    seg: Seg,
+    rest: List(Seg),
+    unchecked: Nat,
+    act: Act,
+    not_table: Str,
+) -> Result(Rule, {Map(Str, Toml), Map(Bytes, Origin), List(Seg)}) =>
+    match List/get(@Toml, items, index, @in_range)
+    | table(inner) =>
+        let (inner2, side2, res) = walk(inner, side, key, rest, unchecked, act)!;
+        Result/success((
+            Map/insert(m, name, Toml/arr(replace_at(items, index, in_range, Toml/table(inner2)))),
+            side2,
+            [seg, ..res]))
+    | _ => Result/failure(Rule/invariant(not_table))
     end;
 
 let plains(names: List(Str)) -> List(Seg) =>
