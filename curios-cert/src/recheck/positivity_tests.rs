@@ -306,7 +306,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
     }
 }
 
-/// `/S` holds itself through its own field, `/Tup` through a component of a tuple, `/U` through the field `/Pair` holds its parameter at, and `/Grow` through its own declaration at an argument its field grows; `/T`, `/V` and `/Shrink` hold themselves through the family `/Opt` at the same places.
+/// `/S` holds itself through its own field, `/Tup` through a component of a tuple, `/U` through the field `/Pair` holds its parameter at, `/Grow` through its own declaration at an argument its field grows, and `/Stuck` through an arm of the `match` its field's type is stuck on; `/T`, `/V` and `/Shrink` hold themselves through the family `/Opt` at the same places.
 const HOLDING_ITSELF: &str = r#"
 induct /Opt(A: Type): pub Type
 | none()
@@ -317,6 +317,14 @@ struct /S: pub Type { next: #{node = StructType} /S() }
 struct /Tup: pub Type { next: {#NatType, #{node = StructType} /Tup()} }
 struct /U: pub Type { pair: #{node = StructType} /Pair(#{node = StructType} /U()) }
 struct /Grow(A: Type): pub Type { next: #{node = StructType} /Grow({A, A}) }
+struct /Stuck(b: #BoolType): pub Type {
+    next:
+        #{goal = Type}
+        match b
+        | false => {}
+        | true => #{node = StructType} /Stuck(b)
+        end,
+}
 struct /T: pub Type { next: #{node = InductType} /Opt(#{node = StructType} /T()) }
 struct /V: pub Type { pair: #{node = StructType} /Pair(#{node = InductType} /Opt(#{node = StructType} /V())) }
 struct /Shrink(A: Type): pub Type { next: #{node = InductType} /Opt(#{node = StructType} /Shrink({A, A})) }
@@ -346,7 +354,7 @@ fn a_record_holding_itself_through_fields_alone_is_refused() {
         .collect::<Vec<_>>();
     assert_eq!(
         refused,
-        ["S", "Tup", "U", "Grow"].map(|name| Some(global(name))),
+        ["S", "Tup", "U", "Grow", "Stuck"].map(|name| Some(global(name))),
         "{verdicts:?}"
     );
 }

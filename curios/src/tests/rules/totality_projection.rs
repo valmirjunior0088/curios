@@ -266,7 +266,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
 fn a_record_holding_itself_through_fields_alone_is_refused() {
     let control = control(
         r#"
-        use /std/{List, Option};
+        use /std/{Bool, List, Option};
 
         struct S: Type { next: Option(S) }
 
@@ -278,6 +278,8 @@ fn a_record_holding_itself_through_fields_alone_is_refused() {
 
         struct Q(A: Type): Type { q: Option(Q({A, A})) }
 
+        struct W(b: Bool): Type { next: Option(W(b)) }
+
         /std/print("ok")
         "#,
         b"ok",
@@ -287,6 +289,11 @@ fn a_record_holding_itself_through_fields_alone_is_refused() {
         ("next: Option(S)", "next: {Option(S), S}", "/S"),
         ("pair: Pair(Option(U))", "pair: Pair(U)", "/U"),
         ("q: Option(Q({A, A}))", "q: Q({A, A})", "/Q"),
+        (
+            "next: Option(W(b))",
+            "next: match b | true => W(b) | false => {} end",
+            "/W",
+        ),
     ] {
         control
             .refused(&[(from, to)])

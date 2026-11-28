@@ -327,6 +327,13 @@ impl<D: Driver> Holding<'_, '_, D> {
                     }
                 }
             }
+            // A stuck `match` is the arms it reduces to, each a position the path continues through, as the walk for positivity reads one: every instance of the record's parameters takes one of them.
+            Subterm::Match(matched) if type_.reach() == 0 => {
+                let opened = opened(self.driver, matched);
+                for arm in &opened.arms {
+                    self.position(arm, params, held, entered)?;
+                }
+            }
             _ => {}
         }
         Ok(())
