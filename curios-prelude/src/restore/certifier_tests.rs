@@ -53,7 +53,7 @@ fn class(error: &Error) -> String {
 ///
 /// An abort rather than a tally is a finding, not noise: nothing here is wrapped in a catch, because a certifier that aborts is a certifier to fix, and raising `RUST_MIN_STACK` would conceal one rather than fix it.
 #[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, an inventory: measures where the certifier disagrees rather than asserting"]
+#[ignore = "inventory: measures where the certifier disagrees rather than asserting"]
 fn certifier_disagreements() {
     with_prelude(|prelude| {
         let mut verdicts = Vec::new();
@@ -331,7 +331,7 @@ fn the_certifier_types_a_declared_type_at_each_value_of_a_parameter() {
 
 /// Every prelude definition's finalized universe scheme, printed rather than asserted: its parameter count, then its constraints and its type. A change to how conversion identifies levels, or to where a level settles, moves a signature without refusing anything, and the archive build reports only refusals. A count alone hides a move that keeps it, two parameters merged where a third appears, so the lines of two commits are compared by name.
 #[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, an inventory: measures the prelude's universe polymorphism rather than asserting it"]
+#[ignore = "inventory: measures the prelude's universe polymorphism rather than asserting it"]
 fn universe_parameter_census() {
     with_prelude(|prelude| {
         for item in items(prelude) {
@@ -367,7 +367,7 @@ fn universe_parameter_census() {
 
 /// Which universe parameters of the prelude's families are irrelevant, printed rather than asserted: one line per family that takes one, `*` for an irrelevant level and `=` for an invariant one, as the archive carries the vector `curios-analysis`'s `variance_vectors` computed. Counted.
 #[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, an inventory: measures which universe parameters of the prelude's families are irrelevant rather than asserting it"]
+#[ignore = "inventory: measures which universe parameters of the prelude's families are irrelevant rather than asserting it"]
 fn family_variance_inventory() {
     with_prelude(|prelude| {
         let families = prelude
@@ -419,7 +419,7 @@ fn family_variance_inventory() {
 
 /// How each of the prelude's families uses its parameters, printed rather than asserted: one line per family that takes one, its vector as the archive carries the one `curios-analysis`'s `positivity_vectors` computed, and a tally of the polarities over every parameter. A change to how the walk reads a type moves a vector without refusing anything, so the lines of two commits are compared by name. Counted.
 #[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, an inventory: measures how the prelude's families use their parameters rather than asserting it"]
+#[ignore = "inventory: measures how the prelude's families use their parameters rather than asserting it"]
 fn polarity_census() {
     with_prelude(|prelude| {
         let families = prelude
@@ -459,7 +459,7 @@ fn polarity_census() {
 
 /// Which universe parameters of the prelude's definitions their values hold, printed rather than asserted: one line per non-recursive definition that takes one, `*` for an irrelevant level and `=` for an invariant one, as its unit files the vector `curios-elab`'s `definition_variances` read where the definition's levels closed — a vector holding no irrelevant level filed as none, and spelled as every level invariant. A recursive member files none and is counted apart. Counted.
 #[test]
-#[ignore = "run by `cargo xtask compiler reproductions`, an inventory: measures which universe parameters of the prelude's definitions their values hold rather than asserting it"]
+#[ignore = "inventory: measures which universe parameters of the prelude's definitions their values hold rather than asserting it"]
 fn definition_variance_inventory() {
     with_prelude(|prelude| {
         let mut definitions = 0;
