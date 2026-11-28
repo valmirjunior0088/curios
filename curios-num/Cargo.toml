@@ -8,6 +8,10 @@ description = "The values of the Curios intrinsic carriers: the unbounded type-l
 [lints]
 workspace = true
 
+[features]
+# `test_support`: the checks that hold the float model to the host's, and the exhaustive low-mantissa sweep the bench takes as a measurement. A feature rather than a `cfg(test)` item, since a crate's own `cfg(test)` is off where another depends on it.
+test-support = []
+
 # The one place in the workspace `num-bigint` and `num-traits` are named: `documentation/design/one-crate-is-the-authority-for-one-external-concern.md`.
 [dependencies]
 curios-archive = { workspace = true }

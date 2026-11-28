@@ -14,9 +14,9 @@ use {
 };
 
 /// The sign bit, the only bit any of `neg`, `abs` and `copysign` touches.
-const SIGN_MASK: u64 = 0x8000_0000_0000_0000;
+pub const SIGN_MASK: u64 = 0x8000_0000_0000_0000;
 const EXPONENT_MASK: u64 = 0x7ff0_0000_0000_0000;
-const MANTISSA_MASK: u64 = 0x000f_ffff_ffff_ffff;
+pub const MANTISSA_MASK: u64 = 0x000f_ffff_ffff_ffff;
 /// The default NaN: positive, quiet and without a payload, which is what an invalid operation with no NaN operand answers.
 const NAN_BITS: u64 = 0x7ff8_0000_0000_0000;
 /// The first bit of the trailing significand: set on a quiet NaN and clear on a signaling one (§6.2.1). Quieting sets it and leaves every other bit, the payload included.
@@ -26,7 +26,7 @@ const MAX_FINITE_BITS: u64 = 0x7fef_ffff_ffff_ffff;
 /// A normal magnitude occupies exactly this many bits — the hidden bit included.
 const SIGNIFICAND_BITS: u32 = 53;
 /// How wide the *stored* mantissa field is — the significand without its hidden bit, and the distance the exponent field sits above bit zero.
-const MANTISSA_BITS: u32 = 52;
+pub const MANTISSA_BITS: u32 = 52;
 /// The hidden bit's weight, which is also the least normal magnitude.
 const HIDDEN_BIT: u64 = 1 << MANTISSA_BITS;
 /// The exponent every subnormal has, and the floor no result's exponent goes below.
@@ -34,7 +34,7 @@ const MIN_EXPONENT: i32 = -1074;
 /// What a magnitude's exponent gains to reach its stored field.
 const EXPONENT_BIAS: i32 = 1075;
 /// The field an infinity and a NaN share.
-const INFINITE_FIELD: i32 = 2047;
+pub const INFINITE_FIELD: i32 = 2047;
 
 /// IEEE 754-2019 binary64, every one of its 2⁶⁴ bit patterns a distinct value, computed exactly over unbounded integers and rounded once.
 ///

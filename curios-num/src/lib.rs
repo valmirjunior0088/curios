@@ -23,3 +23,7 @@ use scalar::*;
 mod archive;
 use archive::*;
 pub use archive::{IntegerBytes, NaturalBytes, OwnedBuffer};
+
+// A namespace rather than a root export: what holds the float model to the host's is scaffolding, for this crate's tests and the bench's sweep.
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;

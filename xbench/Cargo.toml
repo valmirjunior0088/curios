@@ -40,6 +40,8 @@ curios-erase = { workspace = true, features = ["test-support"] }
 curios-module = { workspace = true }
 # The engine a program runs on, its test support with it: the host a run is answered by, and what the collector did over it.
 curios-native = { workspace = true, features = ["test-support"] }
+# The float model's test support: the checks that hold it to the host's, and the exhaustive low-mantissa sweep the bench takes as a measurement.
+curios-num = { workspace = true, features = ["test-support"] }
 # The fold a measurement compiles a program through, the fixed prelude in front of it, and its test support: the puts, and the standard library's tree and edits.
 curios-pipeline = { workspace = true, features = ["test-support"] }
 # The prelude's units, its test support with it: the certified library the prelude's measurements read whole.

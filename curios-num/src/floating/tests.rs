@@ -4,7 +4,7 @@
 //!
 //! The second covers every direction, where the host has nothing to say. It computes the exact value an operation would answer with unbounded precision and range, as an [`Exact`] rational, and checks the result against the inequality that *defines* its direction — toward negative, `r ≤ e < next_up(r)`, and so on — which reads no line of `round`, so the two cannot share a mistake.
 
-use {super::*, std::num::NonZero};
+use {super::*, crate::test_support::*};
 
 /// A seeded stream, so a failure names a case that can be re-run. `xorshift64*`, written out rather than depended on: what is under test is arithmetic, and a generator is not worth a crate.
 struct Stream {
@@ -60,83 +60,6 @@ fn edges() -> Vec<f64> {
         123.456,
         -987.654_3,
     ]
-}
-
-/// Agreement is bit-for-bit on a non-NaN result and by NaN-ness on a NaN one: which NaN is the model's rule, not the host's, and [`a_nan_result_is_the_greatest_quieted_nan_operand_or_the_default`] holds it.
-///
-/// `case` is a thunk rather than a `String` because the low-mantissa sweep calls this hundreds of billions of times: rendering the operands eagerly costs an allocation per comparison and dominates the arithmetic under test. An `assert!` format argument is evaluated only on failure, so the thunk is called only where it is read.
-fn agrees(label: &str, case: impl Fn() -> String, expected: f64, actual: Floating) {
-    match expected.is_nan() {
-        true => assert!(
-            actual.is_nan(),
-            "{label} on {}: host answered a NaN, model answered {:#018x}",
-            case(),
-            actual.to_bits(),
-        ),
-        false => assert_eq!(
-            actual.to_bits(),
-            expected.to_bits(),
-            "{label} on {}: host answered {expected:e}, model answered {:#018x}",
-            case(),
-            actual.to_bits(),
-        ),
-    }
-}
-
-/// Agreement bit for bit, NaNs included: for the operations IEEE makes bit operations, which the host performs the same way.
-fn agrees_bitwise(label: &str, case: impl Fn() -> String, expected: f64, actual: Floating) {
-    assert_eq!(
-        actual.to_bits(),
-        expected.to_bits(),
-        "{label} on {}: host answered {:#018x}, model answered {:#018x}",
-        case(),
-        expected.to_bits(),
-        actual.to_bits(),
-    );
-}
-
-fn check_unary(value: f64) {
-    let case = || format!("{:#018x}", value.to_bits());
-    let subject = Floating::from(value);
-
-    agrees_bitwise("neg", case, -value, -subject);
-    agrees_bitwise("abs", case, value.abs(), subject.abs());
-    agrees(
-        "sqrt",
-        case,
-        value.sqrt(),
-        subject.sqrt(Rounding::TiesToEven),
-    );
-    agrees(
-        "floor",
-        case,
-        value.floor(),
-        subject.round_integral(Rounding::TowardNegative),
-    );
-    agrees(
-        "ceil",
-        case,
-        value.ceil(),
-        subject.round_integral(Rounding::TowardPositive),
-    );
-    agrees(
-        "trunc",
-        case,
-        value.trunc(),
-        subject.round_integral(Rounding::TowardZero),
-    );
-    agrees(
-        "nearest",
-        case,
-        value.round_ties_even(),
-        subject.round_integral(Rounding::TiesToEven),
-    );
-    agrees(
-        "round",
-        case,
-        value.round(),
-        subject.round_integral(Rounding::TiesToAway),
-    );
 }
 
 fn check_binary(left: f64, right: f64) {
@@ -413,24 +336,6 @@ fn a_literal_narrows_the_way_the_host_parses_it() {
     }
 }
 
-/// The mantissa patterns the corner sweeps pair with every exponent: the ends, the low bits rounding reads, the carry boundary, and two alternating fills.
-const MANTISSA_CORNERS: [u64; 14] = [
-    0,
-    1,
-    2,
-    3,
-    0x5555_5555_5555 & MANTISSA_MASK,
-    0xaaaa_aaaa_aaaa & MANTISSA_MASK,
-    1 << 26,
-    (1 << 26) - 1,
-    1 << 51,
-    (1 << 51) - 1,
-    MANTISSA_MASK - 2,
-    MANTISSA_MASK - 1,
-    MANTISSA_MASK,
-    0x000f_0f0f_0f0f_0f0f,
-];
-
 /// Every unary operation at **every one of the 2048 exponent fields**, over both signs and a fixed set of mantissa corners.
 ///
 /// Deliberately a weaker claim than an exhaustive sweep, honestly stated: 2⁶⁴ inputs cannot be enumerated, so completeness moves to the axis that decides an answer's *shape*: the exponent field selects zero, subnormal, normal, infinity or NaN, and picks the subnormal grid a result is rounded on. Sweeping it whole covers every one of those cases at every scale, including all 2046 normal exponents and the two special fields, where a sample would visit a handful. The mantissa is then covered by corners rather than exhaustively — the ends, the carry boundary at `2^51`, and the low bits `round` actually reads — with [`an_exhaustive_low_mantissa_sweep_agrees_with_the_host`] taking the low sixteen bits whole.
@@ -446,52 +351,6 @@ fn every_exponent_agrees_with_the_host_at_the_mantissa_corners() {
             check_unary(f64::from_bits(bits | SIGN_MASK));
         }
     }
-}
-
-/// Every unary operation at every exponent field, over **all 2¹⁶ low mantissa bits** at each, with the high bits taken from the same corners.
-///
-/// The low bits are where rounding is decided — the guard, the sticky residue and the tie — so taking them whole at every exponent is the strongest completeness claim available once 2⁶⁴ is off the table. Ignored because it is minutes rather than seconds, and split across threads for the same reason.
-///
-/// Reproduce with
-///
-/// ```text
-/// cargo test --release -p curios-num -- --ignored --nocapture an_exhaustive_low_mantissa_sweep_agrees_with_the_host
-/// ```
-///
-/// Last run printed `checked 3758096384 inputs across 16 threads, 0 mismatches`, in 1145 s.
-#[test]
-#[ignore]
-fn an_exhaustive_low_mantissa_sweep_agrees_with_the_host() {
-    let threads = std::thread::available_parallelism().map_or(1, NonZero::get);
-    let fields = INFINITE_FIELD as u64 + 1;
-    let span = fields.div_ceil(threads as u64);
-
-    std::thread::scope(|scope| {
-        for thread in 0..threads as u64 {
-            let start = thread * span;
-            let end = (start + span).min(fields);
-
-            scope.spawn(move || {
-                for field in start..end {
-                    for high in MANTISSA_CORNERS {
-                        let high = high & !0xffff;
-
-                        for low in 0..=0xffffu64 {
-                            let bits = (field << MANTISSA_BITS) | high | low;
-
-                            check_unary(f64::from_bits(bits));
-                            check_unary(f64::from_bits(bits | SIGN_MASK));
-                        }
-                    }
-                }
-            });
-        }
-    });
-
-    println!(
-        "checked {} inputs across {threads} threads, 0 mismatches",
-        fields * MANTISSA_CORNERS.len() as u64 * (1 << 16) * 2
-    );
 }
 
 /// A float's bytes are the host's `to_le_bytes`, and the decode is the host's `from_le_bytes`, bit for bit over the corners and NaNs of either sign, kind and payload — every pattern is a value, so the bytes invert from both sides. A binary of any width but eight bytes has no host counterpart and is refused, the precondition's own statement, which only an unsound proof reaches.

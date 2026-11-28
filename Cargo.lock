@@ -3357,6 +3357,7 @@ dependencies = [
  "curios-erase",
  "curios-module",
  "curios-native",
+ "curios-num",
  "curios-pipeline",
  "curios-prelude",
  "curios-prelude-build",

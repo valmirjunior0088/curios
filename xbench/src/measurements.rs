@@ -83,6 +83,9 @@ use prelude_image::*;
 mod machine;
 use machine::*;
 
+mod floating;
+use floating::*;
+
 /// A measurement the bench takes by its name.
 pub struct Measurement {
     /// The name a sitting is asked for by, and its records are filed under.
@@ -313,6 +316,11 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "spend_probe",
         spread: Spread::Repeats,
         take: spend_probe,
+    },
+    Measurement {
+        name: "low_mantissa_sweep",
+        spread: Spread::Repeats,
+        take: low_mantissa_sweep,
     },
     Measurement {
         name: "corpus_measurements",
