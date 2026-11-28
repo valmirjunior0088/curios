@@ -27,16 +27,7 @@ use {
 /// cargo xtask profile release <file>
 /// ```
 ///
-/// Same host, at `9c543476a`, one profiled run of each:
-///
-/// | | as written | hoisted |
-/// | --- | --- | --- |
-/// | `compile_entrypoint` | 1 479 ms | 1 658 ms |
-/// | `cps_optimize` | 604 ms | 604 ms |
-/// | `cps_optimize` allocations | 5 814 986 | 5 815 088 |
-/// | `evaluate_closed_terms` | 8 ms | 7 ms |
-///
-/// **The allocation counts agree to 102 in 5.8 million**, which says more than the wall clocks: the fixpoint does the same work on either spelling's module. `evaluate_closed_terms`, the pass this measurement is about, is never the cost; what it *produces* can be, because the fixpoint below it prices the module it is handed — `tests::instrumented::fixpoint` carries that measurement.
+/// Read `cps_optimize`'s allocations beside its time: where the two spellings' counts agree, the fixpoint does the same work on either spelling's module, which says more than the wall clocks. `evaluate_closed_terms`, the pass this measurement is about, is never the cost; what it *produces* can be, because the fixpoint below it prices the module it is handed — `fixpoint_pass_measurements` carries that measurement.
 pub fn combinator_sharing_measurements() {
     let mut spellings = Vec::new();
     for (inner, label) in [

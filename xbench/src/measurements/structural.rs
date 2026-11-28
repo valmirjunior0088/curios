@@ -8,7 +8,7 @@ use {
 
 /// What the closure table index is worth at product level.
 ///
-/// It asserts nothing. The structural claim is `curios`'s `closures_carry_their_code_as_a_table_index`'s to make; this reads the static shape of the dispatch over the corpus — `<program>/table slots`, `/dispatch sites`, `/environment constructions` and `/interned as consts` — so the timings below stay pinned to the modules that produced them.
+/// It asserts nothing. The structural claim is `curios`'s `closures_carry_their_code_as_a_table_index`'s to make; this reads the static shape of the dispatch over the corpus — `<program>/table slots`, `/dispatch sites`, `/environment constructions` and `/interned as consts` — so a timing of the dispatch stays pinned to the modules that produced it.
 ///
 /// # Its records
 ///
@@ -32,11 +32,11 @@ use {
 ///
 /// # The two scale questions
 ///
-/// `call_indirect` against many distinct final subtypes in one table, and instantiating a table at hundreds of entries, have no instance in the corpus: the largest table any measured program emits is 22 slots (printed below), because dead-code elimination keeps only reachable closure bodies. At that size neither the per-call check nor instantiation is an attributable share — `monad_io` is measured *through* a table whose every entry is its own final subtype. A program with hundreds of live closures re-opens the question; nothing in the corpus can.
+/// `call_indirect` against many distinct final subtypes in one table, and instantiating a table at hundreds of entries, have no instance in the corpus: every table a measured program emits is tens of slots (`<program>/table slots`), because dead-code elimination keeps only reachable closure bodies. At that size neither the per-call check nor instantiation is an attributable share — `monad_io` is measured *through* a table whose every entry is its own final subtype. A program with hundreds of live closures re-opens the question; nothing in the corpus can.
 ///
 /// # Constant closures
 ///
-/// The final column counts environments materialized once in `$start` — closures whose captures are all interned constants, which the hoister interns because the code field is an `i32`. The population is everywhere: at least one per corpus fixture, and 9 of the 19–21 environment constructions in each stdin-driven program, the `/std` description machinery's capture-free thunks most of them.
+/// The final column counts environments materialized once in `$start` — closures whose captures are all interned constants, which the hoister interns because the code field is an `i32`. The population is everywhere: a large share of every measured program's environment constructions (`/interned as consts` beside `/environment constructions`), the `/std` description machinery's capture-free thunks most of them.
 pub fn closure_index_dispatch_measurements() {
     const MONAD_IO: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -142,20 +142,19 @@ pub fn split_return_measurements() {
 ///
 /// # Which instrument sees what
 ///
-/// **Peak memory cannot see a transient allocation, and it is not a shortcoming of the measurement.** The return protocol removes roughly one five-field object per character, and running `programs/parse_digits.crs` at 1000000 with that pass withheld and nothing else changed leaves its maximum resident set flat: 20 560 kB with the pass (20 400 to 20 756) and 20 468 kB without (20 252 to 20 732), each the median of five runs of the native binary under `/usr/bin/time -v` with their span, the two interleaved and printing the same answer, taken at `7d5a88b6e`. The pass is withheld in a copy of the tree, where the round in `curios-cps/src/optimize.rs` reads `false && split_returns(module)` in place of the call, and the copy's release compiler builds the second binary. Transient garbage never accumulates, so its cost is allocation *work* rather than footprint, and that lands on the clock. Retention is the opposite: `trees` holds what it builds, and its resident set moves from 21.14 MB at depth 18, about what `parse_digits` reads below, to 138.76 MB at depth 21 on nothing but what it keeps.
+/// **Peak memory cannot see a transient allocation, and it is not a shortcoming of the measurement.** The return protocol removes roughly one five-field object per character, and running `programs/parse_digits.crs` at 1000000 with that pass withheld and nothing else changed leaves its maximum resident set flat, each side's span holding the other's median: five runs of the native binary under `/usr/bin/time -v` a side, the two interleaved and printing the same answer. The pass is withheld in a copy of the tree, where the round in `curios-cps/src/optimize.rs` reads `false && split_returns(module)` in place of the call, and the copy's release compiler builds the second binary. Transient garbage never accumulates, so its cost is allocation *work* rather than footprint, and that lands on the clock. Retention is the opposite: `trees` holds what it builds, and its resident set grows with its depth on nothing but what it keeps.
 ///
 /// So: **time for a change to transient allocation, resident set for a change to retention, emitted size for a change that copies.** Reaching for the wrong one reports a confident null.
 ///
-/// # The baseline, taken at `7f2ce2cfd`
+/// # How the three are taken
 ///
-/// Native binaries built with `cargo run --release --package curios -- compile <program> -o <path>`, each run five times under `/usr/bin/time` on x86-64 Linux, the median read. The binary embeds the runtime launcher, so its absolute size is mostly launcher and only the *difference* between two builds is compiled code.
+/// Time and resident set are read over native binaries built with `cargo run --release --package curios -- compile <program> -o <path>`, `parse_digits` at 1000000 and `trees` at 21, each run five times under `/usr/bin/time`, the median read. The binary embeds the runtime launcher, so its absolute size is mostly launcher and only the *difference* between two builds is compiled code.
 ///
-/// | Program | Input | `user` | Max RSS | Binary |
-/// | --- | --- | --- | --- | --- |
-/// | `parse_digits` | 1000000 | 0.20 s | 20 992 000 B | 5 140 109 B |
-/// | `trees` | 21 | 0.17 s | 138 760 192 B | 5 136 045 B |
+/// What this measurement itself reads is the third unit — `<fixture>/emitted bytes`, the raw pre-Binaryen module size for each structural fixture, which is where code growth shows up first and without a runtime at all.
 ///
-/// What this test itself reads is the third unit — `<fixture>/emitted bytes`, the raw pre-Binaryen module size for each structural fixture, which is where code growth shows up first and without a runtime at all. Taken at the same commit: `lcg` 22499, `trees` 23606, `higher-order` 22887, `direct/escaping` 22624, `function-only` 22043, `mutual-recursion` 22190, `split-return` 29002 bytes, so the three units are read together.
+/// # Its records
+///
+/// `cargo xbench report copy_growth_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
 pub fn copy_growth_measurements() {
     for (label, source) in [
         ("lcg", LCG),

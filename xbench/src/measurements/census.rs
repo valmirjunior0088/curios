@@ -1302,7 +1302,7 @@ entry()
 ///
 /// # The reading
 ///
-/// The population is real and pervasive — 508 of 2130 row sites stand beside a dying value of their row and 359 of 843 tuple sites beside one of their width, the TOML driver holding most of both. Among tuples it is *entirely* the cross-frame shape: zero constructed-width pairs means no dying value pairs with a construction from its own function — every death arrives as a parameter taken apart where the matching birth happens, which is exactly a tail-recursive rebuild loop, and which any reuse mechanism keyed to intra-function allocation sites would miss completely. None of it stands under `/std/Map`: `Node/insert` hands back the node it was given where the new key parts above it, so that node has a use that takes nothing apart and is no death here. And 331 of 383 rope extends are linearly threaded — the base's only use is the extend that consumes it.
+/// By its records the population is pervasive, row sites beside a dying value of their row and tuple sites beside one of their width, the TOML driver holding most of both. Among tuples it is *entirely* the cross-frame shape: no constructed-width pair means no dying value pairs with a construction from its own function — every death arrives as a parameter taken apart where the matching birth happens, which is exactly a tail-recursive rebuild loop, and which any reuse mechanism keyed to intra-function allocation sites would miss completely. And most rope extends are linearly threaded — the base's only use is the extend that consumes it.
 pub fn death_birth_census() {
     let mut owners = BTreeSet::new();
     let mut totals = Rebirth::default();
