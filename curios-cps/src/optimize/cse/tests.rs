@@ -11,7 +11,7 @@ fn merges_dominated_duplicates_onto_the_first_binder() {
     let (mut module, first_node, second_node, add) =
         duplicate_pair_module(Intrinsic::NatMul, Intrinsic::NatMul, false);
 
-    assert!(dedupe_intrinsics(&mut module));
+    assert!(dedupe_computations(&mut module));
     assert!(matches!(
         module.node(first_node),
         Some(Node::LetIntrinsic { .. })
@@ -25,7 +25,7 @@ fn merges_dominated_duplicates_onto_the_first_binder() {
     ));
     module.verify().unwrap();
     assert!(
-        !dedupe_intrinsics(&mut module),
+        !dedupe_computations(&mut module),
         "a second run finds nothing"
     );
 }
@@ -35,7 +35,7 @@ fn normalizes_commutative_operand_order() {
     let (mut module, _, second_node, _) =
         duplicate_pair_module(Intrinsic::NatAdd, Intrinsic::NatAdd, true);
 
-    assert!(dedupe_intrinsics(&mut module));
+    assert!(dedupe_computations(&mut module));
     assert!(module.node(second_node).is_none());
     module.verify().unwrap();
 }
@@ -45,7 +45,7 @@ fn keeps_noncommutative_swapped_operands_distinct() {
     let (mut module, first_node, second_node, _) =
         duplicate_pair_module(Intrinsic::NatSub, Intrinsic::NatSub, true);
 
-    assert!(!dedupe_intrinsics(&mut module));
+    assert!(!dedupe_computations(&mut module));
     assert!(module.node(first_node).is_some());
     assert!(module.node(second_node).is_some());
 }
@@ -55,7 +55,7 @@ fn reuses_a_dominating_may_trap_result() {
     let (mut module, first_node, second_node, _) =
         duplicate_pair_module(Intrinsic::NatDiv, Intrinsic::NatDiv, false);
 
-    assert!(dedupe_intrinsics(&mut module));
+    assert!(dedupe_computations(&mut module));
     assert!(module.node(first_node).is_some());
     assert!(module.node(second_node).is_none());
     module.verify().unwrap();
@@ -66,7 +66,7 @@ fn keeps_allocating_ops_distinct() {
     let (mut module, first_node, second_node, _) =
         duplicate_pair_module(Intrinsic::ListAppend, Intrinsic::ListAppend, false);
 
-    assert!(!dedupe_intrinsics(&mut module));
+    assert!(!dedupe_computations(&mut module));
     assert!(module.node(first_node).is_some());
     assert!(module.node(second_node).is_some());
 }
@@ -173,7 +173,7 @@ fn reaches_a_dominated_continuation_but_not_a_sibling() {
     );
     module.set_entry(entry);
 
-    assert!(dedupe_intrinsics(&mut module));
+    assert!(dedupe_computations(&mut module));
     assert!(module.node(reached_body).is_none(), "dominated dup merges");
     assert!(
         module.node(reached_shl).is_some(),
@@ -188,4 +188,214 @@ fn reaches_a_dominated_continuation_but_not_a_sibling() {
     });
     assert!(forwards, "the merged use forwards the dominating result");
     module.verify().unwrap();
+}
+
+/// What the second of two calls of `helper` in `main` does: the first, `helper(x)`, resumes at `first`, whose body makes the second on `x`, or on `y` where `on_y`, and resumes at `second`, which halts on the sum of both results; where `jumped_into`, a switch on `x` also jumps into `first`, handing it `y`.
+struct RepeatedCall {
+    module: Module,
+    second_call: NodeId,
+    second: ContinuationId,
+    first_result: ValueId,
+}
+
+fn repeated_call(droppable: Droppable, on_y: bool, jumped_into: bool) -> RepeatedCall {
+    let mut module = Module::new();
+    let entry = module.reserve_function();
+    let entry_return = module.reserve_continuation();
+    let helper = module.reserve_function();
+    let helper_return = module.reserve_continuation();
+    let p = module.add_value(Some("p".into()));
+    let helper_body = module.add_node(Node::ApplyCont(Edge {
+        target: helper_return,
+        args: vec![Atom::Value(p)],
+    }));
+    module.define_function(
+        helper,
+        Function {
+            lineage: None,
+            debug_name: Some("helper".into()),
+            params: vec![p],
+            return_cont: helper_return,
+            body: helper_body,
+            droppable,
+            terminates: true,
+        },
+    );
+    let x = module.add_value(Some("x".into()));
+    let y = module.add_value(Some("y".into()));
+    let first_result = module.add_value(Some("first result".into()));
+    let second_result = module.add_value(Some("second result".into()));
+
+    let sum = module.add_value(Some("sum".into()));
+    let second = module.reserve_continuation();
+    let halt_sum = module.add_node(halt(vec![Atom::Value(sum)]));
+    let read_both = module.add_node(Node::LetIntrinsic {
+        result: sum,
+        op: Intrinsic::NatAdd,
+        args: vec![Atom::Value(first_result), Atom::Value(second_result)],
+        next: halt_sum,
+    });
+    module.define_continuation(
+        second,
+        Continuation {
+            lineage: None,
+            debug_name: Some("second".into()),
+            params: vec![second_result],
+            body: read_both,
+            terminates: false,
+        },
+    );
+    let second_call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(helper),
+        args: vec![Atom::Value(if on_y { y } else { x })],
+        return_to: second,
+    });
+    let first_body = module.add_node(Node::LetCont {
+        continuations: vec![second],
+        body: second_call,
+    });
+    let first = module.reserve_continuation();
+    module.define_continuation(
+        first,
+        Continuation {
+            lineage: None,
+            debug_name: Some("first".into()),
+            params: vec![first_result],
+            body: first_body,
+            terminates: false,
+        },
+    );
+    let first_call = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(helper),
+        args: vec![Atom::Value(x)],
+        return_to: first,
+    });
+    let calls = match jumped_into {
+        false => module.add_node(Node::LetCont {
+            continuations: vec![first],
+            body: first_call,
+        }),
+        true => {
+            let caller = module.reserve_continuation();
+            module.define_continuation(
+                caller,
+                Continuation {
+                    lineage: None,
+                    debug_name: Some("caller".into()),
+                    params: vec![],
+                    body: first_call,
+                    terminates: false,
+                },
+            );
+            let switch = module.add_node(Node::Switch {
+                scrutinee: Atom::Value(x),
+                cases: BTreeMap::from([(
+                    0,
+                    Edge {
+                        target: first,
+                        args: vec![Atom::Value(y)],
+                    },
+                )]),
+                default: Some(Edge {
+                    target: caller,
+                    args: vec![],
+                }),
+            });
+            module.add_node(Node::LetCont {
+                continuations: vec![first, caller],
+                body: switch,
+            })
+        }
+    };
+    let body = module.add_node(Node::LetFun {
+        functions: vec![helper],
+        body: calls,
+    });
+    module.define_function(
+        entry,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![x, y],
+            return_cont: entry_return,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(entry);
+    module.verify().unwrap();
+    RepeatedCall {
+        module,
+        second_call,
+        second,
+        first_result,
+    }
+}
+
+#[test]
+fn a_droppable_call_repeated_where_the_first_resumes_jumps_with_its_results() {
+    let RepeatedCall {
+        mut module,
+        second_call,
+        second,
+        first_result,
+    } = repeated_call(Droppable::ALWAYS, false, false);
+
+    assert!(dedupe_computations(&mut module));
+    assert!(matches!(
+        module.node(second_call),
+        Some(Node::ApplyCont(edge))
+            if edge.target == second && edge.args == vec![Atom::Value(first_result)]
+    ));
+    module.verify().unwrap();
+    assert!(
+        !dedupe_computations(&mut module),
+        "a second run finds nothing"
+    );
+}
+
+#[test]
+fn a_call_that_may_not_drop_is_made_again() {
+    let RepeatedCall {
+        mut module,
+        second_call,
+        ..
+    } = repeated_call(Droppable::Never, false, false);
+
+    assert!(!dedupe_computations(&mut module));
+    assert!(matches!(
+        module.node(second_call),
+        Some(Node::ApplyFun { .. })
+    ));
+}
+
+#[test]
+fn a_call_on_other_operands_is_made_again() {
+    let RepeatedCall {
+        mut module,
+        second_call,
+        ..
+    } = repeated_call(Droppable::ALWAYS, true, false);
+
+    assert!(!dedupe_computations(&mut module));
+    assert!(matches!(
+        module.node(second_call),
+        Some(Node::ApplyFun { .. })
+    ));
+}
+
+#[test]
+fn a_resume_something_else_jumps_into_holds_no_call_s_results() {
+    let RepeatedCall {
+        mut module,
+        second_call,
+        ..
+    } = repeated_call(Droppable::ALWAYS, false, true);
+
+    assert!(!dedupe_computations(&mut module));
+    assert!(matches!(
+        module.node(second_call),
+        Some(Node::ApplyFun { .. })
+    ));
 }

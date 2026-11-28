@@ -140,7 +140,7 @@ pub fn optimize(module: &mut Module) {
             | pass!("cps::shrink", shrink(module))
             | pass!("cps::answer_row_tests", answer_row_tests(module))
             | pass!("cps::answer_window_guards", answer_window_guards(module))
-            | pass!("cps::dedupe_intrinsics", dedupe_intrinsics(module))
+            | pass!("cps::dedupe_computations", dedupe_computations(module))
             | pass!(
                 "cps::fold_negated_comparisons",
                 fold_negated_comparisons(module)

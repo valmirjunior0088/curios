@@ -2,7 +2,7 @@
 //!
 //! `a != b` elaborates to the negation of `a == b`, `xor(a == b, true)`, as `Bool/not` of any comparison does, and reaches here as the comparison's `0`/`1` word handed to `NatXor` beside `1`. On a total order the negation of a comparison is a comparison of its own — `==`'s is `!=`, and `a < b`'s is `b <= a` — so the two intrinsics are one, which the host computes in one instruction. A `Flt` comparison is left as it is: against a NaN, `a < b` and `b <= a` are both false.
 //!
-//! The comparison's operands are in scope wherever its answer is: a binding's lexical scope is its dominance region, the premise [`dedupe_intrinsics`](super::dedupe_intrinsics) rests on, and the answer is read only below it. So the folded comparison reads at the negation what the comparison read where it stood, and the comparison is left for the passes that drop what nothing reads.
+//! The comparison's operands are in scope wherever its answer is: a binding's lexical scope is its dominance region, the premise [`dedupe_computations`](super::dedupe_computations) rests on, and the answer is read only below it. So the folded comparison reads at the negation what the comparison read where it stood, and the comparison is left for the passes that drop what nothing reads.
 
 #[cfg(test)]
 mod tests;
