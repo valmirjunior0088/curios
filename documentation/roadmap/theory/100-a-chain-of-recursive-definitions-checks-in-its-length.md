@@ -1,0 +1,33 @@
+# A chain of recursive definitions checks in its length
+
+[Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md): a read visits a node once, and a judgment is remembered for as long as what it read stands. Forcing a term runs its whole chain of unfoldings and keeps a call folded only where the chain re-sticks on the forced term's own group, so it unfolds a member call of any other group the chain reaches and hands back that member's body, stuck: a walk then reads the body inline, at fresh binders, on every path that reaches it, where it reads a member's call by its group's fixpoint, climbed once a reading. A chain of recursive definitions, each holding the one before it in a local group a comparison climbs, doubles the check with each link. The next step is stage 1, a ready delivery.
+
+## What is wrong today
+
+- Two chains of `n` links, each link a recursive family `Tk(A)`, `leaf(T(k-1)(A)) | node(Tk(A), Tk(A))` over `T1(A)`'s `leaf(A)`, close on `pub let shown(…, t: Tn(A)) -> Str` spelling `t` and `pub let same(…) -> Eq()(shown(…, t), …(t)) => Eq/refl()`, which compares the two spellings at two instances. In the derived chain each family has a derived `Spell` witness, `satisfy (@A: Type, use Spell(A)) -> Spell(Tk(A)) { .. }`; in the function chain each link is `pub let fk(@A: Type, s: (A) -> Str, t: Tk(A)) -> Str`, matching `leaf(a) => Spell/call("leaf", [f(k-1)(s, a)])`, `s(a)` at the first, and `node(l, r) => Spell/call("node", [fk(s, l), fk(s, r)])`.
+- Counted at two, four and eight links (`curios --profile <trace> check -` on the debug compiler at `942b35e37`, each span counted under its outermost `declaration`, the elaborator's, or `recheck_definitions`, the certifier's, asked of the trace with `cargo xtask profile query`; counts repeat): the elaborator climbs (`group_held`, `curios-analysis/src/variance.rs`) 6, 30 and 510 groups in both chains, `2^(n+1) - 2`, and runs `group_totality` 14, 46 and 542 times; the certifier climbs 14, 74 and 1,274 in the derived chain and 6, 30 and 510 in the function chain, and runs `reduce_forced` 1,217, 7,535 and 144,371 times, and 596, 3,184 and 58,040.
+- `same`'s comparison reaches two instances of `List/balanced`'s local `go`, the block `Str/join` builds inside `Spell/call`, which holds the parts it joins in its body and in its member's type (`Holds(lo + count <= List/length(parts))`), and decides them by the fixpoint of what `go`'s unfolding holds (`held_pairs`). The climb forces the block. `force` (`curios-cert/src/certifier/whnf.rs`, and `force_rec` in `curios-elab/src/reduce.rs`) unfolds every member call its chain reaches — `go`'s, `List/get`'s, the previous link's — and asks the re-stick question of the forced term's group alone (`finished`), so it hands back the previous link's body, a `match` stuck on the arm's binder, where the previous link's member call re-sticks on its own group. The climb reads that body inline, meets that link's own `go`, climbs it, and so on down the chain; `Str/concat` reads its operand twice, its bytes and its validity, so each link is reached on two paths.
+- The function chain spelling through `Str/concat` in place of `Spell/call`, which holds no local group between the links, stays linear: one climb a link in each checker, and the certifier's `reduce_forced` 115, 187, 331 and 619 times at two, four, eight and sixteen links. The derived chain written with each link's recursion a local group, `let go(t: Tk(A)) -> Str => …; go(t)`, climbs nothing, the two instances decided as two groups compared as binders, and its `reduce_forced` runs 104, 172, 308 and 580 times.
+- With `force` keeping a member call of another group where its unfolding re-sticks, in a probe over `2788f1aec` kept out of the tree, both chains are linear at two, four and eight links: the elaborator climbs 4, 8 and 16 groups and runs `group_totality` 12, 24 and 48 times in both, and the certifier climbs 10, 22 and 46 in the derived chain and 4, 8 and 16 in the function chain and runs `reduce_forced` 755, 1,547 and 3,131 times, and 366, 654 and 1,230.
+
+## Goal
+
+A recursion stuck on what it is handed is its folded call wherever a chain of unfoldings reaches it. `force` keeps a member call of a group other than the forced term's where one unfolding of it re-sticks on its own group (`restuck`), as it keeps the forced term's own; within the forced term's group the rule stands as it is, so `first(T/node(k))`, re-sticking in `first_in(k)`, is still kept as written. Every reader then meets the one normal form, and a walk reads the member's call by its group, once a reading: a chain's check grows by what each link adds, each count above at most doubling as the links double.
+
+## Decided
+
+- The rule is reduction's, both reducers alike, not a second forcing for the analyses alone: one forced form a term, which conversion, typing and the shared analyses all read. [Conversion recurrence](../../design/soundness/conversion-recurrence.md)'s statement of what forcing keeps is restated with it.
+- The climb's key is not the cost: keyed climbs, the group with each local the driver holds nothing of renamed in the order minted, beside a walk's entries told apart by structure rather than by address, left the elaborator's forced readings at `21n² + 118n` over two to sixteen links (a probe over `942b35e37`, kept out of the tree). Neither is taken.
+- The derivation keeps writing a witness's recursion through the witness: a local group there would fix the derived chain alone, and the function chain doubles as it does.
+
+## Open
+
+- What the rule moves in `/std`, its verdicts and the cost of its build: conversion meets a folded call where it met a stuck `match`, and unfolds it at its own door where it needs the inside; settled by stage 1's prelude build, each moved verdict argued.
+
+## Stages
+
+1. **`force` keeps a re-stuck member call of another group.** In both reducers, beside the restatement of [Conversion recurrence](../../design/soundness/conversion-recurrence.md) and of `force`'s own contract. Check: a growth of both chains in `curios`'s `tests::growth`, at three sizes in `growth_slopes`; a reducer test in each checker forcing a block whose tail reaches another group's re-stuck member call, held to that call, beside a twin within one group held to the forced term; the derived-witness test of `tests::universes::instance` within its budget; `/std` builds, each verdict it moves argued.
+
+## Verification and retirement
+
+Retired once both chains' checks grow linearly in their links, held by stage 1's growth.
