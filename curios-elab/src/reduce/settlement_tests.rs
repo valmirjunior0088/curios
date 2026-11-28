@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Free, Intrinsic, MetavarId, Term},
+    curios_core::{Free, Intrinsic, MetavarId, MetavarOrigin, Term},
 };
 
 /// What every fixture here reduces under: `small(x) = x < 10` and `n: Nat`.
@@ -186,6 +186,39 @@ fn a_fresh_definition_forgets_the_spellings_stuck_on_it() {
             assert!(!settled(context, &stuck_at));
             assert!(settled(context, &defined_at));
         });
+    });
+}
+
+/// A form naming a local only inside an unsolved metavariable's spine is put to no equation: the metavariable is the unifier's to solve and no reduct of any key, and the certifier, handed its solution, never meets the form. So an open metavariable whose spine names the guard's local settles nothing, and neither does a sum stuck on one, though the filter in front of every entry reads no binder of either the key does not. A stuck form over the local itself settles the entry after them.
+///
+/// Mutation-checked: with the probe at a stuck reduct asking a form whose locals all stand in an unsolved metavariable's spine, reducing the metavariable settles the entry.
+#[test]
+fn a_form_naming_a_local_only_in_an_unsolved_metavariable_is_put_to_no_equation() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    context.birth_metavar(MetavarId(0), vec![(n, nat_type.clone())], nat_type);
+    let open = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&n)]);
+    let stuck = Term::intrinsic(Intrinsic::nat_add(open.clone(), nat(1)));
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    context.with_frame(|context| {
+        refine_head(context, &guard, &truth()).expect("the arm's equation registers");
+        let at = entry(context);
+
+        super::reduce(context, open).expect("reduces");
+        assert!(!settled(context, &at), "the metavariable settled the entry");
+        super::reduce(context, stuck).expect("reduces");
+        assert!(
+            !settled(context, &at),
+            "the sum stuck on it settled the entry"
+        );
+
+        super::reduce(context, carrier(Term::free_var(&n))).expect("reduces");
+        assert!(settled(context, &at), "the stuck form settled it");
     });
 }
 

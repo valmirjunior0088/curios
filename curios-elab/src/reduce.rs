@@ -25,8 +25,8 @@ use {
         zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, apply_param_types, classing, is_prop, reduce_with, same_uncommitted,
-        sort_of, unfolded_with,
+        Binders, Error, apply_param_types, classing, is_prop, locals_outside_spines, reduce_with,
+        same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
         Answered, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs, ScrutineeRead, Within,
@@ -1197,6 +1197,8 @@ fn refined_after_fold(context: &mut Context, folded: &Term) -> Option<Term> {
 /// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized, universes erased — exactly as the certifier settles and compares. A reduct's dual and its spelling across the successor seam are the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, innermost first, and only when none answers is the innermost entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
 ///
 /// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local its key does not, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
+///
+/// **A local inside an unsolved metavariable's spine is none the probe bears.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed.
 fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, ReduceError> {
     if !context.has_scrutinee_refinements()
         || !value.has_local_free()
@@ -1207,6 +1209,10 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     curios_tracing::profile!("reduce::refined_reduct");
 
     let probe = reduct_spelling(context, value)?;
+    let spelled = context.certifier_spelled(&probe);
+    if spelled.has_metavar() && locals_outside_spines(&spelled).is_empty() {
+        return Ok(None);
+    }
     // The binders the form names that are proofs, which the filter in front of every entry passes over.
     let proofs = proofs_named(context, &probe)?;
     // The spelling a settled entry is compared at: the probe's own, its universes erased.
