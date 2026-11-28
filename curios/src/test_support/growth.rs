@@ -80,11 +80,15 @@ pub enum Growth {
     Arrow,
     /// One string literal of so many characters.
     StringLiteral,
+    /// Recursive families, each holding the one before it, each spelt by its derived `Spell` witness, the last compared through a definition that spells as it does: the comparison decides two instances of each link's spelling by what its unfolding holds, and reads every link below.
+    WitnessChain,
+    /// Recursive functions, each spelling a family that holds the one before it through `Spell/call` and calling the function before it by name, the last compared through a definition that spells as it does.
+    FunctionChain,
 }
 
 impl Growth {
     /// Every growth, in the order a table lists them.
-    pub const ALL: [Growth; 36] = [
+    pub const ALL: [Growth; 38] = [
         Growth::LetPlus,
         Growth::LetCall,
         Growth::Statements,
@@ -121,6 +125,8 @@ impl Growth {
         Growth::Lets,
         Growth::Arrow,
         Growth::StringLiteral,
+        Growth::WitnessChain,
+        Growth::FunctionChain,
     ];
 }
 
@@ -458,7 +464,69 @@ pub fn grown(growth: Growth, size: usize) -> String {
             &format!("let s: Str = \"{}\";\n", "ab".repeat(size / 2)),
             "Str/length(s) + a",
         ),
+        Growth::WitnessChain => {
+            let mut definitions = families(size);
+            for link in 1..=size {
+                definitions.push_str(&fill!(
+                    "satisfy (@A: Type, use Spell(A)) -> Spell(T${link}(A)) { .. }\n",
+                    link
+                ));
+            }
+            writeln!(
+                definitions,
+                "let shown(@A: Type, use Spell(A), t: T{size}(A)) -> Str => Spell/spell(t);\npub let same(@A: Type, use Spell(A), t: T{size}(A)) -> Eq()(shown(t), Spell/spell(t)) =>\n    Eq/refl();"
+            )
+            .expect("a string takes a line");
+            program(
+                &definitions,
+                &format!("Str/length(shown({}))", leaves(size)),
+            )
+        }
+        Growth::FunctionChain => {
+            let mut definitions = families(size);
+            for link in 1..=size {
+                let inner = match link {
+                    1 => "s(a)".to_string(),
+                    _ => format!("f{}(s, a)", link - 1),
+                };
+                writeln!(
+                    definitions,
+                    "let f{link}(@A: Type, s: (A) -> Str, t: T{link}(A)) -> Str =>\n    match t\n    | leaf(a) => Spell/call(\"leaf\", [{inner}])\n    | node(l, r) => Spell/call(\"node\", [f{link}(s, l), f{link}(s, r)])\n    end;"
+                )
+                .expect("a string takes a line");
+            }
+            writeln!(
+                definitions,
+                "let shown(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Str => f{size}(s, t);\npub let same(@A: Type, s: (A) -> Str, t: T{size}(A)) -> Eq()(shown(s, t), f{size}(s, t)) =>\n    Eq/refl();"
+            )
+            .expect("a string takes a line");
+            program(
+                &definitions,
+                &format!("Str/length(shown(Nat/to_str, {}))", leaves(size)),
+            )
+        }
     }
+}
+
+/// `size` recursive families after the imports a chain spells through, `T1(A)` holding an `A` at its leaves and each `T{k}(A)` a `T{k - 1}(A)`.
+fn families(size: usize) -> String {
+    let mut families = "use /std/{Eq, Spell};\n\ninduct T1(A: Type): pub Type | leaf(A) | node(T1(A), T1(A)) end\n".to_string();
+    for link in 2..=size {
+        writeln!(
+            families,
+            "induct T{link}(A: Type): pub Type | leaf(T{}(A)) | node(T{link}(A), T{link}(A)) end",
+            link - 1
+        )
+        .expect("a string takes a line");
+    }
+    families
+}
+
+/// A value of `T{size}(Nat)`, a leaf at every link down to the argument count.
+fn leaves(size: usize) -> String {
+    (1..=size).fold("a".to_string(), |inner, link| {
+        format!("T{link}/leaf({inner})")
+    })
 }
 
 /// A whole program: `definitions`, then an entry printing `result` over `a`, the argument count.

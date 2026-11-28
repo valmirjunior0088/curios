@@ -13,8 +13,8 @@ use {
     curios_cert::Certifier,
     curios_common::Qualifier,
     curios_core::{
-        DefinitionKind, Free, Global, Intrinsic, Nat, Reducer, Subterm, Term, UniverseContext,
-        Universes,
+        DefinitionKind, Free, Global, Intrinsic, Nat, RecGroup, Reducer, Subterm, Term,
+        UniverseContext, Universes,
     },
 };
 
@@ -200,6 +200,66 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
         group,
         Term::apply(Term::free_var(&countdown), [Term::free_var(&x)]),
     ));
+}
+
+// Forcing a block whose tail reaches the call of another group's member keeps that call as it stands, in both reducers, where one unfolding of it re-sticks on its own group: unfolded, it would be its body at the call's argument, which a reader would read again on every path that reaches it. A block whose tail reaches its own sibling's re-stuck call is handed back whole, forcing keeping the forced term's group as it always has. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone. Mutation-checked: with the other group's call unfolded, as when the re-stick question was asked of the forced term's group alone, the first block forces to `countdown`'s body stuck on `x`; with a sibling's call kept as another group's is, the second forces to `countdown(x)`.
+#[test]
+fn forcing_keeps_another_groups_restuck_call_and_hands_back_its_own() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let m = context.fresh(Some("m"));
+    let k = context.fresh(Some("k"));
+    let pred = context.fresh(Some("pred"));
+    let countdown = context.fresh(Some("countdown"));
+    let outer = context.fresh(Some("outer"));
+    let first = context.fresh(Some("first"));
+    let x = context.fresh(Some("x"));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
+    let caller = Term::func_type(
+        [(m, nat_type.clone()), (k, nat_type.clone())],
+        nat_type.clone(),
+    );
+    let counting = Term::func(
+        [(n, nat_type.clone())],
+        Term::nat_match(
+            Term::free_var(&n),
+            nat_type.clone(),
+            nat(0),
+            &pred,
+            Term::apply(Term::free_var(&countdown), [Term::free_var(&pred)]),
+        ),
+    );
+    let calling = |callee: Term| {
+        Term::func(
+            [(m, nat_type.clone()), (k, nat_type.clone())],
+            Term::apply(callee, [Term::free_var(&m)]),
+        )
+    };
+
+    let inner = Term::rec_proj(
+        RecGroup::closing(vec![(countdown, arrow.clone(), counting.clone())]),
+        0,
+    );
+    let reaching = Term::rec(
+        [(outer, caller.clone(), calling(inner.clone()))],
+        Term::apply(Term::free_var(&outer), [Term::free_var(&x), nat(0)]),
+    );
+    agree(reaching.clone());
+    assert_eq!(
+        certifier().reduce_forced(reaching),
+        Ok(Term::apply(inner, [Term::free_var(&x)]))
+    );
+
+    let siblings = Term::rec(
+        [
+            (first, caller, calling(Term::free_var(&countdown))),
+            (countdown, arrow, counting),
+        ],
+        Term::apply(Term::free_var(&first), [Term::free_var(&x), nat(0)]),
+    );
+    agree(siblings.clone());
+    assert_eq!(certifier().reduce_forced(siblings.clone()), Ok(siblings));
 }
 
 // A member answering a record is called through its field, as a recursive witness's method is. The call computes to its literal, and on a variable stays the folded call in both reducers, forced or reached as an operand: the record the member answers is no progress past which the field's call may restick.

@@ -308,6 +308,31 @@ fn nesting_ten_thousand_deep_compiles_on_a_test_thread() {
     }
 }
 
+/// What each checker may spend on one declaration of a chain of recursive definitions sixteen links long: twice what the longest link's comparison costs the certifier, so each link is read once, where read on every path to it the budget runs out within the chain's first six links.
+const CHAIN_BUDGET: u64 = 400_000;
+
+/// Both checkers take a chain of recursive definitions in its length: sixteen families, each holding the one before it and spelt by its derived `Spell` witness, and sixteen functions, each spelling through `Spell/call` and calling the one before it by name, each chain's last link compared through a definition that spells as it does. The comparison decides two instances of each link's spelling by what its unfolding holds, and a link's spelling holds the one before it in `List/balanced`'s group, so forcing it reaches the previous link's member call: kept where its unfolding re-sticks, it is read once, by its group, where unfolded it would be read again on every path to it, twice a link. Mutation-checked: with forcing unfolding another group's re-stuck call, the derived chain spends the elaborator's budget.
+#[test]
+fn a_chain_of_recursive_definitions_is_checked_in_its_length() {
+    for growth in [Growth::WitnessChain, Growth::FunctionChain] {
+        let entrypoint = grown(growth, 16)
+            .parse::<Entrypoint>()
+            .expect("a growth parses");
+        // A refusal is named and counted, never printed: its terms are a chain's whole graph, which a printout would walk as a tree.
+        let Ok(checked) = typecheck_with_prelude(CHAIN_BUDGET, &entrypoint, &RootSource::none())
+        else {
+            panic!("{growth:?} is refused by the elaborator");
+        };
+        let refusals = recheck_with_prelude(&checked.program, CHAIN_BUDGET);
+
+        assert!(
+            refusals.is_empty(),
+            "{growth:?} is refused by the certifier {} times",
+            refusals.len()
+        );
+    }
+}
+
 /// Every growth compiles and runs at a small size: what `growth_slopes` measures is a program, and one a stage refuses measures nothing.
 #[test]
 fn every_growth_is_a_program_at_its_smallest() {

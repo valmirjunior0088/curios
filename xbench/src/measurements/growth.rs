@@ -117,6 +117,7 @@ fn base(growth: Growth) -> usize {
         | Growth::Methods => 250,
         Growth::List | Growth::Parentheses | Growth::Arrow => 1000,
         Growth::StringLiteral => 2000,
+        Growth::WitnessChain | Growth::FunctionChain => 8,
     }
 }
 

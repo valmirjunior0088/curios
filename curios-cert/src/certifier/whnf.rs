@@ -938,6 +938,8 @@ pub fn unfold_rec(rec: Rec) -> Term {
 ///
 /// Reading the head alone cannot separate *stuck* from *finished*, since both are neutral; reading the occurrence alone cannot separate *restuck* from *productive*, since both name the group. The clause needs both, and the group it asks about is the one `folded` is a call on, because the cycle being ruled out is this term growing under repeated demand.
 ///
+/// A member's call of another group the chain reaches is kept as it stands where one unfolding of it re-sticks on its own group ([`restuck`]): that recursion is stuck on what it is handed as `folded`'s would be, and its unfolding is its body at the call's arguments, which a reader would read again on every path that reaches it, where it reads the call once, by its group. Within `folded`'s own group the chain runs on to the test above, so a member re-sticking in a sibling still hands back `folded`.
+///
 /// A non-productive group still spins until the budget runs out, exactly as a top-level `rec` does — every outcome here is idempotent, so this decides which reducts survive, never whether the walk stops.
 ///
 /// A call of a definition the main loop kept ([`kept_call`]) is its own forced form, stuck as the `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
@@ -948,6 +950,7 @@ fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
     }
 
     let folded = term.clone();
+    let own = forced_group(certifier, &folded)?;
     let mut term = term;
 
     loop {
@@ -964,18 +967,38 @@ fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
             Subterm::Rec(rec) => term = certifier.whnf(unfold_rec(rec))?,
             // A call of a definition the main loop kept is stuck as the `match` it unfolds to is: the main loop has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
             Subterm::Apply(apply) if is_call(&Subterm::Apply(apply.clone()).into()) => {
-                return finished(certifier, folded, Subterm::Apply(apply).into());
+                return Ok(finished(own.as_ref(), folded, Subterm::Apply(apply).into()));
             }
-            // An application no unfolding opens is stuck as a `match` on a variable is: kept where the recursion is finished, its group gone from it, and the folded call otherwise.
-            Subterm::Apply(apply) => match unfold_rec_apply(certifier, apply.clone())? {
-                Some(unfolded) => term = certifier.whnf(unfolded)?,
-                None => return finished(certifier, folded, Subterm::Apply(apply).into()),
-            },
+            // An application no unfolding opens is stuck as a `match` on a variable is: kept where the recursion is finished, its group gone from it, and the folded call otherwise; a member's call of another group is kept where its own unfolding re-sticks.
+            Subterm::Apply(apply) => {
+                let reached = elsewhere(own.as_ref(), &apply.head);
+                match unfold_rec_apply(certifier, apply.clone())? {
+                    Some(unfolded) => {
+                        let reduct = certifier.whnf(unfolded)?;
+                        if reached.is_some_and(|group| stuck_naming(&reduct, &group)) {
+                            return Ok(Subterm::Apply(apply).into());
+                        }
+                        term = reduct;
+                    }
+                    None => {
+                        return Ok(finished(own.as_ref(), folded, Subterm::Apply(apply).into()));
+                    }
+                }
+            }
             // A projection of a folded call is that call's path, unfolded and kept by the same test; any other projection no unfolding opens is stuck.
-            Subterm::Proj(proj) => match unfold_rec_proj(certifier, proj.clone())? {
-                Some(unfolded) => term = certifier.whnf(unfolded)?,
-                None => return finished(certifier, folded, Subterm::Proj(proj).into()),
-            },
+            Subterm::Proj(proj) => {
+                let reached = elsewhere(own.as_ref(), &proj.head);
+                match unfold_rec_proj(certifier, proj.clone())? {
+                    Some(unfolded) => {
+                        let reduct = certifier.whnf(unfolded)?;
+                        if reached.is_some_and(|group| stuck_naming(&reduct, &group)) {
+                            return Ok(Subterm::Proj(proj).into());
+                        }
+                        term = reduct;
+                    }
+                    None => return Ok(finished(own.as_ref(), folded, Subterm::Proj(proj).into())),
+                }
+            }
             other => {
                 let stuck = matches!(
                     other,
@@ -987,18 +1010,26 @@ fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
                     return Ok(value);
                 }
 
-                return finished(certifier, folded, value);
+                return Ok(finished(own.as_ref(), folded, value));
             }
         }
     }
 }
 
-/// What [`force`] keeps of a neutral `value` the unfolding of `folded` reached: `value` where the recursion is finished, no member of the group `folded` is a call on standing in it, and `folded` otherwise.
-fn finished(certifier: &mut ByValue, folded: Term, value: Term) -> Result<Term, ReduceError> {
-    Ok(match forced_group(certifier, &folded)? {
-        Some(group) if value.mentions_rec_member(&group) => folded,
+/// What [`force`] keeps of a neutral `value` the unfolding of `folded`, a call on `own`, reached: `value` where the recursion is finished, no member of `own` standing in it, and `folded` otherwise.
+fn finished(own: Option<&RecGroup>, folded: Term, value: Term) -> Term {
+    match own {
+        Some(group) if value.mentions_rec_member(group) => folded,
         _ => value,
-    })
+    }
+}
+
+/// The group a call whose path's next step is `head` is a member's call on, where it is another than `own`: what [`force`] keeps as it stands where one unfolding of it re-sticks.
+fn elsewhere(own: Option<&RecGroup>, head: &Term) -> Option<RecGroup> {
+    head.called_member()
+        .map(|(group, _)| group)
+        .filter(|group| own != Some(*group))
+        .cloned()
 }
 
 /// `term` past every call [`kept_call`] kept, each unfolded until the stuck `match` its unfolding is: the form a reader of that `match`'s inside reads, as the elaborator's `unfold_kept_call` reads it.
@@ -1034,6 +1065,11 @@ fn is_call(term: &Term) -> bool {
 
 /// Whether one unfolding of the folded call `folded`, at its weak-head form `reduct`, re-sticks: a stuck form, no folded call, that still mentions the group `folded` is a call on — the test [`force`] keeps a restuck call folded by, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
 pub fn restuck(certifier: &mut ByValue, folded: &Term, reduct: &Term) -> Result<bool, ReduceError> {
+    Ok(forced_group(certifier, folded)?.is_some_and(|group| stuck_naming(reduct, &group)))
+}
+
+/// Whether `reduct` is stuck, no folded call, and still names a member of `group`: an unfolding of a call on `group` that re-sticks ([`restuck`]).
+fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
     // An application or a projection no unfolding opens is stuck as a `match` on a variable is, as `force` reads one.
     let stuck = !reduct.is_folded()
         && matches!(
@@ -1045,8 +1081,7 @@ pub fn restuck(certifier: &mut ByValue, folded: &Term, reduct: &Term) -> Result<
                 | Subterm::Apply(_)
         );
 
-    Ok(stuck
-        && forced_group(certifier, folded)?.is_some_and(|group| reduct.mentions_rec_member(&group)))
+    stuck && reduct.mentions_rec_member(group)
 }
 
 /// The group `folded` denotes a call on, which is what [`force`] asks its occurrence question about.
