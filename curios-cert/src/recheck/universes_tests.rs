@@ -966,3 +966,39 @@ fn a_group_nested_in_a_group_or_named_by_a_goal_is_read_at_its_instances_levels(
         );
     }
 }
+
+/// A group of two members, `/a` and `/b`, whose `/b` names its sibling by its declaration at level 0 where the group stands at `u`: the reader keeps an instance of a member at another instance as the global, so `b`'s arm calls `/a.{0}`, a group member called below its declaration's level, which no group binds a universe to state.
+const A_MEMBER_NAMED_AT_ANOTHER_INSTANCE: &str = r#"
+#{universe_context = {parameter_count = 1}}
+let /a: (k: #NatType) -> #{level = u + 1} Type =
+    (k: #NatType) =>
+        #{goal = #{level = u + 1} Type}
+        match k
+        | 0 => #NatType
+        | s + 1 => (#{universes = {levels = [u]}} /b)(s)
+        end
+and /b: (k: #NatType) -> #{level = u + 1} Type =
+    (k: #NatType) =>
+        #{goal = #{level = u + 1} Type}
+        match k
+        | 0 => #{level = u} Type
+        | s + 1 => (#{universes = {levels = [0]}} /a)(s)
+        end;
+/std/Bool/True/qed()
+"#;
+
+// A member's levels are its declaration's: naming a sibling by its declaration at another instance is a call of a name the group is still defining, so the group is refused for it, and for a recursion no call it types descends through.
+#[test]
+fn a_member_naming_its_siblings_declaration_at_another_instance_is_refused() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_MEMBER_NAMED_AT_ANOTHER_INSTANCE}",
+        PROPOSITIONS,
+        A_MEMBER_NAMED_AT_ANOTHER_INSTANCE
+    ));
+
+    assert!(
+        refuses(&verdicts, Some("a"), |error| *error
+            == Error::Undeclared(global("a"))),
+        "{verdicts:?}"
+    );
+}

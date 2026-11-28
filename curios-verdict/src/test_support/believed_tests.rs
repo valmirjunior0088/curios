@@ -1268,3 +1268,107 @@ fn a_recursion_through_a_summary_is_judged_again_where_a_unit_the_callee_read_mo
         }
     }
 }
+
+/// `/lib/F`'s payload reaches its level only through `/lib/D`, whose value is `value`.
+fn reached_through_a_definition(value: &str) -> String {
+    fill!(
+        r"
+#{universe_context = {parameter_count = 1}}
+let /lib/D: #{level = u + 1} Type =
+    ${value};
+
+#{universe_context = {parameter_count = 1}}
+induct /lib/F: pub #{level = u + 1} Type
+| c(x: #{universes = {levels = [u]}} /lib/D)
+end
+",
+        value
+    )
+}
+
+/// `/lib/F.{1}` read at `/lib/F.{0}`.
+const F_LOWERED: &str = r"
+let /coerce: (x: #{node = InductType, universes = {levels = [1]}} /lib/F()) -> #{node = InductType, universes = {levels = [0]}} /lib/F() =
+    (x: #{node = InductType, universes = {levels = [1]}} /lib/F()) => x;
+0
+";
+
+/// Whether `verdicts` refuse `/coerce` as a conversion that did not hold.
+fn coercion_refused(verdicts: &[Refusal]) -> bool {
+    verdicts.iter().any(|verdict| {
+        verdict.name == Some(named("coerce")) && matches!(verdict.error, Error::Mismatch { .. })
+    })
+}
+
+// A family's vector read off a definition's value moves with the value: over `D = Nat` the walk files `F` irrelevant and the coercion stands; with `D` edited to `Type u` and `F` unedited, `F` is read again, files invariant, and the coercion is refused.
+#[test]
+fn a_familys_vector_read_off_a_definitions_value_moves_with_the_value() {
+    let mut history = History::new();
+    history
+        .step(
+            "lib",
+            WrittenIn::CoreText,
+            &reached_through_a_definition("#NatType"),
+        )
+        .expect("the unit builds");
+    assert!(!coercion_refused(&put(&history, F_LOWERED)));
+
+    history
+        .step(
+            "lib",
+            WrittenIn::CoreText,
+            &reached_through_a_definition("#{level = u} Type"),
+        )
+        .expect("the edited unit builds");
+
+    let verdicts = put(&history, F_LOWERED);
+    assert!(coercion_refused(&verdicts), "{verdicts:?}");
+}
+
+/// `/e/E`, its one constructor holding a `payload`, its former's type the same whatever the payload.
+fn holder(payload: &str) -> String {
+    fill!(
+        r"
+#{universe_context = {parameter_count = 1}}
+induct /e/E: pub #{level = u + 1} Type
+| e(x: ${payload})
+end
+",
+        payload
+    )
+}
+
+/// `/f/F`, reaching its level only through `/e/E`.
+const OVER_E: &str = r"
+#{universe_context = {parameter_count = 1}}
+induct /f/F: pub #{level = u + 1} Type
+| c(x: #{node = InductType, universes = {levels = [u]}} /e/E())
+end
+";
+
+/// `/f/F.{1}` read at `/f/F.{0}`.
+const F_OVER_E_LOWERED: &str = r"
+let /coerce: (x: #{node = InductType, universes = {levels = [1]}} /f/F()) -> #{node = InductType, universes = {levels = [0]}} /f/F() =
+    (x: #{node = InductType, universes = {levels = [1]}} /f/F()) => x;
+0
+";
+
+// A family's vector composes through another unit's family, and moves with it: `/f/F` filed irrelevant over an `/e/E` holding a `Nat` is read again once `/e` is edited to hold a `Type u`, and the coercion across two of its instances is refused.
+#[test]
+fn a_familys_vector_composed_through_another_units_family_moves_with_it() {
+    let mut history = History::new();
+    history
+        .step("e", WrittenIn::CoreText, &holder("#NatType"))
+        .expect("the holder builds");
+    history
+        .step("f", WrittenIn::CoreText, OVER_E)
+        .expect("the family over it builds");
+    assert!(!coercion_refused(&put(&history, F_OVER_E_LOWERED)));
+
+    history
+        .step("e", WrittenIn::CoreText, &holder("#{level = u} Type"))
+        .expect("the edited holder builds");
+
+    let verdicts = put(&history, F_OVER_E_LOWERED);
+    assert!(coercion_refused(&verdicts), "{verdicts:?}");
+}

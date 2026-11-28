@@ -610,3 +610,216 @@ fn a_level_only_the_instance_a_match_states_holds_is_invariant() {
         0
     ));
 }
+
+/// Two instances of one group apart in `v`, which each group's unfolding holds by a route of its own: its sibling's zero arm (`by_sibling`), the argument of its own recursive call (`by_argument`), a group nested in an arm (`by_nested`), a family at a level it is invariant in (`by_family`), a constructor's value at that level under a family irrelevant in its own (`by_value`), and a definition the walk unfolds (`by_definition`). Each `coerce_*` reads `v = 0` at `v = 1`.
+const LEVELS_A_GROUP_REACHES: &str = r#"
+#{universe_context = {parameter_count = 1}}
+induct /Box: pub #{level = u + 1} Type
+| box(T: #{level = u} Type)
+end
+
+#{universe_context = {parameter_count = 1}}
+induct /Is(b: #{node = InductType, universes = {levels = [u]}} /Box()): pub #{level = u + 1} Type
+| yes()
+end
+
+#{universe_context = {parameter_count = 1}}
+let /Pick: #{level = u + 1} Type =
+    #{level = u} Type;
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_sibling: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (let a: (k: #NatType) -> #{level = u} Type =
+            (k2: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k2 | 0 => #NatType | s + 1 => b(s) end
+        and b: (k3: #NatType) -> #{level = u} Type =
+            (k4: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k4 | 0 => #{level = v} Type | s2 + 1 => a(s2) end;
+        a)(n);
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_argument: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (#{node = Rec}
+        (let m: (T: #{level = v + 1} Type, k: #NatType) -> #{level = u} Type =
+            (T: #{level = v + 1} Type, k: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k
+                | 0 => T
+                | j + 1 => m(#{level = v} Type, j)
+                end;
+        m))(#NatType, n);
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_nested: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (#{node = Rec}
+        (let m: (k: #NatType) -> #{level = u} Type =
+            (k: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k
+                | 0 => #NatType
+                | j + 1 =>
+                    (#{node = Rec}
+                    (let i: (l: #NatType) -> #{level = u} Type =
+                        (l: #NatType) =>
+                            #{goal = #{level = u} Type}
+                            match l
+                            | 0 => #{level = v} Type
+                            | h + 1 => i(h)
+                            end;
+                    i))(j)
+                end;
+        m))(n);
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_family: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (#{node = Rec}
+        (let m: (k: #NatType) -> #{level = u} Type =
+            (k: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k
+                | 0 => #{node = InductType, universes = {levels = [v]}} /Box()
+                | j + 1 => m(j)
+                end;
+        m))(n);
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_value: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (#{node = Rec}
+        (let m: (k: #NatType) -> #{level = u} Type =
+            (k: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k
+                | 0 => #{node = InductType, universes = {levels = [v]}} /Is(#{node = Variant, universes = {levels = [v]}} /Box/box(#NatType))
+                | j + 1 => m(j)
+                end;
+        m))(n);
+
+#{universe_context = {parameter_count = 2, constraints = [v + 2 <= u]}}
+let /by_definition: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        (#{node = Rec}
+        (let m: (k: #NatType) -> #{level = u} Type =
+            (k: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k
+                | 0 => #{universes = {levels = [v]}} /Pick
+                | j + 1 => m(j)
+                end;
+        m))(n);
+
+let /coerce_sibling : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_sibling)(n)) -> (#{universes = {levels = [3, 1]}} /by_sibling)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_sibling)(n)) => x;
+let /coerce_argument : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_argument)(n)) -> (#{universes = {levels = [3, 1]}} /by_argument)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_argument)(n)) => x;
+let /coerce_nested : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_nested)(n)) -> (#{universes = {levels = [3, 1]}} /by_nested)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_nested)(n)) => x;
+let /coerce_family : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_family)(n)) -> (#{universes = {levels = [3, 1]}} /by_family)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_family)(n)) => x;
+let /coerce_value : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) -> (#{universes = {levels = [3, 1]}} /by_value)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_value)(n)) => x;
+let /coerce_definition : (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) -> (#{universes = {levels = [3, 1]}} /by_definition)(n) =
+    (n: #NatType, x: (#{universes = {levels = [3, 0]}} /by_definition)(n)) => x;
+/std/Bool/True/qed()
+"#;
+
+// A level a group's unfolding reaches by any route tells two of its instances apart: through a sibling the member calls, an argument it calls itself at, a group nested in an arm, a family or a constructor's value at a level the family is invariant in, and a definition the walk unfolds. Each coercion is refused, and nothing it reads is.
+//
+// Mutation-checked at `curios-analysis`'s variance walk: with `Walk::nominal` skipped for a `Variant`, `by_value`'s coercion is admitted.
+#[test]
+fn a_level_a_groups_unfolding_reaches_by_any_route_tells_two_instances_apart() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${LEVELS_A_GROUP_REACHES}",
+        PROPOSITIONS,
+        LEVELS_A_GROUP_REACHES
+    ));
+
+    for route in [
+        "sibling",
+        "argument",
+        "nested",
+        "family",
+        "value",
+        "definition",
+    ] {
+        let coercion = format!("coerce_{route}");
+        assert!(
+            mismatched(&verdicts, global(&coercion)),
+            "{route}: {verdicts:?}"
+        );
+        let declared = format!("by_{route}");
+        assert!(
+            verdicts
+                .iter()
+                .all(|verdict| verdict.name != Some(global(&declared))),
+            "{declared}: {verdicts:?}"
+        );
+    }
+    for symbol in ["Box", "Is", "Pick"] {
+        assert!(
+            verdicts
+                .iter()
+                .all(|verdict| verdict.name != Some(global(symbol))),
+            "{symbol}: {verdicts:?}"
+        );
+    }
+}
+
+/// `Fam.{u, v}`'s first level reaches nothing but its constructor's index target, and there only through a group's member applied to the payload, a recursion stuck on `k` whose zero arm answers `Box.{u}`. `coerce` reads `Fam.{0, 3}` at `Fam.{1, 3}` at one index.
+const AN_INDEX_TARGET_THROUGH_A_GROUP: &str = r#"
+#{universe_context = {parameter_count = 1}}
+induct /Box: pub #{level = u + 1} Type
+| box(T: #{level = u} Type)
+end
+
+#{universe_context = {parameter_count = 2, constraints = [u + 2 <= v]}}
+induct /Fam: (D: #{level = v} Type) -> pub Type
+| mk(k: #NatType): ((#{node = Rec} (let m: (j: #NatType) -> #{level = v} Type = (j: #NatType) => #{goal = #{level = v} Type} match j | 0 => #{node = InductType, universes = {levels = [u]}} /Box() | i + 1 => m(i) end; m))(k))
+end
+
+let /coerce: (k: #NatType, x: #{node = InductType, universes = {levels = [0, 3]}} /Fam()((#{node = Rec} (let m: (j: #NatType) -> #{level = 3} Type = (j: #NatType) => #{goal = #{level = 3} Type} match j | 0 => #{node = InductType, universes = {levels = [0]}} /Box() | i + 1 => m(i) end; m))(k))) -> #{node = InductType, universes = {levels = [1, 3]}} /Fam()((#{node = Rec} (let m: (j: #NatType) -> #{level = 3} Type = (j: #NatType) => #{goal = #{level = 3} Type} match j | 0 => #{node = InductType, universes = {levels = [0]}} /Box() | i + 1 => m(i) end; m))(k)) =
+    (k: #NatType, x: #{node = InductType, universes = {levels = [0, 3]}} /Fam()((#{node = Rec} (let m: (j: #NatType) -> #{level = 3} Type = (j: #NatType) => #{goal = #{level = 3} Type} match j | 0 => #{node = InductType, universes = {levels = [0]}} /Box() | i + 1 => m(i) end; m))(k))) => x;
+"#;
+
+// A level an index target reaches through a group is held: the target's group answers `Box.{u}` where it bottoms out, so `Fam` is invariant in `u`, files that, and the coercion across two instances apart in it is refused, `Fam` itself standing.
+#[test]
+fn a_level_an_index_target_reaches_through_a_group_is_held() {
+    let verdicts = refusals(AN_INDEX_TARGET_THROUGH_A_GROUP);
+
+    assert!(only_the_coercion_refused(&verdicts), "{verdicts:?}");
+}
+
+/// A group that does not terminate, written in a binder's type at two instances apart in a level only its member's parameter type states: `same` reads one at the other.
+const A_PARTIAL_GROUP_AT_TWO_INSTANCES: &str = r#"
+induct /Is(k: #NatType): pub Type
+| yes()
+end
+
+let /same : (n: #NatType, p: #{node = InductType} /Is((#{node = Rec} (let m: (B: #{level = 0} Type, k: #NatType) -> #NatType = (B: #{level = 0} Type, k: #NatType) => m(B, k); m))(#NatType, n))) -> #{node = InductType} /Is((#{node = Rec} (let m: (B: #{level = 1} Type, k: #NatType) -> #NatType = (B: #{level = 1} Type, k: #NatType) => m(B, k); m))(#NatType, n)) =
+    (n: #NatType, p: #{node = InductType} /Is((#{node = Rec} (let m: (B: #{level = 0} Type, k: #NatType) -> #NatType = (B: #{level = 0} Type, k: #NatType) => m(B, k); m))(#NatType, n))) => p;
+/std/Bool/True/qed()
+"#;
+
+// A group that may not terminate holds every position, its unfolding being one neither checker makes, and before that a type position reaching it is refused: `same` is refused as not terminating, whatever the two instances' levels would have decided.
+#[test]
+fn two_instances_of_a_group_that_may_not_terminate_are_refused_in_a_type() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_PARTIAL_GROUP_AT_TWO_INSTANCES}",
+        PROPOSITIONS,
+        A_PARTIAL_GROUP_AT_TWO_INSTANCES
+    ));
+
+    assert!(
+        refuses(&verdicts, Some("same"), |error| matches!(
+            error,
+            Error::NotTotal { .. }
+        )),
+        "{verdicts:?}"
+    );
+}
