@@ -1,0 +1,223 @@
+taken = 2026-11-28
+subject = "curios 0.17.0 (512b59fb4)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "library/placed"
+measure = "microseconds"
+readings = [[289030, 291108, 275417, 273971, 273844], [275813, 272566, 290560, 273775, 276591], [289788, 290193, 273316, 272030, 278469], [264459, 271735, 274152, 273414, 276476], [289536, 274070, 274473, 287592, 272612]]
+
+[[figures]]
+name = "library/placed/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/placed/allocated"
+measure = "bytes"
+readings = [[63893336, 63873624, 63891355, 63888580, 63869626], [63883286, 63873647, 63901666, 63896143, 63883019], [63896029, 63871403, 63859319, 63869442, 63877116], [63889640, 63884415, 63890215, 63879939, 63894345], [63886955, 63876896, 63874448, 63889770, 63874884]]
+
+[[figures]]
+name = "library/placed/allocations"
+measure = "allocations"
+readings = [[1173876, 1173494, 1173903, 1174028, 1173639], [1173953, 1173547, 1174276, 1173952, 1173843], [1174001, 1173636, 1173098, 1173520, 1173555], [1173861, 1173911, 1173950, 1173801, 1174118], [1173928, 1173731, 1173578, 1173963, 1173632]]
+
+[[figures]]
+name = "library/placed/looks"
+measure = "count"
+readings = [[31020, 31020, 31020, 31020, 31020], [31020, 31020, 31020, 31020, 31020], [31020, 31020, 31020, 31020, 31020], [31020, 31020, 31020, 31020, 31020], [31020, 31020, 31020, 31020, 31020]]
+
+[[figures]]
+name = "library/texts"
+measure = "microseconds"
+readings = [[25573, 25991, 25269, 25125, 25223], [25149, 25046, 25499, 25243, 25113], [25260, 25281, 25426, 25097, 25144], [23852, 25086, 25105, 25159, 25101], [25352, 24847, 25185, 25254, 25211]]
+
+[[figures]]
+name = "library/texts/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts/allocated"
+measure = "bytes"
+readings = [[538154, 538154, 538154, 538154, 538154], [538154, 538154, 538154, 538154, 538154], [538154, 538154, 538154, 538154, 538154], [538154, 538154, 538154, 538154, 538154], [538154, 538154, 538154, 538154, 538154]]
+
+[[figures]]
+name = "library/texts/allocations"
+measure = "allocations"
+readings = [[1579, 1579, 1579, 1579, 1579], [1579, 1579, 1579, 1579, 1579], [1579, 1579, 1579, 1579, 1579], [1579, 1579, 1579, 1579, 1579], [1579, 1579, 1579, 1579, 1579]]
+
+[[figures]]
+name = "library/texts/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::anchors"
+measure = "microseconds"
+readings = [[42, 43, 41, 40, 41], [41, 41, 41, 41, 40], [42, 41, 42, 41, 40], [39, 40, 40, 40, 41], [41, 37, 41, 43, 41]]
+
+[[figures]]
+name = "library/texts::anchors/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts::anchors/allocated"
+measure = "bytes"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::anchors/allocations"
+measure = "allocations"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::anchors/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::restored"
+measure = "microseconds"
+readings = [[43, 37, 37, 36, 36], [36, 37, 37, 36, 36], [36, 37, 37, 36, 37], [34, 37, 36, 36, 36], [36, 35, 36, 36, 36]]
+
+[[figures]]
+name = "library/texts::restored/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts::restored/allocated"
+measure = "bytes"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::restored/allocations"
+measure = "allocations"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::restored/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::bodies"
+measure = "microseconds"
+readings = [[36, 37, 35, 36, 36], [36, 35, 36, 36, 35], [44, 36, 36, 36, 35], [33, 35, 35, 35, 36], [36, 35, 36, 36, 35]]
+
+[[figures]]
+name = "library/texts::bodies/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts::bodies/allocated"
+measure = "bytes"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::bodies/allocations"
+measure = "allocations"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::bodies/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::declarations"
+measure = "microseconds"
+readings = [[137, 134, 128, 141, 127], [129, 129, 137, 136, 133], [137, 131, 132, 139, 135], [127, 130, 134, 134, 126], [137, 129, 131, 134, 135]]
+
+[[figures]]
+name = "library/texts::declarations/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts::declarations/allocated"
+measure = "bytes"
+readings = [[66400, 66400, 66400, 66400, 66400], [66400, 66400, 66400, 66400, 66400], [66400, 66400, 66400, 66400, 66400], [66400, 66400, 66400, 66400, 66400], [66400, 66400, 66400, 66400, 66400]]
+
+[[figures]]
+name = "library/texts::declarations/allocations"
+measure = "allocations"
+readings = [[716, 716, 716, 716, 716], [716, 716, 716, 716, 716], [716, 716, 716, 716, 716], [716, 716, 716, 716, 716], [716, 716, 716, 716, 716]]
+
+[[figures]]
+name = "library/texts::declarations/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/texts::labels"
+measure = "microseconds"
+readings = [[359, 360, 361, 368, 361], [358, 382, 390, 375, 354], [370, 358, 350, 352, 358], [368, 356, 371, 359, 366], [369, 370, 346, 355, 359]]
+
+[[figures]]
+name = "library/texts::labels/calls"
+measure = "count"
+readings = [[11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11], [11, 11, 11, 11, 11]]
+
+[[figures]]
+name = "library/texts::labels/allocated"
+measure = "bytes"
+readings = [[161215, 161215, 161215, 161215, 161215], [161215, 161215, 161215, 161215, 161215], [161215, 161215, 161215, 161215, 161215], [161215, 161215, 161215, 161215, 161215], [161215, 161215, 161215, 161215, 161215]]
+
+[[figures]]
+name = "library/texts::labels/allocations"
+measure = "allocations"
+readings = [[371, 371, 371, 371, 371], [371, 371, 371, 371, 371], [371, 371, 371, 371, 371], [371, 371, 371, 371, 371], [371, 371, 371, 371, 371]]
+
+[[figures]]
+name = "library/texts::labels/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "library/lies"
+measure = "microseconds"
+readings = [[13137, 13207, 12882, 12841, 12918], [12862, 12780, 13014, 12900, 12906], [12873, 12956, 13003, 12820, 12874], [12256, 12799, 12771, 12894, 12899], [12948, 12668, 12844, 12915, 12911]]
+
+[[figures]]
+name = "library/lies/calls"
+measure = "count"
+readings = [[3213, 3213, 3213, 3213, 3213], [3213, 3213, 3213, 3213, 3213], [3213, 3213, 3213, 3213, 3213], [3213, 3213, 3213, 3213, 3213], [3213, 3213, 3213, 3213, 3213]]
+
+[[figures]]
+name = "library/lies/allocated"
+measure = "bytes"
+readings = [[20550, 20550, 20550, 20550, 20550], [20550, 20550, 20550, 20550, 20550], [20550, 20550, 20550, 20550, 20550], [20550, 20550, 20550, 20550, 20550], [20550, 20550, 20550, 20550, 20550]]
+
+[[figures]]
+name = "library/lies/allocations"
+measure = "allocations"
+readings = [[293, 293, 293, 293, 293], [293, 293, 293, 293, 293], [293, 293, 293, 293, 293], [293, 293, 293, 293, 293], [293, 293, 293, 293, 293]]
+
+[[figures]]
+name = "library/lies/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]

@@ -1,0 +1,38 @@
+taken = 2026-11-28
+subject = "curios 0.17.0 (512b59fb4)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "items"
+measure = "count"
+readings = [[3275], [3275]]
+
+[[figures]]
+name = "kept/heaviest judgment"
+measure = "count"
+readings = [[10269311], [10269311]]
+
+[[figures]]
+name = "cleared/heaviest judgment"
+measure = "count"
+readings = [[232776421], [232776421]]
