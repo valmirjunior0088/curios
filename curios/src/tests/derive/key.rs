@@ -1,4 +1,4 @@
-//! Derived `Hash/Key`: a key's law proved of the derived order and the derived encoding, a struct's, an inductive's and a key's under a premise, a payload's own key, a family's that holds itself, and the refusal of a key whose order or encoding is not the one a derivation writes.
+//! Derived `Hash/Key`: a key's law proved of the derived order and the derived encoding, a struct's, an inductive's and a key's under a premise, a payload's own key, a family's that holds itself, a mutual group's, and the refusal of a key whose order or encoding is not the one a derivation writes.
 
 use crate::test_support::*;
 
@@ -112,6 +112,29 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
         "#;
 
     assert_eq!(run(source), b"1 2 3");
+}
+
+/// And so do the two families of a mutual group, their witnesses declared as groups: a payload of the other family is the other's key, whose order one member's reads through its sibling, a call conversion opens as it opens two functions' calls. Mutation-checked: with two siblings' calls compared as stuck applications, the key of `Tree` is refused, its order over two `node`s against `Forest`'s order over their payloads.
+#[test]
+fn the_families_of_a_mutual_group_derive_their_keys() {
+    let source = r#"
+        use /std/{Nat, Str, Hash, Map, print};
+        use /std/ops/{Eql, Ord};
+        induct Tree: pub Type | leaf(Nat) | node(Forest)
+        and Forest: pub Type | nil() | cons(Tree, Forest) end
+        satisfy Eql(Tree) { .. } and Eql(Forest) { .. }
+        satisfy Ord(Tree) { .. } and Ord(Forest) { .. }
+        satisfy Hash(Tree) { .. } and Hash(Forest) { .. }
+        satisfy Hash/Key(Tree) { .. } and Hash/Key(Forest) { .. }
+        let m = Map/of_list([
+            (Tree/node(Forest/cons(Tree/leaf(1), Forest/nil())), "4"),
+            (Tree/node(Forest/cons(Tree/leaf(0), Forest/cons(Tree/leaf(9), Forest/nil()))), "3"),
+            (Tree/node(Forest/nil()), "2"),
+            (Tree/leaf(5), "1")]);
+        print(Str/join(" ", Map/values(m)))
+        "#;
+
+    assert_eq!(run(source), b"1 2 3 4");
 }
 
 // --- Refusals. ---

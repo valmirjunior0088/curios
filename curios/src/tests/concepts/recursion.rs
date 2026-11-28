@@ -466,3 +466,45 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
         "expected the read named by the witness:\n{report}"
     );
 }
+
+/// Two witnesses of one group, one's method calling the other's: the call over a constructor is its sibling's call over the payload, held by `Eq/refl()` in both checkers, as the same equation is over two mutual functions; a sibling's call that computes otherwise is apart, and so are the two at two variables, which one step opens to nothing alike. Mutation-checked: with two siblings' calls compared as stuck applications, the first equation is refused.
+#[test]
+fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
+    let group = r#"
+        use /std/{Nat, Eq};
+        pub induct Tree: pub Type | leaf(Nat) | node(Forest)
+        and Forest: pub Type | nil() | cons(Tree, Forest) end
+        pub concept Size(T: Type): pub Type { size(T) -> Nat }
+        satisfy Size(Tree) { size(t) => match t | leaf(_) => 1 | node(f) => Size/size(f) end }
+        and Size(Forest) {
+            size(f) => match f | nil() => 0 | cons(t, r) => Size/size(t) + Size/size(r) end,
+        }
+        "#;
+
+    let held = fill!(
+        r#"
+        ${group}
+        pub let held(f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(f)) => Eq/refl();
+        /std/print("held")
+        "#,
+        group = group
+    );
+    assert_eq!(run(&held), b"held");
+
+    for apart in [
+        "pub let apart(t: Tree, f: Forest) -> Eq()(Size/size(Tree/node(f)), Size/size(Forest/cons(t, f))) => Eq/refl();",
+        "pub let apart(t: Tree, f: Forest) -> Eq()(Size/size(t), Size/size(f)) => Eq/refl();",
+    ] {
+        let source = fill!(
+            r#"
+            ${group}
+            ${apart}
+            /std/print("")
+            "#,
+            group = group,
+            apart = apart
+        );
+        let report = error(&source);
+        assert!(report.contains("type mismatch"), "{report}");
+    }
+}

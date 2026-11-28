@@ -3160,6 +3160,16 @@ impl Convert {
                     .then(|| raw_problem(&problem.type_));
                     let this_head = this_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
                     let that_head = that_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
+                    // Two calls through paths whose roots are two members of one group, as two witnesses of one `and` group call each other's method, each a field of its member applied ([`curios_core::Subterm::inward`]): siblings, opened one step as two functions' calls are. A method's call met against any other application is compared as the application it is, since every operator is a method of a witness that reads its own entry, and a refusal is the common answer where conversion is the elaborator's search.
+                    let siblings = this_head.is_none()
+                        && that_head.is_none()
+                        && matches!(
+                            (this_a.head.called_member(), that_a.head.called_member()),
+                            (Some((this_group, this_index)), Some((that_group, that_index)))
+                                if this_group == that_group && this_index != that_index
+                        );
+                    // Whether a side is a folded member's call, or the two are siblings: what the symmetric delta step below is taken for.
+                    let opened = this_head.is_some() || that_head.is_some() || siblings;
 
                     // Two projections of one group at two universe instances are one head exactly when their levels are identified: the certifier decides the same pair by its levels under the item's hypotheses, and an elaborator that assumed it would hand the certifier a pair it refuses. Identified, the spines decide by congruence; two unequal ground levels are refused as the certifier refuses them; a pair that only an unsolved metavariable keeps from being a level question takes the delta step below, which is what solves the metavariable, *and* puts the two heads to the walk as a problem of their own, so the level question is decided once the metavariable is. They are posed at `Type`, where no eta opens them into the two calls again, so the problem parks where it is posed — the delta step alone could decide the pair structurally (a literal count reduces both matches to their zero arms) and accept it with the levels untouched, which is the pair the certifier refuses once the metavariable is zonked away; a pair the skeletons keep apart is two groups and takes the delta step alone.
                     let instances = match (&this_head, &that_head) {
@@ -3231,8 +3241,8 @@ impl Convert {
                         {
                             false
                         }
-                        // Applications of *different* folded members (or a folded member against another stuck head) may still compute the same value, so congruence proves nothing: take one symmetric delta step instead.
-                        (Some(_), _) | (_, Some(_)) => {
+                        // Applications of *different* folded members (or a folded member against another stuck head), and two siblings' methods, may still compute the same value, so congruence proves nothing: take one symmetric delta step instead.
+                        _ if opened => {
                             let this_unfolded = unfold_rec_apply(context, this_a.clone())?;
                             let that_unfolded = unfold_rec_apply(context, that_a.clone())?;
                             match (this_unfolded, that_unfolded) {
