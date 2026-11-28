@@ -574,3 +574,153 @@ fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
         "{verdicts:?}"
     );
 }
+
+/// `/Mix` holds a type in `ty` and an `/Other` in `hold`, and `/Other` holds a `/Mix`, so a value of either holds a type. `/G` takes one of each, written as `parameters` orders them, and holds a function out of the type its `/Other` holds; `/W` puts its `T` inside the `/Other` it hands `/G`, as `arguments` orders the two, and nowhere else; `/Bad` holds a `/W` of itself.
+fn a_group_one_family_of_which_holds_a_type(parameters: &str, arguments: &str) -> String {
+    fill!(
+        r#"
+induct /E: pub Type
+end
+
+induct /Mix(T: Type): pub #{level = 1} Type
+| base(x: T)
+| hold(o: #{node = InductType} /Other(T))
+| ty(t: Type)
+end
+and induct /Other(U: Type): pub #{level = 1} Type
+| wrap(m: #{node = InductType} /Mix(U))
+end
+
+let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
+    (d2: #{node = InductType} /Other(#NatType)) =>
+        #{goal = Type}
+        match d2
+        | wrap(m) =>
+            #{goal = Type}
+            match m
+            | base(x) => {}
+            | hold(o) => {}
+            | ty(t) => t
+            end
+        end;
+
+induct /G(${parameters}): pub Type
+| mk(f: (x: /Ex(d)) -> #{node = InductType} /E())
+end
+
+induct /W(T: Type): pub Type
+| mk(g: #{node = InductType} /G(${arguments}))
+end
+
+induct /Bad: pub Type
+| c(w: #{node = InductType} /W(#{node = InductType} /Bad()))
+end
+
+/std/Bool/True/qed()
+"#,
+        parameters,
+        arguments
+    )
+}
+
+// A family classified while another of its group is answers on what that one is taken to need, every parameter, and the answer does not outlive the assumption: `/Mix` holds a type, so `/Other`, holding a `/Mix`, is no datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside a value of it is read where it stands, and `/Bad` reaches itself left of `/G`'s arrow. Mutation-checked: with a family's answer kept as it was first computed, `/Other` classified while `/Mix` is stands as data, and `/Bad` is admitted where `/Mix` comes first — Curry's paradox, the board's ticket.
+#[test]
+fn a_family_classified_while_another_of_its_group_is_holds_what_that_one_holds() {
+    let mix = "#{node = InductType} /Mix(#NatType)";
+    let other = "#{node = InductType} /Other(#NatType)";
+    let a_mix = "#{node = Variant} /Mix/base(@#NatType, 0)";
+    let an_other =
+        "#{node = Variant} /Other/wrap(@#NatType, #{node = Variant} /Mix/ty(@#NatType, T))";
+
+    for (parameters, arguments) in [
+        (
+            format!("a: {mix}, d: {other}"),
+            format!("{a_mix}, {an_other}"),
+        ),
+        (
+            format!("d: {other}, a: {mix}"),
+            format!("{an_other}, {a_mix}"),
+        ),
+    ] {
+        let module = a_group_one_family_of_which_holds_a_type(&parameters, &arguments);
+        let verdicts =
+            core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
+
+        assert!(
+            verdicts
+                .iter()
+                .any(|verdict| verdict.name == Some(global("Bad"))
+                    && matches!(verdict.error, Error::NotPositive { .. })),
+            "with `/G({parameters})`: {verdicts:?}"
+        );
+    }
+}
+
+/// `/Rose` holds a `/Forest` and `/Forest` a `/Rose`, and neither holds a type. `/G` takes one of each, written as `parameters` orders them, and holds a function out of a family indexed by its `/Forest`; `/W` hands `/G` the `/Forest` its parameter `h` makes of `T`, as `arguments` orders the two; `/Good` holds a `/W` of itself.
+fn a_group_no_family_of_which_holds_a_type(parameters: &str, arguments: &str) -> String {
+    fill!(
+        r#"
+induct /Rose(T: Type): pub Type
+| node(x: T, kids: #{node = InductType} /Forest(T))
+end
+and induct /Forest(U: Type): pub Type
+| nil()
+| cons(r: #{node = InductType} /Rose(U), rest: #{node = InductType} /Forest(U))
+end
+
+induct /Ix: (d: #{node = InductType} /Forest(#NatType)) -> pub Type
+| at(): (#{node = Variant} /Forest/nil(@#NatType))
+end
+
+induct /G(${parameters}): pub Type
+| mk(f: (x: #{node = InductType} /Ix()(d)) -> #NatType)
+end
+
+induct /W(T: Type, h: (X: Type) -> #{node = InductType} /Forest(#NatType)): pub Type
+| mk(g: #{node = InductType} /G(${arguments}))
+end
+
+induct /Good: pub Type
+| c(
+    w: #{node = InductType} /W(
+        #{node = InductType} /Good(),
+        (X: Type) => #{node = Variant} /Forest/nil(@#NatType)))
+end
+
+/std/Bool/True/qed()
+"#,
+        parameters,
+        arguments
+    )
+}
+
+// A family classified while another of its group is keeps its answer where that one comes to need no more than was assumed of it: `/Rose` and `/Forest` hold no type, so a `/Forest(#NatType)` is a datum whichever of the two `/G`'s parameters put first, `/W`'s `T` inside the one `h` makes of it is read past, and `/Good` is admitted. Mutation-checked: with every answer read off an assumption dropped when the assumed family is done, whatever it came to, `/Forest` classified while `/Rose` is stands as no datum, and `/Good` is refused where `/Rose` comes first.
+#[test]
+fn a_group_that_holds_no_type_is_data_whichever_family_is_classified_first() {
+    let rose = "#{node = InductType} /Rose(#NatType)";
+    let forest = "#{node = InductType} /Forest(#NatType)";
+    let a_rose =
+        "#{node = Variant} /Rose/node(@#NatType, 0, #{node = Variant} /Forest/nil(@#NatType))";
+    let a_forest = "h(T)";
+
+    for (parameters, arguments) in [
+        (
+            format!("a: {rose}, d: {forest}"),
+            format!("{a_rose}, {a_forest}"),
+        ),
+        (
+            format!("d: {forest}, a: {rose}"),
+            format!("{a_forest}, {a_rose}"),
+        ),
+    ] {
+        let module = a_group_no_family_of_which_holds_a_type(&parameters, &arguments);
+        let verdicts =
+            core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module));
+
+        // The closing term proves `True` and not `False`, so it is all that is refused.
+        assert!(
+            verdicts.iter().all(|verdict| verdict.name.is_none()),
+            "with `/G({parameters})`: {verdicts:?}"
+        );
+    }
+}

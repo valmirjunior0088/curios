@@ -3,6 +3,8 @@
 //! A type is data where its weak-head form is an intrinsic carrier whose element types are data, a tuple or function type whose parts are data, or an occurrence of a family outside the declarations analysed whose every payload, read at the arguments the occurrence gives, is data — never a sort and never a variable. No part of a value of such a type is a type, and no Curios term computes on a type, so a value standing where data is expected is one value at every instance of the declaration's type parameters, which is why a type parameter inside one is no occurrence ([`crate::positivity_vectors`]).
 //!
 //! A family's answer is computed once an analysis, as the parameters that must be data for its payloads to be: a payload naming no parameter is data or not whatever the arguments, and one naming a parameter as a type asks that parameter's argument. A family met again while its own answer is being computed is taken to need every parameter, which can only answer no where the answer was yes: `Mix(T) | base(x: T) | step(y: Mix(Type))` holds a type at `step(base(Nat))`, and taken to need none of its parameters on the way round it would be data at `Mix(Nat)`.
+//!
+//! An answer outlives no assumption it rests on. A family classified while another is answers on what that one is taken to need, which is the most it can come to need and less than what it is where it holds a type; so its answer is kept with the families it was read off ([`Kept`]), and one of them that turns out to hold a type takes it along, a value of the first holding a value of the second: `Other(U) | wrap(m: Mix(U))`, classified while a `Mix` holding a type and an `Other` is, is data at no argument.
 
 use {
     crate::{Declarations, Driver, binders, forceable, labelled},
@@ -35,11 +37,17 @@ impl Need {
     }
 }
 
-/// The classification one analysis keeps: the declarations it analyses, none of which is data, and the answers it has computed, by family — the parameter positions that must be data for a value of it to be, or none where no argument makes it data.
+/// The classification one analysis keeps: the declarations it analyses, none of which is data, and the answers it has computed, by family ([`Kept`]).
 pub struct Data<'d> {
     declarations: Declarations<'d>,
-    families: BTreeMap<Global, Option<BTreeSet<usize>>>,
+    families: BTreeMap<Global, Kept>,
     pending: BTreeSet<Global>,
+}
+
+/// A family's answer as an analysis keeps it: the parameter positions that must be data for a value of it to be, or none where no argument makes it data, and the families still being classified that it was read off, each taken to need every parameter. No family is being classified between two questions, so an answer a question finds rests on none.
+struct Kept {
+    answer: Option<BTreeSet<usize>>,
+    assumed: BTreeSet<Global>,
 }
 
 impl<'d> Data<'d> {
@@ -57,6 +65,22 @@ impl<'d> Data<'d> {
         self.declarations
     }
 
+    /// `name` is classified, as data at some arguments or at none, its own answer resting still on `rest`: every answer read off what it was taken to need rests on `rest` in its place, or is data at no argument where `name` is.
+    fn settle(&mut self, name: &Global, data: bool, rest: &BTreeSet<Global>) {
+        for kept in self.families.values_mut() {
+            if !kept.assumed.remove(name) {
+                continue;
+            }
+            match data {
+                true => kept.assumed.extend(rest.iter().copied()),
+                false => {
+                    kept.answer = None;
+                    kept.assumed.clear();
+                }
+            }
+        }
+    }
+
     /// Whether `type_` is data. A reduction the driver refuses answers no, and is kept in `refused` for the analysis to report.
     pub fn is_data<D: Driver>(
         &mut self,
@@ -68,17 +92,19 @@ impl<'d> Data<'d> {
             driver,
             data: self,
             placeholders: Vec::new(),
+            assumed: BTreeSet::new(),
             refused,
         };
         reading.need(type_) == Need::Given(BTreeSet::new())
     }
 }
 
-/// One question put to the classification: the variables standing for the parameters of the family being classified, by position.
+/// One question put to the classification: the variables standing for the parameters of the family being classified, by position, and the families still being classified that what it has read so far was read off.
 struct Reading<'a, 'd, D: Driver> {
     driver: &'a mut D,
     data: &'a mut Data<'d>,
     placeholders: Vec<Free>,
+    assumed: BTreeSet<Global>,
     refused: &'a mut Option<D::Error>,
 }
 
@@ -159,8 +185,9 @@ impl<D: Driver> Reading<'_, '_, D> {
         if declarations.induct(name).is_some() || declarations.struct_(name).is_some() {
             return None;
         }
-        if let Some(answer) = self.data.families.get(name) {
-            return answer.clone();
+        if let Some(kept) = self.data.families.get(name) {
+            self.assumed.extend(kept.assumed.iter().copied());
+            return kept.answer.clone();
         }
         if self.data.pending.contains(name) {
             let count = match (self.driver.induct_decl(name), self.driver.struct_decl(name)) {
@@ -168,6 +195,7 @@ impl<D: Driver> Reading<'_, '_, D> {
                 (None, Some(declaration)) => declaration.arity.len(),
                 (None, None) => return None,
             };
+            self.assumed.insert(*name);
             return Some((0..count).collect());
         }
 
@@ -203,6 +231,7 @@ impl<D: Driver> Reading<'_, '_, D> {
 
         self.data.pending.insert(*name);
         let outer = mem::replace(&mut self.placeholders, arity);
+        let reader = mem::take(&mut self.assumed);
         let need = payloads
             .iter()
             .fold(Need::Given(BTreeSet::new()), |need, payload| {
@@ -210,12 +239,26 @@ impl<D: Driver> Reading<'_, '_, D> {
             });
         self.placeholders = outer;
         self.data.pending.remove(name);
+        let mut assumed = mem::replace(&mut self.assumed, reader);
+        assumed.remove(name);
 
+        // An answer of none is kept whatever the families it was read off come to: it is the answer that reads no type parameter past, so it waits on none of them.
         let answer = match need {
-            Need::Never => None,
+            Need::Never => {
+                assumed.clear();
+                None
+            }
             Need::Given(positions) => Some(positions),
         };
-        self.data.families.insert(*name, answer.clone());
+        self.data.settle(name, answer.is_some(), &assumed);
+        self.assumed.extend(assumed.iter().copied());
+        self.data.families.insert(
+            *name,
+            Kept {
+                answer: answer.clone(),
+                assumed,
+            },
+        );
         answer
     }
 }
