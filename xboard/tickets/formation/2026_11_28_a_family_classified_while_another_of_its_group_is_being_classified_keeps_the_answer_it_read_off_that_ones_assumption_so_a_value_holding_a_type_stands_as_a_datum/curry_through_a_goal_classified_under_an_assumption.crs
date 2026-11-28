@@ -1,0 +1,48 @@
+-- The same flaw with the datum a stuck `match`'s goal rather than a parameter: `Phant`'s parameter classifies `Mix(Nat)` first, so the goal `Other(Nat)` of `Sel`'s `match` on `Pick(k, T)` stands as data and the `T` in `Pick`'s arm is read past.
+use /std/{Nat};
+use /std/Bool/{False};
+
+induct E: Type
+end
+
+induct Mix(T: Type): Type
+| base(x: T)
+| hold(o: Other(T))
+| ty(t: Type)
+and Other(U: Type): Type
+| wrap(m: Mix(U))
+end
+
+induct Phant(x: Mix(Nat)): Type
+| mk()
+end
+
+let Pick(k: Nat, T: Type) -> Other(Nat) =>
+    match k
+    | 0 => Other/wrap(Mix/ty(T))
+    | _ => Other/wrap(Mix/base(1))
+    end;
+
+let Sel(d: Other(Nat)) -> Type =>
+    match d
+    | wrap(m) =>
+        match m | ty(t) => (t) -> E | base(x) => {} | hold(o) => {} end
+    end;
+
+induct W(T: Type, k: Nat): Type
+| mk(a: Phant(Mix/base(0)), f: Sel(Pick(k, T)))
+end
+
+induct Bad: Type
+| c(w: W(Bad, 0))
+end
+
+let notBad(b: Bad) -> E =>
+    match b
+    | c(w) => match w | mk(a, f) => f(b) end
+    end;
+
+let absurd(e: E) -> False =>
+    match e end;
+
+absurd(notBad(Bad/c(W/mk(Phant/mk(), notBad))))

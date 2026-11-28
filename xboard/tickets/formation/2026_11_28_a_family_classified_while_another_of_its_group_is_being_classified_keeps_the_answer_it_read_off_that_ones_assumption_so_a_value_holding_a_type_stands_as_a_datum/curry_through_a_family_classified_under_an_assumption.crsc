@@ -1,0 +1,69 @@
+-- `/Mix` holds a type in `ty` and an `/Other` in `hold`, and `/Other` holds a `/Mix`. Classifying `/Mix(#NatType)` first, at `/G`'s first parameter, classifies `/Other` while `/Mix` is pending and keeps for it the answer it read off `/Mix`'s assumed one, so `/Other(#NatType)` stands as data though `wrap(ty(T))` holds `T`. `/W` puts its `T` only there, at `/G`'s second parameter, and is read `Unused` in it, so `/Bad`, holding a `/W` of itself, reaches itself nowhere, while `/G`'s payload at `wrap(ty(/Bad))` is a function out of `/Bad`: Curry's paradox with no recursion.
+induct /E: pub Type
+end
+
+induct /Mix(T: Type): pub #{level = 1} Type
+| base(x: T)
+| hold(o: #{node = InductType} /Other(T))
+| ty(t: Type)
+end
+and induct /Other(U: Type): pub #{level = 1} Type
+| wrap(m: #{node = InductType} /Mix(U))
+end
+
+let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
+    (d2: #{node = InductType} /Other(#NatType)) =>
+        #{goal = Type}
+        match d2
+        | wrap(m) =>
+            #{goal = Type}
+            match m | base(x) => {} | hold(o) => {} | ty(t) => t end
+        end;
+
+induct /G(
+    a: #{node = InductType} /Mix(#NatType),
+    d: #{node = InductType} /Other(#NatType),
+): pub Type
+| mk(f: (x: /Ex(d)) -> #{node = InductType} /E())
+end
+
+induct /W(T: Type): pub Type
+| mk(
+    g:
+        #{node = InductType}
+        /G(
+            #{node = Variant} /Mix/base(@#NatType, 0),
+            #{node = Variant} /Other/wrap(@#NatType, #{node = Variant} /Mix/ty(@#NatType, T))))
+end
+
+induct /Bad: pub Type
+| c(w: #{node = InductType} /W(#{node = InductType} /Bad()))
+end
+
+((nb: (b: #{node = InductType} /Bad()) -> #{node = InductType} /E()) =>
+    #{goal = /sys/Bool/False}
+    match nb(
+        #{node = Variant}
+        /Bad/c(
+            #{node = Variant}
+            /W/mk(
+                @#{node = InductType} /Bad(),
+                #{node = Variant}
+                /G/mk(
+                    @#{node = Variant} /Mix/base(@#NatType, 0),
+                    @
+                        #{node = Variant}
+                        /Other/wrap(
+                            @#NatType,
+                            #{node = Variant} /Mix/ty(@#NatType, #{node = InductType} /Bad())),
+                    nb))))
+    end)((b2: #{node = InductType} /Bad()) =>
+    #{goal = #{node = InductType} /E()}
+    match b2
+    | c(w) =>
+        #{goal = #{node = InductType} /E()}
+        match w
+        | mk(g) =>
+            #{goal = #{node = InductType} /E()} match g | mk(f) => f(b2) end
+        end
+    end)

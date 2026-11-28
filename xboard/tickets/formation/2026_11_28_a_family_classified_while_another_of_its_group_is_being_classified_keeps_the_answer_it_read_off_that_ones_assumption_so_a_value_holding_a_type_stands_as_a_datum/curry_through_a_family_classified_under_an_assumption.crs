@@ -1,0 +1,38 @@
+-- `Mix` holds a type in `ty` and an `Other` in `hold`, and `Other` holds a `Mix`. Classifying `Mix(Nat)` first, at `G`'s first parameter, classifies `Other` while `Mix` is pending and keeps for it the answer it read off `Mix`'s assumed one, so `Other(Nat)` stands as data though `wrap(ty(T))` holds `T`. `W` puts its `T` only there, at `G`'s second parameter, and is read `Unused` in it, so `Bad`, holding a `W` of itself, reaches itself nowhere, while `G`'s payload at `wrap(ty(Bad))` is a function out of `Bad`: Curry's paradox with no recursion.
+use /std/{Nat};
+use /std/Bool/{False};
+
+induct Mix(T: Type): Type
+| base(x: T)
+| hold(o: Other(T))
+| ty(t: Type)
+and Other(U: Type): Type
+| wrap(m: Mix(U))
+end
+
+let Ex(d: Other(Nat)) -> Type =>
+    match d
+    | wrap(m) => match m | ty(t) => t | base(x) => {} | hold(o) => {} end
+    end;
+
+induct G(a: Mix(Nat), d: Other(Nat)): Type
+| mk(f: (Ex(d)) -> False)
+end
+
+induct W(T: Type): Type
+| mk(g: G(Mix/base(0), Other/wrap(Mix/ty(T))))
+end
+
+induct Bad: Type
+| c(w: W(Bad))
+end
+
+let notBad(b: Bad) -> False =>
+    match b
+    | c(w) =>
+        match w
+        | mk(g) => match g | mk(f) => f(b) end
+        end
+    end;
+
+notBad(Bad/c(W/mk(G/mk(notBad))))

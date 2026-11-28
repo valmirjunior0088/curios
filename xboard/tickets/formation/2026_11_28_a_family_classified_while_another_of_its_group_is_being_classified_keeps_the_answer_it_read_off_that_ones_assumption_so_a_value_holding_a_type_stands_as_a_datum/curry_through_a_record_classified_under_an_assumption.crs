@@ -1,0 +1,40 @@
+-- The same flaw through a group of records: `SMix` holds a type in `t` and an `SOther` in `o`, and `SOther` holds an `SMix`. `G`'s first parameter classifies `SMix(Nat)` first, so `SOther(Nat)` stands as data though the record it holds stores `T`.
+use /std/{Nat, Option};
+use /std/Bool/{False};
+
+struct SMix(T: Type): Type {
+    x: Option(T),
+    o: Option(SOther(T)),
+    t: Type,
+}
+and SOther(U: Type): Type {
+    m: SMix(U),
+}
+
+let Ex(d: SOther(Nat)) -> Type =>
+    d.m.t;
+
+induct G(a: SMix(Nat), d: SOther(Nat)): Type
+| mk(f: (Ex(d)) -> False)
+end
+
+induct W(T: Type): Type
+| mk(
+    g: G(
+        SMix(Nat) { x = Option/none(), o = Option/none(), t = Nat },
+        SOther(Nat) { m = SMix(Nat) { x = Option/none(), o = Option/none(), t = T } }))
+end
+
+induct Bad: Type
+| c(w: W(Bad))
+end
+
+let notBad(b: Bad) -> False =>
+    match b
+    | c(w) =>
+        match w
+        | mk(g) => match g | mk(f) => f(b) end
+        end
+    end;
+
+notBad(Bad/c(W/mk(G/mk(notBad))))

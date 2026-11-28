@@ -1,0 +1,22 @@
+title = "A family classified while another of its group is being classified keeps the answer it read off that one's assumption, so a value holding a type stands as a datum"
+status = "open"
+
+[[witness]]
+what = "Curry's paradox through `/W`, whose `T` stands only inside an `Other(Nat)` value classified as data after `Mix(Nat)`, put as a program"
+source = "curry_through_a_family_classified_under_an_assumption.crs"
+refused = [{ by = "elaborator", error = "NotStrictlyPositive" }]
+
+[[witness]]
+what = "the same construction written in Curios/Core and put to the certifier alone"
+source = "curry_through_a_family_classified_under_an_assumption.crsc"
+refused = [{ by = "certifier", error = "NotPositive" }]
+
+[[witness]]
+what = "the same paradox through a group of records, `SOther(Nat)` classified as data after `SMix(Nat)`, put as a program"
+source = "curry_through_a_record_classified_under_an_assumption.crs"
+refused = [{ by = "elaborator", error = "NotStrictlyPositive" }]
+
+[[witness]]
+what = "the same paradox with the datum a stuck `match`'s goal, `Other(Nat)` classified as data after `Mix(Nat)`, put as a program"
+source = "curry_through_a_goal_classified_under_an_assumption.crs"
+refused = [{ by = "elaborator", error = "NotStrictlyPositive" }]
