@@ -40,10 +40,10 @@ use {
         ClosedMemo, Cost, Demand, Free, FreeMonoid, Func, FuncType, Global, InductDecl, InductType,
         Instance, Intrinsic, Layer, Let, Match, Metavar, Operand, Polarity, Probe, Proj, Quality,
         Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
-        Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, Universes, Var, Variant,
-        Visit, accelerable, eta_head, instantiate_universes, probe_spellings,
+        Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Var,
+        Variant, Visit, accelerable, eta_head, instantiate_universes, probe_spellings,
         project_erased_universes, project_literal, reduce_closed, reduce_intrinsic, switch_arm,
-        weak_head_value,
+        universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     std::{
@@ -219,6 +219,19 @@ impl Driver for Context<'_> {
 
     fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_refinements()
+    }
+
+    fn universe_floor(&self) -> usize {
+        self.in_force_refinements()
+            .iter()
+            .flat_map(|(refined, value)| {
+                universe_params(refined)
+                    .into_iter()
+                    .chain(universe_params(value))
+            })
+            .map(|UniverseParam(index)| index + 1)
+            .max()
+            .unwrap_or(0)
     }
 }
 

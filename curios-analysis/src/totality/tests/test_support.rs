@@ -75,6 +75,10 @@ impl Driver for Unreducing {
     fn refined(&self) -> Vec<(Term, Term)> {
         Vec::new()
     }
+
+    fn universe_floor(&self) -> usize {
+        0
+    }
 }
 
 /// One graded call, from member `caller` to member `callee`.

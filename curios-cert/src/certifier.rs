@@ -638,6 +638,8 @@ pub struct Certifier<'s> {
     ///
     /// The one field with no component of its own: it is a single vector replaced wholesale at each declaration boundary, and wrapping it would state nothing the type does not.
     assumed: Vec<UniverseConstraint>,
+    /// How many universe parameters the item being checked binds, replaced with `assumed` at each declaration boundary: every level its scope states names one below it, so a parameter from here up is one nothing in scope names ([`Driver::universe_floor`]).
+    universe_parameters: usize,
     /// Whether the closed machine may run — false only in the differential fixture's strategy arm, which is what makes the machine's reducts checkable against the strategy's at all.
     machine: bool,
     /// The terms [`infer()`] is typing, each from where its typing begins to where it ends, with how many binders the walk had opened where each of its typings in progress began, innermost last: one asked for again in between, under the binders it named then, is refused ([`Error::NeedsItsOwnTyping`]).
@@ -663,6 +665,7 @@ impl<'s> Certifier<'s> {
             globals: Environment::default(),
             syntax,
             assumed: Vec::new(),
+            universe_parameters: 0,
             machine: true,
             typing: HashMap::new(),
         }
@@ -777,9 +780,10 @@ impl<'s> Certifier<'s> {
         self.spend.heaviest()
     }
 
-    /// Assume `universes`' constraints for the item about to be checked, replacing the previous item's. Like [`Certifier::restore_budget`], this is a declaration-boundary reset.
+    /// Assume `universes`' constraints for the item about to be checked, and take the count of its parameters, replacing the previous item's. Like [`Certifier::restore_budget`], this is a declaration-boundary reset.
     pub fn assume_universes(&mut self, universes: &UniverseContext) {
         self.assumed = universes.constraints.clone();
+        self.universe_parameters = universes.parameter_count;
     }
 
     /// Whether `lower ≤ upper` — structurally, or through the assumed constraints of the item being checked.

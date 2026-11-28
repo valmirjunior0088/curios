@@ -562,6 +562,10 @@ impl Driver for ByValue<'_, '_> {
     fn refined(&self) -> Vec<(Term, Term)> {
         Driver::refined(&**self)
     }
+
+    fn universe_floor(&self) -> usize {
+        Driver::universe_floor(&**self)
+    }
 }
 
 /// Which parts of a stuck form the certifier's conversion reads nowhere (`proof_parts`), for the filter in front of an arm's equation. A refusal that is no exhaustion of the budget is that no part is known to be a proof.
@@ -646,5 +650,9 @@ impl Driver for Certifier<'_> {
     /// The case equations of the arms in force, each keyed by value where it was recorded (`Certifier::refine`) and restated under an arm's solution (`Scope::restate`), so none names a `let`-bound local.
     fn refined(&self) -> Vec<(Term, Term)> {
         self.scope.refined()
+    }
+
+    fn universe_floor(&self) -> usize {
+        self.universe_parameters
     }
 }

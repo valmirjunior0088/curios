@@ -101,6 +101,9 @@ pub trait Driver {
     /// What the arms in force refine, each as a term naming the locals the refined term names and the value it stands for there: a scrutinee an arm matched on, a projection of one, and in the elaborator a variable. A reader meets a refined term's value in its place as it meets a definition's, so a term reaches every local such a value names wherever it names one of the refined term's ([`invert_indices`](crate::invert_indices)'s occurs check). Empty where no arm is entered.
     fn refined(&self) -> Vec<(Term, Term)>;
 
+    /// The least universe parameter nothing in this checker's scope names. The certifier's is the count of parameters the declaration it judges binds, which bounds every level its scope states; the elaborator's, whose declaration's levels are still open, is one above every parameter the equations in force name. Two instances of a group are generalized at parameters from here up ([`held_pairs`](crate::held_pairs)), so nothing in force speaks of a generalized position.
+    fn universe_floor(&self) -> usize;
+
     /// How two instances of the family `name` compare in its `index`th universe parameter, as this checker holds it: [`Variance::Invariant`], never irrelevant, where it holds no vector for the name or the vector ends before `index`.
     ///
     /// Asked of the checker for the reason [`Driver::polarity`] is. The elaborator's vector is the one its entry carries, which is what this answers unless a checker says otherwise; the certifier's is the one its own walk filed.

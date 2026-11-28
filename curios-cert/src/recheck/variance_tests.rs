@@ -823,3 +823,84 @@ fn two_instances_of_a_group_that_may_not_terminate_are_refused_in_a_type() {
         "{verdicts:?}"
     );
 }
+
+/// `g.{u}(b)` answers a `Wrap` of `Nat` or of `Type u`, and `attack0`, binding a level `u` of its own, matches on `g.{u}(x)`: its arm reads its argument, typed by a group whose member matches on `g.{1}(x)`, at the group whose member matches on `g.{0}(x)`, under the arm's case equation `g.{u}(x) = wrap(T)`.
+const TWO_GROUPS_UNDER_AN_EQUATION_AT_THE_ITEMS_LEVEL: &str = r#"
+#{universe_context = {parameter_count = 1}}
+induct /Wrap: pub #{level = u + 1} Type
+| wrap(T: #{level = u} Type)
+end
+
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
+let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap() =
+    (b: #BoolType) =>
+        #{goal = #{node = InductType, universes = {levels = [5]}} /Wrap()}
+        match b
+        | false => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#NatType)
+        | true => #{node = Variant, universes = {levels = [5]}} /Wrap/wrap(#{level = u} Type)
+        end;
+
+#{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
+let /attack0: (x: #BoolType) -> (
+    y: (
+        #{node = Rec}
+        (let m: (k: #NatType) -> #{level = 5} Type =
+            (k: #NatType) =>
+                #{goal = #{level = 5} Type}
+                match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+        m))(0)) -> (
+    #{node = Rec}
+    (let m: (k: #NatType) -> #{level = 5} Type =
+        (k: #NatType) =>
+            #{goal = #{level = 5} Type}
+            match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
+    m))(0) =
+    (x: #BoolType) =>
+        #{
+            goal = (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) -> (
+                #{node = Rec}
+                (let m: (k: #NatType) -> #{level = 5} Type =
+                    (k: #NatType) =>
+                        #{goal = #{level = 5} Type}
+                        match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
+                m))(0)}
+        match (#{universes = {levels = [u]}} /g)(x)
+        | wrap(T) =>
+            (
+                y: (
+                    #{node = Rec}
+                    (let m: (k: #NatType) -> #{level = 5} Type =
+                        (k: #NatType) =>
+                            #{goal = #{level = 5} Type}
+                            match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
+                    m))(0)) => y
+        end;
+/std/Bool/True/qed()
+"#;
+
+// Two instances of a group are generalized at levels nothing in scope names: `attack0` binds a level and matches on `g` at it, so its arm's case equation is keyed at that level, and the two groups, apart in `g`'s level alone and naming no parameter, are generalized above it, the walk meeting `g` at a level the equation says nothing of, reading the stuck match as written and holding the position. So the identity from one group to the other is refused, and nothing it reads is. Mutation-checked: generalized above the parameters the two terms name alone, the first position stands at the item's own level, the equation answers the walk, and `attack0` is admitted — a `Type 1` read at `Type 0`, the board's ticket.
+#[test]
+fn two_instances_of_a_group_are_generalized_above_every_level_in_scope() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${TWO_GROUPS_UNDER_AN_EQUATION_AT_THE_ITEMS_LEVEL}",
+        PROPOSITIONS,
+        TWO_GROUPS_UNDER_AN_EQUATION_AT_THE_ITEMS_LEVEL
+    ));
+
+    assert!(mismatched(&verdicts, global("attack0")), "{verdicts:?}");
+    for symbol in ["Wrap", "g"] {
+        assert!(
+            verdicts
+                .iter()
+                .all(|verdict| verdict.name != Some(global(symbol))),
+            "{symbol}: {verdicts:?}"
+        );
+    }
+}

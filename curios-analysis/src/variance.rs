@@ -242,7 +242,7 @@ pub fn held_levels<D: Driver>(driver: &mut D, parts: &[Term]) -> HeldLevels<D::E
     }
 }
 
-/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names standing at each (`Term::generalized_levels`). `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position, and so does a group not read by its unfolding (`read_by_unfolding`).
+/// The level pairs two projections of one member of a recursive group, apart in levels alone, are told apart at: those at the positions the least fixpoint of the group's unfolding holds (`group_held`), the group generalized over the positions the two differ at, a parameter above every one either names and every one the checker's scope names ([`Driver::universe_floor`]) standing at each (`Term::generalized_levels`), so no equation in force and no hypothesis of the declaration speaks of one. `None` where the two are not two projections of one member apart in levels alone. A reduction the driver refuses holds every position, and so does a group not read by its unfolding (`read_by_unfolding`).
 ///
 /// Two instances apart only at positions no unfolding holds unfold to terms apart only there, again and again, so they are one; what conversion compares of them is the rest.
 pub fn held_pairs<D: Driver>(
@@ -255,7 +255,8 @@ pub fn held_pairs<D: Driver>(
         .chain(universe_params(that))
         .map(|UniverseParam(index)| index + 1)
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max(driver.universe_floor());
     let mut next = base;
     let generalized = this.generalized_levels(that, || {
         let level = Level::param(UniverseParam(next));
