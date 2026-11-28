@@ -559,3 +559,54 @@ fn a_group_compares_at_the_levels_its_unfolding_holds() {
         );
     }
 }
+
+/// `Kd.{u, v | u + 1 ≤ v}(p : TEq.{v}(Type u, Type u)) : Type v | c(T : match p | trefl(@C) => C)`, its match stating the instance it eliminates, carrying `variances`, and the identity from `Kd.{1, 2}` at `trefl(@Type 1)` to `Kd.{0, 2}` at `trefl(@Type 0)`.
+fn stated_instance(variances: &[&str]) -> String {
+    let carried = carried(variances);
+    fill!(
+        r#"
+#{universe_context = {parameter_count = 1}}
+induct /TEq: (a: #{level = u} Type, b: #{level = u} Type) -> pub #{level = u + 1} Prop
+| trefl(@c: #{level = u} Type): (c, c)
+end
+
+#{universe_context = {parameter_count = 2, constraints = [u + 1 <= v]}${carried}}
+induct /Kd(
+    p: #{node = InductType, universes = {levels = [v]}} /TEq()(#{level = u} Type, #{level = u} Type)
+): pub #{level = v} Type
+| c(
+    T:
+        #{
+            goal = #{level = v} Type,
+            cases = {
+                stated =
+                    #{node = InductType, universes = {levels = [v]}}
+                    /TEq()(#{level = u} Type, #{level = u} Type)}}
+        match p
+        | trefl(@C) => C
+        end
+)
+end
+
+let /coerce: (x: #{node = InductType, universes = {levels = [1, 2]}} /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) ->
+    #{node = InductType, universes = {levels = [0, 2]}}
+    /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type)) =
+    (x: #{node = InductType, universes = {levels = [1, 2]}} /Kd((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) => x;
+"#,
+        carried
+    )
+}
+
+// `Kd`'s first level is stated by the instance its match on its proof parameter states, which definitional K reads the arm's binder off, and by no other part the walk reads: the head is a variable, the arm a fresh binder, the goal `Type v`, and the parameter's type no instance holds. So the stated instance holds the level, and two instances apart in it are two types: granted irrelevant, `c(Type 0): Kd.{1, 2}(trefl(@Type 1))` read at `Kd.{0, 2}(trefl(@Type 0))` would hold `Type 0` at `Type 0`, the two proofs one by irrelevance. Carried honestly the coercion is refused, and nothing else is; carried as irrelevant the declaration is denied.
+#[test]
+fn a_level_only_the_instance_a_match_states_holds_is_invariant() {
+    assert!(only_the_coercion_refused(&refusals(&stated_instance(&[
+        "Invariant",
+        "Invariant"
+    ]))));
+    assert!(denied(
+        &refusals(&stated_instance(&["Irrelevant", "Invariant"])),
+        global("Kd"),
+        0
+    ));
+}

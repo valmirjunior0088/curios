@@ -724,3 +724,178 @@ fn a_group_that_holds_no_type_is_data_whichever_family_is_classified_first() {
         );
     }
 }
+
+/// `/D(X, Y, h)` holds a function out of what definitional K reads off the instance its match on the proof `h` states, `TEq(X, Y)`, its arm `${arm}`, beside `/G` holding a `/D(G, G, pf)` whose proof, published before `/G`, unfolds to nothing: closed with Curry's paradox through `/G`, which types once `/G` is admitted.
+fn a_type_a_stated_instance_supplies(arm: &str) -> String {
+    fill!(
+        r#"
+induct /Void: pub Type
+end
+
+induct /TEq: (a: Type, b: Type) -> pub #{level = 1} Prop
+| trefl(@c: Type): (c, c)
+end
+
+induct /D(X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)): pub Type
+| c(
+    f:
+        #{goal = Type, cases = {stated = #{node = InductType} /TEq()(X, Y)}}
+        match h
+        | trefl(@C) => ${arm}
+        end
+)
+end
+
+let /pf: #{node = InductType} /TEq()(#{node = InductType} /G(), #{node = InductType} /G()) =
+    /TEq/trefl(@#{node = InductType} /G());
+
+induct /G: pub Type
+| g(d: #{node = InductType} /D(#{node = InductType} /G(), #{node = InductType} /G(), /pf))
+end
+
+((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
+    #{goal = /std/Bool/False}
+    match sa(
+        #{node = Variant}
+        /G/g(
+            #{node = Variant}
+            /D/c(@#{node = InductType} /G(), @#{node = InductType} /G(), @/pf, sa)))
+    end)((x2: #{node = InductType} /G()) =>
+    #{goal = #{node = InductType} /Void()}
+    match x2
+    | g(d) => #{goal = #{node = InductType} /Void()} match d | c(f) => f(x2) end
+    end)
+"#,
+        arm
+    )
+}
+
+// Definitional K reads the arm's binder off the instance the match states, so the instance supplies it as a head does: read at `Mixed` where an arm reads what it supplies, `/D` is mixed in `X` and `Y`, and `/G`, holding a `/D` at itself whose proof names nothing of it, is refused, the closing term refused for nothing of its own. Read as an annotation, the instance would leave `X` and `Y` unused, and at `pf` the match, closed, is its arm at `G`. The control's arm reads nothing the instance supplies, so the instance only selects it and `/G` stands, the closing term refused as a term that does not type.
+//
+// Mutation-checked at `curios-analysis`'s positivity walk: reading a stuck match's suppliers past its head as annotations where an arm reads a binder admits the module whole.
+#[test]
+fn a_type_a_stated_instance_supplies_to_an_arm_is_read_at_mixed() {
+    let refusals = |arm: &str| {
+        let module = a_type_a_stated_instance_supplies(arm);
+        core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
+    };
+
+    let control = refusals("(x: #{node = InductType} /Void()) -> #{node = InductType} /Void()");
+    assert!(
+        control
+            .iter()
+            .all(|verdict| verdict.name != Some(global("G"))),
+        "{control:?}"
+    );
+
+    let verdicts = refusals("(x: C) -> #{node = InductType} /Void()");
+    assert!(
+        matches!(
+            &verdicts[..],
+            [Refusal { name: Some(name), error: Error::NotPositive { .. } }] if *name == global("G")
+        ),
+        "{verdicts:?}"
+    );
+}
+
+/// `/D(X, w)` holds a function out of the type its match on `w` reads off `w`'s payload, a binder the scrutinee's index pins to `X`, beside `/G` holding a `/D(G, mk(@G))`: closed with Curry's paradox through `/G`, which types once `/G` is admitted.
+const A_BINDER_PINNED_TO_A_PARAMETER: &str = r#"
+induct /Void: pub Type
+end
+
+induct /W3: (a: Type) -> pub #{level = 1} Type
+| mk(@c: Type): (c)
+end
+
+induct /D(X: Type, w: #{node = InductType} /W3()(X)): pub Type
+| c(
+    f:
+        #{goal = Type}
+        match w
+        | mk(@C) => (x: C) -> #{node = InductType} /Void()
+        end
+)
+end
+
+induct /G: pub Type
+| g(
+    d:
+        #{node = InductType}
+        /D(#{node = InductType} /G(), /W3/mk(@#{node = InductType} /G()))
+)
+end
+
+((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
+    #{goal = /std/Bool/False}
+    match sa(
+        #{node = Variant}
+        /G/g(
+            #{node = Variant}
+            /D/c(@#{node = InductType} /G(), @/W3/mk(@#{node = InductType} /G()), sa)))
+    end)((x2: #{node = InductType} /G()) =>
+    #{goal = #{node = InductType} /Void()}
+    match x2
+    | g(d) => #{goal = #{node = InductType} /Void()} match d | c(f) => f(x2) end
+    end)
+"#;
+
+// The arm reads its binder, which index inversion solves to `/D`'s parameter `X`, a parameter the walk reads nowhere: what supplies the binder is the head, read at `Mixed`, so `/G`, whose `mk(@G)` the head is handed, reaches itself at `Mixed` and is refused, and the closing term, which types once it is admitted, is refused for nothing of its own. Read as an annotation, as a head no arm reads is, `/G` is admitted.
+//
+// Mutation-checked at `curios-analysis`'s positivity walk: reading a stuck match's head as an annotation where an arm reads a binder admits the module whole.
+#[test]
+fn a_binder_index_inversion_solves_to_a_parameter_is_read_through_its_head() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_BINDER_PINNED_TO_A_PARAMETER}",
+        PROPOSITIONS,
+        A_BINDER_PINNED_TO_A_PARAMETER
+    ));
+
+    assert!(
+        matches!(
+            &verdicts[..],
+            [Refusal { name: Some(name), error: Error::NotPositive { .. } }] if *name == global("G")
+        ),
+        "{verdicts:?}"
+    );
+}
+
+/// `/D(X, l)` holds a function out of the head element of a list match stuck on `l ++ [X]`, a list of types, the match stating its element type `Nat`, beside `/G` holding a `/D(G, [])`.
+const A_LIST_MATCH_MISSTATING_ITS_ELEMENT: &str = r#"
+induct /Void: pub Type
+end
+
+induct /D(X: Type, l: #ListType(Type)): pub Type
+| c(
+    f:
+        #{goal = Type, cases = {carrier = {elem = #NatType}}}
+        match #ListConcat(Type, [l, #List(Type, [X])])
+        | [] => {}
+        | [h, ..t] => (x: h) -> #{node = InductType} /Void()
+        end
+)
+end
+
+induct /G: pub Type
+| g(d: #{node = InductType} /D(#{node = InductType} /G(), #List(Type, [])))
+end
+
+/std/Bool/True/qed()
+"#;
+
+// Positivity reads a list match's head as a datum where the element type the match states is data, so the element `X` the arm puts left of an arrow is passed over there, and `/G` reaches itself nowhere the walk reads: what holds the reading to the head is typing, which holds the stated element type to the head's, and refuses `/D`.
+#[test]
+fn a_list_matchs_stated_element_type_is_held_to_its_heads() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_LIST_MATCH_MISSTATING_ITS_ELEMENT}",
+        PROPOSITIONS,
+        A_LIST_MATCH_MISSTATING_ITS_ELEMENT
+    ));
+
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("D"))
+                && matches!(verdict.error, Error::Mismatch { .. })),
+        "{verdicts:?}"
+    );
+}
