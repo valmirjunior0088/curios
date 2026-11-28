@@ -979,3 +979,39 @@ fn a_proof_read_off_a_group_at_a_record_holding_one_is_refused_for_the_groups_re
         "{verdicts:?}"
     );
 }
+
+/// `/f(n)` answers a type through a local group of two members applied in its tail, and `/same` binds a value at `/f(n)` under `n`, where the call re-sticks.
+const A_BINDER_TYPED_BY_A_BLOCK: &str = r#"
+#{universe_context = {parameter_count = 2, constraints = [v + 1 <= u]}}
+let /f: (n: #NatType) -> #{level = u} Type =
+    (n: #NatType) =>
+        let a: (k: #NatType) -> #{level = u} Type =
+            (k2: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k2 | 0 => #NatType | s + 1 => b(s) end
+        and b: (k3: #NatType) -> #{level = u} Type =
+            (k4: #NatType) =>
+                #{goal = #{level = u} Type}
+                match k4 | 0 => #{level = v} Type | s2 + 1 => a(s2) end;
+        a(n);
+let /same : (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) -> (#{universes = {levels = [2, 0]}} /f)(n) =
+    (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) =>
+        x;
+/std/Bool/True/qed()
+"#;
+
+// A group forcing keeps folded where its tail re-sticks is classified by that tail, opened over its members: the call there is neutral as a projection's is, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, the block was refused as a type whose sort cannot be determined.
+#[test]
+fn a_binder_typed_by_a_group_applied_in_its_tail_is_classified() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_BINDER_TYPED_BY_A_BLOCK}",
+        PROPOSITIONS,
+        A_BINDER_TYPED_BY_A_BLOCK
+    ));
+
+    // The closing term proves `True` and not `False`, so it is all that is refused.
+    assert!(
+        verdicts.iter().all(|verdict| verdict.name.is_none()),
+        "{verdicts:?}"
+    );
+}

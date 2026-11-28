@@ -250,3 +250,79 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
         |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/T")),
     );
 }
+
+// A block forcing keeps folded is read by its tail opened over its members. `S`'s field is a local group closed over `X` whose tail is a call of its own member, which forcing hands back as the block: read whole at `Mixed`, `G`, holding an `S` of itself, would be refused though the group puts `X` in a tuple alone, where the same group under a type former or written at the top level is read by its summary. The second program's tail is a `match` stuck on `n` whose arm calls the member, and the third is a definition returning its local helper's call.
+#[test]
+fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
+    let bare = r#"
+        use /std/{Nat};
+
+        struct S(X: Type): pub Type {
+            n: Nat,
+            f: (() => let R(k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(k - 1)} end; R(n))(),
+        }
+
+        induct G: pub Type
+        | g(s: S(G))
+        | z()
+        end
+
+        pub let use_it(b: G) -> Nat => match b | g(_) => 1 | z() => 0 end;
+
+        /std/print("bare tail")
+        "#;
+    assert_eq!(run(bare), b"bare tail");
+
+    let stuck = r#"
+        use /std/{Nat};
+
+        struct S(X: Type): pub Type {
+            n: Nat,
+            f: (() => let R(k: Nat) -> Type => match k | 0 => X | _ => {Nat, R(k - 1)} end;
+                match n | 0 => Nat | _ => {Nat, R(n)} end)(),
+        }
+
+        induct G: pub Type
+        | g(s: S(G))
+        | z()
+        end
+
+        pub let use_it(b: G) -> Nat => match b | g(_) => 1 | z() => 0 end;
+
+        /std/print("stuck tail")
+        "#;
+    assert_eq!(run(stuck), b"stuck tail");
+
+    let definition = r#"
+        use /std/{Nat};
+
+        let Outer(X: Type, n: Nat) -> Type =>
+            let Inner(k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(j)} end;
+            Inner(n);
+
+        induct Good: pub Type
+        | c(n: Nat, f: Outer(Good, n))
+        | z()
+        end
+
+        pub let use_it(b: Good) -> Nat => match b | c(n, _) => n | z() => 0 end;
+
+        /std/print("inner only")
+        "#;
+    assert_eq!(run(definition), b"inner only");
+}
+
+// A binder typed by a definition that answers a type through a local recursion applied in its tail is classified as the call it is: `f(n)` is forced to the block whose tail `a(n)` re-sticks on `n`, and its sort is read off the member's type, where a block read by no rule left the certifier refusing a program the elaborator admits.
+#[test]
+fn a_binder_typed_through_a_local_recursion_is_classified() {
+    let source = r#"
+        use /std/{Nat};
+        pub let f(n: Nat) -> Type =>
+            let a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
+            a(n);
+        pub let same(x: f(3)) -> f(3) => x;
+        pub let g(n: Nat, x: f(n)) -> Nat => 0;
+        /std/print("x")
+        "#;
+    assert_eq!(run(source), b"x");
+}

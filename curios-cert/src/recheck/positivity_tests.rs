@@ -1057,3 +1057,38 @@ fn a_summary_reads_a_declaration_pairs_vectors_as_each_sweep_has_them() {
         "{verdicts:?}"
     );
 }
+
+/// `/Outer(X, n)` is a local group closed over `X`, its tail a call of its own member, and `/Good` holds an `/Outer` of itself, which the group puts in a tuple alone.
+const A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER: &str = r#"
+let /Outer: (X: Type, n: #NatType) -> Type =
+    (X: Type, n: #NatType) =>
+        #{node = Rec}
+        (let Inner: (k: #NatType) -> Type =
+            (k2: #NatType) =>
+                #{goal = Type}
+                match k2 | 0 => X | j + 1 => {#NatType, Inner(j)} end;
+        Inner(n));
+
+induct /Good: pub Type
+| c(n: #NatType, f: /Outer(#{node = InductType} /Good(), n))
+| z()
+end
+
+/std/Bool/True/qed()
+"#;
+
+// A block forcing keeps folded is read by its tail opened over its members, so the member call the tail is meets the member through its summary, and `/Good`, held strictly, stands: read whole at `Mixed`, as a form the walk cannot see through, it would be refused, where the same recursion written at the top level is admitted.
+#[test]
+fn a_block_whose_tail_calls_its_member_is_read_by_its_tail() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER}",
+        PROPOSITIONS,
+        A_BLOCK_WHOSE_TAIL_CALLS_ITS_MEMBER
+    ));
+
+    // The closing term proves `True` and not `False`, so it is all that is refused.
+    assert!(
+        verdicts.iter().all(|verdict| verdict.name.is_none()),
+        "{verdicts:?}"
+    );
+}

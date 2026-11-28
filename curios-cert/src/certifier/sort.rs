@@ -23,7 +23,7 @@ mod classification_tests;
 mod memo_tests;
 
 use {
-    super::{ByValue, Certifier, Counted, Error, infer_type},
+    super::{ByValue, Certifier, Counted, Error, infer_type, unfold_rec},
     curios_common::recurse,
     curios_core::{
         Advance, Bound, Field, Free, FuncType, Instance, Intrinsic, Level, Match, Produced, Proj,
@@ -125,6 +125,11 @@ impl Sort {
         }
 
         let reduced = certifier.reduce_forced(type_.clone())?;
+        // A group forcing handed back whole, its tail re-stuck on what it is handed, is classified by that tail, opened over its members: a member's call there is neutral as a projection's is, and a stuck `match` states its sort in its goal.
+        let reduced = match &*reduced {
+            Subterm::Rec(rec) if reduced.as_rec_proj().is_none() => unfold_rec(rec.clone()),
+            _ => reduced,
+        };
 
         match &*reduced {
             // A nominal type's sort is declared, not derived: the declaration says whether the family lands in `Type` or in `Prop`, at the universes this occurrence instantiated it at.

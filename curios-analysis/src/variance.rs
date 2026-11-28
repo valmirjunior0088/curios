@@ -13,7 +13,7 @@
 use {
     crate::{
         Declarations, Driver, Segment, binders, call_path, forceable, labelled, least_fixpoint,
-        opened, peel, read_by_unfolding, rec_member,
+        opened, opened_block, peel, read_by_unfolding, rec_member,
     },
     curios_common::recurse,
     curios_core::{
@@ -673,6 +673,10 @@ impl<D: Driver> Walk<'_, D> {
                 }
             }
             // A group forcing left standing — one a refused reduction stopped at, a member met again and a folded call being read by their group's fixpoint above — is read as written rather than walked into: every level it mentions is the enclosing declaration's, and marking all of them is the refusing direction.
+            // A block forcing handed back whole, its tail re-stuck, is read by that tail opened over its members, a member's call there read by its group's fixpoint as any folded call is.
+            Subterm::Rec(rec) if term.reach() == 0 && term.as_rec_proj().is_none() => {
+                self.walk(&opened_block(rec));
+            }
             Subterm::Rec(_) => self.everything(&term),
             // A metavariable's solution may mention any level.
             Subterm::Metavar(_) => self.marked.every = true,
