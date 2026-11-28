@@ -13,15 +13,16 @@ mod test_support;
 
 use {
     super::{
-        Certifier, Converted, Error, Sort, canonical_operands, proof_parts, resolved_spelling,
-        unfold_kept_call,
+        Again, Certifier, Converted, Error, Sort, canonical_operands, kept_spelling, proof_parts,
+        resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{Classification, Driver, Erased, ReadsProofs},
+    curios_common::recurse,
     curios_core::{
         Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Polarity,
         Probe, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
     },
-    std::{mem, ops::Deref},
+    std::{mem, ops::Deref, rc::Rc},
 };
 
 /// The certifier while it reads by value: what reduction, conversion and classification may ask of it, made only by the doors of this module.
@@ -276,65 +277,127 @@ impl ByValue<'_, '_> {
     ///
     /// **The whole of what the two-tier key defers.** Recording an equation costs nothing; this is where the reduction happens — its key's at most once per equation, and only because a probe presented a term the written spelling did not answer.
     ///
-    /// **Settled again from its own spelling, never from its key.** Its own spelling is what the key reduces to with nothing of the arms inside in view, so reducing it on with them in view is the key's settlement there, and where their equations answer no stuck part of it, one walk of a term already stuck. From the key, a proof would unfold every guard again at every arm inside it.
+    /// **Settled again from its own spelling, never from its key.** Its own spelling is what the key reduces to with nothing of the arms inside in view, so reducing it on with them in view is the key's settlement there, and where their equations answer no stuck part of it, one walk of a term already stuck. From the key, a proof would unfold every guard again at every arm inside it. **And kept, not reduced, one height up from a spelling again the height moves nothing of** ([`kept_spelling`]): a match settles each equation above its arms once past its own spelling, and again only where an arm's equation reaches it.
     ///
     /// An error settles the equation as having no reduced spelling at that height, so the attempt is paid once rather than repeated at every later probe; the settlement is a [`Probe`], so exhaustion settles it the same way and propagates besides.
     pub(crate) fn settle_refinement(&mut self, index: usize, key: Term) -> Result<(), ReduceError> {
         let height = self.certifier.scope.height();
-        if height <= index + 1 {
-            return self.settle_own(index, key);
+        match height <= index + 1 {
+            true => self.settle_own(index, key),
+            false => self.settle_again(index, key, height),
         }
-        if self.certifier.scope.own_reduct(index, self.plain).is_none() {
-            self.settle_own(index, key)?;
-        }
-        let Some(Some(own)) = self.certifier.scope.own_reduct(index, self.plain) else {
-            self.certifier
-                .scope
-                .settle_refinement(index, height, self.plain, None);
-            return Ok(());
-        };
-        let reduct = self.settling(index, height, |certifier| {
-            certifier
-                .whnf(own)
-                .and_then(|reduct| canonical_operands(certifier, &reduct))
-        });
-
-        self.settled(index, height, reduct)
     }
 
-    /// Settle the own spelling of the equation at `index`: `key` reduced with that equation and every equation inside it withheld.
+    /// Settle the spelling of the equation at `index` at `height`, past its own: kept from the spelling one height down where the height moves nothing of it ([`kept_spelling`]), and otherwise its own spelling reduced on in the view of `height`, recording what that reduction puts to the equations.
+    pub(crate) fn settle_again(
+        &mut self,
+        index: usize,
+        key: Term,
+        height: usize,
+    ) -> Result<(), ReduceError> {
+        recurse(|| {
+            if let Some(kept) = kept_spelling(self, index, height)? {
+                self.certifier
+                    .scope
+                    .settle_again(index, height, self.plain, kept);
+                return Ok(());
+            }
+            if self.certifier.scope.own_reduct(index, self.plain).is_none() {
+                self.settle_own(index, key)?;
+            }
+            let Some(Some(own)) = self.certifier.scope.own_reduct(index, self.plain) else {
+                // Its own spelling refused, so there is nothing to reduce on from, and its spelling again refuses with it.
+                let unchanged = self.spelled_below(index, height) == Some(None);
+                self.certifier.scope.settle_again(
+                    index,
+                    height,
+                    self.plain,
+                    Again {
+                        reduct: None,
+                        probes: Rc::default(),
+                        unchanged,
+                    },
+                );
+                return Ok(());
+            };
+            self.certifier.scope.begin_probes();
+            let reduct = self.settling(index, height, |certifier| {
+                certifier
+                    .whnf(own)
+                    .and_then(|reduct| canonical_operands(certifier, &reduct))
+            });
+            let probes = Rc::new(self.certifier.scope.end_probes());
+            let (settled, outcome) = match reduct.probed() {
+                Ok(settled) => (settled, Ok(())),
+                Err(spent) => (None, Err(spent)),
+            };
+            let unchanged = self.spelled_below(index, height) == Some(settled.as_ref());
+            self.certifier.scope.settle_again(
+                index,
+                height,
+                self.plain,
+                Again {
+                    reduct: settled,
+                    probes,
+                    unchanged,
+                },
+            );
+
+            outcome
+        })
+    }
+
+    /// The spelling of the equation at `index` one height below `height`, past its own: its own spelling where that height is its own, and what was settled or kept there otherwise. `None` where no probe has asked for it there.
+    fn spelled_below(&self, index: usize, height: usize) -> Option<Option<&Term>> {
+        let below = height - 1;
+        match below <= index + 1 {
+            true => self.certifier.scope.own_spelling(index, self.plain),
+            false => self
+                .certifier
+                .scope
+                .again(index, below, self.plain)
+                .map(|again| again.reduct.as_ref()),
+        }
+    }
+
+    /// Settle the own spelling of the equation at `index`: `key` reduced with that equation and every equation inside it withheld. What it asks of the equations is recorded for no spelling again, which records its own, so a settlement again that pays for this one reads none of it.
     fn settle_own(&mut self, index: usize, key: Term) -> Result<(), ReduceError> {
+        self.certifier.scope.begin_probes();
         // The reduced spelling is held operand-canonical, the form `refined_reduct` brings a probed value to before comparing — see `canonical_operands`.
         let reduct = self.settling(index, index, |certifier| {
             certifier
                 .whnf(key)
                 .and_then(|reduct| canonical_operands(certifier, &reduct))
         });
+        self.certifier.scope.end_probes();
 
-        self.settled(index, index, reduct)
-    }
-
-    /// Record what a settlement of the equation at `index` at `height` made, a refusal as no reduced spelling.
-    fn settled(
-        &mut self,
-        index: usize,
-        height: usize,
-        reduct: Result<Term, ReduceError>,
-    ) -> Result<(), ReduceError> {
         match reduct.probed() {
             Ok(settled) => {
-                self.certifier
-                    .scope
-                    .settle_refinement(index, height, self.plain, settled);
+                self.certifier.scope.settle_own(index, self.plain, settled);
                 Ok(())
             }
             Err(spent) => {
-                self.certifier
-                    .scope
-                    .settle_refinement(index, height, self.plain, None);
+                self.certifier.scope.settle_own(index, self.plain, None);
                 Err(spent)
             }
         }
+    }
+
+    /// Record that the settlement in progress asked about `term` as it stands, where one records and an equation is in force for it to have met (`Scope::record_written`).
+    pub(crate) fn record_written(&mut self, term: &Term) {
+        if self.certifier.scope.has_refinements() {
+            self.certifier.scope.record_written(term);
+        }
+    }
+
+    /// Record that the settlement in progress put the stuck form `canonical` to the reduced spellings, its scan having read the equations at `read` (`Scope::record_stuck`).
+    pub(crate) fn record_stuck(&mut self, canonical: &Term, read: &[usize]) {
+        self.certifier.scope.record_stuck(canonical, read);
+    }
+
+    /// The equations among `admitted` whose reduced spelling this reading's reduction has asked for at the height in view (`Scope::asked_among`).
+    pub(crate) fn asked_among(&self, admitted: &[usize]) -> Vec<usize> {
+        self.certifier.scope.asked_among(admitted, self.plain)
     }
 
     /// The case value `term` is refined to under a reduced spelling this reading's reduction already settled, innermost arm first (`Scope::refinement_of_reduct`).

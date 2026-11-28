@@ -5,7 +5,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::test_support::*,
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Exhaustion, Global, Reducer, UniverseContext},
+    curios_core::{Cost, Exhaustion, Global, Reducer, Term, UniverseContext},
 };
 
 /// A case equation lives exactly as long as its arm.
@@ -494,6 +494,127 @@ fn an_equation_is_settled_again_from_its_own_spelling() {
         past < u64::try_from(sums).expect("a count fits"),
         "settled again for {past} units past its own spelling's {own}, over {sums} sums"
     );
+}
+
+/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height, so what it spends grows with the square of the tests, each probe still putting its form to every test in view: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube.
+///
+/// Mutation-checked: with no spelling kept, the forty tests run the fixture's certifier out of its budget.
+#[test]
+fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes() {
+    let few = catch_all_spent::<21>();
+    let many = catch_all_spent::<41>();
+
+    assert!(
+        many < 5 * few,
+        "twenty tests spent {few} units and forty {many}"
+    );
+}
+
+/// What the probe `NatEql(c, 0)` spends under `N - 1` tests `NatEql(c, k)` at `false`, recorded in one bracket as a catch-all records them.
+fn catch_all_spent<const N: usize>() -> u64 {
+    let mut certifier = certifier();
+    let tests = (1..N)
+        .map(|k| fill!("#NatEql(c, ${k})", k))
+        .chain(["#NatEql(c, 0)".to_string()])
+        .collect::<Vec<_>>()
+        .join(", ");
+    let terms: [Term; N] = under(&mut certifier, "c: #NatType", &tests);
+    let (probe, tests) = terms.split_last().expect("a probe closes the terms");
+
+    certifier.scoped(|certifier| {
+        for test in tests {
+            certifier
+                .refine(test.clone(), term("false"))
+                .expect("the test records");
+        }
+        spent(certifier, probe.clone())
+    })
+}
+
+/// A spelling is settled again where the equation a height adds answers a form it asked. The guard `match e(c) | false => k(1) | true => k(0) end` is spelled again past an equation on `u(b)`, which moves nothing of it; one height up, an arm on `e(c)` answers the scrutinee its spelling is stuck on, so it is settled again, to `k(0)`, and answers `k(0)` there.
+///
+/// Mutation-checked: with every spelling kept past its first spelling again, the guard stays the stuck match under the arm on `e(c)`, and `k(0)` stays stuck.
+#[test]
+fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe() {
+    let mut certifier = certifier();
+    let [guard, unrelated, key, at_true] = under(
+        &mut certifier,
+        "b: #NatType, c: #NatType, e: (x: #NatType) -> #BoolType, k: (x: #NatType) -> #BoolType, u: (x: #NatType) -> #BoolType",
+        "#{goal = #BoolType} match e(c) | false => k(1) | true => k(0) end, u(b), e(c), k(0)",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(guard, term("true"))
+            .expect("the guard records");
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(unrelated, term("true"))
+                .expect("the unrelated equation records");
+            assert_eq!(
+                certifier.reduce(at_true.clone()).expect("reduces"),
+                at_true,
+                "the guard is the stuck match past an equation on `u(b)`"
+            );
+            certifier.scoped(|certifier| {
+                certifier
+                    .refine(key, term("true"))
+                    .expect("the arm's equation records");
+                assert_eq!(
+                    certifier.reduce(at_true).expect("reduces").as_bool(),
+                    Some(true)
+                );
+            });
+        });
+    });
+}
+
+/// A spelling is settled again where a spelling it reads has moved, though the equation a height adds answers none of its forms. The guard `match k(0) | false => s(2) | true => s(1) end` reads the guard `match e(c) | false => k(1) | true => k(0) end` at its scrutinee, one height down; an arm on `e(c)` moves that one to `k(0)` where it is read a height past the arm, so there the first takes its `true` arm, `s(1)`, and answers `s(1)`.
+///
+/// Mutation-checked: with what a spelling's stuck forms admitted left unread, the first guard is kept past the arm as the match stuck on `k(0)`, and `s(1)` stays stuck.
+#[test]
+fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
+    let mut certifier = certifier();
+    let [read, reading, unrelated, key, last, at_true] = under(
+        &mut certifier,
+        "b: #NatType, c: #NatType, e: (x: #NatType) -> #BoolType, k: (x: #NatType) -> #BoolType, s: (x: #NatType) -> #BoolType, u: (x: #NatType) -> #BoolType, y: (x: #NatType) -> #BoolType",
+        "#{goal = #BoolType} match e(c) | false => k(1) | true => k(0) end, #{goal = #BoolType} match k(0) | false => s(2) | true => s(1) end, u(b), e(c), y(b), s(1)",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(read, term("true"))
+            .expect("the guard read records");
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(reading, term("true"))
+                .expect("the guard reading it records");
+            certifier.scoped(|certifier| {
+                certifier
+                    .refine(unrelated, term("true"))
+                    .expect("the unrelated equation records");
+                certifier.scoped(|certifier| {
+                    certifier
+                        .refine(key, term("true"))
+                        .expect("the arm's equation records");
+                    assert_eq!(
+                        certifier.reduce(at_true.clone()).expect("reduces"),
+                        at_true,
+                        "the guard read is read one height down, past no arm on `e(c)`"
+                    );
+                    certifier.scoped(|certifier| {
+                        certifier
+                            .refine(last, term("true"))
+                            .expect("the last equation records");
+                        assert_eq!(
+                            certifier.reduce(at_true).expect("reduces").as_bool(),
+                            Some(true)
+                        );
+                    });
+                });
+            });
+        });
+    });
 }
 
 /// An arm's own equation answers before one recorded outside it, where the two disagree: an arm no value reaches still holds its own case. Under `e(c)` at `false`, a second arm on `e(c)` at `true` reads `e(c)` as `true`.

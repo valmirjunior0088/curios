@@ -7,7 +7,10 @@
 use {
     curios_analysis::{reads_one_of, records_case_equation},
     curios_core::{Free, Term},
-    std::collections::{BTreeMap, HashMap},
+    std::{
+        collections::{BTreeMap, HashMap, HashSet},
+        rc::Rc,
+    },
 };
 
 /// A checkpoint into both stacks, restored together so neither can outlive the arm that opened it.
@@ -42,10 +45,10 @@ struct Refinement {
     reducts: [Reduct; 2],
     /// The reduced spelling again at each height past its own a probe has asked for it at, twice over as [`Refinement::reducts`] is: its own spelling reduced on with the equations recorded since in view and this one alone withheld. See [`Scope::height`].
     ///
-    /// **An arm on an expression moves what an equation is spelled as, and nothing else of it.** The arm assumes an equation of its own, which an equation recorded outside it did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which equations an arm's own moves is known only by settling them under it, so every equation is settled again at each height it is asked at, and none until a probe asks; it keeps its place among the equations and the value it assumes, so an arm's own equation still answers before one recorded outside it.
+    /// **An arm on an expression moves what an equation is spelled as, and nothing else of it.** The arm assumes an equation of its own, which an equation recorded outside it did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which equations an arm's own moves is read off what the spelling's reduction asked: a spelling settled again records the forms it put to the equations ([`Probes`]), and one height up it is kept where the equation that height adds answers none of them and nothing it read moved (`ByValue::settle_refinement`). Every other is settled again where a probe asks, and none until one does; it keeps its place among the equations and the value it assumes, so an arm's own equation still answers before one recorded outside it.
     ///
     /// **Held while the equations it was settled under stand**: a retraction drops each settled with a dropped equation in view ([`Scope::retract`]).
-    again: BTreeMap<usize, [Reduct; 2]>,
+    again: BTreeMap<usize, [Option<Again>; 2]>,
     /// The depth the locals stood at when an arm restated this equation under its solution, or `None` while it answers as recorded. See [`Scope::restate`].
     restated_at: Option<usize>,
 }
@@ -65,6 +68,51 @@ enum Reduct {
     Unasked,
     /// Settled: the reduct, or `None` where reducing it refused.
     Known(Option<Term>),
+}
+
+impl Reduct {
+    /// The reduct where one was settled: `None` where none has been asked for, `Some(None)` where reducing the key refused.
+    fn known(&self) -> Option<Option<&Term>> {
+        match self {
+            Reduct::Unasked => None,
+            Reduct::Known(reduct) => Some(reduct.as_ref()),
+        }
+    }
+}
+
+/// An equation's spelling at a height past its own, beside what tells whether it stands one height up.
+pub struct Again {
+    /// The reduct, or `None` where reducing it refused.
+    pub reduct: Option<Term>,
+    /// The forms the reduction that settled it put to the equations, shared with each height it was kept at.
+    pub probes: Rc<Probes>,
+    /// Whether it is the equation's spelling one height down as well: a spelling of another equation that read this one stands past the height only where this one does.
+    pub unchanged: bool,
+}
+
+/// The forms a settlement put to the equations in force, which a spelling kept past a height asks of the equation that height adds.
+///
+/// **A reduction differs between two views only where it asks the equations something.** It asks at two points, before a form is taken apart and where it stopped, so a form it asked about at neither is one no equation reaches; and where the equation a height adds answers none of the forms asked and every other equation answers each as before, the reduction is the same one, step for step, whatever else it read. The forms a conversion question or a dispatch's tests reduce pass the same points, inside the settlement.
+#[derive(Default)]
+pub struct Probes {
+    /// Each form asked about as it stands, by an equation's key or its resolved spelling and by their duals: before it was taken apart, and where it stopped.
+    written: Vec<Term>,
+    /// Each stuck form put to the reduced spellings, at canonical operands, with the positions of the equations its scan read: those the filter admitted for it that the scan left settled.
+    stuck: Vec<(Term, Vec<usize>)>,
+    /// The forms in `written`, so one asked twice is kept once.
+    seen: HashSet<Term>,
+}
+
+impl Probes {
+    /// The forms asked about as they stand.
+    pub fn written(&self) -> &[Term] {
+        &self.written
+    }
+
+    /// The stuck forms put to the reduced spellings, each with the positions its scan read.
+    pub fn stuck(&self) -> &[(Term, Vec<usize>)] {
+        &self.stuck
+    }
 }
 
 /// What a `let` bound a local to.
@@ -121,6 +169,10 @@ pub struct Scope {
     refinements: Vec<Refinement>,
     /// The equations withheld, when any is: for the duration of one settlement, or of one question asked in a settlement's view — see [`Scope::hide_refinements_from`] and [`Scope::mask_refinement`].
     hidden: Option<Withheld>,
+    /// What each settlement of a spelling again in progress has put to the equations, innermost last: settlements nest, a probe inside one settling another, and each records its own ([`Scope::record_written`], [`Scope::record_stuck`]).
+    probing: Vec<Probes>,
+    /// How many recorded equations an arm's restatement has set aside ([`Scope::restate`]). While one is, the equations in force at a height are not the ones it held when a spelling there was settled, and no spelling is kept past a height.
+    aside: usize,
     /// How many binders this walk has opened, closed ones included.
     openings: u64,
 }
@@ -359,6 +411,7 @@ impl Scope {
         for index in restating {
             let entry = &mut self.refinements[index];
             entry.restated_at = Some(depth);
+            self.aside += 1;
             restated.push((
                 entry.key.substitute(solutions),
                 entry
@@ -393,10 +446,7 @@ impl Scope {
     /// The escalation the written spelling's probe misses reach, and it settles nothing itself: an equation whose reduced spelling has never been asked for at the height in view cannot answer here.
     pub fn refinement_of_reduct(&self, term: &Term, plain: bool) -> Option<Term> {
         self.in_force_innermost_first()
-            .find(|(index, _)| match self.reduct(*index, plain) {
-                Reduct::Known(Some(reduct)) => reduct == term,
-                _ => false,
-            })
+            .find(|(index, _)| self.reduct(*index, plain) == Some(Some(term)))
             .map(|(_, entry)| entry.value.clone())
     }
 
@@ -407,25 +457,41 @@ impl Scope {
         self.in_force() - usize::from(self.masked().is_some())
     }
 
-    /// The reduced spelling of the equation at `index` as the view in force reads it: its own up to its own height, and past that the one settled again at the view's height.
-    fn reduct(&self, index: usize, plain: bool) -> &Reduct {
-        let entry = &self.refinements[index];
+    /// The reduced spelling of the equation at `index` as the view in force reads it: its own up to its own height, and past that the one settled again at the view's height. `None` where no probe has asked for it there, `Some(None)` where reducing it refused.
+    fn reduct(&self, index: usize, plain: bool) -> Option<Option<&Term>> {
         let height = self.height();
         match height <= index + 1 {
-            true => &entry.reducts[usize::from(plain)],
-            false => entry
-                .again
-                .get(&height)
-                .map_or(&Reduct::Unasked, |reducts| &reducts[usize::from(plain)]),
+            true => self.refinements[index].reducts[usize::from(plain)].known(),
+            false => self
+                .again(index, height, plain)
+                .map(|again| again.reduct.as_ref()),
         }
     }
 
     /// What the equation at `index` settled to as its own spelling: `None` where no probe has asked for it, `Some(None)` where reducing its key refused.
     pub fn own_reduct(&self, index: usize, plain: bool) -> Option<Option<Term>> {
-        match &self.refinements[index].reducts[usize::from(plain)] {
-            Reduct::Unasked => None,
-            Reduct::Known(reduct) => Some(reduct.clone()),
-        }
+        self.own_spelling(index, plain).map(Option::<&Term>::cloned)
+    }
+
+    /// [`Scope::own_reduct`], borrowed.
+    pub fn own_spelling(&self, index: usize, plain: bool) -> Option<Option<&Term>> {
+        self.refinements[index].reducts[usize::from(plain)].known()
+    }
+
+    /// The spelling the equation at `index` was settled to again at `height`, past its own, under the reduction `plain` names, where a probe has asked for it there.
+    pub fn again(&self, index: usize, height: usize, plain: bool) -> Option<&Again> {
+        self.refinements[index].again.get(&height)?[usize::from(plain)].as_ref()
+    }
+
+    /// The equation at `index` as a probe meets it: its written spelling, its resolved one where it has one, and the value it assumes.
+    pub fn equation(&self, index: usize) -> (&Term, Option<&Term>, &Term) {
+        let entry = &self.refinements[index];
+        (&entry.key, entry.resolved.as_ref(), &entry.value)
+    }
+
+    /// Whether an arm's restatement has set a recorded equation aside, so that the equations in force at a height are not the ones they were ([`Scope::restate`]).
+    pub fn sets_aside(&self) -> bool {
+        self.aside > 0
     }
 
     /// The equations in force a stuck form may be put to, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions the two lookups below read.
@@ -439,10 +505,19 @@ impl Scope {
     pub fn settled_refinements(&self, admitted: &[usize], plain: bool) -> Vec<(usize, Term, Term)> {
         self.in_force_innermost_first()
             .filter(|(index, _)| admitted.contains(index))
-            .filter_map(|(index, entry)| match self.reduct(index, plain) {
-                Reduct::Known(Some(reduct)) => Some((index, reduct.clone(), entry.value.clone())),
-                _ => None,
+            .filter_map(|(index, entry)| {
+                let reduct = self.reduct(index, plain)??;
+                Some((index, reduct.clone(), entry.value.clone()))
             })
+            .collect()
+    }
+
+    /// The equations among `admitted` whose reduced spelling has been asked for at the height in view: what a probe's scan has read of them.
+    pub fn asked_among(&self, admitted: &[usize], plain: bool) -> Vec<usize> {
+        admitted
+            .iter()
+            .copied()
+            .filter(|index| self.reduct(*index, plain).is_some())
             .collect()
     }
 
@@ -454,29 +529,49 @@ impl Scope {
     /// **`admitted` is what decides whether the reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `Sort::of` walking a telescope, an arm body's own erasure obligations — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
     pub fn unasked_refinement(&self, admitted: &[usize], plain: bool) -> Option<(usize, Term)> {
         self.in_force_innermost_first()
-            .find(|(index, _)| {
-                admitted.contains(index) && matches!(self.reduct(*index, plain), Reduct::Unasked)
-            })
+            .find(|(index, _)| admitted.contains(index) && self.reduct(*index, plain).is_none())
             .map(|(index, entry)| (index, entry.key.clone()))
     }
 
-    /// Record what the equation at `index` reduces to at `height`, or that reducing it refused: its own spelling up to its own height, and its spelling again past it.
-    pub fn settle_refinement(
-        &mut self,
-        index: usize,
-        height: usize,
-        plain: bool,
-        reduct: Option<Term>,
-    ) {
-        let entry = &mut self.refinements[index];
-        let reducts = match height <= index + 1 {
-            true => &mut entry.reducts,
-            false => entry
-                .again
-                .entry(height)
-                .or_insert([Reduct::Unasked, Reduct::Unasked]),
-        };
-        reducts[usize::from(plain)] = Reduct::Known(reduct);
+    /// Record what the equation at `index` reduces to as its own spelling, or that reducing its key refused.
+    pub fn settle_own(&mut self, index: usize, plain: bool, reduct: Option<Term>) {
+        self.refinements[index].reducts[usize::from(plain)] = Reduct::Known(reduct);
+    }
+
+    /// Record the spelling of the equation at `index` at `height`, past its own.
+    pub fn settle_again(&mut self, index: usize, height: usize, plain: bool, again: Again) {
+        self.refinements[index]
+            .again
+            .entry(height)
+            .or_insert([None, None])[usize::from(plain)] = Some(again);
+    }
+
+    /// Begin recording what a settlement of a spelling again puts to the equations, inside any settlement already recording.
+    pub fn begin_probes(&mut self) {
+        self.probing.push(Probes::default());
+    }
+
+    /// End the innermost recording, handing back what it recorded.
+    pub fn end_probes(&mut self) -> Probes {
+        self.probing
+            .pop()
+            .expect("a recording ends only where one began")
+    }
+
+    /// Record that the innermost settlement in progress asked about `term` as it stands. Nothing is recorded where no settlement records.
+    pub fn record_written(&mut self, term: &Term) {
+        if let Some(probes) = self.probing.last_mut()
+            && probes.seen.insert(term.clone())
+        {
+            probes.written.push(term.clone());
+        }
+    }
+
+    /// Record that the innermost settlement in progress put the stuck form `canonical` to the reduced spellings, its scan having read the equations at `read`.
+    pub fn record_stuck(&mut self, canonical: &Term, read: &[usize]) {
+        if let Some(probes) = self.probing.last_mut() {
+            probes.stuck.push((canonical.clone(), read.to_vec()));
+        }
     }
 
     /// Withhold the equation at `index` and every equation inside it, handing back what was withheld before for [`Scope::show_refinements`].
@@ -570,13 +665,16 @@ impl Scope {
             };
         }
         let dropped = self.refinements.len() > mark.refinements;
-        self.refinements.truncate(mark.refinements);
+        for entry in self.refinements.drain(mark.refinements..) {
+            self.aside -= usize::from(entry.restated_at.is_some());
+        }
 
         // An equation restated at or past the mark was restated by an arm this bracket held, which is gone with its restatement; and a spelling settled again past the mark was settled with an equation this bracket dropped in view, which another arm's at the same position would be read under.
         let mut revived = false;
         for entry in &mut self.refinements {
             if entry.restated_at.is_some_and(|depth| depth >= mark.locals) {
                 entry.restated_at = None;
+                self.aside -= 1;
                 revived = true;
             }
             if dropped {

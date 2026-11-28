@@ -24,7 +24,10 @@ mod rules_tests;
 mod test_support;
 
 use {
-    super::{ByValue, Certifier, asked_classes, asked_within, stated_payload, unread_payload},
+    super::{
+        Again, ByValue, Certifier, Probes, asked_classes, asked_within, stated_payload,
+        unread_payload,
+    },
     curios_analysis::{
         Answered, RESOLVED_SPELLING_LAYERS, ScrutineeRead, answers, answers_classed, atoms_within,
         could_answer, read_operands, read_scrutinee, read_scrutinee_classed, refold, tested_arm,
@@ -183,6 +186,7 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
         // Asking only afterwards would make the answer depend on affording the reduction: `Lt(i, len(b))` under a guard that refined exactly that comparison would fold the intrinsic first — evaluating `b` — and consult the equation about a value it had already spent the budget to compute. The elaborator's reducer asks first as well, so a program the elaborator accepts is not refused here for a reason that reads as a disagreement about the rule and is not one.
         //
         // The written spelling alone here. An equation is *recorded* under it, so this point answers the scrutinee's own occurrences — the common case, and the one whose whole cost is this comparison. The reduced spelling is what [`refined_reduct`] escalates to, at the other point, where the terms that need it arrive.
+        certifier.record_written(&term);
         if let Some(refined) = certifier.refinement_of(&term) {
             call = None;
             term = refined;
@@ -315,6 +319,7 @@ fn refined_spelling(certifier: &Certifier, term: &Term) -> Option<Term> {
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that `x && true` under a `match x && g(7)` meets the key whose `g(7)` the settlement folded, and `x && h(7)` meets it too. A weak-head form alone would not do: a `&&` behind a stuck left leaves its right as written, and the two spellings would then differ by exactly the fold the escalation exists to see through. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the same path the elaborator's `refined_after_fold` canonicalizes on, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
+    certifier.record_written(value);
     if let Some(refined) = certifier.refinement_of(value) {
         return Ok(Some(refined));
     }
@@ -330,26 +335,39 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
     let admitted = admitted(certifier, &canonical, &proofs)?;
+    let answer = put_to_reducts(certifier, &canonical, &admitted);
+    // The equations the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
+    let read = certifier.asked_among(&admitted);
+    certifier.record_stuck(&canonical, &read);
 
+    answer
+}
+
+/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `admitted` being the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation settled in turn, until one answers or none is left.
+fn put_to_reducts(
+    certifier: &mut ByValue,
+    canonical: &Term,
+    admitted: &[usize],
+) -> Result<Option<Term>, ReduceError> {
     // The equations already put to the shared rule, so each is asked once however many settlements the loop makes.
     let mut consulted = Vec::new();
 
     loop {
-        if let Some(refined) = certifier.refinement_of_reduct(&canonical) {
+        if let Some(refined) = certifier.refinement_of_reduct(canonical) {
             return Ok(Some(refined));
         }
         // The settled spellings once more, by the rule both reducers share: a term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is.
-        for (index, reduct, value) in certifier.settled_refinements(&admitted) {
+        for (index, reduct, value) in certifier.settled_refinements(admitted) {
             if consulted.contains(&index) {
                 continue;
             }
             consulted.push(index);
-            if let Some(answer) = answered(certifier, index, &canonical, &reduct, &value)? {
+            if let Some(answer) = answered(certifier, index, canonical, &reduct, &value)? {
                 return Ok(Some(answer));
             }
         }
 
-        let Some((index, key)) = certifier.unasked_refinement(&admitted) else {
+        let Some((index, key)) = certifier.unasked_refinement(admitted) else {
             // What a lookup that asked conversion would have been put to: the equations this stuck form could be the term of, each settled and none answering.
             if let asked @ 1.. = admitted.len() {
                 curios_tracing::sample!("whnf::missed_lookup", asked);
@@ -382,6 +400,104 @@ fn admitted(
             Ok(admitted)
         })
     })
+}
+
+/// The spelling of the equation at `index` at `height`, past its own, where it is its spelling one height down: kept, with nothing reduced. `None` where it is not, and where no probe has asked for the spelling one height down, which leaves it to be settled as before.
+///
+/// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every equation it reads stands as it did.** The spelling at `height` is the equation's own spelling reduced on with every equation before `height` but itself in view, each read one height down, and the one a height down is the same reduction without the equation at `height - 1`, each read a height further down. So where that equation answers none of the forms the spelling one height down put to the equations ([`Probes`]), at either point reduction asks, and every equation its scan read at its stuck forms is spelled at `height - 1` as at `height - 2`, every probe is answered as it was and the reduction takes each step it took.
+///
+/// **Kept only from what a probe has asked.** The spelling one height down, and each spelling its scan read one height down from that, are ones a probe has asked for there; where one has not, the spelling is settled as it would be with nothing kept. So a kept spelling stands where a settlement would have been paid, one for one, and keeping reduces nothing a settlement would not: a probe asked only far up a frame settles once from the equation's own spelling, as before. **The first height past its own is settled**: a spelling again records what it asks, and the equation's own spelling was settled from its key, whose reduction asked other things. **And nothing is kept while an arm's restatement sets an equation aside**, since the equations in force at a height are then not the ones a spelling there was settled with.
+pub fn kept_spelling(
+    certifier: &mut ByValue,
+    index: usize,
+    height: usize,
+) -> Result<Option<Again>, ReduceError> {
+    if height <= index + 2 || certifier.scope.sets_aside() {
+        return Ok(None);
+    }
+    // The height one down, which is also the position of the equation the step up to `height` adds.
+    let below = height - 1;
+    let Some(spelled) = certifier.scope.again(index, below, certifier.plain()) else {
+        return Ok(None);
+    };
+    let (reduct, probes) = (spelled.reduct.clone(), spelled.probes.clone());
+
+    if certifier.settling(index, height, |certifier| {
+        answers_a_probe(certifier, below, &probes)
+    })? {
+        return Ok(None);
+    }
+    for (_, admitted) in probes.stuck() {
+        for &other in admitted {
+            if !stands_one_height_down(certifier, other, below) {
+                return Ok(None);
+            }
+        }
+    }
+
+    Ok(Some(Again {
+        reduct,
+        probes,
+        unchanged: true,
+    }))
+}
+
+/// Whether the equation at `added` answers one of `probes` in the view in force, as the reduction that recorded them would have met it there: by its written or its resolved spelling, a form asked about as it stands or a dual of one; or where the filter admits a stuck form for it, by its own reduced spelling being the form or by what [`answered`] says of the two, settling that spelling where no probe has.
+fn answers_a_probe(
+    certifier: &mut ByValue,
+    added: usize,
+    probes: &Probes,
+) -> Result<bool, ReduceError> {
+    let (key, resolved, value) = {
+        let (key, resolved, value) = certifier.scope.equation(added);
+        (key.clone(), resolved.cloned(), value.clone())
+    };
+    let met = |term: &Term| *term == key || resolved.as_ref() == Some(term);
+    for written in probes.written() {
+        let dual = match &**written {
+            Subterm::Intrinsic(intrinsic) => {
+                probe_spellings(intrinsic).any(|(spelling, _)| met(&Term::intrinsic(spelling)))
+            }
+            _ => false,
+        };
+        if met(written) || dual {
+            return Ok(true);
+        }
+    }
+
+    for (canonical, _) in probes.stuck() {
+        let proofs = certifier.proofs_named(canonical)?;
+        let admitted = certifier.withholding(0, |certifier| {
+            certifier.plainly(|certifier| could_answer(certifier, &key, canonical, &proofs))
+        })?;
+        if !admitted {
+            continue;
+        }
+        if certifier
+            .scope
+            .own_reduct(added, certifier.plain())
+            .is_none()
+        {
+            certifier.settle_refinement(added, key.clone())?;
+        }
+        if let Some(Some(reduct)) = certifier.scope.own_reduct(added, certifier.plain())
+            && (reduct == *canonical
+                || answered(certifier, added, canonical, &reduct, &value)?.is_some())
+        {
+            return Ok(true);
+        }
+    }
+
+    Ok(false)
+}
+
+/// Whether the equation at `other` is spelled at `height` as it is one height down: at its own spelling both, or settled again or kept at `height` to the spelling beneath it. One no probe has asked for there is not known to stand.
+fn stands_one_height_down(certifier: &ByValue, other: usize, height: usize) -> bool {
+    height <= other + 1
+        || certifier
+            .scope
+            .again(other, height, certifier.plain())
+            .is_some_and(|again| again.unchanged)
 }
 
 /// What the equation at `index` says of the stuck form `term`, its reduced spelling `key` and its case `value`: the shared rule's answer, and where the rule hands a question back, the certifier's conversion's — unless reduction is plain, which asks nothing.

@@ -1,10 +1,10 @@
 # A match settles each fact above its arms once
 
-[Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and each checker settles every case equation in force again at every height a probe asks it at, so a frame of `n` equations — a literal match's catch-all, a chain of guards — settles a square of times and decides a cube, and `/std`'s build pays for it. Its next step is stage 2, a delivery.
+[Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and the elaborator settles every case equation in force again at every height a probe asks it at, so a frame of `n` equations — a literal match's catch-all, a chain of guards — settles a square of times and decides a cube, and `/std`'s build pays for it. The certifier keeps a spelling past a height that moves nothing of it (`kept_spelling`, `curios-cert/src/certifier/whnf.rs`). Its next step is stage 2's elaborator half, a delivery.
 
 ## What is wrong today
 
-- Both checkers keep an equation's reduced spelling for each height past its own a probe asks it at, settled again from its own spelling: the elaborator's `Frame::spellings_again` and `settle` (`curios-elab/src/reduce.rs`), the certifier's `Refinement::again` and `ByValue::settle_refinement`. A settlement again reduces a term already stuck, and each probe it meets puts the stuck form to every equation in view, each read one height down, so one probe at a frame's full height settles every equation at every height beneath it.
+- The elaborator keeps an entry's reduced spelling for each height past its own a probe asks it at, settled again from its own spelling there however little the height moved: `Frame::spellings_again` and `settle` (`curios-elab/src/reduce.rs`). A settlement again reduces a term already stuck, and each probe it meets puts the stuck form to every entry in view, each read one height down, so one probe at a frame's full height settles every entry at every height beneath it.
 - A literal match's catch-all registers one equation for each literal it passed, each a height of its own. Counted from standard input under `--profile`, the probe of a form naming a local only in a metavariable's spine gone: `/std/Tui/Input/decode`'s `kitty`, 21 literal arms and three guards, copied loose over `/std`, settles 820 times and makes 29,525 `decide_bool` calls, 792 of the settlements in its catch-all's frame, where its bounds and its conversions probe what the frame's equations may answer.
 - A chain of `code == k` guards, each arm `Code/f(code)` discharging `Holds(1 <= code)` and `Holds(code <= 1000)`, settles 50, 200 and 800 times at 5, 10 and 20 arms, and makes 600, 3,910 and 28,630 `decide_bool` calls: every arm settles each guard above it again at the arm's height, and each settlement asks every guard in view.
 
@@ -16,7 +16,7 @@
 
 ## Stages
 
-2. **A settlement kept across a height that moves nothing**, in both checkers, the certifier first, so the elaborator never spends less than the certifier on the same equations. Check: `kitty`'s shape and the guard chain settle once for each equation and once more for each height that moves it, held by a growth in `curios`'s `tests::growth`; the certifier's `whnf::equation_scope_tests` and the elaborator's `reduce::settlement_tests` hold a spelling kept across a height that moves nothing and settled again where the equation it adds answers a probe or a spelling it read moved; and `/std` builds with each declaration's verdict unchanged.
+2. **A settlement kept across a height that moves nothing**, in the elaborator as the certifier keeps one, so the two spend alike on the same equations. Check: `kitty`'s shape and the guard chain settle once for each equation and once more for each height that moves it, held by a growth in `curios`'s `tests::growth`; the elaborator's `reduce::settlement_tests` hold, under the names the certifier's `whnf::equation_scope_tests` hold them, a spelling kept across a height that moves nothing and settled again where the equation it adds answers a probe or a spelling it read moved; and `/std` builds with each declaration's verdict unchanged.
 
 ## Verification and retirement
 
