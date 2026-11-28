@@ -1,15 +1,15 @@
 use {
     super::{SCC_CLONE_WEIGHT_LIMIT, copy_bodies, introducing_letfun},
     crate::{
-        CallAnalysis, Callee, Continuation, CopyPlan, Edge, FunctionId, Module, Node, NodeId,
-        function_nodes,
+        CallAnalysis, Callee, Continuation, ContinuationId, CopyPlan, Edge, Function, FunctionId,
+        Module, Node, NodeId, function_nodes,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Contify every non-escaping function whose calls resolve to a single return context into a local continuation, covering both the single-entry recursive loop and the non-recursive join-point cases.
 ///
-/// A function qualifies when it has exactly one external call site: any call from a third function would make `external` longer than one, so the only admissible calls are that single entry plus the function's own tail-recursive self-calls. This excludes multi-return-context callers without a separate check, and a function with several external call sites stays a function.
+/// A function qualifies when its calls outside itself return to one place, its own tail-recursive self-calls besides. One external call site does, and the function becomes a continuation at that site, returning where the call did. Several do where each is a tail call of the function defining it: they all go on to that function's own return, and the function becomes a continuation over what its binding holds ([`contify_at_binding`]), each site a jump. Any other function with several external call sites returns to several places, and stays a function.
 ///
 /// **A loop its caller defines is that caller's, wherever its step leads.** A callee that reaches its caller through the call graph is refused, the two being a mutual recursion, unless the caller is the function whose body introduces it: a fold through a tree's children is a loop its function defines whose step calls that function. Contifying it moves its body into the caller and copies nothing, so a call it makes back is the caller's own recursion, as it was before the move — see `curios-cps`'s README.
 ///
@@ -46,11 +46,24 @@ pub fn contify_calls(module: &mut Module) -> bool {
             .copied()
             .filter(|site| analysis.node_owners[site] != callee)
             .collect::<Vec<_>>();
-        if external.len() != 1 {
+        let Some(&first) = external.first() else {
             continue;
+        };
+        let owner = analysis.node_owners[&first];
+        // Several sites return to one place where each is a tail call of the function whose body binds the callee: that function's own return.
+        if external.len() > 1 {
+            let tail = definers.get(&callee) == Some(&owner)
+                && module.function(owner).is_some_and(|definer| {
+                    external.iter().all(|site| {
+                        analysis.node_owners[site] == owner
+                            && matches!(module.node(*site), Some(Node::ApplyFun { return_to, .. }) if *return_to == definer.return_cont)
+                    })
+                });
+            if !tail {
+                continue;
+            }
         }
         // A callee that reaches its caller is admitted where the caller defines it: it is then the caller's loop, and a call it makes back is the caller's own recursion. One defined elsewhere is the other half of a mutual recursion between two functions, which stays as it was written.
-        let owner = analysis.node_owners[&external[0]];
         if function_reaches(&analysis.call_graph, callee, owner)
             && definers.get(&callee) != Some(&owner)
         {
@@ -68,13 +81,16 @@ pub fn contify_calls(module: &mut Module) -> bool {
             }
         }
         if compatible {
-            admitted.push((callee, external[0]));
+            admitted.push((callee, external));
         }
     }
 
     let mut changed = false;
-    for (callee, call) in admitted {
-        contify_call(module, callee, call);
+    for (callee, calls) in admitted {
+        match calls.as_slice() {
+            [call] => contify_call(module, callee, *call),
+            calls => contify_at_binding(module, callee, calls),
+        }
         changed = true;
     }
     changed
@@ -224,7 +240,103 @@ pub fn contify_call(module: &mut Module, callee: FunctionId, call: NodeId) {
     assert_eq!(found, callee);
 
     let loop_cont = module.reserve_continuation();
-    // Every transfer to the callee's return goes where the call returned, a switch's edge as a jump does: the machine lowering gives an edge to a function's return a block of its own, so the call's return may be the caller's.
+    hand_returns(module, callee, &function, loop_cont, return_to);
+
+    let initial = module.reserve_node();
+    module.define_node(
+        initial,
+        Node::ApplyCont(Edge {
+            target: loop_cont,
+            args,
+        }),
+    );
+    module.define_continuation(
+        loop_cont,
+        Continuation {
+            lineage: function.lineage,
+            debug_name: function.debug_name,
+            params: function.params,
+            body: function.body,
+            terminates: function.terminates,
+        },
+    );
+    module.set_node(
+        call,
+        Node::LetCont {
+            continuations: vec![loop_cont],
+            body: initial,
+        },
+    );
+    retire(module, callee);
+}
+
+/// Contify `callee` where the function defining it binds it, each of `calls`, its tail calls outside itself, a jump: the continuation stands over the whole of what the binding holds, which holds every one of them, and returns where they all did.
+///
+/// The sites are read as the module stands. A contification applied before this one in the same sweep may have moved the definer into its own caller, and then every one of them returns where that call did, together.
+fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: &[NodeId]) {
+    let function = module.function(callee).unwrap().clone();
+    let Some(Node::ApplyFun { return_to, .. }) = module.node(calls[0]) else {
+        unreachable!()
+    };
+    let return_to = *return_to;
+    let intro = introducing_letfun(module, &BTreeSet::from([callee]))
+        .expect("a function another's body defines is bound by a `LetFun`");
+
+    let loop_cont = module.reserve_continuation();
+    hand_returns(module, callee, &function, loop_cont, return_to);
+    for &call in calls {
+        let Node::ApplyFun {
+            callee: Callee::Known(found),
+            args,
+            return_to: returned,
+        } = module.node(call).unwrap().clone()
+        else {
+            unreachable!()
+        };
+        assert_eq!(found, callee);
+        debug_assert_eq!(returned, return_to);
+        module.set_node(
+            call,
+            Node::ApplyCont(Edge {
+                target: loop_cont,
+                args,
+            }),
+        );
+    }
+    module.define_continuation(
+        loop_cont,
+        Continuation {
+            lineage: function.lineage,
+            debug_name: function.debug_name,
+            params: function.params,
+            body: function.body,
+            terminates: function.terminates,
+        },
+    );
+
+    let Some(Node::LetFun { body, .. }) = module.node(intro) else {
+        unreachable!()
+    };
+    let held = *body;
+    let scoped = module.add_node(Node::LetCont {
+        continuations: vec![loop_cont],
+        body: held,
+    });
+    let Some(Node::LetFun { body, .. }) = module.node_mut(intro) else {
+        unreachable!()
+    };
+    *body = scoped;
+    retire(module, callee);
+}
+
+/// Hand every transfer to `callee`'s return to `return_to`, and make each of its tail calls to itself a jump to `loop_cont`, the continuation its body is about to stand under: a switch's edge goes as a jump does, since the machine lowering gives an edge to a function's return a block of its own, so the call's return may be the caller's.
+fn hand_returns(
+    module: &mut Module,
+    callee: FunctionId,
+    function: &Function,
+    loop_cont: ContinuationId,
+    return_to: ContinuationId,
+) {
     for node_id in function_nodes(module, callee) {
         let node = module.node_mut(node_id).unwrap();
         match node {
@@ -267,32 +379,10 @@ pub fn contify_call(module: &mut Module, callee: FunctionId, call: NodeId) {
             _ => {}
         }
     }
+}
 
-    let initial = module.reserve_node();
-    module.define_node(
-        initial,
-        Node::ApplyCont(Edge {
-            target: loop_cont,
-            args,
-        }),
-    );
-    module.define_continuation(
-        loop_cont,
-        Continuation {
-            lineage: function.lineage,
-            debug_name: function.debug_name,
-            params: function.params,
-            body: function.body,
-            terminates: function.terminates,
-        },
-    );
-    module.set_node(
-        call,
-        Node::LetCont {
-            continuations: vec![loop_cont],
-            body: initial,
-        },
-    );
+/// Take `callee`, whose body now stands under a continuation, out of the module and out of the group that bound it.
+fn retire(module: &mut Module, callee: FunctionId) {
     module.remove_function(callee);
     for (_, node) in module.live_nodes_mut() {
         if let Node::LetFun { functions, .. } = node {

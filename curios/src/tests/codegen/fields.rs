@@ -155,3 +155,63 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
         assert_eq!(io.output(), expected);
     }
 }
+
+/// A walk that hands its decoder a step is the loop its in-place spelling is. The decoder recurs on nothing and calls the step from two sites, each a tail call of the walk once the decoder is inlined, so the step is a continuation of the walk (`curios-cps/README.md`'s decision "A loop its caller defines is contified into it, wherever its step leads"), the walk the single-entry loop that makes of it, and its bytes travel as their window, no suffix built at a step.
+#[test]
+fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
+    let source = r#"
+        use /std/{Nat, Bytes, Byte, List, Option, Proc};
+        let decode(@R: Type, b: Bytes, done: R, step: (Nat, Bytes) -> R) -> R =>
+            match b
+            | 0x[] => done
+            | 0x[h, ..t] =>
+                match Byte/to_nat(h) < 128
+                | true => step(Byte/to_nat(h), t)
+                | false =>
+                    match t
+                    | 0x[] => done
+                    | 0x[c, ..t1] => step(Byte/to_nat(h) + Byte/to_nat(c), t1)
+                    end
+                end
+            end;
+        let sum(b: Bytes, acc: Nat) -> Nat =>
+            decode(b, acc, (n, rest) => sum(rest, acc + n));
+        let entry() -> /std/Io({}) =>
+            let arguments = Proc/args()!;
+            let bytes = Option/unwrap_or(List/try_get(arguments, 0), 0x[]);
+            /std/print(Nat/to_str(sum(bytes, 0)));
+        entry()
+        "#;
+    let entrypoint = source.parse::<Entrypoint>().unwrap();
+    let mut captured = None;
+    let (wasm, foreigns) =
+        compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+            if let Stage::CpsOptm(module) = stage {
+                captured = Some(module.clone());
+            }
+        })
+        .expect("the walk compiles");
+    let module = captured.expect("the pipeline observes cps-optm");
+    let named = |name: &str| {
+        module
+            .continuation_ids()
+            .find(|&id| module.continuation(id).unwrap().debug_name.as_deref() == Some(name))
+    };
+    let walk = named("/sum").expect("the walk is contified");
+    assert!(
+        named("/sum/1").is_some(),
+        "the step is a continuation of the walk: {module}"
+    );
+    assert_eq!(
+        module.field_groups().get(&walk),
+        Some(&vec![FieldGroup { start: 0, width: 3 }]),
+        "the bytes travel as their window: {module}"
+    );
+
+    let compiled = to_compiled(&wasm, foreigns).expect("the walk compiles to a program");
+    for (argument, expected) in [("abc", b"294".as_slice()), ("a\u{e9}", b"461".as_slice())] {
+        let (system, io) = MockHost::builder().args([argument]).build();
+        assert_eq!(compiled.run(system, ForeignBindings::empty()), Ok(0));
+        assert_eq!(io.output(), expected);
+    }
+}

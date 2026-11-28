@@ -737,3 +737,169 @@ fn does_not_contify_a_function_calling_back_a_caller_that_does_not_define_it() {
         "the mutual recursion stays two functions:\n{module}"
     );
 }
+
+/// `owner(y)` defines `step(n) = owner(n)` and calls it from the two arms of a switch on `y`: each a tail call where `both_tail`, and otherwise the first returning to a continuation of `owner`'s own, which hands its argument on to `owner`'s return.
+fn stepped(both_tail: bool) -> (Module, FunctionId, [NodeId; 2]) {
+    let mut module = Module::new();
+    let entry = module.reserve_function();
+    let entry_return = module.reserve_continuation();
+    let owner = module.reserve_function();
+    let owner_return = module.reserve_continuation();
+    let step = module.reserve_function();
+    let step_return = module.reserve_continuation();
+
+    let n = module.add_value(Some("n".into()));
+    let step_body = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(owner),
+        args: vec![Atom::Value(n)],
+        return_to: step_return,
+    });
+    module.define_function(
+        step,
+        Function {
+            lineage: None,
+            debug_name: Some("step".into()),
+            params: vec![n],
+            return_cont: step_return,
+            body: step_body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let y = module.add_value(Some("y".into()));
+    let after = module.reserve_continuation();
+    let handed = module.add_value(Some("handed".into()));
+    let hand_on = module.add_node(Node::ApplyCont(Edge {
+        target: owner_return,
+        args: vec![Atom::Value(handed)],
+    }));
+    module.define_continuation(
+        after,
+        Continuation {
+            lineage: None,
+            debug_name: Some("after".into()),
+            params: vec![handed],
+            body: hand_on,
+            terminates: false,
+        },
+    );
+    let first = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(step),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(0u32)))],
+        return_to: match both_tail {
+            true => owner_return,
+            false => after,
+        },
+    });
+    let second = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(step),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(1u32)))],
+        return_to: owner_return,
+    });
+    let (zero, other) = (module.reserve_continuation(), module.reserve_continuation());
+    for (arm, body, name) in [(zero, first, "zero"), (other, second, "other")] {
+        module.define_continuation(
+            arm,
+            Continuation {
+                lineage: None,
+                debug_name: Some(name.into()),
+                params: vec![],
+                body,
+                terminates: false,
+            },
+        );
+    }
+    let switch = module.add_node(Node::Switch {
+        scrutinee: Atom::Value(y),
+        cases: BTreeMap::from([(
+            0,
+            Edge {
+                target: zero,
+                args: vec![],
+            },
+        )]),
+        default: Some(Edge {
+            target: other,
+            args: vec![],
+        }),
+    });
+    let arms = module.add_node(Node::LetCont {
+        continuations: vec![after, zero, other],
+        body: switch,
+    });
+    let owner_body = module.add_node(Node::LetFun {
+        functions: vec![step],
+        body: arms,
+    });
+    module.define_function(
+        owner,
+        Function {
+            lineage: None,
+            debug_name: Some("owner".into()),
+            params: vec![y],
+            return_cont: owner_return,
+            body: owner_body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+
+    let call_entry = module.add_node(Node::ApplyFun {
+        callee: Callee::Known(owner),
+        args: vec![Atom::Literal(Literal::Nat(Natural::from(0u32)))],
+        return_to: entry_return,
+    });
+    let body = module.add_node(Node::LetFun {
+        functions: vec![owner],
+        body: call_entry,
+    });
+    module.define_function(
+        entry,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont: entry_return,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(entry);
+    module.verify().unwrap();
+    (module, step, [first, second])
+}
+
+/// A step its definer tail-calls from two sites returns to one place, the definer's own return, and is a continuation over what the definer binds it for: each site is a jump, and the call it makes back is the definer's own recursion. Mutation-checked: admitting one external site alone leaves the step a function.
+#[test]
+fn contifies_a_step_its_definer_tail_calls_from_two_sites() {
+    let (mut module, step, sites) = stepped(true);
+
+    assert!(contify_calls(&mut module), "the step is contified");
+
+    module.verify().unwrap();
+    assert!(
+        module.function(step).is_none(),
+        "the step is a continuation of the function defining it:\n{module}"
+    );
+    for site in sites {
+        assert!(
+            matches!(module.node(site), Some(Node::ApplyCont(_))),
+            "each site is a jump:\n{module}"
+        );
+    }
+}
+
+/// And one whose sites return to two places stays a function: a site that returns into its definer's body is no tail call, and a continuation cannot return to both. Mutation-checked: admitting several sites whatever each returns to contifies it.
+#[test]
+fn does_not_contify_a_step_one_of_whose_sites_is_no_tail_call() {
+    let (mut module, step, _) = stepped(false);
+
+    contify_calls(&mut module);
+
+    assert!(
+        module.function(step).is_some(),
+        "the step stays a function:\n{module}"
+    );
+}
