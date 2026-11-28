@@ -1265,7 +1265,7 @@ pub enum Error {
     MissingArmNotImpossible {
         tag: Atom,
     },
-    /// A witness goal keyed where a refused declaration's witness stood. Never reported: the item that met it is withheld as any dependent of a refusal is, so the one report the reader sees is the refusal's own, and this exists only to carry that verdict out of resolution.
+    /// A read of what a refused or withheld declaration declares, through an edge no lowered term shows: a witness goal keyed where its witness stood, or a name the elaboration wrote that it declares. Never reported: the item that met it is withheld as any dependent of a refusal is, so the one report the reader sees is the refusal's own, and this exists only to carry that verdict out of the read.
     Poisoned,
     /// A read of a declaration that has not elaborated. Never reported: the attempt that met it is void and is made again once the declaration has, and this exists only to cut the attempt short — what voids it is the need the read recorded (`Context::need`), whatever becomes of this.
     Unfinished,

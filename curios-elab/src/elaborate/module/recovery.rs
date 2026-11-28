@@ -1,6 +1,6 @@
 //! Per-item recovery: what a refused item leaves in the context and how it is taken back out, which items its refusal withholds, and how an attempt that read something unfinished is undone to be made again.
 //!
-//! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and reports nothing of its own.** Reaching is [`Definitions::reaches`]: by mention, by constructing a nominal type, through a registry entry, and — the one edge no lowered term shows — through a witness a refused or withheld declaration declares, which resolution meets as a poisoned key: the one its signature is spelled at, whether or not it registered. The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
+//! **A refused item is undone and poisoned; an item that reaches a poisoned name is withheld, and reports nothing of its own.** Reaching is [`Definitions::reaches`]: by mention, by constructing a nominal type and through a registry entry; and two edges no lowered term shows, each met as it is read and answered [`Error::Poisoned`]: a witness a refused or withheld declaration declares, which resolution meets as a poisoned key, the one its signature is spelled at, whether or not it registered, and a name the elaboration writes that such a declaration declares, a derivation's helper or a lemma a proof applies, which is met unbound ([`Context::unbound_variable`]). The withheld item's report would restate the refusal it depends on, and that is the certifier's precedent: a dependent of a refused declaration says nothing in `curios-cert`'s recheck either.
 //!
 //! **What is undone** is everything another item could read: the item's declarations, its registry entries, its witness-table entries (each key poisoned in its place), the parked work it raised, the terms it recorded for the erasure obligations, its universe constraints, and every speculative scope its unwinding left open. **What is left** is what nothing reads: term metavariables it minted, which only its own terms mention and no module walk reaches; the universe metas beside them; its totality verdict, which is recorded on the success path alone; and the caches, cleared wholesale as for a redefinition.
 //!
@@ -200,7 +200,7 @@ impl Survivors {
         self.held.push(holding);
     }
 
-    /// Record `error` as `stamp`'s refusal — unless it says the item met a poisoned witness key, which is a dependent's silence rather than a report.
+    /// Record `error` as `stamp`'s refusal — unless it says the item read what a refused declaration declares ([`Error::Poisoned`]), which is a dependent's silence rather than a report.
     pub fn refuse(&mut self, stamp: ItemStamp, error: Error) {
         if !matches!(error.unwrapped(), Error::Poisoned) {
             self.refusals.push((stamp, error));

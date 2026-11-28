@@ -56,6 +56,39 @@ fn every_declaration_of_the_library_is_held_to_its_record_and_its_answers() {
     });
 }
 
+/// A derived witness says nothing where a helper its derivation writes is refused. `/std/Spell/call`, which a derived `Spell` calls and no derived witness's text names, is made a `Nat` where it states a `Str`, and the library compiled over its archive reports that one refusal: an item is withheld where its lowered form reaches a refused name, a name an elaboration writes is no part of that form, and the witness that meets it unbound is the refusal's dependent as any other (`curios-elab`'s `Context::unbound_variable`).
+///
+/// Mutation-checked: with every unbound name refused as one its reader wrote, each derived witness reports `Spell/call` as not in scope.
+#[test]
+fn a_derived_witness_reports_nothing_where_a_helper_its_derivation_writes_is_refused() {
+    let directory = std_directory();
+
+    with_prelude(|prelude| {
+        let [sys, std] = prelude else {
+            panic!("the prelude has two roots")
+        };
+        let roots = [*sys];
+        let path = directory.join("Spell.crs");
+        let written = fs::read_to_string(&path).expect("an authored source");
+        let text = written.replacen(
+            "    Fmt/render(\"%(%)\")(head)(Str/join(\", \", args));",
+            "    0;",
+            1,
+        );
+        assert_ne!(text, written, "the helper is written as the edit expects");
+        let source = std_source().with_overlay(Overlay::of([(path, text)]));
+        let unit = UnitSource::mounted(&source).seeing(vec![Qualifier::from(["sys"])]);
+
+        let refused = recompiled_over(DEFAULT_BUDGET, Predecessors::over(&roots), &unit, std, None)
+            .err()
+            .expect("the library is refused");
+        let report = String::from(refused);
+
+        assert_eq!(report.matches("type mismatch").count(), 1, "{report}");
+        assert!(!report.contains("is not in scope"), "{report}");
+    });
+}
+
 /// A unit supplied whole under `prefix`, holding one declaration.
 fn supplied(prefix: &str) -> RootSource {
     let mut modules = RootSource::supplied();

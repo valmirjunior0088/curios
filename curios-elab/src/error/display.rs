@@ -2613,7 +2613,7 @@ impl Displayed<'_> {
             }
             Error::Poisoned => {
                 f.text("refused dependency");
-                f.stating("a witness held by a refused declaration was needed");
+                f.stating("what a refused declaration declares was needed");
             }
             Error::Unfinished => {
                 f.text("unfinished declaration");

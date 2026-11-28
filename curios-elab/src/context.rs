@@ -87,7 +87,7 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
-        Mints, Nominal, Subterm, Term, WrittenBinder,
+        Mints, Nominal, Subterm, Term, Transient, WrittenBinder,
     },
     std::{
         collections::{BTreeSet, HashMap},
@@ -364,7 +364,20 @@ impl<'s> Context<'s> {
     }
 
     /// The refusal of `term`, a variable nothing binds, with the reason the lowering filed for it where it is a name the lowering could not resolve. Read off what the declaration under way minted, as its state is ([`Context::begin_state`]): a binder's identity is that declaration's, and so is what was filed under it.
+    ///
+    /// **A name another declaration of the unit declares is a refused declaration's.** One whose declaration has not finished is needed, its attempt void whatever is raised, and an item that mentions a refused or withheld one is withheld before it elaborates, so such a name met unbound is one the elaboration wrote — a derivation's helper, a lemma a proof applies, `qed` — whose declaration was refused or withheld: its reader is that refusal's dependent, and says nothing ([`Error::Poisoned`]). A name the attempt under way declares is its own, read where nothing binds it yet, a family in its own index's type, and is refused as written.
     pub(crate) fn unbound_variable(&self, term: Term) -> Error {
+        let declared = match &*term {
+            Subterm::Instance(instance) => Some(&instance.name),
+            Subterm::Transient(Transient::Name(name)) => Some(name),
+            _ => None,
+        };
+        if declared.is_some_and(|name| {
+            self.underway.declarations.item(name).is_some() && !self.underway.needs.attempts(name)
+        }) {
+            return Error::Poisoned;
+        }
+
         let mints = match self.underway.needs.attempted() {
             Some(name) => self.underway.minted.of(name),
             None => &self.underway.minted.entry,
