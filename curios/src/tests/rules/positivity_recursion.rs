@@ -1,4 +1,4 @@
-//! A type a recursive member computes, met again on its own path and read by the least fixpoint of its unfolding: a proposition over a tree, a mutual pair over a list of trees, a group closed over the declaration's parameter, a call wrapped left of an arrow, and a predicate over a list of the family itself.
+//! A type a recursive member computes, met again on its own path and read by the least fixpoint of its unfolding: a proposition over a tree, a mutual pair over a list of trees, a group closed over the declaration's parameter, a call wrapped left of an arrow, a predicate over a list of the family itself, a recursion rotating its parameters, a group nested in a member over the member's parameter, and a predicate handing the parameter it passes over on to another.
 
 use {
     super::test_support::*, crate::test_support::*, curios_common::fill, curios_core::Polarity,
@@ -148,4 +148,105 @@ fn a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container() {
             "/T",
             |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/T")),
         );
+}
+
+// `R` hands its parameters on rotated, the one it moves last negated, so `Bad`, entering third, stands first two unfoldings down and left of an arrow five down: the summary reads it both ways only once its fixpoint has climbed past a second step, each parameter's polarity reaching the next through the call. The control rotates without negating, which holds `Bad` strictly at every depth. `curios-cert`'s `recheck::positivity_tests` puts the same declarations to the certifier under this name.
+#[test]
+fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unfoldings_down() {
+    control(
+        r#"
+        use /std/{Nat};
+
+        induct Void: pub Type
+        end
+
+        let R(A: Type, B: Type, C: Type, n: Nat) -> Type =>
+            match n | 0 => A | k + 1 => R(B, C, A, k) end;
+
+        induct Bad: pub Type
+        | leaf()
+        | c(n: Nat, f: R(Nat, Nat, Bad, n))
+        end
+
+        /std/print("rotated")
+        "#,
+        b"rotated",
+    )
+    .refused(&[("R(B, C, A, k)", "R(B, C, (A) -> Void, k)")])
+    .by_elaborator_in("/Bad", |error| {
+        matches!(
+            error,
+            Error::NotStrictlyPositive {
+                polarity: Polarity::Mixed,
+                ..
+            }
+        )
+    });
+}
+
+// `Inner`, nested in `Outer`'s first arm, closes over `Outer`'s parameter `X`, so `Outer`'s summary reads `X` through `Inner`'s, recorded there as an enclosing member's parameter; `Outer`'s second arm hands `X` on to itself negated, so `Good`, holding an `Outer` of itself, stands left of an arrow one unfolding down. The control hands `X` on inside a tuple, which holds `Good` strictly. The nested block's tail is a tuple type; a tail that is `Inner`'s bare call is `a_block_whose_tail_re_sticks_is_read_by_its_tail`'s.
+#[test]
+fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summary() {
+    control(
+        r#"
+        use /std/{Nat};
+
+        induct Void: pub Type
+        end
+
+        let Outer(X: Type, n: Nat) -> Type =>
+            match n
+            | 0 => (() => let Inner(k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(j)} end; {Nat, Inner(n)})()
+            | m + 1 => Outer({X, Nat}, m)
+            end;
+
+        induct Good: pub Type
+        | leaf()
+        | c(n: Nat, f: Outer(Good, n))
+        end
+
+        /std/print("nested")
+        "#,
+        b"nested",
+    )
+    .refused(&[("Outer({X, Nat}, m)", "Outer((X) -> Void, m)")])
+    .by_elaborator_in(
+        "/Good",
+        |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/Good")),
+    );
+}
+
+// `Twice` hands its type parameter on to `AllSmall`, which passes it over as its list's element type, so `Twice` passes it over too, one summary reading the other's: unfolded, the element type names the family, an annotation read at `Mixed` for the family it names, so `T` holding the predicate over a list of itself is refused. Held through `Bag`, whose parameter stands at both, the family is admitted, as `a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container` admits it one summary deep.
+#[test]
+fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argument_as_an_annotation()
+{
+    control(
+        r#"
+        use /std/{List, Bool, Nat};
+
+        let AllSmall(@X: Type, l: List(X)) -> Prop =>
+            match l | [] => Bool/True | [_, ..rest] => AllSmall(rest) end;
+
+        let Twice(@Y: Type, l: List(Y), n: Nat) -> Prop =>
+            match n | 0 => AllSmall(l) | k + 1 => Twice(l, k) end;
+
+        struct Bag(X: Type): pub Type { n: Nat, kids: List(X), @ok: Twice(kids, n) }
+
+        induct T: pub Type
+        | leaf()
+        | node(b: Bag(T))
+        end
+
+        /std/print("bag")
+        "#,
+        b"bag",
+    )
+    .refused(&[(
+        "| node(b: Bag(T))",
+        "| node(n: Nat, kids: List(T), @ok: Twice(kids, n))",
+    )])
+    .by_elaborator_in(
+        "/T",
+        |error| matches!(error, Error::NotStrictlyPositive { name, .. } if *name == global("/T")),
+    );
 }

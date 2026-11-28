@@ -952,3 +952,30 @@ let /spin: (n: #NatType) -> #{node = InductType} /std/Bool/False() =
         "a member named under an instance decorator in its own body contributed no edge: {verdicts:?}",
     );
 }
+
+/// `f : BoxP = f`, a group written inline whose member's type is a record holding a proof of `False`, closed with the proof read off it: the member's type yields no sort, so its group owes no descent of its own, and the closing term is a proof of `False` reached through a group that does not descend.
+const A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD: &str = r#"
+struct /BoxP: pub Type {
+    p: #{node = InductType} /std/Bool/False(),
+}
+
+#{field = Struct(/BoxP, 0)}
+(#{node = Rec} (let f: #{node = StructType} /BoxP() = f; f)).0
+"#;
+
+// What the certifier's own descent gate leaves to proof totality: a group at a type yielding no sort, here a record holding a proof, is classified rather than refused, and the proof read off its member reaches it as reduced, so the closing term is refused for reaching a recursion that does not descend.
+#[test]
+fn a_proof_read_off_a_group_at_a_record_holding_one_is_refused_for_the_groups_recursion() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD}",
+        PROPOSITIONS,
+        A_PROOF_READ_OFF_A_GROUP_AT_A_RECORD
+    ));
+
+    assert!(
+        verdicts.iter().any(
+            |verdict| verdict.name.is_none() && matches!(verdict.error, Error::NotTotal { .. })
+        ),
+        "{verdicts:?}"
+    );
+}

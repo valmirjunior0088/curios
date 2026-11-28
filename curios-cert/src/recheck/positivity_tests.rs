@@ -1,4 +1,4 @@
-//! Strict positivity as the certifier judges it, and the premise it rests on, of families the elaborator refuses before a module exists: a family nested in itself through an intrinsic carrier, and a family indexed by a declaration that holds it, written in Curios/Core and put to the certifier with nothing in scope, declaring the propositions it uses.
+//! Strict positivity as the certifier judges it, and the premise it rests on, of families the elaborator refuses before a module exists: a family nested in itself through an intrinsic carrier, a family indexed by a declaration that holds it, a recursion rotating its parameters, a definition before its family naming it in its own recursive call's argument, and a summary read under a declaration pair's vectors as they climb, written in Curios/Core and put to the certifier with nothing in scope, declaring the propositions it uses.
 
 use {super::test_support::*, crate::*, curios_common::fill};
 
@@ -896,6 +896,156 @@ fn a_list_matchs_stated_element_type_is_held_to_its_heads() {
             .iter()
             .any(|verdict| verdict.name == Some(global("D"))
                 && matches!(verdict.error, Error::Mismatch { .. })),
+        "{verdicts:?}"
+    );
+}
+
+/// `/R(A, B, C, n)` is `A` at zero and `/R(B, C, moved, k)` past it, a top-level group placed before `/Bad`, which holds an `/R(Nat, Nat, /Bad, n)`: with `moved` the negation of `A`, `/Bad`, entering third, stands first two unfoldings down and left of an arrow five down.
+fn a_rotating_recursion(moved: &str) -> String {
+    fill!(
+        r#"
+induct /Void: pub Type
+end
+
+#{node = Rec}
+let /R: (A: Type, B: Type, C: Type, n: #NatType) -> Type =
+    (A: Type, B: Type, C: Type, n: #NatType) =>
+        #{goal = Type}
+        match n | 0 => A | k + 1 => /R(B, C, ${moved}, k) end;
+
+induct /Bad: pub Type
+| leaf()
+| c(n: #NatType, f: /R(#NatType, #NatType, #{node = InductType} /Bad(), n))
+end
+
+/std/Bool/True/qed()
+"#,
+        moved
+    )
+}
+
+// The summary reads `/Bad` both ways only once its fixpoint has climbed past a second step, each parameter's polarity reaching the next through the call. The control hands `A` on unnegated, which holds `/Bad` strictly at every depth. `curios`'s `tests::rules::positivity_recursion` puts the same declarations to the elaborator under this name. Rename both or neither.
+#[test]
+fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unfoldings_down() {
+    let refusals = |moved: &str| {
+        let module = a_rotating_recursion(moved);
+        core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
+    };
+
+    // The closing term proves `True` and not `False`, so it is all the control has refused.
+    let control = refusals("A");
+    assert!(
+        control.iter().all(|verdict| verdict.name.is_none()),
+        "{control:?}"
+    );
+
+    let verdicts = refusals("(x: A) -> #{node = InductType} /Void()");
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("Bad"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
+        "{verdicts:?}"
+    );
+}
+
+/// `/D(Z, n)` is `Z` at zero and `/D((x: /A) -> /Void, k)` past it, placed before `/A`, which holds a `/D(Nat, n)`: `/A` stands in no arm, only in the argument the recursive call is handed, which lands in the first arm one unfolding down, left of an arrow.
+const A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL: &str = r#"
+induct /Void: pub Type
+end
+
+#{node = Rec}
+let /D: (Z: Type, n: #NatType) -> Type =
+    (Z: Type, n: #NatType) =>
+        #{goal = Type}
+        match n
+        | 0 => Z
+        | k + 1 =>
+            /D(
+                (x: #{node = InductType} /A()) -> #{node = InductType} /Void(),
+                k
+            )
+        end;
+
+induct /A: pub Type
+| a(n: #NatType, f: /D(#NatType, n))
+end
+
+/std/Bool/True/qed()
+"#;
+
+// What a definition placed before a family names besides its own parameters is read through its summary, a declaration named inside the argument its own call is handed among it: `/A` reaches itself at `Neg`, and the family is refused.
+#[test]
+fn a_definition_before_its_family_naming_it_in_its_own_recursive_calls_argument_reaches_it() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL}",
+        PROPOSITIONS,
+        A_DEFINITION_NAMING_ITS_FAMILY_IN_ITS_OWN_CALL
+    ));
+
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("A"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
+        "{verdicts:?}"
+    );
+}
+
+/// `/R(Z, n)` is `/B(Z)` at zero and `{Nat, /R(Z, k)}` past it, placed before the pair `/A` and `/B`, declared as one group: `/A` holds an `/R` of its parameter, `/B` holds its parameter at `held` and an `/A` of it, and `/C` holds an `/A` of itself.
+fn a_summary_under_a_pairs_vectors(held: &str) -> String {
+    fill!(
+        r#"
+induct /Void: pub Type
+end
+
+#{node = Rec}
+let /R: (Z: Type, n: #NatType) -> Type =
+    (Z: Type, n: #NatType) =>
+        #{goal = Type}
+        match n | 0 => #{node = InductType} /B(Z) | k + 1 => {#NatType, /R(Z, k)} end;
+
+induct /A(X: Type): pub Type
+| a(n: #NatType, f: /R(X, n))
+| stop()
+end
+and induct /B(Y: Type): pub Type
+| b(g: ${held})
+| more(x: #{node = InductType} /A(Y))
+end
+
+induct /C: pub Type
+| leaf()
+| c(x: #{node = InductType} /A(#{node = InductType} /C()))
+end
+
+/std/Bool/True/qed()
+"#,
+        held
+    )
+}
+
+// `/A` is walked before `/B` in each sweep of the pair's fixpoint, so its first reading of `/R` meets `/B` at the `Unused` the fixpoint seeds, and only a summary computed again in the next sweep reads `/B`'s parameter left of the arrow, `/A` negative in its own, and `/C`, holding an `/A` of itself, negative in itself. The control holds `/B`'s parameter strictly, and `/C` stands.
+#[test]
+fn a_summary_reads_a_declaration_pairs_vectors_as_each_sweep_has_them() {
+    let refusals = |held: &str| {
+        let module = a_summary_under_a_pairs_vectors(held);
+        core_text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
+    };
+
+    // The closing term proves `True` and not `False`, so it is all the control has refused.
+    let control = refusals("Y");
+    assert!(
+        control.iter().all(|verdict| verdict.name.is_none()),
+        "{control:?}"
+    );
+
+    let verdicts = refusals("(y: Y) -> #{node = InductType} /Void()");
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("C"))
+                && matches!(verdict.error, Error::NotPositive { .. })),
         "{verdicts:?}"
     );
 }
