@@ -41,11 +41,12 @@ pub fn printed_tree_measurements() {
     with_prelude(|prelude| {
         let mut rows = Vec::new();
         for item in items(prelude) {
-            let described = item.describe();
             for definition in item.definitions() {
+                // A term is its definition's, named as the compiler holds it: an item's name is shared by the definitions of one group and the witnesses of one module.
+                let named = definition.name.faithful().to_string();
                 for (part, term) in [("type", &definition.type_), ("body", &definition.body)] {
                     let (tree, graph) = tree_and_graph(term);
-                    rows.push((tree, graph, described.clone(), part));
+                    rows.push((tree, graph, named.clone(), part));
                 }
             }
         }
@@ -62,8 +63,8 @@ pub fn printed_tree_measurements() {
             .filter(|(tree, ..)| *tree > FLOOR)
             .take(8)
             .map(|row| ("largest past the floor", row));
-        for (set, (tree, graph, described, part)) in largest.chain(largest_past) {
-            let term = format!("{set}/{described} ({part})");
+        for (set, (tree, graph, named, part)) in largest.chain(largest_past) {
+            let term = format!("{set}/{named} ({part})");
             read(
                 &format!("{term}/tree"),
                 Measure::Count,

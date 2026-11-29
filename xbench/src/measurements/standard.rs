@@ -544,7 +544,8 @@ fn replays(next: &AtomicUsize) -> Share {
                     .take(padding),
             );
 
-            let declaration = own.describe();
+            // The name its record is filed under: how a diagnostic names an item is shared by every witness of one module.
+            let declaration = written.faithful().to_string();
             let mut replay = Replay {
                 padding: at,
                 place,
