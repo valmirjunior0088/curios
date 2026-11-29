@@ -373,7 +373,7 @@ fn a_page_opens_on_the_declaration_at_its_path_and_lists_each_thing_once() {
     );
     // What the path exposes beside it: two names, each in brief and then in full.
     assert!(
-        shape.contains("<h2>Exposes<span class=\"tally\">2\u{a0}names</span></h2>"),
+        shape.contains("<h2 id=\"pub\">Exposes<span class=\"tally\">2\u{a0}names</span></h2>"),
         "{shape}"
     );
     assert!(
@@ -492,8 +492,9 @@ fn a_name_whole_on_another_page_is_shown_by_its_source_and_the_way_there() {
     assert!(!landing.contains("href=\"#circle\""), "{landing}");
     // The count says the names and the modules apart, each constructor among the names.
     assert!(
-        landing
-            .contains("<h2>Exposes<span class=\"tally\">6\u{a0}names · 1\u{a0}module</span></h2>"),
+        landing.contains(
+            "<h2 id=\"pub\">Exposes<span class=\"tally\">6\u{a0}names · 1\u{a0}module</span></h2>"
+        ),
         "{landing}"
     );
 }
@@ -526,7 +527,7 @@ fn a_witness_stands_on_the_page_of_the_module_that_declares_it() {
     // `Shape` takes part in two witnesses, and the module `Shape` declares neither: its page lists none, and its list of what it holds has no line for them.
     let shape = pages("Shape.crs.html");
     assert!(!shape.contains("<ul class=\"witnesses\">"), "{shape}");
-    assert!(!shape.contains("class=\"section\""), "{shape}");
+    assert!(!shape.contains("href=\"#satisfy\""), "{shape}");
     // Each stands once, where it is written, anchored by its head and the module that declares it, under a count of that module's own.
     let landing = pages("index.html");
     assert!(
@@ -712,6 +713,9 @@ fn the_list_of_what_a_page_holds_stands_in_view_until_it_is_too_long() {
     assert!(page(23, 0).contains("<aside class=\"holds long\">"));
     assert!(page(18, 3).contains("<aside class=\"holds\">"));
     assert!(page(19, 3).contains("<aside class=\"holds long\">"));
+    // The line over the names leads to the section of what the path exposes, and stands where it exposes a name: a page of witnesses alone opens its list on their line.
+    assert!(page(1, 0).contains("<a class=\"section\" href=\"#pub\">Exposes</a>"));
+    assert!(!page(0, 1).contains("<a class=\"section\" href=\"#pub\">Exposes</a>"));
     // One name needs no list before it.
     assert!(!page(1, 0).contains("<ul class=\"brief\">"));
     assert!(page(2, 0).contains("<ul class=\"brief\">"));

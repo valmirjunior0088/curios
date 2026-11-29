@@ -440,10 +440,11 @@ h2 .tally {
   background: var(--amber-wash);
 }
 
-/* What the page holds, by name, then its witnesses under their line, each by what it witnesses. */
-.holds .title {
+/* What the page holds: what its path exposes, by name, then its witnesses, each by what it witnesses, each list under a title that leads to its section. */
+.holds a.section {
   display: block;
-  margin-bottom: 10px;
+  margin: 22px 0 10px;
+  padding: 0;
   font-family: var(--sans);
   font-weight: 600;
   font-size: 11px;
@@ -462,14 +463,7 @@ h2 .tally {
 .holds a:hover {
   color: var(--amber-bright);
 }
-.holds a.section {
-  margin-top: 12px;
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 15px;
-  color: var(--ink);
-}
-.holds .title + a.section {
+.holds a.section:first-child {
   margin-top: 0;
 }
 

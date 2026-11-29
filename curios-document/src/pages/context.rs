@@ -2,7 +2,7 @@
 //!
 //! **Everything a page says of one thing is one cluster.** The source that declares it, the facts its source does not show, its note and the way on hang on one trunk, as the parts of a report's block hang on theirs. A declaration is drawn whole where its address is: with each member's note and anchor, and all of its note. Anywhere else a module exposes it, its cluster is its source, the paragraph its note opens with, and the way to where it is whole — the page of the module its name is too, or the path that declares it.
 //!
-//! **An anchor is a name the page's entries cannot share.** An entry is anchored by its name and its member beneath it, `Shape/circle`, a field as a projection writes it, `Shape.radius`. The declaration a page opens on is the page itself and takes no anchor, and its members take theirs under a leading joint, `/circle` and `.radius`, which no name begins with; a witness is anchored by its head and the module that declares it, and the witnesses' section by `satisfy`, which no declaration is named.
+//! **An anchor is a name the page's entries cannot share.** An entry is anchored by its name and its member beneath it, `Shape/circle`, a field as a projection writes it, `Shape.radius`. The declaration a page opens on is the page itself and takes no anchor, and its members take theirs under a leading joint, `/circle` and `.radius`, which no name begins with; a witness is anchored by its head and the module that declares it, and the two sections by keywords, which no declaration is named: what the path exposes by `pub`, and its witnesses by `satisfy`.
 
 use {
     super::{Bundle, Paragraph, Span, paragraphs, spans, texts},
@@ -20,6 +20,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// How many rows the list of what a page holds may have and still stand in view beside the page; a longer one stands at the top of the page, so that no list scrolls on its own.
 const IN_VIEW: usize = 22;
+
+/// The anchor of a page's section of what its path exposes: the keyword a module exposes a name by, which no declaration is named.
+const EXPOSES: &str = "pub";
 
 /// The anchor of a page's section of witnesses: the keyword, which no declaration is named.
 const WITNESSES: &str = "satisfy";
