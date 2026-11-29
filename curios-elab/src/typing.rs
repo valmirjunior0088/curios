@@ -1466,7 +1466,7 @@ pub struct InductCase<'a> {
     pub actual_indices: &'a [Term],
 }
 
-/// Enter the arm of the constructor `tag` of a match on `head`, a value of `family`, as it was elaborated: each payload binder of `labels`, standing as `vars`, assumed at the constructor's signature `telescope`, the scrutinee refined to the value the case constructs, and the index equations to their most-general solution, as elaboration and the certifier solve them ([`solve_case_indices`]). Hands back the case's target indices and the value it constructs. Typing-only: it touches the context and builds nothing.
+/// Enter the arm of the constructor `tag` of a match on `head`, a value of `family`, as it was elaborated: each payload binder of `labels`, standing as `vars`, assumed at the constructor's signature `telescope`, the scrutinee refined to the value the case constructs, and the index equations to their most-general solution, as elaboration and the certifier solve them ([`solve_case_indices`]), each field read it solves refined as an arm on it refines it ([`refine_head`]). Hands back the case's target indices and the value it constructs. Typing-only: it touches the context and builds nothing.
 pub fn enter_induct_case(
     context: &mut Context,
     head: &Term,
@@ -1495,13 +1495,14 @@ pub fn enter_induct_case(
         vars.to_vec(),
     );
     refine_head(context, head, &value)?;
-    if let Invert::Solved {
-        variables: solutions,
-        ..
-    } = solve_case_indices(context, family.actual_indices, &targets, labels)?
+    if let Invert::Solved { variables, fields } =
+        solve_case_indices(context, family.actual_indices, &targets, labels)?
     {
-        for (name, solution) in solutions {
+        for (name, solution) in variables {
             context.refine(&name, &solution);
+        }
+        for (read, value) in fields {
+            refine_head(context, &read, &value)?;
         }
     }
 

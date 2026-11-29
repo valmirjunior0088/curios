@@ -8,7 +8,7 @@
 //!
 //! # Context specialization
 //!
-//! Reading the goal at the case's targets teaches the *goal* the case's equations, and nothing else: the ambient locals, the body's occurrences of outer variables, and the scrutinee variable itself would all stay at their unrefined types. The other half of the rule is [`specialize`]: the arm is checked in a context specialized by the most-general solution of `actual indices ~ case targets` (plus `scrutinee ~ constructed value` when the scrutinee is a variable). Definitional K — `Eq : Prop` plus proof irrelevance, recorded permanent in `documentation/design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md` — is the license for solving those equations by first-order unification and binding each solved variable to its solution.
+//! Reading the goal at the case's targets teaches the *goal* the case's equations, and nothing else: the ambient locals, the body's occurrences of outer variables, and the scrutinee variable itself would all stay at their unrefined types. The other half of the rule is the context's: the arm is checked in a context specialized by the most-general solution of `actual indices ~ case targets` (plus `scrutinee ~ constructed value` when the scrutinee is a variable). Definitional K — `Eq : Prop` plus proof irrelevance, recorded permanent in `documentation/design/theory/prop-is-strict-proof-irrelevant-and-definitionally-k.md` — is the license for solving those equations by first-order unification and binding each solved variable to its solution.
 //!
 //! The solution is the *shared* unifier's, [`curios_analysis::solve_indices`]: the index equations solved as one problem over the arm's binders and the outer variables the scrutinee's indices name, the scrutinee's variable refined to the case's where both sides are variables, and the occurs check, read through the case equations in force, refusing a cycle (`b := b + 1` through a family parameter, or `t := node(p.0)` under an arm that refined `p.0` to `node(t)`). The elaborator calls the same function, handing it the indices as this checker reads them: it records the solution in its counterfactual refinement store, while the certifier binds each solved variable to its solution as a `let` binds a local, so the arm is checked as written and every reader reads it by value ([`bind_solutions`]). Which locals the solution re-types, and at what type, is shared as well ([`curios_analysis::retyped`], which [`Certifier::bind`] applies wherever it binds over a local that stood for nothing), and so is the scrutinee's own solution ([`curios_analysis::scrutinee_solution`]); the existing `mark`/`retract` bracket scopes the bindings and the re-typed entries exactly to the arm.
 //!
@@ -152,7 +152,11 @@ fn check_arm(
             signature,
             |certifier, binders, payload, targets| {
                 // The forced equations of this case, as one substitution. Where they clash no value of the scrutinee's type is this case, so no reduction takes the arm and it is not typed: an arm a reader wrote there is the elaborator's to refuse, and one a substitution left there was typed where its indices were open.
-                let Some(mut solutions) = specialize(certifier, family, targets, binders)? else {
+                let Invert::Solved {
+                    variables: mut solutions,
+                    fields,
+                } = solve_indices(certifier, &family.indices, targets, binders)?
+                else {
                     return Ok(());
                 };
 
@@ -166,6 +170,7 @@ fn check_arm(
                 let checked = certifier.arm_typed(sized, &value, |certifier| {
                     certifier.tried(|certifier| {
                         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
+                        assumed.extend(fields.iter().cloned());
                         // What the call recorder grades under within the arm: the case the arm names, and the payload binders — an application of one reads as the payload it came from.
                         certifier.assume_arm(sized, &value, binders)?;
                         certifier.assume_payloads(binders)?;
@@ -174,6 +179,7 @@ fn check_arm(
                         let body = arm.open(&refs);
                         let expected = goal_at(goal, scrutinee, &family.indices, targets, &value);
                         bind_solutions(certifier, &solutions)?;
+                        assume_fields(certifier, &fields)?;
 
                         check(certifier, &body, &expected)
                     })
@@ -232,11 +238,14 @@ pub fn enter_arm(
     let payload = cursor.into_args();
     let value = case_value(family, tag, &payload);
 
-    let solved = specialize(certifier, family, &targets, binders)?;
-    let ruled_out = solved.is_none();
-    let mut solutions = solved.unwrap_or_default();
+    let (ruled_out, mut solutions, fields) =
+        match solve_indices(certifier, &family.indices, &targets, binders)? {
+            Invert::Solved { variables, fields } => (false, variables, fields),
+            Invert::Impossible => (true, Vec::new(), Vec::new()),
+        };
     assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
     bind_solutions(certifier, &solutions)?;
+    assume_fields(certifier, &fields)?;
 
     Ok(EnteredArm {
         targets,
@@ -340,19 +349,13 @@ pub fn assume_case_value(
     Ok(assumed)
 }
 
-/// The most-general solution of `actual indices ~ case targets`, as one idempotent substitution — the shared [`solve_indices`], which carries the rule. Empty when the equations force nothing, and `None` where they *clash*: the case is one no value of the scrutinee's type is.
-fn specialize(
-    certifier: &mut Certifier,
-    family: &InductType,
-    targets: &[Term],
-    binders: &[Free],
-) -> Result<Option<Vec<(Free, Term)>>, Error> {
-    Ok(
-        match solve_indices(certifier, &family.indices, targets, binders)? {
-            Invert::Impossible => None,
-            Invert::Solved { variables, .. } => Some(variables),
-        },
-    )
+/// Assume each field read a case's inversion equated, as an arm on that field read assumes its own case ([`Certifier::assume_field`]), after the solved variables are bound, so each is keyed by the spelling the readings inside the arm are handed. Nothing is bound and no identity is minted, so a reader of the finished term reads the arm as written; the enclosing `mark`/`retract` bracket retracts each with the arm.
+fn assume_fields(certifier: &mut Certifier, fields: &[(Term, Term)]) -> Result<(), Error> {
+    for (read, value) in fields {
+        certifier.assume_field(read.clone(), value.clone())?;
+    }
+
+    Ok(())
 }
 
 /// Bind each variable the case solves to its solution, at the solution's own type, as a `let` binds a local: the arm is checked as written, typing reads a solved variable at that type, and every other reader reads the arm by value, the solution substituted. What the scope held of other locals that names the variable is read again where it is bound ([`Certifier::bind`]), and the enclosing `mark`/`retract` bracket retracts all of it with the arm.

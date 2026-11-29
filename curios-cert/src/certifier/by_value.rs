@@ -86,6 +86,21 @@ impl<'s> Certifier<'s> {
     ///
     /// The resolved spelling is computed before the equation is pushed, so it rests only on the equations outside it, which retract no earlier than it does — the view [`ByValue::settle_refinement`] has to reconstruct by withholding, had for free here. Only a local-bearing scrutinee is resolved, since `Scope::refine` records nothing else, and only one with no head a probe presents already. The resolution is a [`Probe`], as a settlement is: a scrutinee with no value at the type level records the written spelling alone.
     pub(crate) fn refine(&mut self, scrutinee: Term, value: Term) -> Result<(), ReduceError> {
+        self.assume_equation(scrutinee, value, false)
+    }
+
+    /// Assume a field read an arm's index inversion solved: within the arm, `read` is `value`, as [`Certifier::refine`] assumes an arm's own case, marked as the inversion's, which the size order reads nothing of ([`Scope::first_solved`](super::Scope::first_solved)).
+    pub(crate) fn assume_field(&mut self, read: Term, value: Term) -> Result<(), ReduceError> {
+        self.assume_equation(read, value, true)
+    }
+
+    /// [`Certifier::refine`] and [`Certifier::assume_field`], the equation `solved` where an inversion concluded it.
+    fn assume_equation(
+        &mut self,
+        scrutinee: Term,
+        value: Term,
+        solved: bool,
+    ) -> Result<(), ReduceError> {
         let (scrutinee, value, resolved) =
             self.read_by_value([&scrutinee, &value], |certifier, [scrutinee, value]| {
                 let resolved = match scrutinee.has_local_free() && scrutinee.head_key().is_none() {
@@ -96,7 +111,7 @@ impl<'s> Certifier<'s> {
                 Ok::<_, ReduceError>((scrutinee, value, resolved))
             })?;
         // What was read off the scope goes where the equations in force change, and an arm that records none — its scrutinee names no local, a literal an outer arm substituted there among them — leaves them as they were.
-        if self.scope.refine(scrutinee, resolved, value) {
+        if self.scope.refine(scrutinee, resolved, value, solved) {
             self.memos.begin_equations();
         }
 
@@ -673,13 +688,20 @@ impl Driver for Certifier<'_> {
         })?)
     }
 
-    /// Plain reduction of the term as a graded call reads it: a door, the term read by value but for a variable an arm's index inversion solved, so a guard's operand and a call's argument read through a witness are read as the call names them.
+    /// Plain reduction of the term as a graded call reads it: a door, the term read by value but for a variable an arm's index inversion solved, so a guard's operand and a call's argument read through a witness are read as the call names them, and with every equation from the first an inversion concluded inwards withheld (`ByValue::withholding`), the size order reading nothing an inversion concluded.
     fn force_graded(&mut self, term: &Term) -> Result<Term, Self::Error> {
+        let withheld = self.scope.first_solved();
         Ok(self.read_graded([term], |certifier, [term]| {
-            certifier.plainly(|certifier| {
-                let forced = certifier.reduce_forced(term)?;
-                unfold_kept_call(certifier, forced)
-            })
+            let read = |certifier: &mut ByValue| {
+                certifier.plainly(|certifier| {
+                    let forced = certifier.reduce_forced(term)?;
+                    unfold_kept_call(certifier, forced)
+                })
+            };
+            match withheld {
+                Some(index) => certifier.withholding(index, read),
+                None => read(certifier),
+            }
         })?)
     }
 

@@ -51,6 +51,8 @@ struct Refinement {
     again: BTreeMap<usize, [Option<Again>; 2]>,
     /// The depth the locals stood at when an arm restated this equation under its solution, or `None` while it answers as recorded. See [`Scope::restate`].
     restated_at: Option<usize>,
+    /// Whether an arm's index inversion concluded this equation, a field read it solved, rather than a case of the arm's own: what the size order reads nothing of ([`Scope::first_solved`]), as it reads nothing of a variable the inversion solved (`Value::solved`).
+    solved: bool,
 }
 
 /// The equations a settlement, or a question asked in a settlement's view, withholds.
@@ -370,7 +372,15 @@ impl Scope {
     /// An equation is a claim about *one* term, so the only sound key is one that identifies terms already definitionally equal, and structural equality is the under-approximation of that which costs nothing to justify. Both spellings satisfy it — the written one *is* the scrutinee, and the reduced one is what the certifier's own reduction says it computes to.
     ///
     /// Keying through `project_erased_universes` would rest on the premise that a universe argument cannot affect what a term computes to, and the premise is false: Core has no eliminator over levels, but `Type u` embeds one *in a term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two instances — and that projection rebuilds every `Type` payload at one ground level, because it is written for the Core-to-ANF hand-off where levels really are irrelevant. Read as a quotient by definitional equality it identifies `Type 0` with `Type 1`, which is the universe hierarchy's whole content. See `crate::recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`.
-    pub fn refine(&mut self, scrutinee: Term, resolved: Option<Term>, value: Term) -> bool {
+    ///
+    /// `solved` marks an equation an arm's index inversion concluded, a field read it solved ([`Scope::first_solved`]).
+    pub fn refine(
+        &mut self,
+        scrutinee: Term,
+        resolved: Option<Term>,
+        value: Term,
+        solved: bool,
+    ) -> bool {
         let recorded = records_case_equation(&scrutinee);
         if recorded {
             self.refinements.push(Refinement {
@@ -380,10 +390,16 @@ impl Scope {
                 reducts: [Reduct::Unasked, Reduct::Unasked],
                 again: BTreeMap::new(),
                 restated_at: None,
+                solved,
             });
         }
 
         recorded
+    }
+
+    /// The position of the first equation in force an arm's index inversion concluded, where one is: a graded call reads with it and every equation inside it withheld (`Certifier::force_graded`), since the size order reads nothing an inversion concluded, and an equation recorded inside one may have been settled on it.
+    pub fn first_solved(&self) -> Option<usize> {
+        self.refinements.iter().position(|entry| entry.solved)
     }
 
     /// Restate the equations in force under an arm's solution, answering each as it was restated, its scrutinee and the case it assumes: each that names a solved variable — in its key, its resolved spelling or its value — is assumed again with the solution substituted through all three, and stops answering until the arm retracts.
@@ -446,13 +462,14 @@ impl Scope {
                     .as_ref()
                     .map(|resolved| resolved.substitute(solutions)),
                 entry.value.substitute(solutions),
+                entry.solved,
             ));
         }
 
         restated
             .into_iter()
-            .map(|(key, resolved, value)| {
-                self.refine(key.clone(), resolved, value.clone());
+            .map(|(key, resolved, value, solved)| {
+                self.refine(key.clone(), resolved, value.clone(), solved);
 
                 (key, value)
             })

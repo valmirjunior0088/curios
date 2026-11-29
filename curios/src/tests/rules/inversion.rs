@@ -1,6 +1,6 @@
 //! Index inversion as one problem: what an arm learns from its index equations, solved in order over one set of flexible variables, and what it may not learn.
 
-use {super::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
 // A variable forced twice is one equation between its two forcings. `refl()` forces its binder at `some(x)` and at `some(y)`, and the second, read through the first, is `some(y) ~ some(x)`, which injectivity takes apart, refining `y` to `x`. The refusal claims `y + 1`, which that solution does not give.
 #[test]
@@ -409,4 +409,204 @@ fn a_record_met_against_a_literal_holding_it_is_impossible() {
     .by_elaborator_in("/never", |error| {
         matches!(error, Error::MatrixUncovered { .. })
     });
+}
+
+// A field read an index equation names is solved as a variable is: a struct pattern binds projections, so `a.x` is the only name a field has, and a `refl()` match on `Eq()(a.x, b.x)` refines `b.x` to `a.x` as one on `Eq()(n, m)` refines `m` to `n`. So two records are one by a match for each field, at a struct as at a tuple, a hypothesis that equates a field is used by a match on it, and a field at `Type` takes the type it is equated with. Each refusal drops one match, and what rested on it is refused where it is written.
+#[test]
+fn a_field_read_an_index_equation_names_is_solved() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq};
+        use /std/Bool/{True, Holds};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        struct Any: Type { T: Type, v: T }
+
+        let fields(a: P, b: P, hx: Eq()(a.x, b.x), hy: Eq()(a.y, b.y)) -> Eq()(a, b) =>
+            let refl() = hx;
+            let refl() = hy;
+            Eq/refl();
+
+        let pair(a: {Nat, Nat}, b: {Nat, Nat}, h0: Eq()(a.0, b.0), h1: Eq()(a.1, b.1)) -> Eq()(a, b) =>
+            let refl() = h0;
+            let refl() = h1;
+            Eq/refl();
+
+        let three(p: P, h: Eq()(p.x, 3)) -> Holds(p.x == 3) =>
+            let refl() = h;
+            True/qed();
+
+        let any(a: Any, e: Eq()(a.T, Nat)) -> Nat =>
+            let refl() = e;
+            a.v + 1;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        ("let refl() = hy;", "let _ = hy;", "/fields"),
+        ("let refl() = h1;", "let _ = h1;", "/pair"),
+        ("let refl() = h;", "let _ = h;", "/three"),
+        ("let refl() = e;", "let _ = e;", "/any"),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// A field read met against a value that holds it as a proper part is the cycle rule's clash: a list field met against a longer list holding it, as `l` met against `[1, ..l]`, so the match needs no arm. The refusal holds another record's field there, which may be anything.
+#[test]
+fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
+    control(
+        r#"
+        use /std/{Nat, Eq, List};
+
+        struct L: Type { l: List(Nat) }
+
+        let never(p: L, q: L, h: Eq()(p.l, [1, ..p.l])) -> Nat => match h end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("h: Eq()(p.l, [1, ..p.l])", "h: Eq()(p.l, [1, ..q.l])")])
+    .by_elaborator_in("/never", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
+// A root solved after one of its fields turns that field's equation into one between the solution's field and the value: `p.x` is equated with `3`, then `p` is solved to a literal whose `x` is `5`, and `5 ~ 3` clashes, so the match needs no arm. The refusal's literal holds `3` there, and the case is reachable.
+#[test]
+fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let never(p: P, h: Eq()((p.x, p), (3, P { x = 5, y = 0 }))) -> Nat => match h end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("P { x = 5, y = 0 }", "P { x = 3, y = 0 }")])
+    .by_elaborator_in("/never", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
+// Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other.
+#[test]
+fn two_fields_of_one_root_stand_aside() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+
+        let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, q.1)) -> Eq()(p.0, q.1) =>
+            let refl() = h;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, q.1)) -> Eq()(p.0, q.1) =>",
+        "let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, p.1)) -> Eq()(p.0, p.1) =>",
+    )])
+    .by_elaborator_in("/apart", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A field equation is assumed in its own arm and read nowhere else: under the `true` arm's match on `h`, `k(p)` reduces to `1` by the equation, and the `false` arm, elaborated after it, reads `k(p)` as no spelling settled and no reduct remembered there left it. The refusal claims the `true` arm's fact in the `false` arm.
+#[test]
+fn a_field_equation_is_read_in_its_own_arm_alone() {
+    control(
+        r#"
+        use /std/{Nat, Eq, Bool};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
+
+        let local(p: P, b: Bool, h: Eq()(p.x, 3)) -> Nat =>
+            match b
+            | true =>
+                let refl() = h;
+                let _: Eq()(k(p), 1) = Eq/refl();
+                0
+            | false =>
+                let _: Eq()(k(p), k(p)) = Eq/refl();
+                0
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("Eq()(k(p), k(p))", "Eq()(k(p), 1)")])
+    .by_elaborator_in("/local", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A recursion whose descent only a field equation shows is not graded as descending: the size order reads what reduction took apart and nothing an inversion concluded, so `p.x`, which the arm's match equates with `j`, is no value below `n`. The control's call names `j` itself. `curios-cert`'s `calls::tests::graded::a_field_read_an_inversion_equated_is_no_descent` holds the certifier's graded reading to the same.
+#[test]
+fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+        use /std/Bool/{True};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let g(n: Nat, p: P, e: (m: Nat) -> Eq()(p.x, m)) -> True =>
+            match n
+            | 0 => True/qed()
+            | j + 1 =>
+                let refl() = e(j);
+                g(j, p, e)
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("g(j, p, e)", "g(p.x, p, e)")])
+    .by_elaborator_in("/g", |error| {
+        matches!(error, Error::PartialInErasedPosition { .. })
+    });
+}
+
+// A report writes a term inside an arm as a program writes it there, under the field equations the arm assumes: under `h`'s match, `k(p)` reduces to `1` by the field equation `p.x = 3`, which no fact in scope states, so the bound `one` asks is filled again where the reader stands and left out of what the report shows. Mutation-checked: with the arm entered for the report without its field equations, the report spells the bound, `one(k(p), @/std/Bool/True/qed())`.
+#[test]
+fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
+    let report = error(
+        r#"
+        use /std/{Nat, Eq};
+        use /std/Bool/{Holds};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
+
+        let one(n: Nat, @_: Holds(n == 1)) -> Nat => n;
+
+        let shown(p: P, h: Eq()(p.x, 3)) -> Nat =>
+            let _: Eq()(match h | refl() => one(k(p)) end, 2) = Eq/refl();
+            0;
+
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(
+        report.contains("match h | refl(@_) => one(k(p)) end, 2)"),
+        "{report}"
+    );
 }
