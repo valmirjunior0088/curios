@@ -644,7 +644,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
     let adopted = declaration.chip.as_deref().map(|word| {
         fact(
             word,
-            "",
+            "squared",
             "the compiler provides it: no source a consumer can read declares it",
         )
     });

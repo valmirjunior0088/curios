@@ -243,7 +243,7 @@ fn a_declaration_states_what_its_source_does_not_show() {
             chip: Some("intrinsic".to_string()),
             ..of(Kind::Structure, true)
         }),
-        [fact("opaque", ""), fact("intrinsic", "")]
+        [fact("opaque", ""), fact("intrinsic", "squared")]
     );
 }
 
