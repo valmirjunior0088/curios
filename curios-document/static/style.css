@@ -212,7 +212,7 @@ h2 .tally {
   text-wrap: pretty;
 }
 
-/* A cluster is everything a page says of one thing, hung on one trunk, the amber rule down its left, as the parts of a report's block hang on theirs. The rule ends where the thing does, and the gap to the next is wider than any gap inside. The line that exposes a declaration's members names nothing of its own, and its trunk is quieter. */
+/* A cluster is everything a page says of one thing, hung on one trunk, the amber rule down its left, as the parts of a report's block hang on theirs. The rule ends where the thing does, and the gap to the next is wider than any gap inside. */
 .cluster {
   margin-top: 46px;
   padding: 2px 0 4px 18px;
@@ -221,9 +221,6 @@ h2 .tally {
 }
 .subject .cluster {
   margin-top: 24px;
-}
-.cluster.exposure {
-  border-left-color: var(--ink-28);
 }
 
 /* What the compiler said, in the source's own words: the signature is its own heading, the name it declares set apart. A line is laid out by the printer; where the column is narrower than it, it folds after one of its own spaces, each marked by the page, under a hanging indent past the spaces the printer indented it by, and nowhere else: an arrow, a path and a call stay whole. A word wider than the column is the one thing that scrolls sideways, inside its box. */
@@ -241,9 +238,6 @@ h2 .tally {
 .subject .signature {
   padding: 16px 20px 16px 18px;
   font-size: 14px;
-}
-.exposure .signature {
-  color: var(--ink-70);
 }
 .signature .line {
   padding-left: calc((var(--indent, 0) + 4) * 1ch);
@@ -310,7 +304,7 @@ h2 .tally {
 .fact.plain {
   border-style: solid;
 }
-.fact.proof {
+.fact.squared {
   border-style: solid;
   border-radius: 3px;
 }

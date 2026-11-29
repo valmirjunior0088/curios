@@ -167,6 +167,15 @@ impl<'a> Bundle<'a> {
         self.subjects.get(path).copied()
     }
 
+    /// The declaration every mark names `named`, as the record first lists it: a type or a concept whose members a line exposes.
+    fn declared(&self, named: &Qualifier) -> Option<&'a Declaration> {
+        self.record
+            .modules
+            .iter()
+            .flat_map(|module| module.declarations())
+            .find(|declaration| declaration.kind != Kind::Witness && declaration.named == *named)
+    }
+
     /// The path a reader holds for the declaration every mark names `named`: the path of the page that opens on it, and its own where none does.
     fn held(&self, named: &Qualifier) -> Qualifier {
         self.held.get(named).copied().unwrap_or(*named)

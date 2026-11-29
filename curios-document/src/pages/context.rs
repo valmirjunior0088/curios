@@ -1,14 +1,13 @@
 //! What a page is made of, prepared in Rust so the templates hold loops and conditionals alone: every href is resolved against the page's depth, every anchor named, every fact and keyword decided here, and a template only places them. A signature arrives as lines of segments rather than text, because the marks the record carries are byte ranges and a template cannot slice — and because the segments are what let the template escape every piece itself, so no string reaches a page unescaped.
 //!
-//! **Everything a page says of one thing is one cluster.** The source that declares it, the facts its source does not show, its note and the way on hang on one trunk, as the parts of a report's block hang on theirs. A declaration is drawn whole where its address is: with each member's note and anchor, and all of its note. Anywhere else a module exposes it, its cluster is its source, the paragraph its note opens with, and the way to where it is whole — the page of the module its name is too, or the path that declares it.
+//! **Everything a page says of one thing is one cluster.** The source that declares it, the facts its source does not show, its note and the way on hang on one trunk, as the parts of a report's block hang on theirs. A declaration is drawn whole where its address is: with each member's note and anchor, and all of its note. Anywhere else a module exposes it, its cluster is its source, the paragraph its note opens with, and the way to where it is whole — the page of the module its name is too, or the path that declares it. A member a module exposes beside its owner is a cluster of the same parts: the line that exposes it, written of it alone, the word for what it is, and the paragraph its note opens with, its name leading to its owner's block.
 //!
 //! **An anchor is a name the page's entries cannot share.** An entry is anchored by its name and its member beneath it, `Shape/circle`, a field as a projection writes it, `Shape.radius`. The declaration a page opens on is the page itself and takes no anchor, and its members take theirs under a leading joint, `/circle` and `.radius`, which no name begins with; a witness is anchored by its head and the module that declares it, and the two sections by keywords, which no declaration is named: what the path exposes by `pub`, and its witnesses by `satisfy`.
 
 use {
     super::{Bundle, Paragraph, Span, paragraphs, spans, texts},
     crate::{
-        Cut, Declaration, Entry, ExposureLine, Kind, Marked, Member, ModuleDocumentation,
-        Signature, Totality,
+        Cut, Declaration, Entry, Kind, Marked, Member, ModuleDocumentation, Signature, Totality,
     },
     askama::Template,
     curios_common::{Class, Keyword, Qualifier},
@@ -94,10 +93,8 @@ struct Brief {
 
 /// Everything a page says of one thing: the source that declares it, the facts its source does not show, its note, and the way on.
 struct Cluster {
-    /// The name a link lands on; none for the declaration the page opens on, which is the page, and for a line that exposes members, which names nothing of its own.
+    /// The name a link lands on; none for the declaration the page opens on, which is the page.
     anchor: Option<String>,
-    /// Whether the cluster is such a line, whose trunk is drawn quieter.
-    exposure: bool,
     /// The head, each line as the printer laid it out.
     head: Vec<Line>,
     members: Vec<MemberBlock>,
@@ -137,7 +134,7 @@ struct MemberBlock {
 /// A fact of a declaration its source does not show, or shows in one word easily passed over: the word a report says it in, how its pill is drawn, and what it means.
 struct Fact {
     word: String,
-    /// `plain` for a straight outline, `proof` for a squared one, nothing for a dashed one.
+    /// `plain` for a straight outline, `squared` for the one that says what a thing is, nothing for a dashed one.
     drawing: &'static str,
     meaning: &'static str,
 }
@@ -237,8 +234,25 @@ pub fn page(bundle: &Bundle<'_>, module: &ModuleDocumentation) -> Page {
                 });
                 entries.push(entry(bundle, depth, module, declaration));
             }
-            // The line stands among the entries where the module writes it, and names nothing a list holds.
-            Entry::Exposure(line) => entries.push(exposure(bundle, depth, line)),
+            // Each member a line exposes stands where the line does, alone and by its name, as any name the path exposes does.
+            Entry::Exposure(line) => {
+                let owner = bundle.declared(&line.owner);
+                for (name, alone) in line.names.iter().zip(&line.alone) {
+                    let said = owner
+                        .and_then(|owner| owner.members.iter().find(|member| member.name == *name))
+                        .and_then(|member| member.prose.as_deref());
+                    brief.push(Brief {
+                        keyword: Keyword::Use.spelling(),
+                        name: name.clone(),
+                        said: opening(said),
+                    });
+                    holds.push(Held {
+                        keyword: Keyword::Use.spelling(),
+                        name: name.clone(),
+                    });
+                    entries.push(exposed(bundle, depth, name, alone, owner, said));
+                }
+            }
         }
     }
     // The modules that are no declaration stand after the names, as a block lists them.
@@ -366,7 +380,6 @@ fn whole(bundle: &Bundle<'_>, depth: usize, declaration: &Declaration, subject: 
 
     Cluster {
         anchor: Some(declaration.name.clone()),
-        exposure: false,
         head: lines(
             segments(bundle, depth, &drawn.head),
             Some(&declaration.name),
@@ -457,18 +470,44 @@ pub fn member_anchor(owner: &Declaration, member: &Member, subject: bool) -> Str
     }
 }
 
-/// The cluster of the line by which a module exposes a declaration's members: the line alone.
-fn exposure(bundle: &Bundle<'_>, depth: usize, line: &ExposureLine) -> Cluster {
+/// The cluster of a member a module exposes beside its owner, `name` of `owner`: the line that exposes it, written of it alone, what it is in one word, and the paragraph its note opens with. Its name on that line leads to where it is whole, its owner's block.
+fn exposed(
+    bundle: &Bundle<'_>,
+    depth: usize,
+    name: &str,
+    alone: &Signature,
+    owner: Option<&Declaration>,
+    said: Option<&[String]>,
+) -> Cluster {
     Cluster {
-        anchor: None,
-        exposure: true,
-        head: lines(segments(bundle, depth, &line.signature), None),
+        anchor: Some(name.to_string()),
+        head: lines(segments(bundle, depth, alone), None),
         members: Vec::new(),
         closer: Vec::new(),
-        facts: Vec::new(),
-        prose: Vec::new(),
+        facts: owner.and_then(membership).into_iter().collect(),
+        prose: opening(said).into_iter().collect(),
         door: None,
         home: None,
+    }
+}
+
+/// What a member of `owner` is, which the line that exposes it does not say: a constructor of an inductive, a method of a concept.
+fn membership(owner: &Declaration) -> Option<Fact> {
+    let fact = |word: &str, meaning| Fact {
+        word: word.to_string(),
+        drawing: "squared",
+        meaning,
+    };
+    match owner.kind {
+        Kind::Inductive => Some(fact(
+            "constructor",
+            "a constructor of its type: it builds a value of the type, and a match takes one apart",
+        )),
+        Kind::Concept => Some(fact(
+            "method",
+            "a method of its concept: each witness of the concept defines it",
+        )),
+        Kind::Definition | Kind::Structure | Kind::Witness | Kind::Foreign => None,
     }
 }
 
@@ -488,7 +527,6 @@ fn lone(
 
     Cluster {
         anchor: Some(name.clone()),
-        exposure: false,
         head: vec![Line {
             indent: 0,
             segments: vec![
@@ -613,7 +651,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
     let proof = declaration.proof.then(|| {
         fact(
             "proof",
-            "proof",
+            "squared",
             "its type is a proposition: it states a fact, and its body proves it",
         )
     });

@@ -31,6 +31,7 @@ use {
         ops::Range,
         path::PathBuf,
         rc::Rc,
+        slice,
         sync::Arc,
     },
 };
@@ -475,6 +476,20 @@ impl Reader<'_> {
             exposure.signature = self
                 .signature(module, None, print_exposure_head(&owner, &exposure.names))
                 .signature;
+            // The same line of each member alone, printed as the whole one is: a page shows a member by it.
+            let alone = exposure
+                .names
+                .iter()
+                .map(|name| {
+                    self.signature(
+                        module,
+                        None,
+                        print_exposure_head(&owner, slice::from_ref(name)),
+                    )
+                    .signature
+                })
+                .collect();
+            exposure.alone = alone;
         }
     }
 
@@ -482,7 +497,7 @@ impl Reader<'_> {
     ///
     /// **A page shows what it offers, not what it wrote.** Where the declaration lives decides only what its entry says of it: every mark names it by one path ([`Declaration::named`]), its own where this page is where a consumer finds it, and a module with no page — a private child, or a root a consumer cannot name — is not named at all, because for a consumer this page is where the declaration lives. A name declared on this page is skipped, since its own item already placed it, and one declared outside this unit is skipped because nothing here can read it.
     ///
-    /// **A member is no declaration of its own.** A constructor or a concept's method a module exposes beside its owner is shown in its owner's block, on its owner's page, so the page that exposes it says the line that does, with the member linked there.
+    /// **A member is no declaration of its own.** A constructor or a concept's method a module exposes beside its owner is shown in its owner's block, on its owner's page, so the page that exposes it says the line that does, with the member linked there: the line whole, as a block shows it, and written of each member alone, as a page shows each ([`ExposureLine::alone`]).
     fn expose(
         &self,
         module: &Qualifier,
@@ -525,6 +540,7 @@ impl Reader<'_> {
                             text: String::new(),
                             marks: Vec::new(),
                         },
+                        alone: Vec::new(),
                     }));
                 }
             }

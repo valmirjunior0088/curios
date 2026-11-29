@@ -50,7 +50,7 @@ pub enum Entry {
     Exposure(ExposureLine),
 }
 
-/// The members of one declaration a module exposes beside it by one `pub use` line: the constructors of an inductive, the methods of a concept. They are no declarations of their own, and each is shown in its owner's block.
+/// The members of one declaration a module exposes beside it by one `pub use` line: the constructors of an inductive, the methods of a concept. They are no declarations of their own: each is shown in its owner's block, and a page shows each where its module exposes it by the line written of it alone ([`ExposureLine::alone`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
 pub struct ExposureLine {
@@ -60,6 +60,8 @@ pub struct ExposureLine {
     pub names: Vec<String>,
     /// The line as a module writes it, `pub use Option/{none, some}`, the owner and each member marked as a signature's names are.
     pub signature: Signature,
+    /// The line written of each member alone, in `names`' order and marked as the whole one is, `pub use Option/{none}`: what a page shows of one member where its module exposes it.
+    pub alone: Vec<Signature>,
 }
 
 /// What kind of declaration a page entry is.

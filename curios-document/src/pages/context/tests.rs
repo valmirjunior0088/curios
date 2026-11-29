@@ -222,7 +222,7 @@ fn a_declaration_states_what_its_source_does_not_show() {
             totality: Some(Totality::Total),
             ..of(Kind::Definition, false)
         }),
-        [fact("proof", "proof"), fact("total", "plain")]
+        [fact("proof", "squared"), fact("total", "plain")]
     );
     assert_eq!(
         stated(&Declaration {

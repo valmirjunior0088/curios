@@ -181,6 +181,19 @@ fn the_standard_library_documents_from_the_archive() {
     assert_eq!(exposed.signature.text, "pub use Ordering/{lt, eq, gt}");
     assert_eq!(
         exposed
+            .alone
+            .iter()
+            .map(|alone| alone.text.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "pub use Ordering/{lt}",
+            "pub use Ordering/{eq}",
+            "pub use Ordering/{gt}",
+        ],
+        "the line is written of each member alone too"
+    );
+    assert_eq!(
+        exposed
             .signature
             .marks
             .iter()

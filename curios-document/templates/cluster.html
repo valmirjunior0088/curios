@@ -1,7 +1,7 @@
-{#- Everything a page says of one thing, on one trunk: the source that declares it with the facts its source does not show on its corner, its note, and the way on — the page of the module the name is too, said in the line that declares one with what it exposes, or the path that declares it. The line by which a module exposes a declaration's members is its source alone. -#}
+{#- Everything a page says of one thing, on one trunk: the source that declares it with the facts its source does not show on its corner, its note, and the way on — the page of the module the name is too, said in the line that declares one with what it exposes, or the path that declares it. A member a module exposes beside its owner is the line that exposes it, written of it alone. -#}
 {%- import "signature.html" as sig -%}
 {%- import "prose.html" as words -%}
-<article class="cluster{% if cluster.exposure %} exposure{% endif %}"{% if let Some(anchor) = cluster.anchor %} id="{{ anchor }}"{% endif %}>
+<article class="cluster"{% if let Some(anchor) = cluster.anchor %} id="{{ anchor }}"{% endif %}>
     <div class="head">
         <div class="signature">
             {%- for line in cluster.head %}

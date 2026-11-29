@@ -113,6 +113,10 @@ fn record() -> Documentation {
                         owner: Qualifier::from(["shapes", "Shape", "Shape"]),
                         names: vec!["circle".to_string(), "square".to_string()],
                         signature: signature("pub use Shape/{circle, square}"),
+                        alone: vec![
+                            signature("pub use Shape/{circle}"),
+                            signature("pub use Shape/{square}"),
+                        ],
                     }),
                     Entry::Declaration(declaration(
                         Kind::Concept,
@@ -480,16 +484,31 @@ fn a_name_whole_on_another_page_is_shown_by_its_source_and_the_way_there() {
         landing.find("id=\"origin\"").unwrap() < landing.find("id=\"geometry\"").unwrap(),
         "{landing}"
     );
-    // The line that exposes constructors beside their owner is a cluster of the line alone: no anchor, and no row of a list, each constructor being a line of its owner's block. A line may fold after each of its spaces, and nowhere inside the path and its braces.
+    // A constructor a line exposes beside its owner is a name of the path as any other: a cluster under its name, the line written of it alone, the word for what it is, which that line does not say, and the paragraph its note opens with; and a row of each list, under the word the line exposes it by. A line may fold after each of its spaces, and nowhere inside the path and its braces.
+    let circle = cluster(&landing, "circle");
     assert!(
-        landing.contains("<article class=\"cluster exposure\">"),
-        "{landing}"
+        circle.contains("pub <wbr>use <wbr>Shape/{circle}"),
+        "{circle}"
     );
     assert!(
-        landing.contains("pub <wbr>use <wbr>Shape/{circle, <wbr>square}"),
+        circle.contains(concat!(
+            "<span class=\"fact squared\" title=\"a constructor of its type: ",
+            "it builds a value of the type, and a match takes one apart\">constructor</span>"
+        )),
+        "{circle}"
+    );
+    assert!(circle.contains("What circle holds."), "{circle}");
+    assert!(!landing.contains("{circle, "), "{landing}");
+    assert_eq!(
+        landing
+            .matches(concat!(
+                "<a href=\"#circle\"><span class=\"kind\">use</span>",
+                "<span class=\"label\">circle</span></a>"
+            ))
+            .count(),
+        2,
         "{landing}"
     );
-    assert!(!landing.contains("href=\"#circle\""), "{landing}");
     // The count says the names and the modules apart, each constructor among the names.
     assert!(
         landing.contains(
@@ -517,6 +536,35 @@ fn a_name_whole_on_a_page_that_opens_on_it_is_said_by_that_pages_path() {
         geometry.contains("declared at <a href=\"Shape.crs.html\">/shapes/Shape</a>"),
         "{geometry}"
     );
+}
+
+#[test]
+fn a_member_a_line_exposes_says_what_it_is() {
+    let mut record = record();
+    // The root exposes its concept's method beside it, as it exposes its family's constructors.
+    record.modules[0]
+        .entries
+        .push(Entry::Exposure(ExposureLine {
+            owner: Qualifier::from(["shapes", "Area"]),
+            names: vec!["area".to_string()],
+            signature: signature("pub use Area/{area}"),
+            alone: vec![signature("pub use Area/{area}")],
+        }));
+    let landing = pages(&record)("index.html");
+
+    // The line says neither: a constructor of an inductive, and a method of a concept.
+    let square = cluster(&landing, "square");
+    assert!(square.contains(">constructor</span>"), "{square}");
+    assert!(!square.contains(">method</span>"), "{square}");
+    let area = cluster(&landing, "area");
+    assert!(
+        area.contains(concat!(
+            "<span class=\"fact squared\" title=\"a method of its concept: ",
+            "each witness of the concept defines it\">method</span>"
+        )),
+        "{area}"
+    );
+    assert!(!area.contains(">constructor</span>"), "{area}");
 }
 
 #[test]
