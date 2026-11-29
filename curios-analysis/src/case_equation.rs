@@ -1,4 +1,4 @@
-//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which value of a scrutinee is another case than an arm's, what an elimination reads a stuck scrutinee as, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, and which terms an equation answers.
+//! What both checkers share about an arm's case equation and the scrutinee it is recorded under: which spellings of a scrutinee carry one, which value of a scrutinee is another case than an arm's, what an elimination reads a stuck scrutinee as, how far a dispatch is opened to resolve its spelling, which recorded equation a probe could reach, which ones its threshold tells it apart from, and which terms an equation answers.
 
 #[cfg(test)]
 mod tests;
@@ -12,9 +12,10 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Apply, Atom, Bound, Cases, Cost, Declaration, Free, Func, Global, Instance, Intrinsic,
-        Keys, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant, bool_value,
-        is_bool_connective, value_former,
+        Keys, LinearViews, Nat, ReduceError, Reducer, Subterm, Telescope, Term, Variant,
+        bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
+    curios_num::Integer,
     std::{collections::HashMap, mem, slice},
 };
 
@@ -432,6 +433,8 @@ pub enum Answered {
 /// **Nothing is reduced.** Both terms are reduced already, so the readers are handed a driver that takes every term as it stands (`Reduced`): forcing the term would ask the reducer for the stuck form it is in the middle of probing, forcing the key would meet the key's own equation and read the case value in its place, and forcing an operand again is a lookup at least, and a reduction where the memo has none, at every operand of every stuck form a lookup is made at. A node the fold left as written below an operand — a connective's right operand behind a stuck left — is read as the atom it spells, which declines where reducing it might have answered.
 ///
 /// **Only two terms of one kind are put to the readers.** The chain is written for the two sides of one comparison, which have one type, and a lookup presents whatever stuck form reduction reached: a pair is read only where both produce a `Bool` or both produce a value of one carrier.
+///
+/// **A probe asks it only of an equation whose threshold its form may meet** ([`Thresholds::meet`]): a checker files each reduced spelling's threshold as it settles it and reads the form's once, so a catch-all's equations cost a probe a comparison each, not a reading.
 pub fn answers(
     driver: &mut impl IntrinsicDriver,
     term: &Term,
@@ -548,6 +551,124 @@ fn produces(intrinsic: &Intrinsic) -> Option<Carrier> {
         }),
         Declaration::Opaque => None,
     }
+}
+
+/// What a case equation is told apart by before [`answers`] reads it: the threshold of a comparison, the relation and the constant its linear view is read at, at the polarity that gives a proposition and its negation one reading (`LinearForm::polarized`) — `<` as the `<=` of its successor, `!=` as the negation of `==`, an equality oriented by its atoms, and an equality of a sum of naturals against zero as its order comparison.
+///
+/// **Two comparisons the readers hold one, or one the negation of the other, have one threshold**, since the readers hold two comparisons one where their views agree once aligned. The atoms are left out: they are what the equations of one catch-all share, and two atoms the readers hold one need not be one term.
+///
+/// **It is what the equations a literal match's catch-all records differ by**: `n == 1`, …, `n == 40` read the same local, and only their constants tell them apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Threshold {
+    order: bool,
+    constant: Integer,
+}
+
+impl Threshold {
+    /// The threshold of a `Nat` or `Int` comparison whose view keeps an atom.
+    fn of(comparison: &Intrinsic) -> Option<Self> {
+        let (relation, form, _) = LinearViews::default().polarized(comparison)?;
+        Some(Threshold {
+            order: relation == Operation::AtMost,
+            constant: form.constant,
+        })
+    }
+}
+
+/// The thresholds a stuck form may meet an equation at ([`probe_thresholds`]).
+#[derive(Clone, Debug)]
+pub enum Thresholds {
+    /// Every one: reading the form could take one of its atoms for another, or distribute a product, which moves what its comparisons read.
+    Any,
+    /// Those of the comparisons the form is or holds under its connectives.
+    Among(Vec<Threshold>),
+}
+
+impl Thresholds {
+    /// Whether an equation at `threshold` may answer the form: always, for an equation with none ([`equation_threshold`]). Where it may not, [`answers`] is silent of the pair, and [`answers_classed`] gives it nothing.
+    pub fn meet(&self, threshold: Option<&Threshold>) -> bool {
+        match (self, threshold) {
+            (Thresholds::Any, _) | (_, None) => true,
+            (Thresholds::Among(among), Some(threshold)) => among.contains(threshold),
+        }
+    }
+}
+
+/// The threshold of an equation whose reduced spelling is `spelling`: a `Nat` or `Int` comparison, under any connective with a literal, with no product the readers distribute, no metavariable and no atom but locals and closed operations — so no classing takes one of its atoms for another, and no solution moves it once filed. `None` for any other spelling, which every stuck form may meet.
+pub fn equation_threshold(
+    driver: &mut impl IntrinsicDriver,
+    spelling: &Term,
+) -> Result<Option<Threshold>, ReduceError> {
+    if spelling.has_metavar() || stuck_product(spelling) {
+        return Ok(None);
+    }
+    let mut thresholds = Vec::new();
+    if !comparisons(spelling, &mut thresholds) || thresholds.len() != 1 {
+        return Ok(None);
+    }
+    let inert = atoms_in(&mut Reduced(driver), spelling)?
+        .iter()
+        .all(|atom| match &**atom {
+            Subterm::Var(_) => true,
+            Subterm::Intrinsic(_) => !atom.has_local_free(),
+            _ => false,
+        });
+
+    Ok(thresholds.pop().filter(|_| inert))
+}
+
+/// The thresholds `form`, a stuck form a probe puts to the equations, may meet one at: those of each comparison it is or holds under its connectives, read as it stands and as the readers prepare it. [`Thresholds::Any`] where either reading has a product the readers distribute, or atoms some two of which may be one.
+pub fn probe_thresholds(
+    driver: &mut impl IntrinsicDriver,
+    form: &Term,
+) -> Result<Thresholds, ReduceError> {
+    let Subterm::Intrinsic(intrinsic) = &**form else {
+        return Ok(Thresholds::Among(Vec::new()));
+    };
+    let prepared = Term::intrinsic(driver.prepare(intrinsic.clone()));
+    let readings = match prepared == *form {
+        true => vec![form.clone()],
+        false => vec![form.clone(), prepared],
+    };
+    let mut among = Vec::new();
+    for reading in &readings {
+        if stuck_product(reading) || classable(&atoms_in(&mut Reduced(driver), reading)?) {
+            return Ok(Thresholds::Any);
+        }
+        comparisons(reading, &mut among);
+    }
+
+    Ok(Thresholds::Among(among))
+}
+
+/// The thresholds of the comparisons `term` is or holds under its `Bool` connectives, pushed onto `found`: whether every other leaf is a literal.
+fn comparisons(term: &Term, found: &mut Vec<Threshold>) -> bool {
+    recurse(|| match &**term {
+        Subterm::Intrinsic(Intrinsic::Bool(_)) => true,
+        Subterm::Intrinsic(
+            Intrinsic::BoolAnd(left, right)
+            | Intrinsic::BoolOr(left, right)
+            | Intrinsic::BoolXor(left, right)
+            | Intrinsic::BoolEql(left, right)
+            | Intrinsic::BoolNeq(left, right),
+        ) => {
+            let left = comparisons(left, found);
+            comparisons(right, found) && left
+        }
+        Subterm::Intrinsic(comparison) => match Threshold::of(comparison) {
+            Some(threshold) => {
+                found.push(threshold);
+                true
+            }
+            None => false,
+        },
+        _ => false,
+    })
+}
+
+/// Whether `term` holds a product of sums the readers distribute before they compare it.
+fn stuck_product(term: &Term) -> bool {
+    Nat::has_stuck_product(term) || int_has_stuck_product(term)
 }
 
 /// A driver that takes every term as reduced already: asked to reduce one it hands it back, and what the readers build is still charged to the checker's own driver.

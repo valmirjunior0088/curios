@@ -29,8 +29,9 @@ use {
         unread_payload,
     },
     curios_analysis::{
-        Answered, RESOLVED_SPELLING_LAYERS, ScrutineeRead, answers, answers_classed, atoms_within,
-        could_answer, read_operands, read_scrutinee, read_scrutinee_classed, refold, tested_arm,
+        Answered, RESOLVED_SPELLING_LAYERS, ScrutineeRead, Thresholds, answers, answers_classed,
+        atoms_within, could_answer, probe_thresholds, read_operands, read_scrutinee,
+        read_scrutinee_classed, refold, tested_arm,
     },
     curios_common::recurse,
     curios_core::{
@@ -335,18 +336,21 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
     let admitted = admitted(certifier, &canonical, &proofs)?;
-    let answer = put_to_reducts(certifier, &canonical, &admitted);
+    // What a settled spelling's threshold must be for the shared rule to be asked of it.
+    let thresholds = probe_thresholds(certifier, &canonical)?;
+    let answer = put_to_reducts(certifier, &canonical, &thresholds, &admitted);
     // The equations the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
     let read = certifier.asked_among(&admitted);
-    certifier.record_stuck(&canonical, &read);
+    certifier.record_stuck(&canonical, &thresholds, &read);
 
     answer
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `admitted` being the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation settled in turn, until one answers or none is left.
+/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `thresholds` being the thresholds it meets a settled spelling at and `admitted` the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation settled in turn, until one answers or none is left.
 fn put_to_reducts(
     certifier: &mut ByValue,
     canonical: &Term,
+    thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Option<Term>, ReduceError> {
     // The equations already put to the shared rule, so each is asked once however many settlements the loop makes.
@@ -356,13 +360,22 @@ fn put_to_reducts(
         if let Some(refined) = certifier.refinement_of_reduct(canonical) {
             return Ok(Some(refined));
         }
-        // The settled spellings once more, by the rule both reducers share: a term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is.
-        for (index, reduct, value) in certifier.settled_refinements(admitted) {
-            if consulted.contains(&index) {
+        // The settled spellings once more, by the rule both reducers share: a term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is. One whose threshold the form does not meet is passed over unread, the rule being silent of it.
+        for settled in certifier.settled_refinements(admitted) {
+            if consulted.contains(&settled.index) {
                 continue;
             }
-            consulted.push(index);
-            if let Some(answer) = answered(certifier, index, canonical, &reduct, &value)? {
+            consulted.push(settled.index);
+            if !thresholds.meet(settled.threshold.as_ref()) {
+                continue;
+            }
+            if let Some(answer) = answered(
+                certifier,
+                settled.index,
+                canonical,
+                &settled.reduct,
+                &settled.value,
+            )? {
                 return Ok(Some(answer));
             }
         }
@@ -420,15 +433,19 @@ pub fn kept_spelling(
     let Some(spelled) = certifier.scope.again(index, below, certifier.plain()) else {
         return Ok(None);
     };
-    let (reduct, probes) = (spelled.reduct.clone(), spelled.probes.clone());
+    let (reduct, threshold, probes) = (
+        spelled.reduct.clone(),
+        spelled.threshold.clone(),
+        spelled.probes.clone(),
+    );
 
     if certifier.settling(index, height, |certifier| {
         answers_a_probe(certifier, below, &probes)
     })? {
         return Ok(None);
     }
-    for (_, admitted) in probes.stuck() {
-        for &other in admitted {
+    for stuck in probes.stuck() {
+        for &other in &stuck.read {
             if !stands_one_height_down(certifier, other, below) {
                 return Ok(None);
             }
@@ -437,6 +454,7 @@ pub fn kept_spelling(
 
     Ok(Some(Again {
         reduct,
+        threshold,
         probes,
         unchanged: true,
     }))
@@ -465,7 +483,8 @@ fn answers_a_probe(
         }
     }
 
-    for (canonical, _) in probes.stuck() {
+    for stuck in probes.stuck() {
+        let canonical = &stuck.form;
         let proofs = certifier.proofs_named(canonical)?;
         let admitted = certifier.withholding(0, |certifier| {
             certifier.plainly(|certifier| could_answer(certifier, &key, canonical, &proofs))
@@ -480,9 +499,12 @@ fn answers_a_probe(
         {
             certifier.settle_refinement(added, key.clone())?;
         }
+        let met = stuck
+            .thresholds
+            .meet(certifier.scope.own_threshold(added, certifier.plain()));
         if let Some(Some(reduct)) = certifier.scope.own_reduct(added, certifier.plain())
             && (reduct == *canonical
-                || answered(certifier, added, canonical, &reduct, &value)?.is_some())
+                || met && answered(certifier, added, canonical, &reduct, &value)?.is_some())
         {
             return Ok(true);
         }

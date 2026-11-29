@@ -13,10 +13,12 @@ mod test_support;
 
 use {
     super::{
-        Again, Certifier, Converted, Error, Sort, canonical_operands, kept_spelling, proof_parts,
-        resolved_spelling, unfold_kept_call,
+        Again, Certifier, Converted, Error, Settled, Sort, canonical_operands, kept_spelling,
+        proof_parts, resolved_spelling, unfold_kept_call,
     },
-    curios_analysis::{Classification, Driver, Erased, ReadsProofs},
+    curios_analysis::{
+        Classification, Driver, Erased, ReadsProofs, Threshold, Thresholds, equation_threshold,
+    },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Polarity,
@@ -314,6 +316,7 @@ impl ByValue<'_, '_> {
                     self.plain,
                     Again {
                         reduct: None,
+                        threshold: None,
                         probes: Rc::default(),
                         unchanged,
                     },
@@ -325,11 +328,13 @@ impl ByValue<'_, '_> {
                 certifier
                     .whnf(own)
                     .and_then(|reduct| canonical_operands(certifier, &reduct))
+                    .and_then(|reduct| thresholded(certifier, reduct))
             });
             let probes = Rc::new(self.certifier.scope.end_probes());
-            let (settled, outcome) = match reduct.probed() {
-                Ok(settled) => (settled, Ok(())),
-                Err(spent) => (None, Err(spent)),
+            let ((settled, threshold), outcome) = match reduct.probed() {
+                Ok(Some((settled, threshold))) => ((Some(settled), threshold), Ok(())),
+                Ok(None) => ((None, None), Ok(())),
+                Err(spent) => ((None, None), Err(spent)),
             };
             let unchanged = self.spelled_below(index, height) == Some(settled.as_ref());
             self.certifier.scope.settle_again(
@@ -338,6 +343,7 @@ impl ByValue<'_, '_> {
                 self.plain,
                 Again {
                     reduct: settled,
+                    threshold,
                     probes,
                     unchanged,
                 },
@@ -368,16 +374,22 @@ impl ByValue<'_, '_> {
             certifier
                 .whnf(key)
                 .and_then(|reduct| canonical_operands(certifier, &reduct))
+                .and_then(|reduct| thresholded(certifier, reduct))
         });
         self.certifier.scope.end_probes();
 
         match reduct.probed() {
             Ok(settled) => {
-                self.certifier.scope.settle_own(index, self.plain, settled);
+                let (settled, threshold) = settled.unzip();
+                self.certifier
+                    .scope
+                    .settle_own(index, self.plain, settled, threshold.flatten());
                 Ok(())
             }
             Err(spent) => {
-                self.certifier.scope.settle_own(index, self.plain, None);
+                self.certifier
+                    .scope
+                    .settle_own(index, self.plain, None, None);
                 Err(spent)
             }
         }
@@ -390,9 +402,16 @@ impl ByValue<'_, '_> {
         }
     }
 
-    /// Record that the settlement in progress put the stuck form `canonical` to the reduced spellings, its scan having read the equations at `read` (`Scope::record_stuck`).
-    pub(crate) fn record_stuck(&mut self, canonical: &Term, read: &[usize]) {
-        self.certifier.scope.record_stuck(canonical, read);
+    /// Record that the settlement in progress put the stuck form `canonical`, meeting a spelling at `thresholds`, to the reduced spellings, its scan having read the equations at `read` (`Scope::record_stuck`).
+    pub(crate) fn record_stuck(
+        &mut self,
+        canonical: &Term,
+        thresholds: &Thresholds,
+        read: &[usize],
+    ) {
+        self.certifier
+            .scope
+            .record_stuck(canonical, thresholds, read);
     }
 
     /// The equations among `admitted` whose reduced spelling this reading's reduction has asked for at the height in view (`Scope::asked_among`).
@@ -410,8 +429,8 @@ impl ByValue<'_, '_> {
         self.certifier.scope.keys_in_force()
     }
 
-    /// The equations in force among `admitted` whose reduced spelling this reading's reduction settled, innermost first, each as its position, that spelling and its value.
-    pub(crate) fn settled_refinements(&self, admitted: &[usize]) -> Vec<(usize, Term, Term)> {
+    /// The equations in force among `admitted` whose reduced spelling this reading's reduction settled, innermost first.
+    pub(crate) fn settled_refinements(&self, admitted: &[usize]) -> Vec<Settled> {
         self.certifier
             .scope
             .settled_refinements(admitted, self.plain)
@@ -718,4 +737,13 @@ impl Driver for Certifier<'_> {
     fn universe_floor(&self) -> usize {
         self.universe_parameters
     }
+}
+
+/// A reduced spelling beside its threshold (`curios_analysis::equation_threshold`), which the scrutinee's settlement files with it.
+fn thresholded(
+    certifier: &mut ByValue,
+    reduct: Term,
+) -> Result<(Term, Option<Threshold>), ReduceError> {
+    let threshold = equation_threshold(certifier, &reduct)?;
+    Ok((reduct, threshold))
 }

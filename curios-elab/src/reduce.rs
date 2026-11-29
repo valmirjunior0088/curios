@@ -29,10 +29,11 @@ use {
         same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
-        Answered, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs, ScrutineeRead, Within,
-        answers, answers_classed, apart_in_instance, atoms_within, case_target_indices,
-        could_answer, holds_no_type, one_up_to_instances, pinned_instance, read_operands,
-        read_scrutinee, read_scrutinee_classed, refold, tested_arm,
+        Answered, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs, ScrutineeRead, Thresholds,
+        Within, answers, answers_classed, apart_in_instance, atoms_within, case_target_indices,
+        could_answer, equation_threshold, holds_no_type, one_up_to_instances, pinned_instance,
+        probe_thresholds, read_operands, read_scrutinee, read_scrutinee_classed, refold,
+        tested_arm,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -1223,7 +1224,9 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     // The spelling a settled entry is compared at: the probe's own, its universes erased.
     let compared = project_erased_universes(&probe);
     let admitted = admitted(context, &probe, &proofs)?;
-    let answer = put_to_spellings(context, value, &probe, &compared, &admitted);
+    // What a settled spelling's threshold must be for the shared rule to be asked of it.
+    let thresholds = probe_thresholds(&mut Reading(&mut *context), &probe)?;
+    let answer = put_to_spellings(context, value, &probe, &compared, &thresholds, &admitted);
     if recording {
         // The entries the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
         let read = admitted
@@ -1233,6 +1236,7 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
         context.record_stuck(Stuck {
             probe,
             compared,
+            thresholds,
             read,
         });
     }
@@ -1240,12 +1244,13 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     answer
 }
 
-/// The scan [`refined_reduct`] puts a stuck form to, `probe` being its spelling, `compared` that spelling with its universes erased and `admitted` the entries the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted entry settled in turn, until one answers or none is left.
+/// The scan [`refined_reduct`] puts a stuck form to, `probe` being its spelling, `compared` that spelling with its universes erased, `thresholds` the thresholds it meets a settled spelling at and `admitted` the entries the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted entry settled in turn, until one answers or none is left.
 fn put_to_spellings(
     context: &mut Context,
     value: &Term,
     probe: &Term,
     compared: &Term,
+    thresholds: &Thresholds,
     admitted: &[(usize, Term)],
 ) -> Result<Option<Term>, ReduceError> {
     if context.visible_scrutinee_entries().next().is_none() {
@@ -1265,7 +1270,8 @@ fn put_to_spellings(
             Scan::Miss => None,
         };
         // The settled spellings once more, by the rule both reducers share, before another settlement is paid for: the certifier's order.
-        if let Some(answer) = answered(context, value, probe, admitted, &mut consulted)? {
+        if let Some(answer) = answered(context, value, probe, thresholds, admitted, &mut consulted)?
+        {
             return Ok(Some(answer));
         }
         let Some((frame, key, original)) = unsettled else {
@@ -1316,13 +1322,14 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
     Ok(taken)
 }
 
-/// What the shared rule says of a stuck reduct against each settled entry among `admitted`, innermost first: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point.
+/// What the shared rule says of a stuck reduct against each settled entry among `admitted`, innermost first: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
 ///
 /// Read at the unerased spellings, since the readers compare numbers up to universe instances themselves, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
 fn answered(
     context: &mut Context,
     value: &Term,
     probe: &Term,
+    thresholds: &Thresholds,
     admitted: &[(usize, Term)],
     consulted: &mut Vec<(usize, Term)>,
 ) -> Result<Option<Term>, ReduceError> {
@@ -1334,6 +1341,7 @@ fn answered(
                 Some(Some(settled)) => Some((
                     (frame, key.clone()),
                     settled.unerased.clone(),
+                    settled.threshold.clone(),
                     entry.value.clone(),
                 )),
                 _ => None,
@@ -1341,13 +1349,15 @@ fn answered(
         )
         .collect::<Vec<_>>();
 
-    for (entry, unerased, assumed) in settled {
+    for (entry, unerased, threshold, assumed) in settled {
         if consulted.contains(&entry) {
             continue;
         }
         let (frame, registered) = entry.clone();
         consulted.push(entry);
-        if levels_clash_to_conversion(context, value, &unerased)? {
+        if !thresholds.meet(threshold.as_ref())
+            || levels_clash_to_conversion(context, value, &unerased)?
+        {
             continue;
         }
         // Where the rule hands a question back, the elaborator's conversion answers it — unless reduction is plain, which asks nothing. The certifier's steps, in the certifier's order.
@@ -1808,6 +1818,9 @@ fn answers_a_probe(
             if settled.compared == stuck.compared {
                 return Ok(true);
             }
+            if !stuck.thresholds.meet(settled.threshold.as_ref()) {
+                continue;
+            }
             // The steps [`answered`] takes, but for a whole comparison, which may hold two instances at one and is counted an answer unasked.
             let answer = match answers(
                 &mut Reading(&mut *context),
@@ -1870,6 +1883,10 @@ fn settle_at(
     let settled = context.settling(frame, &key, height, |context| {
         reduce(context, start.clone())
             .and_then(|reduct| reduct_spelling(context, &reduct))
+            .and_then(|unerased| {
+                let threshold = equation_threshold(&mut Reading(&mut *context), &unerased)?;
+                Ok((unerased, threshold))
+            })
             .probed()
     });
     let probes = Rc::new(context.end_probes());
@@ -1888,14 +1905,17 @@ fn settle_at(
             let unsolved = unsolved
                 || reduct
                     .as_ref()
-                    .is_some_and(|unerased| !unerased.metavars().is_empty());
+                    .is_some_and(|(unerased, _)| !unerased.metavars().is_empty());
             // And what a rewrite of levels could: a universe metavariable the key or its spelling holds.
-            let universes =
-                start.has_universe_meta() || reduct.as_ref().is_some_and(Term::has_universe_meta);
+            let universes = start.has_universe_meta()
+                || reduct
+                    .as_ref()
+                    .is_some_and(|(unerased, _)| unerased.has_universe_meta());
             let footing = context.footing(unsolved, levels, universes, asked);
-            let settled = reduct.map(|unerased| Settled {
+            let settled = reduct.map(|(unerased, threshold)| Settled {
                 compared: project_erased_universes(&unerased),
                 unerased,
+                threshold,
             });
             (settled, footing, Ok(()))
         }

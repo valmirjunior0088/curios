@@ -88,6 +88,7 @@ fn a_settled_spelling_is_read_wherever_its_frame_is_held() {
     let settled = Settled {
         compared: truth(),
         unerased: truth(),
+        threshold: None,
     };
     let entry = |context: &Context| {
         context

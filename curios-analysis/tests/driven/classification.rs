@@ -3,14 +3,15 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Answered, Classes, ScrutineeRead, answers, answers_classed, group_totality, holds_no_type,
-        one_up_to_instances, read_scrutinee, test_support::*,
+        Answered, Classes, ScrutineeRead, Thresholds, answers, answers_classed, equation_threshold,
+        group_totality, holds_no_type, one_up_to_instances, probe_thresholds, read_scrutinee,
+        test_support::*,
     },
     curios_cert::{Certifier, convert},
     curios_common::Qualifier,
     curios_core::{
-        Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat, Reducer,
-        Subterm, Term, Totality,
+        Cases, Exhaustion, Free, Global, Intrinsic, Keyed, Keys, Level, Match, Nat, ReduceError,
+        Reducer, Subterm, Term, Totality,
     },
     curios_num::{Integer, Natural, Rounding},
 };
@@ -282,6 +283,111 @@ fn an_equation_answers_a_term_the_readers_hold_equal_to_its_key() {
         certifier.reading(|certifier| answers(certifier, &commuted, &total, &nat(0))),
         Ok(Answered::Silent)
     );
+}
+
+/// A form the rule answers from an equation meets the equation's threshold, however the readers relate the two: swapped, at the dual, through the successor step between `<` and `<=`, negated, and through the order comparison an equality of a natural against zero is. A form at another constant meets it nowhere, and the rule is silent of it: the literals of one catch-all, and a bound beside them.
+///
+/// The controls are the spellings no threshold tells apart: a key over a call, which classing could take for another call, and a form whose atoms some two of which may be one.
+#[test]
+fn a_form_the_rule_answers_from_an_equation_meets_its_threshold() {
+    let mut certifier = certifier();
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let [a, b] = [1, 2].map(|index| Free::local(index, None));
+    for binder in [&a, &b] {
+        certifier.assume(binder, &nat_type);
+    }
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let local = |binder: &Free| Term::free_var(binder);
+    let truth = |value: bool| Term::intrinsic(Intrinsic::Bool(value));
+    let not = |term: Term| Term::intrinsic(Intrinsic::BoolXor(term, truth(true)));
+    let compare = |intrinsic: Intrinsic| Term::intrinsic(intrinsic);
+
+    let three = compare(Intrinsic::nat_eql(local(&a), nat(3)));
+    let below = compare(Intrinsic::nat_lt(local(&a), nat(5)));
+    let zero = compare(Intrinsic::nat_eql(local(&a), nat(0)));
+    let answered = [
+        (three.clone(), three.clone()),
+        (
+            three.clone(),
+            compare(Intrinsic::nat_eql(nat(3), local(&a))),
+        ),
+        (
+            three.clone(),
+            compare(Intrinsic::nat_neq(local(&a), nat(3))),
+        ),
+        (three.clone(), not(three.clone())),
+        (below.clone(), compare(Intrinsic::nat_le(nat(5), local(&a)))),
+        (
+            below.clone(),
+            compare(Intrinsic::nat_le(
+                Term::intrinsic(Intrinsic::nat_add(local(&a), nat(1))),
+                nat(5),
+            )),
+        ),
+        (zero.clone(), compare(Intrinsic::nat_le(local(&a), nat(0)))),
+        (zero.clone(), compare(Intrinsic::nat_le(nat(1), local(&a)))),
+    ];
+    for (key, form) in answered {
+        let (answer, met) = certifier
+            .reading(|certifier| {
+                let threshold = equation_threshold(certifier, &key)?;
+                assert!(
+                    threshold.is_some(),
+                    "an equation over a local has a threshold"
+                );
+                let met = probe_thresholds(certifier, &form)?.meet(threshold.as_ref());
+                Ok::<_, ReduceError>((answers(certifier, &form, &key, &truth(false))?, met))
+            })
+            .expect("the certifier reads the pair");
+        assert!(matches!(answer, Answered::Value(_)));
+        assert!(
+            met,
+            "a form the rule answers meets the equation's threshold"
+        );
+    }
+
+    for form in [
+        compare(Intrinsic::nat_eql(local(&a), nat(4))),
+        compare(Intrinsic::nat_le(local(&a), nat(1000))),
+    ] {
+        let (answer, met) = certifier
+            .reading(|certifier| {
+                let threshold = equation_threshold(certifier, &three)?;
+                let met = probe_thresholds(certifier, &form)?.meet(threshold.as_ref());
+                Ok::<_, ReduceError>((answers(certifier, &form, &three, &truth(false))?, met))
+            })
+            .expect("the certifier reads the pair");
+        assert_eq!(answer, Answered::Silent);
+        assert!(
+            !met,
+            "a form at another constant meets the equation nowhere"
+        );
+    }
+
+    let called = |binder: &Free| {
+        Term::apply(
+            Term::instance(
+                Global::Authored(Qualifier::from(["g"])),
+                vec![Level::constant(0)],
+            ),
+            [local(binder)],
+        )
+    };
+    let over_a_call = compare(Intrinsic::nat_eql(called(&a), nat(3)));
+    let over_two_calls = compare(Intrinsic::nat_eql(
+        Term::intrinsic(Intrinsic::nat_add(called(&a), called(&b))),
+        nat(4),
+    ));
+    certifier
+        .reading(|certifier| {
+            assert_eq!(equation_threshold(certifier, &over_a_call)?, None);
+            assert!(matches!(
+                probe_thresholds(certifier, &over_two_calls)?,
+                Thresholds::Any
+            ));
+            Ok::<_, ReduceError>(())
+        })
+        .expect("the certifier reads both spellings");
 }
 
 /// One rule says what an elimination reads a stuck scrutinee as, and both reducers ask it: a `Bool` connective as the literal its decision diagram is at every assignment of its atoms — a contradiction across connectives `false`, a tautology `true` — and a structural `Nat` with no floor as the successor its products of two sums distribute to.

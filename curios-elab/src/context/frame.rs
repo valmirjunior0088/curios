@@ -16,6 +16,7 @@ pub use frames::*;
 use {
     super::{BirthTelescope, Footing, Window},
     crate::DeadArm,
+    curios_analysis::{Threshold, Thresholds},
     curios_common::{Keyed, Ordered, Persistent},
     curios_core::{DefinitionKind, Free, MetavarSpine, Term},
     std::{
@@ -132,11 +133,12 @@ pub struct ScrutineeEntry {
     pub equation: usize,
 }
 
-/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at — solved metavariables materialized and universe instances erased, once, when it settles — and the unerased reduct a hit reads its instance from.
+/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at — solved metavariables materialized and universe instances erased, once, when it settles — the unerased reduct a hit reads its instance from, and the threshold a probe's form must meet for the shared rule to be asked of it (`curios_analysis::equation_threshold`).
 #[derive(Debug, Clone)]
 pub struct Settled {
     pub compared: Term,
     pub unerased: Term,
+    pub threshold: Option<Threshold>,
 }
 
 /// What a settlement remembered, beside the deepest frame it read and what else it rests on: it answers only while both stand.
@@ -309,11 +311,12 @@ impl Probes {
     }
 }
 
-/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, and the entries its scan read, those the filter admitted for it that the scan left settled, by the depth of the frame that registers each and its key.
+/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, by the depth of the frame that registers each and its key.
 #[derive(Debug)]
 pub struct Stuck {
     pub probe: Term,
     pub compared: Term,
+    pub thresholds: Thresholds,
     pub read: Vec<(usize, Term)>,
 }
 

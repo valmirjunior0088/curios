@@ -10,9 +10,10 @@ pub use judge::{Driver, Judge};
 
 mod case_equation;
 pub use case_equation::{
-    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, ScrutineeRead, another_case, answers,
-    answers_classed, catch_all_tests, constructed, could_answer, holds_no_type, read_scrutinee,
-    read_scrutinee_classed, records_case_equation, tested_arm,
+    Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, ScrutineeRead, Threshold, Thresholds,
+    another_case, answers, answers_classed, catch_all_tests, constructed, could_answer,
+    equation_threshold, holds_no_type, probe_thresholds, read_scrutinee, read_scrutinee_classed,
+    records_case_equation, tested_arm,
 };
 
 mod classify;

@@ -496,7 +496,7 @@ fn an_equation_is_settled_again_from_its_own_spelling() {
     );
 }
 
-/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height, so what it spends grows with the square of the tests, each probe still putting its form to every test in view: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube.
+/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube.
 ///
 /// Mutation-checked: with no spelling kept, the forty tests run the fixture's certifier out of its budget.
 #[test]
@@ -506,6 +506,20 @@ fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes(
 
     assert!(
         many < 5 * few,
+        "twenty tests spent {few} units and forty {many}"
+    );
+}
+
+/// A stuck form is put to no settled spelling whose threshold it does not meet. Under a catch-all's `n` tests `NatEql(c, k)` at `false`, the probe `NatEql(c, 0)` meets none of their thresholds, each test's constant being its own, so the shared rule is asked of none of them, in the probe's scan or in the test that keeps a spelling, and what the probe spends grows with the tests: twice as many spend less than two and a half times as much. Each read, it grew with their square.
+///
+/// Mutation-checked: with no threshold compared in the scan, or in the test that keeps a spelling, twice as many tests spend more than two and a half times as much.
+#[test]
+fn a_stuck_form_is_put_to_no_settled_spelling_whose_threshold_it_does_not_meet() {
+    let few = catch_all_spent::<21>();
+    let many = catch_all_spent::<41>();
+
+    assert!(
+        2 * many < 5 * few,
         "twenty tests spent {few} units and forty {many}"
     );
 }

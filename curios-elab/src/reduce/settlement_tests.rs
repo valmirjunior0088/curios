@@ -390,6 +390,7 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
                 Some(Settled {
                     compared: anew.clone(),
                     unerased: anew,
+                    threshold: None,
                 }),
                 footing,
             );
@@ -401,7 +402,7 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
     });
 }
 
-/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `n == k` at `false`, registered in one frame as a catch-all registers them, the probe `n == 0`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height, so what it spends grows with the square of the tests, each probe still putting its form to every test in view: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `n == k` at `false`, registered in one frame as a catch-all registers them, the probe `n == 0`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
 ///
 /// Mutation-checked: with no spelling kept, the sixteen tests run the fixture out of its budget.
 #[test]
@@ -412,6 +413,20 @@ fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes(
     assert!(
         many < 5 * few,
         "eight tests spent {few} units and sixteen {many}"
+    );
+}
+
+/// A stuck form is put to no settled spelling whose threshold it does not meet. Under a catch-all's `n` tests `n == k` at `false`, the probe `n == 0` meets none of their thresholds, each test's constant being its own, so the shared rule is asked of none of them, in the probe's scan or in the test that keeps a spelling, and what the probe spends grows with the tests: twice as many spend less than two and a half times as much. Each read, it grew with their square. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no threshold compared in the scan, or in the test that keeps a spelling, the thirty-two tests run the fixture out of its budget.
+#[test]
+fn a_stuck_form_is_put_to_no_settled_spelling_whose_threshold_it_does_not_meet() {
+    let few = catch_all_spent(16);
+    let many = catch_all_spent(32);
+
+    assert!(
+        2 * many < 5 * few,
+        "sixteen tests spent {few} units and thirty-two {many}"
     );
 }
 
