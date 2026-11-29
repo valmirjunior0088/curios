@@ -103,9 +103,9 @@ fn a_sample_reads_as_its_total_and_its_observations() {
     );
 }
 
-/// Every variant runs once untimed, its readings printed by no one, and then a round at a time, each round starting one later: no variant always runs first.
+/// Every contestant runs once untimed, its readings printed by no one, and then a round at a time, each round starting one later: no contestant always runs first.
 #[test]
-fn variants_turn_round_robin_after_an_untimed_round() {
+fn contestants_turn_round_robin_after_an_untimed_round() {
     let ran = RefCell::new(Vec::new());
     let mut first = || ran.borrow_mut().push(("first", UNTIMED.with(Cell::get)));
     let mut second = || ran.borrow_mut().push(("second", UNTIMED.with(Cell::get)));

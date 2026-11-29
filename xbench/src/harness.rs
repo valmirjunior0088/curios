@@ -1,4 +1,4 @@
-//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the variants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run under the recorder inside a span of the harness's own ([`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off the recorder's trace, and nowhere else.
+//! The harness a measurement names its figures through: each reading printed as a line of its record ([`read`]), the contestants it compares turned round-robin after an untimed round ([`turn`]), and a phase of it run under the recorder inside a span of the harness's own ([`phase`]): the phase is read as its span's figures ([`Phase::read`]), and the spans and samples inside it by [`read_span`] and [`read_sample`]. A time, an allocation and a tally are read off the recorder's trace, and nowhere else.
 //!
 //! A measurement is a function of the bench's; what it prints is its record's readings, which the runner files, a process a group.
 
@@ -65,18 +65,18 @@ fn print(line: Line) {
     }
 }
 
-/// Run each of `variants` once untimed, then `rounds` times round-robin, each round starting one variant later than the one before, so no variant always runs first: the order a group interleaves the variants it compares in.
-pub fn turn(rounds: usize, variants: &mut [&mut dyn FnMut()]) {
+/// Run each of `contestants` once untimed, then `rounds` times round-robin, each round starting one contestant later than the one before, so no contestant always runs first: the order a group interleaves the contestants it compares in.
+pub fn turn(rounds: usize, contestants: &mut [&mut dyn FnMut()]) {
     UNTIMED.with(|untimed| untimed.set(true));
-    for variant in variants.iter_mut() {
-        variant();
+    for contestant in contestants.iter_mut() {
+        contestant();
     }
     UNTIMED.with(|untimed| untimed.set(false));
 
-    let count = variants.len();
+    let count = contestants.len();
     for round in 0..rounds {
         for place in 0..count {
-            (variants[(round + place) % count])();
+            (contestants[(round + place) % count])();
         }
     }
 }

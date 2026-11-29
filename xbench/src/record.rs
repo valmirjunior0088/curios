@@ -35,7 +35,7 @@ pub struct Pin {
 
 /// One figure of a sitting: its name within its measurement, what it is counted in, the size it was taken at, and every reading, as taken.
 ///
-/// Each group is an independent batch, and within a batch the measurement's variants ran interleaved, so a disturbance during a group reaches them alike. Within a group is iteration noise; between groups is drift.
+/// Each group is an independent batch, and within a batch the measurement's contestants ran interleaved, so a disturbance during a group reaches them alike. Within a group is iteration noise; between groups is drift.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Figure {
     pub name: String,
