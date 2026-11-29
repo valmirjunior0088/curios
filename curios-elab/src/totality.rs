@@ -451,7 +451,7 @@ fn checked_proof_positions(
 ) -> Result<Vec<Position>, Error> {
     let labels = context.checked_labels(mark);
     let checked = context.split_checked(mark);
-    // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. A place of its own text alone (`own`): a term a neighbour's signature wrote carries the neighbour's position where the neighbour was elaborated beside it and none where it was restored, so a place filed for it would stand in the record of one compile and not of the other.
+    // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. A place of its own text alone (`own`): a term a signature of a unit in scope wrote carries that unit's position where the unit was compiled in the same process and none where it was restored, so a place filed for it would stand in the record of one compile and not of the other. A neighbour of the declaration's own unit is published under no position (`Context::publish`).
     let mut settled = Vec::<SettledPlace>::new();
     let mut placed = HashMap::<Extent, usize>::new();
     // One site per definition and kind of proof, not per position: many recorded terms were settled in one.

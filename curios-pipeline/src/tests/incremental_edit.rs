@@ -516,32 +516,39 @@ fn a_declaration_written_between_two_others_leaves_their_lowerings_kept() {
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
 
-/// `has` unfolds `double` and hands `label` to `List/map`, whose element type is solved to the `Str` that `label`'s text writes.
-const A_NEIGHBOURS_TERM: &str = "use /std/{Nat, Eq, List, Str};
+/// `longs` reads `Row`'s field types and `item`'s signature, both of which name `Item`, in a list literal whose element type is still to be solved.
+const TWO_NEIGHBOURS: &str = "use /std/{Str, List};
 
-pub let double(n: Nat) -> Nat => n + n;
+pub struct Item: pub Type {
+    name: Str,
+}
 
-pub let label(s: Nat) -> Str => \"x\";
+pub let item(s: Str) -> Item => Item { name = s };
 
-pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
+pub struct Row: pub Type {
+    long: Item,
+    aliases: List(Item),
+}
+
+pub let longs(r: Row, s: Str) -> Row => Row { ..r, aliases = [..r.aliases, item(s)] };
 ";
 
-/// A declaration files the places of its own text alone, so it is stored alike elaborated beside its neighbour and elaborated again over a baseline that holds it: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position in a whole compile and none restored, and a place filed for it would stand in `has`'s record in the one and not in the other.
+/// A declaration reads its neighbours as their unit stores them, elaborated beside them or again over them restored: the `Item` that `Row`'s fields and `item`'s signature both name is one node of the table the unit's declarations are published through, as it is one node of the run a stored unit restores them from, so `longs` elaborated again asks what its whole compile asks.
 ///
-/// Mutation-checked: with a place filed for every checked term that carries a position, `has`'s record holds one in `label`'s text compiled whole and none over the baseline, and the unit names it apart.
+/// Mutation-checked: with a declaration published as it was elaborated, and with `Row`'s polarities written back onto the entry it was elaborated to, `longs` asks otherwise compiled whole, and the unit is named apart.
 #[test]
-fn a_declaration_files_the_places_of_its_own_text_alone() {
-    let edited = A_NEIGHBOURS_TERM.replace("n + n", "n + n + 0");
-    let baseline = restored(&unit_of(A_NEIGHBOURS_TERM));
+fn a_reader_of_two_neighbours_asks_what_its_whole_compile_asks() {
+    let edited = TWO_NEIGHBOURS.replace("item(s)] }", "item(s), r.long] }");
+    let baseline = restored(&unit_of(TWO_NEIGHBOURS));
 
     let incremental = recompile_over(&edited, &baseline).unwrap();
 
     assert!(
-        !reuses_body(&baseline, &incremental, "has"),
-        "a declaration that unfolds the edited one was kept"
+        !reuses_body(&baseline, &incremental, "longs"),
+        "the edited declaration was kept"
     );
     assert!(
-        reuses_body(&baseline, &incremental, "label"),
+        reuses_body(&baseline, &incremental, "item"),
         "a declaration no edit reached was elaborated again"
     );
     assert_stored_alike(&unit_of(&edited), &incremental);

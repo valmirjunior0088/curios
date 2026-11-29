@@ -449,17 +449,20 @@ impl<'s> Context<'s> {
             .chain(item.constructors())
             .map(|made| Ok((made.name, zonk(self, &made.type_)?, made.universe_context)))
             .collect::<Result<Vec<_>, Error>>()?;
+        // Consed as a finished item is ([`Context::publish`]): what reads a type here reads the form its unit stores.
+        let sharing = self.underway.published.clone();
         for (name, type_, universe_context) in types.into_iter().chain(made) {
             self.forget(&name);
-            self.declare(&name, &type_);
+            self.declare(&name, &sharing.share(&type_));
             self.set_universe_context(&name, universe_context);
         }
 
         Ok(())
     }
 
-    /// Publish a finished item: bind each of its names to what it elaborated to and file the registry entries it declares, each zonked ([`zonk_published`](crate::zonk_published)). What another declaration reads of this one then holds no metavariable of the state it was elaborated in, which the next declaration replaces, and is what a recompile that keeps the item reads of its baseline.
+    /// Publish a finished item: bind each of its names to what it elaborated to and file the registry entries it declares, each zonked ([`zonk_published`](crate::zonk_published)) and consed in the table the unit's declarations are published through (`Underway::published`). What another declaration reads of this one then holds no metavariable of the state it was elaborated in, which the next declaration replaces, and is the form its unit stores, one node for each structure as it is spelled under no position, whether it was elaborated here or taken from a record. The item the unit holds keeps its positions: the declaration's own judgments and its erasure read those.
     pub(crate) fn publish(&mut self, published: &Published) {
+        let published = &self.consed(published);
         for (name, declaration) in &published.induct_decls {
             self.update_induct(name, declaration.clone());
         }
@@ -515,18 +518,40 @@ impl<'s> Context<'s> {
             }
             Item::Nominal(_) => {}
         }
-        // A declaration's formers and a family's constructors are names its item declares and holds no definition of: each declared here and bound to what the entry just published makes of it, at its declaration's universes, and total by construction.
+        // A declaration's formers and a family's constructors are names its item declares and holds no definition of: each declared here and bound to what the entry just published makes of it, consed with it, at its declaration's universes, and total by construction.
         let item = self.carrying(published.item.clone());
+        let sharing = self.underway.published.clone();
         for made in item.formers().into_iter().chain(item.constructors()) {
             let name = made.name;
             self.forget(&name);
-            self.declare(&name, &made.type_);
-            self.define_published(&name, &made.body, None, false);
+            self.declare(&name, &sharing.share(&made.type_));
+            self.define_published(&name, &sharing.share(&made.body), None, false);
             self.set_universe_context(&name, made.universe_context.clone());
             self.record_definition_totality(&name, curios_core::Totality::Total);
-            self.typing
-                .program
-                .record_definition_value_sort(&name, made.value_sort.as_ref());
+            self.typing.program.record_definition_value_sort(
+                &name,
+                made.value_sort.map(|sort| sharing.share(&sort)).as_ref(),
+            );
+        }
+    }
+
+    /// `published` consed in the table the unit's declarations are published through: its item and every registry entry it declares.
+    fn consed(&self, published: &Published) -> Published {
+        let sharing = &self.underway.published;
+
+        Published {
+            item: published.item.shared(sharing),
+            induct_decls: published
+                .induct_decls
+                .iter()
+                .map(|(name, declaration)| (*name, declaration.shared(sharing)))
+                .collect(),
+            struct_decls: published
+                .struct_decls
+                .iter()
+                .map(|(name, record)| (*name, record.shared(sharing)))
+                .collect(),
+            concepts: published.concepts.clone(),
         }
     }
 
@@ -613,12 +638,7 @@ impl<'s> Context<'s> {
         match item {
             Item::Let(definition) => {
                 if unfounded(self, &definition.name) {
-                    self.define_published(
-                        &definition.name,
-                        &definition.body,
-                        Some(&definition.kind),
-                        true,
-                    );
+                    self.withhold_published(&definition.name, &definition.kind);
                     // The sort a value inhabits goes with the value, as a proof's does (`curios_core::Definition::published`).
                     self.typing
                         .program
@@ -626,19 +646,25 @@ impl<'s> Context<'s> {
                 }
             }
             Item::Rec(rec) => {
-                for (index, definition) in rec.exports().iter().enumerate() {
+                for definition in rec.exports() {
                     if unfounded(self, &definition.name) {
-                        self.define_published(
-                            &definition.name,
-                            &Term::rec_proj(rec.group().clone(), index),
-                            Some(&definition.kind),
-                            true,
-                        );
+                        self.withhold_published(&definition.name, &definition.kind);
                     }
                 }
             }
             Item::Nominal(_) => {}
         }
+    }
+
+    /// Bind `name` to nothing from here on, as a proof is: the term the context published it with, consed as it was published, withheld. Rebound from the context's own binding and never from an item handed in, which may be the one the unit holds, under its positions.
+    fn withhold_published(&mut self, name: &Global, kind: &DefinitionKind) {
+        let published = self
+            .typing
+            .frames
+            .declaration_term(name)
+            .cloned()
+            .expect("a definition is published before it is classified");
+        self.define_published(name, &published, Some(kind), true);
     }
 
     /// Zonk every term recorded since `mark`, the finished item's, so the erasure obligations read them once the state they were recorded in is gone.

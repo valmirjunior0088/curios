@@ -9,7 +9,9 @@ use {
     },
     crate::{Resolved, SettledPlace, Traces},
     curios_common::Qualifier,
-    curios_core::{Declarations, Definitions, Extent, Free, Global, Imports, Lint, Minted},
+    curios_core::{
+        Declarations, Definitions, Extent, Free, Global, Imports, Lint, Minted, Sharing,
+    },
     std::{collections::BTreeSet, fmt, rc::Rc},
 };
 
@@ -76,6 +78,8 @@ pub struct Underway<'s> {
     pub posture: Posture,
     /// The declarations the unit's items make, as the lowering hands them on, by which each name the unit declares is placed among its items — every item's, the ones a recompile keeps among them: which names are the unit's own (`Context::proof_may_apply`), and where a goal's report is placed (`Context::written_at`).
     pub declarations: Declarations,
+    /// The table the unit's declarations are published through ([`Context::publish`](super::Context::publish)): what a declaration reads of another of its unit is consed in it, one node for each structure as it is spelled under no position, however the other was come by, so a shortcut taken on two reads being one allocation is taken alike in every compile of one text.
+    pub published: Sharing,
     /// Whether the lemmas the unit being elaborated declares are on offer to the proofs the elaborator writes: not while its walk elaborates the prover's vocabulary, and from then on (`Context::offer_lemmas`). A context no unit was begun in offers whatever is in scope.
     pub offering: bool,
     /// What the unit's lowering minted, declaration by declaration: what each declaration's state starts above (`Context::begin_state`).
@@ -115,6 +119,7 @@ impl Default for Underway<'_> {
             checked: CheckedTerms::default(),
             posture: Posture::default(),
             declarations: Declarations::default(),
+            published: Sharing::new(),
             offering: true,
             minted: Rc::default(),
             broken: BTreeSet::new(),

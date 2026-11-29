@@ -55,15 +55,16 @@ pub fn decide_polarities(context: &mut Context, published: &Published) -> Result
             }
         })?;
 
+    // Written on the entry the context published, consed as every entry a declaration reads is (`Context::publish`), and not on the one handed in, which keeps the positions a refusal above is placed by.
     for (name, vector) in vectors {
-        if let Some(declaration) = inducts.get(&name) {
-            context.update_induct(&name, declaration.clone().with_polarities(vector));
-        } else if let Some(declaration) = structs.get(&name) {
+        if let Some(declaration) = context.induct_decl(&name).cloned() {
+            context.update_induct(&name, declaration.with_polarities(vector));
+        } else if let Some(declaration) = context.struct_decl(&name).cloned() {
             context.update_struct(
                 &name,
                 StructDecl {
                     polarities: vector,
-                    ..declaration.clone()
+                    ..declaration
                 },
             );
         }

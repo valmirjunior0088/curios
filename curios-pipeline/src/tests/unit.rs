@@ -430,3 +430,31 @@ fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
         "the unit's anchors are read by nothing that asked for them"
     );
 }
+
+/// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
+const LABELLED: &str = "use /std/{Nat, Str};
+
+pub let double(n: Nat) -> Nat => n + n;
+
+pub let label(s: Nat) -> Str => \"x\";
+";
+
+/// `has` unfolds `double` and hands `label` to `List/map`, whose element type is solved to the `Str` that `label`'s text writes.
+const READS_A_TERM: &str = "use /std/{Eq, List, Str};
+use /dep/{double, label};
+
+pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
+";
+
+/// A declaration files the places of its own text alone, so a unit is stored alike compiled after a unit in scope held as that unit was compiled and after the same unit restored: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position where `/dep` was compiled in the same process and none where it was restored, and a place filed for it would stand in `has`'s record in the one and not in the other.
+///
+/// Mutation-checked: with a place filed for every checked term that carries a position, `has`'s record after `/dep` in hand holds one in `label`'s text, and the two units are named apart.
+#[test]
+fn a_declaration_files_the_places_of_its_own_text_alone() {
+    let dependency = unit_after("dep", LABELLED, &[]);
+
+    let in_hand = unit_after("lib", READS_A_TERM, &[&dependency]);
+    let over_restored = unit_after("lib", READS_A_TERM, &[&restored(&dependency)]);
+
+    assert_stored_alike(&in_hand, &over_restored);
+}
