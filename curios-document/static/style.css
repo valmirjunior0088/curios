@@ -396,7 +396,7 @@ h2 .tally {
   color: var(--ink-70);
 }
 
-/* The witnesses: one row each, its head, what the compiler says of it and the module that declares it, then its note beneath. */
+/* The witnesses: one row each, its head and the word for who wrote its body, then its note beneath. */
 .witnesses {
   margin: 14px 0 0;
   padding: 0;
@@ -420,19 +420,6 @@ h2 .tally {
   background: none;
   font-size: 13px;
 }
-.witnesses .aside {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-}
-.witnesses .where {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--ink-40);
-}
-.witnesses a.where:hover {
-  color: var(--amber);
-}
 .witnesses .note {
   grid-column: 1 / -1;
   font-size: 14px;
@@ -453,7 +440,7 @@ h2 .tally {
   background: var(--amber-wash);
 }
 
-/* What the page holds, by name, then its sections. */
+/* What the page holds, by name, then its witnesses under their line, each by what it witnesses. */
 .holds .title {
   display: block;
   margin-bottom: 10px;

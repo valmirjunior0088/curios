@@ -9,7 +9,7 @@
 
 An answer shows only what the program states or a checker marks. A relation between two declarations is shown where one of them states it — a witness's head names the concept and the types it is of, and a path holds what its module exposes — or where a checker computes it, as it does that a declaration is a proof. What only a scan of the program finds, every statement that names a function, is a search: asked as one, and no part of an answer.
 
-A terminal shows the subject and names its other views, and a page shows every view of its subject at once. Nothing else differs between them: colour on a terminal and script on a page add speed and no content, and both paint by one class set ([Curios is coloured from one class set](curios-is-coloured-from-one-class-set.md)).
+A terminal shows the subject and names its other views, and a page shows its subject's views at once, save the witnesses it takes part in: a page lists the witnesses its own module declares, each once and where it is written, and which witnesses in scope name a declaration is the terminal's view to ask (`--witnesses`). Nothing else differs between them: colour on a terminal and script on a page add speed and no content, and both paint by one class set ([Curios is coloured from one class set](curios-is-coloured-from-one-class-set.md)).
 
 **Rationale.**
 

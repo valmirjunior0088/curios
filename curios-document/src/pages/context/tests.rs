@@ -279,3 +279,22 @@ fn an_anchor_is_a_name_no_other_thing_of_the_page_takes() {
         "satisfy(@A:Type,useShow(A))->Show({A,A})@/m/pairs"
     );
 }
+
+#[test]
+fn what_a_witness_witnesses_follows_its_heads_own_arrow() {
+    assert_eq!(witnessed("satisfy Monad(List)"), "Monad(List)");
+    assert_eq!(
+        witnessed("satisfy (@A: Type, use Eql(A)) -> Eql(List(A))"),
+        "Eql(List(A))"
+    );
+    // An arrow inside a bracket is a function type, among the parameters or in what is witnessed: neither is the head's own.
+    assert_eq!(
+        witnessed("satisfy (f: (Nat) -> Nat) -> Apply((Nat) -> Nat)"),
+        "Apply((Nat) -> Nat)"
+    );
+    // A head its printer broke is read on one line.
+    assert_eq!(
+        witnessed("satisfy (\n    @A: Type,\n    use Show(A),\n) -> Show(List(A))"),
+        "Show(List(A))"
+    );
+}

@@ -532,39 +532,24 @@ fn a_name_whole_on_a_page_that_opens_on_it_is_said_by_that_pages_path() {
 }
 
 #[test]
-fn a_witness_stands_on_the_page_of_what_it_takes_part_in() {
+fn a_witness_stands_on_the_page_of_the_module_that_declares_it() {
     let record = record();
     let pages = pages(&record);
-    let shape = pages("Shape.crs.html");
 
-    // The page of `Shape` lists the witnesses it takes part in, wherever they are declared, each anchored by its head and the module that declares it, which the row names.
+    // `Shape` takes part in two witnesses, and the module `Shape` declares neither: its page lists none, and its list of what it holds has no line for them.
+    let shape = pages("Shape.crs.html");
+    assert!(!shape.contains("<ul class=\"witnesses\">"), "{shape}");
+    assert!(!shape.contains("class=\"section\""), "{shape}");
+    // Each stands once, where it is written, anchored by its head and the module that declares it, under a count of that module's own.
+    let landing = pages("index.html");
     assert!(
-        shape.contains(
-            "<h2 id=\"satisfy\">Witnesses<span class=\"tally\">2\u{a0}in scope</span></h2>"
-        ),
-        "{shape}"
+        landing.contains("<h2 id=\"satisfy\">Witnesses<span class=\"tally\">1</span></h2>"),
+        "{landing}"
     );
     assert!(
-        shape.contains("<li id=\"satisfyShow(Shape)@/shapes\">"),
-        "{shape}"
+        landing.contains("<li id=\"satisfyShow(Shape)@/shapes\">"),
+        "{landing}"
     );
-    assert!(
-        shape.contains(
-            "<a class=\"where\" href=\"index.html#satisfyShow(Shape)@/shapes\">/shapes</a>"
-        ),
-        "{shape}"
-    );
-    assert!(
-        shape.contains(
-            "<a class=\"where\" href=\"geometry.crs.html#satisfyArea(Shape)@/shapes/geometry\">/shapes/geometry</a>"
-        ),
-        "{shape}"
-    );
-    assert!(
-        shape.contains("<a class=\"section\" href=\"#satisfy\">Witnesses</a>"),
-        "{shape}"
-    );
-    // A page that opens on no declaration lists the witnesses its module declares, which need not say where.
     let geometry = pages("geometry.crs.html");
     assert!(
         geometry.contains("<h2 id=\"satisfy\">Witnesses<span class=\"tally\">1</span></h2>"),
@@ -574,18 +559,15 @@ fn a_witness_stands_on_the_page_of_what_it_takes_part_in() {
         geometry.contains("<li id=\"satisfyArea(Shape)@/shapes/geometry\">"),
         "{geometry}"
     );
+    // A row says no module: every row's is the page's.
+    assert!(!landing.contains("class=\"where\""), "{landing}");
     assert!(!geometry.contains("class=\"where\""), "{geometry}");
-    // A witness is anonymous and stays out of the list of what the page holds.
-    assert!(
-        !geometry.contains("href=\"#satisfyArea(Shape)@/shapes/geometry\""),
-        "{geometry}"
-    );
 }
 
 #[test]
-fn a_page_with_both_kinds_of_witness_lists_them_apart() {
+fn a_witness_says_who_wrote_its_body() {
     let mut record = record();
-    // The module `Shape` declares a witness `Shape` takes part in, whose body the compiler writes, and one of something else.
+    // The module `Shape` declares a witness `Shape` takes part in, whose body the compiler writes, and one of something else, which its author writes.
     record.modules[1]
         .entries
         .push(Entry::Declaration(Declaration {
@@ -603,45 +585,78 @@ fn a_page_with_both_kinds_of_witness_lists_them_apart() {
     )));
     let shape = pages(&record)("Shape.crs.html");
 
+    // One list, in the order the module writes them, whatever each takes part in.
     assert!(
-        shape.contains(
-            "<h2 id=\"satisfy\">Witnesses<span class=\"tally\">3\u{a0}in scope</span></h2>"
-        ),
-        "{shape}"
-    );
-    // One this page's module declares names it without a link, which would lead to the row itself, and says the compiler wrote its body.
-    assert!(
-        shape.contains(concat!(
-            "<span class=\"aside\"><span class=\"fact\" title=\"the compiler writes its body\">derived</span>",
-            "<span class=\"where\">/shapes/Shape</span></span>"
-        )),
-        "{shape}"
-    );
-    assert_eq!(shape.matches(">derived</span>").count(), 1, "{shape}");
-    assert!(
-        shape.contains(
-            "<h2 id=\"satisfy-here\">Witnesses declared here<span class=\"tally\">1</span></h2>"
-        ),
+        shape.contains("<h2 id=\"satisfy\">Witnesses<span class=\"tally\">2</span></h2>"),
         "{shape}"
     );
     assert!(
         shape
             .find("id=\"satisfyHash(Shape)@/shapes/Shape\"")
             .unwrap()
-            < shape.find("id=\"satisfy-here\"").unwrap(),
-        "{shape}"
-    );
-    assert!(
-        shape.find("id=\"satisfy-here\"").unwrap()
             < shape
                 .find("id=\"satisfyShow(Corner)@/shapes/Shape\"")
                 .unwrap(),
         "{shape}"
     );
+    // Each row says it in one word, either way, the two drawn apart: the compiler's is the first witness's, and its author's the second's.
+    let row = |anchor: &str| {
+        let start = shape
+            .find(&format!("<li id=\"{anchor}\">"))
+            .unwrap_or_else(|| panic!("no row of `{anchor}`: {shape}"));
+        let end = shape[start..].find("</li>").unwrap();
+
+        &shape[start..start + end]
+    };
+    let derived = row("satisfyHash(Shape)@/shapes/Shape");
     assert!(
-        shape.contains("<a class=\"section\" href=\"#satisfy-here\">Witnesses declared here</a>"),
-        "{shape}"
+        derived
+            .contains("<span class=\"fact\" title=\"the compiler writes its body\">derived</span>"),
+        "{derived}"
     );
+    let authored = row("satisfyShow(Corner)@/shapes/Shape");
+    assert!(
+        authored.contains(
+            "<span class=\"fact plain\" title=\"its author writes its body\">authored</span>"
+        ),
+        "{authored}"
+    );
+    assert_eq!(shape.matches(">derived</span>").count(), 1, "{shape}");
+    assert_eq!(shape.matches(">authored</span>").count(), 1, "{shape}");
+}
+
+#[test]
+fn the_list_of_what_a_page_holds_names_a_witness_by_what_it_witnesses() {
+    let mut record = record();
+    record.modules[1].entries.push(Entry::Declaration(witness(
+        &["shapes", "Shape"],
+        "satisfy (@A: Type, use Show(A)) -> Show(Pair(A))",
+        &[],
+    )));
+    record.modules[1].entries.push(Entry::Declaration(witness(
+        &["shapes", "Shape"],
+        "satisfy Hash(Shape)",
+        &[],
+    )));
+    let shape = pages(&record)("Shape.crs.html");
+
+    // Under the line that leads to the section, a row to each witness: what follows its head's arrow, and its whole head past the keyword where it takes no parameters.
+    let section = shape
+        .find("<a class=\"section\" href=\"#satisfy\">Witnesses</a>")
+        .unwrap_or_else(|| panic!("no line for the witnesses: {shape}"));
+    let parameterized = shape
+        .find(concat!(
+            "<a href=\"#satisfy(@A:Type,useShow(A))-&#62;Show(Pair(A))@/shapes/Shape\">",
+            "<span class=\"label\">Show(Pair(A))</span></a>"
+        ))
+        .unwrap_or_else(|| panic!("no row for the parameterized witness: {shape}"));
+    let plain = shape
+        .find(concat!(
+            "<a href=\"#satisfyHash(Shape)@/shapes/Shape\">",
+            "<span class=\"label\">Hash(Shape)</span></a>"
+        ))
+        .unwrap_or_else(|| panic!("no row for the plain witness: {shape}"));
+    assert!(section < parameterized && parameterized < plain, "{shape}");
 }
 
 #[test]
@@ -716,11 +731,11 @@ fn the_list_of_what_a_page_holds_stands_in_view_until_it_is_too_long() {
         pages(&record)("index.html")
     };
 
-    // A list that fits a short window stays beside the page as it scrolls; a longer one stands at the page's top, so no list scrolls on its own. The witnesses' section is a row of it.
+    // A list that fits a short window stays beside the page as it scrolls; a longer one stands at the page's top, so no list scrolls on its own. The witnesses' line is a row of it, and so is each witness.
     assert!(page(22, 0).contains("<aside class=\"holds\">"));
     assert!(page(23, 0).contains("<aside class=\"holds long\">"));
-    assert!(page(21, 3).contains("<aside class=\"holds\">"));
-    assert!(page(22, 3).contains("<aside class=\"holds long\">"));
+    assert!(page(18, 3).contains("<aside class=\"holds\">"));
+    assert!(page(19, 3).contains("<aside class=\"holds long\">"));
     // One name needs no list before it.
     assert!(!page(1, 0).contains("<ul class=\"brief\">"));
     assert!(page(2, 0).contains("<ul class=\"brief\">"));

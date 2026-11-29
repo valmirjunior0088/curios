@@ -2,7 +2,7 @@
 //!
 //! **Everything a page says of one thing is one cluster.** The source that declares it, the facts its source does not show, its note and the way on hang on one trunk, as the parts of a report's block hang on theirs. A declaration is drawn whole where its address is: with each member's note and anchor, and all of its note. Anywhere else a module exposes it, its cluster is its source, the paragraph its note opens with, and the way to where it is whole — the page of the module its name is too, or the path that declares it.
 //!
-//! **An anchor is a name the page's entries cannot share.** An entry is anchored by its name and its member beneath it, `Shape/circle`, a field as a projection writes it, `Shape.radius`. The declaration a page opens on is the page itself and takes no anchor, and its members take theirs under a leading joint, `/circle` and `.radius`, which no name begins with; a witness is anchored by its head and the module that declares it, and the witnesses' sections by `satisfy`, which no declaration is named.
+//! **An anchor is a name the page's entries cannot share.** An entry is anchored by its name and its member beneath it, `Shape/circle`, a field as a projection writes it, `Shape.radius`. The declaration a page opens on is the page itself and takes no anchor, and its members take theirs under a leading joint, `/circle` and `.radius`, which no name begins with; a witness is anchored by its head and the module that declares it, and the witnesses' section by `satisfy`, which no declaration is named.
 
 use {
     super::{Bundle, Paragraph, Span, paragraphs, spans, texts},
@@ -21,11 +21,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// How many rows the list of what a page holds may have and still stand in view beside the page; a longer one stands at the top of the page, so that no list scrolls on its own.
 const IN_VIEW: usize = 22;
 
-/// The anchor of the section of witnesses the declaration a page opens on takes part in, or of a page's only section of them: the keyword, which no declaration is named.
+/// The anchor of a page's section of witnesses: the keyword, which no declaration is named.
 const WITNESSES: &str = "satisfy";
-
-/// The anchor of the section of the witnesses a module declares of anything else, where a page has both: no name, and no witness's head, which goes on from the keyword with a name.
-const DECLARED: &str = "satisfy-here";
 
 /// One path's page, the root's doubling as the landing page.
 #[derive(Template)]
@@ -48,11 +45,11 @@ pub struct Page {
     brief: Vec<Brief>,
     /// What the path exposes in full, in the order its module writes it, the modules that are no declaration after.
     entries: Vec<Cluster>,
-    /// The witnesses the declaration at the path takes part in, wherever the unit declares them, then the ones the module declares of anything else.
-    sections: Vec<Section>,
+    /// The witnesses the module declares, in the order it writes them.
+    witnesses: Vec<WitnessRow>,
     /// The unit's paths that have a page, the branch this page is on opened.
     rail: Vec<RailRow>,
-    /// What the page holds, by name.
+    /// What the page holds, by name: its witnesses stand after, each by what it witnesses.
     holds: Vec<Held>,
     /// Whether the list of what the page holds is too long to stand in view ([`IN_VIEW`]).
     long: bool,
@@ -167,22 +164,15 @@ enum Segment {
     Declared(String),
 }
 
-/// One section of witnesses on a page.
-struct Section {
-    anchor: &'static str,
-    title: &'static str,
-    /// How many it lists, and of what: `12 in scope` for the witnesses a declaration takes part in, wherever they are declared.
-    tally: String,
-    rows: Vec<WitnessRow>,
-}
-
-/// One `satisfy` on a page: its head with its links, whether the compiler wrote its body, the note written above it, and the module that declares it, where the section lists the witnesses of more than one.
+/// One `satisfy` on a page: its head with its links, who wrote its body, the note written above it, and what it witnesses.
 struct WitnessRow {
     anchor: String,
     lines: Vec<Line>,
-    derived: bool,
+    /// Who wrote its body, said both ways since a head leaves the body out: `derived` where the compiler did, `authored` where its author did.
+    fact: Fact,
     prose: Vec<Paragraph>,
-    home: Option<Origin>,
+    /// What the list of what the page holds names it by ([`witnessed`]).
+    witnessed: String,
 }
 
 /// The page of `module` in `bundle`, with every link resolved from where the page sits.
@@ -268,56 +258,12 @@ pub fn page(bundle: &Bundle<'_>, module: &ModuleDocumentation) -> Page {
         brief.clear();
     }
 
-    // The witnesses the declaration at the path takes part in, wherever they are declared, then the ones this module declares of anything else.
-    let takes_part = |declaration: &Declaration| {
-        subject.is_some_and(|subject| declaration.parties.contains(&subject.named))
-    };
-    let witnesses = record
-        .modules
-        .iter()
-        .flat_map(|page| {
-            page.declarations()
-                .map(move |declaration| (page, declaration))
-        })
-        .filter(|(_, declaration)| declaration.kind == Kind::Witness && takes_part(declaration))
-        .map(|(page, declaration)| {
-            let mut row = witness(bundle, depth, &page.path, declaration);
-            // The section lists the witnesses of every module, so each row says its own.
-            row.home = Some(Origin {
-                text: page.path.join(),
-                href: (page.path != module.path)
-                    .then(|| format!("{root}{}#{}", bundle.page_path(&page.path), row.anchor)),
-            });
-            row
-        })
-        .collect::<Vec<_>>();
-    let declared = module
+    // The witnesses the module declares, in the order it writes them, whatever each takes part in: a witness stands on one page, where it is written.
+    let witnesses = module
         .declarations()
-        .filter(|declaration| declaration.kind == Kind::Witness && !takes_part(declaration))
+        .filter(|declaration| declaration.kind == Kind::Witness)
         .map(|declaration| witness(bundle, depth, &module.path, declaration))
         .collect::<Vec<_>>();
-    let mut sections = Vec::new();
-    if !witnesses.is_empty() {
-        sections.push(Section {
-            anchor: WITNESSES,
-            title: "Witnesses",
-            tally: format!("{}\u{a0}in scope", witnesses.len()),
-            rows: witnesses,
-        });
-    }
-    if !declared.is_empty() {
-        // A page's only section of witnesses is its witnesses, without more said.
-        let (anchor, title) = match sections.is_empty() {
-            true => (WITNESSES, "Witnesses"),
-            false => (DECLARED, "Witnesses declared here"),
-        };
-        sections.push(Section {
-            anchor,
-            title,
-            tally: declared.len().to_string(),
-            rows: declared,
-        });
-    }
 
     Page {
         root,
@@ -333,9 +279,10 @@ pub fn page(bundle: &Bundle<'_>, module: &ModuleDocumentation) -> Page {
         brief,
         entries,
         rail: rail(bundle, &module.path),
-        long: holds.len() + sections.len() > IN_VIEW,
+        // The witnesses' line is a row of the list, and so is each witness.
+        long: holds.len() + witnesses.len() + usize::from(!witnesses.is_empty()) > IN_VIEW,
         holds,
-        sections,
+        witnesses,
         version: VERSION,
     }
 }
@@ -572,10 +519,43 @@ fn witness(
     WitnessRow {
         anchor: witness_anchor(module, declaration),
         lines: lines(segments(bundle, depth, &declaration.signature), None),
-        derived: declaration.derived,
+        fact: match declaration.derived {
+            true => Fact {
+                word: "derived".to_string(),
+                drawing: "",
+                meaning: "the compiler writes its body",
+            },
+            false => Fact {
+                word: "authored".to_string(),
+                drawing: "plain",
+                meaning: "its author writes its body",
+            },
+        },
         prose: paragraphs(declaration.prose.as_deref()),
-        home: None,
+        witnessed: witnessed(&declaration.signature.text),
     }
+}
+
+/// What a witness witnesses, as its head writes it, on one line: what follows the head's arrow, and what follows its keyword where it takes no parameters, `Eql(List(A))` of `satisfy (@A: Type, use Eql(A)) -> Eql(List(A))`. The arrow is the one outside every bracket: one inside is a function type among what the head is applied to.
+pub fn witnessed(head: &str) -> String {
+    let whole = head
+        .strip_prefix(Keyword::Satisfy.spelling())
+        .unwrap_or(head);
+    let mut depth = 0usize;
+    let mut from = 0;
+    for (at, character) in whole.char_indices() {
+        match character {
+            '(' | '{' | '[' => depth += 1,
+            ')' | '}' | ']' => depth = depth.saturating_sub(1),
+            '-' if depth == 0 && whole[at..].starts_with("->") => from = at + "->".len(),
+            _ => {}
+        }
+    }
+
+    whole[from..]
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The anchor of a witness the module `module` declares: its head as a page prints it, with its spaces dropped, then the module, `satisfyShow(Error)@/std/Io`. A head is written in its module's names, so two modules may write one text of two types, and a page lists the witnesses of many; within a module coherence admits one witness of a concept at a head, so the two together name it on every page, whatever is declared above it.
