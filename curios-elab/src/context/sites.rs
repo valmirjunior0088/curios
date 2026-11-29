@@ -120,6 +120,16 @@ impl Context<'_> {
         self.underway.lone_arms.truncate(mark);
     }
 
+    /// How many written sites stand opened: the watermark a refused or void attempt takes them back to, as a rollback inside an attempt does ([`Sites::mark`]).
+    pub(crate) fn sites_mark(&self) -> usize {
+        self.underway.sites.mark()
+    }
+
+    /// Take back every site opened since `mark`: one an attempt that is undone opened was opened at a type of that attempt's state, which the next attempt counts its metavariables in again, so what a binder was opened at is read off the attempt that stands alone.
+    pub(crate) fn truncate_sites(&mut self, mark: usize) {
+        self.underway.sites.truncate(mark);
+    }
+
     /// Take out every row watched whose declaration `of` holds of.
     fn take_lone_arms(&mut self, of: impl Fn(&Option<Global>) -> bool) -> Vec<LoneArm> {
         let (taken, kept) = std::mem::take(&mut self.underway.lone_arms)

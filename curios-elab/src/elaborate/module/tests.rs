@@ -297,3 +297,27 @@ fn a_published_proof_is_marked_and_unfolds_to_nothing() {
     assert!(!unfolds("same"));
     assert!(unfolds("two"));
 }
+
+/// A void attempt takes back the written sites it opened: the attempt made again counts its metavariables anew, so a binder read off a site the void attempt opened would be read at a type of another state, and the place would answer two openings where one stands.
+///
+/// Mutation-checked: with the sites left standing where an attempt is undone, the binder is read at the type the void attempt opened it at.
+#[test]
+fn a_void_attempt_takes_back_the_written_sites_it_opened() {
+    let mut context = context();
+    let name = nominal("binds");
+    let definitions = definitions(Vec::new());
+
+    let mark = ItemMark::begin(&context);
+    context.attempt(&[name]);
+    context.enter_item(Some(name));
+    context.open_site(Some(0), &nat(), Binding::Slot);
+    mark.void(&mut context, &definitions, &[name]);
+
+    context.attempt(&[name]);
+    context.enter_item(Some(name));
+    context.open_site(Some(0), &Term::type_ground(), Binding::Slot);
+    let binders = context.binders_in(&[name]);
+
+    assert_eq!(binders.len(), 1);
+    assert_eq!(binders[0].1, Term::type_ground());
+}
