@@ -75,7 +75,7 @@ Where a wait is left once the roadmap asks nothing more — its refinements made
 - **Its rule against the code.** What it says is decided is looked for where it says it stands — the function, the type and the test it names — and probed where it rules on what a program means. A decision states the intended rule, so code that falls short of it is a finding, the sentence it breaks named, and never a caveat added to the decision.
 - **Its reasons, three times.** The rationale's premises and each **Rejected** alternative's reason are weighed against the tree as it stands: a premise the code has left, or an alternative turned down for a cost that has gone, is something to revisit, put to the user with the peers surveyed.
 - **Its citations and figures.** Each path, name, test and commit looked up and what is stale restated; a figure is the latest reading of a measurement a reader can retake, at a commit it names, and one that is neither is a finding.
-- **Its form**, as `.claude/rules/documentation.md` states one: decided, rationale and rejected; the present tense; no evidence inventoried; no retired word.
+- **Its form**, as `.claude/rules/documentation.md` states one: decided, rationale and rejected; the present tense; no evidence inventoried.
 
 **The references**, `documentation/language.md` and `documentation/usage.md`, each sentence held to this tree's compiler:
 

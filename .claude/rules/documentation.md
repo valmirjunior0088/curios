@@ -39,23 +39,3 @@ The filing, refinement and retirement rules are [Pending work is owned by its sp
 An absolute Curios path leads with its slash — `/std/Tui/View` — while a file path such as `curios-prelude-build/std/Tui.crs` keeps its form.
 
 A command a document or a slash command tells the reader to run is spelled as its `cargo xtask` recipe wherever one exists, `cargo xtask compiler test --filterset 'test(~<name>)'` and never `cargo test -p …`; bare cargo stays only where no recipe covers the step.
-
-## Retired words
-
-A word the project renamed is not written again for what it named, in a document, a comment, a message or a command:
-
-| Retired | Written | Kept for |
-| --- | --- | --- |
-| the surface language, for the language a `.crs` file is written in | Curios | `curios-surface`, the crate that holds its tree |
-| the core language, for the representation both checkers judge, and Core text, for its text | Curios/Core, for both, written in prose and never in backticks, and Core where Curios/Core is already the subject | `curios-core`, `--stage core`, and the `core_text` modules and `CoreText` |
-| the erased IR, the erased first-order IR | Curios/ANF | `curios-anf`, `--stage anf`, and A-normal form as a form |
-| the continuation IR, the continuation-passing IR, high-CPS | Curios/CPS | `curios-cps`, `--stage cps`, and continuation-passing style as a style |
-| `lint`, for the command that checks a subject, and `wonder` with no query | `check`, `curios check` | a lint, the finding `check` reports; xtask's `lint` groups, `compiler lint` and `jig lint` |
-| kernel, for `curios-cert`'s checker | the certifier | the operating system, and another system's checker — Lean's kernel, Rocq's kernel |
-| soundness perimeter, the perimeter | the soundness board | nothing |
-| cell, for what one stage makes of one declaration | facet | a write-once cell below erasure, `curios_anf::CellOperation` |
-| full gate, hand-off gate, `cargo xtask gate` | the handoff, `cargo xtask handoff` | nothing |
-| the store, for `.curios/` or what it keeps for reuse | the cabinet, or `.curios/` | the verb, and a unit's `store` node; the elaborator's, the universe solver's and the certifier's own stores; Wasmtime's `Store`, the ABI's `ForeignStore` and a store into memory |
-| object, for a content-addressed piece of a stored unit | blob (`curios_common::Blob`) | a unit, or an executable's payloads, as the cabinet keeps it; a heap object, a trait object, a JavaScript or JSON object, and git's |
-| slot, for where the cabinet files a unit or a payload | object (`objects/<compiler>/<address>/`), its address, or the file a record frames | a row's field position in the back end, a registry's slot, and a field's or an argument's place in a term |
-| verdict, for the cabinet's family or a unit's file in it, a test's result, or the word a report's line closes on | `objects/`, and an object's `unit` file; a test's outcome (`Outcome`), and how it ended (`Ending`); a line's ending (`Tree::ending`) | a checker's judgment, and `curios-verdict` and its `Verdicts`, which keep one as it was filed |
