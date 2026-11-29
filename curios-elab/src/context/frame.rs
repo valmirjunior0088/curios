@@ -464,9 +464,7 @@ pub struct Frame {
     refined_beneath: Option<Rc<Frame>>,
     /// How many scrutinee entries the frames beneath register, together.
     scrutinees_beneath: usize,
-    /// Whether this frame registers an entry that withholds or restates an equation registered outside it ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]), or a frame beneath does: where one stands, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
-    sets_aside: bool,
-    /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any.
+    /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any. Where a frame that stands sets one aside, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
     entries_aside: Persistent<Term, usize>,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
@@ -540,7 +538,6 @@ impl Frame {
                 jump: None,
                 refined_beneath: None,
                 scrutinees_beneath: 0,
-                sets_aside: false,
                 entries_aside: Persistent::new(),
                 armed_beneath: None,
                 assumptions: Persistent::new(),
@@ -576,7 +573,6 @@ impl Frame {
                 false => beneath.refined_beneath.clone(),
             },
             scrutinees_beneath: beneath.scrutinees_through(),
-            sets_aside: beneath.sets_aside,
             entries_aside: beneath.entries_aside.clone(),
             armed_beneath: match beneath.arm.is_some() {
                 true => Some(Rc::clone(beneath)),

@@ -785,15 +785,16 @@ impl<'s> Frames<'s> {
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&canonical);
         }
-        frame.sets_aside |= entry.withheld || entry.restates;
         set_entry_aside(frame, &canonical, &entry);
         frame.refinement_scrutinees.insert(canonical, entry);
         forget_settled_windows(frame);
     }
 
-    /// Whether an entry in a frame that stands withholds or restates an equation registered outside it ([`Frame`]'s `sets_aside`): where one does, the entries in force at a height are not the ones they were where a spelling there was settled.
+    /// Whether an entry in a frame that stands withholds or restates an equation registered outside it ([`Frame`]'s `entries_aside`): where one does, the entries in force at a height are not the ones they were where a spelling there was settled. The certifier's `Scope::sets_aside`, which counts every equation an arm's restatement set aside, whatever its instance came to.
     pub fn sets_entries_aside(&self) -> bool {
-        self.top.as_ref().is_some_and(|top| top.sets_aside)
+        self.top
+            .as_ref()
+            .is_some_and(|top| !top.entries_aside.is_empty())
     }
 
     /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each as the depth of the frame that registers it, its key and its entry: `None` where the step brings more, a frame shown whole that registers a variable's or a projection's refinement besides, or none ([`Frames::one_short`]).

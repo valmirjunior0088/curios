@@ -298,6 +298,7 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
                 vec![(guard.clone(), true)],
                 "the arm's entry alone, standing in for the recorded one"
             );
+            assert!(context.sets_entries_aside());
             assert_eq!(
                 context.scrutinee_reduct(&guard, &guard),
                 Some(truth.clone())
@@ -310,6 +311,36 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
             "and the recorded one again once the arm is left"
         );
     });
+}
+
+/// An arm that withholds an equation sets it aside as one that restates it under its own key does, whether its refinement closes the equation or keys its instance otherwise, so no spelling is kept across a height while the arm stands (`reduce`'s `kept_spelling`), as the certifier keeps none while an arm's restatement has set an equation aside. Outside the arm nothing is set aside.
+///
+/// Mutation-checked: with `Frames::withhold_scrutinee` keeping no key it withholds, neither arm sets an entry aside.
+#[test]
+fn an_arm_that_withholds_an_equation_sets_it_aside() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let m = context.fresh(Some("m"));
+    let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    let closing = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(3)));
+    let open = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), Term::free_var(&m)));
+
+    for guard in [closing, open] {
+        context.with_frame(|context| {
+            context.assume(&n, &nat());
+            context.assume(&m, &nat());
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+            assert!(!context.sets_entries_aside());
+
+            context.with_frame(|context| {
+                context.refine(&n, &literal(5));
+                assert!(context.sets_entries_aside(), "{guard:?}");
+            });
+
+            assert!(!context.sets_entries_aside());
+        });
+    }
 }
 
 /// A frame's entry under a key is the last it registered: where an arm withholds the equation a key holds outside it and then records an equation of its own under that key, the arm sets nothing aside, and both equations are in view, the arm's first.
