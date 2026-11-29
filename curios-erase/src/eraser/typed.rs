@@ -24,6 +24,8 @@ impl Eraser<'_> {
         if let Some(known) = self.types.get(term) {
             return Ok(known.clone());
         }
+        // Past the memo, so the span counts the readings it did not answer.
+        curios_tracing::profile!("erase::type_of");
 
         let type_ = recurse(|| self.read_type(context, term))?;
         self.types.insert(term.clone(), type_.clone());

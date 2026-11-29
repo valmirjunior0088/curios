@@ -1,6 +1,6 @@
 # A counted growth is linear in its size
 
-[Every stage but reduction costs the graph it is handed](../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and three growths' looks still grow past `HELD_SLOPE` in `growth_slopes` (`xbench/src/measurements/growth.rs`), all at erasure, `UNHELD` leaving them unheld. The next step is stage 2, a ready delivery.
+[Every stage but reduction costs the graph it is handed](../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and three growths' looks still grow past `HELD_SLOPE` in `growth_slopes` (`xbench/src/measurements/growth.rs`), all at erasure, `UNHELD` leaving them unheld. The next step is stage 3, a ready delivery.
 
 ## What is wrong today
 
@@ -26,7 +26,6 @@ Every growth `growth_slopes` counts is held to `HELD_SLOPE` in every stage, its 
 
 ## Stages
 
-2. **Erasure's spans.** Each item's erasure, the entry's, a type reading past its memo and an erasability reading spanned, so a profile splits erasure's cost by item and by reading. Check: a profile of each growth below names its reading.
 3. **A constructor made alone.** `Item::constructor` makes the one constructor named, through the one spelling `Made::constructors` makes each by. Check: a test that it makes each as `Made::constructors` does; `Values`' looks at erasure linear at two sizes, `Values` dropped from `UNHELD`.
 4. **Erasability remembered.** Check: `Lambdas`' looks at erasure linear at two sizes, `Lambdas` dropped from `UNHELD`.
 5. **An applied literal lambda erased as a `let`.** Check: `Lets`' looks at erasure linear at two sizes, `Lets` dropped from `UNHELD`, which is then empty and goes.

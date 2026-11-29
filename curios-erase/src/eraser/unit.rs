@@ -24,6 +24,7 @@ fn seal_entry(
     body: &curios_core::Term,
     expected: &curios_core::Term,
 ) -> Result<ErasedItem, Error> {
+    curios_tracing::profile!("erase_entry");
     lowering.types.clear();
     lowering.builder.open_block();
     let outcome = lowering.with_owner("main".to_string(), |lowering| {
@@ -511,6 +512,8 @@ fn erase_item(
     mut lowering: Eraser<'_>,
     (item, sorts): (&curios_core::Item, Sorts),
 ) -> Result<ErasedItem, Error> {
+    // One span a form of an item, grouped by the item, as elaboration's `declaration` is: a unit's items cost what their own shapes do, and one averaged row cannot say which an erasure spends on.
+    curios_tracing::profile!("erase_item", group = %item.describe());
     let at = at_sorts(item, sorts);
     reader.assume_universes(universe_context(&at));
     match &*at {

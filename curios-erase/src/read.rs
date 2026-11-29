@@ -47,6 +47,7 @@ pub fn advance_assumed(
 ///
 /// **One reading's answer.** A domain that is a variable here is a proof where the variable is instantiated at a proposition, so a `false` says only that this reading keeps the value, and decides what a slot holds, never whether the slot is there; a `true` holds at every instantiation, since a sort, a proposition and a function into one stay what they are under any substitution.
 pub fn is_erasable(reader: &mut Reader, type_: &curios_core::Term) -> Result<bool, Error> {
+    curios_tracing::profile!("erase::is_erasable");
     reader.scoped(|reader| {
         let mut type_ = type_.clone();
         loop {
