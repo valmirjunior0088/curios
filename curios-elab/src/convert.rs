@@ -1807,7 +1807,33 @@ impl Convert {
                 self.enqueue_fields(projections(&this), projections(&that), Some(telescope));
                 Ok(true)
             }
-            // A nominal struct has no eta between two neutrals, here as in the certifier: projecting both poses their heads again, which only two equal heads pass, and what eta would decide besides is read off the type before the dispatch (`decided_by_its_type`).
+            // A struct the elaborator has judged, each projection at the type its field has, opened at the left side's preceding projections, as the certifier's eta at a struct compares them: the formation rules refused a struct that reaches itself through the positions this opens, so the problems it poses end.
+            Subterm::StructType(StructType {
+                name,
+                universes,
+                params,
+            }) => {
+                curios_tracing::profile!("convert::eta_struct");
+                let Some(struct_decl) = context.struct_decl(&name).cloned() else {
+                    return Ok(false);
+                };
+                if struct_decl.param_count() != params.len() {
+                    return Ok(false);
+                }
+                let fields = struct_decl
+                    .universe_context
+                    .read_at(&struct_decl.arity, &universes)
+                    .map_err(ReduceError::Universe)?
+                    .open(&params.iter().collect::<Vec<_>>());
+                let n = fields.len();
+                let projections = |term: &Term| {
+                    (0..n)
+                        .map(|i| Term::proj_struct(term.clone(), name, i))
+                        .collect::<Vec<_>>()
+                };
+                self.enqueue_fields(projections(&this), projections(&that), Some(fields));
+                Ok(true)
+            }
             _ => Ok(false),
         }
     }
@@ -3014,7 +3040,7 @@ impl Convert {
                 continue;
             }
 
-            // A goal its type decides ahead of every structural rule, as the certifier decides it: the empty Σ, where eta leaves nothing to compare, and two neutrals at a nominal struct with one inhabitant by its shape, which has no eta by its type. Left to the dispatch, two sides of one shape — two stuck matches, two applications — would be compared structurally and refused, and conversion would not be transitive at the type. After the metavariable dispatch, as the check above is, so a flexible side is still solved.
+            // A goal its type decides ahead of every structural rule, as the certifier decides it: the empty Σ, where eta leaves nothing to compare, and two neutrals at a struct not yet judged with one inhabitant by its shape, which has no eta by its type inside its own declaration. Left to the dispatch, two sides of one shape — two stuck matches, two applications — would be compared structurally and refused, and conversion would not be transitive at the type. After the metavariable dispatch, as the check above is, so a flexible side is still solved.
             if decided_by_its_type(context, &posed, &type_, &this, &that)? {
                 continue;
             }
@@ -3035,16 +3061,23 @@ impl Convert {
                 relation,
             };
 
-            // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders and at a record type both are projected, whatever their shapes. A lambda or a tuple literal is left to its own arm below, which is the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, at `Type` — and held apart where each converts with the literal and the certifier, which projects them, accepts.
-            let literal = |term: &Term| matches!(&**term, Subterm::Func(_) | Subterm::Tuple(_));
-            if matches!(&*type_, Subterm::FuncType(_) | Subterm::TupleType(_))
+            // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders, and at a record type and a struct the elaborator has judged both are projected, whatever their shapes. A lambda, a tuple literal and a struct literal are left to their own arms below, each the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, at `Type` — and held apart where each converts with the literal and the certifier, which projects them, accepts.
+            let literal = |term: &Term| {
+                matches!(
+                    &**term,
+                    Subterm::Func(_) | Subterm::Tuple(_) | Subterm::Struct(_)
+                )
+            };
+            let judged_struct = |context: &Context, type_: &Term| matches!(&**type_, Subterm::StructType(StructType { name, .. }) if context.judged(name));
+            if (matches!(&*type_, Subterm::FuncType(_) | Subterm::TupleType(_))
+                || judged_struct(context, &type_))
                 && !literal(&this)
                 && !literal(&that)
             {
                 let expanded = self.eta_expand_neutral(context, this, that, type_)?;
                 assert!(
                     expanded,
-                    "eta by a function or a record type enqueues its goals"
+                    "eta by a function, a record or a judged struct type enqueues its goals"
                 );
                 continue;
             }
@@ -3530,7 +3563,7 @@ fn neutral(context: &Context, term: &Term) -> bool {
     !term.shows_its_type(&context.syntax())
 }
 
-/// Whether a goal at `type_`, in weak-head normal form, is decided by the type: the empty Σ, where eta leaves nothing to compare, and a nominal struct that has one inhabitant by its shape, between two sides neither of which is its literal. A struct has no eta by its type — a literal opens one, against a neutral and field by field against another — so two neutrals have none to open, and what eta would decide between them is read off the type. A function and a record type with fields are left to eta, which decides the same.
+/// Whether a goal at `type_`, in weak-head normal form, is decided by the type: the empty Σ, where eta leaves nothing to compare, and a struct not yet judged that has one inhabitant by its shape, between two sides neither of which is its literal. A struct met inside its own declaration, which the formation rules have not read, has no eta by its type — a literal opens one, against a neutral and field by field against another — so two neutrals have none to open, and what eta would decide between them is read off the type. A function, a record type with fields and a judged struct are left to eta, which decides the same.
 fn decided_by_its_type(
     context: &mut Context,
     binders: &Binders,
@@ -3542,7 +3575,9 @@ fn decided_by_its_type(
 
     match &**type_ {
         Subterm::TupleType(TupleType { telescope, .. }) => Ok(telescope.is_empty()),
-        Subterm::StructType(_) if !literal(this) && !literal(that) => {
+        Subterm::StructType(StructType { name, .. })
+            if !context.judged(name) && !literal(this) && !literal(that) =>
+        {
             one_inhabitant(context, binders, type_)
         }
         _ => Ok(false),

@@ -375,7 +375,7 @@ pub const SEEDS: &[Seeds] = &[
             held("unit eta at a struct, two neutrals", "v", "u"),
         ],
     },
-    // A struct whose fields each have one inhabitant has one too, and a nominal struct has no eta by its type: the literal meets a neutral by its shape, and two neutrals by nothing but the shape of the type.
+    // A struct whose fields each have one inhabitant has one too: the literal meets a neutral by its shape, and two neutrals meet by eta at the struct, which projects both.
     Seeds {
         type_: "Unital",
         binders: "u: Unital, v: Unital, f: (Nat) -> Unital, e: (Nat) -> Unital, n: Nat, p: Holds(0 < 10)",

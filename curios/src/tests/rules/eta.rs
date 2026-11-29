@@ -1,4 +1,4 @@
-//! Eta at a function and a record: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, and a struct eta would not end at, refused where it is declared.
+//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, and two neutrals at a judged struct, projected as two at a record are.
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
@@ -291,5 +291,54 @@ fn a_record_holding_itself_through_a_functions_result_is_refused() {
         control
             .refused(&[(from, to)])
             .by_elaborator_in(at, |error| matches!(error, Error::HoldsItself { .. }));
+    }
+}
+
+// **Conversion is transitive at a struct whose fields guards fix.** Two neutrals at a struct the checker has judged are projected, as two at a record are, so where guards fix `a`'s and `b`'s fields at one value each meets the literal of that value and each meets the other. Compared by their heads, two neutrals at `P` met the literal and were apart, in both checkers; and `S`, which holds itself through an `Option`, was the same, as a guard drawn by whether a struct names itself would have kept it. Each refusal beside the control drops one guard, so that a field of `b` is no longer fixed and the two are apart.
+#[test]
+fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
+    let control = control(
+        r#"
+        use /std/{Bool, Eq, Option};
+
+        struct P: Type { x: Bool, y: Bool }
+
+        struct S: Type { x: Bool, next: Option(S) }
+
+        let pair(a: P, b: P) -> Bool =>
+            match
+            | a.x, a.y, b.x, b.y =>
+                let _: Eq()(a, P { x = true, y = true }) = Eq/refl();
+                let _: Eq()(P { x = true, y = true }, b) = Eq/refl();
+                let _: Eq()(a, b) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        let list(a: S, b: S) -> Bool =>
+            match
+            | a.x, b.x, none() = a.next, none() = b.next =>
+                let _: Eq()(a, S { x = true, next = Option/none() }) = Eq/refl();
+                let _: Eq()(S { x = true, next = Option/none() }, b) = Eq/refl();
+                let _: Eq()(a, b) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        ("| a.x, a.y, b.x, b.y =>", "| a.x, a.y, b.x =>", "/pair"),
+        (
+            "| a.x, b.x, none() = a.next, none() = b.next =>",
+            "| a.x, b.x, none() = a.next =>",
+            "/list",
+        ),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
     }
 }
