@@ -80,7 +80,7 @@ img {
 
 /* The frame is three columns: where the page is in the unit, the page, and what the page holds. The footer closes the main column rather than the body, so the frame reaches the page's end and the rail is never pushed up by anything below it.
 
-   The main column's cap is the page's one measure: a signature is pre-broken by the record at a hundred columns, and a line wider than the column folds at its own spaces, so nothing on a page scrolls sideways. */
+   The main column's cap is the page's one measure, and it holds what the record writes: a signature is pre-broken by the record at a hundred columns, and a hundred columns of the widest signature box, the subject's, are 840px at its 14px of a face six tenths of an em wide; with that box's padding and border, 40px, its cluster's trunk, 20px, and the column's own padding, 112px, they are 1012px, and four more keep a line of exactly a hundred columns from folding on a rounding. A line wider than a narrower column folds at its own spaces, so nothing on a page scrolls sideways. */
 .frame {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr) 240px;
@@ -99,7 +99,7 @@ img {
 main {
   box-sizing: border-box;
   width: 100%;
-  max-width: 940px;
+  max-width: 1016px;
   padding: 44px 56px 96px;
 }
 /* What the page holds never scrolls on its own, so the wheel moves the page wherever the pointer stands: a list that fits stays in view, and a long one stands at the top of the page. */
@@ -496,8 +496,8 @@ footer {
   color: var(--ink-40);
 }
 
-/* Below 1240px the page keeps the unit's paths and gives up the list of what it holds, which its own headings and the brief list already say. */
-@media (max-width: 1240px) {
+/* Below 1545px the three columns no longer stand beside a scrollbar with the main column at its cap, 272px and 1016px and 240px and a bar of up to 17px, so the page keeps the unit's paths and gives up the list of what it holds, which its own headings and the brief list already say: the main column keeps its cap, and a signature its line. */
+@media (max-width: 1544px) {
   .frame {
     grid-template-columns: 272px minmax(0, 1fr);
   }
