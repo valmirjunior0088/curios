@@ -1,6 +1,6 @@
 # A family's value is evaluated in what it names of the family
 
-**Not refined yet.** An item evaluated where its unit is erased is linked after every item it reaches, each whole, and a family's item holds a function for each of its constructors. So a top-level value that applies one constructor links them all, and the values of a family cost its square: [A top-level value is computed where its unit is compiled](../../design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md) holds a row as an import so that an evaluation pays for what its fragments name of it, and a constructor's function is held as no such thing. How an evaluation takes of an item only what it names has no design. What follows is what the tree and a profile show, and no part of a design.
+**Not refined yet.** [A top-level value is computed where its unit is compiled](../../design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md) holds a row as an import so that the values of a family do not cost its square, an evaluation paying for what its fragments name of the row. They cost it all the same: an item evaluated where its unit is erased is linked after every item it reaches, each whole, and a family's item holds a function for each of its constructors, which is held as no import. So a top-level value that applies one constructor links them all. How an evaluation takes of an item only what it names has no design. What follows is what the tree and a profile show, and no part of a design.
 
 ## What is wrong today
 
