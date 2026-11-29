@@ -22,7 +22,7 @@ cargo xtask profile query "select count(*) as calls from slice where name = 'red
 
 The task files fetch `trace_processor_shell` at Perfetto's v58.2, the release whose schema the recorder's messages are generated from, which a test holds it to. It reads a stream cut inside a packet as `curios profile` does, up to its last whole packet, the cut one dropped without a word, and a span the dropped packet would have ended left unfinished.
 
-The prelude is built by a build script, the compiler run over the standard library, and a build script takes no flag, so it records nothing. Its work is a crate's, `curios-prelude-build`, which a measurement among `curios`'s profile tests runs again under the recorder, filing the stream at `curios/.artifacts/prelude.pftrace`. `cargo xtask profile prelude` runs it and prints `curios profile`'s answer for the stream, which `curios profile` gives again, with any view:
+The prelude is built by a build script, the compiler run over the standard library, and a build script takes no flag, so it records nothing. Its work is a crate's, `curios-prelude-build`, which a measurement of the bench's, `prelude_build_measurements`, takes again as one phase under the recorder. `cargo xtask profile prelude` takes it once through `cargo xbench profile`, which files the stream of that phase at `curios/.artifacts/prelude.pftrace`, and prints `curios profile`'s answer for the stream, which `curios profile` gives again, with any view:
 
 ```sh
 cargo xtask profile prelude

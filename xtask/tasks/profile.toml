@@ -3,6 +3,8 @@ what = "A run under a recorder, the summary of what it filed, and a question ask
 stream.argument = "STREAM"
 stream.else = "curios/.artifacts/profile.pftrace"
 stream.help = "The stream a run under a recorder files, and a query reads"
+# The prelude's build files a stream of its own, which a program's run never replaces.
+prelude-stream = "curios/.artifacts/prelude.pftrace"
 program.argument = "PATH"
 program.else = "programs/hello_world.crs"
 program.help = "The .crs entry file to run"
@@ -40,13 +42,14 @@ run = [
 ]
 
 [prelude]
-what = "Run the prelude's build under a recorder, its stream filed where the measurement says, and summarize what it filed"
-# A measurement is asked, and no build is: a build script takes no argument, so the prelude's work runs again in `curios`'s profile tests, under nextest as every test step runs, in release, the level a build script's copy is compiled at. Building the test builds the compiler beside it, which embeds the launcher.
+what = "Run the prelude's build under a recorder, the bench's measurement of it taken once, its stream filed, and summarize what it filed"
+# A measurement is asked, and no build is: a build script takes no argument, so the prelude's work is a measurement of the bench's, which the bench takes once in release, the level a build script's copy is compiled at, filing the stream of its phase. The bench builds the compiler beside itself, which embeds the launcher.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
+    ["cargo", "xbench", "profile", "prelude_build_measurements", "{.profile.prelude-stream}"],
     [
-        "{.tools.cargo-nextest}", "nextest", "run", "--release", "--package", "curios", "--test", "profile",
-        "--run-ignored", "only", "--no-capture", "--filterset", "test(=prelude_build_profile)",
+        "cargo", "run", "--release", "--package", "curios", "--",
+        "profile", "{.profile.prelude-stream}",
     ],
 ]
 

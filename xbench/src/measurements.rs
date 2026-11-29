@@ -59,6 +59,9 @@ use corpus::*;
 mod host_boundary;
 use host_boundary::*;
 
+mod prelude_build;
+use prelude_build::*;
+
 mod growth;
 use growth::*;
 
@@ -352,6 +355,11 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "stored_prelude_measurements",
         spread: Spread::Moves,
         take: stored_prelude_measurements,
+    },
+    Measurement {
+        name: "prelude_build_measurements",
+        spread: Spread::Moves,
+        take: prelude_build_measurements,
     },
     Measurement {
         name: "certifier_disagreements",

@@ -24,6 +24,7 @@ cargo xbench report contest                    # every record of the contest, an
 cargo xbench report contest 00                 # one record in full
 cargo xbench measure launcher_guard_positive_control   # another measurement, by its name
 cargo xbench report launcher_guard_positive_control    # its records, figure by figure
+cargo xbench profile prelude_build_measurements prelude.pftrace   # one taking, the stream of its phase filed
 ```
 
 `measure` files the record itself, once the sitting has ended, under the next number of its measurement and never over a file that stands, so a sitting that fails files nothing; the build log, the agreement check and the live tables go to standard error.
