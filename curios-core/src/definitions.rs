@@ -682,6 +682,11 @@ impl Declared {
         matches!(self, Declared::Function | Declared::Value | Declared::Type)
     }
 
+    /// Whether a reader is told the name's totality: a written function or value, whose recursion its author wrote and may have left partial. A written type is told none, since its body is a type position and one that does not terminate is refused where it is written, so an accepted type is total and the word says nothing; and so is every name an item makes.
+    pub fn states_totality(self) -> bool {
+        matches!(self, Declared::Function | Declared::Value)
+    }
+
     /// What a name of a declaration declared as `self` is painted as: a type former and a written type as a type, a written function and a test as a function, and each other as its own. `None` for a witness, whose name the compiler gives and no reader writes.
     pub fn class(self) -> Option<Class> {
         Some(match self {

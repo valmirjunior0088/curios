@@ -533,7 +533,7 @@ impl Placed {
         }
         if let Some(certification) = certification {
             for (name, described) in &mut self.declarations {
-                if owned(name) && described.declared.is_defined() {
+                if owned(name) && described.declared.states_totality() {
                     described.totality = certification.totality(name);
                 }
             }
@@ -802,7 +802,7 @@ impl<'s> Saying<'s> {
                 type_: None,
                 proof: unit.is_some_and(|unit| proven(unit.core(), Some(unit.places()), &name)),
                 totality: unit
-                    .filter(|_| said.declared.is_defined())
+                    .filter(|_| said.declared.states_totality())
                     .and_then(|unit| unit.certification().totality(&name)),
                 members: said.members,
                 witnesses: said.witnesses,
@@ -971,11 +971,15 @@ impl Described {
                     (_, true) => "opaque",
                 });
         let adopted = stated.and_then(|stated| stated.adopted.as_deref());
-        let totality = self.totality.map(|totality| match totality {
-            Totality::Total => "total",
-            Totality::Partial => "partial",
-            Totality::Unfounded => "unfounded",
-        });
+        // What the compiler provides has no body an author wrote, so nothing of it could be partial and it states no totality.
+        let totality = self
+            .totality
+            .filter(|_| adopted.is_none())
+            .map(|totality| match totality {
+                Totality::Total => "total",
+                Totality::Partial => "partial",
+                Totality::Unfounded => "unfounded",
+            });
         // Who wrote a witness's body is said both ways: its answer shows the head, and the body, which says it, is left out.
         let written = stated
             .filter(|_| matches!(self.declared, Declared::Witness))
@@ -2040,7 +2044,7 @@ fn spelled(
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
         proof: proven(definitions, kept.map(|(_, places)| places), &name),
         totality: certification
-            .filter(|_| said.declared.is_defined())
+            .filter(|_| said.declared.states_totality())
             .and_then(|certification| certification.totality(&name)),
         members: said.members,
         witnesses: said.witnesses,

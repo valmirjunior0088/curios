@@ -75,23 +75,27 @@ impl<'a> Checked<'a> {
         }
     }
 
+    /// The definition the checked module holds under `name`, where it holds one.
+    fn definition(&self, name: &curios_core::Global) -> Option<curios_core::Definition> {
+        self.definitions.items[self.places.place(name)?.item()]
+            .definitions()
+            .into_iter()
+            .find(|definition| definition.name == *name)
+    }
+
     /// Whether a checker marked `name` a proof.
     fn proof(&self, name: &curios_core::Global) -> bool {
-        self.places
-            .place(name)
-            .and_then(|place| {
-                self.definitions.items[place.item()]
-                    .definitions()
-                    .into_iter()
-                    .find(|definition| definition.name == *name)
-            })
+        self.definition(name)
             .is_some_and(|definition| definition.proof)
     }
 
-    /// What the certifier concluded of `name`'s termination, where it classifies it.
+    /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Declared::states_totality`]): of a function or a value, and never of a type.
     fn totality(&self, name: &curios_core::Global) -> Option<Totality> {
-        self.certification
-            .totality(name)
+        self.definition(name)
+            .filter(|definition| {
+                curios_core::Declared::defined(&definition.type_).states_totality()
+            })
+            .and(self.certification.totality(name))
             .map(|totality| match totality {
                 curios_core::Totality::Total => Totality::Total,
                 curios_core::Totality::Partial => Totality::Partial,
@@ -572,6 +576,10 @@ impl Reader<'_> {
 
         declaration.name = label.to_string();
         declaration.named = self.public_name(&entry.target);
+        // What the compiler provides has no body an author wrote, so nothing of it could be partial and it states no totality.
+        if chip.is_some() {
+            declaration.totality = None;
+        }
         declaration.chip = chip;
 
         placed.insert(label.to_string());
@@ -711,7 +719,7 @@ impl Reader<'_> {
                 false => Vec::new(),
             };
 
-            // What the checks established of a definition, by the name it is declared under; a type and a witness are neither proof nor total.
+            // What the checks established of a definition, by the name it is declared under; an inductive, a structure, a concept and a witness are neither proof nor total.
             let defined = (stated.kind == Kind::Definition)
                 .then(|| curios_core::Global::Authored(home.with(&stated.name)));
 

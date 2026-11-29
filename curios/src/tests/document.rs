@@ -451,6 +451,39 @@ fn a_declaration_carries_what_its_checks_established() {
     assert_eq!(named("pitch").totality, Some(Totality::Total));
 }
 
+/// **A declaration that cannot be partial states no totality.** What the compiler provides has no body an author wrote, and a definition into a sort is refused where it does not terminate, so neither is told total, where a function its author wrote is.
+#[test]
+fn a_declaration_that_cannot_be_partial_states_no_totality() {
+    let documentation = standard_library();
+    let declared = |module: &str, name: &str| {
+        documentation
+            .modules
+            .iter()
+            .find(|page| page.path.join() == module)
+            .unwrap_or_else(|| panic!("the module {module}"))
+            .declarations()
+            .find(|declaration| declaration.name == name)
+            .unwrap_or_else(|| panic!("{name} on the page of {module}"))
+    };
+
+    let nat = declared("/std", "Nat");
+    assert_eq!(nat.chip.as_deref(), Some("intrinsic"));
+    assert_eq!(nat.totality, None, "a type the compiler provides");
+    let add = declared("/std/Nat", "add");
+    assert_eq!(add.chip.as_deref(), Some("intrinsic"));
+    assert_eq!(add.totality, None, "a function the compiler provides");
+    assert_eq!(
+        declared("/std/Char/Valid", "Valid").totality,
+        None,
+        "a definition into a sort"
+    );
+    assert_eq!(
+        declared("/std/Map/try_get", "try_get").totality,
+        Some(Totality::Total),
+        "a function its author wrote"
+    );
+}
+
 /// The record of a package whose root exposes a family another module declares with one of its constructors, declares a family of its own with a glob over its constructors beneath, a concept with a witness, and a proof.
 fn shades() -> curios_document::Documentation {
     let root = tree(

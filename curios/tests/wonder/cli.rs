@@ -48,6 +48,10 @@ struct Dot: pub Type {
 
 satisfy /std/Spell(Dot) { .. }
 
+--- A pair of sizes.
+let Sizes: Type =
+    { low: Nat, high: Nat };
+
 /std/print(\"\")
 ";
 
@@ -701,6 +705,16 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
+    // A type its author wrote states no totality: one that does not terminate is refused where it is written, so the word would say nothing.
+    assert_eq!(
+        named("/Sizes"),
+        concat!(
+            "/Sizes\n",
+            "├─ --- A pair of sizes.\n",
+            "│  let Sizes: Type\n",
+            "└─ [declaration] facts.crs:38:5\n",
+        )
+    );
     // A member is answered within its owner's head and closing word, its own prose above its own line and its siblings left out.
     assert_eq!(
         named("/Sized/size"),
@@ -727,6 +741,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
     // A place answers the name written there by the same block: a proof of the file's own, once the file checks, and a witness, which has no path and is answered by its head, the compiler writing its body.
     let at = |place: &str| stdout(&curios(&root, &["wonder", "--at", place], ""));
     assert_eq!(at("facts.crs:28:5"), named("/one_is_one"));
+    assert_eq!(at("facts.crs:38:5"), named("/Sizes"));
     assert_eq!(
         at("facts.crs:35:24"),
         concat!(
@@ -782,6 +797,25 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         )
     );
 
+    // What the compiler provides states no totality, a function no more than a type: no author wrote a body that could be partial.
+    assert_eq!(
+        named("/std/Nat/add"),
+        concat!(
+            "/std/Nat/add\n",
+            "│  intrinsic\n",
+            "├─ --- Their sum.\n",
+            "│  pub let add(a: Nat, b: Nat) -> Nat\n",
+            "└─ [declaration] /std/Nat/add\n",
+        )
+    );
+
+    // A type the library's author wrote states none either.
+    let valid = named("/std/Char/Valid");
+    assert!(
+        valid.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
+        "{valid}"
+    );
+
     // A place that names what the compiler provides answers the same: its source off the library's documentation, on the path a reader writes.
     let placed = stdout(&curios(
         &root,
@@ -789,12 +823,23 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         "let n: /std/Nat = 1;\n/std/print(\"\")\n",
     ));
     assert!(
-        placed.starts_with("/std/Nat\n│  intrinsic, total\n│  witnesses: "),
+        placed.starts_with("/std/Nat\n│  intrinsic\n│  witnesses: "),
         "{placed}"
     );
     assert!(
         placed.contains("│  pub let Nat: Type\n├─ try; curios wonder --name /std/Nat --witnesses -\n└─ [declaration] /std/Nat\n"),
         "{placed}"
+    );
+
+    // A type the library's author wrote states no totality at a place that mentions it either, answered off the unit in scope that declares it.
+    let mentioned = stdout(&curios(
+        &root,
+        &["wonder", "--at", "<stdin>:1:39"],
+        "let kept(code: /std/Nat, p: /std/Char/Valid(code)) -> /std/Char/Valid(code) => p;\n/std/print(\"\")\n",
+    ));
+    assert!(
+        mentioned.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
+        "{mentioned}"
     );
 }
 
