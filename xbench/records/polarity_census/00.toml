@@ -1,0 +1,798 @@
+taken = 2026-11-28
+subject = "curios 0.17.0 (ea7eaa2e3)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "/std/Channel/Channel/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/Held/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/Take/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/Queue/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/Stack/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Char/unicode/Found/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Char/unicode/Span/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Alternative/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Handler/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Presence/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Reading/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Eq/Eq/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/Env/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/Hash/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/Key/Key/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Close/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Finish/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Future/Future/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Read/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Reader/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Step/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Step/1/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Step/2/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Stop/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/Stop/1/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Scope/Task/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Write/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Member/Member/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Pairwise/Pairwise/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Pairwise/Pairwise/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Permutation/Permutation/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/Layered/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/Layered/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/Map/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/Map/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/Map/2/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Apart/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Apart/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Apart/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Shifted/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Shifted/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Shifted/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/digits/Shifted/3/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Branched/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Branched/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Held/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Held/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Held/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Held/3/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/2/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/4/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Inserted/5/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Node/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Node/1/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/2/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/4/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Placed/5/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Removed/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Removed/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Removed/2/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Removed/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Removed/4/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/2/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/4/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/5/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Replacing/6/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Stands/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Stands/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Stands/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Stands/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Stands/4/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/3/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/4/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/5/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Wedging/6/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Monad/Lift/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Monad/Lift/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Monad/Monad/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/DivMod/DivMod/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/DivMod/DivMod/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/Divides/Divides/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/Divides/Divides/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/Gcd/Gcd/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/Gcd/Gcd/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/Scale/Scale/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/tests/products/Div/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/tests/products/Div/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/At/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/At/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Input/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Of/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Of/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Of/2/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/Boundary/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/Boundary/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Program/Program/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/Result/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/Result/1/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/Set/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/Set/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Show/Show/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Spell/Spell/0/Neg"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/State/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/State/1/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/At/At/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/Valid/Continuing/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/Valid/Continuing/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/Valid/Continuing/2/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/Valid/Continuing/3/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/Valid/Continuing/4/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/Test/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/Try/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/Try/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/Try/2/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Asked/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Directive/Directive/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Event/Event/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Focus/Focus/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/Listing/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Tui/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Tui/1/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/View/Sized/0/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/View/Sized/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Wake/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/Vec/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/Vec/1/Unused"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/cuts/Fed/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Add/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/And/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Div/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Eql/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Mul/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Or/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/Ord/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Rem/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Sub/0/Mixed"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Option/0/Strict"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "families"
+measure = "count"
+readings = [[236], [236]]
+
+[[figures]]
+name = "families with no parameter"
+measure = "count"
+readings = [[155], [155]]
+
+[[figures]]
+name = "parameters/Mixed"
+measure = "count"
+readings = [[73], [73]]
+
+[[figures]]
+name = "parameters/Neg"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "parameters/Strict"
+measure = "count"
+readings = [[38], [38]]
+
+[[figures]]
+name = "parameters/Unused"
+measure = "count"
+readings = [[29], [29]]

@@ -1,0 +1,6258 @@
+taken = 2026-11-28
+subject = "curios 0.17.0 (ea7eaa2e3)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "/sys/Box/Box/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/Box/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/get/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/get/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/new/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/set/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Box/set/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/Io/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/Io/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/advance/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/sys/Io/advance/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/advance/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/bind/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/sys/Io/bind/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/bind/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/pure/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/pure/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/suspend/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/Io/suspend/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/List/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/List/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/append/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/append/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/concat/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/concat/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/fold/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/sys/List/fold/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/fold/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/length/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/map/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/sys/List/map/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/map/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/get/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/get/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/set/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/set/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/slice/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/sys/List/slice/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Bytes/fold/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Bytes/fold/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/concat_map/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/filter/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/filter_map/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/flatten/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/intersperse/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/leads/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/leads/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/partition/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/reverse/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/held/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/held/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/unzip/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/try_get/kept/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/try_get/kept/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/IsSome/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/IsSome/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/bind/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Option/bind/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/filter/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/flatten/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/is_none/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/is_none/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/is_some/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/is_some/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/map/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Option/map/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/or/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/or_else/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/unwrap_or/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/unwrap_or/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/unwrap_or_else/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/unwrap_or_else/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Proc/proc_exit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Proc/proc_exit/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/View/either/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/Trans/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/Trans/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/prove/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/prove/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/tests/drained/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/tests/drained/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/tests/found/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Presented/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Eq/cong/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Eq/subst/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Eq/subst/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Eq/sym/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Eq/trans/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Future/poll/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/tests/waits/found/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Member/absent/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Member/absent/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Member/uncons/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/Member/uncons/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/all/cons/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/Across/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/Across/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/least/Among/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/least/Among/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/get/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/get/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/some_inj/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Option/to_result/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/Pos/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/Pos/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Pos/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Proc/exit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/bind/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Result/bind/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/flatten/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/is_failure/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/is_failure/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/is_failure/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/is_success/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/is_success/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/is_success/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/map/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Result/map/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/map_failure/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Result/map_failure/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/pure/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/raise/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/rescue/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/to_option/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/to_option/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/unwrap_or/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/unwrap_or/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/unwrap_or/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/unwrap_or_else/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/unwrap_or_else/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/unwrap_or_else/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/bind/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/State/bind/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/change/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/State/get/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/pure/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/State/run/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/State/run/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/run/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/set/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/nothing/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/same1/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/same2/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/same3/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/same4/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/same5/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/same6/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/same7/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/same8/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/ops/Ord/then/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/then/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Hash({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Option/witness~/std/Monad/Monad(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/witness~/std/Monad/Monad(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/witness~/std/Monad/Monad(Io)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/witness~/std/ops/Div(Flt)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/witness~/std/ops/Rem(Flt)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Box/change/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/empty/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/length/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/push/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/internal/Queue/take/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/present/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/parse/present/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Int/absurd_succ/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Int/absurd_succ/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Future/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/within/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/answered/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Pairwise/head/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/Pairwise/tail/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/contains/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/find_index/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/find_index/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/cons/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/ordered/cons/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/cons/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/head/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/ordered/head/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ordered/tail/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/ordered/tail/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/either/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/has/either/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/held/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/kept/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/has/kept/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/State/update/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/attempt/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Try/bind/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Try/map_failure/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Try/pure/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Try/raise/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Try/rescue/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Try/run/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Try/run/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/run/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/run/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/run/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/Flips/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/Flips/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/le_by/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/le_by/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/lt_by/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/lt_by/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/tests/option_result/_two_equal_options_hold_one_value/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/witness~/std/Hash/Hash(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/witness~/std/Monad/Lift(Io, Io)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Result/witness~/std/Monad/Monad(/std/Result/Result)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/State/witness~/std/Monad/Monad(/std/State/State)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/witness~/std/ops/Eql(/std/Result/Result)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Option/witness~/std/ops/Eql(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Box/update/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/waiting/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/waiting/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/bind/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Flt/Env/run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/step/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Future/fill/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Future/wait/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/drained/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/drained/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/held/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/held/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/index_of/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/layered_below/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/layered_over/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/sort_by/layered_over/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/merge_leads/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_cons/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_cons/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_cons/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_head/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_head/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_tail/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/sort_by/runs_tail/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/ord/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/ord/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/ord/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord2/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/ord2/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord2/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord3/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/ord3/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord3/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord3/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord4/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/ord4/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord4/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord4/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord4/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord5/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/ord5/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord5/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord5/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord5/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord5/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord6/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord7/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/ord8/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/below/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/below/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/of_lt/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/of_lt/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/refl/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/refl/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Monad(/std/Try/Try)/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Eql({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/capacity/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/capacity/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/finish/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/finished/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/try_take/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/waited/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/pure/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/raising/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/rounding_by/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/looked/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Io/Reader/settled/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Io/Reader/settled/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/settled/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/touched/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/touched/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Scope/Task/join/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/into/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/across_merged/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/sort_by/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/Counted/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/Counted/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/above/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/of_eq/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/ops/Ord/of_gt/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Lift(/std/Result/Result, /std/Try/Try)/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Lift(/std/Try/Try, /std/Try/Try)/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Lift(/std/Try/Try, /std/Try/Try)/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Lift(Io, /std/Try/Try)/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Monad/Lift(Io, /std/Try/Try)/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/witness~/std/ops/Eql(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Result/witness~/std/ops/Ord/Ord(/std/Result/Result)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Channel/attempted_take/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/wait_on/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Scope/spawn/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort/sort/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/tests/_a_closed_sort_computes/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/tests/_a_closed_sort_is_in_order/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/tests/_a_closed_sort_is_in_order/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/tests/_a_closed_sort_is_in_order/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/tests/_adjacent_order_reaches_every_pair/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/ops/Ord/chains/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/tcp/Socket/close_raising/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/witness~/std/Monad/Monad(/std/Flt/Env/Env)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/witness~/std/ops/Div(Nat)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/witness~/std/ops/Rem(Nat)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/take/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/checked/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/with_rounding/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort_by/permuted/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tui/Frame/resize/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/cons/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/eq_of_list/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/length/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/map/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Vec/nil/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/of_list/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/replicate/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/rest/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/Handle/settled_reply/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/witness~/std/Monad/Lift(/std/State/State, /std/Flt/Env/Env)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/ops/Ord/Ord({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Channel/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/try_push/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/Env/substitute/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ord/trans/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/set/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort/permuted/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/sort_by/ordered/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/tests/_a_sort_rearranges_under_any_comparator/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/tests/_find_computes_in_a_type/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/tests/_find_computes_in_a_type/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/try_get/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/greatest/Above/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/greatest/Above/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/greatest/Above/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/deeper/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/deeper/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/deeper/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/empties/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/filled/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/filled/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/filled/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/le_of_before/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/le_of_before/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/le_self/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/present/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/present/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/present/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/least/Below/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/least/Below/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/least/Below/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tty/released/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/at/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/Handle/retried/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/witness~/std/Parse/Input(Bytes)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Int/witness~/std/ops/Div(Int)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/witness~/std/ops/Eql(/std/Vec/Vec)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Int/witness~/std/ops/Rem(Int)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Bytes/tests/_bytes_cons_decodes_its_head_first/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Bytes/tests/_bytes_cons_decodes_its_head_first/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/attempted_push/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort/ordered/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/sort_by/sorted/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Map/internal/Node/first/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/present_small/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/tests/sorted_ends/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/step/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/bytes/step/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Focus/current/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Focus/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/index/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/new/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/selected/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/witness~/std/ops/Ord/Ord(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ord/witness~/std/ops/Ord/Ord(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Channel/push/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/of/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/of/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/take/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Io/copy/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Io/copy/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/copy/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/copy/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/copy/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/balanced/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/balanced/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/drop/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/sort/sorted/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/tests/_a_sort_is_in_order_under_the_flip/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/tests/_two_sorts_order_by_both_keys/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/deeper_down/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/map_first/levels"
+measure = "count"
+readings = [[10], [10]]
+
+[[figures]]
+name = "/std/Tui/Focus/holds/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Focus/next/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Focus/prev/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/append/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/set/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/read_to_end/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/internal/read_to_end/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/Handle/witness~/std/Io/Finish(Handle)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/Key/apart/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/rest/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/tests/_naturals_sort_in_order/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_kept/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_kept/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_kept/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_kept/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_kept/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_vec/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Nat/descend/descend/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Nat/descend/descend/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Nat/descend/descend/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/performed/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/rand/shuffle/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/tcp/Socket/witness~/std/Io/Finish(/std/tcp/Socket)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/Handle/witness~/std/Io/Read(Handle)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/internal/Handle/witness~/std/Io/Write(Handle)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/Reader/witness~/std/ops/Eql(/std/Io/Reader/Step)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Flt/tests/_log_b_reads_the_leading_bit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_log_b_reads_the_leading_bit/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/Key/inj/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Hash/Key/inj/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/exactly/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/Reader/until/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/all/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/both/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/scope/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/select/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/tests/reader/alike_at_every_cut/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/tests/reader/wanting_at_every_stop/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Answers/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/Gone/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/levels"
+measure = "count"
+readings = [[10], [10]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/carried_find/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_code/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/placed_of/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/placing/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/twig_moved/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/twig_sound/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_count/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/try_get/other_key/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/File/witness~/std/Io/Read(/std/File/File)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Proc/witness~/std/Io/Read(/std/Proc/Input)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Serial/witness~/std/Io/Read(/std/Serial/Serial)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tty/witness~/std/Io/Read(/std/Tty/Tty)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/tcp/Socket/witness~/std/Io/Read(/std/tcp/Socket)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/File/witness~/std/Io/Write(/std/File/File)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Proc/witness~/std/Io/Write(/std/Proc/Output)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tty/witness~/std/Io/Write(/std/Tty/Tty)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/tcp/Socket/witness~/std/Io/Write(/std/tcp/Socket)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Hash/Key/same/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/line/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/empty/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/fold/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Map/greatest/greatest/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_answers/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/internal/Node/keyed_twig/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/internal/Node/keyed_twig/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_absent/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_absent/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_absent/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_answers/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_gone/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_gone/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_gone/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_gone/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/not_past/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/restand/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/twig_agree/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/twig_digit/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/twig_miss/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_answers/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_answers/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_twigs/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_twigs/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_twigs/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/keys/keys/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/least/least/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/map/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Map/try_get/apart_codes/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/elsewhere/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/try_get/elsewhere/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/elsewhere/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_root/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/try_get/try_get/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Try/first_failure/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Try/guarded/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Try/scope/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tui/Focus/handle/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/handle/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/witness~/std/Hash/Hash(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Serial/witness~/std/Io/Write(/std/Serial/Serial)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Io/timeout/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/get_or/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/greatest/among/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/greatest/among/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/greatest/among/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/has/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/internal/Node/absent_removed/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/absent_removed/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/absent_removed/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/across/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_emptied/levels"
+measure = "count"
+readings = [[16], [16]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_stands/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_stands/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_stands/irrelevant/8"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/collapsed/levels"
+measure = "count"
+readings = [[12], [12]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/levels"
+measure = "count"
+readings = [[14], [14]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/lone_stands/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/parted_above/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_first/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_first/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedge_first/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedged/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/least/among/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/least/among/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/least/among/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/length/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/to_list/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/try_get/of_empty/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/try_get/of_empty/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_empty/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_empty/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_map/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/try_get/parted_answers/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/try_get/parted_answers/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/same_key/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/values/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/empty/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/fold/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/to_list/to_list/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/all/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Try/both/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Option/witness~/std/Hash/Key/Key(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Proc/witness~/std/Io/Finish(/std/Proc/Output)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/tests/built/shown/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/tests/built/shown/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/get/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/get/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/get/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_replacing/levels"
+measure = "count"
+readings = [[12], [12]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_replacing/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_replacing/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/branch_replacing/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/emptied_removed/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/internal/Node/empty_against/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Map/internal/Node/empty_against/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/empty_against/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/found_at/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/wedged_inserted/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/parted_sound/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/try_get/listed/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/try_get/listed/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/listed/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_listed/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/try_get/of_listed/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_listed/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_listed/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/has/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/length/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/fold/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/fold/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/tests/failed_with/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/tests/failed_with/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/ord/witness~/std/Hash/Key/Key(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Hash/Key/Key({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Map/witness~/std/ops/Eql(/std/Map/Map)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/parse/absent/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/parse/reading/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Io/Reader/line_text/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/greatest/above/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/greatest/above/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/greatest/above/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/found_key/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_against/levels"
+measure = "count"
+readings = [[12], [12]]
+
+[[figures]]
+name = "/std/Map/keys/pairwise/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/least/below/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/try_get/either/levels"
+measure = "count"
+readings = [[12], [12]]
+
+[[figures]]
+name = "/std/Map/try_get/either/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/either/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/either/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_empty/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Set/has/of_empty/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/At/backward/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/At/forward/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/tests/_1900_has_no_leap_day/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/tests/_1900_has_no_leap_day/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/tests/_the_leap_day_of_2000_is_a_tuesday/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/time/tests/_the_leap_day_of_2000_is_a_tuesday/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/witness~/std/ops/Eql(/std/Set/Set)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Carrier/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Carrier/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Carrier/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/lifted/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/parse/lifted/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/positional/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/reader/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/reader/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/str/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/internal/Node/leaf_inserted/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Map/internal/Node/shallower/levels"
+measure = "count"
+readings = [[10], [10]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_inserted/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/internal/Node/vacant_inserted/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/keys/ordered/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/remove/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/tests/_no_key_is_past_a_maps_ends/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Parse/Parse/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/Parse/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Parse/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/Parse/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/chain/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/chain/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/unit/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Set/to_list/pairwise/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Test/failing/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/pure/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/url/_decodes_in_a_type/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/url/_decodes_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/url/_refuses_a_short_escape_in_a_type/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/url/_refuses_a_short_escape_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/witness~/std/Parse/Input(/std/Str/Str)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Held/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Held/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Held/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/counted_kind/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/label/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/option_slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/optional_slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/required_slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/rest_slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/switched_kind/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Cli/check/every/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/check/spellings/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/check/spellings/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/check/spellings/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/named/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/path/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/positionals/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/visible/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/scan/claims_of/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/scan/claims_of/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/scan/claims_of/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_a_cancelling_dot_is_exact/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/tests/_a_maps_keys_are_in_their_order/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Map/try_get/of_remove/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/try_get/of_remove/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_remove/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_remove_other/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Parse/and/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/bind/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/bytes/byte/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/peek_byte/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/rest/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/take_while/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/commit/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/eof/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/fail/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/label/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/lookahead/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/many0/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/map/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/map/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/or/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/pure/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/run/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/run/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/separated/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/separated/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/text/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/text/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/remove/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/tests/_a_sets_elements_are_in_their_order/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/to_list/ordered/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Str/tests/decomposition/_strips_in_a_type/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/tests/decomposition/_strips_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/equal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/equal/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/fail/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/from_result/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/witness~/std/Monad/Monad(/std/Parse/Of)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Test/witness~/std/Monad/Monad(/std/Test/Test)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Present/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/choice/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Cli/choice/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/count/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/default/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/flag/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/many/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/name/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/name/irrelevant/8"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/option/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/optional/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/parse/asked/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/tests/check/leaf/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/toggle/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Json/decode/scalar/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/insert/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/try_get/inj/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Parse/bytes/byte_if/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/peek/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/take/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/many1/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/optional/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Parse/sep_by0/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/sep_by0_trailing/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/sep_by1/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/sep_by1_trailing/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Parse/str/back/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/str/back/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/position/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/one_byte/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/whole/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/tests/whole/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_remove/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Set/has/of_remove/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_remove_other/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Set/has/of_remove_other/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_remove_other/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/exp_stop/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/flt_digits_stop/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/magnitude_stop/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/scalar/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/drive/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/http/Url/part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/completely/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/time/iso8601/completely/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/known_offset/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/total/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/witness~/std/Monad/Lift(/std/Test/Test, /std/Test/Test)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Test/witness~/std/Monad/Lift(/std/Try/Try, /std/Test/Test)/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Test/witness~/std/Monad/Lift(/std/Try/Try, /std/Test/Test)/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/witness~/std/Monad/Lift(Io, /std/Test/Test)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Has/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/HasIn/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/PresentIn/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Slots/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/commands_of/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/counted/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/switched/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/render/at/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Fmt/render/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/List/tests/_a_sort_of_texts_rearranges/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/tests/_texts_sort_in_order/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/filter/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/of_list/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/rekey/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/tests/_an_insert_stands_in_a_type/levels"
+measure = "count"
+readings = [[10], [10]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/levels"
+measure = "count"
+readings = [[12], [12]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/8"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/9"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/10"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_two_insertion_orders_build_one_map/irrelevant/11"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_insert/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Map/try_get/of_insert/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_insert/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_insert_other/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Map/union/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/update/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Parse/str/char/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/peek/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/rest/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/take_while/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/extensional/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Set/has/extensional/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/extensional/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/insert/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/scope/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Test/try/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/time/iso8601/offset_of/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/whole/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tui/Event/witness~/std/ops/Eql(/std/Tui/Event/Event)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/cuts/witness~/std/ops/Eql(/std/http/tests/cuts/Fed)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Covered/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Covered/irrelevant/9"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Covered/irrelevant/10"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/HasCommand/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/Named/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/present/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/Parsed/present_in/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/values/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/int/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/nat/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/one_of/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Cli/parse/read_rest/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/parse/variable/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/parse/variable/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/variable/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/variable/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/notes/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/notes/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/notes/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/notes/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/required_synopsis/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/required_synopsis/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/scan/claims/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Flt/grammar/decimal_run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/hex_run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/lone_bracket/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/name/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/unquoted/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/until_char/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/ws/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/digits1/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/hex_digit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/int_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/peek_char/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/str_control/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/str_segment/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/ws/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/difference/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Map/intersection/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Map/tests/_a_key_removed_after_its_insertion_leaves_the_map/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Map/tests/_inserts_at_two_keys_commute/levels"
+measure = "count"
+readings = [[10], [10]]
+
+[[figures]]
+name = "/std/Map/tests/ends/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_update/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Map/try_get/of_update_other/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Parse/bytes/literal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/char_if/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/expect/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/literal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/str/until/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/peeked/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/two/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_insert/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Set/has/of_insert/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_insert_other/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Set/has/of_insert_other/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_insert_other/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/of_list/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/union/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/tests/decomposition/_splits_once_in_a_type/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Str/tests/decomposition/_splits_once_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/keys/key_bare/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/exp_digits/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/flt_digits/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/magnitude/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/refuse_leading_zero/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Toml/scan/ws/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/hex_digit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/literal_body/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/quote_run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Session/release/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/path/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/cuts/wanting_at_every_stop/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/http/tests/cuts/whole_at_every_cut/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Map/witness~/std/Show/Show(/std/Map/Map)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Result/witness~/std/Show/Show(/std/Result/Result)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Option/witness~/std/Show/Show(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/List/witness~/std/Show/Show(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/witness~/std/Spell/Spell(/std/Map/Map)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/List/witness~/std/Spell/Spell(List)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_})/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/command/levels"
+measure = "count"
+readings = [[16], [16]]
+
+[[figures]]
+name = "/std/Cli/Parsed/get/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/read/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/Parsed/read_count/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/read_flag/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/read_many/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Cli/check/field_problems/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/check/field_problems/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/check/field_problems/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/given_texts/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/field_rows/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/field_synopsis/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/field_synopsis/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/field_synopsis/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/optional_synopsis/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/optional_synopsis/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/rest_synopsis/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/render/rest_synopsis/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/tests/built/built/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Flt/grammar/fraction_of/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Flt/grammar/fraction_of/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/hex_mark/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/sign/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/close_tag/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/comment/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/declaration/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/quoted/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/exp_fields/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/false_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/frac_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/hex4/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/null_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/symbol/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/true_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/tests/_an_intersection_and_a_difference_part_a_map/levels"
+measure = "count"
+readings = [[16], [16]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_filter/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_union/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/try_get/of_union/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_union/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/bytes/expect/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/comma/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/cut/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/digit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/pair/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/shown/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/shown/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/difference/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/intersection/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/tests/_an_element_inserted_twice_is_inserted_once/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Test/timeout/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/date_time/dated/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/keys/dot/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/frac_fields/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/leading_zero/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/prefixed/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/sign/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/scan/comment/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/scan/newline/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/crlf/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/literal_str_scan/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/false_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/inline_comma/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/true_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/port_number/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/query_text/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/scheme/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/digit/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/expect/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/rfc3339/separator/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/witness~/std/Show/Show(/std/Set/Set)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/witness~/std/Show/Show(/std/Vec/Vec)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Show/Show({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Io/Reader/witness~/std/Spell/Spell(/std/Io/Reader/Step)/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Result/witness~/std/Spell/Spell(/std/Result/Result)/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Set/witness~/std/Spell/Spell(/std/Set/Set)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Vec/witness~/std/Spell/Spell(/std/Vec/Vec)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Option/witness~/std/Spell/Spell(/sys/Option)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _})/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _})/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _, _})/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _, _, _})/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Tuple/witness~/std/Spell/Spell({_, _, _, _, _, _, _, _})/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/Parsed/on/levels"
+measure = "count"
+readings = [[16], [16]]
+
+[[figures]]
+name = "/std/Cli/check/own/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Cli/parse/read_field/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Cli/render/positional_rows/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/render/synopsis/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Flt/grammar/exponent_after/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/nan_payload/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/attr_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/stray_close/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/bracketed/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Json/decode/exp_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/unicode_escape/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_difference/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/try_get/of_difference/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Map/try_get/of_intersection/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Map/try_get/of_intersection/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Parse/tests/read/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_union/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Set/has/of_union/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_union/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_union/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_union/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/decimal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/exp_fields/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/flt_special/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/frac_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/scan/line_end/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/scan/trivia/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/escape/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/skip_opening_newline/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/str_literal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/4"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/5"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/6"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/tests/_two_documents_are_equal_in_a_type/irrelevant/7"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/issue/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/port_of/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/query/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/fraction_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/tests/cuts/witness~/std/Spell/Spell(/std/http/tests/cuts/Fed)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/Parsed/dispatch/levels"
+measure = "count"
+readings = [[16], [16]]
+
+[[figures]]
+name = "/std/Cli/render/usage/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Flt/grammar/decimal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/hexadecimal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/grammar/nan/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Fmt/print/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Fmt/print_err/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Html/parse/attribute/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/text_run/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/escape_fields/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/number/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_difference/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Set/has/of_difference/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_difference/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_difference/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_intersection/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Set/has/of_intersection/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_intersection/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/has/of_intersection/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/exp_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/int_magnitude/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/str_ml_literal/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/special_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Listing/view/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/http/Url/url/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/digits/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/duration/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/month_and_day/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/offset_after/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/time_after/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/year/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Try/witness~/std/Program/Program(/std/Try/Try)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/WellFormed/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/parse/leaf_values/levels"
+measure = "count"
+readings = [[8], [8]]
+
+[[figures]]
+name = "/std/Cli/render/help/levels"
+measure = "count"
+readings = [[6], [6]]
+
+[[figures]]
+name = "/std/Cli/render/report/levels"
+measure = "count"
+readings = [[9], [9]]
+
+[[figures]]
+name = "/std/Flt/grammar/special/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/str_escape/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/tests/_an_intersection_and_a_difference_share_no_element/levels"
+measure = "count"
+readings = [[5], [5]]
+
+[[figures]]
+name = "/std/Set/tests/_an_intersection_and_a_difference_share_no_element/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/tests/_an_intersection_and_a_difference_share_no_element/irrelevant/2"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Set/tests/_an_intersection_and_a_difference_share_no_element/irrelevant/3"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/flt_number/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/numbers/int_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/basic_str_scan/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/str_ml_basic/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/str_literal_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/date_after/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/offset/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/time/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/Event/witness~/std/Spell/Spell(/std/Tui/Event/Event)/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/scan/line/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Flt/grammar/number/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Html/parse/content/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Json/decode/str_body/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/strings/str_basic/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/signed_number_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/draw/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/Tui/draw/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/draw/irrelevant/1"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/iso8601/date/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/rfc3339/date/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/time/rfc3339/offset/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/checked/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/declare/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/help/levels"
+measure = "count"
+readings = [[4], [4]]
+
+[[figures]]
+name = "/std/Cli/report/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/usage/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Json/decode/raw_str/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/date_time/offset_tail/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/keys/key_part/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/str_basic_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/running/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/time/iso8601/date_time/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/parse/levels"
+measure = "count"
+readings = [[14], [14]]
+
+[[figures]]
+name = "/std/Cli/tests/check/problems/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/tests/commands/deps/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/tests/parse/serve/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/tests/render/serve/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/tests/values/copy/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Cli/tests/values/tool/levels"
+measure = "count"
+readings = [[7], [7]]
+
+[[figures]]
+name = "/std/Json/decode/str_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/date_time/date_time_tail/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/keys/key_dotted/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Tui/main/levels"
+measure = "count"
+readings = [[2], [2]]
+
+[[figures]]
+name = "/std/time/iso8601/offset_date_time/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/flt/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/main/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Cli/tests/built/read/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/tests/commands/read/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/tests/parse/read/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/tests/values/read/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Flt/tests/_an_overflow_toward_zero_stops_at_the_largest/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_an_overflow_toward_zero_stops_at_the_largest/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_fma_rounds_its_exact_value_ties_to_away/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_fma_rounds_its_exact_value_ties_to_even/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_fma_rounds_its_exact_value_toward_negative/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_fma_rounds_its_exact_value_toward_positive/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_fma_rounds_its_exact_value_toward_zero/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_half_the_least_subnormal_rounds_by_direction/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_half_the_least_subnormal_rounds_by_direction/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_product_rounds_its_exact_value_ties_to_away/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_product_rounds_its_exact_value_ties_to_even/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_product_rounds_its_exact_value_toward_negative/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_product_rounds_its_exact_value_toward_positive/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_product_rounds_its_exact_value_toward_zero/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_reads_infinity_in_a_type/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_reads_infinity_in_a_type/irrelevant/0"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_sum_rounds_its_exact_value_ties_to_away/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_sum_rounds_its_exact_value_ties_to_even/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_sum_rounds_its_exact_value_toward_negative/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_sum_rounds_its_exact_value_toward_positive/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_sum_rounds_its_exact_value_toward_zero/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_third_times_three_rounds_its_exact_value_ties_to_away/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_third_times_three_rounds_its_exact_value_ties_to_even/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_third_times_three_rounds_its_exact_value_toward_negative/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_third_times_three_rounds_its_exact_value_toward_positive/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Flt/tests/_third_times_three_rounds_its_exact_value_toward_zero/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/date_time/date_led/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/decode/header/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Cli/tests/commands/reads/levels"
+measure = "count"
+readings = [[3], [3]]
+
+[[figures]]
+name = "/std/Cli/try_main/levels"
+measure = "count"
+readings = [[11], [11]]
+
+[[figures]]
+name = "/std/Json/decode/document/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/date_time/date_time_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/values/digit_led_value/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "/std/Toml/decode/stmt/levels"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "definitions outside a group"
+measure = "count"
+readings = [[3023], [3023]]
+
+[[figures]]
+name = "definitions outside a group taking a universe parameter"
+measure = "count"
+readings = [[872], [872]]
+
+[[figures]]
+name = "universe parameters"
+measure = "count"
+readings = [[2392], [2392]]
+
+[[figures]]
+name = "irrelevant"
+measure = "count"
+readings = [[369], [369]]
+
+[[figures]]
+name = "invariant"
+measure = "count"
+readings = [[2023], [2023]]
+
+[[figures]]
+name = "recursive members taking a universe parameter"
+measure = "count"
+readings = [[206], [206]]
