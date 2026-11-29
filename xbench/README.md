@@ -1,6 +1,6 @@
 # xbench — where Curios's cost is, and whether it moved
 
-The benchmark bench, and the owner of every measurement's record: `cargo xbench measure <MEASUREMENT>` takes a sitting and files it as the measurement's next record, `cargo xbench report <MEASUREMENT>` computes what its records say, and `cargo xbench profile <MEASUREMENT> <STREAM>` takes a measurement once and files the stream its phase recorded, which is read and never cited. One measurement is the bench's own, the contest: Curios and Rust on every workload of the corpus, held to the answers those workloads are known to have and timed, a run-once-every-never comparison for orientation — "Curios is ~Nx off Rust on integer loops" — and **not** a rigorous benchmark suite. Every other is a function of the bench's, which the runner takes by name. What the bench answers rigorously is whether a figure moved, by the method [A measured figure is counted where it can be, and gated only where it repeats](../documentation/design/a-measured-figure-is-counted-where-it-can-be-and-gated-only-where-it-repeats.md) states: a record holds everything its sitting was taken under, nothing derived from a reading is stored, and a comparison the records cannot justify is refused rather than drawn.
+The benchmark bench, and the owner of every measurement's record: `cargo xbench measure <MEASUREMENT>` takes a sitting and files it as the measurement's next record, `cargo xbench report <MEASUREMENT>` computes what its records say, and `cargo xbench profile <MEASUREMENT> <STREAM>` takes a measurement once and files the stream its phase recorded, which is read and never cited. One measurement is the bench's own, the cross-language measurement, `cross_language_measurements`: Curios and Rust on every workload of the corpus, held to the answers those workloads are known to have and timed, a run-once-every-never comparison for orientation — "Curios is ~Nx off Rust on integer loops" — and **not** a rigorous benchmark suite. Every other is a function of the bench's, which the runner takes by name. What the bench answers rigorously is whether a figure moved, by the method [A measured figure is counted where it can be, and gated only where it repeats](../documentation/design/a-measured-figure-is-counted-where-it-can-be-and-gated-only-where-it-repeats.md) states: a record holds everything its sitting was taken under, nothing derived from a reading is stored, and a comparison the records cannot justify is refused rather than drawn.
 
 A record is a historical fact and cannot be re-run. That is what separates this crate from [`xboard`](../xboard/README.md), whose witnesses go to the checkers on every run and fail where they disagree with their ticket. Nothing here regresses; the bench fails only where a filed record is malformed.
 
@@ -9,8 +9,8 @@ A record is a historical fact and cannot be re-run. That is what separates this 
 ```text
 xbench/
   src/main.rs                     the command line, and the records the build embeds
-  src/measurements/               every measurement but the contest, a module by subject, each named once
-  src/                            what a record is and what it is taken under, the lines a measurement prints for one and the harness that prints them, the contest, the runner, the report
+  src/measurements/               every measurement but the cross-language one, a module by subject, each named once
+  src/                            what a record is and what it is taken under, the lines a measurement prints for one and the harness that prints them, the cross-language measurement, the runner, the report
   src/bin/twin.rs                 the runner `rust-wasm` runs under, on the engine the compiler embeds
   records/<measurement>/NN.toml   one record each, the file its sitting filed
 
@@ -19,9 +19,9 @@ xbench/
 ```
 
 ```sh
-cargo xbench measure contest                   # a sitting, filed as the contest's next record
-cargo xbench report contest                    # every record of the contest, and what changed between them
-cargo xbench report contest 00                 # one record in full
+cargo xbench measure cross_language_measurements        # a sitting, filed as the measurement's next record
+cargo xbench report cross_language_measurements         # every record of it, and what changed between them
+cargo xbench report cross_language_measurements 00      # one record in full
 cargo xbench measure launcher_guard_positive_control   # another measurement, by its name
 cargo xbench report launcher_guard_positive_control    # its records, figure by figure
 cargo xbench profile prelude_build_measurements prelude.pftrace   # one taking, the stream of its phase filed
@@ -91,9 +91,9 @@ Two records of such a measurement are compared figure by figure, a figure being 
 
 **Decision.** The record, the lines a measurement prints for one and the harness that prints them are modules of this crate's binary, beside the measurements that call them and the runner and the report that read them back. The harness reads the instruments — the recorder and its fold — through `curios-profile`: a phase is a span the harness opens over a measurement's work, its time, allocations and looks read off the recorder's trace as every span's are (decided by the user on 2026-11-25).
 
-**Rationale.** The method — groups, an untimed round opening each, variants turned round-robin — is the contest's already, and a figure is what a record holds, so the writer and the reader of the lines are one crate; with every measurement the bench's, nothing outside it calls the harness, so it needs no library. Reading the instruments stays `curios-profile`'s, a crate the compiler ships, which holds nothing only a measurement calls; a time, an allocation and a look are read off its trace and nowhere else, so each quantity is read one way.
+**Rationale.** The method — groups, an untimed round opening each, variants turned round-robin — is the cross-language measurement's already, and a figure is what a record holds, so the writer and the reader of the lines are one crate; with every measurement the bench's, nothing outside it calls the harness, so it needs no library. Reading the instruments stays `curios-profile`'s, a crate the compiler ships, which holds nothing only a measurement calls; a time, an allocation and a look are read off its trace and nowhere else, so each quantity is read one way.
 
-**Rejected.** The harness in `curios-profile`, which states the contest's method a second time or takes it from the bench that applies it, and compiles what measurements alone call into a crate the compiler ships. The harness as a library of this crate, which the crates holding measurements took as a dev-dependency while measurements lived beside their code, its dependencies with it into their test builds. A clock of the harness's own beside the recorder's, a second way to read a time.
+**Rejected.** The harness in `curios-profile`, which states the cross-language measurement's method a second time or takes it from the bench that applies it, and compiles what measurements alone call into a crate the compiler ships. The harness as a library of this crate, which the crates holding measurements took as a dev-dependency while measurements lived beside their code, its dependencies with it into their test builds. A clock of the harness's own beside the recorder's, a second way to read a time.
 
 ### A record holds what it was taken under, and nothing derived from it
 
@@ -101,7 +101,7 @@ Two records of such a measurement are compared figure by figure, a figure being 
 
 **Rationale.** A figure whose conditions are not recorded cannot be repeated, and a ratio across two such figures cannot be wrong, because nothing says what it is a ratio of. Keeping the samples rather than a summary of them is what lets the span — and so the whole question of whether anything moved — be computed at all.
 
-**Rejected.** A record of a measurement beside its code in a format of its own beside the contest's, two shapes of record and two readers. The machine as a sentence written after the fact: nothing holds it to the sitting and nothing can compare two of them. A mean and a standard deviation over one batch: five samples summarised that way cannot tell a one percent move from nothing, and stating a ratio from them claims a precision the measurement does not have. Sizes read from the contest at print time rather than from the record: changing a workload's size would silently relabel what every earlier record measured.
+**Rejected.** A record of a measurement beside its code in a format of its own beside the cross-language measurement's, two shapes of record and two readers. The machine as a sentence written after the fact: nothing holds it to the sitting and nothing can compare two of them. A mean and a standard deviation over one batch: five samples summarised that way cannot tell a one percent move from nothing, and stating a ratio from them claims a precision the measurement does not have. Sizes read from the cross-language measurement at print time rather than from the record: changing a workload's size would silently relabel what every earlier record measured.
 
 ### A record is a file the build embeds
 
@@ -131,7 +131,7 @@ Two records of such a measurement are compared figure by figure, a figure being 
 
 **Decision.** Three outputs, from two sources.
 
-**Rationale.** Those two carry every cross-language argument a record of the contest makes: a Curios figure is read against what WebAssembly costs Rust, and needs no third language. Every other contestant is a toolchain to install and keep steady, for a row no argument reads.
+**Rationale.** Those two carry every cross-language argument a record of the measurement makes: a Curios figure is read against what WebAssembly costs Rust, and needs no third language. Every other contestant is a toolchain to install and keep steady, for a row no argument reads.
 
 **Rejected.** Seven contestants: five never entered an argument, two were the noisiest rows in the harness, and one of them alone required an emulated build stage. A peer kept for the occasional finding that the paradigm is not the excuse — that is an investigation, run once and filed, not a toolchain installed forever.
 

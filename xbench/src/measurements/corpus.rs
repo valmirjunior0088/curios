@@ -16,7 +16,7 @@ use {
 /// Where the corpus is kept.
 const PROGRAMS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../programs");
 
-/// The programs the corpus is run at beside the contest's workloads, each at the size it is run at: three string walks, a float loop, a sort, and two round trips, each building a document of about 100 KB and decoding it.
+/// The programs the corpus is run at beside the cross-language measurement's workloads, each at the size it is run at: three string walks, a float loop, a sort, and two round trips, each building a document of about 100 KB and decoding it.
 const RUN: [(&str, u64); 7] = [
     ("parse_digits", 1_000_000),
     ("parse_bindless", 1_000_000),
@@ -64,7 +64,7 @@ fn emitted(source: &str) -> (Module, ForeignStore) {
 
 /// What the corpus costs as Curios emits it: what a copy adds to a module is read here, as [A copy is planned within its allowance](../../../curios-cps/README.md#a-copy-is-planned-within-its-allowance) reads it, Binaryen skipped, since what Binaryen makes of a module is no measurement of the pipeline.
 ///
-/// `cargo xbench measure corpus_measurements` takes it: `<program>/emitted bytes`, the bytes of each program's module as the product writes one before Binaryen, its default names in it; and `<program> at <size>`, a run as a phase — its time, what it allocated and its looks — its module handed to Cranelift as Curios emits it, three runs at its size: the contest's workloads at the sizes it takes them at, each held to its anchor, and the programs [`RUN`] lists, each run held to the first run's answer. `/std`'s test program is left out (decided by the user on 2026-11-25).
+/// `cargo xbench measure corpus_measurements` takes it: `<program>/emitted bytes`, the bytes of each program's module as the product writes one before Binaryen, its default names in it; and `<program> at <size>`, a run as a phase — its time, what it allocated and its looks — its module handed to Cranelift as Curios emits it, three runs at its size: the cross-language measurement's workloads at the sizes it takes them at, each held to its anchor, and the programs [`RUN`] lists, each run held to the first run's answer. `/std`'s test program is left out (decided by the user on 2026-11-25).
 pub fn corpus_measurements() {
     for (name, source) in corpus() {
         let (module, _) = emitted(&source);

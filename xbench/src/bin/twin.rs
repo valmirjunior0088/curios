@@ -1,6 +1,6 @@
 //! The runner `rust-wasm` runs under: a Rust twin built for `wasm32-wasip2`, a command component, precompiled once on the engine `Cargo.lock` resolves for the compiler's own and run from that precompile at every execution, handed its arguments and this process's standard output and error.
 //!
-//! **A process, as every contestant is.** The contest starts it as it starts the other two, so its wall clock covers what starting a process costs, and a count opened before it inherits into it. What an execution spends is a load and a run, as the CLI's cached runs were: the twin is compiled once, when the contest builds the contestants, by this binary, so the precompile and every run of it are of one engine.
+//! **A process, as every contestant is.** The cross-language measurement starts it as it starts the other two, so its wall clock covers what starting a process costs, and a count opened before it inherits into it. What an execution spends is a load and a run, as the CLI's cached runs were: the twin is compiled once, when the cross-language measurement builds the contestants, by this binary, so the precompile and every run of it are of one engine.
 
 use {
     clap::Parser,
@@ -80,7 +80,7 @@ fn precompile(component: &Path, precompiled: &Path) -> Result<(), String> {
 /// Run the twin precompiled at `precompiled`, its name and then `arguments` as what it is handed: whether it reported success.
 fn run(precompiled: &Path, arguments: &[String]) -> Result<bool, String> {
     let engine = Engine::default();
-    // SAFETY: `precompiled` is what `precompile` above wrote, the contest running this binary's `precompile` over the twin it built in the same sitting and handing the file to no one else; wasmtime's own stamp in the file refuses one another engine's version or configuration wrote.
+    // SAFETY: `precompiled` is what `precompile` above wrote, the cross-language measurement running this binary's `precompile` over the twin it built in the same sitting and handing the file to no one else; wasmtime's own stamp in the file refuses one another engine's version or configuration wrote.
     let component = unsafe { Component::deserialize_file(&engine, precompiled) }
         .map_err(|error| format!("{} does not load: {error}", precompiled.display()))?;
     let mut linker = Linker::new(&engine);

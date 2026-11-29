@@ -1,4 +1,4 @@
-//! What every sitting is taken with, the contest's and a measurement's beside the code alike: the workspace it is taken in, what a tool answers of itself, the day, and the record it files.
+//! What every sitting is taken with, the cross-language measurement's and a measurement's beside the code alike: the workspace it is taken in, what a tool answers of itself, the day, and the record it files.
 
 #[cfg(test)]
 mod tests;

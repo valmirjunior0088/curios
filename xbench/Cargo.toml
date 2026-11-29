@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 description = "The benchmark bench: Curios and Rust on the measurement corpus, held to one answer and timed, as records of what each sitting was taken under"
 publish = false
-# `cargo xbench` runs the bench; `twin`, the runner `rust-wasm` runs under, is started by the contest alone.
+# `cargo xbench` runs the bench; `twin`, the runner `rust-wasm` runs under, is started by the cross-language measurement alone.
 default-run = "xbench"
 
 [lints]

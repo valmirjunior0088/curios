@@ -1,18 +1,18 @@
-//! The contest: every workload of the corpus built three ways, held to the answers it is known to have, and timed.
+//! The cross-language measurement: every workload of the corpus built three ways, held to the answers it is known to have, and timed.
 //!
 //! **Interleaved, not batched.** A group runs the contestants round-robin rather than one contestant to exhaustion, so a disturbance during a group — a compile elsewhere on the machine, a thermal ramp, a page cache warming — reaches all three alike and the ratio between them survives it. Between the groups is the span a difference must clear; inside one is iteration noise.
 //!
 //! **No shell, and a cleared environment.** Each contestant is spawned directly, so a figure is one process rather than a shell's and the contestant's, and the environment is the same small thing every time: the size of an inherited environment shifts a stack and moves a measurement without anything looking wrong.
 //!
-//! **A sitting is a record of the contest.** Each contestant on each workload is one of its figures, named by [`named`], in microseconds, at the size the workload was timed at.
+//! **A sitting is a record of the cross-language measurement.** Each contestant on each workload is one of its figures, named by [`named`], in microseconds, at the size the workload was timed at.
 
 #[cfg(test)]
 mod tests;
 
 use {
     crate::{
-        CONTEST, Figure, Measure, Record, asked, capture, edition, file, held, root, subject,
-        table, today,
+        CROSS_LANGUAGE, Figure, Measure, Record, asked, capture, edition, file, held, root,
+        subject, table, today,
     },
     std::{
         fs, io,
@@ -22,7 +22,7 @@ use {
     },
 };
 
-/// The name of `contestant`'s figure on `workload` in a record of the contest: the one spelling of it, which the contest files and the report reads.
+/// The name of `contestant`'s figure on `workload` in a record of the cross-language measurement: the one spelling of it, which a sitting files and the report reads.
 pub fn named(workload: &str, contestant: &str) -> String {
     format!("{workload}/{contestant}")
 }
@@ -139,7 +139,7 @@ pub const CONTESTANTS: &[Contestant] = &[
 ];
 
 /// Where the built contestants go, with the runner one of them runs under: the bench's own artifacts, ignored as every `.artifacts/` is, so a sitting leaves nothing in the corpus and `target/` holds what Cargo builds alone.
-const ARTIFACTS: &str = "xbench/.artifacts/contest";
+const ARTIFACTS: &str = "xbench/.artifacts/cross_language";
 
 /// The WebAssembly target the Rust contestant is built for. The workspace's own toolchain already carries it, so the bench installs nothing.
 const TARGET: &str = "wasm32-wasip2";
@@ -390,7 +390,7 @@ fn time(workload: &Workload, size: u64, root: &Path) -> Result<Vec<Vec<Vec<Execu
 }
 
 /// `contestant`'s time on `workload`, read off its executions by group.
-fn contested(workload: &Workload, contestant: &str, groups: &[Vec<Execution>]) -> Figure {
+fn time_figure(workload: &Workload, contestant: &str, groups: &[Vec<Execution>]) -> Figure {
     let times = groups
         .iter()
         .map(|group| {
@@ -409,10 +409,10 @@ fn contested(workload: &Workload, contestant: &str, groups: &[Vec<Execution>]) -
     }
 }
 
-/// Build the contestants, hold them to the answers their workloads are known to have, time them, and file the sitting as the contest's next record.
+/// Build the contestants, hold them to the answers their workloads are known to have, time them, and file the sitting as the cross-language measurement's next record.
 ///
-/// The record is numbered after `filed`, the contest's records already filed, which the binary keeps, and written only once the sitting has ended, and never over a file that stands: a sitting that fails files nothing. Everything a person watches goes to standard error.
-pub fn contest_sitting(filed: usize) -> Result<(), String> {
+/// The record is numbered after `filed`, the cross-language measurement's records already filed, which the binary keeps, and written only once the sitting has ended, and never over a file that stands: a sitting that fails files nothing. Everything a person watches goes to standard error.
+pub fn cross_language_sitting(filed: usize) -> Result<(), String> {
     let root = root();
 
     // Before anything is built: building with the wrong compiler and timing it afterwards spends the run to produce the wrong artefact.
@@ -444,7 +444,7 @@ pub fn contest_sitting(filed: usize) -> Result<(), String> {
         let measured = CONTESTANTS
             .iter()
             .zip(time(workload, workload.size, &root)?)
-            .map(|(contestant, groups)| contested(workload, contestant.name, &groups))
+            .map(|(contestant, groups)| time_figure(workload, contestant.name, &groups))
             .collect::<Vec<_>>();
 
         let times = CONTESTANTS
@@ -474,5 +474,5 @@ pub fn contest_sitting(filed: usize) -> Result<(), String> {
         figures,
     };
 
-    file(&root, CONTEST, filed, &record)
+    file(&root, CROSS_LANGUAGE, filed, &record)
 }

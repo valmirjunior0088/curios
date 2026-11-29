@@ -347,7 +347,7 @@ fn crossed(before: &Record, after: &Record, measure: Measure) -> Option<Crossed>
         .or_else(|| gated.pins.then(pinned).flatten())
 }
 
-/// Why `before` and `after` cannot be compared in `measure`, where they cannot, as the contest's report states it.
+/// Why `before` and `after` cannot be compared in `measure`, where they cannot, as the cross-language measurement's report states it.
 fn incomparable(before: &Record, after: &Record, measure: Measure) -> Option<String> {
     crossed(before, after, measure).map(|crossed| {
         format!(
@@ -444,7 +444,7 @@ pub fn compare(number: usize, before: &Record, after: &Record) -> String {
 /// Every record so far: each in full, with what changed between consecutive ones.
 pub fn report(records: &[Record]) -> String {
     let Some((first, rest)) = records.split_first() else {
-        return "No record filed. `cargo xbench measure contest` takes the first.\n".to_string();
+        return "No record filed. `cargo xbench measure cross_language_measurements` takes the first.\n".to_string();
     };
 
     let mut out = one(0, first);

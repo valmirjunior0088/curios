@@ -18,7 +18,9 @@ fn every_measurement_is_named_once() {
 #[test]
 fn a_name_no_measurement_is_given_is_refused() {
     assert_eq!(
-        measurement_named("contest").err().as_deref(),
-        Some("no measurement of the bench is named contest")
+        measurement_named("cross_language_measurements")
+            .err()
+            .as_deref(),
+        Some("no measurement of the bench is named cross_language_measurements")
     );
 }

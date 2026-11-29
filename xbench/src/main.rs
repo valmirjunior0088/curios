@@ -1,12 +1,12 @@
 //! The benchmark bench, as a cargo subcommand, and the records it has filed, each a TOML file under `xbench/records/<measurement>/` that the build embeds.
 //!
-//! `cargo xbench measure contest` builds Curios and Rust on every workload of the corpus, holds all three contestants to the answers those workloads are known to have, times them interleaved, and files the sitting as the next record of the contest; `cargo xbench measure <NAME>` takes any other, one of the bench's [`measurements`], by its name, sitting it in a release build of the bench a process a group. `cargo xbench profile <NAME> <STREAM>` takes one once in that build and files the stream its phase recorded, which is read and never cited, so it files no record. `cargo xbench report <MEASUREMENT>` computes what a measurement's records say; it runs anywhere.
+//! `cargo xbench measure cross_language_measurements` builds Curios and Rust on every workload of the corpus, holds all three contestants to the answers those workloads are known to have, times them interleaved, and files the sitting as the next record of the cross-language measurement; `cargo xbench measure <NAME>` takes any other, one of the bench's [`measurements`], by its name, sitting it in a release build of the bench a process a group. `cargo xbench profile <NAME> <STREAM>` takes one once in that build and files the stream its phase recorded, which is read and never cited, so it files no record. `cargo xbench report <MEASUREMENT>` computes what a measurement's records say; it runs anywhere.
 //!
 //! It reads in the order a sitting uses it:
 //!
 //! - [`held`] holds every tool to the pin the file that owns it states, before anything is built.
 //! - [`capture`] asks the host where the record is being taken.
-//! - [`contest_sitting`] builds the contestants, holds them to the answers their workloads are known to have, times them interleaved, and files a [`Record`]; [`measurement_sitting`] builds the bench in release and sits a measurement in it, a process a group.
+//! - [`cross_language_sitting`] builds the contestants, holds them to the answers their workloads are known to have, times them interleaved, and files a [`Record`]; [`measurement_sitting`] builds the bench in release and sits a measurement in it, a process a group.
 //! - [`report()`] and [`figures_report`] compute every median, span, ratio and refusal from the records, since none of them is stored.
 //!
 //! What a sitting files and a measurement prints:
@@ -38,8 +38,8 @@ use pins::*;
 mod sitting;
 use sitting::*;
 
-mod contest;
-use contest::*;
+mod cross_language;
+use cross_language::*;
 
 mod measurements;
 use measurements::*;
@@ -62,13 +62,13 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 include!(concat!(env!("OUT_DIR"), "/filed.rs"));
 
-/// The measurement whose records the contest files, the one the bench takes in the process it was asked in: every other is sat in a release build of the bench.
-const CONTEST: &str = "contest";
+/// The cross-language measurement's name, the one the bench takes in the process it was asked in: every other is sat in a release build of the bench.
+const CROSS_LANGUAGE: &str = "cross_language_measurements";
 
-/// Refuse `measurement` where the bench takes none by that name: neither the contest nor a measurement its table names.
+/// Refuse `measurement` where the bench takes none by that name: neither the cross-language measurement nor one its table names.
 fn taken(measurement: &str) -> Result<(), String> {
     match measurement {
-        CONTEST => Ok(()),
+        CROSS_LANGUAGE => Ok(()),
         _ => measurement_named(measurement).map(|_| ()),
     }
 }
@@ -115,7 +115,7 @@ enum Bench {
     Measure {
         #[arg(
             value_name = "MEASUREMENT",
-            help = "The measurement to take: `contest`, Curios and Rust on the corpus, or another of the bench's by its name"
+            help = "The measurement to take: `cross_language_measurements`, Curios and Rust on the corpus, or another of the bench's by its name"
         )]
         measurement: String,
     },
@@ -166,7 +166,7 @@ fn main() -> ExitCode {
         // The next record is numbered after the ones already filed, which is something only the binary knows.
         Bench::Measure { measurement } => {
             records(&measurement).and_then(|filed| match measurement.as_str() {
-                CONTEST => contest_sitting(filed.len()),
+                CROSS_LANGUAGE => cross_language_sitting(filed.len()),
                 _ => measurement_sitting(&measurement, filed.len()),
             })
         }
@@ -184,7 +184,7 @@ fn main() -> ExitCode {
             measurement,
             record: None,
         } => records(&measurement).map(|filed| match measurement.as_str() {
-            CONTEST => print!("{}", report(&filed)),
+            CROSS_LANGUAGE => print!("{}", report(&filed)),
             _ => print!("{}", figures_report(&measurement, &filed)),
         }),
         Bench::Report {
@@ -192,7 +192,7 @@ fn main() -> ExitCode {
             record: Some(number),
         } => records(&measurement).and_then(|filed| {
             match (filed.get(number), measurement.as_str()) {
-                (Some(record), CONTEST) => {
+                (Some(record), CROSS_LANGUAGE) => {
                     print!("{}", one(number, record));
                     Ok(())
                 }

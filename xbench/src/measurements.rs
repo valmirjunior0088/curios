@@ -1,4 +1,4 @@
-//! Every measurement the bench takes but the contest, a module by subject, each named once in [`MEASUREMENTS`]: what `cargo xbench measure <MEASUREMENT>` sits in a release build of the bench, a process a group, as many groups as its [`Spread`] asks, and `xbench sit <MEASUREMENT>` runs once.
+//! Every measurement the bench takes but the cross-language one, a module by subject, each named once in [`MEASUREMENTS`]: what `cargo xbench measure <MEASUREMENT>` sits in a release build of the bench, a process a group, as many groups as its [`Spread`] asks, and `xbench sit <MEASUREMENT>` runs once.
 //!
 //! A measurement drives the compiler through its public entries and the test support a crate keeps for another's tests, as `xboard` drives the checkers, and names each figure through the harness, which prints its readings as the lines of its record.
 
@@ -124,7 +124,7 @@ impl Spread {
     }
 }
 
-/// Every measurement the bench takes but the contest.
+/// Every measurement the bench takes but the cross-language one.
 const MEASUREMENTS: &[Measurement] = &[
     Measurement {
         name: "launcher_guard_positive_control",

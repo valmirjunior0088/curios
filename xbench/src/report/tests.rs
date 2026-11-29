@@ -210,7 +210,7 @@ fn with_no_record_the_report_says_so_and_names_what_takes_one() {
     let rendered = report(&[]);
 
     assert!(rendered.contains("No record filed"));
-    assert!(rendered.contains("cargo xbench measure contest"));
+    assert!(rendered.contains("cargo xbench measure cross_language_measurements"));
 }
 
 #[test]
