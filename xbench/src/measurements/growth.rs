@@ -121,9 +121,6 @@ fn base(growth: Growth) -> usize {
     }
 }
 
-/// The growths whose looks grow past [`HELD_SLOPE`] today, which the growths' specification holds (`documentation/roadmap/100-a-counted-growth-is-linear-in-its-size.md`): every other growth's looks are held to it in every stage.
-const UNHELD: &[Growth] = &[Growth::Lets];
-
 /// The steepest slope a growth's looks may show in a stage: two is linear and four quadratic, so three tells them apart with room on both sides, for a logarithm's factor.
 const HELD_SLOPE: f64 = 3.0;
 
@@ -131,7 +128,7 @@ const HELD_SLOPE: f64 = 3.0;
 ///
 /// `cargo xbench measure growth_slopes` takes it.
 ///
-/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone to [`HELD_SLOPE`], in every stage of every growth but the [`UNHELD`] ones, a test of the suite holding them taking most of a minute; allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
+/// A slope is read off the figures, never filed: the second difference over the first across the three sizes, so what every compile pays whatever its size cancels, two linear and four quadratic. Looks alone repeat from run to run, so the measurement's own assert holds them alone to [`HELD_SLOPE`], in every stage of every growth, a test of the suite holding them taking most of a minute; allocations and bytes move with the keys a run draws and times with the machine, and are read with their spans in the record, never bounded.
 ///
 /// # Its records
 ///
@@ -160,9 +157,6 @@ pub fn growth_slopes() {
             }
         }
 
-        if UNHELD.contains(&growth) {
-            continue;
-        }
         if let Some((slope, stage)) = steepest(&compiles.each_ref().map(looks_by_stage))
             && slope > HELD_SLOPE
         {

@@ -1,11 +1,10 @@
 # A counted growth is linear in its size
 
-[Every stage but reduction costs the graph it is handed](../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and one growth's looks still grow past `HELD_SLOPE` in `growth_slopes` (`xbench/src/measurements/growth.rs`), at erasure, `UNHELD` leaving it unheld. The next step is stage 5, a ready delivery.
+[Every stage but reduction costs the graph it is handed](../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md), and every growth `growth_slopes` counts (`xbench/src/measurements/growth.rs`) is now held to `HELD_SLOPE` by its own assert. The next step is the retirement, a sitting of `growth_slopes` holding them.
 
 ## What is wrong today
 
-- Read off `growth_slopes`' record over the compiler of `a6ac3aa7b` (`xbench/records/growth_slopes/01.toml`), a slope the second difference over the first across a growth's three sizes, its looks repeating over the record's groups: erasure's looks grow at 3.98 for nested `let`s (`Lets`), their allocations at 6.36. Every other growth's looks read at most 2.00 in every stage.
-- `Lets`: an application asks the type of its head (`Eraser::type_of`, `curios-erase/src/eraser/typed.rs`), and a lambda's type is its body's under its binders (`lambda_type`), so each `(() => let x = …; tail)()` of a chain types the whole chain that remains. The walk then opens each `let` tail at locals of its own (`erase_let`, `curios-erase/src/eraser/walk.rs`), so no term it asks the type of at a level below is one the reading above filed, and the chain is typed again at every level.
+- No sitting of `growth_slopes` has held every growth yet: its record over the compiler of `a6ac3aa7b` (`xbench/records/growth_slopes/01.toml`) reads three growths' looks past `HELD_SLOPE` at erasure, `Lets`, `Values` and `Lambdas`, each since made linear.
 
 ## Goal
 
@@ -21,10 +20,6 @@ Every growth `growth_slopes` counts is held to `HELD_SLOPE` in every stage, its 
 ## Open
 
 - Whether a value's evaluation where its unit is erased (`evaluate_item`, `curios-erase/src/evaluated.rs`) also pays for the values before it: a profile reads its time growing where it reads no look; read again at the retirement, and filed where it holds.
-
-## Stages
-
-5. **An applied literal lambda erased as a `let`.** Check: `Lets`' looks at erasure linear at two sizes, `Lets` dropped from `UNHELD`, which is then empty and goes.
 
 ## Verification and retirement
 

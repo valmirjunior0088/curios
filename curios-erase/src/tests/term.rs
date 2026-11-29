@@ -654,7 +654,7 @@ entry
 fn each_member_of_a_recursive_item_carries_its_own_lineage() {
     let nat = || curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
     let (x, y, z) = (fresh(Some("x")), fresh(Some("y")), fresh(Some("z")));
-    let (f, g) = (fresh(Some("f")), fresh(Some("g")));
+    let (f, g, h) = (fresh(Some("f")), fresh(Some("g")), fresh(Some("h")));
     let func_type = || curios_core::Term::func_type([(x, nat())], nat());
     let member = |name: &str, body| curios_core::Definition {
         name: curios_core::Global::Authored(Qualifier::from([name])),
@@ -666,7 +666,7 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
         type_: func_type(),
         body,
     };
-    // rec { f = (x : Nat) => g(x); g = (x : Nat) => ((y : Nat) => y)(x) }
+    // rec { f = (x : Nat) => g(x); g = (z : Nat) => let h = (y : Nat) => y; h(z) }
     let calls_g = curios_core::Term::func(
         [(x, nat())],
         curios_core::Term::apply(
@@ -676,9 +676,14 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
     );
     let applies_a_lambda = curios_core::Term::func(
         [(z, nat())],
-        curios_core::Term::apply(
+        curios_core::Term::let_(
+            &h,
+            curios_core::Term::func_type([(y, nat())], nat()),
             curios_core::Term::func([(y, nat())], curios_core::Term::free_var(&y)),
-            [curios_core::Term::free_var(&z)],
+            curios_core::Term::apply(
+                curios_core::Term::free_var(&h),
+                [curios_core::Term::free_var(&z)],
+            ),
         ),
     );
     let items = vec![curios_core::Item::Rec(curios_core::RecItem::new(vec![
@@ -706,7 +711,7 @@ fn each_member_of_a_recursive_item_carries_its_own_lineage() {
     assert_eq!(lineages, [of("f", 0), of("g", 0), of("g", 1)]);
 }
 
-/// An applied lambda is transcribed as the function and the call it is, whatever its parameters are marked: erasure reads the callee's type off the lambda itself and holds no opinion on what a declaration may type a `use` parameter at.
+/// A lambda applied in full is erased as the `let` it is, whatever its parameters are marked: each argument is bound at its parameter's domain, read off the lambda itself, so erasure holds no opinion on what a declaration may type a `use` parameter at. Mutation-checked: with the application left to the call it is written as, a function is minted and called.
 #[test]
 fn an_applied_lambda_with_a_witness_slot_erases() {
     let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
@@ -748,11 +753,7 @@ fn an_applied_lambda_with_a_witness_slot_erases() {
         curios_anf::test_support::shape(&erased),
         "\
 entry
-  Functions
-    function ~f0$main/1(~v0$held, ~v1$x)
-      Return ~v1$x
-  Let ~v2 = Apply ~f0$main/1 [Nat(1), Nat(3)]
-  Return ~v2
+  Return Nat(3)
 "
     );
 }

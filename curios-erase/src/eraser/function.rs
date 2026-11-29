@@ -101,6 +101,12 @@ impl Eraser<'_> {
         let head = &apply.head;
         let params = apply.params().cloned().collect::<Vec<_>>();
 
+        if let curios_core::Subterm::Func(func) = &**head
+            && func.telescope.len() == params.len()
+        {
+            return self.erase_redex(context, func, &params, expected, hint);
+        }
+
         let head_type = self.type_of(context, head)?;
         let head_type = reduced(context, &head_type)?;
         let ft = match &*head_type {
@@ -141,6 +147,33 @@ impl Eraser<'_> {
             curios_anf::Rhs::Apply { callee, arguments },
             expected,
         )
+    }
+
+    /// Erase a literal lambda applied in full as the `let` it is: each parameter bound to its argument as [`erase_let`](Self::erase_let) binds a value — the argument erased once at the parameter's domain, a proof or a type there as the stand-in, and the parameter defined in the Core context so a dependent type reduces through it — then the body walked at the application's type. No type of the head is asked: a lambda's type is its body's under its binders, so asking it would type the body before walking it, and a chain of applied lambdas, each the body of the one around it, would be typed again at every level of the chain.
+    fn erase_redex(
+        &mut self,
+        context: &mut Reader,
+        func: &curios_core::Func,
+        arguments: &[curios_core::Term],
+        expected: &curios_core::Term,
+        hint: Option<&str>,
+    ) -> Result<Outcome, Error> {
+        context.scoped(|context| {
+            let mut cursor = func.telescope.cursor();
+            for argument in arguments {
+                let (label, domain) = cursor
+                    .entry()
+                    .expect("a lambda applied in full has an entry for each argument");
+                let name = context.fresh(label);
+                let atom = emitted!(self.kept_operand(context, argument, &domain, label)?);
+                context.bind(&name, &domain, argument);
+                self.environment.bind(name, atom);
+                cursor.advance(curios_core::Term::free_var(&name));
+            }
+            let body = cursor.body().expect("a cursor past every entry");
+
+            self.walk(context, &body, expected, hint)
+        })
     }
 
     /// Erase a value held in a slot. A slot is there whatever it holds, but this instantiation can make what it holds a proof or a type, which carries no runtime content: proof irrelevance fills the slot with a content-free stand-in — the unit constant, or, for a *function* a callee may apply, a function of that type's arity returning it — rather than materializing a witness no runtime code reads.
