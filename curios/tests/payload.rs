@@ -2,7 +2,7 @@
 //!
 //! The cabinet's own behaviour is covered where it lives, in `curios-verdict`'s payload tests: those decide when a payload may be believed. These decide what the *subcommands* do with the answer — that one object serves `run` and `compile` alike, that a hit reports itself, that a program's output and exit code do not depend on whether it was compiled just now, that a stage query files nothing, that a bare file has nothing to do with any of it, and that a filing command keeps of its project's own cabinet what the project reaches and nothing more.
 //!
-//! Not `#[ignore]`d, unlike `bundle`: nothing here execs a produced executable. `curios run` runs its program in-process.
+//! Nothing here execs a produced executable: `curios run` runs its program in-process.
 
 use {
     curios::CABINET,
