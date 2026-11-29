@@ -400,7 +400,7 @@ fn a_measurement_s_figure_is_refused_only_across_what_its_unit_is_gated_by() {
 /// An engine's collections are its pin's: a figure of them is refused across two records whose pins differ, where the compiler's own count beside it is compared.
 #[test]
 fn an_engine_s_collections_are_refused_across_a_pin_the_compiler_s_counts_are_not() {
-    let figures = |collections: &[&[u64]]| {
+    let figures = |collections: &[&[u64]], looks: &[&[u64]]| {
         vec![
             (
                 "",
@@ -410,15 +410,16 @@ fn an_engine_s_collections_are_refused_across_a_pin_the_compiler_s_counts_are_no
                     collections,
                 ),
             ),
-            (
-                "",
-                counted("stock at 400/looks", Measure::Count, &[&[11], &[11]]),
-            ),
+            ("", counted("stock at 400/looks", Measure::Count, looks)),
         ]
     };
-    let mut bumped = record(2, here(), figures(&[&[9], &[9]]));
+    let mut bumped = record(2, here(), figures(&[&[9], &[9]], &[&[12], &[12]]));
     bumped.pinned[1].version = "48.0.0".to_string();
-    let rendered = figures_compare(1, &record(1, here(), figures(&[&[7], &[7]])), &bumped);
+    let rendered = figures_compare(
+        1,
+        &record(1, here(), figures(&[&[7], &[7]], &[&[11], &[11]])),
+        &bumped,
+    );
     let row = |name: &str| {
         rendered
             .lines()
@@ -431,10 +432,102 @@ fn an_engine_s_collections_are_refused_across_a_pin_the_compiler_s_counts_are_no
         row("stock at 400/collections").contains("not compared: the pinned differs"),
         "{rendered}"
     );
-    assert!(
-        !row("stock at 400/looks").contains("not compared"),
+    assert!(row("stock at 400/looks").contains("moved,"), "{rendered}");
+}
+
+/// Two records of a census: `kept` reads as before, `grown` moved, `left` is read by the earlier alone and `arrived` by the later alone.
+fn census() -> (Record, Record) {
+    let count = |name: &str, read: u64| ("", counted(name, Measure::Count, &[&[read], &[read]]));
+
+    (
+        record(
+            1,
+            here(),
+            vec![count("kept", 3), count("grown", 7), count("left", 1)],
+        ),
+        record(
+            2,
+            here(),
+            vec![count("kept", 3), count("grown", 9), count("arrived", 1)],
+        ),
+    )
+}
+
+/// The row of `rendered` that names the figure `name`, where it has one.
+fn row_of<'a>(rendered: &'a str, name: &str) -> Option<&'a str> {
+    rendered
+        .lines()
+        .find(|line| line.contains(&format!("`{name}`")))
+}
+
+/// A measurement that names a figure for what it found reads its result as a figure arriving: one the later record alone holds has a row of its own, with no earlier reading.
+#[test]
+fn a_figure_only_the_later_record_holds_is_new() {
+    let (before, after) = census();
+    let rendered = figures_compare(1, &before, &after);
+    let row = row_of(&rendered, "arrived").unwrap_or_else(|| panic!("{rendered}"));
+
+    assert_eq!(
+        row.split('|').map(str::trim).collect::<Vec<_>>(),
+        ["", "`arrived`", "—", "—", "1", "new", ""],
         "{rendered}"
     );
+}
+
+/// And as a figure leaving: one the earlier record alone holds has a row of its own, with no later reading.
+#[test]
+fn a_figure_only_the_earlier_record_holds_is_gone() {
+    let (before, after) = census();
+    let rendered = figures_compare(1, &before, &after);
+    let row = row_of(&rendered, "left").unwrap_or_else(|| panic!("{rendered}"));
+
+    assert_eq!(
+        row.split('|').map(str::trim).collect::<Vec<_>>(),
+        ["", "`left`", "—", "1", "—", "gone", ""],
+        "{rendered}"
+    );
+}
+
+/// A figure both records read as one value has no row: it is counted in the line that closes the comparison, so what changed is not lost among what did not; one that moved keeps its row.
+#[test]
+fn a_figure_both_records_read_as_one_value_is_counted_and_has_no_row() {
+    let (before, after) = census();
+    let rendered = figures_compare(1, &before, &after);
+
+    assert_eq!(row_of(&rendered, "kept"), None, "{rendered}");
+    assert!(
+        row_of(&rendered, "grown").is_some_and(|row| row.contains("moved,")),
+        "{rendered}"
+    );
+    assert!(
+        rendered.ends_with("\n1 figure reads as before.\n"),
+        "{rendered}"
+    );
+}
+
+/// A figure two records cannot be compared in keeps its row though they read it as one value: a refusal says nothing of the readings, and no count of what reads as before takes it.
+#[test]
+fn a_figure_refused_a_comparison_is_not_counted_as_read_before() {
+    let figures = || {
+        vec![(
+            "",
+            counted(
+                "stock at 400/collections",
+                Measure::Collections,
+                &[&[7], &[7]],
+            ),
+        )]
+    };
+    let mut bumped = record(2, here(), figures());
+    bumped.pinned[1].version = "48.0.0".to_string();
+    let rendered = figures_compare(1, &record(1, here(), figures()), &bumped);
+
+    assert!(
+        row_of(&rendered, "stock at 400/collections")
+            .is_some_and(|row| row.contains("not compared: the pinned differs")),
+        "{rendered}"
+    );
+    assert!(!rendered.contains("as before"), "{rendered}");
 }
 
 /// A count of whole things — calls, bytes, allocations — is stated as a whole number even where it repeats exactly, which leaves no span to set a resolution by.

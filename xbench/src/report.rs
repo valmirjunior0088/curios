@@ -10,12 +10,15 @@
 mod tests;
 
 use {
-    crate::{CONTESTANTS, Measure, Record, WORKLOADS, named},
+    crate::{CONTESTANTS, Figure, Measure, Record, WORKLOADS, named},
     std::fmt::Write,
 };
 
 /// The anchors every other contestant is read against, within a record and across two: Rust native, the ceiling, and Rust to WebAssembly on the engine Curios runs on, so the second ratio is what the code Curios emits costs beside a WebAssembly compiler's, apart from what the engine costs against native.
 const CONTROLS: [&str; 2] = ["rust", "rust-wasm"];
+
+/// What a cell reads where there is nothing to state in it: a ratio a row has none of, a figure taken at no size, or one a record does not hold.
+const NOTHING: &str = "—";
 
 /// The subject, whose movement the bench exists to report.
 const SUBJECT: &str = "curios";
@@ -211,7 +214,7 @@ pub fn table(
         for (title, control) in controls {
             let against = match control {
                 Some(control) if contestant != title => times(&figure, &control),
-                _ => "—".to_string(),
+                _ => NOTHING.to_string(),
             };
             cells.push(format!("{mark}{against}{mark}"));
         }
@@ -459,7 +462,7 @@ pub fn report(records: &[Record]) -> String {
 
 /// How a figure's size reads in a table: the size, or a dash where it is taken at none.
 fn sized_as(size: Option<u64>) -> String {
-    size.map_or("—".to_string(), |size| size.to_string())
+    size.map_or(NOTHING.to_string(), |size| size.to_string())
 }
 
 /// A figure's median in the unit it is stated in, at the resolution `half` supports.
@@ -509,14 +512,34 @@ pub fn figures_one(number: usize, record: &Record) -> String {
     )
 }
 
-/// What changed between two records of a measurement, figure by figure: each compared as far as its measure carries it, and refused, naming the line, where the records differ in one its measure is gated by.
+/// Whether two figures read one value between them: every reading of each the same.
+fn read_alike(earlier: &Figure, later: &Figure) -> bool {
+    let mut readings = earlier.readings.iter().chain(&later.readings).flatten();
+
+    readings
+        .next()
+        .is_some_and(|first| readings.all(|other| other == first))
+}
+
+/// What changed between two records of a measurement, figure by figure: each compared as far as its measure carries it, and refused, naming the line, where the records differ in one its measure is gated by. A figure only one record holds has a row saying so, `new` in the later and `gone` from it, since a measurement that names a figure for what it found reads its result as one appearing or leaving. A figure both read as one value has no row and is counted in a closing line, so what changed is not lost among what did not.
 pub fn figures_compare(number: usize, before: &Record, after: &Record) -> String {
     let mut rows = Vec::new();
+    let mut alike = 0usize;
     for read in &after.figures {
-        let Some(earlier) = before.figure(&read.name, read.measure) else {
+        let Some(is) = figure(&read.stated()) else {
             continue;
         };
-        let (Some(was), Some(is)) = (figure(&earlier.stated()), figure(&read.stated())) else {
+        let Some(earlier) = before.figure(&read.name, read.measure) else {
+            rows.push(vec![
+                format!("`{}`", read.name),
+                sized_as(read.size),
+                NOTHING.to_string(),
+                median_of(&is, is.half(), read.measure),
+                "new".to_string(),
+            ]);
+            continue;
+        };
+        let Some(was) = figure(&earlier.stated()) else {
             continue;
         };
 
@@ -528,6 +551,10 @@ pub fn figures_compare(number: usize, before: &Record, after: &Record) -> String
                 sized_as(earlier.size),
                 sized_as(read.size)
             ),
+            None if read_alike(earlier, read) => {
+                alike += 1;
+                continue;
+            }
             None => movement(&was, &is),
         };
         rows.push(vec![
@@ -538,12 +565,39 @@ pub fn figures_compare(number: usize, before: &Record, after: &Record) -> String
             said,
         ]);
     }
+    for held in &before.figures {
+        if after.figure(&held.name, held.measure).is_some() {
+            continue;
+        }
+        let Some(was) = figure(&held.stated()) else {
+            continue;
+        };
+        rows.push(vec![
+            format!("`{}`", held.name),
+            sized_as(held.size),
+            median_of(&was, was.half(), held.measure),
+            NOTHING.to_string(),
+            "gone".to_string(),
+        ]);
+    }
 
-    format!(
-        "## Record {:02} → {number:02}\n\n{}",
-        number - 1,
-        tabulated(&["Figure", "Size", "Was", "Is", ""], &rows)
-    )
+    let mut out = format!("## Record {:02} → {number:02}\n", number - 1);
+    if !rows.is_empty() {
+        let _ = write!(
+            out,
+            "\n{}",
+            tabulated(&["Figure", "Size", "Was", "Is", ""], &rows)
+        );
+    }
+    match alike {
+        0 => {}
+        1 => out.push_str("\n1 figure reads as before.\n"),
+        alike => {
+            let _ = writeln!(out, "\n{alike} figures read as before.");
+        }
+    }
+
+    out
 }
 
 /// Every record of `measurement` so far, a measurement beside the code: each in full, with what changed between consecutive ones.

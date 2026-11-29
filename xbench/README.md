@@ -74,6 +74,8 @@ Interleaving is what makes the ratio survive a disturbance: a compile elsewhere 
 
 A measurement beside its code has figures in other measures, each refused the same way, as its measure is gated (`Measure::gated`): bytes, allocations and an engine's collections across a pin alone, the standard library, the optimizer and the engine a pin builds each deciding theirs, and a count the compiler keeps of its own work — calls, looks, budget units, the bytes it alone emits, a sampled magnitude — across nothing. A refusal reaches only the unit it crosses, as [A measured figure is counted where it can be, and gated only where it repeats](../documentation/design/a-measured-figure-is-counted-where-it-can-be-and-gated-only-where-it-repeats.md) carries each: a machine and its arrangement move a time, and no count the compiler or a pinned build decides. Software is not gated because a patch that moves a figure moves Rust with Curios, and the ratio a comparison reads cancels it; gating on it would strand the record at every update for nothing.
 
+Two records of such a measurement are compared figure by figure, a figure being its name and its measure: one only the later record holds is `new`, one only the earlier holds is `gone`, and one both read as a single value has no row and is counted in the line that closes the comparison, so a census of thousands of figures prints the ones that changed.
+
 ## Design
 
 ### A measurement is the bench's, and its record leaves it on standard output
