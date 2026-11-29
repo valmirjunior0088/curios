@@ -784,13 +784,17 @@ fn a_binder_forced_to_a_top_level_name_is_solved_to_it() {
         ("a name at an instance", instance),
         ("a literal", literal),
     ] {
-        let Invert::Solved(solutions) = invert_indices(
+        let Invert::Solved {
+            variables: solutions,
+            ..
+        } = invert_indices(
             &mut certifier,
             slice::from_ref(&actual),
             &[Term::free_var(&k)],
             slice::from_ref(&k),
         )
-        .expect("inversion is a total function of finished terms") else {
+        .expect("inversion is a total function of finished terms")
+        else {
             panic!("{label}: a reachable case was reported unreachable");
         };
 
@@ -835,14 +839,17 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         (
             "an index inverted against a target of its shape",
             matches!(
-                invert_indices(
-                    &mut certifier(),
-                    &[doubled(Term::free_var(&x))],
-                    &[doubled(Term::free_var(&z))],
-                    slice::from_ref(&z),
+                    invert_indices(
+                        &mut certifier(),
+                        &[doubled(Term::free_var(&x))],
+                        &[doubled(Term::free_var(&z))],
+                        slice::from_ref(&z),
+                    ),
+                    Ok(Invert::Solved {
+                variables: solutions,
+                ..
+            }) if solutions == [(z, Term::free_var(&x))]
                 ),
-                Ok(Invert::Solved(solutions)) if solutions == [(z, Term::free_var(&x))]
-            ),
         ),
         (
             "positivity over a payload of its shape",

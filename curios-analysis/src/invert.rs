@@ -104,9 +104,13 @@ pub fn pinned_instance(
     Some((read.into_iter().map(|(_, value)| value).collect(), built))
 }
 
-/// The outcome of inversion: the solution of a case's index equations, one idempotent substitution, or a definite clash that makes the case unreachable.
+/// The outcome of inversion: the solution of a case's index equations, or a definite clash that makes the case unreachable.
 pub enum Invert {
-    Solved(Vec<(Free, Term)>),
+    /// The equations' most-general solution: `variables`, the flexible variables it solved, as one idempotent substitution, and `fields`, each field read it equated with a value, read through `variables`.
+    Solved {
+        variables: Vec<(Free, Term)>,
+        fields: Vec<(Term, Term)>,
+    },
     Impossible,
 }
 
@@ -231,7 +235,10 @@ impl<'f> Unifier<'f> {
             }
         }
 
-        Ok(Invert::Solved(self.idempotent()))
+        Ok(Invert::Solved {
+            variables: self.idempotent(),
+            fields: Vec::new(),
+        })
     }
 
     /// Depth is bought with stack, as every walk over data-shaped depth buys it: this walk, `unify_node` and `unify_all` descend a pair of index terms one level per constructor or tuple layer, forcing both sides at each, and nothing between the levels is a loop or a charge. Without the bracket the native stack goes first and the process dies, which is no refusal ([The soundness board](../../documentation/design/soundness/the-soundness-board.md)).

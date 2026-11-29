@@ -35,7 +35,10 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
             false => ([actual], [case], Vec::new()),
             true => ([case], [actual], vec![variable]),
         };
-        let Invert::Solved(solutions) = solve_indices(&mut certifier, &actuals, &targets, &binders)
+        let Invert::Solved {
+            variables: solutions,
+            ..
+        } = solve_indices(&mut certifier, &actuals, &targets, &binders)
             .expect("the certifier answers")
         else {
             panic!("{label}: a reachable case was reported unreachable");
@@ -117,10 +120,16 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
             (Invert::Impossible, _) => panic!(
                 "{label}: a re-forced binder was reported unreachable, which excuses the arm from being checked"
             ),
-            (Invert::Solved(_), Verdict::Impossible) => {
+            (Invert::Solved { .. }, Verdict::Impossible) => {
                 panic!("{label}: two forcings that clash left the case reachable")
             }
-            (Invert::Solved(solutions), Verdict::Survives) => solutions,
+            (
+                Invert::Solved {
+                    variables: solutions,
+                    ..
+                },
+                Verdict::Survives,
+            ) => solutions,
         };
 
         assert_eq!(
@@ -153,7 +162,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     )
     .expect("inversion is a total function of finished terms");
     assert!(
-        matches!(outcome, Invert::Solved(ref solutions) if solutions.is_empty()),
+        matches!(outcome, Invert::Solved { variables: ref solutions, .. } if solutions.is_empty()),
         "a family the registry cannot answer for was decided rather than refused",
     );
 
@@ -197,9 +206,11 @@ fn an_outer_variable_inside_an_index_is_solved() {
             certifier.assume(&n, &Term::intrinsic(Intrinsic::NatType));
         }
 
-        let Invert::Solved(solutions) =
-            solve_indices(&mut certifier, slice::from_ref(&actual), &[nat(1)], &[])
-                .expect("the certifier answers")
+        let Invert::Solved {
+            variables: solutions,
+            ..
+        } = solve_indices(&mut certifier, slice::from_ref(&actual), &[nat(1)], &[])
+            .expect("the certifier answers")
         else {
             panic!("{label}: a reachable case was reported unreachable");
         };
@@ -225,13 +236,17 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
     certifier.assume(&k, &nat_type);
 
     let actual = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(1)));
-    let Invert::Solved(solutions) = solve_indices(
+    let Invert::Solved {
+        variables: solutions,
+        ..
+    } = solve_indices(
         &mut certifier,
         &[actual.clone(), actual],
         &[Term::free_var(&k), nat(1)],
         slice::from_ref(&k),
     )
-    .expect("the certifier answers") else {
+    .expect("the certifier answers")
+    else {
         panic!("a reachable case was reported unreachable");
     };
 
@@ -469,13 +484,17 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
         ),
         (literal("Q", [nat(1), nat(2)]), Vec::new()),
     ] {
-        let Invert::Solved(solutions) = solve_indices(
+        let Invert::Solved {
+            variables: solutions,
+            ..
+        } = solve_indices(
             &mut certifier,
             slice::from_ref(&written),
             slice::from_ref(&target),
             &[],
         )
-        .expect("the certifier answers") else {
+        .expect("the certifier answers")
+        else {
             panic!("a reachable case was reported unreachable");
         };
         assert_eq!(solutions, solved, "against {target:?}");

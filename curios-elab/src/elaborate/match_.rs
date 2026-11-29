@@ -1188,7 +1188,7 @@ impl NominalSplit {
                 // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
                 let solutions =
                     match solve_case_indices(context, &self.actual_indices, &ix_c, labels)? {
-                        Invert::Solved(solutions) => solutions,
+                        Invert::Solved { variables, .. } => variables,
                         Invert::Impossible => {
                             let scrutinee = Term::induct_type_at(
                                 self.name,

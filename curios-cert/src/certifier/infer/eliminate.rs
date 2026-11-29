@@ -350,7 +350,7 @@ fn specialize(
     Ok(
         match solve_indices(certifier, &family.indices, targets, binders)? {
             Invert::Impossible => None,
-            Invert::Solved(solutions) => Some(solutions),
+            Invert::Solved { variables, .. } => Some(variables),
         },
     )
 }

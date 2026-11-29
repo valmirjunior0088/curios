@@ -505,7 +505,10 @@ fn constructor_fits(
 
                 let mark = context.solution_mark();
                 let candidate = match invert_indices(context, indices, &targets, &labels) {
-                    Ok(Invert::Solved(solutions)) => {
+                    Ok(Invert::Solved {
+                        variables: solutions,
+                        ..
+                    }) => {
                         let solutions: BTreeMap<Free, Term> = solutions.into_iter().collect();
                         // Explicit slots only: a pasted candidate re-infers its implicits, exactly as a written one would. A slot inversion left unsolved becomes a hole.
                         let mut holes = 0usize;

@@ -1495,8 +1495,10 @@ pub fn enter_induct_case(
         vars.to_vec(),
     );
     refine_head(context, head, &value)?;
-    if let Invert::Solved(solutions) =
-        solve_case_indices(context, family.actual_indices, &targets, labels)?
+    if let Invert::Solved {
+        variables: solutions,
+        ..
+    } = solve_case_indices(context, family.actual_indices, &targets, labels)?
     {
         for (name, solution) in solutions {
             context.refine(&name, &solution);
