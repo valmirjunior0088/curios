@@ -1,6 +1,6 @@
 //! The benchmark bench, as a cargo subcommand, and the records it has filed, each a TOML file under `xbench/records/<measurement>/` that the build embeds.
 //!
-//! `cargo xbench measure contest` builds Curios and Rust on every workload of the corpus, holds all three contestants to the answers those workloads are known to have, times them interleaved, and files the sitting as the next record of the contest; `cargo xbench measure <NAME>` takes any other, one of the bench's [`measurements`], by its name, sitting it in a release build of the bench a process a group. `cargo xbench report <MEASUREMENT>` computes what a measurement's records say; it runs anywhere.
+//! `cargo xbench measure contest` builds Curios and Rust on every workload of the corpus, holds all three contestants to the answers those workloads are known to have, times them interleaved, and files the sitting as the next record of the contest; `cargo xbench measure <NAME>` takes any other, one of the bench's [`measurements`], by its name, sitting it in a release build of the bench a process a group. `cargo xbench profile <NAME> <STREAM>` takes one once in that build and files the stream its phase recorded, which is read and never cited, so it files no record. `cargo xbench report <MEASUREMENT>` computes what a measurement's records say; it runs anywhere.
 //!
 //! It reads in the order a sitting uses it:
 //!
@@ -53,7 +53,7 @@ use report::*;
 use {
     clap::{Parser, Subcommand},
     curios_profile::CountingAllocator,
-    std::process::ExitCode,
+    std::{path::PathBuf, process::ExitCode},
 };
 
 // A program installs the counting allocator, and the bench is the one its measurements run in: what they read of memory is what it counts.
@@ -120,11 +120,33 @@ enum Bench {
         measurement: String,
     },
 
+    #[command(
+        about = "Take a measurement once and file the stream its phase recorded, and no record"
+    )]
+    Profile {
+        #[arg(
+            value_name = "MEASUREMENT",
+            help = "The measurement to take, one of the bench's that runs one phase"
+        )]
+        measurement: String,
+        #[arg(
+            value_name = "STREAM",
+            help = "Where to file the stream, which `curios profile` summarizes"
+        )]
+        stream: PathBuf,
+    },
+
     // What a sitting runs in each process it starts, which nobody asks for by hand.
     #[command(hide = true, about = "Take a measurement once, printing its readings")]
     Sit {
         #[arg(value_name = "MEASUREMENT", help = "The measurement to take")]
         measurement: String,
+        #[arg(
+            long,
+            value_name = "STREAM",
+            help = "File the stream the measurement's phase records at STREAM"
+        )]
+        stream: Option<PathBuf>,
     },
 
     #[command(about = "Print what a measurement's records say, or one record in full")]
@@ -148,8 +170,15 @@ fn main() -> ExitCode {
                 _ => measurement_sitting(&measurement, filed.len()),
             })
         }
-        Bench::Sit { measurement } => {
-            measurement_named(&measurement).map(|measurement| (measurement.take)())
+        Bench::Profile {
+            measurement,
+            stream,
+        } => measurement_profile(&measurement, &stream),
+        Bench::Sit {
+            measurement,
+            stream,
+        } => {
+            measurement_named(&measurement).and_then(|measurement| taken_once(measurement, stream))
         }
         Bench::Report {
             measurement,

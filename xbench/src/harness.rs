@@ -7,14 +7,36 @@ mod tests;
 
 use {
     crate::{Line, Measure},
-    curios_profile::{Destination, Profile, SampleSummary, Summary, Tally, fold, trace},
+    curios_profile::{Destination, Profile, SampleSummary, Summary, Tally, fold, fold_at, trace},
     std::{
         cell::Cell,
         io::{self, Write},
-        sync::{Arc, Mutex},
+        path::PathBuf,
+        sync::{
+            Arc, Mutex, OnceLock,
+            atomic::{AtomicUsize, Ordering},
+        },
         time::Duration,
     },
 };
+
+/// Where the sitting files the stream of its phase, where it was asked to ([`filing`]).
+static STREAM: OnceLock<PathBuf> = OnceLock::new();
+
+/// How many phases the sitting has run since it was asked for its stream, which holds the first one's.
+static PHASES: AtomicUsize = AtomicUsize::new(0);
+
+/// File the stream of this sitting's phase at `stream`, as `curios profile` and Perfetto read one: the phase records into that file where every other keeps its stream in memory, so a sitting that does not finish leaves what it recorded. A stream is one recorder's, so it holds one phase, and [`phases`] says how many the sitting ran.
+pub fn filing(stream: PathBuf) {
+    STREAM
+        .set(stream)
+        .expect("a sitting is asked for its stream once");
+}
+
+/// How many phases the sitting has run since it was asked for its stream.
+pub fn phases() -> usize {
+    PHASES.load(Ordering::Relaxed)
+}
 
 thread_local! {
     /// Whether the round under way is the untimed one [`turn`] opens with, whose readings no record holds.
@@ -65,16 +87,37 @@ pub struct Phase<T> {
     pub profile: Profile,
 }
 
-/// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, its stream kept in memory and folded once it ends.
+/// Run `work` as one phase of a measurement: inside a span of the harness's own, under the recorder, handed `tallies`, its stream kept in memory and folded once it ends, or recorded into the file the sitting was asked for ([`filing`]) and folded back out of it, where it is the sitting's first.
 pub fn phase<T>(tallies: &'static [Tally], work: impl FnOnce() -> T) -> Phase<T> {
-    let stream = Stream::default();
-    let answer = trace(
-        Destination::Stream(Box::new(stream.clone())),
-        tallies,
-        || curios_tracing::profile!("phase" => work()),
-    )
-    .expect("a stream kept in memory opens");
-    let profile = fold(stream.bytes().as_slice()).expect("the recorder's own stream folds");
+    let filed = STREAM
+        .get()
+        .filter(|_| PHASES.fetch_add(1, Ordering::Relaxed) == 0);
+    let (answer, profile) = match filed {
+        Some(path) => {
+            let answer = trace(
+                Destination::File(path.clone()),
+                tallies,
+                || curios_tracing::profile!("phase" => work()),
+            )
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            let profile =
+                fold_at(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+
+            (answer, profile)
+        }
+        None => {
+            let stream = Stream::default();
+            let answer = trace(
+                Destination::Stream(Box::new(stream.clone())),
+                tallies,
+                || curios_tracing::profile!("phase" => work()),
+            )
+            .expect("a stream kept in memory opens");
+            let profile = fold(stream.bytes().as_slice()).expect("the recorder's own stream folds");
+
+            (answer, profile)
+        }
+    };
 
     Phase { answer, profile }
 }

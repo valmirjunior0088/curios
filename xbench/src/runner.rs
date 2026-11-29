@@ -9,12 +9,13 @@ mod tests;
 
 use {
     crate::{
-        Figure, Line, Measurement, Record, Spread, asked, capture, file, held, measurement_named,
-        root, subject, today,
+        Figure, Line, Measurement, Record, Spread, asked, capture, file, filing, held,
+        measurement_named, phases, root, subject, today,
     },
     serde::Deserialize,
     std::{
-        path::{Path, PathBuf},
+        fs,
+        path::{self, Path, PathBuf},
         process::{Command, Stdio},
     },
 };
@@ -213,4 +214,53 @@ pub fn measurement_sitting(measurement: &str, filed: usize) -> Result<(), String
     };
 
     file(&root, measurement, filed, &record)
+}
+
+/// Take `measurement` once in this process, printing its readings, and where `stream` asks for one, file the stream of its phase there ([`filing`]): refused, with nothing left filed, where the measurement ran no phase or more than one, a stream being one phase's.
+pub fn taken_once(measurement: &Measurement, stream: Option<PathBuf>) -> Result<(), String> {
+    if let Some(stream) = &stream {
+        filing(stream.clone());
+    }
+    (measurement.take)();
+
+    match (stream, phases()) {
+        (None, _) | (Some(_), 1) => Ok(()),
+        (Some(stream), phases) => {
+            // A stream of the first phase alone would read as the measurement's.
+            let _ = fs::remove_file(&stream);
+
+            Err(format!(
+                "{} ran {phases} phases, and a stream holds one phase's: nothing is filed at {}",
+                measurement.name,
+                stream.display()
+            ))
+        }
+    }
+}
+
+/// Take the measurement `measurement` once in a release build of the bench and file the stream its phase recorded at `stream`, and no record: a profile is read, by `curios profile` and by Perfetto, and never cited, so nothing is held to a pin and no reading is kept.
+pub fn measurement_profile(measurement: &str, stream: &Path) -> Result<(), String> {
+    let root = root();
+    measurement_named(measurement)?;
+    // A path is read from where the bench was asked, as every command reads one, and a sitting runs at the workspace's root.
+    let stream = path::absolute(stream)
+        .map_err(|error| format!("{} names no place: {error}", stream.display()))?;
+
+    let bench = built(&root)?;
+    let ran = Command::new(&bench)
+        .args(["sit", measurement, "--stream"])
+        .arg(&stream)
+        .current_dir(&root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .status()
+        .map_err(|error| format!("{} did not start: {error}", bench.display()))?;
+
+    match ran.success() {
+        true => Ok(()),
+        false => Err(format!(
+            "{measurement} failed, so no stream is filed: {ran}"
+        )),
+    }
 }

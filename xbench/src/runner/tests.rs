@@ -1,4 +1,9 @@
-use {super::*, crate::Measure};
+use {
+    super::*,
+    crate::{Measure, phase},
+    curios_common::test_support::*,
+    curios_profile::fold_at,
+};
 
 /// A reading of one figure.
 fn reading(name: &str, size: Option<u64>, value: u64) -> Line {
@@ -151,4 +156,93 @@ fn figures_a_spread_describes_are_filed() {
         ),
         Ok(())
     );
+}
+
+/// A measurement named `phases`, taken by `take`.
+fn of_phases(take: fn()) -> Measurement {
+    Measurement {
+        name: "phases",
+        spread: Spread::Moves,
+        take,
+    }
+}
+
+/// A sitting asked for its stream files the stream of the one phase it ran, which folds to the span the harness opened over it.
+#[test]
+fn a_sitting_of_one_phase_files_the_stream_of_it() {
+    let root = Temporary::new("xbench", "one-phase");
+    let stream = root.join("stream.pftrace");
+
+    let taken = taken_once(
+        &of_phases(|| {
+            phase(&[], || ());
+        }),
+        Some(stream.clone()),
+    );
+
+    assert_eq!(taken, Ok(()));
+    let filed = fold_at(&stream).expect("the stream filed folds");
+    assert_eq!(
+        filed
+            .summaries
+            .iter()
+            .map(|summary| summary.name.as_str())
+            .collect::<Vec<_>>(),
+        ["phase"]
+    );
+}
+
+/// A stream is one recorder's, so a sitting of two phases asked for its stream is refused, and the stream of its first phase is not left to be read as the measurement's.
+#[test]
+fn a_sitting_of_two_phases_files_no_stream() {
+    let root = Temporary::new("xbench", "two-phases");
+    let stream = root.join("stream.pftrace");
+
+    let taken = taken_once(
+        &of_phases(|| {
+            phase(&[], || ());
+            phase(&[], || ());
+        }),
+        Some(stream.clone()),
+    );
+
+    assert_eq!(
+        taken,
+        Err(format!(
+            "phases ran 2 phases, and a stream holds one phase's: nothing is filed at {}",
+            stream.display()
+        ))
+    );
+    assert!(!stream.exists(), "the first phase's stream is left filed");
+}
+
+/// A sitting that ran no phase recorded nothing, so one asked for its stream is refused rather than answered with no file.
+#[test]
+fn a_sitting_of_no_phase_files_no_stream() {
+    let root = Temporary::new("xbench", "no-phase");
+    let stream = root.join("stream.pftrace");
+
+    let taken = taken_once(&of_phases(|| ()), Some(stream.clone()));
+
+    assert_eq!(
+        taken,
+        Err(format!(
+            "phases ran 0 phases, and a stream holds one phase's: nothing is filed at {}",
+            stream.display()
+        ))
+    );
+}
+
+/// A sitting asked for no stream files none, however many phases it runs.
+#[test]
+fn a_sitting_asked_for_no_stream_runs_every_phase_in_memory() {
+    let taken = taken_once(
+        &of_phases(|| {
+            phase(&[], || ());
+            phase(&[], || ());
+        }),
+        None,
+    );
+
+    assert_eq!(taken, Ok(()));
 }
