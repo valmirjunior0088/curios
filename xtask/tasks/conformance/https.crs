@@ -1,0 +1,14 @@
+-- The real host reaching a public host over TLS: a name resolved, a connection made and a handshake completed over the network, none of which the suite's scripted host performs. `https://example.com/` answers 200.
+use /std/{Str, Try, Io, Fmt, Monad, http};
+
+let execute() -> Try(Io, Str, {}) =>
+    let response =
+        Try/map_failure(
+            http/perform(http/get(http/Url/lit("https://example.com/"))),
+            (_) => "https://example.com/ is not reached")!;
+    match response.status.code
+    | 200 => Monad/lift(Fmt/print("https://example.com/ answers %\n")(200))
+    | code => Try/raise(Fmt/render("https://example.com/ answers %, where 200 is expected")(code))
+    end;
+
+execute()

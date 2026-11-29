@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_abi::Termination,
-    curios_common::{fill, test_support::*},
+    curios_common::fill,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
@@ -56,33 +56,6 @@ fn a_pending_connect_is_awaited_before_the_request_is_sent() {
     let (system, io) = MockHost::builder().connect_pending().build();
     run_text(EXCHANGE, system).expect("expected result");
     assert_eq!(io.output(), b"connection_refused");
-}
-
-// The one case that needs the network: an HTTPS request against a public host, driven end to end over the real host — the resolution answered later, the pending connect and the handshake each suspend between the program's reads and writes. Ignored by default; run by hand on a networked machine with `cargo test -p curios --lib -- --ignored https_perform`. The real host's output cannot be captured, so the program reports through a file.
-#[test]
-#[ignore = "needs the network"]
-fn https_perform_reaches_a_public_host_over_the_real_host() {
-    let root = Temporary::new("host", "https-report");
-    std::fs::create_dir_all(&root).expect("a directory of its own");
-    let report = root.join("report");
-    let path = report.to_str().expect("a UTF-8 temporary path");
-    let source = fill!(
-        r#"
-        use /std/{Str, Nat, Result, Try, Io, Path, File, http};
-        let program() -> Io({}) =>
-            let r = Try/run(http/perform(http/get(http/Url/lit("https://example.com/"))))!;
-            let line = match r | success(resp) => Nat/to_str(resp.status.code) | failure(_) => "failed" end;
-            let _ = Try/run(File/write_all(Path/of_str("${path}"), Str/to_bytes(line)))!;
-            Io/pure(());
-        program()
-        "#,
-        path
-    );
-
-    run_text(&source, curios_native::OsHost::with_args(vec![])).expect("expected result");
-
-    let written = std::fs::read(&report).expect("the program wrote its report");
-    assert_eq!(written, b"200");
 }
 
 // `with` ends its socket's sending half once the body has answered and before the close, so the peer is told the stream is over rather than left to find it gone. A finish that waits, as a TLS stream's does behind its closure alert, is parked on.
