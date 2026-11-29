@@ -6,9 +6,9 @@
 //!
 //! - **Deletion.** An equation whose sides the walk meets as one value is removed: one variable on both sides, a pair the peel answers `Equal`, and two inhabitants of a proposition, at which inversion decides nothing.
 //! - **Solution.** A flexible variable on one side is solved to the other where it is not among the locals that side reaches through what is in force ([`Unifier::reaches`]) and the value fits it ([`fits_its_variable`]). Where both sides are flexible variables the scrutinee's is refined to the case's, the orientation `curios_core::goal_at` reads a variable actual index in, and the case's is solved instead where that does not fit. Every equation after a solution, and every solution before it, is read through it.
-//! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, a pair the peel reduces to another, and two words that each start with a known element ([`leading_element`]) become an equation per component.
+//! - **Injectivity.** Two applications of one constructor of a relevant family, two tuples of one arity, two literals of one structure, a pair the peel reduces to another, and two words that each start with a known element ([`leading_element`]) become an equation per component.
 //! - **Conflict.** Two constructors of a relevant family under different tags, and a pair the peel answers `Impossible`, make the case unreachable.
-//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, or as a chunk of a longer word, or a summand of a greater `Nat` — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
+//! - **Cycle.** A flexible variable not solved to a value that holds it as a proper part — beneath a layer injectivity takes apart, a struct literal's among them, or as a chunk of a longer word, or a summand of a greater `Nat` — makes the case unreachable too, no finite value being its own proper part ([`Unifier::cycles`]).
 //! - **Anything else is undecided.** It stands aside without taking its siblings with it and is read again after a later solution; what is still undecided at the end specializes nothing, and keeps the arm mandatory.
 //!
 //! Each side is read as the arm's typing reads it, by its checker's judgment reduction ([`Judge::force_asking`]): an index that is a guard in force up to conversion is read as the guard's case value, as the arm's typing reads it. The rules themselves ask conversion nothing: a pair the reading leaves that conversion alone holds equal is undecided, which neither specializes nor excuses anything, and two forms the walk tells apart are never convertible.
@@ -386,6 +386,14 @@ impl<'f> Unifier<'f> {
                 self.unify_all(judge, &a.fields, &t.fields)
             }
 
+            // Two literals of one structure are one value exactly where their fields are, as two tuples are: a structure is the record its fields make. One declared at `Prop` holds proofs alone, every field of it a proposition, so its equations are between proofs, which any inhabitant satisfies, and the arm needs no sort test, as the tuple's needs none.
+            (Subterm::Struct(a), Subterm::Struct(t)) => {
+                if a.name != t.name || a.fields.len() != t.fields.len() {
+                    return Ok(Step::Aside);
+                }
+                self.unify_all(judge, &a.fields, &t.fields)
+            }
+
             _ => Ok(Step::Aside),
         }
     }
@@ -486,7 +494,7 @@ impl<'f> Unifier<'f> {
 
     /// The cycle rule: whether `value`, which `name` was not solved to, holds `name` as a proper part, so that no value of `name` is `value` and the case is unreachable.
     ///
-    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `name` is a proper part of the value it would have to be, and no finite value is. At the top, a word that spells out an element is longer than a chunk of it, and a `Nat` with a positive floor over a sum holding `name` is greater than `name`. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
+    /// The walk goes beneath the layers injectivity takes apart: a constructor of a relevant family, a tuple, a struct literal, and an element a word spells out, each part read as the walk reads a pair, forced and through the solutions. Met beneath one, `name` is a proper part of the value it would have to be, and no finite value is. At the top, a word that spells out an element is longer than a chunk of it, and a `Nat` with a positive floor over a sum holding `name` is greater than `name`. Anything else stops the walk: an application or a projection, whose value is no part of it as written; a proposition's constructor, which irrelevance identifies with any other proof; and a word's chunk beneath nothing, which may be the whole word.
     fn cycles<J: Judge>(&self, judge: &mut J, value: &Term, name: &Free) -> Result<bool, J::Error> {
         let named = Term::free_var(name);
         let mut pending = vec![(value.clone(), false)];
@@ -505,6 +513,7 @@ impl<'f> Unifier<'f> {
                     variant.payload.clone()
                 }
                 Subterm::Tuple(tuple) => tuple.fields.clone(),
+                Subterm::Struct(literal) => literal.fields.clone(),
                 Subterm::Intrinsic(_) => {
                     let resolved = self.resolved(&part);
                     if !beneath && Nat::exceeds(&resolved, &named) {

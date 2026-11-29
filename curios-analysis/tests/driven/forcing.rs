@@ -1,10 +1,10 @@
-//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, and the outer solution a pinned binder is rewritten through.
+//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, and two struct literals taken apart.
 
 use {
     super::test_support::*,
     curios_analysis::{Invert, another_case, invert_indices, solve_indices},
     curios_common::Qualifier,
-    curios_core::{Free, Global, Intrinsic, Level, Nat, Term},
+    curios_core::{Free, Global, Intrinsic, Level, Nat, StructType, Subterm, Term, Universes},
     std::slice,
 };
 
@@ -440,5 +440,87 @@ fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
             .expect("the certifier answers");
 
         assert!(matches!(verdict, Invert::Impossible), "{label}");
+    }
+}
+
+/// Two literals of one structure are one value exactly where their fields are, as two tuples are: actuals `(P { u, v })` against targets `(P { 1, 2 })` solve `u := 1` and `v := 2`. The control is two literals of two structures, which no rule takes apart, and which solve nothing.
+#[test]
+fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
+    let mut certifier = certifier();
+    let (u, v) = (Free::local(900, Some("u")), Free::local(901, Some("v")));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    certifier.assume(&u, &nat_type);
+    certifier.assume(&v, &nat_type);
+    let literal = |path: &str, fields: [Term; 2]| {
+        Term::struct_at(
+            Global::Authored(Qualifier::from([path])),
+            Universes::default(),
+            Vec::<Term>::new(),
+            fields,
+        )
+    };
+    let written = literal("P", [Term::free_var(&u), Term::free_var(&v)]);
+
+    for (target, solved) in [
+        (
+            literal("P", [nat(1), nat(2)]),
+            vec![(u, nat(1)), (v, nat(2))],
+        ),
+        (literal("Q", [nat(1), nat(2)]), Vec::new()),
+    ] {
+        let Invert::Solved(solutions) = solve_indices(
+            &mut certifier,
+            slice::from_ref(&written),
+            slice::from_ref(&target),
+            &[],
+        )
+        .expect("the certifier answers") else {
+            panic!("a reachable case was reported unreachable");
+        };
+        assert_eq!(solutions, solved, "against {target:?}");
+    }
+}
+
+/// A variable met against a struct literal that holds it as a proper part is the cycle rule's clash, a literal being a layer injectivity takes apart: actuals `(w)` against targets `(W { (w, 0) })` make the case one no value reaches. The control holds an opaque function's value there, which may be `w` itself, and stands aside.
+#[test]
+fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
+    let mut certifier = certifier();
+    let (w, f) = (Free::local(900, Some("w")), Free::local(901, Some("f")));
+    let record = Global::Authored(Qualifier::from(["W"]));
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    certifier.assume(
+        &w,
+        &Term::from(Subterm::StructType(StructType {
+            name: record,
+            universes: Universes::default(),
+            params: Vec::new(),
+        })),
+    );
+    let holding = |part: Term| {
+        Term::struct_at(
+            record,
+            Universes::default(),
+            Vec::<Term>::new(),
+            [Term::tuple([part, nat(0)])],
+        )
+    };
+
+    for (part, impossible) in [
+        (Term::free_var(&w), true),
+        (Term::apply(Term::free_var(&f), [Term::free_var(&w)]), false),
+    ] {
+        let outcome = solve_indices(
+            &mut certifier,
+            &[Term::free_var(&w)],
+            &[holding(part.clone())],
+            &[],
+        )
+        .expect("the certifier answers");
+        assert_eq!(
+            matches!(outcome, Invert::Impossible),
+            impossible,
+            "{part:?}"
+        );
     }
 }

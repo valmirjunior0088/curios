@@ -367,3 +367,46 @@ fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
         matches!(error, Error::UndischargedBound { .. })
     });
 }
+
+// Two literals of one structure are one value exactly where their fields are, as two tuples are: `P { x = u, y = v } ~ P { x = 1, y = 2 }` refines `u` to `1` and `v` to `2`. The refusal claims what only the other field could say.
+#[test]
+fn a_struct_literal_is_taken_apart_field_by_field() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let first(u: Nat, v: Nat, h: Eq()(P { x = u, y = v }, P { x = 1, y = 2 })) -> Eq()(u, 1) =>
+            match h | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> Eq()(u, 1) =>", "-> Eq()(u, 2) =>")])
+    .by_elaborator_in("/first", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// The cycle rule beneath a struct literal: `w` is a proper part of `W { next = Option/some(w) }`, and no finite record is. The refusal puts an opaque function's value in its place, which may be `w` itself.
+#[test]
+fn a_record_met_against_a_literal_holding_it_is_impossible() {
+    control(
+        r#"
+        use /std/{Nat, Eq, Option};
+
+        struct W: Type { next: Option(W) }
+
+        let never(@f: (W) -> W, @w: W, e: Eq()(w, W { next = Option/some(w) })) -> Nat => match e end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("e: Eq()(w, W { next = Option/some(w) })", "e: Eq()(w, f(w))")])
+    .by_elaborator_in("/never", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
