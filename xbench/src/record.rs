@@ -11,6 +11,8 @@ use {
 };
 
 /// One sitting of one measurement, which its file's directory names.
+///
+/// A filed record is never written again and is held byte for byte to what this type writes of it, so a field added later is one an earlier record may lack: defaulted where a file does not state it and left out where it is absent, as [`Figure::size`] is.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Record {
     /// The day it was taken, a TOML local date: TOML refuses a day its month does not have.
