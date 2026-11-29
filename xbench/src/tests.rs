@@ -1,4 +1,4 @@
-//! What every filed record must be: filed as its sitting files it, and holding enough batches to have a span; and a record of the contest, its figures named for what the contest measures and sized.
+//! What every filed record must be: a measurement's the bench takes, filed as its sitting files it, saying what it is of and where it was taken, and holding enough batches to have a span; and a record of the contest, its figures named for what the contest measures and sized.
 //!
 //! The bench fails on none of this when a figure moves — a record is a historical fact and cannot be re-run, so there is nothing for it to disagree with. What these hold is that the record is well formed.
 
@@ -10,6 +10,23 @@ const LEAST_GROUPS: usize = 2;
 /// Every record of the contest filed, each read as the bench reads it.
 fn filed() -> Vec<Record> {
     records(CONTEST).unwrap_or_else(|why| panic!("{why}"))
+}
+
+/// A name the bench takes no measurement by has no records: a report of one is refused as a sitting of one is, where it would otherwise say none is filed yet and name a command that refuses it.
+#[test]
+fn a_name_the_bench_takes_no_measurement_by_has_no_records() {
+    assert_eq!(
+        records("no_such_measurement").err().as_deref(),
+        Some("no measurement of the bench is named no_such_measurement")
+    );
+}
+
+/// A directory of records is the contest's or a measurement's the bench still takes, so no record is embedded that no command reads.
+#[test]
+fn every_filed_directory_is_a_measurement_s_the_bench_takes() {
+    for (measurement, _) in FILED {
+        assert_eq!(taken(measurement), Ok(()));
+    }
 }
 
 /// A record is filed by the sitting that took it, never written by hand: each file is what `measure` files of the record it holds.

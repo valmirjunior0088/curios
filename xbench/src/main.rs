@@ -65,10 +65,20 @@ include!(concat!(env!("OUT_DIR"), "/filed.rs"));
 /// The measurement whose records the contest files, the one the bench takes in the process it was asked in: every other is sat in a release build of the bench.
 const CONTEST: &str = "contest";
 
-/// Every record of `measurement` filed, oldest first: a record's number is its index here and its file's name.
+/// Refuse `measurement` where the bench takes none by that name: neither the contest nor a measurement its table names.
+fn taken(measurement: &str) -> Result<(), String> {
+    match measurement {
+        CONTEST => Ok(()),
+        _ => measurement_named(measurement).map(|_| ()),
+    }
+}
+
+/// Every record of `measurement` filed, oldest first: a record's number is its index here and its file's name. A name the bench takes no measurement by is refused rather than answered with no records.
 ///
 /// A measurement begins with none, as the board began with no ticket. A record is filed by the sitting that took it, never written by hand, and the ones a vanished harness took are not carried in: none was taken under a protocol this bench records, so none could be compared with a record taken now.
 fn records(measurement: &str) -> Result<Vec<Record>, String> {
+    taken(measurement)?;
+
     FILED
         .iter()
         .filter(|(filed, _)| *filed == measurement)
