@@ -73,13 +73,13 @@ fn force_entry(
 pub struct ErasedProgram {
     module: curios_anf::Module,
     /// Each function of a linked item's evaluation ([`curios_anf::Role::Evaluation`]), by the names that item declares. The entry declares none, and a performance or machinery is in none.
-    evaluating: BTreeMap<curios_anf::FunctionId, Vec<curios_core::Global>>,
+    evaluating: BTreeMap<curios_anf::FunctionId, Rc<[curios_core::Global]>>,
 }
 
 impl ErasedProgram {
     pub(crate) fn new(
         module: curios_anf::Module,
-        evaluating: BTreeMap<curios_anf::FunctionId, Vec<curios_core::Global>>,
+        evaluating: BTreeMap<curios_anf::FunctionId, Rc<[curios_core::Global]>>,
     ) -> Self {
         Self { module, evaluating }
     }

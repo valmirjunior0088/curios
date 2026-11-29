@@ -179,6 +179,37 @@ fn a_nesting_twice_as_deep_parses_in_about_twice_the_bytes() {
     );
 }
 
+/// A program of a family of `constructors` constructors and ten top-level values, each one of them, which reads the last.
+fn family(constructors: usize) -> String {
+    let declared = (0..constructors)
+        .map(|index| format!("| k{index}()\n"))
+        .collect::<String>();
+    let values = (0..10)
+        .map(|index| format!("let v{index}: K = K/k{index}();\n"))
+        .collect::<String>();
+
+    format!(
+        "induct K: Type\n{declared}end\n\n{values}\n/std/print(match v9 | k0() => \"first\" | _ => \"other\" end)\n"
+    )
+}
+
+// The functions of a linked form share the names its item declares. A family's item declares each constructor and holds a function for each, and a value that applies one is evaluated in a module the family's item is linked into: a list of those names copied for each function is a square of the family at every value, and a family twice as wide evaluates its values in four times the bytes.
+#[test]
+fn a_value_of_a_family_twice_as_wide_is_evaluated_in_about_twice_the_bytes() {
+    let [narrow, wide] = [100, 200].map(|constructors| {
+        taken(
+            &format!("family-{constructors}"),
+            &family(constructors),
+            "evaluate_item",
+        )
+    });
+
+    assert!(
+        wide * 2 < narrow * 5,
+        "evaluating ten values takes {narrow} bytes over 100 constructors and {wide} over 200"
+    );
+}
+
 /// The prelude's build under a recorder: [`compile`] does what `curios-prelude`'s build script does, every root lowered, elaborated, erased and certified, its stream filed at `.artifacts/prelude.pftrace` beside this crate's manifest, and `curios profile`'s answer for it printed, which `curios profile` gives again, with any view, from the stream alone. `cargo xtask profile prelude` runs it.
 ///
 /// **A measurement is asked, and no build is.** A build script takes no argument, so nothing can ask one for a stream, and one that recorded for carrying its instrumentation would record every build; and a program of the build's own crate would put the recorder in the prelude's image key. The images it builds go to a directory of its own, removed when it is done: the ones the compiler embeds are the build script's.

@@ -13,7 +13,10 @@ use {
         AtSorts, Binding, Environment, ErasedItem, ErasedNames, ErasedProgram, ErasedUnit,
         Erasures, Error, Export, Origin, Sorts,
     },
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        rc::Rc,
+    },
 };
 
 /// A program under construction: the module, and where each name and each schema linked so far landed, by the name and the sorts of the form that declares it.
@@ -24,8 +27,8 @@ pub struct Linking {
     /// The name and sorts each value and each function a linked form bound is declared under: the first to bind it, which is the form that defines it, since a form that hands another's name on is linked after it.
     values: BTreeMap<curios_anf::ValueId, AtSorts>,
     functions: BTreeMap<curios_anf::FunctionId, AtSorts>,
-    /// Each function of a linked form's evaluation, by the names its item declares: what the certifier's verdict on those names speaks of ([`curios_anf::Function::total`]).
-    evaluating: BTreeMap<curios_anf::FunctionId, Vec<curios_core::Global>>,
+    /// Each function of a linked form's evaluation, by the names its item declares: what the certifier's verdict on those names speaks of ([`curios_anf::Function::total`]). A form's functions share one list of its names: a family's item declares each constructor and holds a function for each, so a list a function is a square of the family at every link of it.
+    evaluating: BTreeMap<curios_anf::FunctionId, Rc<[curios_core::Global]>>,
     structs: BTreeMap<AtSorts, curios_anf::ProductId>,
     families: BTreeMap<AtSorts, curios_anf::FamilyId>,
     tuples: BTreeMap<usize, curios_anf::ProductId>,
@@ -99,14 +102,14 @@ impl Linking {
             .environment()
             .bindings()
             .map(|(name, _)| *name)
-            .collect::<Vec<_>>();
+            .collect::<Rc<[_]>>();
         for function in fragment.function_ids() {
             let evaluates = fragment
                 .function(function)
                 .is_some_and(|definition| definition.role == curios_anf::Role::Evaluation);
             if evaluates && !imported.contains(&function) {
                 self.evaluating
-                    .insert(linked.function(function), declared.clone());
+                    .insert(linked.function(function), Rc::clone(&declared));
             }
         }
 
@@ -363,7 +366,7 @@ fn places<'n>(
 /// Mark total in `module` each function `evaluating` holds whose item's every declared definition `certification` classifies `Total`. A group's members are judged as one, so a function of the group's item is marked only where all of them are total; a name the record does not classify, another unit's, leaves its function as it was, for that unit's record to mark.
 pub fn mark_evaluations_total(
     module: &mut curios_anf::Module,
-    evaluating: &BTreeMap<curios_anf::FunctionId, Vec<curios_core::Global>>,
+    evaluating: &BTreeMap<curios_anf::FunctionId, Rc<[curios_core::Global]>>,
     certification: &curios_core::Certification,
 ) {
     let total = evaluating
