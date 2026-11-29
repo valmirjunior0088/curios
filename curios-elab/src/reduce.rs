@@ -209,9 +209,9 @@ impl Driver for Context<'_> {
             .unwrap_or(Polarity::Mixed)
     }
 
-    /// Whether the registries hold the family, which they do once its declaration is published with its entries' vectors: a declaration reaching one stored after it outside its group is refused as a cycle before anything reads it.
+    /// The context's own record of what it judged, which `Context::judged` states.
     fn judged(&self, name: &Global) -> bool {
-        Context::induct_decl(self, name).is_some() || Context::struct_decl(self, name).is_some()
+        Context::judged(self, name)
     }
 
     fn applications(&self, name: &Global) -> Option<Applications> {

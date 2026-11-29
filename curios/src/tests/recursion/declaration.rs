@@ -52,14 +52,16 @@ fn a_local_group_is_mutually_recursive() {
     assert_eq!(run(source), b"1");
 }
 
-// A self-reference under a lambda is a knot forced by need, which the erased program ties through a cell: legal, and the shape a lazy structure takes.
+// A self-reference under a lambda is a knot forced by need, which the erased program ties through a cell: legal, and the shape a lazy stream takes, a family's, since a structure holding itself through a function's result is refused.
 #[test]
 fn a_value_that_names_itself_under_a_lambda_is_admitted() {
     let source = r#"
         use /std/{Nat};
-        struct Stream : pub Type { head: Nat, tail: () -> Stream }
-        let ones : Stream = Stream { head = 1, tail = () => ones };
-        /std/print(Nat/to_str(ones.tail().head + ones.head))
+        induct Stream : pub Type | cons(head: Nat, tail: () -> Stream) end
+        let ones : Stream = Stream/cons(1, () => ones);
+        let head(s : Stream) -> Nat => match s | cons(h, _) => h end;
+        let rest(s : Stream) -> Stream => match s | cons(_, t) => t() end;
+        /std/print(Nat/to_str(head(rest(ones)) + head(ones)))
         "#;
 
     assert_eq!(run(source), b"2");

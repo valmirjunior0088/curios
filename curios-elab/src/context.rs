@@ -352,6 +352,12 @@ impl<'s> Context<'s> {
         self.begin_state();
     }
 
+    /// Whether this elaborator judged the family `name`: the registries hold it, and it is no declaration of the attempt under way, whose entries stand there as lowered from before the unit's first item and are judged once the attempt publishes them with their vectors. A declaration reaching one stored after it outside its group is refused as a cycle before anything reads it.
+    pub(crate) fn judged(&self, name: &Global) -> bool {
+        (self.induct_decl(name).is_some() || self.struct_decl(name).is_some())
+            && !self.underway.needs.attempts(name)
+    }
+
     /// Replace what one declaration's elaboration mints and solves with a state no other declaration wrote: its binder identities, its metavariables and their solutions, and its universe levels with the solver that settles them, each counting from what the declaration's own lowering minted ([`Minted`](curios_core::Minted)). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and the identities it mints are the ones it would mint elaborated alone. Every other declaration is read as it was published ([`Context::publish`]), which holds none of these.
     fn begin_state(&mut self) {
         let minted = Rc::clone(&self.underway.minted);

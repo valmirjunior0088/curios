@@ -34,7 +34,7 @@ fn two_neutrals_at_a_record_with_a_relevant_field_stay_apart() {
 
 // **A nominal struct has no eta by its type, and what eta would decide is read off the type.** Two neutrals at a struct have no literal to open, so neither checker expands them: any two terms convert at a struct every field of which has one inhabitant — a unit, a proof, a function into a unit, a record or a struct of such — and are left to their heads otherwise. The elaborator projected two neutrals at a struct and compared the projections with no type, which decided nothing, and the certifier compared their heads; once a lookup typed those projections the elaborator accepted two variables at a struct of a unit and the certifier refused them, which is the first program.
 //
-// The refusals beside it are the rule's bounds: one relevant field keeps two neutrals apart, under whatever nesting, and a struct that reaches itself answers no where it is met again, which is what ends the walk — by its own fields or through another struct's, and asked inside its own declaration as after it.
+// The refusals beside it are the rule's bounds: one relevant field keeps two neutrals apart, under whatever nesting, a struct that reaches itself through a family has none to read, by its own fields or through another struct's, and one met again inside its own declaration, which the formation rules have not read, answers no, which is what ends the walk.
 //
 // A struct nested in its own parameter is met again too, and is judged again: both checkers refused two variables at `Pair(Pair({}))` where they converged at `Pair(Other({}))`, a verdict that followed which name wrapped a unit.
 #[test]
@@ -70,7 +70,7 @@ fn two_neutrals_at_a_struct_with_a_relevant_field_stay_apart() {
 fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat, Option};
 
         struct R: pub Type { next: (Nat) -> {} }
 
@@ -80,7 +80,7 @@ fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart() {
         "#,
         b"ok",
     )
-    .refused(&[("next: (Nat) -> {}", "next: (Nat) -> R")])
+    .refused(&[("next: (Nat) -> {}", "next: Option(R)")])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
@@ -114,7 +114,7 @@ fn two_neutrals_at_a_struct_nested_over_a_relevant_field_stay_apart() {
 fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat, Option};
 
         struct Left: pub Prop { right: (Nat) -> Right }
         and Right: pub Prop { left: (Nat) -> Left }
@@ -126,8 +126,14 @@ fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
         b"ok",
     )
     .refused(&[
-        ("struct Left: pub Prop", "struct Left: pub Type"),
-        ("and Right: pub Prop", "and Right: pub Type"),
+        (
+            "struct Left: pub Prop { right: (Nat) -> Right }",
+            "struct Left: pub Type { right: Option(Right) }",
+        ),
+        (
+            "and Right: pub Prop { left: (Nat) -> Left }",
+            "and Right: pub Type { left: Option(Left) }",
+        ),
     ])
     .by_elaborator_in("/apart", |error| {
         matches!(error, Error::TypeMismatch { .. })
@@ -162,12 +168,12 @@ fn a_goals_type_is_read_forced() {
     assert_eq!(run(A_GOALS_TYPE_IS_READ_FORCED), b"1");
 }
 
-// Its control is the same group declared as propositions, its fields proofs: declared as types, the group is a cycle, which keeps two neutrals apart whatever the field holds.
+// Its control is the same group declared as propositions, its fields proofs: declared as types, each holding the other through a function's result and a family, a relevant field keeps two neutrals apart.
 #[test]
 fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat, Option};
 
         struct Outer: pub Prop { inner: Inner, u: Eq()(0, 0) }
         and Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }
@@ -185,7 +191,7 @@ fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
         ),
         (
             "and Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }",
-            "and Inner: pub Type { n: Nat, outer: () -> Outer }",
+            "and Inner: pub Type { n: Nat, outer: () -> Option(Outer) }",
         ),
     ])
     .by_elaborator_in("/apart", |error| {

@@ -1265,10 +1265,10 @@ impl Displayed<'_> {
                 let through = declared_part(part, &site_type.spelled(spelling).to_string());
                 f.text("holds itself");
                 f.stating(format_args!(
-                    "`{name}` reaches itself through record fields alone"
+                    "`{name}` reaches itself through record fields and function results alone"
                 ));
                 f.stating(format_args!("through {through}"));
-                f.stating("such a record has no finite value: hold it through a family, a function or a container, as `Option` holds one");
+                f.stating("a record held so has no finite value, or no end to comparing two of it: hold it through a family, as `Option` holds one, or declare it as an `induct`");
             }
             Error::PartialInErasedPosition {
                 erased,

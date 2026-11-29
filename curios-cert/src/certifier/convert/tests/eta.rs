@@ -3,8 +3,8 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_common::fill,
-    curios_core::Term,
+    curios_common::{Qualifier, fill},
+    curios_core::{Global, Polarity, Term},
 };
 
 /// Eta at a function type: `f` and `(x) => f(x)` are the same function, and neither side has to be written in the other's shape for conversion to see it.
@@ -179,13 +179,17 @@ struct /Pair(n: Type): pub Type {
 
 /// A nominal struct has no eta by its type, so what eta would decide between two terms at one is read off the type: any two converge at a struct every field of which has one inhabitant — a unit, a proof, a function into a unit, a record of such, another such struct — whatever their shapes. The elaborator's twin of this proposition shares the name.
 ///
-/// The refusals are the rule's bounds. One relevant field keeps two variables apart, at whatever depth it sits; and a struct that reaches itself, by its own fields or through another's, answers no where it is met again, which is what ends the walk. A struct nested in its own parameter is met again too, and is judged again: its declaration names no struct, and the parameter is what bounds the walk.
+/// The refusals are the rule's bounds. One relevant field keeps two variables apart, at whatever depth it sits; and a struct the certifier has not judged answers no where it is met again, which is what ends the walk: `R`, and `Left` through `Right`, declared and never judged, stand for a struct whose own declaration is under way, the only one a program can have reach itself so. A judged struct nested in its own parameter is met again too, and is read again: the formation rules held its declaration to reach itself through none of the positions the walk opens, and the parameter is what bounds the walk.
 ///
-/// Mutation-checked: with the struct left to the structural rules the five held goals are refused; with every struct counted the four refused goals are accepted; with every struct met again refused the goal at the struct nested in its own parameter is; with none refused the last two goals spend the budget; and with a declaration read for its own name alone the last one does.
+/// Mutation-checked: with the struct left to the structural rules the five held goals are refused; with every struct counted the four refused goals are accepted; with every struct met again refused the goal at the struct nested in its own parameter is; and with none refused the last two goals spend the budget.
 #[test]
 fn any_two_terms_converge_at_a_struct_with_one_inhabitant() {
     let mut certifier = certifier();
     declared(&mut certifier, ONE_INHABITANT);
+    certifier.file_polarities(
+        &Global::Authored(Qualifier::from(["Pair"])),
+        vec![Polarity::Strict],
+    );
     let [u, v, this, that] = terms("(u, v, f(0), g(1))");
     let mut at = |structure: &str, this: &Term, that: &Term| {
         convert(

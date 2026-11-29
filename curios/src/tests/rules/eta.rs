@@ -1,4 +1,4 @@
-//! Eta at a function and a record: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, and a struct's function fields.
+//! Eta at a function and a record: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, and a struct eta would not end at, refused where it is declared.
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
@@ -254,4 +254,42 @@ fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
         ("let _held: F(S { @k = 1, u = () })", "let _forged: False"),
     ])
     .by_elaborator_in("/cast", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// **A record eta would not end at is refused where it is declared.** Eta by the goal's type applies a function and projects a record, so two neutrals at a structure that reaches itself through a function's result pose their goal again without end: `Stream`'s `tail()` is a `Stream` again, and so is `L`'s, through the result `Lazy` holds its parameter at. Each is refused as a structure holding itself through its fields alone is. The control holds itself through a family beneath each result, where conversion compares two neutrals by their heads, and `Acc`, a proposition, holds itself through a result, which no eta is asked at; each stands. `curios-cert`'s `recheck::positivity_tests` puts the same records to the certifier under this name.
+#[test]
+fn a_record_holding_itself_through_a_functions_result_is_refused() {
+    let control = control(
+        r#"
+        use /std/{Nat, Option};
+
+        struct Lazy(A: Type): Type { get: () -> A }
+
+        struct Stream: Type { head: Nat, tail: () -> Option(Stream) }
+
+        struct L: Type { lazy: Lazy(Option(L)) }
+
+        struct Acc(n: Nat): Prop { step: (m: Nat) -> Acc(m) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        (
+            "tail: () -> Option(Stream)",
+            "tail: () -> Stream",
+            "/Stream",
+        ),
+        ("lazy: Lazy(Option(L))", "lazy: Lazy(L)", "/L"),
+        (
+            "struct Acc(n: Nat): Prop",
+            "struct Acc(n: Nat): Type",
+            "/Acc",
+        ),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::HoldsItself { .. }));
+    }
 }

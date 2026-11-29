@@ -343,14 +343,15 @@ fn a_declaration_recursing_through_a_type_former_parameter_is_refused() {
     });
 }
 
-// A concept's dictionary is a nominal record of its methods, so a method consuming the recursive type puts it left of an arrow one indirection away, exactly as a struct parameter does — and the dictionary here is *sealed*, its representation private to this module. Privacy is the elaborator's, and the gate reads the declaration whole, so a sealed representation hides a non-positive occurrence from no one: were it to, `Refute`'s `refute : (Bad) -> False` would be the negative occurrence the gate exists to forbid, reachable through a witness. The control's method produces its `A`, which the gate reads through the same seal.
+// A concept's dictionary is a nominal record of its methods, so a method consuming the recursive type puts it left of an arrow one indirection away, exactly as a struct parameter does — and the dictionary here is *sealed*, its representation private to this module. Privacy is the elaborator's, and the gate reads the declaration whole, so a sealed representation hides a non-positive occurrence from no one: were it to, `Refute`'s `refute : (Bad) -> False` would be the negative occurrence the gate exists to forbid, reachable through a witness. The control's method produces an `Option` of its `A`, which the gate reads through the same seal, a family between since a record holding itself through a function's result alone is refused.
 #[test]
 fn a_negative_occurrence_borrowed_through_a_sealed_concept_is_rejected() {
     control(
         r#"
+        use /std/{Option};
         use /std/Bool/{False};
 
-        concept Refute(A : Type) : Type { refute(False) -> A }
+        concept Refute(A : Type) : Type { refute(False) -> Option(A) }
 
         struct Bad : pub Type { d : Refute(Bad) }
 
@@ -358,7 +359,7 @@ fn a_negative_occurrence_borrowed_through_a_sealed_concept_is_rejected() {
         "#,
         b"ok",
     )
-    .refused(&[("refute(False) -> A", "refute(A) -> False")])
+    .refused(&[("refute(False) -> Option(A)", "refute(A) -> False")])
     .by_elaborator_in("/Bad", |error| {
         matches!(
             error,
@@ -370,15 +371,15 @@ fn a_negative_occurrence_borrowed_through_a_sealed_concept_is_rejected() {
     });
 }
 
-// A concept's superclass is a hidden field of its dictionary, and the walk reads it as it reads a written one: `Sub`'s edge `use Refute(Sub(X))` puts `Sub` left of `refute`'s arrow one dictionary away, and skipping a field no projection counts would make that edge the paradox's negative occurrence. The control's method produces its `A`, so the same edge is strict.
+// A concept's superclass is a hidden field of its dictionary, and the walk reads it as it reads a written one: `Sub`'s edge `use Refute(Sub(X))` puts `Sub` left of `refute`'s arrow one dictionary away, and skipping a field no projection counts would make that edge the paradox's negative occurrence. The control's method produces an `Option` of its `A`, so the same edge is strict, a family between since a record holding itself through a function's result alone is refused.
 #[test]
 fn a_negative_occurrence_through_a_superclass_field_is_rejected() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat, Option};
         use /std/Bool/{False};
 
-        concept Refute(A : Type) : pub Type { refute(False) -> A }
+        concept Refute(A : Type) : pub Type { refute(False) -> Option(A) }
 
         concept Sub(X : Type) : pub Type { use Refute(Sub(X)), tag() -> Nat }
 
@@ -386,7 +387,7 @@ fn a_negative_occurrence_through_a_superclass_field_is_rejected() {
         "#,
         b"ok",
     )
-    .refused(&[("refute(False) -> A", "refute(A) -> False")])
+    .refused(&[("refute(False) -> Option(A)", "refute(A) -> False")])
     .by_elaborator_in("/Sub", |error| {
         matches!(
             error,

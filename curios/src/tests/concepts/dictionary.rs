@@ -225,20 +225,26 @@ fn concept_literal_spread_use_on_non_concept_rejected() {
     assert!(error(source).contains("not a concept"));
 }
 
-// Concepts whose method types name one another's dictionaries are declared as one group, exactly as structures are: their formers lower to one recursive item. The dictionaries sit in result positions — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need.
+// Concepts whose method types name one another's dictionaries are declared as one group, exactly as structures are: their formers lower to one recursive item. The dictionaries sit in result positions, each held through a family, as a structure group's are — a dictionary left of an arrow is a negative occurrence, and positivity refuses it as it would for an inductive, and one in a bare result reaches its own concept through what eta applies and projects, which the refusal beside the control is. `a` is a recursive value: `back` closes over it under a lambda, which is a knot forced by need.
 #[test]
 fn a_concept_group_may_name_one_anothers_dictionaries() {
     let source = r#"
         use /std/{Nat};
-        concept A(T : Type) : pub Type { fa(T) -> B(T) }
-        and B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> A(T) }
-        let a : A(Nat) = A { fa(x) => B { fb(y) => x + y, back(y) => a } };
-        let b : B(Nat) = A/fa(@_, use a, 1);
-        let again : B(Nat) = A/fa(@_, use B/back(@_, use b, 0), 10);
+        induct Later(X : Type) : pub Type | later(X) end
+        concept A(T : Type) : pub Type { fa(T) -> Later(B(T)) }
+        and B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
+        let a : A(Nat) = A { fa(x) => Later/later(B { fb(y) => x + y, back(y) => Later/later(a) }) };
+        let later(b) = A/fa(@_, use a, 1);
+        let later(back) = B/back(@_, use b, 0);
+        let later(again) = A/fa(@_, use back, 10);
         /std/print(Nat/to_str(B/fb(@_, use b, 2) + B/fb(@_, use again, 5)))
         "#;
+    let bare = source
+        .replacen("fa(T) -> Later(B(T))", "fa(T) -> B(T)", 1)
+        .replacen("back(T) -> Later(A(T))", "back(T) -> A(T)", 1);
 
     assert_eq!(run(source), b"18");
+    assert!(error(&bare).contains("holds itself"));
 }
 
 // A hidden member takes no position where a value is read. Over a concept value `.0` is the first method and a positional pattern field binds it, in a `let`, an arm and a parameter alike: the edge ahead of it is no part of the count, as it is none of a literal's.

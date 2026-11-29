@@ -117,22 +117,23 @@ fn an_io_payload_is_a_strictly_positive_occurrence() {
     assert_eq!(run(source), b"suspended");
 }
 
-// A struct is checked on the same footing as an inductive: it is a nominal record, so a field that consumes the record it belongs to is the same unsoundness wearing different syntax. The control's field produces the record.
+// A struct is checked on the same footing as an inductive: it is a nominal record, so a field that consumes the record it belongs to is the same unsoundness wearing different syntax. The control's field produces the record, through a family, since a structure holding itself through a function's result alone is refused.
 #[test]
 fn a_negative_struct_field_is_rejected() {
     control(
         r#"
+        use /std/{Option};
         use /std/Bool/{False};
 
         struct Consume : pub Type {
-            run : (False) -> Consume,
+            run : (False) -> Option(Consume),
         }
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("(False) -> Consume", "(Consume) -> False")])
+    .refused(&[("(False) -> Option(Consume)", "(Option(Consume)) -> False")])
     .by_elaborator_in("/Consume", |error| {
         matches!(
             error,

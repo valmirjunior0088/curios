@@ -3,7 +3,6 @@
 use {
     super::{Binders, Opened},
     crate::{Context, is_prop_to, reduce_forced, sort_of_under},
-    curios_analysis::struct_reaches_itself,
     curios_common::recurse,
     curios_core::{
         Cost, FuncType, Global, ReduceError, StructType, Subterm, Telescope, Term, TupleType,
@@ -14,7 +13,7 @@ use {
 ///
 /// It is what irrelevance and eta derive, read off the type: any two inhabitants of such a type convert by them, down to each field. Read off the type it poses no problem about the two sides, so it answers where eta cannot be fired. `curios-cert`'s classifier of the same name carries the argument, and this one answers the same question so that a program the two disagree on does not exist.
 ///
-/// It ends at a struct that reaches itself: one met again while it is being judged answers no where its declaration reaches itself, and is judged again where it was met through a parameter. Every other type is forced as eta by the goal's type forces it, and bounded by the budget as that is. A field's type is judged under the fields before it, opened at binders, and one that still waits on a metavariable answers no.
+/// It ends at a struct not yet judged: one met again while it is being read answers no where this checker has not judged it (`Context::judged`), its own declaration under way, and is read again where it was judged, the formation rules having refused every struct that reaches itself through what this walk opens, so it was met through a parameter. Every other type is forced as eta by the goal's type forces it, and bounded by the budget as that is. A field's type is judged under the fields before it, opened at binders, and one that still waits on a metavariable answers no.
 pub fn one_inhabitant(
     context: &mut Context,
     binders: &Binders,
@@ -77,7 +76,7 @@ fn inhabited_once(
                 if proposition(context, opened)? {
                     return Ok(true);
                 }
-                if entered.contains(name) && struct_reaches_itself(context, name) {
+                if entered.contains(name) && !context.judged(name) {
                     return Ok(false);
                 }
                 let Some(declaration) = context.struct_decl(name).cloned() else {

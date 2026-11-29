@@ -236,7 +236,7 @@ fn permuting_arguments_is_not_descent() {
     });
 }
 
-// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back, and is refused as no descent wherever it is reached. The control is the same recursion over an inductive's payload, which is a descent.
+// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and is refused as no descent wherever it is reached. The control is the same recursion over an inductive's payload, which is a descent.
 #[test]
 fn a_field_applied_off_a_structure_is_not_descent() {
     control(
@@ -256,9 +256,12 @@ fn a_field_applied_off_a_structure_is_not_descent() {
         b"ok",
     )
     .refused(&[
-        ("induct S: Type | mk(next: () -> S) end", "struct S: Type { next: () -> S }"),
-        ("S/mk(l)", "S { next = l }"),
-        ("match x | mk(next) => f(next()) end", "f(x.next())"),
+        (
+            "induct S: Type | mk(next: () -> S) end",
+            "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }",
+        ),
+        ("S/mk(l)", "S { next = () => Box/box(l()) }"),
+        ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
         ("let bad = f;", "let bad: False = f(l());"),
     ])
     .by_elaborator_in("/f", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/f")))

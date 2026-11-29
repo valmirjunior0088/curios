@@ -359,6 +359,48 @@ fn a_record_holding_itself_through_fields_alone_is_refused() {
     );
 }
 
+/// `/Stream` holds itself through a function's result, and `/L` through the result `/Lazy` holds its parameter at; `/Ends` holds itself through the family `/Opt` beneath a result, and `/Acc`, a proposition, through a result, which no eta is asked at.
+const HOLDING_ITSELF_THROUGH_A_RESULT: &str = r#"
+induct /Opt(A: Type): pub Type
+| none()
+| some(a: A)
+end
+struct /Lazy(A: Type): pub Type { get: (n: #NatType) -> A }
+struct /Stream: pub Type { head: #NatType, tail: (n: #NatType) -> #{node = StructType} /Stream() }
+struct /L: pub Type { lazy: #{node = StructType} /Lazy(#{node = StructType} /L()) }
+struct /Ends: pub Type { head: #NatType, tail: (n: #NatType) -> #{node = InductType} /Opt(#{node = StructType} /Ends()) }
+struct /Acc(n: #NatType): pub Prop { step: (m: #NatType) -> #{node = StructType} /Acc(m) }
+/std/Bool/True/qed()
+"#;
+
+// A record at `Type` that holds itself through a function's result has values that end, and eta by the goal's type, which applies a function and projects a record, would pose a goal at two of its neutrals again without end, so it is refused where it is declared, through its own result and through the one another structure holds its parameter at; a family beneath the result ends the path, and a proposition, compared unread, stands. `curios`'s `tests::rules::eta` puts the same records to the elaborator under this name.
+#[test]
+fn a_record_holding_itself_through_a_functions_result_is_refused() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${HOLDING_ITSELF_THROUGH_A_RESULT}",
+        PROPOSITIONS,
+        HOLDING_ITSELF_THROUGH_A_RESULT
+    ));
+
+    // The closing term is put to `False` and refused as any proof of it is; what the declarations are refused with is the question.
+    let refused = verdicts
+        .iter()
+        .filter(|verdict| verdict.name.is_some())
+        .map(|verdict| match verdict {
+            Refusal {
+                name: Some(name),
+                error: Error::HoldsItself { .. },
+            } => Some(*name),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        refused,
+        ["Stream", "L"].map(|name| Some(global(name))),
+        "{verdicts:?}"
+    );
+}
+
 /// `D(r : Opt(Type)) | c(f : match r | none() => {} | some(X) => (X) -> Void end)` beside `G | g(D(some(G)))`: the head of a stuck `match` carries a type into the arm that puts it left of an arrow.
 const A_HEAD_CARRYING_A_TYPE: &str = r#"
 induct /Void: pub Type

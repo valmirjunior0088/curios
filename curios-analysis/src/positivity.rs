@@ -8,7 +8,7 @@
 //!
 //! Acceptance is one predicate: the diagonal of the closed occurrence relation must be [`Polarity::Strict`] or [`Polarity::Unused`] for every declaration — no declaration reaches itself through a non-strict path. That predicate does not change. Every future improvement to the analysis changes how precisely `occurrences` computes, never what the test admits.
 //!
-//! A structure meets a second rule once it is strictly positive: it reaches itself through no path of record fields alone, a field of a structure or a component of a tuple at every step ([`Holding`]). Such a structure has no finite value, and the size order reads a field strictly below its record, so a recursion on one would descend without end on the open value a checker reduces a type under.
+//! A structure meets a second rule once it is strictly positive: it reaches itself through no path of record fields and function results alone, a field of a structure, a component of a tuple or, at `Type`, the result of a function at every step ([`Holding`]). Held through fields alone, such a structure has no finite value, and the size order reads a field strictly below its record, so a recursion on one would descend without end on the open value a checker reduces a type under; held through a function's result as well, eta by the goal's type, which projects a structure's fields and applies a function, would pose a goal at it again without end. A struct its checker has not judged yet ([`Driver::judged`]), one whose own declaration is under way, is one this rule has not read, so conversion's reading of its inhabitants ends where it meets one again.
 //!
 //! # Read through what a type computes
 //!
@@ -17,10 +17,6 @@
 //! A value standing where data is expected is a datum ([`crate::Data`]): an index of a family occurrence at its index telescope's type, a value parameter of a family or record occurrence at its parameter telescope's, the head of a `match` whose cases state a data carrier, and a `match` whose goal is data. A datum is the same value at every instance of the declaration's type parameters — no part of it is a type, and no term computes on one — so no type parameter is read inside it ([`answers_a_type`]); a value parameter and a declaration are read there as anywhere, a datum being free to compute on the one and to take apart a value of the other.
 //!
 //! A recursive call reduction leaves folded — stuck, no unfolding of it getting anywhere — and a member the walk meets again on its own path, a call read as reduction reads one ([`curios_core::Subterm::called_member`]), are not forced further, which would expose the same node one level deeper forever. Each is read by the least fixpoint of its group's unfolding ([`Summary`]): the polarity each of its parameters stands at in its body, and every other target the body reaches, its type read as an annotation, computed for the group's members together from `Unused` and kept for the walk alone, since a group may close over binders the walk opened. Only a group that terminates is read so ([`crate::read_by_unfolding`]): one that may not is read as written, at `Mixed`, its unfolding being one neither checker makes.
-//!
-//! # Asked before the pass has run
-//!
-//! Conversion asks whether a struct reaches itself while a unit's items are still being checked, to end its reading of a type's inhabitants, and the relation above does not exist yet: the pass runs over finished declarations, after the items whose conversions ask. [`struct_reaches_itself`] answers from the declarations as they are written. It reads the same diagonal coarsely — any mention counts, at whatever polarity and whatever it would reduce to — so it answers yes wherever the pass would and in more places besides. Its answer ends a walk early and admits nothing: whatever it says, a type judged to have one inhabitant is one whose every field was judged.
 //!
 //! # Shared, not duplicated
 //!
@@ -39,8 +35,8 @@ use {
     curios_common::recurse,
     curios_core::{
         Advance, Atom, Bound, Carrier, Cases, Free, FuncType, Global, InductDecl, InductType,
-        Intrinsic, Match, Mention, Polarity, RecGroup, StructDecl, StructType, Subterm, Telescope,
-        Term, TupleType,
+        Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl, StructType,
+        Subterm, Telescope, Term, TupleType,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -53,7 +49,7 @@ use {
 pub enum PositivityRefusal<D> {
     /// A declaration reaches itself through a non-strict path.
     NotPositive(NotPositive),
-    /// A structure reaches itself through record fields alone, so it has no finite value.
+    /// A structure reaches itself through record fields and function results alone, so it has no finite value or no end to its eta.
     HoldsItself(HoldsItself),
     /// The driver refused a reduction while `name` was being walked — its budget ran out — and the set is refused for it.
     ///
@@ -91,7 +87,7 @@ pub struct NotPositive {
     pub polarity: Polarity,
 }
 
-/// A structure refused by the second formation rule: `name`'s `part` leads back to `name` through a field of a structure or a component of a tuple at every step, so `name` has no finite value. The driver owns the rendering; `type_` is the part's type, for a diagnostic that points at real source.
+/// A structure refused by the second formation rule: `name`'s `part` leads back to `name` through a field of a structure, a component of a tuple or a function's result at every step, so `name` has no finite value or no end to its eta. The driver owns the rendering; `type_` is the part's type, for a diagnostic that points at real source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HoldsItself {
     pub name: Global,
@@ -215,9 +211,9 @@ pub fn positivity_vectors<D: Driver>(
     Ok(vectors.computed)
 }
 
-/// What each structure holds through record fields alone, read off its declaration where the walk first meets it: the second formation rule, that no structure reaches itself so.
+/// What each structure holds through record fields and function results alone, read off its declaration where the walk first meets it: the second formation rule, that no structure reaches itself so.
 ///
-/// A position is field-only where every step to it is a field of a structure or a component of a tuple. A parameter at one is held; a structure at one is entered, and an argument it is given at a parameter it holds continues the position; anything else — a family, a function, an intrinsic, a stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end.
+/// A position is field-only where every step to it is a field of a structure, a component of a tuple, or, in the walk of a structure declared at `Type`, the result of a function. A parameter at one is held; a structure at one is entered, and an argument it is given at a parameter it holds continues the position; anything else — a family, a function's domain, an intrinsic, a stuck form — ends it. A family between ends a path because a case of a variable is stuck where a projection of one reduces, and an applied field is read no further (the `Subterm::Proj` arm of totality's `Grader::shape_read`), so it is fields alone that the size order reads below a binder without end. A function's result continues one because eta by the goal's type projects a structure's fields and applies a function, so two neutrals at a structure that reaches itself through those positions pose their goal again without end; a family ends that too, conversion comparing two neutrals at one by their heads. The step is taken at `Type` alone, where eta is asked: at a proposition two terms convert unread, and a path out of a structure declared at `Type` never comes back through one, every field of a `Prop` structure being a proposition.
 ///
 /// Meeting a structure whose own walk is underway is a path back to it, so the walk is exact and it ends: a structure is entered once, its summary kept for the rest of the pass, and one that grows its own arguments, `struct Q(A) { q: Q({A, A}) }`, meets itself on its first step. A structure outside the set is read off its declaration as the driver holds it, which a structure judged earlier cannot name one of the set through but at the arguments it is handed.
 ///
@@ -252,12 +248,20 @@ impl<D: Driver> Holding<'_, '_, D> {
         };
         let params = binders(self.driver, &declaration.arity);
         let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
+        // Read on the nose, as a structure's sort after its `:` is written: `Type` or `Prop`, never one left to a caller.
+        let relevant = !matches!(
+            &*declaration.result_sort,
+            Subterm::Sort(Sort {
+                quality: Quality::Prop,
+                level: _
+            })
+        );
         let mut held = BTreeSet::new();
         let mut entered = HashMap::new();
         for (member, type_) in labelled(self.driver, &declaration.fields_at(&arguments)) {
             self.underway
                 .push((*name, DeclaredPart::Field(member), type_.clone()));
-            self.position(&type_, &params, &mut held, &mut entered)?;
+            self.position(&type_, &params, relevant, &mut held, &mut entered)?;
             self.underway.pop();
         }
         self.held.insert(*name, held.clone());
@@ -265,21 +269,23 @@ impl<D: Driver> Holding<'_, '_, D> {
         Ok(held)
     }
 
-    /// Walk the field-only position `type_` of the structure whose parameters are `params`, into `held`, past every node `entered` holds, by its address.
+    /// Walk the field-only position `type_` of the structure whose parameters are `params`, declared at `Type` where it is `relevant`, into `held`, past every node `entered` holds, by its address.
     fn position(
         &mut self,
         type_: &Term,
         params: &[Free],
+        relevant: bool,
         held: &mut BTreeSet<usize>,
         entered: &mut HashMap<usize, Term>,
     ) -> Result<(), Stop<D::Error>> {
-        recurse(|| self.position_within(type_, params, held, entered))
+        recurse(|| self.position_within(type_, params, relevant, held, entered))
     }
 
     fn position_within(
         &mut self,
         type_: &Term,
         params: &[Free],
+        relevant: bool,
         held: &mut BTreeSet<usize>,
         entered: &mut HashMap<usize, Term>,
     ) -> Result<(), Stop<D::Error>> {
@@ -304,9 +310,18 @@ impl<D: Driver> Holding<'_, '_, D> {
             Subterm::TupleType(TupleType { telescope }) => {
                 let mut cursor = telescope.cursor();
                 while let Some((_, component)) = cursor.entry() {
-                    self.position(&component, params, held, entered)?;
+                    self.position(&component, params, relevant, held, entered)?;
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }
+            }
+            // The result eta applies both sides to fresh binders at, its domain no part of either.
+            Subterm::FuncType(FuncType { telescope }) if relevant => {
+                let mut cursor = telescope.cursor();
+                while !cursor.is_done() {
+                    cursor.advance_fresh(|hint| self.driver.fresh(hint));
+                }
+                let result = cursor.body().expect("a cursor past every entry");
+                self.position(&result, params, relevant, held, entered)?;
             }
             Subterm::StructType(StructType {
                 name,
@@ -323,7 +338,7 @@ impl<D: Driver> Holding<'_, '_, D> {
                 }
                 for index in self.held(name)? {
                     if let Some(argument) = arguments.get(index) {
-                        self.position(argument, params, held, entered)?;
+                        self.position(argument, params, relevant, held, entered)?;
                     }
                 }
             }
@@ -331,52 +346,13 @@ impl<D: Driver> Holding<'_, '_, D> {
             Subterm::Match(matched) if type_.reach() == 0 => {
                 let opened = opened(self.driver, matched);
                 for arm in &opened.arms {
-                    self.position(arm, params, held, entered)?;
+                    self.position(arm, params, relevant, held, entered)?;
                 }
             }
             _ => {}
         }
         Ok(())
     }
-}
-
-/// Whether the struct `name` reaches itself: whether its own name is among the globals its parameters' and fields' types name, or among those the structs they name do, each declaration read once.
-///
-/// Read off the declarations as they are stored, with nothing opened or reduced, so any mention counts and the answer errs toward yes. It follows struct declarations alone, a struct's fields being all its caller's walk opens: a path back through a definition is not seen here, and is a walk the caller's budget ends. The module documentation says why this is not the pass's own diagonal.
-pub fn struct_reaches_itself<D: Driver>(driver: &D, name: &Global) -> bool {
-    let mut pending = vec![*name];
-    let mut met = BTreeSet::new();
-
-    while let Some(declared) = pending.pop() {
-        let Some(declaration) = driver.struct_decl(&declared) else {
-            continue;
-        };
-
-        let mut named = BTreeSet::new();
-        let mut params = &declaration.arity;
-        while let Telescope::Cons(_, type_, rest, ..) = params {
-            globals_named(type_, &mut named);
-            params = rest.body();
-        }
-        let mut fields = declaration.fields();
-        while let Telescope::Cons(_, type_, rest, ..) = fields {
-            globals_named(type_, &mut named);
-            fields = rest.body();
-        }
-
-        if named.contains(name) {
-            return true;
-        }
-        pending.extend(named.into_iter().filter(|named| met.insert(*named)));
-    }
-
-    false
-}
-
-/// The globals `type_` names: the declarations it references, and the head of each construction and type former in it ([`Subterm::construction_names`]), which no reference names.
-fn globals_named(type_: &Term, named: &mut BTreeSet<Global>) {
-    named.extend(type_.mentions().declarations().copied());
-    named.extend(type_.construction_names());
 }
 
 /// One walkable piece of a declaration: a constructor payload binder, a struct field, or an index binder's type — named so a rejection can point at it.

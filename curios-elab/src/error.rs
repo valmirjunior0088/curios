@@ -947,7 +947,7 @@ pub enum Error {
         site_type: Box<Term>,
         polarity: Polarity,
     },
-    /// A `struct` that reaches itself through record fields alone: a field of a structure or a component of a tuple at every step from `part`, whose type is `site_type`, back to `name`. Such a record has no finite value, and the size order reads a field strictly below its record, so a recursion on one descends without end on the open value a type is reduced under.
+    /// A `struct` that reaches itself through record fields and function results alone: a field of a structure, a component of a tuple or, at `Type`, a function's result at every step from `part`, whose type is `site_type`, back to `name`. Held through fields alone, such a record has no finite value, and the size order reads a field strictly below its record, so a recursion on one descends without end on the open value a type is reduced under; held through a function's result, eta by the goal's type poses a goal at it again without end.
     HoldsItself {
         name: Global,
         part: DeclaredPart,

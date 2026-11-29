@@ -3,14 +3,13 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Declarations, Driver, PositivityRefusal, positivity_vectors, struct_reaches_itself,
-        test_support::*,
+        Declarations, Driver, PositivityRefusal, positivity_vectors, test_support::*,
     },
     curios_cert::{Certifier, test_support::*},
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Free, Global, Intrinsic, Level, Nat, Polarity, StructDecl, StructType,
-        Subterm, Telescope, Term, UniverseContext, Universes,
+        Constructors, Free, Global, Intrinsic, Level, Polarity, Telescope, Term, UniverseContext,
+        Universes,
     },
     std::collections::BTreeMap,
 };
@@ -332,85 +331,6 @@ fn a_strict_self_occurrence_is_admitted() {
     let vectors = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
         .expect("a strictly positive declaration is admitted");
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
-}
-
-/// Declare `struct <path>(n: Nat)` with the fields given.
-fn declare_struct_over_a_number(
-    certifier: &mut Certifier,
-    path: &str,
-    fields: Vec<Term>,
-) -> Global {
-    let name = Global::Authored(Qualifier::from([path]));
-    let fields = fields
-        .into_iter()
-        .zip(1..)
-        .map(|(field, index)| (Free::local(index, None), field))
-        .collect::<Vec<_>>();
-
-    certifier
-        .declare_struct(
-            &name,
-            &StructDecl {
-                universe_context: UniverseContext::default(),
-                arity: Telescope::build(
-                    [(
-                        Free::local(0, Some("n")),
-                        Term::intrinsic(Intrinsic::NatType),
-                    )],
-                    Telescope::build(fields, ()),
-                ),
-                result_sort: Term::type_ground(),
-                module: Qualifier::from([path]),
-                rep_public: true,
-                polarities: Vec::new(),
-                variances: Vec::new(),
-            },
-        )
-        .expect("a name is declared once");
-
-    name
-}
-
-/// A struct reaches itself where its declaration names it — by a field of its own, in a parameter of another struct, or through another struct's fields, and whether the name is spelled as the type former's normal form or as the global that unfolds to it. One that names no struct does not, and neither does one that names only a struct that reaches itself: the question is the diagonal, and what conversion asks it for is a struct met again.
-///
-/// Mutation-checked: read for its own name alone, a struct that reaches itself through another's fields is missed; read for its free variables alone, one spelled as a normal form is; and read for its constructions alone, one spelled as a global is.
-#[test]
-fn a_struct_reaches_itself_where_its_declaration_names_it_through_whatever_structs() {
-    let mut certifier = certifier();
-    let named = |path: &str| Global::Authored(Qualifier::from([path]));
-    let at = |path: &str, param: Term| {
-        Term::from(Subterm::StructType(StructType {
-            name: named(path),
-            universes: Universes::default(),
-            params: vec![param],
-        }))
-    };
-    let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0u64)));
-    let spelled =
-        |path: &str| Term::apply(Term::instance(named(path), Universes::default()), [zero()]);
-
-    declare_struct_over_a_number(&mut certifier, "Plain", vec![Term::tuple_type_unit()]);
-    declare_struct_over_a_number(&mut certifier, "Own", vec![at("Own", zero())]);
-    declare_struct_over_a_number(&mut certifier, "Spelled", vec![spelled("Spelled")]);
-    declare_struct_over_a_number(
-        &mut certifier,
-        "Nested",
-        vec![at("Plain", at("Nested", zero()))],
-    );
-    declare_struct_over_a_number(&mut certifier, "Left", vec![at("Right", zero())]);
-    declare_struct_over_a_number(&mut certifier, "Right", vec![at("Left", zero())]);
-    declare_struct_over_a_number(&mut certifier, "Beside", vec![at("Own", zero())]);
-
-    assert_eq!(
-        ["Own", "Spelled", "Nested", "Left", "Right"]
-            .map(|path| struct_reaches_itself(&certifier, &named(path))),
-        [true, true, true, true, true]
-    );
-    assert_eq!(
-        ["Plain", "Beside", "Undeclared"]
-            .map(|path| struct_reaches_itself(&certifier, &named(path))),
-        [false, false, false]
-    );
 }
 
 /// A declaration's carried polarity vector is not evidence.

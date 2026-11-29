@@ -1133,7 +1133,7 @@ pub struct Sized: pub Type {
 
 A field takes no `use` member, since a structure's premise is a `use` parameter, and a tuple type's field takes no mark.
 
-Structures whose fields name one another are one group, joined by `and`; a lone structure may name itself in its fields with nothing said ([Recursive groups](#recursive-groups)).
+Structures whose fields name one another are one group, joined by `and`; a lone structure may name itself in its fields with nothing said ([Recursive groups](#recursive-groups)). Either holds itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
 
 ```crs
 use /std/{Nat, Option};
@@ -1211,7 +1211,7 @@ A method's call takes the concept's parameters and the witness in one parameter 
 
 A field that is no function is reached by the call that gives the witness, `Sized/Carrier(@Nat)`, and a method named where a function is expected is its field of the witness its type resolves: `List/map(xs, Show/show)`. A method is a field of its concept, and no definition of its own.
 
-Concepts whose methods' types name one another's dictionaries are one group, joined by `and` ([Recursive groups](#recursive-groups)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused, grouped or not.
+Concepts whose methods' types name one another's dictionaries are one group, joined by `and` ([Recursive groups](#recursive-groups)), and hold one another through a family, as a structure group does ([Structure declarations](#structure-declarations)). A superclass cycle — `use B(A)` in `A` and `use A(B)` in `B` — is refused, grouped or not.
 
 The fields are a telescope: a field's type may name the fields before it. In a method's call such a name is the matching field of the resolved witness, so the call's type constrains that witness's own implementations.
 

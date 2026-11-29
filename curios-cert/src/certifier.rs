@@ -207,7 +207,7 @@ pub enum Error {
         part: DeclaredPart,
         polarity: Polarity,
     },
-    /// A structure that reaches itself through record fields alone: `part` of `name` leads back to `name` through a field of a structure or a component of a tuple at every step. It has no finite value, and the size order reads a field strictly below its record, so without this gate a type-level recursion on its fields descends without end on the open value a type is reduced under.
+    /// A structure that reaches itself through record fields and function results alone: `part` of `name` leads back to `name` through a field of a structure, a component of a tuple or, at `Type`, a function's result at every step. Held through fields alone, it has no finite value, and the size order reads a field strictly below its record, so without this gate a type-level recursion on its fields descends without end on the open value a type is reduced under; held through a function's result, eta by the goal's type poses a goal at it again without end.
     HoldsItself { name: Global, part: DeclaredPart },
     /// A declaration carried as indifferent to a universe level its own telescopes mention. The item walk compared two instances of `name` on the carried vector's word, so a vector claiming an irrelevance the recomputation denies is a conversion nothing licensed.
     VarianceDenied { name: Global, level: usize },
@@ -534,7 +534,7 @@ impl fmt::Display for Displayed<'_> {
             ),
             Error::HoldsItself { name, part } => write!(
                 formatter,
-                "`{}` of `{}` reaches back to it through record fields alone, so it has no finite value",
+                "`{}` of `{}` reaches back to it through record fields and function results alone, so it has no finite value or no end to its eta",
                 named_part(part),
                 name.faithful()
             ),
