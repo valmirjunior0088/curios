@@ -30,7 +30,7 @@ pub use tracing;
 /// Fields follow the name after a comma, in `tracing`'s own syntax. A `group` field is the one a fold reads: it aggregates each distinct value as its own row, which is how a per-item span answers *which item* rather than *how long in total*.
 ///
 /// ```text
-/// curios_tracing::profile!("declaration", group = %item.describe());
+/// curios_tracing::profile!("declaration", group = %item.keyed());
 /// ```
 ///
 /// **One row per distinct group value**, so a group is for a bounded set — top-level declarations, stages, passes — and never for a span that runs per node. The value is also formatted at *every* span creation rather than once per distinct value, so a group on a span that runs per node would pay a formatting per node.

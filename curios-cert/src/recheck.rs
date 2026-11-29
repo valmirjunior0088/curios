@@ -982,7 +982,7 @@ pub fn verdicts_visiting<'s>(
         }
 
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
-        curios_tracing::profile!("certify_declaration", group = %item.describe());
+        curios_tracing::profile!("certify_declaration", group = %item.keyed());
 
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
         certifier.restore_budget();

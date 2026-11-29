@@ -1462,6 +1462,16 @@ impl Item {
         }
     }
 
+    /// How a profile groups this item: by the first name it declares, as the compiler holds it ([`Global::faithful`]), and by nothing where it declares none.
+    ///
+    /// A span opened once an item states this as its group, so a fold reads a row an item. How a diagnostic names an item ([`Item::describe`]) is no such key: every witness of one module is named alike there, and a fold would sum them as one declaration.
+    pub fn keyed(&self) -> String {
+        self.declared_names()
+            .first()
+            .map(|name| name.faithful().to_string())
+            .unwrap_or_default()
+    }
+
     /// The names this top-level item declares, in declaration order: each of its definitions' or each name its declaration declares a former under, then each constructor of each family it declares, which the family's entry names ([`Item::constructors`]).
     pub fn declared_names(&self) -> Vec<Global> {
         let own = match self {

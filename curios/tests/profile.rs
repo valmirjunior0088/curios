@@ -19,17 +19,17 @@ static ALLOCATOR: CountingAllocator = CountingAllocator;
 /// A program a run hosts, which prints one line.
 const PROGRAM: &str = "/std/print(\"profiled\\n\")\n";
 
-/// `curios run` over [`PROGRAM`] in `root`, with `before` written ahead of the command: what it answered, and where the engine's agent files its process's map.
-fn run(root: &Path, before: &[&str]) -> (Output, PathBuf) {
+/// `curios run` over `program` in `root`, with `before` written ahead of the command: what it answered, and where the engine's agent files its process's map.
+fn run(root: &Path, program: &str, before: &[&str]) -> (Output, PathBuf) {
     fs::create_dir_all(root).unwrap();
-    let program = root.join("program.crs");
-    fs::write(&program, PROGRAM).unwrap();
+    let written = root.join("program.crs");
+    fs::write(&written, program).unwrap();
     let child = Command::new(env!("CARGO_BIN_EXE_curios"))
         .env_remove(CABINET)
         .current_dir(root)
         .args(before)
         .arg("run")
-        .arg(&program)
+        .arg(&written)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -45,7 +45,7 @@ fn run(root: &Path, before: &[&str]) -> (Output, PathBuf) {
 fn a_profiled_run_files_a_stream_its_compiler_folds() {
     let root = Temporary::new("profile", "stream");
     let stream = root.join("stream.pftrace");
-    let (output, map) = run(&root, &["--profile", stream.to_str().unwrap()]);
+    let (output, map) = run(&root, PROGRAM, &["--profile", stream.to_str().unwrap()]);
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
@@ -65,7 +65,7 @@ fn a_profiled_run_files_a_stream_its_compiler_folds() {
 fn a_profiled_run_maps_the_guest_s_functions() {
     let root = Temporary::new("profile", "mapped");
     let stream = root.join("stream.pftrace");
-    let (output, map) = run(&root, &["--profile", stream.to_str().unwrap()]);
+    let (output, map) = run(&root, PROGRAM, &["--profile", stream.to_str().unwrap()]);
     let written = fs::read_to_string(&map);
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
@@ -81,12 +81,59 @@ fn a_profiled_run_maps_the_guest_s_functions() {
 #[test]
 fn a_run_unasked_writes_no_map() {
     let root = Temporary::new("profile", "unmapped");
-    let (output, map) = run(&root, &[]);
+    let (output, map) = run(&root, PROGRAM, &[]);
     let unasked = map.exists();
     let _ = fs::remove_file(&map);
     assert!(output.status.success(), "{output:?}");
 
     assert!(!unasked, "{} was written unasked", map.display());
+}
+
+/// A program of two witnesses declared in one module, which a diagnostic names alike, by that module, and which reads each, so erasure reaches both.
+const WITNESSES: &str = r#"use /std/{Nat, Show};
+
+pub struct One: Type { value: Nat }
+pub struct Two: Type { value: Nat }
+
+satisfy Show(One) {
+    show(_) => "one",
+}
+satisfy Show(Two) {
+    show(_) => "two",
+}
+
+let () = /std/print(Show/show(One { value = 0 }))!;
+/std/print(Show/show(Two { value = 0 }))
+"#;
+
+// A group is one item, so a fold's costliest group is one declaration and never several summed: the witnesses of one module are each a row of one call, under the elaborator's span, the certifier's and erasure's.
+#[test]
+fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
+    let root = Temporary::new("profile", "witnesses");
+    let stream = root.join("stream.pftrace");
+    let (output, map) = run(&root, WITNESSES, &["--profile", stream.to_str().unwrap()]);
+    let _ = fs::remove_file(&map);
+    assert!(output.status.success(), "{output:?}");
+
+    let profile = fold_at(&stream).unwrap_or_else(|error| panic!("{}: {error}", stream.display()));
+    for span in ["declaration", "certify_declaration", "erase_item"] {
+        let witnesses = profile
+            .summaries
+            .iter()
+            .filter(|summary| summary.name == span)
+            .filter_map(|summary| Some((summary.group.as_deref()?, summary.calls)))
+            .filter(|(group, _)| group.contains("witness"))
+            .collect::<Vec<_>>();
+
+        assert_eq!(
+            witnesses
+                .iter()
+                .map(|(_, calls)| *calls)
+                .collect::<Vec<_>>(),
+            [1, 1],
+            "{span} groups the witnesses as {witnesses:?}"
+        );
+    }
 }
 
 /// The prelude's build under a recorder: [`compile`] does what `curios-prelude`'s build script does, every root lowered, elaborated, erased and certified, its stream filed at `.artifacts/prelude.pftrace` beside this crate's manifest, and `curios profile`'s answer for it printed, which `curios profile` gives again, with any view, from the stream alone. `cargo xtask profile prelude` runs it.
