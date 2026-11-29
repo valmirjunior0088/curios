@@ -25,7 +25,7 @@ const STAGES: [(&str, &str); 5] = [
 ///
 /// `cargo xbench measure prelude_build_measurements` takes it: `build`, the whole of it, and `lower`, `elaborate`, `certify`, `erase` and `document`, each stage's span over both roots, each with its time, its calls, what it allocated and what its walks looked at.
 ///
-/// `cargo xbench profile prelude_build_measurements <STREAM>` files the stream of its phase, each root's elaboration and its certification a span a declaration, for the questions no figure here answers: `cargo xtask profile prelude` files it at `curios/.artifacts/prelude.pftrace` and summarizes it.
+/// `cargo xbench profile prelude_build_measurements <STREAM>` files the stream of its phase, each root's elaboration and its certification a span a declaration, for the questions no figure here answers: `curios profile` summarizes it, and `cargo xtask profile query` asks it one.
 ///
 /// # Its records
 ///

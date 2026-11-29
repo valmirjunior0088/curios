@@ -54,7 +54,7 @@ The Curios certifier, what Lean and Rocq call the kernel: it decides, from a fin
 
 **Rejected.** Having the certifier check that discovery is complete, which closes the fail-open case in less code but leaves the verdict resting on a traversal the certifier does not own; keeping discovery for the certifier's verdict as the elaborator keeps it for its own.
 
-**Evidence.** `certifier::calls::tests` puts four groups that must descend to the local gate, each mutation-checked against the one piece of recording it depends on, and `recheck::proposition_tests` holds an inline group's verdict reaching the proof around it. A differential against discovery agrees on every group of `/sys`, `/std` and `programs/`: to retake it, have `close_group` also run `curios_analysis::group_totality(self, group)` with the recorder set aside and `curios_common::note!` both verdicts, then read the notes out of the stream `cargo xtask profile prelude` files, at `curios/.artifacts/prelude.pftrace`, and out of each program's `curios --profile <PATH> wonder` stream, attributing each to the `certify_declaration` span it falls inside.
+**Evidence.** `certifier::calls::tests` puts four groups that must descend to the local gate, each mutation-checked against the one piece of recording it depends on, and `recheck::proposition_tests` holds an inline group's verdict reaching the proof around it. A differential against discovery agrees on every group of `/sys`, `/std` and `programs/`: to retake it, have `close_group` also run `curios_analysis::group_totality(self, group)` with the recorder set aside and `curios_common::note!` both verdicts, then read the notes out of the stream `cargo xbench profile prelude_build_measurements` files, and out of each program's `curios --profile <PATH> wonder` stream, attributing each to the `certify_declaration` span it falls inside.
 
 ### A member is read by value once it is known to terminate
 
@@ -107,13 +107,13 @@ The Curios certifier, what Lean and Rocq call the kernel: it decides, from a fin
 
 ## Measuring the certifier
 
-`cargo xtask profile prelude` makes the fixed prelude under a record stream filed at `curios/.artifacts/prelude.pftrace`, the work of `curios-prelude`'s build script taken by the bench's `prelude_build_measurements`, so the stream holds each root's elaboration and its certification. The walk carries three kinds of span:
+`cargo xbench profile prelude_build_measurements <STREAM>` makes the fixed prelude under a record stream filed at `<STREAM>`, the work of `curios-prelude`'s build script taken once as the bench's measurement of it, so the stream holds each root's elaboration and its certification. The walk carries three kinds of span:
 
 - **per item:** `certify_declaration`, grouped by `Item::describe` as the elaborator's `declaration` span is, so one item's cost in each checker is found under one key;
 - **per stage:** `universe_verdict`; `check_positions` for type totality and proof totality; `check_entrypoint`; `check_induct_decl` and `check_struct_decl`; the shared `positivity_vectors` and `variance_vectors`, once for each declaration that declares a registry entry; and, at a cabinet's address, `certify::candidates`, looking among the records a cabinet holds of an item the walk would judge, and `judgments::complete`, completing a walk's records where its unit is filed. The residue, escape and indexing checks are `recheck_definitions`'s self time;
 - **per judgment:** `convert`, with `convert::unfolded_retry` for the one unfolding granted before a structural refusal; `reduce` and `reduce_forced`, the second past its memo so a hit costs no row; `Sort::of`; and the shared analyses' `entails`, `grade`, `decide` and `invert_indices`. Typing is `certify_declaration`'s self time. The `nat::*` and `truth::decide_bool` rows are `curios-core`'s folds over the carriers' algebra.
 
-The command prints `curios profile`'s summary of the stream, which `cargo run --package curios -- profile curios/.artifacts/prelude.pftrace` gives again: read the self figures, which attribute each nanosecond and byte to the innermost span. The stream is an instrumented program's, so durations are inflated and call counts and allocation are the stable figures. An item's cost in the certifier is read beside its cost in the elaborator by summing each checker's per-item span by group, a query of the stream in Perfetto's UI:
+`cargo run --package curios -- profile <STREAM>` prints `curios profile`'s summary of the stream: read the self figures, which attribute each nanosecond and byte to the innermost span. The stream is an instrumented program's, so durations are inflated and call counts and allocation are the stable figures. An item's cost in the certifier is read beside its cost in the elaborator by summing each checker's per-item span by group, a query of the stream in Perfetto's UI:
 
 ```sql
 select extract_arg(arg_set_id, 'debug.group') as item,
