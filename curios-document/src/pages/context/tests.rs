@@ -21,7 +21,6 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         derived: false,
         proof: false,
         totality: None,
-        parties: Vec::new(),
         named: home.with(name),
         chip: None,
     }

@@ -57,23 +57,6 @@ fn the_standard_library_documents_from_the_archive() {
     assert_eq!(checked("try_get"), Some((false, Some(Totality::Total))));
     assert_eq!(checked("of_insert"), Some((true, Some(Totality::Total))));
 
-    let nat = documentation
-        .modules
-        .iter()
-        .find(|module| module.path.join() == "/std/Nat")
-        .expect("the module of Nat");
-    assert!(
-        nat.declarations().any(|declaration| {
-            declaration.kind == Kind::Witness
-                && declaration.signature.text == "satisfy Show(Nat)"
-                && declaration
-                    .parties
-                    .iter()
-                    .map(Qualifier::join)
-                    .eq(["/std/Show/Show", "/std/Nat"])
-        }),
-        "a witness of a carrier takes part in the concept and in the declaration that forms the carrier"
-    );
     assert!(
         documentation
             .description
@@ -429,7 +412,7 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
     );
 }
 
-/// **A page says of a declaration what its checks established, and of a witness what it takes part in.** That a definition is a proof and that it is proven total are the checked module's and the certifier's to say, and a witness's concept and the type its key names are the lowering's.
+/// **A page says of a declaration what its checks established.** That a definition is a proof and that it is proven total are the checked module's and the certifier's to say.
 #[test]
 fn a_declaration_carries_what_its_checks_established() {
     let documentation = shades();
@@ -453,20 +436,6 @@ fn a_declaration_carries_what_its_checks_established() {
     assert!(!shade.proof);
     assert_eq!(shade.totality, None);
     assert_eq!(named("pitch").totality, Some(Totality::Total));
-
-    let witness = page
-        .declarations()
-        .find(|declaration| declaration.kind == Kind::Witness)
-        .expect("the witness");
-    assert_eq!(
-        witness
-            .parties
-            .iter()
-            .map(Qualifier::join)
-            .collect::<Vec<_>>(),
-        ["/shades/Named", "/shades/Shade"]
-    );
-    assert!(same.parties.is_empty());
 }
 
 /// The record of a package whose root exposes a family another module declares with one of its constructors, declares a family of its own with a glob over its constructors beneath, a concept with a witness, and a proof.

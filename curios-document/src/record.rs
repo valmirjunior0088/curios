@@ -105,8 +105,6 @@ pub struct Declaration {
     pub proof: bool,
     /// What the certifier concluded of the definition's termination, where it classifies it at all: none for what is no definition, a type or a witness.
     pub totality: Option<Totality>,
-    /// What a witness takes part in: the concept it witnesses and each declaration its key names, by the path a consumer names them. Empty for anything else.
-    pub parties: Vec<Qualifier>,
     /// The path every [`Mark`] names this declaration by: its own, the path of the module that lists it with its `name`, where that module's page is where a consumer finds it, and the one another page shows it by where it is shown there too, so two entries of one declaration name one path. Never a path inside a root no consumer can name. A witness, which no mark names, carries the path of the module that declares it.
     pub named: Qualifier,
     /// What kind of thing a declaration adopted out of a root a consumer cannot name is — the word that root's owner chose, never its path. It is the only thing a page can say about a declaration whose signature says little: `let Nat: Type` lists no constructors because there are none to list, and this is what says so.

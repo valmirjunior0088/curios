@@ -65,14 +65,13 @@ fn declaration(kind: Kind, name: &str, named: &[&str], members: &[&str]) -> Decl
         derived: false,
         proof: false,
         totality: None,
-        parties: Vec::new(),
         named: Qualifier::from(named.iter().copied()),
         chip: None,
     }
 }
 
-/// A witness the module `module` declares, written `text`, of the declarations `parties`.
-fn witness(module: &[&str], text: &str, parties: &[&[&str]]) -> Declaration {
+/// A witness the module `module` declares, written `text`.
+fn witness(module: &[&str], text: &str) -> Declaration {
     Declaration {
         name: String::new(),
         kind: Kind::Witness,
@@ -83,10 +82,6 @@ fn witness(module: &[&str], text: &str, parties: &[&[&str]]) -> Declaration {
         derived: false,
         proof: false,
         totality: None,
-        parties: parties
-            .iter()
-            .map(|party| Qualifier::from(party.iter().copied()))
-            .collect(),
         named: Qualifier::from(module.iter().copied()),
         chip: None,
     }
@@ -125,11 +120,7 @@ fn record() -> Documentation {
                         &["shapes", "Area"],
                         &["", "area"],
                     )),
-                    Entry::Declaration(witness(
-                        &["shapes"],
-                        "satisfy Show(Shape)",
-                        &[&["std", "Show", "Show"], &["shapes", "Shape", "Shape"]],
-                    )),
+                    Entry::Declaration(witness(&["shapes"], "satisfy Show(Shape)")),
                     // Declared in the private `hidden` and shown here through `pub use hidden/{Token}`, so this page is the name it carries.
                     Entry::Declaration(declaration(
                         Kind::Inductive,
@@ -194,11 +185,7 @@ fn record() -> Documentation {
                         &["shapes", "geometry", "origin"],
                         &[],
                     )),
-                    Entry::Declaration(witness(
-                        &["shapes", "geometry"],
-                        "satisfy Area(Shape)",
-                        &[&["shapes", "Area"], &["shapes", "Shape", "Shape"]],
-                    )),
+                    Entry::Declaration(witness(&["shapes", "geometry"], "satisfy Area(Shape)")),
                 ],
             },
         ],
@@ -572,16 +559,11 @@ fn a_witness_says_who_wrote_its_body() {
         .entries
         .push(Entry::Declaration(Declaration {
             derived: true,
-            ..witness(
-                &["shapes", "Shape"],
-                "satisfy Hash(Shape)",
-                &[&["std", "Hash", "Hash"], &["shapes", "Shape", "Shape"]],
-            )
+            ..witness(&["shapes", "Shape"], "satisfy Hash(Shape)")
         }));
     record.modules[1].entries.push(Entry::Declaration(witness(
         &["shapes", "Shape"],
         "satisfy Show(Corner)",
-        &[&["std", "Show", "Show"], &["shapes", "Shape", "Corner"]],
     )));
     let shape = pages(&record)("Shape.crs.html");
 
@@ -631,12 +613,10 @@ fn the_list_of_what_a_page_holds_names_a_witness_by_what_it_witnesses() {
     record.modules[1].entries.push(Entry::Declaration(witness(
         &["shapes", "Shape"],
         "satisfy (@A: Type, use Show(A)) -> Show(Pair(A))",
-        &[],
     )));
     record.modules[1].entries.push(Entry::Declaration(witness(
         &["shapes", "Shape"],
         "satisfy Hash(Shape)",
-        &[],
     )));
     let shape = pages(&record)("Shape.crs.html");
 
@@ -718,11 +698,7 @@ fn the_list_of_what_a_page_holds_stands_in_view_until_it_is_too_long() {
                         ))
                     })
                     .chain((0..witnesses).map(|index| {
-                        Entry::Declaration(witness(
-                            &["many"],
-                            &format!("satisfy Show(n{index})"),
-                            &[],
-                        ))
+                        Entry::Declaration(witness(&["many"], &format!("satisfy Show(n{index})")))
                     }))
                     .collect(),
             }],

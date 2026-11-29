@@ -22,7 +22,7 @@ use {
     },
     curios_print::{Annotated, Printer, each_named, render_annotated},
     curios_surface::{
-        DEFAULT_INDENT_WIDTH, Doc, Module, TopItem, UseGroup, carrier_former, print_concept_block,
+        DEFAULT_INDENT_WIDTH, Doc, Module, TopItem, UseGroup, print_concept_block,
         print_exposure_head, print_foreign_head, print_induct_block, print_induct_head,
         print_let_head, print_struct_block, print_struct_head, print_test_head, print_witness_head,
     },
@@ -395,8 +395,6 @@ impl Reader<'_> {
         let mut children = Vec::new();
         // Every name this page has already placed, so the sweep below adds each exposed name once.
         let mut placed = HashSet::new();
-        // What each witness this module declares takes part in, in the order it declares them.
-        let mut parties = self.parties_of(&qualifier).into_iter();
 
         for item in items {
             match item {
@@ -423,11 +421,8 @@ impl Reader<'_> {
                 item => {
                     let mut declared = Vec::new();
                     self.declare(&qualifier, item, &mut declared);
-                    for mut declaration in declared {
+                    for declaration in declared {
                         placed.insert(declaration.name.clone());
-                        if declaration.kind == Kind::Witness {
-                            declaration.parties = parties.next().unwrap_or_default();
-                        }
                         page.entries.push(Entry::Declaration(declaration));
                     }
                 }
@@ -663,47 +658,6 @@ impl Reader<'_> {
         exposed.unwrap_or_else(|| owner.join())
     }
 
-    /// What each witness `module` declares takes part in, in the order the module declares them: the concept it witnesses and the declarations its key names ([`curios_core::WitnessKey`]), a carrier by the declaration that forms it, each by the path a consumer names it.
-    fn parties_of(&self, module: &Qualifier) -> Vec<Vec<Qualifier>> {
-        let Some(own) = self.units.last() else {
-            return Vec::new();
-        };
-        let mut witnesses = own
-            .places()
-            .witnesses()
-            .filter_map(|witness| match witness {
-                curios_core::Global::Witness(id) if id.module() == module => Some((
-                    own.anchors().written(witness).map(|(_, label)| label.start),
-                    id,
-                )),
-                curios_core::Global::Witness(_) | curios_core::Global::Authored(_) => None,
-            })
-            .collect::<Vec<_>>();
-        witnesses.sort_by_key(|(written, _)| *written);
-
-        witnesses
-            .into_iter()
-            .map(|(_, id)| {
-                let Some((concept, key)) = id.spelled() else {
-                    return Vec::new();
-                };
-                let heads = key.heads().iter().filter_map(|head| match head {
-                    curios_core::HeadKey::Nominal(nominal) => Some(*nominal),
-                    carrier => carrier_former(SYNTAX.roots.sys, carrier),
-                });
-
-                [concept]
-                    .into_iter()
-                    .chain(heads)
-                    .filter_map(|party| match party {
-                        curios_core::Global::Authored(path) => Some(self.public_name(&path)),
-                        curios_core::Global::Witness(_) => None,
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-
     /// The declaration written at `target`, read from the module that declares it — `None` when that module is not one this unit holds.
     ///
     /// **Only the item that declares it is read.** Reading the whole module and picking afterwards would print, resolve and check a signature for every other declaration the module makes, including ones this bundle exposes nowhere — so a name only those may write would be judged against an interface that does not contain them, and the work to reach one declaration would scale with the module holding it.
@@ -758,7 +712,6 @@ impl Reader<'_> {
                 totality: defined
                     .as_ref()
                     .and_then(|name| self.checked.totality(name)),
-                parties: Vec::new(),
                 // A witness has no name, and no mark names one.
                 named: match stated.name.is_empty() {
                     true => *home,
