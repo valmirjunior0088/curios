@@ -15,7 +15,7 @@ xbench/
   records/<measurement>/NN.toml   one record each, the file its sitting filed
 
 ../programs/
-  lcg/ trees/ chain/ churn/ walk/ spines/   the timed programs, one directory per workload
+  lcg/ big_lcg/ trees/ chain/ churn/ walk/ spines/   the timed programs, one directory per workload
 ```
 
 ```sh
@@ -47,7 +47,7 @@ On a workload that allocates, Rust (WebAssembly) is a **bound** and the report n
 
 ## Workloads
 
-Six, one directory each, carrying the same program in Curios and in Rust. What each computes, its anchors and why its constants are small are [the corpus's to state](../programs/README.md).
+Seven, one directory each, carrying the same program in Curios and in Rust. What each computes, its anchors and what its constants hold it to are [the corpus's to state](../programs/README.md).
 
 What belongs here is the guarantee: before anything is timed, all three contestants are held to the answer each workload is known to have — at a small check size, and at the size it is timed at — and the run stops where one differs, so a mistranslation surfaces as a failed run rather than a wrong number.
 

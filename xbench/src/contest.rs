@@ -57,6 +57,15 @@ pub const WORKLOADS: &[Workload] = &[
         anchor: "55661",
     },
     Workload {
+        name: "big_lcg",
+        title: "big LCG",
+        letter: "N",
+        size: 10_000_000,
+        check: 8,
+        answer: "573569193635",
+        anchor: "26905034928",
+    },
+    Workload {
         name: "trees",
         title: "trees",
         letter: "D",
