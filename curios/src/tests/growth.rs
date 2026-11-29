@@ -34,10 +34,15 @@ fn compiles(source: &str) -> Result<(), String> {
 
 /// Whether `source` is lowered and elaborated, its erasure obligations met, with what it is refused for where it is not: what a fixture holding elaboration's own cost asks, the stages after it being other fixtures'.
 fn elaborates(source: &str) -> Result<(), String> {
+    elaborates_within(source, DEFAULT_BUDGET)
+}
+
+/// [`elaborates`], each declaration of `source` spending at most `budget` units: what a fixture holding a growth's cost under the default budget asks, where the default would answer a cost that grows past its size.
+fn elaborates_within(source: &str, budget: u64) -> Result<(), String> {
     let entrypoint = source
         .parse::<Entrypoint>()
         .map_err(|error| error.format())?;
-    let checked = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+    let checked = typecheck_with_prelude(budget, &entrypoint, &RootSource::none())
         .map_err(|refused| format!("{refused:?}"))?;
     match checked.obligations.is_empty() {
         true => Ok(()),
@@ -162,6 +167,43 @@ fn a_nest_of_lambdas_applied_in_turn_compiles_in_its_size() {
 #[test]
 fn a_chain_of_matches_each_on_the_let_before_it_compiles_in_its_size() {
     assert_eq!(compiles(&grown(Growth::ChainedMatches, 1_000)), Ok(()));
+}
+
+/// `pick(code)`, a match whose arms each discharge two bounds over what they return, as `/std/Tui/Input/decode`'s `kitty` does: `size` literal arms, and past them a catch-all guarded by a range the bounds of its own arm are proved from.
+fn literal_arms(size: usize) -> String {
+    let arms = (1..=size)
+        .map(|k| fill!("    | ${k} => take(${k})\n", k))
+        .collect::<String>();
+    program(
+        &fill!(
+            "use /std/Bool/{Holds};\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match code\n${arms}    | _, Nat/in_range(code, 100, 900) => take(code - 99)\n    | _ => 0\n    end;\n",
+            arms,
+        ),
+        "pick(a)",
+    )
+}
+
+/// `pick(code)`, a chain of `size` guards `code == k`, each arm discharging two bounds over `code` from its own guard.
+fn guard_chain(size: usize) -> String {
+    let arms = (1..=size)
+        .map(|k| fill!("    | code == ${k} => take(code)\n", k))
+        .collect::<String>();
+    program(
+        &fill!(
+            "use /std/Bool/{Holds};\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
+            arms,
+        ),
+        "pick(a)",
+    )
+}
+
+/// A match settles each fact above its arms once: forty literal arms and a guarded catch-all elaborate within two million units, and forty guards each discharging two bounds within five million. A spelling is kept across a height whose equation answers none of the forms its reduction asked, so what is left is a square in the arms, each probe putting its form to every fact in view, where each fact settled again at every arm's height spent the cube.
+///
+/// Mutation-checked: with no spelling kept, each match runs out of its budget.
+#[test]
+fn a_match_settles_each_fact_above_its_arms_once() {
+    assert_eq!(elaborates_within(&literal_arms(40), 2_000_000), Ok(()));
+    assert_eq!(elaborates_within(&guard_chain(40), 5_000_000), Ok(()));
 }
 
 /// Ten thousand one hundred `+` in one function are emitted as a module the engine validates, written in one expression and as a `let` chain: each operator's value dies where the next is written, so the emitter folds their locals by liveness onto a few, where a local apiece would pass the engine's fifty thousand.

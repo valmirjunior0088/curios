@@ -12,7 +12,7 @@
 
 use {
     super::{
-        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptWindow, Prefix,
+        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptWindow, Prefix, Probes,
         ProjectionEntry, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
         refined_through, refinements_within, stand,
     },
@@ -66,6 +66,8 @@ pub struct Frames<'s> {
     entered: u64,
     /// The deepest frame each settlement under way has read, the innermost settlement last ([`Frames::begin_reads`]).
     reads: RefCell<Vec<usize>>,
+    /// What each settlement of a spelling again under way has put to the entries in view, the innermost last ([`Frames::begin_probes`]): settlements nest, a probe inside one settling another, and each records its own.
+    probing: Vec<Probes>,
     /// The frames whose reads a lint watches, each beside whether a lookup has answered from it since ([`Frames::watch_above`]).
     watched: RefCell<Vec<Watched>>,
 }
@@ -139,8 +141,26 @@ impl<'s> Frames<'s> {
             masked: None,
             entered: 0,
             reads: RefCell::new(Vec::new()),
+            probing: Vec::new(),
             watched: RefCell::new(Vec::new()),
         }
+    }
+
+    /// Begin recording what a settlement puts to the entries in view, inside any settlement already recording: one of a spelling again keeps what it records beside the spelling, and one of an entry's own spelling records so that what it asks is no settlement's again it was made inside.
+    pub fn begin_probes(&mut self) {
+        self.probing.push(Probes::default());
+    }
+
+    /// End the innermost recording, handing back what it recorded.
+    pub fn end_probes(&mut self) -> Probes {
+        self.probing
+            .pop()
+            .expect("a recording ends only where one began")
+    }
+
+    /// The innermost recording under way, where a settlement records.
+    pub fn probes(&mut self) -> Option<&mut Probes> {
+        self.probing.last_mut()
     }
 
     /// Begin counting the frames a settlement reads, from `from`, the deepest frame what it starts from read. Until [`Frames::end_reads`], every lookup that answers from a frame raises the count to that frame's depth, and a read of the whole scope to the innermost frame's; a gate that only tells whether a question is worth asking counts nothing, since asking finds the same either way.
@@ -765,9 +785,43 @@ impl<'s> Frames<'s> {
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&canonical);
         }
+        frame.sets_aside |= entry.withheld || entry.restates;
         frame.refinement_scrutinees.insert(canonical, entry);
         forget_settled_windows(frame);
     }
+
+    /// Whether an entry in a frame that stands withholds or restates an equation registered outside it ([`Frame`]'s `sets_aside`): where one does, the entries in force at a height are not the ones they were where a spelling there was settled.
+    pub fn sets_entries_aside(&self) -> bool {
+        self.top.as_ref().is_some_and(|top| top.sets_aside)
+    }
+
+    /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each as the depth of the frame that registers it, its key and its entry: `None` where the step brings more, a frame shown whole that registers a variable's or a projection's refinement besides, or none ([`Frames::one_short`]).
+    pub fn added_alone(&self, height: Height) -> Option<Vec<(usize, Term, ScrutineeEntry)>> {
+        let (frame, equation) = match height.below {
+            0 => {
+                let frame = height.frame.checked_sub(1)?;
+                let registering = self.frame_at(frame)?;
+                if !registering.refinements.is_empty()
+                    || !registering.refinement_projections.is_empty()
+                {
+                    return None;
+                }
+                (frame, self.equations_held(frame).checked_sub(1)?)
+            }
+            below => (height.frame, below - 1),
+        };
+        let registering = self.frame_at(frame)?;
+        self.mark(registering.number);
+        let added = registering
+            .refinement_scrutinees
+            .iter()
+            .filter(|(_, entry)| entry.equation == equation && !entry.withheld)
+            .map(|(key, entry)| (frame, key.clone(), entry.clone()))
+            .collect::<Vec<_>>();
+
+        (!added.is_empty()).then_some(added)
+    }
+
     /// What the entry `key` registered in the frame at depth `frame` settled to under the reduction `plain` names, where a probe has asked for it, beside what it rests on: the context reads whether that still stands (`Context::settled_own_key`). The entry's own spelling, kept by its frame.
     pub fn spelling(&self, frame: usize, key: &Term, plain: bool) -> Option<Spelling> {
         self.read(frame);
@@ -1178,7 +1232,7 @@ impl<'s> Frames<'s> {
     }
 
     /// The height one equation short of `height`: its view without the innermost equation it shows, and without that equation's frame where it is the frame's only one shown.
-    fn one_short(&self, height: Height) -> Height {
+    pub fn one_short(&self, height: Height) -> Height {
         let (frame, shown) = match (height.below, height.frame.checked_sub(1)) {
             (0, Some(frame)) => (frame, self.equations_held(frame)),
             (0, None) => return height,

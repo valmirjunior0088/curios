@@ -400,3 +400,180 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
         });
     });
 }
+
+/// A spelling is kept, not reduced, across a height whose equation answers none of the forms it asks. Under a catch-all's `n` tests `n == k` at `false`, registered in one frame as a catch-all registers them, the probe `n == 0`, which the filter admits for each and none answers, settles each test a few times, its own spelling, its first spelling again and wherever the scan reaches a height before the one below it is asked, and keeps it at every other height, so what it spends grows with the square of the tests, each probe still putting its form to every test in view: twice as many spend less than five times as much. Settled again at each height, each test read every other one height down, and what the probe spent grew with the cube. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no spelling kept, the sixteen tests run the fixture out of its budget.
+#[test]
+fn a_spelling_is_kept_across_a_height_whose_equation_answers_none_of_its_probes() {
+    let few = catch_all_spent(8);
+    let many = catch_all_spent(16);
+
+    assert!(
+        many < 5 * few,
+        "eight tests spent {few} units and sixteen {many}"
+    );
+}
+
+/// What the probe `n == 0` spends under `tests` tests `n == k` at `false`, registered in one frame.
+fn catch_all_spent(tests: usize) -> u64 {
+    let Guarded { mut context, n, .. } = guarded();
+    let test = |k: usize| Term::intrinsic(Intrinsic::nat_eql(Term::free_var(&n), nat(k)));
+
+    context.with_frame(|context| {
+        for k in 1..=tests {
+            refine_head(context, &test(k), &Term::intrinsic(Intrinsic::Bool(false)))
+                .expect("the test registers");
+        }
+        let before = context.consumed().units();
+        super::reduce(context, test(0)).expect("reduces");
+        context.consumed().units() - before
+    })
+}
+
+/// What the settled-again fixtures reduce under: `b` and `c` at `Nat`, and `e`, `k`, `s`, `u` and `y` at `(Nat) -> Bool`.
+struct Calls {
+    context: Context<'static>,
+    b: Free,
+    c: Free,
+    e: Free,
+    k: Free,
+    s: Free,
+    u: Free,
+    y: Free,
+}
+
+fn calls() -> Calls {
+    let mut context = context();
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let x = context.fresh(Some("x"));
+    let predicate = Term::func_type(
+        [(x, nat_type.clone())],
+        Term::intrinsic(Intrinsic::BoolType),
+    );
+    let [b, c] = ["b", "c"].map(|name| {
+        let local = context.fresh(Some(name));
+        context.assume(&local, &nat_type);
+        local
+    });
+    let [e, k, s, u, y] = ["e", "k", "s", "u", "y"].map(|name| {
+        let local = context.fresh(Some(name));
+        context.assume(&local, &predicate);
+        local
+    });
+
+    Calls {
+        context,
+        b,
+        c,
+        e,
+        k,
+        s,
+        u,
+        y,
+    }
+}
+
+/// `f(argument)`.
+fn call(f: &Free, argument: Term) -> Term {
+    Term::apply(Term::free_var(f), [argument])
+}
+
+/// `match head | false => f(1) | true => f(0) end`, at `Bool`.
+fn guard_over(head: Term, f: &Free) -> Term {
+    Term::bool_match(
+        head,
+        Term::intrinsic(Intrinsic::BoolType),
+        call(f, nat(1)),
+        call(f, nat(0)),
+    )
+}
+
+/// A spelling is settled again where the equation a height adds answers a form it asked. The guard `match e(c) | false => k(1) | true => k(0) end` is spelled again past an equation on `u(b)`, which moves nothing of it; one height up, an arm on `e(c)` answers the scrutinee its spelling is stuck on, so it is settled again, to `k(0)`, and answers `k(0)` there. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with every spelling kept past its first spelling again, the guard stays the stuck match under the arm on `e(c)`, and `k(0)` stays stuck.
+#[test]
+fn a_spelling_is_settled_again_where_the_equation_a_height_adds_answers_a_probe() {
+    let Calls {
+        mut context,
+        b,
+        c,
+        e,
+        k,
+        u,
+        ..
+    } = calls();
+    let at_true = call(&k, nat(0));
+
+    context.with_frame(|context| {
+        refine_head(
+            context,
+            &guard_over(call(&e, Term::free_var(&c)), &k),
+            &truth(),
+        )
+        .expect("the guard registers");
+        context.with_frame(|context| {
+            refine_head(context, &call(&u, Term::free_var(&b)), &truth())
+                .expect("the unrelated equation registers");
+            assert_eq!(
+                super::reduce(context, at_true.clone()).expect("reduces"),
+                at_true,
+                "the guard is the stuck match past an equation on `u(b)`"
+            );
+            context.with_frame(|context| {
+                refine_head(context, &call(&e, Term::free_var(&c)), &truth())
+                    .expect("the arm's equation registers");
+                assert_eq!(super::reduce(context, at_true).expect("reduces"), truth());
+            });
+        });
+    });
+}
+
+/// A spelling is settled again where a spelling it reads has moved, though the equation a height adds answers none of its forms. The guard `match k(0) | false => s(1) | true => s(0) end` reads the guard `match e(c) | false => k(1) | true => k(0) end` at its scrutinee, one height down; an arm on `e(c)` moves that one to `k(0)` where it is read a height past the arm, so there the first takes its `true` arm, `s(0)`, and answers `s(0)`. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with what a spelling's stuck forms admitted left unread, the first guard is kept past the arm as the match stuck on `k(0)`, and `s(0)` stays stuck.
+#[test]
+fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
+    let Calls {
+        mut context,
+        b,
+        c,
+        e,
+        k,
+        s,
+        u,
+        y,
+    } = calls();
+    let at_true = call(&s, nat(0));
+
+    context.with_frame(|context| {
+        refine_head(
+            context,
+            &guard_over(call(&e, Term::free_var(&c)), &k),
+            &truth(),
+        )
+        .expect("the guard read registers");
+        context.with_frame(|context| {
+            refine_head(context, &guard_over(call(&k, nat(0)), &s), &truth())
+                .expect("the guard reading it registers");
+            context.with_frame(|context| {
+                refine_head(context, &call(&u, Term::free_var(&b)), &truth())
+                    .expect("the unrelated equation registers");
+                context.with_frame(|context| {
+                    refine_head(context, &call(&e, Term::free_var(&c)), &truth())
+                        .expect("the arm's equation registers");
+                    assert_eq!(
+                        super::reduce(context, at_true.clone()).expect("reduces"),
+                        at_true,
+                        "the guard read is read one height down, past no arm on `e(c)`"
+                    );
+                    context.with_frame(|context| {
+                        refine_head(context, &call(&y, Term::free_var(&b)), &truth())
+                            .expect("the last equation registers");
+                        assert_eq!(super::reduce(context, at_true).expect("reduces"), truth());
+                    });
+                });
+            });
+        });
+    });
+}

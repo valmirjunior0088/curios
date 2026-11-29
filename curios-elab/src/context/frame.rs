@@ -18,7 +18,14 @@ use {
     crate::DeadArm,
     curios_common::{Keyed, Ordered, Persistent},
     curios_core::{DefinitionKind, Free, MetavarSpine, Term},
-    std::{cell::RefCell, collections::HashMap, fmt, hash::Hash, ptr, rc::Rc},
+    std::{
+        cell::RefCell,
+        collections::{HashMap, HashSet},
+        fmt,
+        hash::Hash,
+        ptr,
+        rc::Rc,
+    },
 };
 
 /// One definition: the definiens, plus the [`DefinitionKind`] of the module item that introduced it. Every `DefEntry` — whether a plain `let`/`rec` member or mid-window rec-group registration — is treated uniformly; there is no `recursive` marker distinguishing them.
@@ -180,6 +187,11 @@ impl Spelling {
     pub fn settled_while(self, stands: impl FnOnce(&Footing) -> bool) -> Option<Option<Settled>> {
         stands(&self.footing).then_some(self.settled)
     }
+
+    /// What the spelling rests on beyond its frames.
+    pub fn footing(&self) -> &Footing {
+        &self.footing
+    }
 }
 
 /// The entry a spelling settled again is of, by the depth of the frame that registers it and its key, and the height it was settled at ([`Frame::spellings_again`]).
@@ -198,13 +210,53 @@ pub struct SpelledAgain {
     /// The own spelling's unerased reduct it was reduced on from, or `None` where that one refused.
     from: Option<Term>,
     spelling: Spelling,
+    /// What the reduction that settled it put to the entries in view, shared with each height it was kept at: a spelling one height up is the same reduction where the equation that height adds answers none of it (`reduce`'s `kept_spelling`).
+    probes: Rc<Probes>,
+    /// Whether it is the entry's spelling one height down as well: a spelling of another entry that read this one stands past the height only where this one does.
+    unchanged: bool,
 }
 
 impl SpelledAgain {
-    pub fn new(from: Option<Term>, settled: Option<Settled>, footing: Footing) -> Self {
+    pub fn new(
+        from: Option<Term>,
+        settled: Option<Settled>,
+        footing: Footing,
+        probes: Rc<Probes>,
+        unchanged: bool,
+    ) -> Self {
         Self {
             from,
             spelling: Spelling { settled, footing },
+            probes,
+            unchanged,
+        }
+    }
+
+    /// What the reduction that settled it put to the entries in view.
+    pub fn probes(&self) -> &Rc<Probes> {
+        &self.probes
+    }
+
+    /// Whether it is the entry's spelling one height down as well.
+    pub fn unchanged(&self) -> bool {
+        self.unchanged
+    }
+
+    /// The spelling, beside what it rests on.
+    pub fn spelling(&self) -> &Spelling {
+        &self.spelling
+    }
+
+    /// This spelling kept one height up, resting on `footing`: the same reduct beside the same own spelling and the same probes, and the spelling one height down as well.
+    pub fn kept(&self, footing: Footing) -> Self {
+        Self {
+            from: self.from.clone(),
+            spelling: Spelling {
+                settled: self.spelling.settled.clone(),
+                footing,
+            },
+            probes: Rc::clone(&self.probes),
+            unchanged: true,
         }
     }
 
@@ -218,6 +270,51 @@ impl SpelledAgain {
             .then(|| self.spelling.clone().settled_while(stands))
             .flatten()
     }
+}
+
+/// The forms a settlement of a spelling again put to the entries in view, which a spelling kept past a height asks of the equation that height adds. The certifier's `Probes`.
+///
+/// **A reduction differs between two views only where it asks the entries something.** It asks before a form is taken apart, after an intrinsic folds and where it stopped, so a form it asked about at none of them is one no entry reaches; and where the equation a height adds answers none of the forms asked and every other entry answers each as before, the reduction is the same one, step for step. The forms a conversion question or a dispatch's tests reduce pass the same points, inside the settlement.
+#[derive(Debug, Default)]
+pub struct Probes {
+    /// Each form asked about as it stands, by an entry's key and by the key of each of its other spellings: before it was taken apart, after it folded, and where it stopped.
+    written: Vec<Term>,
+    /// Each stuck form put to the entries' reduced spellings.
+    stuck: Vec<Stuck>,
+    /// The forms in `written`, so one asked twice is kept once.
+    seen: HashSet<Term>,
+}
+
+impl Probes {
+    /// Record a form asked about as it stands.
+    pub fn written(&mut self, term: &Term) {
+        if self.seen.insert(term.clone()) {
+            self.written.push(term.clone());
+        }
+    }
+
+    /// Record a stuck form put to the reduced spellings.
+    pub fn stuck(&mut self, stuck: Stuck) {
+        self.stuck.push(stuck);
+    }
+
+    /// The forms asked about as they stand.
+    pub fn asked(&self) -> &[Term] {
+        &self.written
+    }
+
+    /// The stuck forms put to the reduced spellings.
+    pub fn stopped(&self) -> &[Stuck] {
+        &self.stuck
+    }
+}
+
+/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, and the entries its scan read, those the filter admitted for it that the scan left settled, by the depth of the frame that registers each and its key.
+#[derive(Debug)]
+pub struct Stuck {
+    pub probe: Term,
+    pub compared: Term,
+    pub read: Vec<(usize, Term)>,
 }
 
 /// One projection refinement: the base as *written* (unerased, so a probe at another universe instance can be told apart from the spelling the arm actually scrutinized), and the arm's value.
@@ -364,6 +461,8 @@ pub struct Frame {
     refined_beneath: Option<Rc<Frame>>,
     /// How many scrutinee entries the frames beneath register, together.
     scrutinees_beneath: usize,
+    /// Whether this frame registers an entry that withholds or restates an equation registered outside it ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]), or a frame beneath does: where one stands, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
+    sets_aside: bool,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
     /// Every name the local frames through this one assume, at its innermost binding — or, for the base frame, the names it assumes itself.
@@ -402,7 +501,7 @@ pub struct Frame {
     scrutinee_spellings: RefCell<[HashMap<Term, Spelling>; 2]>,
     /// The reduced spelling again of each scrutinee entry settled at a height past its own whose view this frame ends ([`Height::ends_at`]): this frame whole, or its equations below a number: under the entry's frame's depth, its key and the height, for each of the two reductions as [`Frame::scrutinee_spellings`] is.
     ///
-    /// **An arm moves what an entry outside it is spelled as, and nothing else of it.** The arm registers an equation of its own, which an entry registered outside did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which entries an arm's own moves is known only by settling them under it, so every entry is settled again at each height it is asked at ([`Frames::height`](super::Frames::height)), from its own spelling and with its own equation alone withheld ([`Frames::withhold_equation`](super::Frames::withhold_equation)), and none until a probe asks. The entry keeps its frame and its value, so an arm's own equation still answers before one registered outside it.
+    /// **An arm moves what an entry outside it is spelled as, and nothing else of it.** The arm registers an equation of its own, which an entry registered outside did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which entries an arm's own moves is read off what each spelling's reduction asked ([`SpelledAgain`]'s probes): an entry is settled again at a height it is asked at ([`Frames::height`](super::Frames::height)), from its own spelling and with its own equation alone withheld ([`Frames::withhold_equation`](super::Frames::withhold_equation)), or kept from the height below where the equation that height adds answers none of what the spelling there asked (`reduce`'s `kept_spelling`), and none until a probe asks. The entry keeps its frame and its value, so an arm's own equation still answers before one registered outside it.
     ///
     /// **It lives as long as this frame registers nothing more.** It rests on the refinements of this frame and the frames beneath, which hold still until this one registers another, and it is forgotten there; otherwise it stands while its [`Footing`] does, as an entry's own spelling does.
     spellings_again: RefCell<[HashMap<EntryAt, SpelledAgain>; 2]>,
@@ -436,6 +535,7 @@ impl Frame {
                 jump: None,
                 refined_beneath: None,
                 scrutinees_beneath: 0,
+                sets_aside: false,
                 armed_beneath: None,
                 assumptions: Persistent::new(),
                 definitions: Recorded::new(),
@@ -470,6 +570,7 @@ impl Frame {
                 false => beneath.refined_beneath.clone(),
             },
             scrutinees_beneath: beneath.scrutinees_through(),
+            sets_aside: beneath.sets_aside,
             armed_beneath: match beneath.arm.is_some() {
                 true => Some(Rc::clone(beneath)),
                 false => beneath.armed_beneath.clone(),

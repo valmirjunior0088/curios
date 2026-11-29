@@ -1,8 +1,8 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{ElabProbe, ElaborationStamp, Footing, Height, SpelledAgain},
-    crate::{AskedAt, Context, Settled, UniverseStateToken},
+    super::{ElabProbe, ElaborationStamp, Footing, Height, Probes, SpelledAgain, Stuck},
+    crate::{AskedAt, Context, ScrutineeEntry, Settled, UniverseStateToken},
     curios_analysis::Classification,
     curios_core::{Bound, ClosedMemo, Free, Level, ReduceError, Sort, Term},
     std::rc::Rc,
@@ -117,18 +117,55 @@ impl<'s> Context<'s> {
 
     /// The settled reduced spelling of the scrutinee entry `key` registered in `frame`, at the height the view in force reads one at ([`Context::scrutinee_height`]): `None` if no probe has asked for it there yet, `Some(None)` if reducing it refused. Up to its own bound that is its own spelling ([`Context::own_bound`], [`Context::settled_own_key`]); past it, the spelling settled again there, while the own spelling it was reduced on from is still the entry's own.
     pub(crate) fn settled_key(&self, frame: usize, key: &Term) -> Option<Option<Settled>> {
-        let height = self.scrutinee_height();
-        let own = self.settled_own_key(frame, key);
+        self.settled_key_at(frame, key, self.scrutinee_height())
+    }
+
+    /// [`Context::settled_key`] at `height` rather than the height in view.
+    pub(crate) fn settled_key_at(
+        &self,
+        frame: usize,
+        key: &Term,
+        height: Height,
+    ) -> Option<Option<Settled>> {
         if height <= self.own_bound(frame, key) {
-            return own;
+            return self.settled_own_key(frame, key);
         }
-        let from = own?.map(|own| own.unerased);
+        self.spelled_again(frame, key, height)?
+            .spelling()
+            .clone()
+            .settled_while(|footing| self.stands(footing))
+    }
+
+    /// The spelling the scrutinee entry `key` registered in `frame` was settled to again, or kept at, at `height` past its own, where a probe has asked for it there and it still stands: while the own spelling it was reduced on from is the entry's own, and what it rests on stands.
+    pub(crate) fn spelled_again(
+        &self,
+        frame: usize,
+        key: &Term,
+        height: Height,
+    ) -> Option<SpelledAgain> {
+        let from = self.settled_own_key(frame, key)?.map(|own| own.unerased);
         let again =
             self.typing
                 .frames
                 .spelling_again(frame, key, self.typing.asking.plain(), height)?;
 
-        again.settled_from(&from, |footing| self.stands(footing))
+        again.settled_from(&from, |footing| self.stands(footing))?;
+        Some(again)
+    }
+
+    /// The height one equation short of `height` ([`Frames::one_short`](super::Frames::one_short)).
+    pub(crate) fn height_below(&self, height: Height) -> Height {
+        self.typing.frames.one_short(height)
+    }
+
+    /// The entries of the one equation the step up to `height` brings into view, where it brings that alone ([`Frames::added_alone`](super::Frames::added_alone)).
+    pub(crate) fn added_alone(&self, height: Height) -> Option<Vec<(usize, Term, ScrutineeEntry)>> {
+        self.typing.frames.added_alone(height)
+    }
+
+    /// Whether an arm in view withholds or restates an entry registered outside it ([`Frames::sets_entries_aside`](super::Frames::sets_entries_aside)).
+    pub(crate) fn sets_entries_aside(&self) -> bool {
+        self.typing.frames.sets_entries_aside()
     }
 
     /// The own reduced spelling of the scrutinee entry `key` registered in `frame`, whatever the height in view: `None` if no probe has asked for it yet, `Some(None)` if reducing it refused. [`Frame::scrutinee_spellings`](super::Frame::scrutinee_spellings) carries how long one stands.
@@ -174,23 +211,50 @@ impl<'s> Context<'s> {
         );
     }
 
-    /// Record a settlement of an entry's spelling again at `height`, past its own: what it settled to, on what it rests on, beside `from`, the own spelling it was reduced on from — `None` where that one refused. Recorded whatever its metavariables, for [`Context::record_settled_key`]'s reason.
+    /// Record a settlement of an entry's spelling again at `height`, past its own, or the spelling kept there from the one a height down: what it settled to, on what it rests on, beside the own spelling it was reduced on from, what its reduction asked of the entries, and whether it is the spelling a height down as well. Recorded whatever its metavariables, for [`Context::record_settled_key`]'s reason.
     pub(crate) fn record_settled_key_again(
         &mut self,
         frame: usize,
         key: Term,
         height: Height,
-        from: Option<Term>,
-        settled: Option<Settled>,
-        footing: Footing,
+        again: SpelledAgain,
     ) {
         self.typing.frames.settle_spelling_again(
             frame,
             key,
             self.typing.asking.plain(),
             height,
-            SpelledAgain::new(from, settled, footing),
+            again,
         );
+    }
+
+    /// Begin recording what a settlement puts to the entries in view ([`Frames::begin_probes`](super::Frames::begin_probes)).
+    pub(crate) fn begin_probes(&mut self) {
+        self.typing.frames.begin_probes();
+    }
+
+    /// End the innermost recording, handing back what it recorded.
+    pub(crate) fn end_probes(&mut self) -> Probes {
+        self.typing.frames.end_probes()
+    }
+
+    /// Record that the settlement in progress asked about `term` as it stands, where one records.
+    pub(crate) fn record_written(&mut self, term: &Term) {
+        if let Some(probes) = self.typing.frames.probes() {
+            probes.written(term);
+        }
+    }
+
+    /// Whether a settlement in progress records what it asks.
+    pub(crate) fn records_probes(&mut self) -> bool {
+        self.typing.frames.probes().is_some()
+    }
+
+    /// Record that the settlement in progress put a stuck form to the entries' reduced spellings, where one records.
+    pub(crate) fn record_stuck(&mut self, stuck: Stuck) {
+        if let Some(probes) = self.typing.frames.probes() {
+            probes.stuck(stuck);
+        }
     }
 
     /// What an answer taken now rests on beyond the frames it is read under ([`Footing`]): the solutions committed, and the definitions in view. `unsolved` says what it was taken of held an unsolved metavariable, so a solution committed since moves it; `levels` is the universe solver's state where a question was declined for a commit on the way, which moves it once either solver moves; `universes` says it holds a universe metavariable, which a rewrite of levels moves; `asked` says a question was put to conversion on the way, whose answer goes where its level constraints are withdrawn.

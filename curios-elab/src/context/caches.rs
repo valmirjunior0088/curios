@@ -96,6 +96,18 @@ impl Footing {
                 .is_none_or(|levels| levels == universes.state_token())
             && caches.counts_stand(self)
     }
+
+    /// What an answer read off this one and off what `now` was taken of rests on, `now` taken where it was read and this one standing there: the solutions committed then, and every part either files. A part both file was taken where both stand, so it is the one `now` holds.
+    pub fn joined(&self, now: Footing) -> Footing {
+        Footing {
+            solutions: now.solutions,
+            exact: self.exact || now.exact,
+            levels: now.levels.or(self.levels),
+            rewrites: now.rewrites.or(self.rewrites),
+            withdrawals: now.withdrawals.or(self.withdrawals),
+            redefinitions: now.redefinitions,
+        }
+    }
 }
 
 /// A reduct or forced value as its table holds it: the answer, and how many answers had been filed when it was ([`Caches::filings`]), which a rollback's mark is read against.
