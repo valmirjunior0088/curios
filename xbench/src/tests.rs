@@ -98,20 +98,27 @@ fn every_figure_holds_enough_batches_to_have_a_span() {
     }
 }
 
+/// What a figure compares across is read off its record, so every measurement's records say it, the contest's and the others' alike.
 #[test]
 fn every_record_says_what_it_is_of_and_where_it_was_taken() {
-    for (number, record) in filed().iter().enumerate() {
-        assert!(
-            !record.subject.is_empty(),
-            "record {number:02} names no subject"
-        );
-        assert!(
-            !record.platform.machine.is_empty(),
-            "record {number:02} names no machine"
-        );
-        assert!(
-            !record.pinned.is_empty(),
-            "record {number:02} records no pin"
-        );
+    for (measurement, _) in FILED {
+        for (number, record) in records(measurement)
+            .unwrap_or_else(|why| panic!("{why}"))
+            .iter()
+            .enumerate()
+        {
+            assert!(
+                !record.subject.is_empty(),
+                "record {number:02} of {measurement} names no subject"
+            );
+            assert!(
+                !record.platform.machine.is_empty(),
+                "record {number:02} of {measurement} names no machine"
+            );
+            assert!(
+                !record.pinned.is_empty(),
+                "record {number:02} of {measurement} records no pin"
+            );
+        }
     }
 }
