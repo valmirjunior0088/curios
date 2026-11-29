@@ -187,3 +187,38 @@ fn a_candidate_that_read_a_part_since_moved_is_passed_over() {
     assert_stored_alike(&unit_of(RETYPED), &retyped);
     assert!(cabinet.read().is_empty());
 }
+
+/// A library whose `longs` calls `items`, the parameter of `items` named `s` as `longs`' own is.
+const ROWS: &str = "use /std/{Str, List};
+
+pub struct Item: pub Type {
+    name: Str,
+}
+
+pub let items(s: Str) -> List(Item) =>
+    [Item { name = s }];
+
+pub struct Row: pub Type {
+    item: Item,
+    aliases: List(Item),
+}
+
+pub let longs(r: Row, s: Str) -> Row =>
+    Row { ..r, aliases = [..r.aliases, ..items(s)] };
+";
+
+/// A binder renamed over a filed baseline is filed as the edited text's whole compile is: a name is no part of a term's value, so the certifier holds the renamed item's terms the baseline's, and it is part of what a record names its item by and digests each part read under, so the item is judged again with what read it, and no record of the text before the edit is kept. The baseline is one a filing completed and a cabinet restored, whose records name the first text's items.
+#[test]
+fn a_binder_renamed_over_a_filed_baseline_is_stored_as_its_whole_compile() {
+    let renamed = ROWS
+        .replace("items(s: Str)", "items(t: Str)")
+        .replace("name = s }", "name = t }");
+    let first = unit_of(ROWS);
+    let mut cabinet = Filings::default();
+    cabinet.file(&first);
+    let kept = restored(&first);
+
+    let over = recompile_over(&renamed, &kept).expect("the rename compiles");
+
+    assert_stored_alike(&unit_of(&renamed), &over);
+}

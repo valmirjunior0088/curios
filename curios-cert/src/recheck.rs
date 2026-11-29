@@ -1415,7 +1415,7 @@ fn revised(
 pub struct Changed {
     /// The places the module holds another item at than the baseline does, or every place where the two modules are not one a version of the other.
     pub touched: BTreeSet<usize>,
-    /// The places of the items whose terms or registry entries are not the baseline's.
+    /// The places of the items whose terms or registry entries are not the baseline's, and of those a unit stores otherwise than the baseline's, a binder's name told apart ([`stored_otherwise`]).
     pub items: BTreeSet<usize>,
     /// The names the baseline declared and the module does not.
     pub lost: Vec<Global>,
@@ -1470,7 +1470,11 @@ impl Changed {
         let items = touched
             .iter()
             .copied()
-            .filter(|place| !baseline.holds(&definitions.items[*place]))
+            .filter(|place| {
+                let item = &definitions.items[*place];
+
+                !baseline.holds(item) || stored_otherwise(baseline, item)
+            })
             .collect::<BTreeSet<_>>();
         let lost = earlier
             .into_iter()
@@ -1832,6 +1836,27 @@ fn held_item<'b>(baseline: Filed<'b>, item: &Item) -> Option<&'b Item> {
     let place = baseline.places.place(&name)?;
 
     Some(&baseline.definitions.items[place.item()])
+}
+
+/// Whether `item`, whose terms are the baseline's ([`Filed::holds`]), is another item than the baseline's as a unit stores one: stated as the baseline's walk stated its own ([`carried_marks`]), it is not named as the baseline's is ([`ItemRun::identity`]).
+///
+/// **A binder's name decides it.** A name is no part of a term's value, so two items that differ in one are one to every judgment, and it is part of what a record names the item it judged by and of the digest of each part read ([`held_digest`]). A record kept across such an edit would name the item before it and digest what was read before it, where a walk that judged every declaration files the edited text's. So an item stored otherwise is judged, and each declaration that read a part of it is held to the digest it recorded, which are the declarations the elaborator made again.
+fn stored_otherwise(baseline: Filed<'_>, item: &Item) -> bool {
+    let Some(place) = item
+        .declared_names()
+        .first()
+        .and_then(|name| baseline.places.place(name))
+        .map(|place| place.item())
+    else {
+        return false;
+    };
+    let held = &baseline.definitions.items[place];
+    let stored = match baseline.definitions.items.part(place) {
+        Some(stored) => Some(stored.digest),
+        None => ItemRun::identity(held).ok(),
+    };
+
+    ItemRun::identity(&carried_marks(item, held)).ok() != stored
 }
 
 /// `item` at `place` of `definitions`, in place of what it held there and at the place it had: a version keeps sharing its other items with the module it was made from.
