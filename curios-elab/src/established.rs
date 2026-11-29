@@ -4,7 +4,7 @@
 //!
 //! **Nothing of a scope is brought in.** A context is handed the scope and reads through to it where its own stores miss, so what a compile costs of its scope is what its declarations read: no definition is defined again, no registry entry cloned, no witness registered again by reducing a signature its own unit already keyed. A unit in scope answers for its names by the places its own unit keeps for it (`curios_core::Places`), made once for as long as the unit is held.
 //!
-//! **A baseline is one more layer.** A unit compiled over a baseline reads the declarations it keeps where the baseline holds them, above its scope and beneath its own stores. Which it keeps is its walk's to say: the layer answers for none of them at first, then for every declaration but the ones the walk holds to decide, and for each of those from where the walk keeps it ([`Established::keeping`], [`Established::answer_but`], [`Established::keep`]). A walk that holds every declaration leaves it answering for each from where it keeps it.
+//! **A baseline is one more layer, of names.** A unit compiled over a baseline reads a declaration it keeps where its context publishes it, as it is first read, consed with every declaration the unit's declarations read: the baseline is what the declaration is published from, and the layer it stands as, above the scope and beneath the unit's own stores, answers which names the declarations it keeps declare and where — the witness at a key, a group's members — and none of their terms or entries. Which it keeps is its walk's to say: the layer answers for none of them at first, then for every declaration but the ones the walk holds to decide, and for each of those from where the walk keeps it ([`Established::keeping`], [`Established::answer_but`], [`Established::keep`]). A walk that holds every declaration leaves it answering for each from where it keeps it.
 //!
 //! **A witness in scope is found by its name**, which states its concept and its key (`curios_core::WitnessId`): a unit's witnesses are an ordered set of names, so the witnesses at a concept and a key are the names from there on.
 
@@ -97,8 +97,13 @@ impl<'a> Standing<'a> {
         }
     }
 
+    /// Whether this unit answers for `name`'s terms and entries: a unit in scope does where it holds `name`, and a baseline for none, a kept declaration being read where the context publishes it.
+    fn reads(&self, name: &Global) -> bool {
+        self.answering.is_none() && self.answers(name)
+    }
+
     fn definition(&self, name: &Global) -> Option<Defined<'_>> {
-        if !self.answers(name) {
+        if !self.reads(name) {
             return None;
         }
 
@@ -181,19 +186,19 @@ impl<'a> Standing<'a> {
     fn induct_decl(&self, name: &Global) -> Option<&'a InductDecl> {
         self.definitions
             .induct_decl(self.places(), name)
-            .filter(|_| self.answers(name))
+            .filter(|_| self.reads(name))
     }
 
     fn struct_decl(&self, name: &Global) -> Option<&'a StructDecl> {
         self.definitions
             .struct_decl(self.places(), name)
-            .filter(|_| self.answers(name))
+            .filter(|_| self.reads(name))
     }
 
     fn concept(&self, name: &Global) -> Option<&'a ConceptDecl> {
         self.definitions
             .concept(self.places(), name)
-            .filter(|_| self.answers(name))
+            .filter(|_| self.reads(name))
     }
 
     /// The witnesses this unit answers for, in the order of their names: by concept, then by key.
@@ -350,7 +355,7 @@ impl<'a> Established<'a> {
         self
     }
 
-    /// This scope with `baseline` above it: the unit being compiled, as an earlier text of it elaborated, with the places its unit keeps and what its elaboration concluded of its definitions, answering for none of its declarations until the walk over the unit says which it answers for (`Established::answer_but`) or keeps one (`Established::keep`). Nothing of it is brought in: a kept declaration is read where the baseline holds it, as a scope's is.
+    /// This scope with `baseline` above it: the unit being compiled, as an earlier text of it elaborated, with the places its unit keeps and what its elaboration concluded of its definitions, answering for none of its declarations until the walk over the unit says which it answers for (`Established::answer_but`) or keeps one (`Established::keep`). It answers names alone: a kept declaration's terms and entries are read where the context publishes them, from here, as each is first read.
     pub fn keeping(
         mut self,
         baseline: &'a Definitions,
@@ -384,7 +389,7 @@ impl<'a> Established<'a> {
         }
     }
 
-    /// Keep the baseline's declaration declaring `names`: the baseline answers for them from here on. Asked by the walk, where it finds that everything the declaration read stands.
+    /// Keep the baseline's declaration declaring `names`: the baseline answers which names it declares and where from here on, its terms and entries read where the context publishes it. Asked by the walk, where it finds that everything the declaration read stands.
     pub fn keep(&self, names: &[Global]) {
         for unit in &self.units {
             for name in names {

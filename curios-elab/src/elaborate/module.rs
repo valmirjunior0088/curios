@@ -1583,7 +1583,7 @@ fn elaborate_definitions_suffix<'s>(
         .filter(|name| declarations.item(name).is_some())
         .collect::<BTreeSet<_>>();
 
-    // Every item, because `module` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and the baseline answers for every other declaration from here on.
+    // Every item, because `module` carries only its own: the prefix arrived as scope through the replay above rather than as a run of leading items to skip. Each elaborates when it is asked for, after what it reads, which is `demand`'s; over a baseline, the walk holds what the edit could reach, and every other declaration is kept, published from the baseline as it is first read.
     //
     // A refused item is reported, undone and poisoned, and the other items are elaborated as if it had never been written; an item that reaches a poisoned name is withheld and reports nothing of its own. What is undone, what is left and why a dependent is silent is `recovery`'s.
     let entry_stamp = ItemStamp(definitions.items.len());
@@ -1597,7 +1597,7 @@ fn elaborate_definitions_suffix<'s>(
     demand.reach(context, &vocabulary);
     let held_items = demand.held_items().collect::<Vec<_>>();
 
-    // The entries the lowered formers of the declarations the walk holds carry, each registered under its former's name: every family, then every record, then every concept, with the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. The baseline answers for every other declaration's.
+    // The entries the lowered formers of the declarations the walk holds carry, each registered under its former's name: every family, then every record, then every concept, with the witness markers alongside — witness *table* entries register per item (`elaborate_module_let`), once the elaborated head exists. Every other declaration's entries are registered where it is published, as it is first read (`Context::publish_kept`).
     let nominals = || held_items.iter().flat_map(|item| item.nominals());
     for (name, nominal) in nominals() {
         if let Some(declaration) = nominal.inductive() {
@@ -1636,6 +1636,7 @@ fn elaborate_definitions_suffix<'s>(
         demand.note_foreign(established);
     }
     let made = demand.made_names();
+    let publisher = demand.publisher();
     let (poison, mut survivors, traces, readers) = demand.into_parts();
 
     context.set_island(Qualifier::empty());
@@ -1665,8 +1666,6 @@ fn elaborate_definitions_suffix<'s>(
 
     // The entry is checked as an item is — under its own stamp, undone when refused, withheld when it reaches a poisoned name — except that nothing depends on it, so its refusal poisons nothing. The type it states is part of it: an annotation naming a refused declaration makes the entry that declaration's dependent.
     let withheld = entry.is_some_and(|entry| poison.reaches_entry(entry));
-    let mark = ItemMark::begin(context);
-    context.attempt(&[]);
     // Elaborated, drained of what it parked and reduced to the type it states, as one attempt: a refusal at any of the three undoes what the entry recorded, so the passes over the terms left recorded read nothing of a refused entry.
     let attempted = |context: &mut Context| {
         let elaborated = elaborate_entry(context, entry)?;
@@ -1682,9 +1681,24 @@ fn elaborate_definitions_suffix<'s>(
             type_: Some(type_),
         }))
     };
-    let entry = match withheld {
-        true => None,
-        false => match attempted(context) {
+    let entry = loop {
+        let mark = ItemMark::begin(context);
+        context.attempt(&[]);
+        if withheld {
+            break None;
+        }
+        let elaborated = attempted(context);
+        // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
+        let needs = context.take_needs();
+        if !needs.is_empty() {
+            mark.void(context, definitions, &[]);
+            assert!(
+                publisher.publish_needed(context, needs),
+                "the entry read a declaration no item finished and the walk did not keep"
+            );
+            continue;
+        }
+        break match elaborated {
             Ok(entry) => entry,
             Err(error) => {
                 let error = error.settled(context);
@@ -1692,13 +1706,8 @@ fn elaborate_definitions_suffix<'s>(
                 survivors.refuse(entry_stamp, error);
                 None
             }
-        },
+        };
     };
-    // Every item has finished, so nothing the entry read was unfinished: its one attempt stands.
-    assert!(
-        context.take_needs().is_empty(),
-        "the entry read a declaration no item finished"
-    );
 
     // The output carries the *rebuilt* registry entries (pulled back from the context, where the per-group rebuild re-registered them), so `erase` sees elaborated telescopes, zonked where their declarations were published. An entry the context no longer holds was a refused or withheld item's, taken out with it: the module carries the survivors' entries and no other, since an entry whose declaring item is absent would reach the certifier and erasure in its lowered form, which nothing zonked.
     let Survived {
@@ -2103,7 +2112,7 @@ pub struct Recompiled {
     pub made: BTreeSet<Global>,
 }
 
-/// [`elaborate_and_zonk_unit`] for a unit compiled over a baseline: the walk visits what the edit could reach, a declaration is kept as the baseline holds it where nothing it asked moved, read where the baseline holds it, and every other is elaborated (`demand`). The module holds every item, the baseline's own for a declaration kept, in the order a whole compile stores it in (`Definitions::ordered`).
+/// [`elaborate_and_zonk_unit`] for a unit compiled over a baseline: the walk visits what the edit could reach, a declaration is kept as the baseline holds it where nothing it asked moved, published from it as it is first read, and every other is elaborated (`demand`). The module holds every item, the baseline's own for a declaration kept, in the order a whole compile stores it in (`Definitions::ordered`).
 ///
 /// Everything decided of a declaration is decided of the ones elaborated: each decides its own vectors, totality and erasure obligations as it is published, reading a kept declaration's as the baseline left them, and a kept item is zonked and stamped already, so what is finalized is what was elaborated.
 pub fn elaborate_and_zonk_unit_over<'s>(

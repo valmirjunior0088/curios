@@ -13,9 +13,10 @@ impl<'s> Context<'s> {
         self.typing.traced.take()
     }
 
-    /// Note that the judgment under way asked `question` of the declaration `name`: the part asked is the declaration's to hold.
+    /// Note that the judgment under way asked `question` of the declaration `name`: the part asked is the declaration's to hold. A declaration a recompile keeps is read where the context publishes it, so asking any part of one not yet published is a need ([`Needs::reads_kept`](super::Needs::reads_kept)). What waits on a declaration that has not finished is the door's to say, since one asked whether a lemma applies waits on nothing ([`Context::proof_may_apply`]).
     pub(super) fn asks(&self, name: &Global, question: fn(Global) -> Question) {
         self.typing.traced.note(question(*name), Answered::Part);
+        self.reads_kept(name);
     }
 
     /// Take what a unit's lowering minted, declaration by declaration. Each attempt at a declaration begins its state above what that declaration's lowering minted, and the entry's above the entry's ([`Context::begin_state`]), so no identity either mints is one the other already holds.

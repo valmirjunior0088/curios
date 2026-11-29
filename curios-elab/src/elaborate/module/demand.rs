@@ -6,7 +6,7 @@
 //!
 //! **The prover's vocabulary is asked for first.** A proof the elaborator writes applies lemmas no declaration names, so nothing a declaration writes says it reads them. The walk therefore begins with the declarations of the vocabulary the unit declares, which brings in every declaration they read, with no lemma of the unit on offer; and only then offers them ([`Context::offer_lemmas`]) and asks for the rest. A declaration the vocabulary reads is thereby proved without it, every other finds all of it elaborated, and no proof makes one declaration wait on another.
 //!
-//! **Over a baseline, the walk visits what the edit reached and nothing else.** A unit compiled over an earlier text of itself marks the declarations its edit could reach, through who asked what of the baseline's traces ([`Readers`]), and holds those alone: the baseline answers for every other declaration from the start ([`Established::answer_but`]), and its trace is the baseline's. A marked declaration is decided once every marked declaration it read is, kept where none of what it read moved and made otherwise; one asked for ahead of that asks again the questions its elaboration put, in the order it asked them ([`Traces`]), each after the declaration it is about has been asked for, and is kept where every one is answered as it was. A question about a declaration that was kept is answered as it was; one about a declaration elaborated again is answered as it was where the part asked came out equal, so an edit redoes what read the part it changed and nothing behind that.
+//! **Over a baseline, the walk visits what the edit reached and nothing else.** A unit compiled over an earlier text of itself marks the declarations its edit could reach, through who asked what of the baseline's traces ([`Readers`]), and holds those alone: every other declaration is kept from the start, the baseline answering which names it declares and where ([`Established::answer_but`]) and the context publishing it as it is first read ([`Publisher`]), and its trace is the baseline's. A marked declaration is decided once every marked declaration it read is, kept where none of what it read moved and made otherwise; one asked for ahead of that asks again the questions its elaboration put, in the order it asked them ([`Traces`]), each after the declaration it is about has been asked for, and is kept where every one is answered as it was. A question about a declaration that was kept is answered as it was; one about a declaration elaborated again is answered as it was where the part asked came out equal, so an edit redoes what read the part it changed and nothing behind that.
 //!
 //! **A declaration to be made is first looked for in a cabinet.** Where the walk is handed what a cabinet holds of declarations elaborated before ([`Over::candidates`]), a declaration it would elaborate is taken from a record filed for what its items were lowered to, where every answer the record's elaboration was given is the walk's now and every part it read digests as it did ([`found`]); it is elaborated otherwise.
 //!
@@ -69,15 +69,82 @@ pub struct Over<'a> {
     pub dropped: &'a BTreeSet<Global>,
     /// Who asked what, of the baseline's traces: what the walk finds the declarations an edit could reach by.
     pub readers: &'a Readers,
-    /// The scope, whose baseline layer answers for every declaration the walk does not hold, and for each it holds from where the walk keeps it.
+    /// The scope, whose baseline layer answers which names every declaration the walk does not hold declares and where, and each it holds from where the walk keeps it, and none of their terms or entries: a kept declaration is read where the context publishes it (`Publisher::publish_kept`).
     pub established: &'a Established<'a>,
     /// What a cabinet holds of declarations elaborated before, where the walk may take a declaration from it ([`found`]).
     pub candidates: Option<&'a dyn Candidates>,
 }
 
+/// What publishes a declaration a unit compiled over a baseline keeps, from the baseline, where the context has not published it yet: the walk's, before an attempt that reads it and once one needs it, and the entry's, whose attempt is made once the walk is done.
+#[derive(Clone, Copy)]
+pub struct Publisher<'a> {
+    over: Option<Over<'a>>,
+    definitions: &'a Definitions,
+    declarations: &'a Declarations,
+}
+
+impl Publisher<'_> {
+    /// The names `declaration` declares, its items' in item order.
+    fn names(&self, declaration: usize) -> Vec<Global> {
+        let definitions = self.definitions;
+        self.declarations
+            .items(declaration)
+            .iter()
+            .flat_map(|item| definitions.items[*item].declared_names())
+            .collect()
+    }
+
+    /// Publish `declaration`, kept, from the baseline, where the context has not published it yet: each item the baseline holds of it, with what its record concluded of each definition, consed as every declaration a declaration reads is (`Context::publish_kept`). What a read of a kept declaration waits on, as a read of an unfinished one waits on its elaboration; nothing where the declaration is not kept, or is published already. Whether it published it.
+    fn publish_kept(&self, context: &mut Context, declaration: usize) -> bool {
+        let Some(over) = self.over else {
+            return false;
+        };
+        let names = self.names(declaration);
+        if !context.unpublished(&names[0]) {
+            return false;
+        }
+        curios_tracing::profile!("demand::publish_kept");
+        let items = names
+            .iter()
+            .filter_map(|name| over.places.place(name))
+            .map(|place| place.item())
+            .collect::<BTreeSet<_>>();
+        for item in items {
+            let item = &over.baseline.items[item];
+            let classified = item
+                .declared_names()
+                .into_iter()
+                .filter_map(|name| Some((name, over.traces.classified(&name)?.clone())))
+                .collect::<Vec<_>>();
+            context.publish_kept(item, &classified);
+        }
+        context.published_kept(&names);
+
+        true
+    }
+
+    /// Publish each kept declaration among those declaring `names`, where the context has not published it yet (`Publisher::publish_kept`): what the entry's attempt needed, before it is made again. Whether it published any.
+    pub fn publish_needed(
+        &self,
+        context: &mut Context,
+        names: impl IntoIterator<Item = Global>,
+    ) -> bool {
+        let owners = names
+            .into_iter()
+            .filter_map(|name| self.declarations.declaration(&name))
+            .collect::<BTreeSet<_>>();
+        let mut published = false;
+        for owner in owners {
+            published |= self.publish_kept(context, owner);
+        }
+
+        published
+    }
+}
+
 /// One declaration the walk holds: where it stands, whether it was kept, and over a baseline what the walk knows of what the edit reached of it.
 ///
-/// **Marked through the baseline's readers, decided when what it read is.** A seed is a declaration that must be made, or that read an answer that moved; every declaration that read a seed is marked, and every one that read a marked one. A marked declaration counts the marked declarations it read that are undecided, and is decided once the count reaches nothing: made where it must be or a part it read moved, kept otherwise, unasked. A declaration never marked read nothing that can have moved: over a baseline the walk holds none, and the baseline answers for it.
+/// **Marked through the baseline's readers, decided when what it read is.** A seed is a declaration that must be made, or that read an answer that moved; every declaration that read a seed is marked, and every one that read a marked one. A marked declaration counts the marked declarations it read that are undecided, and is decided once the count reaches nothing: made where it must be or a part it read moved, kept otherwise, unasked. A declaration never marked read nothing that can have moved: over a baseline the walk holds none, and it is kept, published from the baseline as it is first read.
 #[derive(Clone, Copy)]
 struct Held {
     standing: Standing,
@@ -376,7 +443,7 @@ impl<'a> Demand<'a> {
             }
             self.mark();
             self.traces.settle_before(before);
-            // Every declaration no seed reaches is kept before anything is made after the offer: a read some door notes no need for — a lemma a proof applies, a method a derivation writes — finds it standing, as a walk in the order the declarations are written finds every declaration kept ahead of the ones after it. A walk that holds only what the edit reached holds no such declaration: the baseline answers for each from the start.
+            // Every declaration no seed reaches is kept before anything is made after the offer: a read some door notes no need for — a lemma a proof applies, a method a derivation writes — finds it standing, as a walk in the order the declarations are written finds every declaration kept ahead of the ones after it. A walk that holds only what the edit reached holds no such declaration: each is kept from the start, published from the baseline as it is first read.
             for declaration in self.in_written_order() {
                 if !self.is_marked(declaration) {
                     self.ask_for(context, declaration);
@@ -445,7 +512,7 @@ impl<'a> Demand<'a> {
         self.reached.is_some() && self.held.get(&declaration).is_some_and(|held| held.marked)
     }
 
-    /// Mark what the edit could reach, holding each declaration marked: every declaration the lowering made again, every reader of an answer that moved, then every declaration that read a marked one. Where that reaches the prover's vocabulary, every declaration is held. The baseline answers for every declaration not held, and every name it held that the unit no longer declares is withheld, from here on.
+    /// Mark what the edit could reach, holding each declaration marked: every declaration the lowering made again, every reader of an answer that moved, then every declaration that read a marked one. Where that reaches the prover's vocabulary, every declaration is held. The baseline answers which names every declaration not held declares and where, and every name it held that the unit no longer declares is withheld, from here on.
     ///
     /// Asked before the context holds anything of the unit: what stands at a witness key here is the scope's alone, and the baseline answers for nothing yet.
     pub fn reach(&mut self, context: &Context, vocabulary: &BTreeSet<Global>) {
@@ -735,12 +802,7 @@ impl<'a> Demand<'a> {
 
     /// The names every item of `declaration` declares.
     fn names(&self, declaration: usize) -> Vec<Global> {
-        let definitions = self.definitions;
-        self.declarations
-            .items(declaration)
-            .iter()
-            .flat_map(|item| definitions.items[*item].declared_names())
-            .collect()
+        self.publisher().names(declaration)
     }
 
     /// Ask for `declaration`: elaborate it unless it is finished, and hand back the cycle where it is already being asked for.
@@ -993,7 +1055,7 @@ impl<'a> Demand<'a> {
         }
     }
 
-    /// Keep `declaration` as the baseline holds it: what the unit seeded for it is taken out, so a read of it falls through to the baseline, which answers for it from here on, and its trace is the baseline's own, which the walk's traces began with. No item is made for it: the unit takes the baseline's where it is assembled.
+    /// Keep `declaration` as the baseline holds it: what the unit seeded for it is taken out, the baseline answers which names it declares and where from here on, and a read of any part of it publishes it first (`Publisher::publish_kept`); its trace is the baseline's own, which the walk's traces began with. No item is made for it: the unit takes the baseline's where it is assembled.
     fn keep(&mut self, context: &mut Context, declaration: usize) {
         let over = self.over.expect("a declaration is kept over a baseline");
         let names = self.names(declaration);
@@ -1003,7 +1065,17 @@ impl<'a> Demand<'a> {
             context.remove_concept(name);
         }
         over.established.keep(&names);
+        context.keep_declaration(&names);
         self.held_mut(declaration).kept = true;
+    }
+
+    /// What publishes a declaration the walk keeps ([`Publisher`]), for the walk and for the entry's attempt once it is done.
+    pub fn publisher(&self) -> Publisher<'a> {
+        Publisher {
+            over: self.over,
+            definitions: self.definitions,
+            declarations: self.declarations,
+        }
     }
 
     /// File `record` as the declaration declaring `names`'s, under the first: in place of the baseline's record of it, and of any record the baseline held under another of its names, which was a declaration this one now holds the name of. A record made now, or one a cabinet held, which the declaration was taken from.
@@ -1266,6 +1338,22 @@ impl<'a> Demand<'a> {
         if self.adopted(context, declaration) {
             return Ok(());
         }
+        // What the declaration will read, published ahead of its first attempt where it was kept, since each read unpublished would void an attempt: what its lowered form names, which a declaration the baseline never held, a test among them, has nothing else to go by, and what it read where the baseline elaborated it, the witness each of its questions found at a key among it, which the question names by its concept.
+        if let Some(over) = self.over {
+            let mut read = items
+                .iter()
+                .flat_map(|item| definitions.reaches(&definitions.items[*item]))
+                .collect::<Vec<_>>();
+            for (question, answered) in over.traces.of(&names[0]).map_or(&[][..], Trace::asked) {
+                read.extend(question.subject().copied());
+                if let Answered::Witness(Some(found)) = answered {
+                    read.push(*found);
+                }
+            }
+            for owner in self.owners(read, declaration) {
+                self.publisher().publish_kept(context, owner);
+            }
+        }
 
         loop {
             // One attempt at every item, in one state. What it makes of each is held until it is known to stand: a void attempt refused nothing and poisoned nothing.
@@ -1378,8 +1466,10 @@ impl<'a> Demand<'a> {
                 "an attempt needs a declaration other than its own: {}",
                 definitions.items[items[0]].describe()
             );
+            // What the attempt needed is elaborated where it has not finished, and published where it was kept: either way, read from the context next time.
             for dependency in dependencies {
                 self.declaration(context, dependency)?;
+                self.publisher().publish_kept(context, dependency);
             }
         }
     }

@@ -49,6 +49,27 @@ impl<'s> Context<'s> {
         self.underway.needs.reads(name);
     }
 
+    /// [`Needs::reads_kept`](super::Needs::reads_kept), of a name the unit declares or another.
+    pub(super) fn reads_kept(&self, name: &Global) {
+        let declared = self.underway.declarations.item(name).is_some();
+        self.underway.needs.reads_kept(name, declared);
+    }
+
+    /// [`Needs::keep`](super::Needs::keep).
+    pub(crate) fn keep_declaration(&mut self, names: &[Global]) {
+        self.underway.needs.keep(names);
+    }
+
+    /// [`Needs::publish`](super::Needs::publish).
+    pub(crate) fn published_kept(&mut self, names: &[Global]) {
+        self.underway.needs.publish(names);
+    }
+
+    /// [`Needs::unpublished`](super::Needs::unpublished), of a name the unit declares.
+    pub(crate) fn unpublished(&self, name: &Global) -> bool {
+        self.underway.needs.unpublished(name)
+    }
+
     /// Whether a proof the elaborator writes for the declaration being elaborated may apply `name`. A name another unit declares is applied wherever it is in scope. A name this unit declares is one of the prover's vocabulary, which the unit's walk elaborates before anything else, with every declaration it reads, and offers only from then on: so the vocabulary and what it reads are proved without it, every other declaration finds all of it elaborated, and what a declaration's proof is built from follows what the vocabulary reads, never where either is written or which of them was asked for first. A lemma that is on offer and not in scope was refused, and is applied by nothing.
     ///
     /// **A lemma of the unit is read only where the unit's lemmas are on offer.** Before that the answer is no whatever the lemma is, so what is noted is that none was on offer and nothing of the lemma: a trace asked again then waits for no lemma its elaboration did not read.
@@ -229,7 +250,9 @@ impl<'s> Context<'s> {
     }
 
     /// The concept registered under `name`, the unit's own or a unit's in scope, read as [`Context::concepts`] reads the unit's table: no read is recorded. It is what the registry's validation follows a superclass edge by, which decides nothing of the declaration being elaborated and so is no need of it.
+    /// The concept `name`, read with no question noted and waiting on no declaration's elaboration: what validating the superclass graph follows its edges by. A concept a recompile keeps is read where the context publishes it, as every part of one is, so one not yet published is a need ([`Needs::reads_kept`](super::Needs::reads_kept)).
     pub(crate) fn registered_concept(&self, name: &Global) -> Option<&ConceptDecl> {
+        self.reads_kept(name);
         self.typing.program.concept(name)
     }
 
@@ -264,6 +287,12 @@ impl<'s> Context<'s> {
 
     pub(crate) fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Witness> {
         let found = self.typing.program.witness(concept, key);
+        // A witness the unit keeps is named at its key before the context publishes it, and its signature is read where the context does: the read waits for that.
+        if found.is_none()
+            && let Some(name) = self.typing.program.witness_name(concept, key)
+        {
+            self.reads_kept(&name);
+        }
         let question = Question::Witness(*concept, *key);
         // Asked after the answer is in hand, and so under a second lookup only the first time a key is asked.
         if !self.typing.traced.noted(question) {

@@ -14,16 +14,43 @@ use {
 pub struct Needs {
     /// The names of the unit's declarations that have not finished elaborating: a declaration a recompile keeps without its walk holding it is finished from the start.
     unfinished: BTreeSet<Global>,
+    /// The names of the declarations the walk holds, once it has begun: a declaration of the unit it does not hold is kept from the start.
+    held: Option<BTreeSet<Global>>,
+    /// The names of the declarations the walk held and kept as the baseline holds them.
+    kept: BTreeSet<Global>,
+    /// The names of the kept declarations published since the walk began: what is read of one from then on is what the context holds.
+    published: BTreeSet<Global>,
     /// The names the attempt under way declares, which it reads as its own.
     attempting: BTreeSet<Global>,
-    /// The declarations the attempt under way read before they finished, each by a name it declares. A `RefCell` because a lookup records through a shared borrow.
+    /// The declarations the attempt under way read before they finished, or before they were published where they were kept, each by a name it declares. A `RefCell` because a lookup records through a shared borrow.
     needed: RefCell<BTreeSet<Global>>,
 }
 
 impl Needs {
-    /// Begin a unit's items: the names of the declarations its walk is to decide, none finished yet.
+    /// Begin a unit's items: the names of the declarations its walk is to decide, none finished yet, and every other the unit declares kept.
     pub fn begin(&mut self, unfinished: BTreeSet<Global>) {
+        self.held = Some(unfinished.clone());
         self.unfinished = unfinished;
+    }
+
+    /// The declaration declaring `names`, which the walk held, is kept as the baseline holds it: read, it is published first.
+    pub fn keep(&mut self, names: &[Global]) {
+        self.kept.extend(names.iter().copied());
+    }
+
+    /// The kept declaration declaring `names` is published: a read of it is answered by the context from here on.
+    pub fn publish(&mut self, names: &[Global]) {
+        for name in names {
+            self.kept.remove(name);
+            self.published.insert(*name);
+        }
+    }
+
+    /// Whether `name`, which the unit declares, is a kept declaration's that the context has not published: one the walk does not hold, or one it held and kept. A declaration the walk held and refused is neither, and is read as absent.
+    pub fn unpublished(&self, name: &Global) -> bool {
+        !self.published.contains(name)
+            && (self.kept.contains(name)
+                || self.held.as_ref().is_some_and(|held| !held.contains(name)))
     }
 
     /// Begin an attempt at the declaration declaring `names`, with nothing needed yet.
@@ -73,6 +100,13 @@ impl Needs {
     /// Record a need where `name` is declared by a declaration of the unit that has not finished, other than the one being attempted. Asked where a lookup of the declaration comes back empty, for its type or for its body — the answer is then not that the name means nothing or reduces no further, only that its declaration has not elaborated — and where a registry entry it keys is read: every entry of a unit is registered as lowered before its first item, so one read before its declaration has elaborated is not the entry the declaration publishes, and the read is answered and the attempt that made it is void.
     pub fn reads(&self, name: &Global) {
         if self.unfinished.contains(name) && !self.attempting.contains(name) {
+            self.need(*name);
+        }
+    }
+
+    /// Record a need where `name` is declared by a declaration the walk keeps and the context has not published, other than the one being attempted; `declared` is whether the unit declares `name`. Asked wherever any part of a declaration is read and where a witness is found at a key: a kept declaration's every part is read where the context publishes it, so no read of one finds the answer it will have before it is published, whatever the read is, a lemma's whether it may be applied among them.
+    pub fn reads_kept(&self, name: &Global, declared: bool) {
+        if declared && self.unpublished(name) && !self.attempting.contains(name) {
             self.need(*name);
         }
     }

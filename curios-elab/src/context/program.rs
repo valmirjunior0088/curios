@@ -233,7 +233,7 @@ impl<'s> Program<'s> {
         keys
     }
 
-    /// Insert a witness under its key, returning the previous occupant and its declaring module on a collision (the caller reports `DuplicateWitness`, which names the modules and is placed by the witnesses): the unit's own, or the one a unit in scope declares there. The façade stamps the write on an actual insert.
+    /// Insert a witness under its key, returning the previous occupant and its declaring module on a collision (the caller reports `DuplicateWitness`, which names the modules and is placed by the witnesses): the unit's own, or the one a unit in scope declares there. The witness itself standing there is no collision: a baseline names a witness a recompile keeps at its key before the context publishes it. The façade stamps the write on an actual insert.
     pub fn insert_witness(
         &mut self,
         concept: Global,
@@ -245,6 +245,7 @@ impl<'s> Program<'s> {
         }
         if let Some(standing @ Global::Witness(id)) =
             self.scope.and_then(|scope| scope.witness(&concept, &key))
+            && standing != witness.name
         {
             return Some((standing, *id.module()));
         }

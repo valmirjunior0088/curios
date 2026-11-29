@@ -553,3 +553,72 @@ fn a_reader_of_two_neighbours_asks_what_its_whole_compile_asks() {
     );
     assert_stored_alike(&unit_of(&edited), &incremental);
 }
+
+/// A scan that goes bad and stays bad, after the shape of `/std/Str/Valid`'s: `stuck` hands `from_bad` evidence carried along `interrupted` by `Eq/subst`, an instance at a level, whose arguments name `Scan/bad()` both as `interrupted`'s signature writes it and as `from_bad`'s does.
+const A_BAD_SCAN: &str = "use /std/{Nat, Bool, Eq};
+use /std/Bool/{False, Holds};
+
+pub induct Scan: pub Type
+| lead()
+| bad()
+| cont(rem: Nat)
+end
+
+pub let step(s: Scan) -> Scan =>
+    match s
+    | lead() => Scan/lead()
+    | bad() => Scan/bad()
+    | cont(_) => Scan/bad()
+    end;
+
+pub let scan_from(s: Scan, n: Nat) -> Scan =>
+    match n
+    | 0 => s
+    | m + 1 => scan_from(step(s), m)
+    end;
+
+pub let at_lead(s: Scan) -> Bool =>
+    match s
+    | lead() => true
+    | _ => false
+    end;
+
+pub let from(s: Scan, n: Nat) -> Prop => Holds(at_lead(scan_from(s, n)));
+
+pub let from_bad(@n: Nat, w: from(Scan/bad(), n)) -> False =>
+    match n
+    | 0 => match w end
+    | m + 1 => from_bad(@m, w)
+    end;
+
+pub let interrupted(r: Nat) -> Eq()(step(Scan/cont(r)), Scan/bad()) => Eq/refl();
+
+pub let stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
+    from_bad(@n, Eq/subst((sc: Scan) => from(sc, n), interrupted(r), d));
+";
+
+/// A declaration reads a neighbour kept and one made again as their unit stores them, the baseline held as it was compiled or restored: with `from_bad` and `stuck` respelled, the two are made again and `Scan` and `interrupted` are kept, each published as it is first read, so the `Scan/bad()` that `interrupted`'s signature and `from_bad`'s both name is one node of the table the compile publishes through, as in a whole compile, and `stuck` asks no more of `bad` than its whole compile asks.
+///
+/// Mutation-checked: with a kept declaration read where the baseline holds it, `stuck` asks otherwise over either baseline, and the unit is named apart.
+#[test]
+fn a_reader_of_a_kept_neighbour_and_a_made_one_asks_what_its_whole_compile_asks() {
+    let edited = A_BAD_SCAN
+        .replace("| m + 1 => from_bad(@m, w)", "| k + 1 => from_bad(@k, w)")
+        .replace("(sc: Scan) => from(sc, n)", "(t: Scan) => from(t, n)");
+    let compiled = unit_of(A_BAD_SCAN);
+    let whole = unit_of(&edited);
+
+    for baseline in [restored(&compiled), compiled] {
+        let incremental = recompile_over(&edited, &baseline).unwrap();
+
+        assert!(
+            !reuses_body(&baseline, &incremental, "stuck"),
+            "the edited declaration was kept"
+        );
+        assert!(
+            reuses_body(&baseline, &incremental, "interrupted"),
+            "a declaration no edit reached was elaborated again"
+        );
+        assert_stored_alike(&whole, &incremental);
+    }
+}

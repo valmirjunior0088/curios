@@ -83,7 +83,7 @@ mod tests;
 
 use {
     super::{Error, UniverseMark},
-    crate::{Classified, Published, ZonkPass, zonk},
+    crate::{Classified, Published, Witness, ZonkPass, zonk},
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
@@ -624,6 +624,67 @@ impl<'s> Context<'s> {
             self.record_classified(name, type_, &filed);
         }
         self.withhold_unfounded(item);
+    }
+
+    /// Publish `item`, of a declaration a unit compiled over a baseline keeps, as the baseline holds it, with what its record concluded of each of its definitions, as `classified` holds it by name: its registry entries registered, as the walk registers a held declaration's, a witness it declares entered at its key, and the item published as one taken from a record is ([`Context::publish_adopted`]), consed with every declaration the unit's declarations read.
+    pub(crate) fn publish_kept(&mut self, item: &Item, classified: &[(Global, Classified)]) {
+        // The unit registered no entry of a kept declaration's, and the baseline answers none, so each is registered here for the first time.
+        const UNREGISTERED: &str =
+            "a kept declaration's entries are registered where it is published";
+        for (name, nominal) in item.nominals() {
+            if let Some(declaration) = nominal.inductive() {
+                self.register_induct(name, declaration.clone())
+                    .expect(UNREGISTERED);
+            }
+            if let Some(record) = nominal.record() {
+                self.register_struct(name, record.clone())
+                    .expect(UNREGISTERED);
+            }
+            if let Some(concept) = nominal.concept() {
+                self.register_concept(name, concept.clone())
+                    .expect(UNREGISTERED);
+            }
+        }
+        // A witness enters the table at its key as its signature elaborates; a kept one enters it here, at the signature its baseline elaborated, which publishing replaces with the one consed.
+        let witnesses = match item {
+            Item::Let(definition) => vec![(
+                definition.name,
+                definition.island,
+                definition.universe_context.clone(),
+                definition.type_.clone(),
+            )],
+            Item::Rec(rec) => rec
+                .exports()
+                .iter()
+                .enumerate()
+                .map(|(index, definition)| {
+                    (
+                        definition.name,
+                        definition.island,
+                        rec.universe_context().clone(),
+                        rec.group().member_type(index),
+                    )
+                })
+                .collect(),
+            Item::Nominal(_) => Vec::new(),
+        };
+        for (name, module, universe_context, signature) in witnesses {
+            let Some((concept, key)) = name.witness_key() else {
+                continue;
+            };
+            self.mark_witness_declaration(&name);
+            self.insert_witness(
+                concept,
+                key,
+                Witness {
+                    name,
+                    module,
+                    universe_context,
+                    signature,
+                },
+            );
+        }
+        self.publish_adopted(item, classified);
     }
 
     /// Bind each name of `item`, published and classified, to nothing where its verdict is `Unfounded`, as a proof's is: from here on no reduction unfolds a definition whose item's recursion does not descend.

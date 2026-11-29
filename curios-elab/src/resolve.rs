@@ -1375,7 +1375,7 @@ pub fn record_superclasses(
 pub fn check_concept_registry(context: &Context) -> Result<(), Error> {
     let concepts = context.concepts();
 
-    // A superclass is the unit's own or a unit's in scope, so each edge is followed through the registry as the context holds it, the scope beneath the unit's own table, and by the lookup that records no read: validating the registry is no declaration's need of another.
+    // A superclass is the unit's own or a unit's in scope, so each edge is followed through the registry as the context holds it, the scope beneath the unit's own table, and by the lookup that notes no question and waits on no declaration's elaboration: validating the registry is no declaration's need of another, and a concept a recompile keeps is published before it is read (`Context::registered_concept`).
     for (name, concept) in concepts {
         for target in &concept.supers {
             if context.registered_concept(target).is_none() {
