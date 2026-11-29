@@ -9,9 +9,9 @@
 use {
     super::{
         Anchor, Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Extent, Free, Func,
-        FuncType, Global, InductDecl, Items, Level, Lexicon, Marks, Members, Mentions, Place,
-        Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, StructDecl,
-        StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
+        FuncType, Global, InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions,
+        Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing,
+        StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
         UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
@@ -874,55 +874,62 @@ impl Made {
         }
     }
 
-    /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each spelled from its case's signature: declared over the signature's binders under their marks, each binding a proof where the signature's does, the family's parameters hidden ahead of the payload, ending in the family at the case's indices, and unfolding to the case's injection over them, both at the family's own levels.
-    ///
-    /// **The one spelling of a constructor from its family's entry.** A constructor says nothing its family's entry does not, so a family's declaration states its constructors: elaboration makes each one by this, from the entry as elaborated, and a reader of Curios/Core makes it by this too.
+    /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each made by [`Made::constructor`].
     pub fn constructors(
         owner: Qualifier,
         island: Qualifier,
         declaration: &InductDecl,
     ) -> Vec<Self> {
-        let family = Global::Authored(owner);
-        let universes = declaration.universe_context().identity_instance();
-        let params = declaration.param_count();
         declaration
             .constructors()
             .iter()
-            .map(|(tag, case)| {
-                let signature = declaration.signature(case);
-                let proofs = signature.proofs();
-                let (binders, indices) = opened(signature.cursor());
-                let variables = variables(&binders);
-                let (leading, payload) = variables.split_at(params.min(variables.len()));
-                let type_ =
-                    Term::induct_type_at(family, universes.clone(), leading.to_vec(), indices);
-                let injection = Term::variant_at(
-                    family,
-                    universes.clone(),
-                    leading.to_vec(),
-                    tag.clone(),
-                    payload.to_vec(),
-                );
-
-                Self {
-                    name: Global::Authored(owner.with(tag.as_str())),
-                    made: MadeKind::Constructor {
-                        owner,
-                        tag: tag.clone(),
-                    },
-                    universe_context: declaration.universe_context().clone(),
-                    island,
-                    value_sort: None,
-                    type_: Term::from(Subterm::FuncType(FuncType {
-                        telescope: Telescope::build_marked(binders.clone(), type_)
-                            .with_proofs(&proofs),
-                    })),
-                    body: Term::from(Subterm::Func(Func {
-                        telescope: Telescope::build_marked(binders, injection).with_proofs(&proofs),
-                    })),
-                }
-            })
+            .map(|(tag, case)| Self::constructor(owner, island, declaration, tag, case))
             .collect()
+    }
+
+    /// The value constructor of the family `owner` whose entry is `declaration` for the case `case` under `tag`, spelled from its case's signature: declared over the signature's binders under their marks, each binding a proof where the signature's does, the family's parameters hidden ahead of the payload, ending in the family at the case's indices, and unfolding to the case's injection over them, both at the family's own levels.
+    ///
+    /// **The one spelling of a constructor from its family's entry.** A constructor says nothing its family's entry does not, so a family's declaration states its constructors: elaboration makes each one by this, from the entry as elaborated, and a reader of Curios/Core makes it by this too. It makes one case alone, so a reader of one constructor pays for that case and never for every case its family has, as a declaration is read a fact at a time.
+    pub fn constructor(
+        owner: Qualifier,
+        island: Qualifier,
+        declaration: &InductDecl,
+        tag: &Atom,
+        case: &InductParam,
+    ) -> Self {
+        let family = Global::Authored(owner);
+        let universes = declaration.universe_context().identity_instance();
+        let params = declaration.param_count();
+        let signature = declaration.signature(case);
+        let proofs = signature.proofs();
+        let (binders, indices) = opened(signature.cursor());
+        let variables = variables(&binders);
+        let (leading, payload) = variables.split_at(params.min(variables.len()));
+        let type_ = Term::induct_type_at(family, universes.clone(), leading.to_vec(), indices);
+        let injection = Term::variant_at(
+            family,
+            universes,
+            leading.to_vec(),
+            tag.clone(),
+            payload.to_vec(),
+        );
+
+        Self {
+            name: Global::Authored(owner.with(tag.as_str())),
+            made: MadeKind::Constructor {
+                owner,
+                tag: tag.clone(),
+            },
+            universe_context: declaration.universe_context().clone(),
+            island,
+            value_sort: None,
+            type_: Term::from(Subterm::FuncType(FuncType {
+                telescope: Telescope::build_marked(binders.clone(), type_).with_proofs(&proofs),
+            })),
+            body: Term::from(Subterm::Func(Func {
+                telescope: Telescope::build_marked(binders, injection).with_proofs(&proofs),
+            })),
+        }
     }
 
     /// The family this name is a constructor of, where it is a constructor.
@@ -1565,10 +1572,10 @@ impl Item {
             .families()
             .into_iter()
             .find(|(family, _, _)| *family == owner)?;
+        let tag = Atom::from(path.last());
+        let case = declaration.constructor(&tag)?;
 
-        Made::constructors(owner, island, declaration)
-            .into_iter()
-            .find(|constructor| constructor.name == *name)
+        Some(Made::constructor(owner, island, declaration, &tag, case))
     }
 
     /// The entries this item holds, each under the name that declares it, in declaration order: none for an item of definitions.

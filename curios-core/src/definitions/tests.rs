@@ -444,3 +444,55 @@ fn a_lexicon_revised_at_what_changed_answers_as_the_whole_one() {
         "the one ending in `shared` with it is gone"
     );
 }
+
+/// `Bits` in the root: a case for each of `zero`, `one` and `two`, holding that many naturals, so no two cases spell alike.
+fn bits() -> (Item, InductDecl) {
+    let case = |tag: &str, held: u64| {
+        let payload = (0..held)
+            .map(|index| {
+                (
+                    Free::local(index, Some("held")),
+                    Term::intrinsic(crate::Intrinsic::NatType),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        (
+            Atom::from(tag),
+            InductParam::over(&[], Telescope::build(payload, Vec::new())),
+        )
+    };
+    let declaration = InductDecl::new(
+        UniverseContext::empty(),
+        Telescope::build(
+            Vec::<(Free, Term)>::new(),
+            Telescope::build(Vec::<(Free, Term)>::new(), ()),
+        ),
+        Constructors::try_from(vec![case("zero", 0), case("one", 1), case("two", 2)]).unwrap(),
+        Term::type_ground(),
+        Qualifier::empty(),
+        false,
+    );
+    let item = Item::Nominal(Nominals::new(vec![(
+        authored("Bits"),
+        Nominal::Inductive(declaration.clone()),
+    )]));
+
+    (item, declaration)
+}
+
+/// An item makes one constructor of a family it declares as the family's entry makes each of its cases, and none for a name no case holds: a reader of one constructor is handed what `Made::constructors` makes of that case, made alone. Mutation-checked: with every name handed its family's first case, `one` and `two` are made as `zero` is.
+#[test]
+fn an_item_makes_one_constructor_as_its_family_makes_each() {
+    let (item, declaration) = bits();
+    let every = Made::constructors(Qualifier::from(["Bits"]), Qualifier::empty(), &declaration);
+
+    assert_eq!(every.len(), 3);
+    for made in &every {
+        assert_eq!(item.constructor(&made.name).as_ref(), Some(made));
+    }
+    assert_eq!(
+        item.constructor(&Global::Authored(Qualifier::from(["Bits", "three"]))),
+        None
+    );
+}
