@@ -2,7 +2,7 @@
 //!
 //! Everything here lives and dies with binder frames — the opposite lifetime from the flat stores in [`Program`](crate::context::Program) and [`Solutions`](crate::context::Solutions). Cache coordination stays with the `Context` façade: a frame write that must clear or stamp the caches does so there, so this type's methods are pure store operations.
 //!
-//! **A question costs what it asks, not the depth of the scope.** The innermost frame carries the scope through it ([`Frame`]), so a lookup asks it and the base frame; the gates the reducer puts at every step read counts and links the frames keep; what walks the refinements in view walks only the frames that register one; and holding the scope takes the innermost frame.
+//! **A question costs what it asks, not the depth of the scope.** The innermost frame carries the scope through it ([`Frame`]), so a lookup asks it and the base frame; the gates the reducer puts at every step read counts and links the frames keep; what walks the refinements in view walks only the frames that register one, and reads whether an arm inside a frame set one of its entries aside off the keys the innermost frame carries; and holding the scope takes the innermost frame.
 //!
 //! One bracket narrows what a lookup reads: withholding hides a settlement's own frame and every frame inside it.
 //!
@@ -786,6 +786,7 @@ impl<'s> Frames<'s> {
             spellings.remove(&canonical);
         }
         frame.sets_aside |= entry.withheld || entry.restates;
+        set_entry_aside(frame, &canonical, &entry);
         frame.refinement_scrutinees.insert(canonical, entry);
         forget_settled_windows(frame);
     }
@@ -1065,28 +1066,28 @@ impl<'s> Frames<'s> {
     /// Withhold, for as long as the current frame stands, the equation `entry` holds under `key` in a frame outside. The façade clears the caches first.
     pub fn withhold_scrutinee(&mut self, key: Term, entry: ScrutineeEntry) {
         let frame = self.innermost();
-        frame.refinement_scrutinees.insert(
-            key,
-            ScrutineeEntry {
-                withheld: true,
-                ..entry
-            },
-        );
+        let entry = ScrutineeEntry {
+            withheld: true,
+            ..entry
+        };
+        set_entry_aside(frame, &key, &entry);
+        frame.refinement_scrutinees.insert(key, entry);
         forget_settled_windows(frame);
     }
 
     /// Whether a frame that stands inside the one at depth `frame` withholds the equation `key` holds there, or holds an entry standing in for it.
     ///
     /// **Past a settlement's ceiling too.** A settlement withholds the refinements of the frames from its own inwards, and an arm's step-aside is no refinement: the recorded equation steps aside in the arm that restated or withheld it from every lookup and every settlement made while the arm stands, as the certifier's `Scope::restate` has it, so a restatement settled with its own frame withheld settles under the arm's re-typing and goes with it, and the recorded equation settles only where the arm does not stand.
+    ///
+    /// **Asked of no frame.** The innermost frame carries the keys the frames that stand set aside, each with the depth of the innermost that does ([`Frame`]'s `entries_aside`), so a pass over the entries in view asks one lookup an entry, and none where no arm set any aside: a walk of the frames inside each entry cost a pass its entries times its frames.
     fn withheld_inside(&self, frame: usize, key: &Term) -> bool {
-        self.refined_standing()
-            .filter(|inner| frame < inner.depth)
-            .any(|inner| {
-                inner
-                    .refinement_scrutinees
+        self.top.as_ref().is_some_and(|top| {
+            !top.entries_aside.is_empty()
+                && top
+                    .entries_aside
                     .get(key)
-                    .is_some_and(|entry| entry.withheld || entry.restates)
-            })
+                    .is_some_and(|inside| frame < *inside)
+        })
     }
 
     /// The value the innermost arm in the window refines `name` to, where one refines it.
@@ -1323,6 +1324,24 @@ impl<'s> Frames<'s> {
             .as_ref()
             .map(|top| top.telescope.clone())
             .unwrap_or_default()
+    }
+}
+
+/// Keep in `frame` what the entry it is about to register under `key` makes of the keys set aside ([`Frame`]'s `entries_aside`): the key at the frame's own depth where the entry withholds or restates the equation the key holds outside, and as the frame beneath carries it where an entry the frame registered under the key before set it aside and this one does not.
+fn set_entry_aside(frame: &mut Frame, key: &Term, entry: &ScrutineeEntry) {
+    if entry.withheld || entry.restates {
+        frame.entries_aside.insert(key.clone(), frame.depth);
+    } else if frame.entries_aside.get(key) == Some(&frame.depth) {
+        let beneath = frame
+            .beneath
+            .as_ref()
+            .and_then(|beneath| beneath.entries_aside.get(key).copied());
+        match beneath {
+            Some(inside) => frame.entries_aside.insert(key.clone(), inside),
+            None => {
+                frame.entries_aside.remove(key);
+            }
+        }
     }
 }
 

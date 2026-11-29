@@ -2,7 +2,7 @@
 //!
 //! A frame is entered where a scope opens and left where it closes ([`Frames`]). Each holds its refinements of a variable, of a projection and of a stuck application, the reduced spelling each of the last was settled to, why its arm is dead where it is, and whether it is an arm or a function's body.
 //!
-//! **A frame carries the scope through it.** A frame entered over another refers to it and carries what the local frames through it hold — the assumptions and the definitions by name, the locals and the witness binders in the order they were bound — in persistent maps it shares with the frame beneath: entering a frame copies nothing, a binding costs a map's logarithm, and a lookup asks the innermost frame and the base frame, walking no stack. The base frame is the elaboration's and carries only its own, so a frame held while a declaration is published reads the base frame as it stands. A frame's refinements are its own, which few frames register, and it links the nearest frame beneath that registers any, so a question put to every refinement in view walks only the frames that register one. A second link reaches the frame at any depth beneath in a logarithm of the depth, as in Myers' applicative random-access stack.
+//! **A frame carries the scope through it.** A frame entered over another refers to it and carries what the local frames through it hold — the assumptions and the definitions by name, the locals and the witness binders in the order they were bound — in persistent maps it shares with the frame beneath: entering a frame copies nothing, a binding costs a map's logarithm, and a lookup asks the innermost frame and the base frame, walking no stack. The base frame is the elaboration's and carries only its own, so a frame held while a declaration is published reads the base frame as it stands. A frame's refinements are its own, which few frames register, and it links the nearest frame beneath that registers any, so a question put to every refinement in view walks only the frames that register one. The keys the frames through it set aside it carries as it carries the scope, so whether an arm inside a frame set one of that frame's entries aside is a lookup and walks none. A second link reaches the frame at any depth beneath in a logarithm of the depth, as in Myers' applicative random-access stack.
 //!
 //! **A frame is shared.** The context holds the innermost behind a count, and so does what waits in it ([`HeldFrames`]): a parked problem where it parks, and a metavariable where it is born. Holding the innermost frame holds every frame beneath it. A frame written to while something else holds it is copied for the writer first ([`Frames`] writes through `Rc::make_mut`), which copies its own records and shares the scope's maps, so a holder has what stood and nothing written since. Only the innermost frame and the base frame are written. What a frame remembers of its guards' reduced spellings is the one thing written through a shared frame, since it is the frame's wherever the frame is held.
 //!
@@ -466,6 +466,8 @@ pub struct Frame {
     scrutinees_beneath: usize,
     /// Whether this frame registers an entry that withholds or restates an equation registered outside it ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]), or a frame beneath does: where one stands, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
     sets_aside: bool,
+    /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any.
+    entries_aside: Persistent<Term, usize>,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
     /// Every name the local frames through this one assume, at its innermost binding — or, for the base frame, the names it assumes itself.
@@ -539,6 +541,7 @@ impl Frame {
                 refined_beneath: None,
                 scrutinees_beneath: 0,
                 sets_aside: false,
+                entries_aside: Persistent::new(),
                 armed_beneath: None,
                 assumptions: Persistent::new(),
                 definitions: Recorded::new(),
@@ -574,6 +577,7 @@ impl Frame {
             },
             scrutinees_beneath: beneath.scrutinees_through(),
             sets_aside: beneath.sets_aside,
+            entries_aside: beneath.entries_aside.clone(),
             armed_beneath: match beneath.arm.is_some() {
                 true => Some(Rc::clone(beneath)),
                 false => beneath.armed_beneath.clone(),

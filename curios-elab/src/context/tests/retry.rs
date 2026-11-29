@@ -264,6 +264,91 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
     });
 }
 
+/// An equation whose settlement would read an arm's refinement, though its scrutinee does not name the variable, is restated under its own key in the arm's frame, and the entry there stands in for the recorded one while the arm stands: one equation is in view under the key, the arm's, and the recorded one again once the arm is left.
+///
+/// Mutation-checked: with `Frames::refine_scrutinee` keeping no key its entry restates, the recorded equation is in view beside the one standing in for it; and with `Frames::withheld_inside` counting an entry's own frame among those inside it, neither is.
+#[test]
+fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let bound = context.fresh(Some("bound"));
+    let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    // A local whose type names `n`, and a guard that names that local alone.
+    let bounded = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(9)));
+    let guard = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&bound), literal(3)));
+    let in_view = |context: &Context| {
+        context
+            .visible_scrutinee_entries()
+            .map(|(_, key, entry)| (key.clone(), entry.restates))
+            .collect::<Vec<_>>()
+    };
+
+    context.with_frame(|context| {
+        context.assume(&n, &nat());
+        context.assume(&bound, &bounded);
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        assert_eq!(in_view(context), vec![(guard.clone(), false)]);
+
+        context.with_frame(|context| {
+            context.refine(&n, &literal(5));
+
+            assert_eq!(
+                in_view(context),
+                vec![(guard.clone(), true)],
+                "the arm's entry alone, standing in for the recorded one"
+            );
+            assert_eq!(
+                context.scrutinee_reduct(&guard, &guard),
+                Some(truth.clone())
+            );
+        });
+
+        assert_eq!(
+            in_view(context),
+            vec![(guard.clone(), false)],
+            "and the recorded one again once the arm is left"
+        );
+    });
+}
+
+/// A frame's entry under a key is the last it registered: where an arm withholds the equation a key holds outside it and then records an equation of its own under that key, the arm sets nothing aside, and both equations are in view, the arm's first.
+///
+/// Mutation-checked: with `set_entry_aside` leaving a key as the arm's withholding left it, the recorded equation stays aside though no entry withholds it.
+#[test]
+fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let literal = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    let guard = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), literal(3)));
+    let depths = |context: &Context| {
+        context
+            .visible_scrutinee_entries()
+            .filter(|(_, key, _)| **key == guard)
+            .map(|(depth, _, _)| depth)
+            .collect::<Vec<_>>()
+    };
+
+    context.with_frame(|context| {
+        context.assume(&n, &nat());
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+        let recorded = depths(context);
+        assert_eq!(recorded.len(), 1);
+
+        context.with_frame(|context| {
+            context.refine(&n, &literal(5));
+            assert_eq!(depths(context), Vec::<usize>::new(), "the arm withholds it");
+
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth);
+            let in_view = depths(context);
+            assert_eq!(in_view.len(), 2, "{in_view:?}");
+            assert!(in_view[0] > in_view[1], "{in_view:?}");
+            assert_eq!(in_view[1], recorded[0]);
+        });
+    });
+}
+
 /// A withheld equation stays withheld for a judgment standing on the frames it was withheld in, as what is judged of a metavariable born there and a parked problem's retry do: the entry that withholds it is its arm's frame's, and shadows the equation there as it did in the arm.
 #[test]
 fn a_withheld_equation_stays_withheld_where_its_frames_are_stood_on() {
