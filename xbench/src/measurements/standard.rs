@@ -3,7 +3,7 @@
 use {
     crate::{Measure, phase, read},
     curios_anf::FieldShape,
-    curios_common::{Qualifier, digest},
+    curios_common::{Facet, Qualifier, digest},
     curios_core::{Certification, Consumption, DefinitionKind, Definitions, Global, Item, Sharing},
     curios_elab::{Context, DEFAULT_BUDGET, Established, Traces, elaborate_and_zonk_unit},
     curios_erase::ErasedUnit,
@@ -423,7 +423,7 @@ fn differences(
 /// How many unrelated definitions the replay elaborates ahead of a declaration, one pass each.
 const PADDINGS: [usize; 2] = [0, 1];
 
-/// What each declaration of the standard library elaborates to where it alone is elaborated again: the library as its sources lower it, compiled over the archived unit with every declaration but one offered as kept, so the walk elaborates that one and keeps the others by their traces. The declaration is compared with what the archive holds for it, and so is what it asked; what else the walk elaborated again is counted. And again with unrelated authored definitions elaborated beside it, which nothing it reads distinguishes. A declaration is a function of what it reads exactly when none is refused or differs (`documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md`); one that asks otherwise, or elaborates others again, is reuse a recompile over the archive loses: an answer that follows what has elaborated, a part judged moved that came out alike, or the questions a replay's shared terms let it skip. It is the slowest of the bench's measurements: a sit recompiles the library once for each of its declarations at each padding, minutes on one core, so the declarations are split among a worker a core. `cargo xbench measure std_replay_census` takes it: for each padding, `beside <padding>/declarations`, and a figure of one for each declaration of `beside <padding>/refused/<declaration>`, `/differing/<declaration>` and `/asked otherwise/<declaration>`, with `/others/<declaration>` the names the walk elaborated again beyond those it was handed; how a declaration differs, or why it is refused, is written to standard error beside them.
+/// What each declaration of the standard library elaborates to where it alone is elaborated again: the library as its sources lower it, compiled over the archived unit with every declaration but one offered as kept, so the walk elaborates that one and keeps the others by their traces. The declaration is compared with what the archive holds for it, and so is its record, what it asked and what elaboration concluded of it, the places it settled among them; what else the walk elaborated again is counted. And again with unrelated authored definitions elaborated beside it, which nothing it reads distinguishes. A declaration is a function of what it reads exactly when none is refused or differs (`documentation/design/compilation/a-declaration-is-a-function-of-what-it-reads.md`); one filed otherwise, or that elaborates others again, is reuse a recompile over the archive loses: an answer that follows what has elaborated, a part judged moved that came out alike, or the questions and the order of places a replay's shared terms lead it to. It is the slowest of the bench's measurements: a sit recompiles the library once for each of its declarations at each padding, minutes on one core, so the declarations are split among a worker a core. `cargo xbench measure std_replay_census` takes it: for each padding, `beside <padding>/declarations`, and a figure of one for each declaration of `beside <padding>/refused/<declaration>`, `/differing/<declaration>` and `/filed otherwise/<declaration>`, with `/others/<declaration>` the names the walk elaborated again beyond those it was handed; how a declaration differs, or why it is refused, is written to standard error beside them.
 pub fn std_replay_census() {
     // A declaration's replay is elaborated in identities and a state of its own, so a worker a core, each restoring the prelude and lowering the library for itself, takes the next replay none has taken, and their readings are printed in declaration order once every worker has answered.
     let workers = thread::available_parallelism().map_or(1, NonZero::get);
@@ -577,10 +577,17 @@ fn replays(next: &AtomicUsize) -> Share {
                     for difference in differences {
                         replay.said.push(format!("{beside}: {difference}"));
                     }
-                    if replayed.traces.of(&written) != std.traces().of(&written) {
+                    // A record is what its declaration asked and what elaboration concluded of it, the places it settled among them; neither the archive's nor the replay's is completed, so each is named by its run alone.
+                    let filed = |traces: &Traces| {
+                        traces.held(&written).map(|held| {
+                            held.digest(Facet::Elaboration, &written)
+                                .expect("a record serializes")
+                        })
+                    };
+                    if filed(&replayed.traces) != filed(std.traces()) {
                         replay
                             .figures
-                            .push((format!("{beside}/asked otherwise/{declaration}"), 1));
+                            .push((format!("{beside}/filed otherwise/{declaration}"), 1));
                     }
                     // What the walk elaborated again beyond what it was handed: a declaration that asked a part which came out another way.
                     let others = replayed.made.difference(&again).count();
