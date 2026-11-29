@@ -3,7 +3,7 @@
 //! The walk produces operands under the operand law rather than terms: [`Outcome::Emitted`] carries the atom a subexpression erased to, [`Outcome::Diverged`] carries the terminator that seals the innermost block when the subexpression provably never yields a value. Every non-atomic computation is bound by the builder at the point the walk reaches it, so evaluation order is statement order by construction.
 
 use {
-    super::Eraser,
+    super::{Eraser, Readings},
     crate::{
         AtSorts, Binding, Environment, ErasedItem, Error, Export, Sorts, emitted, register_shape,
     },
@@ -11,7 +11,7 @@ use {
     curios_common::recurse,
     curios_core::Bound,
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap},
+        collections::{BTreeMap, BTreeSet},
         sync::Arc,
     },
 };
@@ -54,7 +54,7 @@ impl<'s> Eraser<'s> {
             owners: Vec::new(),
             pending_families: BTreeMap::new(),
             in_flight: BTreeSet::new(),
-            types: HashMap::new(),
+            readings: Readings::default(),
             extents: BTreeMap::new(),
             names: ErasedNames::default(),
         }

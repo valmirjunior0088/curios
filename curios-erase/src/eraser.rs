@@ -35,6 +35,13 @@ mod typed;
 #[cfg(test)]
 pub mod test_support;
 
+/// What one item's walk read of the types it met, each answer filed by the term as it stands: the type each term was read at ([`Eraser::type_of`]) and whether a value of a type carries nothing at run time ([`Eraser::is_erasable`]). Dropped at every top-level item and before the entry, which is what bounds it, and set aside for each arm, where a case in force reads every type by value ([`Eraser::in_arm`]).
+#[derive(Default)]
+struct Readings {
+    types: HashMap<curios_core::Term, curios_core::Term>,
+    erasable: HashMap<curios_core::Term, bool>,
+}
+
 /// One item's erasure state: the checked builder constructing its fragment and the environment mapping Core names to their operands there.
 pub struct Eraser<'s> {
     builder: curios_anf::Builder,
@@ -55,8 +62,8 @@ pub struct Eraser<'s> {
     pending_families: BTreeMap<AtSorts, curios_anf::FamilyId>,
     /// The structures whose row is being registered right now. A self-referential structure is uninhabited but elaborates, and unlike an inductive its schema is only decided *after* its fields are classified — so the cycle is cut by declining to name a schema rather than by naming one early.
     in_flight: BTreeSet<AtSorts>,
-    /// The type each term was read at ([`Eraser::type_of`]), for the item being erased and the arm being walked. Dropped at every top-level item and before the entry, which is what bounds it, and set aside for each arm.
-    types: HashMap<curios_core::Term, curios_core::Term>,
+    /// What the walk read of the types it met, for the item being erased and the arm being walked ([`Readings`]).
+    readings: Readings,
     /// The extent of each computed recursive member's initializer, by the identity it was minted as. The erased verifier refuses a member by that identity after the module holding it is gone, so the frame for the refusal is kept here rather than in the representation, whose nodes are the stored-unit format and carry no extents.
     extents: BTreeMap<curios_anf::ValueId, curios_core::Extent>,
     /// The name each member of a group and each import was minted for, for the same refusal: it knows identities alone.

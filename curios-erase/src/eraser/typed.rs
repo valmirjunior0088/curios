@@ -4,7 +4,7 @@
 //!
 //! Nothing is checked. The term is certified, and judging it again would run the certifier's rules over what they already accepted. Every rule here is the type half of the certifier's, with the checks left where they were made, and what it asks of a name, a neutral or a type's head it asks of the certifier that accepted the term ([`inferred`], [`reduced`]).
 //!
-//! **A term's type is read once per item, and once per arm.** A chain of eliminations asks for the type of each prefix of itself — the call for its callee's, the callee for its own head's — so an answer is kept ([`Eraser::types`]) rather than read again at every level above it. A name is minted once and assumed at one type, so what is kept about a term holds wherever the term stands, but in an arm: there the certifier binds a variable the case solves to its value and reads every type by value, so an arm is read with nothing kept from outside it and keeps nothing past it (`Eraser::in_arm`). A type kept across two arms would read one arm's family in the other, which shares its tags and widths and is not the row its value was built at (`curios`'s `tests::codegen::specialize`).
+//! **A term's type is read once per item, and once per arm.** A chain of eliminations asks for the type of each prefix of itself — the call for its callee's, the callee for its own head's — so an answer is kept ([`Readings`](super::Readings)) rather than read again at every level above it. A name is minted once and assumed at one type, so what is kept about a term holds wherever the term stands, but in an arm: there the certifier binds a variable the case solves to its value and reads every type by value, so an arm is read with nothing kept from outside it and keeps nothing past it (`Eraser::in_arm`). A type kept across two arms would read one arm's family in the other, which shares its tags and widths and is not the row its value was built at (`curios`'s `tests::codegen::specialize`).
 
 use {
     super::Eraser,
@@ -15,20 +15,69 @@ use {
 };
 
 impl Eraser<'_> {
+    /// Whether a value of type `type_` carries nothing at run time: a type, a proof, or a function that ultimately answers one, read past its parameters, each opened as a binder, to the half the certifier classifies its end in. The empty tuple is none of them, so `{}`, `{ .., {} }` and `X -> {}` are kept.
+    ///
+    /// **One reading's answer.** A domain that is a variable here is a proof where the variable is instantiated at a proposition, so a `false` says only that this reading keeps the value, and decides what a slot holds, never whether the slot is there; a `true` holds at every instantiation, since a sort, a proposition and a function into one stay what they are under any substitution.
+    ///
+    /// **Read once a telescope.** The answer is the end's, so a function type and every codomain its walk passes on the way to its end have the one answer, and each is filed with it beside the item's types ([`Readings`](super::Readings)): a curried chain applied in turn asks it of each partial application's type, the arrows that remain, which its first reading has filed.
+    pub fn is_erasable(
+        &mut self,
+        context: &mut Reader,
+        type_: &curios_core::Term,
+    ) -> Result<bool, Error> {
+        if let Some(&known) = self.readings.erasable.get(type_) {
+            return Ok(known);
+        }
+        // Past the memo, so the span counts the readings it did not answer.
+        curios_tracing::profile!("erase::is_erasable");
+
+        let mut passed = Vec::new();
+        let erasable = context.scoped(|context| -> Result<bool, Error> {
+            let mut type_ = type_.clone();
+            loop {
+                let half = context
+                    .erased(&type_)
+                    .map_err(|refusal| Error::reading(&type_, refusal))?;
+                passed.push(type_.clone());
+                if half.is_some() {
+                    return Ok(true);
+                }
+                let at_head = reduced(context, &type_)?;
+                let curios_core::Subterm::FuncType(curios_core::FuncType { telescope }) = &*at_head
+                else {
+                    return Ok(false);
+                };
+                let mut cursor = telescope.cursor();
+                while let Some((_, domain)) = cursor.entry() {
+                    advance_assumed(context, &mut cursor, &domain);
+                }
+                type_ = cursor.body().expect("a cursor past every entry");
+                if let Some(&known) = self.readings.erasable.get(&type_) {
+                    return Ok(known);
+                }
+            }
+        })?;
+        for type_ in passed {
+            self.readings.erasable.insert(type_, erasable);
+        }
+
+        Ok(erasable)
+    }
+
     /// The type `term` has, read at most once for the item being erased.
     pub fn type_of(
         &mut self,
         context: &mut Reader,
         term: &curios_core::Term,
     ) -> Result<curios_core::Term, Error> {
-        if let Some(known) = self.types.get(term) {
+        if let Some(known) = self.readings.types.get(term) {
             return Ok(known.clone());
         }
         // Past the memo, so the span counts the readings it did not answer.
         curios_tracing::profile!("erase::type_of");
 
         let type_ = recurse(|| self.read_type(context, term))?;
-        self.types.insert(term.clone(), type_.clone());
+        self.readings.types.insert(term.clone(), type_.clone());
 
         Ok(type_)
     }

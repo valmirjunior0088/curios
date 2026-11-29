@@ -122,7 +122,7 @@ fn base(growth: Growth) -> usize {
 }
 
 /// The growths whose looks grow past [`HELD_SLOPE`] today, which the growths' specification holds (`documentation/roadmap/100-a-counted-growth-is-linear-in-its-size.md`): every other growth's looks are held to it in every stage.
-const UNHELD: &[Growth] = &[Growth::Lambdas, Growth::Lets];
+const UNHELD: &[Growth] = &[Growth::Lets];
 
 /// The steepest slope a growth's looks may show in a stage: two is linear and four quadratic, so three tells them apart with room on both sides, for a logarithm's factor.
 const HELD_SLOPE: f64 = 3.0;

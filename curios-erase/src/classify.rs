@@ -1,15 +1,15 @@
 //! Sort-driven erasability classification, shared by every erasure walk: whether a type's values carry anything at runtime, and the view of a nominal declaration's payload that says which of its fields are stored ([`constructor_entries`]), with the carrier shape of each ([`field_shape`]), and the register carrier a binder's type names ([`register_shape`]): erasure is the last walk that still holds the Core types, so a shape is recorded here, a field's read by `curios-anf`'s lowering when it decides a family's encoding and a binder's by `curios-cps`'s storage analysis when it decides what a reference may feed.
 //!
-//! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`is_erasable`] decides of a slot is only what fills it.
+//! **Only a declaration drops.** A structure's fields and a constructor's payload are classified once, against the declaration's own signature, and every construction and elimination reads that one row. A function type and an anonymous tuple type have no declaration: the type a value of one stands at differs from site to site by a substitution or a refinement, and a domain one site reads as a proof or a type another reads as a variable. So neither is classified for its shape at all — a function has a parameter for each binder and a tuple a field for each member — and what [`Eraser::is_erasable`] decides of a slot is only what fills it.
 
 use {
-    crate::{AtSorts, Eraser, Error, Sorts, advance_assumed, is_erasable, reduced},
+    crate::{AtSorts, Eraser, Error, Sorts, advance_assumed, reduced},
     curios_cert::Reader,
     curios_core::{Advance, Bound},
     std::collections::BTreeSet,
 };
 
-/// The payload view of a nominal declaration's telescope: one entry per binder — its label, whether it is erased, and the recorded carrier shape of a kept one — classifying each domain with the *preceding* binders assumed as fresh opaque variables at their declared types, in the frame the caller opened ([`is_erasable`]). That opaque-open discipline is what makes a row a fact of its declaration at its sorts, the same at every instantiation of its levels and parameters, so this is the only walk that computes one; the terminal body is ignored. It pairs with a concrete walk over the actual values: the row decides which to drop, the concrete walk erases the kept ones against their (dependent, instantiated) types. An erased entry's shape is `Opaque`; nothing reads it.
+/// The payload view of a nominal declaration's telescope: one entry per binder — its label, whether it is erased, and the recorded carrier shape of a kept one — classifying each domain with the *preceding* binders assumed as fresh opaque variables at their declared types, in the frame the caller opened ([`Eraser::is_erasable`]). That opaque-open discipline is what makes a row a fact of its declaration at its sorts, the same at every instantiation of its levels and parameters, so this is the only walk that computes one; the terminal body is ignored. It pairs with a concrete walk over the actual values: the row decides which to drop, the concrete walk erases the kept ones against their (dependent, instantiated) types. An erased entry's shape is `Opaque`; nothing reads it.
 pub fn constructor_entries<B: Bound>(
     lowering: &mut Eraser<'_>,
     context: &mut Reader,
@@ -19,7 +19,7 @@ pub fn constructor_entries<B: Bound>(
     let mut cursor = telescope.cursor();
     while let Some((hint, type_)) = cursor.entry() {
         let label = hint.map(str::to_string);
-        let erasable = is_erasable(context, &type_)?;
+        let erasable = lowering.is_erasable(context, &type_)?;
         let shape = match erasable {
             true => curios_anf::FieldShape::Opaque,
             false => field_shape(lowering, context, &mut BTreeSet::new(), &type_)?,

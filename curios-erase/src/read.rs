@@ -1,4 +1,4 @@
-//! Erasure's readings through the certifier's door ([`curios_cert::Reader`]): each a judgment the certifier makes, its refusal turned into erasure's ([`Error::reading`]), and the two walks erasure makes over what the door answers — a telescope opened a binder at a time, and a type read past its parameters to the half its end is in.
+//! Erasure's readings through the certifier's door ([`curios_cert::Reader`]): each a judgment the certifier makes, its refusal turned into erasure's ([`Error::reading`]), and the walk erasure makes over what the door answers, a telescope opened a binder at a time.
 
 use {
     crate::Error,
@@ -41,34 +41,6 @@ pub fn advance_assumed(
     reader.assume(&binder, domain);
 
     binder
-}
-
-/// Whether a value of type `type_` carries nothing at run time: a type, a proof, or a function that ultimately answers one, read past its parameters, each opened as a binder, to the half the certifier classifies its end in. The empty tuple is none of them, so `{}`, `{ .., {} }` and `X -> {}` are kept.
-///
-/// **One reading's answer.** A domain that is a variable here is a proof where the variable is instantiated at a proposition, so a `false` says only that this reading keeps the value, and decides what a slot holds, never whether the slot is there; a `true` holds at every instantiation, since a sort, a proposition and a function into one stay what they are under any substitution.
-pub fn is_erasable(reader: &mut Reader, type_: &curios_core::Term) -> Result<bool, Error> {
-    curios_tracing::profile!("erase::is_erasable");
-    reader.scoped(|reader| {
-        let mut type_ = type_.clone();
-        loop {
-            let half = reader
-                .erased(&type_)
-                .map_err(|refusal| Error::reading(&type_, refusal))?;
-            if half.is_some() {
-                return Ok(true);
-            }
-            let at_head = reduced(reader, &type_)?;
-            let curios_core::Subterm::FuncType(curios_core::FuncType { telescope }) = &*at_head
-            else {
-                return Ok(false);
-            };
-            let mut cursor = telescope.cursor();
-            while let Some((_, domain)) = cursor.entry() {
-                advance_assumed(reader, &mut cursor, &domain);
-            }
-            type_ = cursor.body().expect("a cursor past every entry");
-        }
-    })
 }
 
 /// The binders `telescope` opens at, each a fresh variable assumed at its declared type: the abstract parameters a declaration's fields are read at.

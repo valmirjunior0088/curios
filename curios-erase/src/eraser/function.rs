@@ -8,7 +8,7 @@
 
 use {
     super::{Eraser, Outcome},
-    crate::{Error, advance_assumed, emitted, inferred, is_erasable, reduced},
+    crate::{Error, advance_assumed, emitted, inferred, reduced},
     curios_cert::Reader,
 };
 
@@ -118,7 +118,9 @@ impl Eraser<'_> {
         let callee = emitted!(self.walk(context, head, &head_type, None)?);
 
         // A proof-valued callee that is not a direct function reference is erased content standing where a function was expected — a projection of an erased field, a dropped binder, or a wrapper call returning an erased method: the application is proof content and collapses to the unit constant. The check is value-driven, not type-driven: a *direct* function reference keeps its call even at an erasable type. Nothing that must run is proof-typed — `exit` yields `Io(A)`, which never erases, and a foreign result is a wire type — so the call kept here is to a total, pure function whose result nothing reads, left for the optimizer to drop rather than decided here.
-        if !matches!(callee, curios_anf::Atom::Function(_)) && is_erasable(context, &head_type)? {
+        if !matches!(callee, curios_anf::Atom::Function(_))
+            && self.is_erasable(context, &head_type)?
+        {
             return Ok(Outcome::Emitted(self.unit()));
         }
 
@@ -151,7 +153,7 @@ impl Eraser<'_> {
         type_: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
-        match is_erasable(context, type_)? {
+        match self.is_erasable(context, type_)? {
             true => Ok(Outcome::Emitted(self.proof_stub(context, type_)?)),
             false => self.walk(context, value, type_, hint),
         }

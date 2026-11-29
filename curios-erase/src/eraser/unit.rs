@@ -1,7 +1,7 @@
 //! The eraser's entry points: a unit's items erased through the certifier that certified them, each into a form at every assignment of the sorts it leaves open and on a budget restored for it; a unit over a baseline keeping the forms the baseline has; a program's entry erased into a fragment of its own and linked; and what each item read of the declarations around it, recorded for a later erasure to ask.
 
 use {
-    super::{Eraser, Outcome},
+    super::{Eraser, Outcome, Readings},
     crate::{
         Asked, AskedBy, AskedItems, AskedRecord, ErasedBaseline, ErasedForms, ErasedItem,
         ErasedOver, ErasedUnit, Erasures, Error, Part, Sorts, constructor, emitted, evaluate, link,
@@ -25,7 +25,7 @@ fn seal_entry(
     expected: &curios_core::Term,
 ) -> Result<ErasedItem, Error> {
     curios_tracing::profile!("erase_entry");
-    lowering.types.clear();
+    lowering.readings = Readings::default();
     lowering.builder.open_block();
     let outcome = lowering.with_owner("main".to_string(), |lowering| {
         lowering.walk(context, body, expected, None)

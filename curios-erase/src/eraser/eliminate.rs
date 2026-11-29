@@ -6,7 +6,7 @@
 
 use {
     super::{Demanded, Eraser, Outcome, demanded_type},
-    crate::{Error, Sorts, emitted, is_erasable, reduced, refine},
+    crate::{Error, Sorts, emitted, reduced, refine},
     curios_analysis::{case_target_indices, pinned_by_targets},
     curios_cert::Reader,
     curios_num::{Binary, Natural},
@@ -603,7 +603,7 @@ impl Eraser<'_> {
         let m = InductMatch { head, goal, family };
 
         // A proof/type scrutinee carries no runtime tag; its subsingleton elimination reduces to its single live arm, erased inline.
-        if is_erasable(context, &head_type)? {
+        if self.is_erasable(context, &head_type)? {
             return self.erase_erasable_scrutinee(context, &m, cases, default);
         }
 
@@ -779,7 +779,7 @@ impl Eraser<'_> {
                 Some(position) => {
                     let index = &m.family.indices[position];
                     let index_type = self.type_of(context, index)?;
-                    match is_erasable(context, &index_type)? {
+                    match self.is_erasable(context, &index_type)? {
                         true => self.unit(),
                         false => emitted!(self.walk(context, index, &index_type, hint)?),
                     }
@@ -798,15 +798,15 @@ impl Eraser<'_> {
         })
     }
 
-    /// Run `arm` in a frame of its own, as an arm whose case it puts in force is checked, with none of the types kept for the item in hand ([`Eraser::types`]): there the certifier binds a variable the case solves to its value and reads every type by value, so a type read outside the arm is not the one the certifier reads in it, and one read under the case is not the walk's once the arm is left.
+    /// Run `arm` in a frame of its own, as an arm whose case it puts in force is checked, with none of the readings kept for the item in hand ([`Readings`](super::Readings)): there the certifier binds a variable the case solves to its value and reads every type by value, so a type read outside the arm is not the one the certifier reads in it, and one read under the case is not the walk's once the arm is left.
     fn in_arm<T>(
         &mut self,
         context: &mut Reader,
         arm: impl FnOnce(&mut Self, &mut Reader) -> T,
     ) -> T {
-        let outer = std::mem::take(&mut self.types);
+        let outer = std::mem::take(&mut self.readings);
         let outcome = context.scoped(|context| arm(self, context));
-        self.types = outer;
+        self.readings = outer;
 
         outcome
     }
