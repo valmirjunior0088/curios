@@ -107,7 +107,7 @@ pub struct Measurement {
 pub enum Spread {
     /// Some figure is a time, which moves between runs on one machine.
     Moves,
-    /// Every figure is a count the compiler or a pinned build decides, which repeats from run to run.
+    /// Every figure is a count the compiler or a pinned build decides, which repeats from run to run: read once in a group, and alike in each.
     Repeats,
 }
 

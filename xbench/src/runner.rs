@@ -138,7 +138,7 @@ fn grouped(sittings: Vec<Vec<Line>>) -> Result<Vec<Figure>, String> {
     Ok(figures)
 }
 
-/// Refuse figures `measurement`'s spread does not describe: one that moves from run to run read by a measurement stated to repeat, which its groups are too few to compare, or none read by one stated to move, which spends groups on readings that repeat.
+/// Refuse figures `measurement`'s spread does not describe: read by a measurement stated to repeat, one that moves from run to run, which its groups are too few to compare, and one that did not repeat ([`repeated`]); or none that moves read by one stated to move, which spends groups on readings that repeat.
 fn spread_held(measurement: &Measurement, figures: &[Figure]) -> Result<(), String> {
     let moving = figures.iter().find(|figure| figure.measure.moves());
 
@@ -149,12 +149,39 @@ fn spread_held(measurement: &Measurement, figures: &[Figure]) -> Result<(), Stri
             figure.name,
             figure.measure.name()
         )),
+        (Spread::Repeats, None) => repeated(measurement, figures),
         (Spread::Moves, None) => Err(format!(
             "{} is stated to move, and every figure it reads repeats",
             measurement.name
         )),
-        _ => Ok(()),
+        (Spread::Moves, Some(_)) => Ok(()),
     }
+}
+
+/// Refuse a figure that `measurement`, stated to repeat, did not read once in each group and alike in all: read again inside a group it is several things under one name, which a report reads as one, and read otherwise in another group it does not repeat.
+fn repeated(measurement: &Measurement, figures: &[Figure]) -> Result<(), String> {
+    for figure in figures {
+        if let Some(group) = figure.readings.iter().find(|group| group.len() > 1) {
+            return Err(format!(
+                "{} is stated to repeat, and reads {} {} times in one group, where a figure that repeats is read once",
+                measurement.name,
+                figure.name,
+                group.len()
+            ));
+        }
+
+        let mut readings = figure.readings.iter().flatten();
+        if let Some(first) = readings.next()
+            && let Some(other) = readings.find(|other| *other != first)
+        {
+            return Err(format!(
+                "{} is stated to repeat, and reads {} as {first} in one group and as {other} in another",
+                measurement.name, figure.name
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 /// Take a sitting of the measurement `measurement` and file it as its next record, numbered after `filed`, the ones already filed.

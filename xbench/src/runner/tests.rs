@@ -100,18 +100,52 @@ fn a_measurement_stated_to_move_that_reads_none_that_moves_refuses_the_sitting()
     );
 }
 
-/// Figures that agree with the statement leave the sitting to be filed, either way.
+/// A count named `looks`, read as `groups` hold it.
+fn looks(groups: &[&[u64]]) -> Figure {
+    Figure {
+        name: "looks".to_string(),
+        measure: Measure::Count,
+        size: None,
+        readings: groups.iter().map(|group| group.to_vec()).collect(),
+    }
+}
+
+/// A figure read again inside a group is several things printed under one name, which a report reads as one: a measurement stated to repeat names each thing it reads once.
+#[test]
+fn a_figure_a_measurement_stated_to_repeat_reads_twice_in_a_group_refuses_the_sitting() {
+    assert_eq!(
+        spread_held(&stated(Spread::Repeats), &[looks(&[&[1, 1], &[1, 1]])]),
+        Err(
+            "probe is stated to repeat, and reads looks 2 times in one group, where a figure that repeats is read once"
+                .to_string()
+        )
+    );
+}
+
+/// Two groups are what shows a figure repeating, so one that reads otherwise in the second is refused rather than filed with a span of two.
+#[test]
+fn a_figure_a_measurement_stated_to_repeat_reads_otherwise_in_another_group_refuses_the_sitting() {
+    assert_eq!(
+        spread_held(&stated(Spread::Repeats), &[looks(&[&[7], &[9]])]),
+        Err(
+            "probe is stated to repeat, and reads looks as 7 in one group and as 9 in another"
+                .to_string()
+        )
+    );
+}
+
+/// Figures that agree with the statement leave the sitting to be filed, either way: a count read alike in each group by a measurement stated to repeat, and beside a time, by one stated to move, a count read however its groups came out.
 #[test]
 fn figures_a_spread_describes_are_filed() {
     assert_eq!(
-        spread_held(&stated(Spread::Repeats), &[counted_in(Measure::Count)]),
+        spread_held(&stated(Spread::Repeats), &[looks(&[&[7], &[7]])]),
         Ok(())
     );
     assert_eq!(
         spread_held(
             &stated(Spread::Moves),
             &[
-                counted_in(Measure::Count),
+                looks(&[&[7, 8], &[9, 9]]),
                 counted_in(Measure::Microseconds)
             ]
         ),
