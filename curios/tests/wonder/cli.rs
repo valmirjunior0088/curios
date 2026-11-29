@@ -421,6 +421,26 @@ fn a_derived_witness_is_answered_with_its_body_at_core_elab() {
     assert!(part.contains("/std/Spell/record("), "{part}");
 }
 
+/// A program writing a witness's body out.
+const AUTHORED: &str = "struct Dot: pub Type {\n    x: /std/Nat,\n}\n\nsatisfy /std/Show(Dot) {\n    show(_) => \"dot\",\n}\n\n/std/print(\"\")\n";
+
+/// A witness whose body its author writes says so, as one the compiler writes says that: its answer shows the head alone, so who wrote the body is one word either way.
+#[test]
+fn a_written_witness_says_its_author_wrote_its_body() {
+    let root = temporary("authored-witness");
+    fs::create_dir_all(&root).unwrap();
+
+    let named = stdout(&curios(
+        &root,
+        &["wonder", "--name", "/witness~/std/Show/Show(/Dot)", "-"],
+        AUTHORED,
+    ));
+    assert_eq!(
+        named,
+        "/std/Show(Dot)\n│  authored\n├─ satisfy /std/Show(Dot)\n└─ [declaration] <stdin>:5:9\n"
+    );
+}
+
 /// A witness has no name a program writes, so the word that opens it is where a place answers it, as `--name` answers it; and the word stays the keyword it is.
 #[test]
 fn a_witness_is_answered_at_the_word_that_opens_it() {

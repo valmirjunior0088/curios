@@ -976,11 +976,17 @@ impl Described {
             Totality::Partial => "partial",
             Totality::Unfounded => "unfounded",
         });
-        let derived = stated.is_some_and(|stated| stated.derived);
+        // Who wrote a witness's body is said both ways: its answer shows the head, and the body, which says it, is left out.
+        let written = stated
+            .filter(|_| matches!(self.declared, Declared::Witness))
+            .map(|stated| match stated.derived {
+                true => "derived",
+                false => "authored",
+            });
         let words = [
             representation,
             adopted,
-            derived.then_some("derived"),
+            written,
             self.proof.then_some("proof"),
             totality,
         ]
