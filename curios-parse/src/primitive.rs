@@ -67,6 +67,20 @@ pub fn take_exact<'a>(expected: &'static str) -> impl Parser<'a, ()> {
     }
 }
 
+/// Consumes the keyword `expected`, the word standing here where it is that one, and yields its span: a word is the run of identifier characters, so `end` is not read off the head of `ending`. On another word the failure sits past the word and its report spans it, so the caret underlines the word rather than standing after it; where no word begins it sits here, as a missed literal's does, and backtracks at the choice point either way.
+///
+/// The failure holds the keyword alone, and what stood in its place is read off the source where a report asks: a grammar tries a keyword wherever an alternative could begin, so nearly every such failure is dropped unread, and one worded as it is raised would copy the run of punctuation ahead of it at every probe.
+pub fn take_keyword<'a>(expected: &'static str) -> impl Parser<'a, Span> {
+    move |state: ParserState<'a>| {
+        let (word, next) = state.take_while(is_identifier_char);
+
+        match word == expected {
+            true => Ok((state.span_to(&next), next)),
+            false => Err(ParserError::keyword(next, expected).from(state.offset())),
+        }
+    }
+}
+
 /// Consumes exactly `expected` characters — counted as `char`s, not bytes — and yields them; fails if the input ends first. How the lexical layer grabs one character to dispatch on via [`Parser::flat_map`], e.g. reading the character after a string-literal `\` escape.
 pub fn take_n<'a>(expected: usize) -> impl Parser<'a, &'a str> {
     move |state: ParserState<'a>| match state.take_n(expected) {

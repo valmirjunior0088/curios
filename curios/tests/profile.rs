@@ -1,4 +1,4 @@
-//! What `--profile` asks of an invocation: the stream it files, which `curios profile` folds, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; and the prelude's build under a recorder, a measurement `cargo xtask profile prelude` runs.
+//! What `--profile` asks of an invocation: the stream it files, which `curios profile` folds, and the map a sampling profiler names a hosted program's functions by, written only where it is asked; the bytes a stream reads a stage taking as its program grows, which no count the compiler keeps sees; and the prelude's build under a recorder, a measurement `cargo xtask profile prelude` runs.
 
 use {
     curios::{CABINET, TALLIES},
@@ -134,6 +134,49 @@ fn a_profile_reads_each_witness_of_a_module_as_a_group_of_its_own() {
             "{span} groups the witnesses as {witnesses:?}"
         );
     }
+}
+
+/// The bytes the spans named `span` took while the compiler ran `program` under `--profile`, in a directory of the test's `name`: what its allocator counted on their thread while they were entered, summed over their groups.
+fn taken(name: &str, program: &str, span: &str) -> u64 {
+    let root = Temporary::new("profile", name);
+    let stream = root.join("stream.pftrace");
+    let (output, map) = run(&root, program, &["--profile", stream.to_str().unwrap()]);
+    let _ = fs::remove_file(&map);
+    assert!(output.status.success(), "{output:?}");
+
+    fold_at(&stream)
+        .unwrap_or_else(|error| panic!("{}: {error}", stream.display()))
+        .summaries
+        .iter()
+        .filter(|summary| summary.name == span)
+        .map(|summary| {
+            summary
+                .memory
+                .expect("the compiler counts what it allocates")
+                .allocated
+        })
+        .sum()
+}
+
+/// A program whose result stands under `depth` parentheses, each around the next and none a blank apart.
+fn nested(depth: usize) -> String {
+    format!(
+        "/std/print(/std/Nat/to_str({}7{}))\n",
+        "(".repeat(depth),
+        ")".repeat(depth)
+    )
+}
+
+// A failure the grammar drops is worded by no one: a keyword tried where a parenthesis stands fails holding the keyword, and what stood in its place is read off the source only where a report asks. Worded where it is raised, each such failure copies the run of parentheses ahead of it, and a nesting twice as deep parses in four times the bytes.
+#[test]
+fn a_nesting_twice_as_deep_parses_in_about_twice_the_bytes() {
+    let [shallow, deep] =
+        [500, 1000].map(|depth| taken(&format!("nested-{depth}"), &nested(depth), "run_parser"));
+
+    assert!(
+        deep * 2 < shallow * 5,
+        "the parse takes {shallow} bytes at 500 levels and {deep} at 1000"
+    );
 }
 
 /// The prelude's build under a recorder: [`compile`] does what `curios-prelude`'s build script does, every root lowered, elaborated, erased and certified, its stream filed at `.artifacts/prelude.pftrace` beside this crate's manifest, and `curios profile`'s answer for it printed, which `curios profile` gives again, with any view, from the stream alone. `cargo xtask profile prelude` runs it.

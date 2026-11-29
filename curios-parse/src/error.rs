@@ -59,7 +59,7 @@ impl From<Vec<String>> for Stated {
 
 /// What a failure says.
 ///
-/// **Rendered where the failure is reported, not where it is raised.** A grammar tries a literal at every position an alternative could begin, and nearly every such failure is backtracked and dropped: one that formatted its message as it was raised would allocate for each. So a missed literal holds the literal, and what stood in its place is read off the source when a report asks; a message the grammar wrote is borrowed where it is a constant.
+/// **Rendered where the failure is reported, not where it is raised.** A grammar tries a literal at every position an alternative could begin, and nearly every such failure is backtracked and dropped: one that formatted its message as it was raised would allocate for each. So a missed literal holds the literal and a missed keyword the keyword, and what stood in its place is read off the source when a report asks; a message the grammar wrote is borrowed where it is a constant.
 #[derive(Debug, Clone)]
 enum Message {
     /// Facts in hand.
@@ -68,6 +68,8 @@ enum Message {
     Expected(&'static str),
     /// A literal that was there and must not be.
     Unexpected(&'static str),
+    /// A keyword that was not there: another word, which the failure spans, or no word at all.
+    Keyword(&'static str),
 }
 
 /// A parse failure: a message at a byte offset into its source. It also carries the commitment flag: an error [`commit`](crate::commit) marked aborts [`Parser::or`](crate::Parser::or) and the repetition combinators instead of being backtracked, and every other error backtracks. Outside this crate its fields are private: a report is read through [`ParserError::report`] or [`ParserError::format`], and a caller recovering past the failure reads what it was about through [`ParserError::tagged`].
@@ -119,6 +121,11 @@ impl ParserError {
         Self::saying(state, Message::Unexpected(unexpected))
     }
 
+    /// The failure of a keyword that is not the word read up to `state`: the keyword expected, and what was obtained in its place, the word the failure spans or, where none was read, what [`obtained`] says stands there.
+    pub(crate) fn keyword(state: ParserState, expected: &'static str) -> Self {
+        Self::saying(state, Message::Keyword(expected))
+    }
+
     fn saying(state: ParserState, message: Message) -> Self {
         Self {
             committed: false,
@@ -150,6 +157,17 @@ impl ParserError {
                     obtained(&self.source.text()[self.offset..])
                 ));
                 said.stating(format_args!("expected: `{expected}`"));
+            }
+            Message::Keyword(expected) => {
+                let word = &self.source.text()[self.from.unwrap_or(self.offset)..self.offset];
+                match word.is_empty() {
+                    true => said.stating(format_args!(
+                        "obtained: {}",
+                        obtained(&self.source.text()[self.offset..])
+                    )),
+                    false => said.stating(format_args!("obtained: `{word}`")),
+                }
+                said.stating(format_args!("expected: the keyword `{expected}`"));
             }
         }
 

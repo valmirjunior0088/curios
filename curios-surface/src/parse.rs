@@ -37,8 +37,8 @@ use {
     },
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_from,
-        is_blank, look_ahead, many0, mark, not_ahead, obtained, pure, run_parser, spanned, tagging,
-        take_eof, take_exact, take_n, take_while,
+        is_blank, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging, take_eof,
+        take_exact, take_keyword, take_n, take_while,
     },
     std::{cell::RefCell, collections::BTreeMap, iter, sync::Arc},
 };
@@ -575,30 +575,8 @@ fn parse_keyword<'a>(keyword: Keyword) -> impl Parser<'a, ()> {
 
 /// [`parse_keyword`], handing back where the word was read, the whitespace after it left out: where a contextual word stood, which the tree keeps ([`WordAt`](crate::WordAt)).
 fn parse_keyword_at<'a>(keyword: Keyword) -> impl Parser<'a, Span> {
-    let expected = keyword.spelling();
     move |state: ParserState<'a>| {
-        mark()
-            .and(spanned(take_while(is_identifier_char)))
-            .and(ahead())
-            .flat_map(
-                move |((start, (span, word)), rest)| match (word, expected == word) {
-                    (_, true) => pure(span).boxed(),
-                    ("", false) => fail(vec![
-                        format!("obtained: {}", obtained(rest)),
-                        format!("expected: the keyword `{expected}`"),
-                    ])
-                    .boxed(),
-                    // The report spans the word, so the caret underlines it rather than standing after it.
-                    (word, false) => fail_from(
-                        &start,
-                        vec![
-                            format!("obtained: `{word}`"),
-                            format!("expected: the keyword `{expected}`"),
-                        ],
-                    )
-                    .boxed(),
-                },
-            )
+        take_keyword(keyword.spelling())
             .and_drop(parse_whitespace)
             .parse(state)
     }

@@ -30,9 +30,9 @@ The parser combinator DSL behind both the `.crs` surface grammar (`curios-surfac
 
 ### A failure is rendered where it is reported
 
-**Decision.** A `ParserError` holds what its message is made of, and `report` renders it: a message the grammar wrote, borrowed where it is a constant, or the literal a primitive did not find, with what stood in its place read off the source when a report asks.
+**Decision.** A `ParserError` holds what its message is made of, and `report` renders it: a message the grammar wrote, borrowed where it is a constant, or the literal or the keyword a primitive did not find, with what stood in its place read off the source when a report asks.
 
-**Rationale.** A grammar tries a literal wherever an alternative could begin, so nearly every failure is backtracked and dropped unread. Formatted where it is raised, each of them allocates the text it obtained and the sentence around it.
+**Rationale.** A grammar tries a literal or a keyword wherever an alternative could begin, so nearly every failure is backtracked and dropped unread. Formatted where it is raised, each of them allocates the text it obtained and the sentence around it, and what a keyword obtains where no word stands is the run of punctuation ahead, as long as a nesting is deep.
 
 **Rejected.** A message built by a closure the error carries, which boxes what the enumeration states in a word.
 
