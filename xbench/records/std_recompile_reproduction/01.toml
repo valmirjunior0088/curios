@@ -1,0 +1,93 @@
+taken = 2026-11-29
+subject = "curios 0.17.0 (e3cee24cf)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "leaf/records"
+measure = "count"
+readings = [[3313], [3313]]
+
+[[figures]]
+name = "hub/records"
+measure = "count"
+readings = [[3312], [3312]]
+
+[[figures]]
+name = "hub/stored otherwise/its index"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/stored otherwise/what its declarations asked"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Cli/check/field_problems"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Cli/check/own"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Io/all"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Map/internal/Node/canonical"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Map/internal/Node/parted_above"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Map/internal/Node/remove"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Map/try_get/inserted_all"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Str/Valid/begins"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/Vec/append"
+measure = "count"
+readings = [[1], [1]]
+
+[[figures]]
+name = "hub/named apart//std/http/Request/with_header"
+measure = "count"
+readings = [[1], [1]]
