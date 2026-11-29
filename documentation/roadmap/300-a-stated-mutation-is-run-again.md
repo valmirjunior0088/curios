@@ -4,9 +4,10 @@
 
 ## What is missing today
 
-- 542 doc comments across 193 files state a mutation their test refuses (`Mutation-checked: …`), counted at `a6ac3aa7b`: 235 in `curios-cert`, 71 in `curios-elab`, 64 in `curios`, 39 in `curios-core`, 34 in `curios-analysis`, 26 in `curios-pipeline`, 22 in `curios-cps`, and fewer than 13 in each crate besides.
+- 558 doc comments across 194 files state a mutation their test refuses (`Mutation-checked: …`), counted at `1a6282c12`: 239 in `curios-cert`, 80 in `curios-elab`, 65 in `curios`, 40 in `curios-core`, 33 in `curios-analysis`, 28 in `curios-pipeline`, 22 in `curios-cps`, and fewer than 13 in each crate besides.
 - Each states its mutant in a sentence, "with `*position < arity` removed from `handed_on` in `curios-analysis/src/totality.rs`, the refusal is admitted", which no tool applies. About a quarter name a function, a test or a file.
 - Each was run once, where its test was written, by a script written for that change: it copies the file aside, replaces a text that occurs once with the mutant, runs the test's filter, says whether the test failed, and puts the file back. The script goes with its scratchpad, and nothing runs the mutation again.
+- A mutation that was run is not always stated: a test lands with its mutant in the script that ran it and no sentence in its comment, so the claim is held nowhere once the script is gone.
 - A claim that no longer holds is found by no check. One sentence names a function the tree no longer holds, `Walk::unify_index` (`curios-analysis/tests/driven/forcing.rs`), so its mutation cannot be applied as stated; and two claims written on 2026-11-28 survived the first run made of them, their tests passing with the mutant in place.
 
 ## Known
@@ -14,6 +15,17 @@
 - A mutant costs the rebuild of the crate it mutates and of the test binary holding its test, then that test. It has to build under the workspace's denied warnings, so a mutation that leaves a binding unread is no mutant. One in a crate the standard library's build parses through breaks that build before any test runs, and is checked by that crate's tests alone ([CLAUDE.md](../../CLAUDE.md)); one in `/std` needs the prelude built again.
 - The scripts written so far take the same six things: the file, the text to replace, its replacement, the packages, the test filter, and the test expected to fail; and refuse a text that does not occur exactly once.
 - The tree's rules a design meets: production code carries nothing only a test reads ([the Rust conventions](../../.claude/rules/rust.md)); a check is a step and a tool is pinned beside the task files (`xtask/tasks.toml`, which pins `cargo-nextest` and no mutation tool); what is stated as data and replayed by a crate of the workspace's own has two precedents, a ticket of [the soundness board](../../xboard/README.md) and a record of [the bench](../../xbench/README.md), whose long checks are sat by hand; and a mutation is put back from a copy kept beside it, never by a reset or a checkout ([CLAUDE.md](../../CLAUDE.md)).
+
+## What running one by hand shows
+
+- **A mutant has answers beyond caught and missed, and each is taken for another.** One that does not build runs no test: a driver that reads the tests' failures calls it missed, and one that reads the command's exit calls it caught, as an eager message put back in `take_keyword` left `ParserError::keyword` unused and read as a mutant the tests let through. One whose text is no longer there, stands three times, or was reflowed by the formatter leaves the tree as it was, and the run answers for the unmutated code. One that breaks what every test of its kind passes through fails its test before the claim is reached, a failure and no catch, as a test compilation's scope widened with `/test` panics the certifier first. And a test that fails with no mutant applied is failed by every mutant. So a run reads, in order: that the text was replaced, that the mutant built, that the test passes unmutated, that the named test failed, which other tests failed with it, and what the failure said.
+- **A mutant is written to build.** A mutation that stops calling a function, reading a binding or reaching an arm is no mutant until it keeps each in use: a condition made false where a call would be dropped, a literal changed where an arm would be removed, another call of the same module where an import would go unread. Some take several replacements, in one file or in two, where the mutated code and what keeps the rest working stand apart.
+- **The commonest mutant undoes the change its test came with**, the old rule put back or the new condition dropped: the fix's own hunk read backwards, which the tree before the fix shows with no mutant written.
+- **Putting a mutant back is where a run goes wrong.** Cargo tells a source's change by its time. A restore that copies every kept file moves the time of files no mutant touched, and each mutant builds the low crates again; one that keeps the file's first time leaves the mutant's build standing, and the next build links the mutated crate, as `/std` failed to elaborate under a parser already put back. A run stopped between the replacement and the restore leaves the mutant in the tree, and a copy kept where a reboot clears goes with the reboot. After a round a binary's last build is a mutant's until something builds it again, so the probe asked next is answered by mutated code.
+- **In place, a round holds the tree.** Nothing else is edited, built, probed or committed until it ends, and a peer session building in the same checkout builds the mutant and slows each run severalfold. A copy frees the tree for a cold build of its own, a second target directory, and the artifacts a checkout fetches once: the Unicode database, the launcher and Binaryen's cache.
+- **What one costs follows where it sits.** A mutant of a leaf crate costs that crate's rebuild and its test; one whose test is an integration test of `curios` links the compiler again; one in a crate the prelude's build reads elaborates `/std` again, and once more for the next mutant elsewhere; and the jig's tests run whole, a mutant of the bench or of the task runner taking all of them. A round is ordered for it, the prelude's crates last.
+- **Not every mutant is of Rust.** One is written of a page's template, of a `.crs` source of the library, of a task file and of a generated grammar, which a replacement of text reaches and a tool that mutates Rust does not.
+- **A mutant that is missed ends one of three ways**: its test tightened, its claim narrowed to what was shown, or a second statement of one rule found, the test holding one site and the mutant changing another.
 
 ## What peers do
 
@@ -26,10 +38,10 @@
 
 ## Open
 
-- What a stated mutation is written as, of the five forms or another, and who holds it: its test, the code it mutates, or a place of its own.
+- What a stated mutation is written as, of the five forms or another, who holds it, its test, the code it mutates, or a place of its own, and whether it is one replacement or several, in one file or more.
 - What applies it and puts it back, a crate of the workspace's own or a pinned tool, and over the tree in place or a copy.
 - When one runs: by name, over what a change touched, as a measurement sat by hand, or at a step.
 - Whether generated mutants stand beside the stated ones, and what is done about those no test should catch.
-- What an answer is called, and where a claim that no longer applies or no longer holds is reported.
-- What becomes of the 542 sentences as they stand, each of whose mutants is recoverable only from its prose.
+- What an answer is called, `caught` and `missed` being the words most runs have used, where a claim that no longer applies or no longer holds is reported, and whether a stated mutation says what its failure reads, so that a failure for another reason is told from a catch.
+- What becomes of the 558 sentences as they stand, each of whose mutants is recoverable only from its prose.
 - Not measured: what a mutant costs in each crate, and what `cargo-mutants` finds over one crate that its stated mutations miss.
