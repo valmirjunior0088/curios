@@ -62,7 +62,7 @@ fn at_every_sort(
 }
 
 /// `value` at one assignment of the sorts its declaration leaves open: as it stands where the declaration leaves none.
-fn at_sorts<B: Bound>(value: &B, sorts: &[Quality]) -> B {
+pub fn at_sorts<B: Bound>(value: &B, sorts: &[Quality]) -> B {
     match sorts.is_empty() {
         true => value.clone(),
         false => instantiate_qualities(value, sorts),

@@ -4,6 +4,8 @@
 //!
 //! **Carried where a walk over a baseline judges nothing.** An item the walk does not judge again — adopted, or never visited — that the elaborator made again arrives saying what the elaborator stated. The baseline holds it to every judgment ([`Filed::holds`](crate::Filed::holds)), so what the walk that certified the baseline stated of it is what this certifier would state: a mark changes no reduct, and a binder's name no judgment. It takes those statements, keeping its own names and places ([`carried_marks`]).
 //!
+//! **Asked as the judgment reads the declaration.** The judgment reads a declaration under its own constraints, at every assignment of the sorts it leaves open, and never at the parameter ([`at_sorts`]), and a mark is asked the same way: each binder's type under the declaration's constraints, assumed as its statement begins, at each assignment, and a binder binds a proof where every assignment answers that it does. That is what a mark states, the case every instantiation agrees on: a binder at a family declared into `Prop` binds one at a sort the declaration leaves open, and one at a value of that sort none. A question asked before the declaration's constraints are assumed reads the previous declaration's, which answer an instance of this one's only by chance.
+//!
 //! **A mark refuses nothing.** A binder's type, or a payload's, that this certifier's reading does not answer within the budget is stated as binding no proof, which costs a reduction where the binder is substituted and changes no reduct. A refused type is the judgment's to refuse, where it is judged.
 
 #[cfg(test)]
@@ -11,17 +13,19 @@ mod tests;
 
 use {
     super::Certifier,
-    crate::bears_proof,
+    crate::{at_sorts, bears_proof},
     curios_core::{
-        Bound, Definition, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders, Telescope,
-        Term,
+        Bound, Definition, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders, Quality,
+        Telescope, Term, UniverseContext,
     },
     std::convert::Infallible,
 };
 
-/// The marking walk's questions, answered by this certifier's reading under the binders the walk has entered.
+/// The marking walk's questions, answered by this certifier's reading under the binders the walk has entered, at every assignment of the sorts the declaration leaves open.
 struct Asking<'k, 's> {
     certifier: &'k mut Certifier<'s>,
+    /// The scheme the declaration is generalized under, whose sorts each question is asked at every assignment of.
+    universes: &'k UniverseContext,
     /// The binders entered, each with its type where the walk gave one, innermost last: what a question about a type naming one reads its type by.
     entered: Vec<(Free, Option<Term>)>,
 }
@@ -31,15 +35,20 @@ impl ProofBinders for Asking<'_, '_> {
 
     fn proves(&mut self, type_: &Term) -> Result<bool, Infallible> {
         let entered = &self.entered;
+        let Some(mut assignments) = assignments(self.universes) else {
+            return Ok(false);
+        };
 
-        Ok(self.certifier.scoped(|certifier| {
-            for (binder, type_) in entered {
-                if let Some(type_) = type_ {
-                    certifier.assume(binder, type_);
+        Ok(assignments.all(|sorts| {
+            self.certifier.scoped(|certifier| {
+                for (binder, type_) in entered {
+                    if let Some(type_) = type_ {
+                        certifier.assume(binder, &at_sorts(type_, &sorts));
+                    }
                 }
-            }
 
-            bears_proof(certifier, type_).unwrap_or(false)
+                bears_proof(certifier, &at_sorts(type_, &sorts)).unwrap_or(false)
+            })
         }))
     }
 
@@ -55,10 +64,22 @@ impl ProofBinders for Asking<'_, '_> {
     }
 }
 
-/// `term`, a scope's body with `binders[k]` standing for its loose index `k`, with every binder a function literal or a `let` binds in it stating whether it binds a proof.
-fn stated_term(certifier: &mut Certifier, term: &Term, binders: &[Term]) -> Term {
+/// The assignments of the sorts `universes` leaves open, at each of which a mark is asked: one, of none, where it leaves none. `None` past the count a judgment admits, where every mark states no proof, since the declaration's judgment is refused ([`UniverseContext::QUALITY_LIMIT`]).
+fn assignments(universes: &UniverseContext) -> Option<impl Iterator<Item = Vec<Quality>>> {
+    (universes.quality_count <= UniverseContext::QUALITY_LIMIT)
+        .then(|| Quality::assignments(universes.quality_count))
+}
+
+/// `term`, a scope's body with `binders[k]` standing for its loose index `k`, of a declaration generalized under `universes`, with every binder a function literal or a `let` binds in it stating whether it binds a proof.
+fn stated_term(
+    certifier: &mut Certifier,
+    universes: &UniverseContext,
+    term: &Term,
+    binders: &[Term],
+) -> Term {
     let asked = &mut Asking {
         certifier,
+        universes,
         entered: Vec::new(),
     };
     match term.stating_proofs_under(asked, binders) {
@@ -67,37 +88,62 @@ fn stated_term(certifier: &mut Certifier, term: &Term, binders: &[Term]) -> Term
     }
 }
 
-/// `entry` with every binder its body and its stated type bind stating whether it binds a proof.
+/// `entry` with every binder its body and its stated type bind stating whether it binds a proof, under no constraint, as the entry is judged.
 pub fn stated_entrypoint(certifier: &mut Certifier, entry: &Entrypoint) -> Entrypoint {
+    let universes = UniverseContext::empty();
+    certifier.assume_universes(&universes);
+
     Entrypoint {
-        body: stated_term(certifier, &entry.body, &[]),
+        body: stated_term(certifier, &universes, &entry.body, &[]),
         type_: entry
             .type_
             .as_ref()
-            .map(|type_| stated_term(certifier, type_, &[])),
+            .map(|type_| stated_term(certifier, &universes, type_, &[])),
     }
 }
 
-/// Whether each binder of `telescope` binds a proof, each asked at its type under the binders before it.
-fn telescope_proofs<B: Bound>(certifier: &mut Certifier, telescope: &Telescope<B>) -> Vec<bool> {
-    certifier.scoped(|certifier| {
-        let mut proofs = Vec::new();
-        let mut cursor = telescope.cursor();
-        while let Some((_, type_)) = cursor.entry() {
-            proofs.push(bears_proof(certifier, &type_).unwrap_or(false));
-            certifier.advance_assumed(&mut cursor, &type_);
-        }
+/// Whether each binder of `telescope`, of a declaration generalized under `universes`, binds a proof, each asked at its type under the binders before it, at every assignment of the sorts the declaration leaves open.
+fn telescope_proofs<B: Bound>(
+    certifier: &mut Certifier,
+    universes: &UniverseContext,
+    telescope: &Telescope<B>,
+) -> Vec<bool> {
+    let Some(assignments) = assignments(universes) else {
+        return vec![false; telescope.len()];
+    };
 
-        proofs
-    })
+    assignments
+        .map(|sorts| {
+            let telescope = at_sorts(telescope, &sorts);
+            certifier.scoped(|certifier| {
+                let mut proofs = Vec::new();
+                let mut cursor = telescope.cursor();
+                while let Some((_, type_)) = cursor.entry() {
+                    proofs.push(bears_proof(certifier, &type_).unwrap_or(false));
+                    certifier.advance_assumed(&mut cursor, &type_);
+                }
+
+                proofs
+            })
+        })
+        .reduce(|every, one| {
+            every
+                .iter()
+                .zip(one)
+                .map(|(every, one)| *every && one)
+                .collect()
+        })
+        .expect("a scheme has an assignment of its sorts")
 }
 
-/// `declaration` with each of its parameters and each payload binder of each case stating whether it binds a proof, each asked at its type under the binders before it.
+/// `declaration` with each of its parameters and each payload binder of each case stating whether it binds a proof, each asked at its type under the binders before it, under the family's constraints.
 pub fn stated_entry(certifier: &mut Certifier, declaration: &InductDecl) -> InductDecl {
-    let params = telescope_proofs(certifier, declaration.arity());
+    let universes = declaration.universe_context();
+    certifier.assume_universes(universes);
+    let params = telescope_proofs(certifier, universes, declaration.arity());
 
     stating_parameters(declaration.clone(), &params).with_cases(|case| {
-        let proofs = telescope_proofs(certifier, &declaration.signature(case));
+        let proofs = telescope_proofs(certifier, universes, &declaration.signature(case));
         case.with_proofs(&proofs[declaration.param_count()..])
     })
 }
@@ -118,15 +164,22 @@ fn stating_parameters(declaration: InductDecl, proofs: &[bool]) -> InductDecl {
     declaration.with_arity(arity)
 }
 
-/// `item` with every binder its terms bind and every payload of the families it declares stating whether it binds a proof, as this certifier reads each. What it states of each name the item defines is the judgment's ([`check_definition`](super::check_definition), [`check_rec_group`](super::check_rec_group)).
+/// `item` with every binder its terms bind and every payload of the families it declares stating whether it binds a proof, as this certifier reads each under the item's constraints. What it states of each name the item defines is the judgment's ([`check_definition`](super::check_definition), [`check_rec_group`](super::check_rec_group)).
 pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
     match item {
-        Item::Let(definition) => Item::Let(Box::new(Definition {
-            type_: stated_term(certifier, &definition.type_, &[]),
-            body: stated_term(certifier, &definition.body, &[]),
-            ..(**definition).clone()
-        })),
+        Item::Let(definition) => {
+            let universes = &definition.universe_context;
+            certifier.assume_universes(universes);
+
+            Item::Let(Box::new(Definition {
+                type_: stated_term(certifier, universes, &definition.type_, &[]),
+                body: stated_term(certifier, universes, &definition.body, &[]),
+                ..(**definition).clone()
+            }))
+        }
         Item::Rec(rec) => {
+            let universes = rec.universe_context();
+            certifier.assume_universes(universes);
             let members = rec
                 .exports()
                 .iter()
@@ -136,7 +189,7 @@ pub fn stated_marks(certifier: &mut Certifier, item: &Item) -> Item {
                 .collect::<Vec<_>>();
             let group = rec
                 .group()
-                .map_members(|body| stated_term(certifier, body, &members));
+                .map_members(|body| stated_term(certifier, universes, body, &members));
 
             Item::Rec(rec.with_group(group))
         }
