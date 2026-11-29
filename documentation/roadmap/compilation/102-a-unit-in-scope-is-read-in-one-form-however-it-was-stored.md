@@ -10,7 +10,7 @@
 
 ## Known
 
-- Within a unit, what a declaration reads of its neighbours is held to one form by [A declaration reads its neighbours as their unit stores them](101-a-declaration-reads-its-neighbours-as-their-unit-stores-them.md): every one is consed in one table of the compile as it is published, however it was come by.
+- Within a unit, what a declaration reads of its neighbours is one form ([A declaration is a function of what it reads](../../design/compilation/a-declaration-is-a-function-of-what-it-reads.md)): every one is consed in one table of the compile as it is published, however it was come by, a kept one as it is first read.
 - Handing a unit on as a cabinet would restore it does not make one form: what a cabinet restores moves with its merges.
 - Consing where a unit is assembled is rejected in `curios-unit`'s README, a keystroke paying for a unit nothing follows and no cabinet files; storing every item of a unit as one run at each filing rewrites the unit whole for a leaf edit, which the same README rejects.
 
