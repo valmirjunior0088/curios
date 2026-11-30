@@ -12,7 +12,7 @@
 //!
 //! **The `Eql` body.** `eql` matches its two arguments in turn: an arm per constructor on the first, and inside it a one-arm match on the second at the same constructor — its payloads compared pairwise through `Eql/eql` under `&&`, `true` when there is nothing to compare — with a `| _ => false` default for every other constructor. A struct compares its projections the same way, with no match. Proofs do not take part. The two laws are proved of that comparison, each over the comparison built again, so each proof reads the method's own spelling by reduction: `eq` by an arm for every pair of constructors ([`equal_where_eql`]), and `refl` by an arm a constructor ([`eql_to_itself`]), each payload's part through the concept's own law at that payload, a witness goal of its own as the method's is.
 //!
-//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers fold through `lexicographic` first-difference-wins. A proof contributes no piece, which under that fold is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slot is left unfilled, so the key's `Eql` witness is resolved as it would be for a written literal that omitted it. `lt` and `le` are `Ordering/is_lt` and `is_le` of that comparison built again, so the two laws that say so are `Eq/refl()`. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: `lexicographic` folds by a step, `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
+//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slot is left unfilled, so the key's `Eql` witness is resolved as it would be for a written literal that omitted it. `lt` and `le` are `Ordering/is_lt` and `is_le` of that comparison built again, so the two laws that say so are `Eq/refl()`. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
 
 use {
     super::{Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with},
@@ -1553,7 +1553,9 @@ impl<'c> Pieces<'c> {
         self.applied(context, site, self.row.ord, index, operands)
     }
 
-    /// The first `count` answers folded by `lexicographic`, first difference wins: at every value the whole comparison, and at fewer the answer the next one is stepped after, which the laws' proofs take a step at a time.
+    /// The first `count` answers in turn, first difference wins: at every value the whole comparison, at fewer the answer the next one is stepped after, which the laws' proofs take a step at a time, and `eq` at none.
+    ///
+    /// **An answer is computed only where every one before it is `eq`.** Each past the first stands in the `eq` arm of a match on the ones before it, where an argument would be computed before its call whatever they said. The match has an arm for each answer, so it is what `/std/Ordering/then` unfolds to, and its laws apply to the fold as they stand.
     fn folded(
         &self,
         context: &mut Context,
@@ -1561,11 +1563,22 @@ impl<'c> Pieces<'c> {
         count: usize,
         sides: [Side<'_>; 2],
     ) -> Term {
-        let pieces = (0..count)
-            .map(|index| self.piece(context, site, index, sides))
-            .collect::<Vec<_>>();
-        let items = list(context, pieces);
-        site.at(syn_call(self.row.lexicographic, [items]))
+        let OrdDerivation { lt, eq, gt, .. } = self.row;
+        let mut folded = None;
+        for index in 0..count {
+            let answer = self.piece(context, site, index, sides);
+            folded = Some(match folded {
+                None => answer,
+                Some(before) => {
+                    let arms = [(lt, syn_call(lt, [])), (eq, answer), (gt, syn_call(gt, []))].map(
+                        |(name, body)| (Atom::from(name.qualifier().last()), Vec::new(), body),
+                    );
+                    site.at(Term::induct_match_marked(before, goal(context), arms, None))
+                }
+            });
+        }
+
+        folded.unwrap_or_else(|| site.at(syn_call(eq, [])))
     }
 
     /// The whole comparison.
@@ -1694,7 +1707,7 @@ impl<'c> Pieces<'c> {
 
     /// Each value's equation from `held`, a proof that the comparison answers `eq`, in the values' order, beside the proofs it binds on the way, outermost first: the concept's own law at a value gives that value's equation from its answer being `eq`.
     ///
-    /// **The hypothesis is taken apart a step at a time.** `lexicographic` steps each answer after the fold of the ones before it, so each shorter fold is the first answer of the next step, bound once, and a value's own answer is the second.
+    /// **The hypothesis is taken apart a step at a time.** Each answer is stepped after the ones before it, so each shorter fold is the first answer of the next step, bound once, and a value's own answer is the second.
     fn equations(
         &self,
         context: &mut Context,

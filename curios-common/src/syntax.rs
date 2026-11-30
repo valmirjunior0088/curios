@@ -707,15 +707,17 @@ pub struct SpellDerivation {
     pub hidden: SyntaxName,
 }
 
-/// The names a derived `Ord` witness body is written with: its own method, applied to each payload pair; the names its laws' proofs apply ([`OrdLaws`]); and the two `/std/ops/Ord` combinators the body folds their answers through — `lexicographic` within one constructor, `by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed — and `Ordering/is_lt` and `is_le`, which read `lt` and `le` off the same comparison.
+/// The names a derived `Ord` witness body is written with: its own method, applied to each payload pair; the names its laws' proofs apply ([`OrdLaws`]); and what the body takes their answers in turn through — a match on `Ordering`'s three answers within one constructor, `/std/ops/Ord/by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed — and `Ordering/is_lt` and `is_le`, which read `lt` and `le` off the same comparison.
 ///
-/// No string machinery, and deliberately: `lexicographic` takes the payload answers alone, where `Spell`'s renderers take a constructor path. An `Ordering` has no text to re-parse and no report to read, so the path would be a literal nothing consumes — and carrying one would put every `/std/Str` name back into this row's vocabulary for a value that is never rendered.
+/// No string machinery, and deliberately: the match takes the payload answers alone, where `Spell`'s renderers take a constructor path. An `Ordering` has no text to re-parse and no report to read, so the path would be a literal nothing consumes — and carrying one would put every `/std/Str` name back into this row's vocabulary for a value that is never rendered.
 #[derive(Debug, Clone, Copy)]
 pub struct OrdDerivation {
     pub ord: ConceptField,
-    pub lexicographic: SyntaxName,
     pub by_tag: SyntaxName,
+    /// The three answers, which the match taking one answer after another has an arm for each of.
+    pub lt: SyntaxName,
     pub eq: SyntaxName,
+    pub gt: SyntaxName,
     pub is_lt: SyntaxName,
     pub is_le: SyntaxName,
     pub laws: OrdLaws,
@@ -723,7 +725,7 @@ pub struct OrdDerivation {
 
 /// The names the proofs of a derived `Ord`'s laws apply, beside what the comparison itself is written with.
 ///
-/// Two laws of the concept, each applied to a payload as the method is; the law every order's answers obey at three values, which is each payload's part of `trans`; the laws of the step `lexicographic` folds by, which carry a proof from one payload to the next; and `by_tag`'s, which ask for the payloads' part where two constructors are one. The proofs also conclude equations and close on the inhabitant of `True`, which [`SyntaxRegistry::equality`] and [`SyntaxRegistry::proof`] name.
+/// Two laws of the concept, each applied to a payload as the method is; the law every order's answers obey at three values, which is each payload's part of `trans`; the laws of the step `/std/Ordering/then`, which unfolds to that match and which carry a proof from one payload to the next; and `by_tag`'s, which ask for the payloads' part where two constructors are one. The proofs also conclude equations and close on the inhabitant of `True`, which [`SyntaxRegistry::equality`] and [`SyntaxRegistry::proof`] name.
 #[derive(Debug, Clone, Copy)]
 pub struct OrdLaws {
     /// The law that `ord` answers the flipped answer with its operands swapped.
@@ -874,9 +876,10 @@ impl Derivation<'_> {
                 .collect(),
             Derivation::Ord(&OrdDerivation {
                 ord: _,
-                lexicographic,
                 by_tag,
+                lt,
                 eq,
+                gt,
                 is_lt,
                 is_le,
                 laws,
@@ -884,9 +887,10 @@ impl Derivation<'_> {
                 .into_iter()
                 .chain(
                     [
-                        lexicographic,
                         by_tag,
+                        lt,
                         eq,
+                        gt,
                         is_lt,
                         is_le,
                         equality.family,
@@ -919,7 +923,9 @@ impl Derivation<'_> {
                     [
                         then,
                         last,
-                        ord.lexicographic,
+                        ord.lt,
+                        ord.eq,
+                        ord.gt,
                         hash.delimited,
                         equality.family,
                         equality.refl,
@@ -944,13 +950,14 @@ impl Derivation<'_> {
             Derivation::Eql(row) => row.targets().collect(),
             Derivation::Ord(&OrdDerivation {
                 ord,
-                lexicographic,
                 by_tag,
+                lt,
                 eq,
+                gt,
                 is_lt,
                 is_le,
                 laws,
-            }) => [ord.concept, lexicographic, by_tag, eq, is_lt, is_le]
+            }) => [ord.concept, by_tag, lt, eq, gt, is_lt, is_le]
                 .into_iter()
                 .chain(laws.lemmas())
                 .collect(),

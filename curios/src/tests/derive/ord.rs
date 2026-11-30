@@ -28,6 +28,42 @@ fn derived_order_ranks_constructors_then_payloads() {
     assert_eq!(run(source), b"lt gt lt gt eq lt lt ");
 }
 
+// An answer past the first difference is not computed. The second payload is a tower whose every level holds the one below it twice: built in a step a level, and compared with its equal by following each path, which at 64 levels never ends. So a comparison its first payload decides ends only where it computes no other, over a struct's fields and a constructor's payloads. The depth is read as the program runs, so the comparison is the program's and not the compiler's.
+#[test]
+fn an_answer_past_the_first_difference_is_not_computed() {
+    let source = r#"
+        use /std/{Nat, List, Io, Proc, Show, Str, print};
+        use /std/ops/{Eql, Ord};
+
+        induct Tree: Type | leaf() | node(Tree, Tree) end
+        satisfy Eql(Tree) { .. }
+        satisfy Ord(Tree) { .. }
+
+        struct Fields: Type { first: Nat, second: Tree }
+        satisfy Eql(Fields) { .. }
+        satisfy Ord(Fields) { .. }
+
+        induct Payloads: Type | both(Nat, Tree) | neither() end
+        satisfy Eql(Payloads) { .. }
+        satisfy Ord(Payloads) { .. }
+
+        let tower(n: Nat) -> Tree =>
+            match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
+
+        let entry() -> Io({}) =>
+            let arguments = Proc/args()!;
+            let tall = tower(64 + (List/length(arguments) - List/length(arguments)));
+            let fields =
+                Ord/ord(Fields { first = 0, second = tall }, Fields { first = 1, second = tall });
+            let payloads = Ord/ord(Payloads/both(1, tall), Payloads/both(0, tall));
+            print(Str/flatten([Show/show(fields), " ", Show/show(payloads)]));
+
+        entry()
+        "#;
+
+    assert_eq!(run(source), b"lt gt");
+}
+
 // The comparison operators dispatch through the `lt` and `le` every `Ord` states, so a type that derives its order compares with them, as `/std`'s derived `Month` and `Ordering` and its written tuples and unit do: a derived `lt` is strict, and `>` and `>=` read `lt` and `le` over the operands swapped. A `>` read unswapped breaks the bounds `/std` states over `>` and `>=` before any test runs, so the swap is held here by the fixture alone.
 #[test]
 fn every_order_answers_the_comparison_operators() {
