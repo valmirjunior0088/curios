@@ -2,7 +2,7 @@
 //!
 //! The rule is the totality decision's, *A call in a callback is graded where its callee applies it* (`documentation/design/soundness/totality-of-the-erased-program.md`). The witnesses are `Spell`'s, a concept with one method and no law, so a refusal is derived by editing the method alone.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 // A witness handed on inside another witness's application is graded where each applies what it is handed: `List`'s witness applies its element witness's method to elements below its list, and that element witness, `List`'s again, applies the document's own to elements below those, so the method's call on a list of lists of children descends, and a proof reaching the document's spelling is formed. The refusal hands a list built around the argument itself.
 #[test]
@@ -795,4 +795,55 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
     .by_certifier_in("/spin", |error| {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
+}
+
+// A definition held at a field is one held in its member's own record: a record a field lambda answers is its own call's, and a definition applied at one of its fields is called there, its summary grading what it is handed. `w`'s field `make` answers a record holding `hold` applied to a lambda, which `hold`'s field lambda applies below `k`, so the lambda's call of `make` descends, the record a struct or a tuple. The refusal has `hold` apply it at `k` itself.
+//
+// Mutation-checked: with a record a field lambda answers read as its member's, the certifier refuses each control.
+#[test]
+fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summary() {
+    for (answered, made, reached) in [
+        (
+            "struct Box: Type { inner: Inner }\n\n        struct Outer: Type { make: (Nat) -> Box }",
+            "Box { inner = hold(k, (j) => w.make(j).inner.step(0)) }",
+            "inner",
+        ),
+        (
+            "struct Outer: Type { make: (Nat) -> {Inner, Nat} }",
+            "(hold(k, (j) => w.make(j).0.step(0)), 0)",
+            "0",
+        ),
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat};
+        use /std/Bool/{True};
+
+        struct Inner: Type { step: (Nat) -> True }
+
+        ${answered}
+
+        let hold(k: Nat, g: (Nat) -> True) -> Inner =>
+            Inner { step = (_) => match k | 0 => True/qed() | p + 1 => g(p) end };
+
+        let w: Outer = Outer { make = (k) => ${made} };
+
+        let _ = w.make(3).${reached}.step(0);
+        /std/print("ok")
+        "#,
+                answered,
+                made,
+                reached,
+            ),
+            b"ok",
+        )
+        .refused(&[("g(p)", "g(k)")])
+        .by_elaborator_in("/w", |error| {
+            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+        })
+        .by_certifier_in("/w", |error| {
+            matches!(error, curios_cert::Error::NotTotal { .. })
+        });
+    }
 }

@@ -1048,18 +1048,21 @@ fn check_rules(
         // Anything else — a non-Π expectation, a plicity or arity mismatch — falls through, so the refusal keeps its ordinary inferred-versus-expected shape.
     }
 
+    // Whether a record literal here is one whose fields are parts. A field lambda binds its parameters as the leading lambdas do, so its body is met under the same mark, and a record it answers is no member's.
+    let record = parameters && certifier.calls.answers_member_record();
+
     // The Σ-introduction rule stated directly: a tuple literal checks against a dependent telescope entry-wise, each component at its entry's type opened over the actual preceding components. Inference cannot reach this verdict — inferring the components independently manufactures a non-dependent tuple type whose telescope binds nothing, and no conversion can relate that to a telescope whose later entries mention its binders.
     //
     // At a Σ and at nothing else. A structure's type has one literal, the structure's own, which names it and is inferred: a tuple literal held at one would be a value no projection reads, since a slot of a structure reads that structure's literal alone (`curios_core::project_literal`). Any other expectation falls through, so the mismatch keeps its ordinary inferred-versus-expected shape.
     if let Subterm::Tuple(Tuple { fields, .. }) = &**term {
         let reduced = certifier.reduce_forced(expected.clone())?;
         if let Subterm::TupleType(TupleType { telescope }) = &*reduced {
-            return check_fields(certifier, fields, telescope, parameters, assumed.as_ref());
+            return check_fields(certifier, fields, telescope, record, assumed.as_ref());
         }
     }
 
     // A structure's literal leading a member body, under its leading lambdas, is the record whose fields are parts of their own: its rule checks each as the part it is. Taken back past the judgment, which a remembered typing answers without reading it.
-    if parameters && matches!(&**term, Subterm::Struct(_)) {
+    if record && matches!(&**term, Subterm::Struct(_)) {
         certifier.calls.mark_record();
     }
     // A structure's literal handed where its callee applies it hands each field what its path is applied with, as a tuple's does above.

@@ -173,6 +173,16 @@ impl Calls {
         self.record = true;
     }
 
+    /// Whether what the body being checked answers is its member's record, or a record held at a field of one: the body is the leading lambdas', where a field lambda answers a record of its own call, whose fields are no parts.
+    pub fn answers_member_record(&self) -> bool {
+        self.frames.last().is_some_and(|frame| {
+            frame
+                .caller
+                .as_ref()
+                .is_some_and(|(caller, _)| frame.parts[*caller].path.is_empty())
+        })
+    }
+
     /// Whether the record literal about to be typed is one [`Calls::mark_record`] marked, clearing the mark for the judgments after it.
     pub fn take_record(&mut self) -> bool {
         mem::take(&mut self.record)
