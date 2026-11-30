@@ -26,7 +26,7 @@ pub enum WireLeaf {
     Handle,
 }
 
-/// The type of one value crossing the host boundary — a closed *subset of guest types*, not a vocabulary of wire shapes. Nothing below the type distinguishes `Bytes` from `Handle`: they share a wasm `ValType`, a wasmtime `FuncType` slot, and a load/force/embed path. What separates them is only the guest type `curios-core`'s `wire_term` builds, which is why each variant is spelled the way its guest type is.
+/// The type of one value crossing the host boundary — a closed *subset of guest types*, not a vocabulary of wire shapes. Each variant is spelled the way its guest type is, which `curios-core`'s `wire_term` builds of it.
 ///
 /// The scalar cases matter to codegen: a `Bool` or a `Byte` crosses as its raw wasm `i32` word, and a `Nat` or `Int` is narrowed to a raw wasm `i64` — an i31 read signed and widened, and a boxed magnitude the `i64` cannot hold refused, the one place either narrows by refusing. An `Flt` is read out of its boxed `f64` and crosses as a raw wasm `f64`, every bit kept by the native runtime; a JavaScript host receives a `Number`, and the WebAssembly JavaScript interface leaves a NaN's sign and payload to the engine in both directions, so a NaN's bits are guaranteed only against the native runtime. A scalar result comes back the same way, as the raw number, and the guest boxes it ([`WireScalar`] says why). A `Byte` is a word below 256 in both directions and is not a list element: `List(Byte)` is the `Bytes` a row already spells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -69,7 +69,7 @@ pub enum WireScalar {
     Flt,
 }
 
-/// A wire type that crosses as a reference: a flat payload the guest forces on the way out and embeds back into a rope on the way in, or, for a handle, the reference it is, which the guest does neither to.
+/// A wire type that crosses as a reference: a flat payload the guest forces on the way out and embeds back into a rope on the way in, or, for a handle, the reference it is, which the guest does neither to. An option of either crosses as it does, or as null.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum WireReference {
@@ -88,7 +88,7 @@ pub enum WireShape {
 
 /// What a wire type crosses the boundary as at the Wasm level, in either direction: the one statement the emitter types an import by and a runtime answers it by, so the two ends have no mapping of their own to keep alike.
 ///
-/// A scalar is the number it is. A reference is a flat payload, an array the guest forces a value to on the way out and embeds back on the way in: bytes for a packed run, and for a list one element a value, a scalar as a lone one crosses, a byte string as its own payload and a handle as itself. A handle has no payload: it crosses as the reference it is, or as null where a reply carries none. An option crosses as its element's list would, holding the one value `some` holds, and `none` as null ([`WireType::admits_null`]): so `none` costs nothing to cross, and `some` crosses by every path a list already does.
+/// A scalar is the number it is. A reference is a flat payload, an array the guest forces a value to on the way out and embeds back on the way in: bytes for a packed run, and for a list one element a value, a scalar as a lone one crosses, a byte string as its own payload and a handle as itself. A handle has no payload: it crosses as the reference it is, or as null where a reply carries none. An option of a reference, a byte string or a handle, crosses as that reference, and an option of a scalar, which has no null, as its element's list would, holding the one value `some` holds; `none` crosses as null either way ([`WireType::admits_null`]). So `none` costs nothing to cross, and `some` crosses by a path its value or a list already has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Carrier {
     /// A raw `i64`: a `Nat` or an `Int`.
@@ -97,15 +97,15 @@ pub enum Carrier {
     I32,
     /// A raw `f64`: an `Flt`.
     F64,
-    /// An array of `i8`: a `Bytes`.
+    /// An array of `i8`: a `Bytes`, or an option of one.
     Bytes,
-    /// An array of `i64`: a list of `Nat` or of `Int`.
+    /// An array of `i64`: a list or an option of `Nat` or of `Int`.
     Longs,
-    /// An array of `i32`: a list of `Bool`.
+    /// An array of `i32`: a list or an option of `Bool`.
     Words,
     /// An array of references, each what its element crosses as: a list of `Bytes`, its payloads, or of `Handle`, the handles themselves.
     Elems,
-    /// An `anyref`, which admits null: a `Handle`.
+    /// An `anyref`, which admits null: a `Handle`, or an option of one.
     Any,
 }
 
@@ -116,8 +116,8 @@ impl WireType {
             WireType::Nat | WireType::Int => Carrier::I64,
             WireType::Bool | WireType::Byte => Carrier::I32,
             WireType::Flt => Carrier::F64,
-            WireType::Bytes => Carrier::Bytes,
-            WireType::Handle => Carrier::Any,
+            WireType::Bytes | WireType::Option(WireLeaf::Bytes) => Carrier::Bytes,
+            WireType::Handle | WireType::Option(WireLeaf::Handle) => Carrier::Any,
             WireType::List(leaf) | WireType::Option(leaf) => match leaf {
                 WireLeaf::Nat | WireLeaf::Int => Carrier::Longs,
                 WireLeaf::Bool => Carrier::Words,
@@ -126,7 +126,7 @@ impl WireType {
         }
     }
 
-    /// Whether this type is an option, whose carrier is its element's list and admits null, which is how `none` crosses. A payload is never absent, and a handle's carrier admits null of its own ([`Carrier::Any`]), which says nothing a program reads.
+    /// Whether this type is an option, whose carrier admits null, which is how `none` crosses. A payload is never absent, and a handle's carrier admits null of its own ([`Carrier::Any`]), which says nothing a program reads.
     pub fn admits_null(self) -> bool {
         matches!(self, WireType::Option(_))
     }

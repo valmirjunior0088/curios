@@ -434,8 +434,8 @@ impl Lower for Vec<Handle> {
     }
 }
 
-/// `Option(T)`: null for `none`, which allocates nothing, and for `some` the list of one its element's list would cross as.
-impl<T: Element> Lower for Option<T>
+/// `Option(T)`: null for `none`, which allocates nothing, and for `some` its value where that is a reference, or the list of one its element's list would cross as where it is a scalar.
+impl<T: Element + Lower> Lower for Option<T>
 where
     Vec<T>: Lower,
 {
@@ -448,13 +448,16 @@ where
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        match self {
-            None => {
+        match (self, T::LEAF) {
+            (None, _) => {
                 results[0] = Val::AnyRef(None);
 
                 Ok(())
             }
-            Some(value) => vec![value].lower(caller, results),
+            (Some(value), WireLeaf::Bytes | WireLeaf::Handle) => value.lower(caller, results),
+            (Some(value), WireLeaf::Nat | WireLeaf::Int | WireLeaf::Bool) => {
+                vec![value].lower(caller, results)
+            }
         }
     }
 }

@@ -2,7 +2,7 @@
 
 use {
     crate::test_support::*,
-    curios_abi::{ForeignFunction, WireResults, WireType},
+    curios_abi::{ForeignFunction, WireLeaf, WireResults, WireType},
     std::sync::Arc,
 };
 
@@ -58,8 +58,8 @@ fn a_byte_result_is_boxed_as_it_crossed() {
 
     let wat = wat(&foreign_call_to(function));
     // The byte, then the lane: a pending token and whether it is dropped, and a pending token back.
-    assert_contains(&wat, "(param i32 (ref null $elems) i32)");
-    assert_contains(&wat, "(result i32 (ref null $elems))");
+    assert_contains(&wat, "(param i32 (ref null any) i32)");
+    assert_contains(&wat, "(result i32 (ref null any))");
     // Read in the function that calls the row, since the helpers the lane's token reaches compare words of their own.
     let caller = wat
         .split("(func ")
@@ -83,4 +83,44 @@ fn a_halt_calls_its_row_and_holds_nothing_for_a_return() {
         .nth(1)
         .map(|line| line.trim_end_matches(')'));
     assert_eq!(after, Some("unreachable"));
+}
+
+/// An option of a reference crosses as that reference and one of a scalar as its list, each admitting null, which is how `none` crosses.
+#[test]
+fn an_option_crosses_as_its_reference_or_as_its_list() {
+    for (leaf, crossed) in [
+        (WireLeaf::Nat, "(ref null $longs)"),
+        (WireLeaf::Bool, "(ref null $words)"),
+        (WireLeaf::Bytes, "(ref null $bytes)"),
+        (WireLeaf::Handle, "(ref null any)"),
+    ] {
+        let wat = wat(&foreign_call_to(row(
+            "option",
+            vec![WireType::Option(leaf)],
+            WireResults::single(WireType::Option(leaf)),
+        )));
+
+        assert_contains(&wat, &format!("(param {crossed} (ref null any) i32)"));
+        assert_contains(&wat, &format!("(result {crossed} (ref null any))"));
+    }
+}
+
+/// A handle an option holds, the lane's token here, is asserted not to be null as it is read out of its list: a null would cross as `none`.
+#[test]
+fn a_handle_an_option_holds_is_asserted_not_to_be_null() {
+    let wat = wat(&foreign_call_to(bind()));
+    let caller = wat
+        .split("(func ")
+        .find(|function| function.contains("call $host/ffi//bind"))
+        .expect("a function calls the row");
+    let after = caller
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| !line.starts_with("array.get $elems"))
+        .nth(1);
+
+    assert!(
+        after.is_some_and(|line| line.starts_with("ref.as_non_null")),
+        "{caller}"
+    );
 }

@@ -30,11 +30,11 @@ The host/guest wire contract shared by the compiler and both runtimes: the numer
 
 ### The wire vocabulary is a closed subset of guest types, and lists and options do not nest
 
-**Decision.** `WireType` is `Nat`, `Int`, `Bool`, `Byte`, `Flt`, `Bytes`, `Handle`, and `List` and `Option` of a `WireLeaf` — the same vocabulary minus `List`, `Option`, `Flt` and `Byte` — so `List(List(_))` and `Option(List(_))` are unrepresentable, and `List(Byte)` is the `Bytes` a row already spells. An option crosses as its element's list would, holding the one value `some` holds, and `none` as null, the one carrier that admits it (`WireType::admits_null`). A `Byte` crosses as its `i32` word both ways, refused outside `0..=255` by the adapter that decodes it: the host's on an argument, and a module's or a hook's on a result. `Bytes` and `Handle` share a wasm `ValType`, a wasmtime slot and a load, force and embed path; what differs is the guest type built from them.
+**Decision.** `WireType` is `Nat`, `Int`, `Bool`, `Byte`, `Flt`, `Bytes`, `Handle`, and `List` and `Option` of a `WireLeaf` — the same vocabulary minus `List`, `Option`, `Flt` and `Byte` — so `List(List(_))` and `Option(List(_))` are unrepresentable, and `List(Byte)` is the `Bytes` a row already spells. An option of a reference, `Bytes` or `Handle`, crosses as that reference, and an option of a scalar, which has no null, as its element's list would, holding the one value `some` holds; `none` crosses as null either way (`WireType::admits_null`). A `Byte` crosses as its `i32` word both ways, refused outside `0..=255` by the adapter that decodes it: the host's on an argument, and a module's or a hook's on a result. A `Handle` crosses as the reference it is, neither forced nor embedded, and a null in its place is a failed row's padding.
 
-**Rationale.** The host-boundary force and embed steps handle exactly one level of nesting, and the runtime's uniform `List` load cannot tell layers apart, so a second level would hand the host rope structs where flat arrays belong; an unwritable shape is cheaper than a check in three consumers.
+**Rationale.** The host-boundary force and embed steps handle exactly one level of nesting, and the runtime's uniform `List` load cannot tell layers apart, so a second level would hand the host rope structs where flat arrays belong; an unwritable shape is cheaper than a check in three consumers. An option of a reference is one value or none by its type, so no list of another length can arrive where one is stated, and its value takes the path it takes alone. A scalar crosses as the number it is and has no null, so an array of one carries it.
 
-**Rejected.** An option crossing as its list with `none` the empty one, which allocates for every `none` a host answers; `some` crossing as a reference leaf's own payload, a second crossing path to save one small array where a value is present.
+**Rejected.** An option crossing as its list with `none` the empty one, which allocates for every `none` a host answers; an option of a reference crossing as its list too, one rule for every leaf, which lets a list of any length arrive where an option is stated and has each host refuse it; an option of a handle alone crossing as its value, an exception among the references.
 
 ### Every row that returns carries one lane, which its import adds
 
@@ -42,7 +42,7 @@ The host/guest wire contract shared by the compiler and both runtimes: the numer
 
 **Rationale.** Whether an answer comes later is its answerer's, decided where the program is linked ([A host operation is a foreign declaration](../documentation/design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md)), so the compiler and every answerer agree on the import only where the lane depends on nothing either of them knows. The token is an `Option(Handle)`, whose `none` crosses as null, so a call answered at once pays a null each way.
 
-**Rejected.** A flag on `WireSignature` marking the rows that may be answered later, read off the host's table or off a manifest, which makes adding a module change how every call of a row crosses; the token as a `List(Handle)`, a list of one where an option says what it is.
+**Rejected.** A flag on `WireSignature` marking the rows that may be answered later, read off the host's table or off a manifest, which makes adding a module change how every call of a row crosses; the token as a `List(Handle)`, a list of one where an option says what it is; a flag beside the token, which can say a call is pending and name no token, or name one where the call was answered, and is one more result of every call.
 
 ### A row's results cross in the order written, a reference in any slot
 

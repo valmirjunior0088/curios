@@ -112,6 +112,25 @@ let main() -> /std/Io({}) =>
 main()
 `;
 
+const OPTIONAL_REFERENCES = `
+use /std/{Str, Option, print};
+foreign made(Nat) -> Option(Handle);
+foreign pass(Option(Handle)) -> Option(Handle);
+foreign word(Option(Bytes)) -> Option(Bytes);
+let said(@A: Type, o: Option(A)) -> Str => match o | some(_) => "some " | none() => "none " end;
+let main() -> /std/Io({}) =>
+    let absent = made(0)!;
+    let input = made(1)!;
+    let mine = made(2)!;
+    let a = pass(absent)!;
+    let b = pass(input)!;
+    let c = pass(mine)!;
+    let d = word(Option/none())!;
+    let e = word(Option/some(0x[1, 2]))!;
+    print(Str/flatten([said(a), said(b), said(c), said(d), said(e)]));
+main()
+`;
+
 const KEEP = `
 use /std/{Io, Proc};
 foreign keep(Bytes) -> Bytes;
@@ -429,6 +448,32 @@ test("an option is handed as its value or null, and answered the same way", asyn
     [5n, null],
     [null, Uint8Array.of(1, 2)],
   ]);
+});
+
+test("an option of a reference is handed as it or null, standard input's 0 and an empty byte string among them", async () => {
+  const mine = { opened: "here" };
+  const handed = [];
+
+  const { stdout, trap } = await execute(OPTIONAL_REFERENCES, {
+    foreign: {
+      "/made": (n) => [null, 0, mine][Number(n)],
+      "/pass": (handle) => {
+        handed.push(handle);
+
+        return handle;
+      },
+      "/word": (bytes) => {
+        handed.push(bytes);
+
+        return bytes === null ? new Uint8Array() : null;
+      },
+    },
+  });
+
+  assert.equal(trap, null);
+  assert.equal(stdout, "none some some some none ");
+  assert.deepEqual(handed, [null, 0, mine, null, Uint8Array.of(1, 2)]);
+  assert.equal(handed[2], mine);
 });
 
 test("a buffer a hook keeps is a copy, so changing it afterwards changes nothing the program holds", async () => {

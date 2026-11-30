@@ -2,13 +2,14 @@
 
 use {
     crate::test_support::*,
-    curios_abi::Termination,
+    curios_abi::{Handle, Termination},
     curios_common::fill,
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{ForeignBindings, test_support::*},
     curios_pipeline::compile_with_prelude,
     curios_surface::Entrypoint,
+    std::sync::{Arc, Mutex},
 };
 
 /// One exchange with `example.com:80` — a request written whole and the reply read to its end through a reader — its reply written out or its failure printed by name.
@@ -567,6 +568,59 @@ fn an_option_crosses_both_ways() {
     let code = run_wasm(&module, foreigns, system, bindings).expect("execution succeeded");
 
     assert_eq!(code, 7, "every option came back as the host answered it");
+}
+
+/// An option of a handle crosses both ways: `none` as nothing, and `some` as the handle it holds, be it standard input, whose i31 `0` is not null, or one its host made.
+#[test]
+fn an_option_of_a_handle_crosses_both_ways() {
+    let source = r#"
+        use /std/{Bool, Option, Io};
+        foreign made(Nat) -> Option(Handle);
+        foreign pass(Option(Handle)) -> Option(Handle);
+        let entry() -> /std/Io({}) =>
+            let absent = made(0)!;
+            let input = made(1)!;
+            let held = made(2)!;
+            let a = pass(absent)!;
+            let b = pass(input)!;
+            let c = pass(held)!;
+            let _ = pass(a)!;
+            let _ = pass(b)!;
+            let _ = pass(c)!;
+            let matched = Option/is_none(a) && Option/is_none(b) == false && Option/is_none(c) == false;
+            let _ = /std/Proc/exit(@{}, match matched | true => 7 | false => 1 end)!;
+            /std/Io/pure(());
+        entry()
+        "#
+    .parse::<Entrypoint>()
+    .expect("failed to parse source");
+
+    let (module, foreigns) =
+        compile_with_prelude(DEFAULT_BUDGET, &source, &RootSource::none(), |_| {})
+            .expect("compile succeeded");
+
+    let held = Handle::Held(Arc::new(()));
+    let made = held.clone();
+    let passed = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&passed);
+    let mut bindings = ForeignBindings::empty();
+    bindings.define("/made", move |n: u64| match n {
+        0 => None,
+        1 => Some(Handle::Stdin),
+        _ => Some(made.clone()),
+    });
+    bindings.define("/pass", move |handle: Option<Handle>| {
+        seen.lock().unwrap().push(handle.clone());
+
+        handle
+    });
+
+    let (system, _io) = MockHost::builder().build();
+    let code = run_wasm(&module, foreigns, system, bindings).expect("execution succeeded");
+
+    assert_eq!(code, 7, "every option came back as the host answered it");
+    let once = [None, Some(Handle::Stdin), Some(held)];
+    assert_eq!(*passed.lock().unwrap(), [once.clone(), once].concat());
 }
 
 /// An element past the wire stops the program, as a lone argument does: the guest narrows each one before the call, so the host never sees a number it would have to read as something else.

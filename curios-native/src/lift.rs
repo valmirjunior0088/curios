@@ -346,7 +346,7 @@ impl Lift for Vec<Handle> {
     }
 }
 
-/// A value a wire list or option holds, by the leaf it crosses as: what lets an option cross as the list of one its element's list would.
+/// A value a wire list or option holds, by the leaf it crosses as, which says how an option of it crosses: as the value where that is a reference, and as its list of one where it is a scalar.
 pub trait Element: Sized {
     const LEAF: WireLeaf;
 }
@@ -371,8 +371,8 @@ impl Element for Handle {
     const LEAF: WireLeaf = WireLeaf::Handle;
 }
 
-/// `Option(T)`: null for `none`, and for `some` the list of one its element's list would cross as, lifted as that list. A list of any other length is refused, since no guest builds one.
-impl<T: Element> Lift for Option<T>
+/// `Option(T)`: null for `none`, and for `some` its value where that is a reference, lifted as it is alone, or the list of one its element's list would cross as where it is a scalar, lifted as that list. A list of any other length is refused, since no guest builds one.
+impl<T: Element + Lift> Lift for Option<T>
 where
     Vec<T>: Lift,
 {
@@ -383,6 +383,10 @@ where
     fn lift(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<Self, wasmtime::Error> {
         if let Val::AnyRef(None) = params[0] {
             return Ok(None);
+        }
+
+        if let WireLeaf::Bytes | WireLeaf::Handle = T::LEAF {
+            return T::lift(caller, params).map(Some);
         }
 
         let mut values = Vec::<T>::lift(caller, params)?;

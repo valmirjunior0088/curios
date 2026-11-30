@@ -970,6 +970,22 @@ impl<'a, 'b> Context<'a, 'b> {
         }
     }
 
+    /// What an option of `reference` that holds a value enters as, the value as it crossed on the stack: a list of one, its value having entered as it does alone.
+    fn held_embed_instrs(&self, reference: WireReference) -> Vec<curios_wasm::Instr> {
+        let mut output = self.wire_embed_instrs(reference);
+        output.extend([
+            curios_wasm::Instr::ArrayNewFixed {
+                type_name: self.table().elems_type(),
+                length: 1,
+            },
+            curios_wasm::Instr::Call {
+                func_name: self.table().list_embed_func(),
+            },
+        ]);
+
+        output
+    }
+
     /// The wire→rope step for a host call's reference result: it re-enters as a host-built flat payload and is embedded into a fresh leaf — deeply for `List(Bytes)`, whose elements the host lowered as raw `$bytes`, and out of `$longs` or `$words` for a list of scalars, each element boxed as a lone result is. A `Bytes` result is then normalised, so a small host answer enters the guest world already canonical. A `Handle` enters as the reference it is, alone or as an element, and is null where the reply carries none.
     fn wire_embed_instrs(&self, reference: WireReference) -> Vec<curios_wasm::Instr> {
         let embed = match reference {
@@ -984,6 +1000,12 @@ impl<'a, 'b> Context<'a, 'b> {
                         func_name: self.table().bytes_norm_func(),
                     },
                 ];
+            }
+            WireReference::Option(WireLeaf::Bytes) => {
+                return self.held_embed_instrs(WireReference::Bytes);
+            }
+            WireReference::Option(WireLeaf::Handle) => {
+                return self.held_embed_instrs(WireReference::Handle);
             }
             WireReference::List(inner) | WireReference::Option(inner) => match inner {
                 WireLeaf::Bytes => self.table().list_bytes_embed_func(),
@@ -1017,20 +1039,8 @@ impl<'a, 'b> Context<'a, 'b> {
             output.extend(self.load_value_instrs(operand, wire_type.into()));
             output.extend(wire_forced(self.table(), wire_type));
 
-            // An option rides its list, holding none or one value, and one holding none crosses as null.
-            if wire_type.admits_null() {
-                let val_type = self.table().wire_type(wire_type);
-                let forced = self.push_local("option", val_type.clone());
-
-                output.extend([set(&forced), get(&forced)]);
-                output.extend(null_instrs());
-                output.extend([
-                    get(&forced),
-                    curios_wasm::Instr::ArrayLen,
-                    curios_wasm::Instr::Select {
-                        val_types: vec![val_type],
-                    },
-                ]);
+            if let WireType::Option(leaf) = wire_type {
+                output.extend(self.option_instrs(*leaf, self.table().wire_type(wire_type)));
             }
         }
 
@@ -1039,6 +1049,54 @@ impl<'a, 'b> Context<'a, 'b> {
         });
 
         output
+    }
+
+    /// The option of `leaf` whose flat list of none or one is on the stack, as it crosses at `val_type`: null where it holds none; where it holds a value, that value where it is a reference, loaded and forced as it is alone, and the list where it is a scalar, which has no null. A handle is asserted not to be null, since a null would cross as the `none` it is not; a `Bytes` is read by a cast that refuses one.
+    fn option_instrs(
+        &mut self,
+        leaf: WireLeaf,
+        val_type: curios_wasm::ValType,
+    ) -> Vec<curios_wasm::Instr> {
+        let held = match leaf {
+            WireLeaf::Nat | WireLeaf::Int | WireLeaf::Bool => {
+                let forced = self.push_local("option", val_type.clone());
+                let mut output = vec![set(&forced), get(&forced)];
+                output.extend(null_instrs());
+                output.extend([
+                    get(&forced),
+                    curios_wasm::Instr::ArrayLen,
+                    curios_wasm::Instr::Select {
+                        val_types: vec![val_type],
+                    },
+                ]);
+
+                return output;
+            }
+            WireLeaf::Bytes => iter::once(rope_read(self.table(), &LoadAs::Bytes))
+                .chain(wire_forced(self.table(), &WireType::Bytes))
+                .collect(),
+            WireLeaf::Handle => vec![curios_wasm::Instr::RefAsNonNull],
+        };
+        let elems = self.table().elems_type();
+        let forced = self.push_local("option", concrete_val(elems.clone(), true));
+        let mut then_instructions = vec![
+            get(&forced),
+            curios_wasm::Instr::I32Const { value: 0 },
+            curios_wasm::Instr::ArrayGet { type_name: elems },
+        ];
+        then_instructions.extend(held);
+
+        vec![
+            set(&forced),
+            get(&forced),
+            curios_wasm::Instr::ArrayLen,
+            curios_wasm::Instr::If {
+                label_name: curios_wasm::LabelName::from("held"),
+                block_type: curios_wasm::BlockType::Inline(val_type),
+                then_instructions,
+                else_instructions: null_instrs(),
+            },
+        ]
     }
 
     /// Emit a host intrinsic call in tail position, then branch to its resume. Models `call_direct_instrs`: load operands, call the host import, then either fall through to the function's return (when the resume happens to be the sentinel) or set up the dispatcher and branch into the resume block.
@@ -1085,7 +1143,7 @@ impl<'a, 'b> Context<'a, 'b> {
                     for (index, (wire_type, local)) in waiting.iter().enumerate() {
                         output.push(get(local));
                         match reference(wire_type) {
-                            // `none` crosses as null and enters as the empty list an option rides; `some` crosses as the list of one its element's list would.
+                            // `none` crosses as null and enters as the empty list; `some` crosses as its value or, for a scalar, its list of one, and enters as a list of one either way.
                             Some(reference) if wire_type.admits_null() => {
                                 let mut embedded =
                                     vec![get(local), curios_wasm::Instr::RefAsNonNull];
@@ -1250,7 +1308,7 @@ fn rope_read(table: &Table, load_as: &LoadAs) -> curios_wasm::Instr {
     }
 }
 
-/// The rope→wire step for a host argument crossing to the host: a reference param crosses as a flat payload exactly its run, since a host lifts the whole array, so the loaded rope is taken exact first — deeply for `List(Bytes)`, whose *elements* the host lifts as raw `$bytes`, and not at all for a `Handle`, alone or as an element, which crosses as the reference it is, and into `$longs` or `$words` for a list of scalars, each element narrowed as a lone argument is.
+/// The rope→wire step for a host argument crossing to the host: a reference param crosses as a flat payload exactly its run, since a host lifts the whole array, so the loaded rope is taken exact first — deeply for `List(Bytes)`, whose *elements* the host lifts as raw `$bytes`, and not at all for a `Handle`, alone or as an element, which crosses as the reference it is, and into `$longs` or `$words` for a list of scalars, each element narrowed as a lone argument is. An option of a reference is taken exact alone, its value read out of that list where it crosses (`option_instrs`).
 fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
     let force = match wire_type {
         // No rope to force: a scalar reaches the wire from a register carrier, and `Flt`'s is the `f64` its box already holds.
@@ -1260,6 +1318,7 @@ fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
         // A handle crosses as the reference it is.
         WireType::Handle => return vec![],
         WireType::Bytes => table.bytes_exact_func(),
+        WireType::Option(WireLeaf::Bytes | WireLeaf::Handle) => table.list_exact_func(),
         WireType::List(inner) | WireType::Option(inner) => match inner {
             WireLeaf::Bytes => table.list_bytes_force_func(),
             WireLeaf::Handle => table.list_exact_func(),

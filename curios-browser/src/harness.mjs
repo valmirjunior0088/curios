@@ -403,8 +403,15 @@ export async function run(config) {
       ),
   };
 
-  // An option rides its element's list, holding the one value `some` holds, and crosses as null where it holds none.
-  for (const leaf of ["Nat", "Int", "Bool", "Bytes", "Handle"]) {
+  // An option of a reference crosses as that reference, and one of a scalar, which has no null, rides its element's list, holding the one value `some` holds. Either is null where it holds none, which a standard stream's number, 0 among them, is not.
+  const references = new Set(["Bytes", "Handle"]);
+
+  for (const leaf of references) {
+    lifts[`Option(${leaf})`] = (ref, fail) =>
+      ref === null ? null : lifts[leaf](ref, fail);
+  }
+
+  for (const leaf of ["Nat", "Int", "Bool"]) {
     lifts[`Option(${leaf})`] = (ref, fail) => {
       if (ref === null) {
         return null;
@@ -476,8 +483,12 @@ export async function run(config) {
     const optional = /^Option\((\w+)\)$/.exec(type)?.[1];
 
     if (optional !== undefined) {
-      return value === null
-        ? null
+      if (value === null) {
+        return null;
+      }
+
+      return references.has(optional)
+        ? lower(optional, value, what, fail)
         : lower(`List(${optional})`, [value], what, fail);
     }
 
@@ -629,7 +640,7 @@ export async function run(config) {
     return values.length === 1 ? values[0] : values;
   };
 
-  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: an `Option(Handle)` holding that handle. Closing the handle aborts the hook's signal.
+  // File a hook's promise under a handle of its own, ready once the promise settles, and answer the token the call suspends on: that handle, as an `Option(Handle)` holding it crosses. Closing the handle aborts the hook's signal.
   const filed = (pending) => {
     const entry = {
       settled: false,
@@ -651,10 +662,7 @@ export async function run(config) {
         entry.settled = true;
       });
 
-    const token = bridge.list_new(1);
-    bridge.list_set(token, 0, new Made(entry));
-
-    return token;
+    return new Made(entry);
   };
 
   // Every row that returns carries the lane beside its own operands and results: the token of a call still pending and whether it is dropped coming in, and the token of a call still pending going out. A first call answers at once with no token, or, where a hook answered a promise, with fillers beside the token of the reply it files. A call that asks again with the token answers the reply once the promise has settled — and stops the program, naming the row, where it rejected — and fillers beside the same token until then; a token that names no reply here stops the program. A call that drops its token closes it, which aborts the hook's signal, and answers fillers, as one that drops nothing does.
@@ -663,8 +671,7 @@ export async function run(config) {
     (...operands) => {
       const dropped = operands.pop();
       const pending = operands.pop();
-      const handle =
-        pending === null ? null : handled(bridge.list_get(pending, 0));
+      const handle = pending === null ? null : handled(pending);
 
       if (dropped === 1) {
         Made.entry(handle)?.close?.();
