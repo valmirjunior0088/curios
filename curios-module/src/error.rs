@@ -54,10 +54,8 @@ pub enum Error {
     CyclicReExport {
         label: String,
     },
-    /// A concept declares a `use` parameter. A concept's premise is a superclass field; a parameter would put the premise's dictionary in the concept's identity.
-    ConceptUseParameter {
-        concept: String,
-    },
+    /// A witness's signature writes a dictionary for its concept. A witness is declared at the dictionary resolution finds, which no key reads, so one written would be a second at its key.
+    WitnessDictionary,
     /// A `pub` item's declared signature references an item that is not itself publicly reachable. Cross-module references are vetted during resolution; this closes the two privately-resolvable paths (the item's own module and its own private child modules).
     PrivateItemInPublicInterface {
         item: String,
@@ -296,12 +294,11 @@ impl Error {
                     "`{label}` is re-exported in a cycle that reaches no declaration"
                 ));
             }
-            Error::ConceptUseParameter { concept } => {
-                f.text("misplaced premise");
-                f.stating(format_args!(
-                    "the concept `{concept}` takes a `use` parameter"
-                ));
-                f.stating("a concept states a premise as a superclass field, `use C(args)` among its fields");
+            Error::WitnessDictionary => {
+                f.text("misplaced dictionary");
+                f.stating("a witness's signature writes a `use` argument");
+                f.stating("a witness is declared at the dictionary resolution finds for its concept, the one at its key");
+                f.stating("delete it, or write what holds of another dictionary as a value of the concept");
             }
             Error::SortOutsideSignature { site } => {
                 f.text("misplaced sort");

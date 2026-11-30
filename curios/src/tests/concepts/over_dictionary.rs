@@ -1,0 +1,585 @@
+//! A concept that takes the dictionary it speaks of: what it states of it, where its witness stands, and what a key reads.
+
+use crate::test_support::*;
+
+// A concept may take the dictionary it speaks of, as a type does: `Lawful(A, use Same(A))` holds what is proved of `Same`'s method and no copy of it, so its laws are of the `Same` a signature names beside it. Its witness is declared at the dictionary resolution finds and keyed by the type alone, and a container's is found through the table two levels down, each premise named through the witness that builds the dictionary above it.
+#[test]
+fn a_concept_over_a_dictionary_states_what_holds_of_it() {
+    let source = r#"
+        use /std/{Nat, Bool, Eq, Option, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b),
+            refl(a: A) -> Holds(Same/same(a, a))
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h),
+            refl(a) => Eql/refl(a)
+        }
+        satisfy (@A: Type, use Same(A)) -> Same(Option(A)) {
+            same(a, b) =>
+                match a
+                | some(x) => match b | some(y) => Same/same(x, y) | none() => false end
+                | none() => match b | some(_) => false | none() => true end
+                end
+        }
+        satisfy (@A: Type, use Same(A), use Lawful(A)) -> Lawful(Option(A)) {
+            eq(a, b, h) =>
+                match a
+                | some(x) =>
+                    match b
+                    | some(y) => Eq/cong((z: A) => Option/some(z), Lawful/eq(x, y, h))
+                    | none() => match h end
+                    end
+                | none() => match b | some(_) => match h end | none() => Eq/refl() end
+                end,
+            refl(a) => match a | some(x) => Lawful/refl(x) | none() => True/qed() end
+        }
+        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+            Lawful/eq(a, b, h);
+        let moved(
+            a: Option(Option(Nat)),
+            b: Option(Option(Nat)),
+            h: Holds(Same/same(a, b)),
+            F: (Option(Option(Nat))) -> Type,
+            x: F(a),
+        ) -> F(b) =>
+            Eq/subst(F, crossed(a, b, h), x);
+        let deep: Option(Option(Nat)) = Option/some(Option/some(1));
+        print(Nat/to_str(moved(deep, deep, Lawful/refl(deep), (_) => Nat, 7)))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
+// The laws of a concept that holds another take that one's laws as a superclass, at the dictionary theirs holds: `LawfulOrder(A, use Order(A))` reads `Lawful(A)` at `Order`'s own `Same`, so a law of the order and a law of the equality meet at one dictionary, where two concepts each holding `Same` are refused as a fork.
+#[test]
+fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
+    let source = r#"
+        use /std/{Nat, Bool, Eq, print, prove};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        pub concept Order(A: Type): pub Type {
+            use Same(A),
+            below(A, A) -> Bool
+        }
+        pub concept LawfulOrder(A: Type, use Order(A)): pub Type {
+            use Lawful(A),
+            tie(a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Holds(Same/same(a, b))
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        satisfy Order(Nat) {
+            below(a, b) => a <= b
+        }
+        satisfy LawfulOrder(Nat) {
+            tie(a, b, h, k) => prove()
+        }
+        let tied(
+            @A: Type,
+            use Order(A),
+            use LawfulOrder(A),
+            a: A,
+            b: A,
+            h: Holds(Order/below(a, b)),
+            k: Holds(Order/below(b, a)),
+        ) -> Eq()(a, b) =>
+            Lawful/eq(a, b, LawfulOrder/tie(a, b, h, k));
+        let moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+            Eq/subst(F, tied(a, b, h, k), x);
+        print(Nat/to_str(moved(3, 3, True/qed(), True/qed(), (_) => Nat, 7)))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
+// A concept that bundles holds a dictionary and that dictionary's laws as superclasses, the laws' slot resolving to the superclass before it: one premise then reaches the operations and every law, two levels down, as a container's one premise does.
+#[test]
+fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {
+    let source = r#"
+        use /std/{Nat, Bool, Bytes, Eq, print, prove};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        pub concept Order(A: Type): pub Type {
+            use Same(A),
+            below(A, A) -> Bool
+        }
+        pub concept LawfulOrder(A: Type, use Order(A)): pub Type {
+            use Lawful(A),
+            tie(a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Holds(Same/same(a, b))
+        }
+        pub concept Keyed(A: Type): pub Type {
+            use Order(A),
+            use LawfulOrder(A),
+            code(A) -> Bytes
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        satisfy Order(Nat) {
+            below(a, b) => a <= b
+        }
+        satisfy LawfulOrder(Nat) {
+            tie(a, b, h, k) => prove()
+        }
+        satisfy Keyed(Nat) {
+            code(a) => Bytes/of_nat(a)
+        }
+        let tied(@A: Type, use Keyed(A), a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Eq()(a, b) =>
+            Lawful/eq(a, b, LawfulOrder/tie(a, b, h, k));
+        let moved(a: Nat, b: Nat, h: Holds(a <= b), k: Holds(b <= a), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+            Eq/subst(F, tied(a, b, h, k), x);
+        print(Nat/to_str(moved(3, 3, True/qed(), True/qed(), (_) => Nat, 7)))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
+// The same where the concept beneath is held twice: an embedding holds both its monads, and its laws take each monad's laws at the monad the embedding holds, so a law of the monad rewrites beneath the embedding.
+#[test]
+fn the_laws_of_an_embedding_take_each_monads_laws() {
+    let source = r#"
+        use /std/{Eq, print};
+        pub concept Mon(M: (Type) -> Type): pub Type {
+            pure(@A: Type, A) -> M(A),
+            bind(@A: Type, @B: Type, M(A), (A) -> M(B)) -> M(B)
+        }
+        pub concept Embed(M: (Type) -> Type, N: (Type) -> Type): pub Type {
+            use Mon(M),
+            use Mon(N),
+            lift(@A: Type, M(A)) -> N(A)
+        }
+        pub concept LawfulMon(M: (Type) -> Type, use Mon(M)): pub Type {
+            r_id(@A: Type, m: M(A)) -> Eq()(Mon/bind(m, (a: A) => Mon/pure(@M, a)), m)
+        }
+        pub concept LawfulEmbed(M: (Type) -> Type, N: (Type) -> Type, use Embed(M, N)): pub Type {
+            use LawfulMon(M),
+            use LawfulMon(N),
+            keeps_pure(@A: Type, a: A) -> Eq()(Embed/lift(@M, @N, Mon/pure(@M, a)), Mon/pure(@N, a))
+        }
+        let lifted(@M: (Type) -> Type, @N: (Type) -> Type, use Embed(M, N), use LawfulEmbed(M, N), @A: Type, m: M(A))
+            -> Eq()(Embed/lift(@M, @N, Mon/bind(m, (a: A) => Mon/pure(@M, a))), Embed/lift(@M, @N, m)) =>
+            Eq/cong((x: M(A)) => Embed/lift(@M, @N, x), LawfulMon/r_id(@M, m));
+        print("ok")
+        "#;
+
+    assert_eq!(run(source), b"ok");
+}
+
+// A registered law is of the registered dictionary and of no other: asked at one written by hand, through the method and through a function's premise alike, it is no witness, where a law carried across would prove `0` and `1` one.
+#[test]
+fn a_law_does_not_cross_to_another_dictionary() {
+    let one = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        let always: Same(Nat) = Same { same(a, b) => true };
+        let forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
+        print("no")
+        "#;
+
+    let another = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        let always: Same(Nat) = Same { same(a, b) => true };
+        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+            Lawful/eq(a, b, h);
+        let forged: Eq()(0, 1) = crossed(@Nat, use always, 0, 1, True/qed());
+        print("no")
+        "#;
+
+    let message = error(one);
+    assert!(message.contains("no witness"), "got: {message}");
+    assert!(
+        message.contains("wanted: `Lawful(Nat, use Same { (a, b) => true })`"),
+        "got: {message}"
+    );
+
+    let message = error(another);
+    assert!(message.contains("no witness"), "got: {message}");
+    assert!(
+        message.contains("wanted: `Lawful(Nat, use Same { (a, b) => true })`"),
+        "got: {message}"
+    );
+}
+
+// A dictionary written by hand takes its laws as a value of the concept at it, supplied where the registered pair would be resolved.
+#[test]
+fn a_hand_written_dictionary_takes_its_laws_as_a_value() {
+    let source = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        let exact: Same(Nat) = Same { same(a, b) => a == b };
+        let exact_laws: Lawful(Nat, use exact) = Lawful { eq(a, b, h) => Eql/eq(a, b, h) };
+        let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+            Lawful/eq(a, b, h);
+        let moved(a: Nat, b: Nat, h: Holds(a == b), F: (Nat) -> Type, x: F(a)) -> F(b) =>
+            Eq/subst(F, crossed(@Nat, use exact, use exact_laws, a, b, h), x);
+        print(Nat/to_str(moved(3, 3, True/qed(), (_) => Nat, 7)))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
+// A dictionary is no part of a witness's key, so one witness stands at a type: a second is a duplicate, and one written at a dictionary is refused for writing it, since a witness is declared at the one resolution finds.
+#[test]
+fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
+    let one = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        print("no")
+        "#;
+
+    let another = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        let always: Same(Nat) = Same { same(a, b) => true };
+        satisfy Lawful(Nat, use always) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        print("no")
+        "#;
+
+    let message = error(one);
+    assert!(message.contains("duplicate witness"), "got: {message}");
+    assert!(
+        message.contains("`Lawful` has two witnesses for the head `Nat`"),
+        "got: {message}"
+    );
+
+    let message = error(another);
+    assert!(message.contains("misplaced dictionary"), "got: {message}");
+    assert!(
+        message.contains("a witness's signature writes a `use` argument"),
+        "got: {message}"
+    );
+}
+
+// The laws hold no dictionary, so a premise of them alone names none: the signature names the concept beside its laws.
+#[test]
+fn the_laws_alone_name_no_dictionary() {
+    let source = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds, True};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Type {
+            eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            eq(a, b, h) => Eql/eq(a, b, h)
+        }
+        let alone(@A: Type, use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
+            Lawful/eq(a, b, h);
+        print("no")
+        "#;
+
+    let message = error(source);
+    assert!(message.contains("no witness"), "got: {message}");
+    assert!(message.contains("wanted: `Same(A)`"), "got: {message}");
+}
+
+// A recursive type's laws recurse through their own key, over a method the type's other witness holds.
+#[test]
+fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
+    let source = r#"
+        use /std/{Nat, Bool, Eq, print};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Reflexive(A: Type, use Same(A)): pub Type {
+            refl(a: A) -> Holds(Same/same(a, a))
+        }
+        pub induct Tree: pub Type
+        | leaf(Nat)
+        | node(Tree, Tree)
+        end
+        satisfy Same(Tree) {
+            same(a, b) =>
+                match a
+                | leaf(x) => match b | leaf(y) => x == y | node(_, _) => false end
+                | node(l, r) =>
+                    match b
+                    | leaf(_) => false
+                    | node(m, s) => match Same/same(l, m) | true => Same/same(r, s) | false => false end
+                    end
+                end
+        }
+        satisfy Reflexive(Tree) {
+            refl(a) =>
+                match a
+                | leaf(x) => Eql/refl(x)
+                | node(l, r) =>
+                    Eq/subst(
+                        (b: Bool) => Holds(match b | true => Same/same(r, r) | false => false end),
+                        Eq/sym(Bool/eq_of_holds(Same/same(l, l), Reflexive/refl(l))),
+                        Reflexive/refl(r))
+                end
+        }
+        let checked(t: Tree, @same: Holds(Same/same(t, t))) -> Nat => 7;
+        let held(t: Tree) -> Nat => checked(t, @Reflexive/refl(t));
+        print(Nat/to_str(held(Tree/node(Tree/leaf(1), Tree/leaf(2)))))
+        "#;
+
+    assert_eq!(run(source), b"7");
+}
+
+// A premise is weighed against its witness's head by what a key reads of each, and a dictionary is weighed in neither. Counted in the premise, it would refuse an ordinary witness its part's laws; counted in the head, it would admit a premise at a larger type, under which resolution need not end.
+#[test]
+fn a_premise_is_weighed_by_what_a_key_reads() {
+    let part = r#"
+        use /std/{Nat, Bool, List, Option, print, prove};
+        use /std/Bool/{Holds};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Prop {
+            refl(a: A) -> Holds(Same/same(a, a))
+        }
+        pub concept Sized(A: Type): pub Type {
+            size(A) -> Nat
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Lawful(Nat) {
+            refl(_) => prove()
+        }
+        satisfy (@A: Type, use Same(A), use Lawful(A)) -> Sized(Option(A)) {
+            size(a) =>
+                match a
+                | some(x) => match Same/same(x, x) | true => 1 | false => 0 end
+                | none() => 0
+                end
+        }
+        print(Nat/to_str(Sized/size(Option/some(3))))
+        "#;
+    let grows = r#"
+        use /std/{Nat, Bool, List, Option, print, prove};
+        use /std/Bool/{Holds};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Prop {
+            refl(a: A) -> Holds(Same/same(a, a))
+        }
+        pub concept Sized(A: Type): pub Type {
+            size(A) -> Nat
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy (@A: Type, use Same(A)) -> Same(Option(A)) {
+            same(a, b) =>
+                match a
+                | some(x) => match b | some(y) => Same/same(x, y) | none() => false end
+                | none() => match b | some(_) => false | none() => true end
+                end
+        }
+        satisfy (@A: Type, use Same(A), use Sized(List(Option(A)))) -> Lawful(Option(A)) {
+            refl(_) => prove()
+        }
+        print("no")
+        "#;
+
+    assert_eq!(run(part), b"1");
+
+    let message = error(grows);
+    assert!(message.contains("non-regular premise"), "got: {message}");
+    assert!(
+        message.contains("premise: `Sized(List(Option(A)))`"),
+        "got: {message}"
+    );
+}
+
+// A concept of dictionaries alone has no argument a key reads, so a witness of it is refused where it is declared, where none could find it.
+#[test]
+fn a_concept_of_dictionaries_alone_keys_no_witness() {
+    let source = r#"
+        use /std/{Nat, Bool, List, Option, print, prove};
+        use /std/Bool/{Holds};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Lawful(A: Type, use Same(A)): pub Prop {
+            refl(a: A) -> Holds(Same/same(a, a))
+        }
+        pub concept Sized(A: Type): pub Type {
+            size(A) -> Nat
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        pub concept Fixed(use Same(Nat)): pub Type {
+            fixed() -> Nat
+        }
+        satisfy Fixed() {
+            fixed() => 3
+        }
+        print("no")
+        "#;
+
+    let message = error(source);
+    assert!(message.contains("unkeyed witness"), "got: {message}");
+    assert!(
+        message.contains("the concept `Fixed` has no parameters to key on"),
+        "got: {message}"
+    );
+}
+
+// A missing witness is explained by its key, which a dictionary is no part of: the labels a tuple's key keeps, and the argument nothing inferred, counted among the arguments the key reads.
+#[test]
+fn a_missing_witness_is_explained_past_a_dictionary() {
+    let labeled = r#"
+        use /std/{Nat, Bool, print};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Named(use Same(Nat), A: Type): pub Type {
+            name(A) -> Nat
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Named({Nat, Nat}) {
+            name(a) => a.0
+        }
+        let point: {x: Nat, y: Nat} = (x = 1, y = 2);
+        print(Nat/to_str(Named/name(point)))
+        "#;
+    let open = r#"
+        use /std/{Nat, Bool, print};
+        pub concept Same(A: Type): pub Type {
+            same(A, A) -> Bool
+        }
+        pub concept Into(A: Type, use Same(A), B: Type): pub Type {
+            into(A) -> B
+        }
+        satisfy Same(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy Into(Nat, Bool) {
+            into(n) => n == 0
+        }
+        pub let discard(@A: Type, x: A) -> Nat => 0;
+        print(Nat/to_str(discard(Into/into(1))))
+        "#;
+
+    let message = error(labeled);
+    assert!(
+        message.contains("labels are part of the type"),
+        "got: {message}"
+    );
+    assert!(
+        message.contains("the witness for `{_, _}` does not cover `{x: _, y: _}`"),
+        "got: {message}"
+    );
+
+    let message = error(open);
+    assert!(message.contains("uninferred argument"), "got: {message}");
+    assert!(
+        message.contains("a witness stands for `Into(Nat, Bool)`"),
+        "got: {message}"
+    );
+    assert!(
+        message.contains("the 2nd argument of the witness wanted"),
+        "got: {message}"
+    );
+}

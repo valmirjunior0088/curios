@@ -366,8 +366,11 @@ impl Keying<'_> {
             return None;
         };
         let concept = self.concept(&apply.head, &mut Vec::new())?;
-        // Every parameter written, each under the mark the concept declares it by: the arguments are then the parameters in order, and nothing is left for elaboration to place or to infer.
-        if !apply.plicities().eq((self.marks)(&concept)?) {
+        // Every parameter a key reads written, each under the mark the concept declares it by: the arguments are then those parameters in order, and nothing is left for elaboration to place or to infer. A dictionary the concept takes is no such parameter: it has no head, and a witness is declared at the one resolution finds, which its signature leaves out.
+        let keyed = (self.marks)(&concept)?
+            .into_iter()
+            .filter(|mark| *mark != Plicity::Witness);
+        if !apply.plicities().eq(keyed) {
             return None;
         }
         let heads = apply

@@ -121,7 +121,7 @@ fn diagnose_shape(context: &mut Reporting, goal: &Term) -> Option<Box<ShapeDiagn
     let (concept_name, _, params) = as_concept_app(context, &goal)?;
 
     let mut wanted = Vec::with_capacity(params.len());
-    for param in &params {
+    for (_, param) in keyed(context, &concept_name, &params) {
         let head = reduce_with(context, param).ok()?;
         wanted.push(HeadKey::of_whnf(&head)?);
     }
@@ -156,7 +156,7 @@ fn diagnose_open(context: &mut Reporting, goal: &Term) -> Option<Box<OpenKey>> {
     let (concept_name, _, params) = as_concept_app(context, &goal)?;
 
     let mut known = Vec::with_capacity(params.len());
-    for param in &params {
+    for (_, param) in keyed(context, &concept_name, &params) {
         let head = reduce_with(context, param).ok()?;
         known.push(match &*head {
             Subterm::Metavar(_) => None,
@@ -661,9 +661,9 @@ pub fn resolve_witness(
         frontier = next;
     }
 
-    // Step 3: the global table — pure lookup by (concept, tuple of every parameter head).
+    // Step 3: the global table — pure lookup by (concept, tuple of every parameter head), a dictionary the concept takes being no part of the key: the witness found is declared at one, which the goal's is held to where the two are unified.
     let mut reduced = Vec::with_capacity(params.len());
-    for param in &params {
+    for (_, param) in keyed(context, &concept_name, &params) {
         reduced.push(reduce_with(context, param)?);
     }
     // The key as the goal spells it: where a witness stands at it, nothing more is read.
@@ -1221,6 +1221,19 @@ struct WitnessSignature {
     pub key: WitnessKey,
 }
 
+/// The arguments a key reads of an application of `concept` to `args`, each beside its position: every one but a dictionary the concept takes, which has no head. Whatever reads a key, or weighs an application by one, reads these alone.
+fn keyed<'a>(context: &Context, concept: &Global, args: &'a [Term]) -> Vec<(usize, &'a Term)> {
+    let marks = context
+        .struct_decl(concept)
+        .map(|record| record.arity.marks())
+        .unwrap_or_default();
+
+    args.iter()
+        .enumerate()
+        .filter(|(position, _)| marks.get(*position) != Some(&Plicity::Witness))
+        .collect()
+}
+
 /// Read `signature` as a witness declaration's type; see [`WitnessSignature`]. What a key *is* is defined here and nowhere else, which is what lets a second caller holding a witness's signature answer the question without restating the answer — `recovery::withhold`, which poisons the key of a witness its item never got to register.
 ///
 /// `signature` is *elaborated*, and must be: reduction leaves a lowered concept application as the `Apply` it was written as, since a concept's name is rigid and unfolds to no `StructType` — building the node the heads are read off is elaboration's, not reduction's. Every refusal below is one `register_witness` raises, and a caller that only wants the key discards them.
@@ -1261,12 +1274,13 @@ fn read_witness_signature(
         return Err(Error::witness_not_a_concept(terminal.clone()));
     }
 
-    // Key on every parameter: each must reduce to a rigid, keyable head. A parameterless concept has no head to key on at all — it is supplied through a local `use` binder, never the global table.
-    if params.is_empty() {
+    // Key on every parameter but a dictionary the concept takes, which has no head: each must reduce to a rigid, keyable head. A concept of no parameter, or of dictionaries alone, has no head to key on at all — it is supplied through a local `use` binder, never the global table.
+    let read = keyed(context, concept_name, params);
+    if read.is_empty() {
         return Err(Error::parameterless_witness_concept(*concept_name));
     }
-    let mut heads = Vec::with_capacity(params.len());
-    for (position, param) in params.iter().enumerate() {
+    let mut heads = Vec::with_capacity(read.len());
+    for (position, param) in read {
         let head = reduce_with(context, param)?;
         // A function's body names whatever global heads its application, and reduction does not read a definition through under a binder: a nominal key is one only where it names a declared type, which is the key every goal at it reaches.
         let Some(head) = HeadKey::of_whnf(&head).filter(|key| match key {
@@ -1317,9 +1331,10 @@ pub fn register_witness(
         ));
     }
 
-    // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Try(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other.
+    // Termination (Paterson's conditions): every `use` premise is strictly smaller than the concept application it serves — its variables are this witness's own binders, none of them occurs more often than in the head, and it has fewer nodes in all — so resolution through it is structurally decreasing, with no fuel or tabling. A premise may name a constant beside a binder, `Lift(Io, M)` under a head `Lift(Io, (A) => Try(M, E, A))`, which a variables-only rule would refuse for nothing: the constant weighs one node and decreases like any other. A dictionary is weighed on neither side: a goal is looked up by its key, so one that grows there goes on growing however large a dictionary its head holds, and one that shrinks there ends however large a dictionary its premise does.
     let binder_names: BTreeSet<&Free> = binders.iter().map(|(_, n, _)| n).collect();
-    let (head_size, head_occurrences) = measure(&params, &binder_names);
+    let (head_size, head_occurrences) =
+        measure(&keyed(context, &concept_name, &params), &binder_names);
     for (plicity, _, type_) in &binders {
         if !matches!(plicity, Plicity::Witness) {
             continue;
@@ -1341,7 +1356,10 @@ pub fn register_witness(
                 .locals()
                 .all(|free| binder_names.contains(free))
         });
-        let (premise_size, premise_occurrences) = measure(premise_args, &binder_names);
+        let (premise_size, premise_occurrences) = measure(
+            &keyed(context, premise_concept, premise_args),
+            &binder_names,
+        );
         let decreasing = premise_size < head_size
             && premise_occurrences.iter().all(|(free, count)| {
                 head_occurrences
@@ -1390,12 +1408,12 @@ pub fn register_witness(
     Ok(())
 }
 
-/// Paterson's measure of a concept application's arguments: their node count and how often each of the witness's own binders occurs in them, counted per path rather than per shared node so a subterm used twice weighs twice — the size a witness head must strictly exceed each of its premises in.
-fn measure(args: &[Term], binders: &BTreeSet<&Free>) -> (usize, BTreeMap<Free, usize>) {
+/// Paterson's measure of the arguments a key reads ([`keyed`]): their node count and how often each of the witness's own binders occurs in them, counted per path rather than per shared node so a subterm used twice weighs twice — the size a witness head must strictly exceed each of its premises in.
+fn measure(args: &[(usize, &Term)], binders: &BTreeSet<&Free>) -> (usize, BTreeMap<Free, usize>) {
     let mut size = 0;
     let mut occurrences = BTreeMap::new();
 
-    for arg in args {
+    for (_, arg) in args {
         let (arg_size, arg_occurrences) = arg.walk(
             &mut (),
             |_, _| Enter::<(usize, BTreeMap<Free, usize>)>::Descend,

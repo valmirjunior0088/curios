@@ -6,6 +6,7 @@ mod field;
 mod higher_kinded;
 mod monad;
 mod ordering;
+mod over_dictionary;
 mod premise;
 mod recursion;
 mod resolution;

@@ -44,7 +44,7 @@ pub fn method_labels(record: &StructDecl) -> Vec<&str> {
         .collect()
 }
 
-/// The method at field `field` of the concept `name`, whose record is `record`, as a call of it fills it, at the concept's own levels: its type, the one group a call fills — the concept's parameters, each hidden, the witness the call is to find, then where the field's type is a function its parameters, under their marks — ending in the field's type or its function's result; and its η-form, the field projected off the witness, applied to those parameters where it has them. `None` where the concept declares no such field, and for a superclass edge, which has no label.
+/// The method at field `field` of the concept `name`, whose record is `record`, as a call of it fills it, at the concept's own levels: its type, the one group a call fills — the concept's parameters, each hidden and a dictionary it takes a witness the call is to find, the witness of the concept itself, found after them, then where the field's type is a function its parameters, under their marks — ending in the field's type or its function's result; and its η-form, the field projected off the witness, applied to those parameters where it has them. `None` where the concept declares no such field, and for a superclass edge, which has no label.
 ///
 /// **The one statement of a method's call.** A method named by its path is its concept's field, so no definition states this: elaboration writes a method as its η-form at an instance of the concept's levels, and a call of it opened at its arguments is the projection off the witness the call fills.
 pub fn method_spelling(name: Global, record: &StructDecl, field: &str) -> Option<(Term, Term)> {
@@ -56,11 +56,16 @@ pub fn method_spelling(name: Global, record: &StructDecl, field: &str) -> Option
     let mut hidden = Vec::new();
     let mut parameters = Vec::new();
     let mut cursor = record.arity.cursor();
-    while let Some((hint, domain)) = cursor.entry() {
+    while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
         let binder = Free::local(hidden.len() as u64, hint);
         cursor.advance(Term::free_var(&binder));
         parameters.push(Term::free_var(&binder));
-        hidden.push((Plicity::Implicit, binder, domain));
+        // A dictionary the concept takes is found as its witness is, ahead of it; every other parameter is inferred.
+        let mark = match mark {
+            Plicity::Witness => Plicity::Witness,
+            Plicity::Explicit | Plicity::Implicit => Plicity::Implicit,
+        };
+        hidden.push((mark, binder, domain));
     }
     let witness = Free::local(hidden.len() as u64, None);
     let value = Term::free_var(&witness);

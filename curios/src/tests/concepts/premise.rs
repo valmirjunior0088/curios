@@ -188,29 +188,6 @@ fn a_type_at_the_registered_dictionary_prints_as_written() {
     );
 }
 
-// A concept's premise is a superclass field. A `use` parameter would index the concept by a dictionary, which no witness key reads, and the refusal names the rule.
-#[test]
-fn a_concept_takes_no_use_parameter() {
-    let source = r#"
-        use /std/{Nat, Bool, Str, print};
-        pub concept Key(K: Type): pub Type {
-            same(K, K) -> Bool
-        }
-        pub concept Keyed(K: Type, use Key(K)): pub Type {
-            label(K) -> Str
-        }
-        print("no")
-        "#;
-
-    let message = error(source);
-    assert!(
-        message.contains(
-            "the concept `Keyed` takes a `use` parameter\n│  a concept states a premise as a superclass field"
-        ),
-        "got: {message}"
-    );
-}
-
 // A literal's applied head and a witness's concept application are calls of the type former, so a declaration over an `@` parameter has a literal and a witness: `Box(@Nat) { … }` is the type `Box(@Nat)` written before its fields, and `satisfy Named(@Nat)` registers at `Nat`.
 #[test]
 fn a_literal_head_and_a_witness_head_take_a_calls_marks() {

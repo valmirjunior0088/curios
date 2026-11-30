@@ -384,21 +384,6 @@ pub(super) fn lower_declaration(
                 let name = curios_core::Global::Authored(context.prefixed(&concept.label));
                 let module = context.prefixed(&concept.label).without_last();
 
-                // A concept's premise is a superclass field, which every dictionary carries and resolution reaches through; a `use` parameter would instead make the premise's dictionary part of the concept's own identity, so two witnesses of one concept at one type could differ in nothing a key reads.
-                if let Some(param) = concept
-                    .params
-                    .iter()
-                    .find(|param| param.plicity == Plicity::Witness)
-                {
-                    let error = Error::ConceptUseParameter {
-                        concept: concept.label.to_string(),
-                    };
-                    return Err(match param.type_.span() {
-                        Some(span) => error.at(span.clone()),
-                        None => error,
-                    });
-                }
-
                 context.record_import_scope(Some(&name));
                 let lower = Lowerer::new(context, Some(name));
                 let param_binders = lower.mint_placed(
@@ -518,6 +503,20 @@ pub(super) fn lower_declaration(
                     // A witness has no name a program writes, so the word that opens it is where it is named: a place there answers it.
                     if let Some(word) = witness.word.span().and_then(|span| context.extent(span)) {
                         context.named(word, name);
+                    }
+
+                    // A dictionary is no part of a witness's key, so a concept that takes one has its witness declared at the dictionary resolution finds, which is what makes it the one at its key: a dictionary written here would declare a second at another, with nothing a key reads to tell the two apart.
+                    if let Some(written) = witness
+                        .args
+                        .iter()
+                        .flatten()
+                        .find(|argument| argument.plicity == Plicity::Witness)
+                    {
+                        let error = Error::WitnessDictionary;
+                        return Err(match written.term.span() {
+                            Some(span) => error.at(span.clone()),
+                            None => error,
+                        });
                     }
 
                     let concept_app = witness_concept_application(

@@ -31,7 +31,7 @@ fn function(body: impl FnOnce(Term) -> Term) -> Term {
     Term::func([(parameter, Term::type_ground())], body)
 }
 
-/// A unit that declares the formers `Option` and `State`, the one-parameter concepts `Show` and `Named`, whose parameter is implicit, and the two-parameter concept `Lift`, with `definitions` bound beside them.
+/// A unit that declares the formers `Option` and `State`, the one-parameter concepts `Show` and `Named`, whose parameter is implicit, the two-parameter concept `Lift`, and the concept `Lawful`, over a type and a dictionary it takes, with `definitions` bound beside them.
 struct Unit {
     definitions: BTreeMap<Global, Term>,
 }
@@ -50,7 +50,7 @@ impl Unit {
     fn key(&self, type_: &Term) -> Option<(Global, WitnessKey)> {
         let written = |name: &Global| match self.definitions.get(name) {
             Some(body) => Written::Defined(body.clone()),
-            None if ["Option", "State", "Show", "Named", "Lift"]
+            None if ["Option", "State", "Show", "Named", "Lift", "Lawful"]
                 .map(named)
                 .contains(name) =>
             {
@@ -62,6 +62,7 @@ impl Unit {
             name if *name == named("Show") => Some(vec![Plicity::Explicit]),
             name if *name == named("Named") => Some(vec![Plicity::Implicit]),
             name if *name == named("Lift") => Some(vec![Plicity::Explicit; 2]),
+            name if *name == named("Lawful") => Some(vec![Plicity::Explicit, Plicity::Witness]),
             _ => None,
         };
 
@@ -212,6 +213,27 @@ fn a_parameter_is_spelled_under_the_mark_its_concept_declares() {
     );
     assert_eq!(unit.key(&marked("Named", Plicity::Explicit)), None);
     assert_eq!(unit.key(&marked("Show", Plicity::Implicit)), None);
+}
+
+/// A dictionary a concept takes has no head, so a key reads the concept's other parameters and the signature writes them alone: `Lawful(Nat)` spells `Nat` for a `Lawful(A: Type, use Same(A))`, and one that writes the dictionary spells no key.
+#[test]
+fn a_dictionary_a_concept_takes_is_no_part_of_its_key() {
+    let unit = Unit::with([]);
+
+    assert_eq!(
+        unit.key(&Term::apply(mention("Lawful"), [nat()])),
+        Some((named("Lawful"), WitnessKey::from([HeadKey::Nat])))
+    );
+    assert_eq!(
+        unit.key(&Term::apply_marked(
+            mention("Lawful"),
+            [
+                (Plicity::Explicit, nat()),
+                (Plicity::Witness, mention("Option"))
+            ]
+        )),
+        None
+    );
 }
 
 #[test]

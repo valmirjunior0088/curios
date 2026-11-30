@@ -1290,7 +1290,7 @@ satisfy (@A: Type, use Show(A)) -> Show(Bag(A)) {
 }
 ```
 
-A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. A function type has no key. One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
+A witness is keyed by its concept and by the head of each of the concept's arguments, which its signature spells: an inductive, a structure, an intrinsic type or a tuple type's shape, applied or not, or a family applied in part, written as a lambda, `(A: Type) => State(S, A)`. A function type has no key, and a dictionary the concept takes is no part of one ([A type declared under a premise](#a-type-declared-under-a-premise)). One witness at most stands at a key in a whole program, declared where its concept or a head of its key is, and its `use` premises are smaller than its own application, a dictionary weighed in neither. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
 
 Witnesses that resolve through one another are one group, joined by `and` ([Recursive groups](#recursive-groups)). A lone witness may resolve through its own key with nothing said, and its superclasses read through that key as the registered witnesses once its recursion is known to descend, as a group's members' do ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
 
@@ -1411,7 +1411,7 @@ join(@_, use custom_show, [1, 2, 3])
 
 ### A type declared under a premise
 
-A `struct` or an `induct` may take `use Concept(args)` among its parameters, and the dictionary it is applied at is then an argument of the type.
+A `struct`, an `induct` or a concept may take `use Concept(args)` among its parameters, and the dictionary it is applied at is then an argument of the type.
 
 ```crs
 use /std/{Bool};
@@ -1429,7 +1429,43 @@ pub let holds(@K: Type, use Key(K), @V: Type, slot: Slot(K, V), key: K) -> Bool 
     Key/same(slot.key, key);
 ```
 
-The parameter has no name. Where the type is written, the slot is a call's: `Slot(Nat, Str)` leaves it to resolution, and `Slot(Nat, use reversed, Str)` fills it. A structure literal with a bare head takes the dictionary from its expected type, and an inductive's constructors take the parameter as a witness slot. A concept takes no `use` parameter. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
+The parameter has no name. Where the type is written, the slot is a call's: `Slot(Nat, Str)` leaves it to resolution, and `Slot(Nat, use reversed, Str)` fills it. A structure literal with a bare head takes the dictionary from its expected type, and an inductive's constructors take the parameter as a witness slot.
+
+A concept over a dictionary states what holds of it, apart from the operations it is about: its fields read the dictionary's methods, and it holds no copy of them. Laws are declared at `Prop`, where every field is a proposition, so an operation among them is refused. Its witness at a type is declared at the dictionary resolution finds there and writes none, the dictionary being no part of its key, so one stands at each type. A method of it is called with the dictionary found first and the witness after, and a signature that reads it names the dictionary's concept beside it, since the concept alone names no dictionary.
+
+```crs
+use /std/{Bool, Eq, Nat};
+use /std/Bool/{Holds};
+use /std/ops/{Eql};
+
+pub concept Same(A: Type): pub Type {
+    same(A, A) -> Bool,
+}
+
+pub concept Lawful(A: Type, use Same(A)): pub Prop {
+    eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b),
+}
+
+satisfy Same(Nat) {
+    same(a, b) => a == b,
+}
+
+satisfy Lawful(Nat) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+}
+
+pub let one(
+    @A: Type,
+    use Same(A),
+    use Lawful(A),
+    a: A,
+    b: A,
+    h: Holds(Same/same(a, b)),
+) -> Eq()(a, b) =>
+    Lawful/eq(a, b, h);
+```
+
+What holds of a dictionary written by hand is a value of the concept at it, `Lawful(Nat, use reversed)`, supplied with `use` as any dictionary is: a registered witness answers at the registered dictionary alone. Why: [Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md).
 
 ## Foreign declarations
 
