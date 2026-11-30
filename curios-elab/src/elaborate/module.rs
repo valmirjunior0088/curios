@@ -27,11 +27,11 @@ use {
     curios_analysis::{definition_applications, group_applications, group_totality},
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown},
     curios_core::{
-        Advance, Anchor, Anchored, Bound, Declarations, Definition, DefinitionKind, Definitions,
-        Entrypoint, Free, FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level,
-        Made, Minted, Names, Nominal, Nominals, Order, Places, Quality, RecItem, Revised, Sort,
-        StructDecl, Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin,
-        UniverseContext, Universes, Visit, stamp_declaration_instance,
+        Advance, Bound, Declarations, Definition, DefinitionKind, Definitions, Entrypoint, Free,
+        FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level, Made, Minted, Names,
+        Nominal, Nominals, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm,
+        Telescope, Term, Totality, Transient, UniverseConstraintOrigin, UniverseContext, Universes,
+        Visit, stamp_declaration_instance,
     },
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -1360,7 +1360,6 @@ fn elaborate_module_item(context: &mut Context, item: &Item) -> Result<Elaborate
     context.restore_budget();
     context.enter_item(owner.copied());
     let recorded = context.checked_mark();
-    let text = item.text();
 
     let (elaborated, vectors) = match item {
         // A former files its vectors once its entry is published, read off what the entry makes of it.
@@ -1425,7 +1424,7 @@ fn elaborate_module_item(context: &mut Context, item: &Item) -> Result<Elaborate
     // An attempt that read something unfinished is void whatever it concludes, so nothing is decided of what it published.
     // An obligation the item breaks is the item's as much as a refusal of it is, and is reported under its name.
     let obligations = match context.needs_nothing() {
-        true => settle_published(context, &mut published, recorded, text)
+        true => settle_published(context, &mut published, recorded)
             .map_err(|error| error.in_declaration(declared.iter().copied()))?
             .into_iter()
             .map(|error| {
@@ -1454,7 +1453,6 @@ fn settle_published(
     context: &mut Context,
     published: &mut Published,
     recorded: usize,
-    text: Option<(Anchor, u32)>,
 ) -> Result<Vec<Error>, Error> {
     if !(published.induct_decls.is_empty() && published.struct_decls.is_empty()) {
         context.restore_budget();
@@ -1475,9 +1473,7 @@ fn settle_published(
 
     Ok([
         check_type_totality(context, &alone, None, recorded, &mut zonked),
-        check_proof_totality(context, recorded, &mut zonked, &|at| {
-            text == Some((at.anchor, at.stamp))
-        }),
+        check_proof_totality(context, recorded, &mut zonked),
     ]
     .into_iter()
     .filter_map(Result::err)
@@ -1849,9 +1845,7 @@ fn finalize_and_check(
     let mut zonked = Zonked::default();
     let checked = [
         check_type_totality(context, &nothing, entry.as_ref(), 0, &mut zonked),
-        check_proof_totality(context, 0, &mut zonked, &|at| {
-            matches!(at.anchor.anchored(), Anchored::Entry)
-        }),
+        check_proof_totality(context, 0, &mut zonked),
     ];
     obligations.extend(
         checked

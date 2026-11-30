@@ -34,7 +34,6 @@ What a declaration reads of another is consed in one table of the compile, which
 
 ## Stages
 
-6. **The filter over places is gone.** `checked_proof_positions` files the place of every term that carries a position, no term read of another declaration carrying one, and what only the filter reads goes with it: an item's search for the text it is written in (`Item::text`), and the test that holds that search. Check: `a_declaration_files_the_places_of_its_own_text_alone` holds with nothing filtering, and fails with a scope read where it stands.
 
 After stage 6 the images of `/sys` and `/std` are compared with the ones before the work: reading a scope through the table left them as they were. A record a unit stores of its elaboration, what its declarations asked and the places they settled, may change where the unit was compiled after one that is not the compiler's own; a verdict, an elaborated module, an erased form and an executable may not.
 

@@ -394,20 +394,6 @@ fn a_restored_record_calls_a_local_what_its_own_declaration_does() {
     assert_eq!(opened_at(&unit, "second"), Some("B"));
 }
 
-/// A declaration's own text is found whatever its outer terms carry: a family with no parameter and no index, whose former is written in no term, still files the places of its constructor's payload.
-///
-/// Mutation-checked: with a nominal declaration's text left unread, the family files no place.
-#[test]
-fn a_family_with_no_parameter_files_the_places_of_its_text() {
-    let unit = unit_of("use /std/{Nat};\n\npub induct E: pub Type\n| e(n: Nat)\nend\n");
-    let held = unit
-        .traces()
-        .held(&Global::Authored(Qualifier::from(["lib", "E"])))
-        .expect("the declaration's record");
-
-    assert!(!held.concluded().settled.is_empty());
-}
-
 /// A program that checks restores no anchors of the units before it, where their declarations lie in their texts. The anchors are gathered where a report is first placed, and a program that checks and schedules no test places none: so a unit whose stored texts are unreadable stands before one.
 #[test]
 fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
@@ -446,9 +432,9 @@ use /dep/{double, label};
 pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
 ";
 
-/// A declaration files the places of its own text alone, so a unit is stored alike compiled after a unit in scope held as that unit was compiled and after the same unit restored: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position where `/dep` was compiled in the same process and none where it was restored, and a place filed for it would stand in `has`'s record in the one and not in the other.
+/// A declaration files the places of its own text alone, so a unit is stored alike compiled after a unit in scope held as that unit was compiled and after the same unit restored: the `Str` `has` settles `List/map`'s element type at is `label`'s, a term that carries its position in the `/dep` compiled in the same process and none in the one restored, and is read under none of either, so no place is filed for it.
 ///
-/// Mutation-checked: with a place filed for every checked term that carries a position, `has`'s record after `/dep` in hand holds one in `label`'s text, and the two units are named apart.
+/// Mutation-checked: with a scope read where it stands, `has`'s record after `/dep` in hand holds a place in `label`'s text, and the two units are named apart.
 #[test]
 fn a_declaration_files_the_places_of_its_own_text_alone() {
     let dependency = unit_after("dep", LABELLED, &[]);

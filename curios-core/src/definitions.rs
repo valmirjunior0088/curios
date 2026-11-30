@@ -8,16 +8,16 @@
 
 use {
     super::{
-        Anchor, Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Extent, Free, Func,
-        FuncType, Global, InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions,
-        Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing,
-        StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
-        UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
+        Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Free, Func, FuncType, Global,
+        InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions, Place, Places,
+        Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, StructDecl, StructType,
+        Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError, UniverseParam,
+        Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
         Blob, Class, Digest, Facet, InKeyOrder, Mount, Persistent, Plicity, Qualifier, Recorded,
-        Records, Sorted, SyntaxRegistry, candidate_name, recurse,
+        Records, Sorted, SyntaxRegistry, candidate_name,
     },
     std::{
         cell::OnceCell,
@@ -1649,33 +1649,6 @@ impl Item {
             carried.terms(&mut visit)
         });
     }
-
-    /// The text this item is written in, as a position names one: the anchor and the stamp of the first position a term of it carries, each term looked into until one is found. A lowered item holds no position but its own declaration's, the lowering writing nothing else, so this tells that text from a neighbour's; `None` for an item no text wrote.
-    pub fn text(&self) -> Option<(Anchor, u32)> {
-        let mut found = None;
-        self.each_term(|term| {
-            if found.is_none() {
-                found = first_position(term);
-            }
-        });
-
-        found.map(|extent: Extent| (extent.anchor, extent.stamp))
-    }
-}
-
-/// The first position `term`, or a term it holds, carries.
-fn first_position(term: &Term) -> Option<Extent> {
-    recurse(|| {
-        term.extent().or_else(|| {
-            let mut found = None;
-            term.as_ref().any_child_term(&mut |child| {
-                found = first_position(child);
-                found.is_some()
-            });
-
-            found
-        })
-    })
 }
 
 /// A program's entrypoint: the expression it closes with, with the type it is judged at. One type rather than two fields, so a type without an entry — a type for no expression — is unspellable rather than asserted away.
