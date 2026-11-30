@@ -94,7 +94,7 @@ pub fn bridge_module() -> Module {
 
     let i32_val = ValType::Num(NumType::I32);
 
-    // The list-of-references payload: `(mut (ref null any))` elements, matching the codegen's `$elems` and the native adapter's `anyref_array_type`.
+    // The list-of-references payload: `(mut (ref null any))` elements, matching the codegen's `$elems` and the native adapter's `Arrays::elems`.
     let any_ref = ValType::Ref(RefType {
         is_nullable: true,
         heap_type: HeapType::Abstract(AbsHeapType::Any),
@@ -108,7 +108,7 @@ pub fn bridge_module() -> Module {
         heap_type: HeapType::Concrete(elems.clone()),
     });
 
-    // The list-of-`Nat`-or-`Int` payload: one `(mut i64)` per element, matching the codegen's `$longs` and the native adapter's `longs_array_type`. The guest narrows and boxes each element, so JS reads and writes plain `BigInt`s.
+    // The list-of-`Nat`-or-`Int` payload: one `(mut i64)` per element, matching the codegen's `$longs` and the native adapter's `Arrays::longs`. The guest narrows and boxes each element, so JS reads and writes plain `BigInt`s.
     let longs = TypeName::from("longs");
 
     module.add_type(longs.clone(), longs_sub_type());
@@ -119,7 +119,7 @@ pub fn bridge_module() -> Module {
     });
     let i64_val = ValType::Num(NumType::I64);
 
-    // The list-of-`Bool` payload: one `(mut i32)` word per element, matching the codegen's `$words` and the native adapter's `words_array_type`.
+    // The list-of-`Bool` payload: one `(mut i32)` word per element, matching the codegen's `$words` and the native adapter's `Arrays::words`.
     let words = TypeName::from("words");
 
     module.add_type(words.clone(), words_sub_type());

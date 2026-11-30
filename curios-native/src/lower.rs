@@ -3,10 +3,7 @@ use {
     curios_abi::{
         Encoded, Handle, HostOp, ReplyShape, Termination, WireLeaf, WireReply, WireType, WireValue,
     },
-    wasmtime::{
-        ArrayRef, ArrayRefPre, ArrayType, Caller, Engine, FieldType, HeapType, Mutability, RefType,
-        StorageType, Val, ValType,
-    },
+    wasmtime::{ArrayRef, ArrayRefPre, Caller, Val},
 };
 
 /// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). Each impl produces the exact shape the generated code expects on that wire type (a scalar as its raw number, `Bytes` as an i8 array, `List` as an anyref-element array), so a host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
@@ -141,50 +138,17 @@ lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5, G g 6);
 
-/// The GC array type an `i8` byte array (`Bytes`) allocates under — shared by every wire shape that carries raw bytes, whether directly (`Vec<u8>`) or as `List(Bytes)`'s per-element `Bytes` (`Vec<Vec<u8>>`), and by `engine.rs`'s `host_func_type`, which describes the same shape for a host import's static function type.
-pub fn i8_array_type(engine: &Engine) -> ArrayType {
-    ArrayType::new(engine, FieldType::new(Mutability::Var, StorageType::I8))
-}
-
-/// The GC array type a list of references allocates under — a `(mut (ref null any))` element array, shared by `Vec<Vec<u8>>`'s `Bytes` and `Vec<Handle>`'s tokens, and by `engine.rs`'s `host_func_type` for the same reason. A list of scalars crosses as [`longs_array_type`] or [`words_array_type`] instead.
-pub fn anyref_array_type(engine: &Engine) -> ArrayType {
-    ArrayType::new(
-        engine,
-        FieldType::new(
-            Mutability::Var,
-            StorageType::ValType(ValType::Ref(RefType::new(true, HeapType::Any))),
-        ),
-    )
-}
-
-/// The GC array type a list of `Nat` or `Int` crosses as, `(mut i64)` — one element per slot, the guest's `$longs` — and `engine.rs`'s `host_func_type` describes the same shape. The guest narrows each element on the way out and boxes each on the way back, as it does a scalar, so neither side reads the other's representation of a number.
-pub fn longs_array_type(engine: &Engine) -> ArrayType {
-    ArrayType::new(
-        engine,
-        FieldType::new(Mutability::Var, StorageType::ValType(ValType::I64)),
-    )
-}
-
-/// The GC array type a list of `Bool` crosses as, `(mut i32)` — one word per element, the guest's `$words`.
-pub fn words_array_type(engine: &Engine) -> ArrayType {
-    ArrayType::new(
-        engine,
-        FieldType::new(Mutability::Var, StorageType::ValType(ValType::I32)),
-    )
-}
-
-/// Lower `values` as a flat array of `array_type`, the guest's `$longs` or `$words`.
+/// Lower `values` as a flat array made by `allocator`, the guest's `$longs` or `$words`.
 pub fn lower_scalars(
     caller: &mut Caller<'_, Guest>,
-    array_type: ArrayType,
+    allocator: &ArrayRefPre,
     values: impl IntoIterator<Item = Val>,
     results: &mut [Val],
 ) -> Result<(), wasmtime::Error> {
-    let array_ref_pre = ArrayRefPre::new(&mut *caller, array_type);
     let values = values.into_iter().collect::<Vec<_>>();
 
     results[0] = Val::AnyRef(Some(
-        ArrayRef::new_fixed(&mut *caller, &array_ref_pre, &values)?.to_anyref(),
+        ArrayRef::new_fixed(&mut *caller, allocator, &values)?.to_anyref(),
     ));
 
     Ok(())
@@ -203,9 +167,9 @@ impl Lower for Vec<u64> {
     ) -> Result<(), wasmtime::Error> {
         let values = self.into_iter().map(|value| Val::I64(value.cast_signed()));
 
-        let array_type = longs_array_type(caller.engine());
+        let arrays = caller.data().arrays();
 
-        lower_scalars(caller, array_type, values, results)
+        lower_scalars(caller, &arrays.longs, values, results)
     }
 }
 
@@ -222,9 +186,9 @@ impl Lower for Vec<i64> {
     ) -> Result<(), wasmtime::Error> {
         let values = self.into_iter().map(Val::I64);
 
-        let array_type = longs_array_type(caller.engine());
+        let arrays = caller.data().arrays();
 
-        lower_scalars(caller, array_type, values, results)
+        lower_scalars(caller, &arrays.longs, values, results)
     }
 }
 
@@ -241,9 +205,9 @@ impl Lower for Vec<bool> {
     ) -> Result<(), wasmtime::Error> {
         let values = self.into_iter().map(|value| Val::I32(i32::from(value)));
 
-        let array_type = words_array_type(caller.engine());
+        let arrays = caller.data().arrays();
 
-        lower_scalars(caller, array_type, values, results)
+        lower_scalars(caller, &arrays.words, values, results)
     }
 }
 
@@ -257,11 +221,10 @@ impl Lower for Vec<u8> {
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        let array_type = i8_array_type(caller.engine());
-        let array_ref_pre = ArrayRefPre::new(&mut *caller, array_type);
+        let arrays = caller.data().arrays();
 
         results[0] = Val::AnyRef(Some(
-            ArrayRef::new_from_i8_slice(&mut *caller, &array_ref_pre, &self)?.to_anyref(),
+            ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &self)?.to_anyref(),
         ));
 
         Ok(())
@@ -279,23 +242,19 @@ impl Lower for Vec<Vec<u8>> {
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        let byte_type = i8_array_type(caller.engine());
-        let byte_pre = ArrayRefPre::new(&mut *caller, byte_type);
+        let arrays = caller.data().arrays();
 
         let elements = self
             .into_iter()
             .map(|bytes| {
                 Ok(Val::AnyRef(Some(
-                    ArrayRef::new_from_i8_slice(&mut *caller, &byte_pre, &bytes)?.to_anyref(),
+                    ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &bytes)?.to_anyref(),
                 )))
             })
             .collect::<Result<Vec<_>, wasmtime::Error>>()?;
 
-        let outer_type = anyref_array_type(caller.engine());
-        let outer_pre = ArrayRefPre::new(&mut *caller, outer_type);
-
         results[0] = Val::AnyRef(Some(
-            ArrayRef::new_fixed(&mut *caller, &outer_pre, &elements)?.to_anyref(),
+            ArrayRef::new_fixed(&mut *caller, &arrays.elems, &elements)?.to_anyref(),
         ));
 
         Ok(())

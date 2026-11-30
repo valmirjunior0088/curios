@@ -1,8 +1,7 @@
 use {
     super::{
-        BundledPlugin, Lift, Lower, Plugin, Raised, Replied, Reply, Stop, Unlinked,
-        anyref_array_type, bool_of, filled, i8_array_type, longs_array_type, raised,
-        words_array_type,
+        BundledPlugin, Lift, Lower, Plugin, Raised, Replied, Reply, Stop, Unlinked, bool_of,
+        filled, raised,
     },
     curios_abi::{
         Answer, Answered, Carrier, ENTRY, ForeignFunction, ForeignStore, Handle, HostOp, HostOps,
@@ -18,8 +17,9 @@ use {
         thread,
     },
     wasmtime::{
-        AnyRef, ArrayType, Caller, Config, Engine, FuncType, GcHeapOutOfMemory, HeapType, Linker,
-        Module, RefType, Rooted, Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType,
+        AnyRef, ArrayRefPre, ArrayType, Caller, Config, Engine, FieldType, FuncType,
+        GcHeapOutOfMemory, HeapType, Linker, Module, Mutability, RefType, Rooted, StorageType,
+        Store, StoreLimits, StoreLimitsBuilder, Trap, Val, ValType,
     },
 };
 
@@ -44,9 +44,11 @@ const GUEST_STACK: usize = 8 << 20;
 /// The heap a program's live set may grow to, in bytes: the bound every store states to the engine ([`Guest`]), so a program whose live set grows without end stops on the engine's own refusal to grow it. The decision and its reason are this crate's `README.md`, "The heap is sized ahead of its churn".
 pub const GUEST_HEAP: usize = 4 << 30;
 
-/// What a program's store holds beside its instances: the bound its heap, and each memory a module declares, may grow to, which the engine asks of the store's limiter before it grows one.
+/// What a program's store holds beside its instances: the bound its heap, and each memory a module declares, may grow to, which the engine asks of the store's limiter before it grows one; and what allocates each array the wire crosses as, made once a store, since making one registers its type with the store.
 pub struct Guest {
     limits: StoreLimits,
+    /// Empty only inside [`guest_store`], the one place a store is made: an allocator is a store's, so it is made once the store is.
+    arrays: Option<Arc<Arrays<ArrayRefPre>>>,
 }
 
 impl Guest {
@@ -54,7 +56,17 @@ impl Guest {
     pub(crate) fn bounded(heap: usize) -> Self {
         Self {
             limits: StoreLimitsBuilder::new().memory_size(heap).build(),
+            arrays: None,
         }
+    }
+
+    /// What allocates each array the wire crosses as in this store, shared, so that an allocation borrows the store beside it.
+    pub(crate) fn arrays(&self) -> Arc<Arrays<ArrayRefPre>> {
+        Arc::clone(
+            self.arrays
+                .as_ref()
+                .expect("`guest_store` makes a store's allocators with it"),
+        )
     }
 }
 
@@ -62,6 +74,8 @@ impl Guest {
 pub fn guest_store(engine: &Engine, heap: usize) -> Store<Guest> {
     let mut store = Store::new(engine, Guest::bounded(heap));
     store.limiter(|guest| &mut guest.limits);
+    let arrays = array_types().allocators(&mut store);
+    store.data_mut().arrays = Some(Arc::new(arrays));
 
     store
 }
@@ -158,6 +172,53 @@ pub fn shared_engine() -> &'static Engine {
     &ENGINE
 }
 
+/// One `T` for each array the wire crosses as, every one of them mutable: its type, which is the engine's ([`array_types`]), or what allocates it, which is a store's ([`Guest`]).
+pub struct Arrays<T> {
+    /// A `Bytes`, an array of `i8`, alone or as an element of a list of them.
+    pub bytes: T,
+    /// A list of references, an array of `(ref null any)`, the guest's `$elems`.
+    pub elems: T,
+    /// A list of `Nat` or `Int`, an array of `i64`, the guest's `$longs`: the guest narrows each element on the way out and boxes each on the way back, as it does a scalar.
+    pub longs: T,
+    /// A list of `Bool`, an array of `i32`, a word an element, the guest's `$words`.
+    pub words: T,
+}
+
+impl Arrays<ArrayType> {
+    /// What allocates each of these in `store`, which each type is registered with as its allocator is made.
+    fn allocators(&self, store: &mut Store<Guest>) -> Arrays<ArrayRefPre> {
+        let mut allocator =
+            |array_type: &ArrayType| ArrayRefPre::new(&mut *store, array_type.clone());
+
+        Arrays {
+            bytes: allocator(&self.bytes),
+            elems: allocator(&self.elems),
+            longs: allocator(&self.longs),
+            words: allocator(&self.words),
+        }
+    }
+}
+
+/// The type of each array the wire crosses as, which a lowering allocates under and an import is typed by: registered with the engine once, beside it, since making a type takes the registry's lock and memory each time.
+fn array_types() -> &'static Arrays<ArrayType> {
+    static TYPES: LazyLock<Arrays<ArrayType>> = LazyLock::new(|| {
+        let array =
+            |element| ArrayType::new(shared_engine(), FieldType::new(Mutability::Var, element));
+
+        Arrays {
+            bytes: array(StorageType::I8),
+            elems: array(StorageType::ValType(ValType::Ref(RefType::new(
+                true,
+                HeapType::Any,
+            )))),
+            longs: array(StorageType::ValType(ValType::I64)),
+            words: array(StorageType::ValType(ValType::I32)),
+        }
+    });
+
+    &TYPES
+}
+
 /// The wasmtime type of one host import, derived from its `WireSignature`: each type as the carrier `WireType::carrier` states, which is the statement `curios-emit` types the module's import section by, and wasmtime validates the two against each other at instantiation. A scalar is the raw number, and the guest boxes a result; an array carrier is this engine's own registration of the payload type the emitter declares (`bytes_sub_type`, `longs_sub_type`, `words_sub_type`, `elems_sub_type`).
 fn host_func_type(engine: &Engine, function: &ForeignFunction) -> FuncType {
     let signature = function.signature();
@@ -172,21 +233,22 @@ fn host_func_type(engine: &Engine, function: &ForeignFunction) -> FuncType {
 /// [`host_func_type`] over the wire types alone: what an import that takes `params` and answers `results` is typed as.
 fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]) -> FuncType {
     // An option rides its element's list, and admits null where it holds none.
-    let array_ref = |wire_type: &WireType, array_type: ArrayType| {
+    let array_ref = |wire_type: &WireType, array_type: &ArrayType| {
         ValType::Ref(RefType::new(
             wire_type.admits_null(),
-            HeapType::ConcreteArray(array_type),
+            HeapType::ConcreteArray(array_type.clone()),
         ))
     };
+    let arrays = array_types();
     // Raw in both directions: a host hands back a number and the guest boxes it, so nothing here needs to know a layout curios-emit defines.
     let val_type = |wire_type: &WireType| match wire_type.carrier() {
         Carrier::I64 => ValType::I64,
         Carrier::I32 => ValType::I32,
         Carrier::F64 => ValType::F64,
-        Carrier::Bytes => array_ref(wire_type, i8_array_type(engine)),
-        Carrier::Longs => array_ref(wire_type, longs_array_type(engine)),
-        Carrier::Words => array_ref(wire_type, words_array_type(engine)),
-        Carrier::Elems => array_ref(wire_type, anyref_array_type(engine)),
+        Carrier::Bytes => array_ref(wire_type, &arrays.bytes),
+        Carrier::Longs => array_ref(wire_type, &arrays.longs),
+        Carrier::Words => array_ref(wire_type, &arrays.words),
+        Carrier::Elems => array_ref(wire_type, &arrays.elems),
     };
 
     FuncType::new(
@@ -1002,7 +1064,7 @@ fn entered<E: Ended>(
                 PANIC => {
                     let bytes_ref = ValType::Ref(RefType::new(
                         false,
-                        HeapType::ConcreteArray(i8_array_type(engine)),
+                        HeapType::ConcreteArray(array_types().bytes.clone()),
                     ));
                     let panic_type = FuncType::new(engine, [bytes_ref], []);
 
