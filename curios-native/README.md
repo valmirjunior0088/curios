@@ -74,6 +74,14 @@ The runtime-only Curios engine: deserialize a precompiled `.cwasm` module and ru
 
 **Rejected.** Decoding a closed code to a default, or a `Bool` past `1` as `true`; one wire type read as another where the two are linked; panicking on a malformed operand; holding every reply to its row's promises in the adapter, the host's own code examined on every call; a registry of the host's rows apart from the declarations', a second namespace for the standard library alone; an answer checked where it is recorded, against rows its caller hands over beside the program that already holds them, and a second check, the host's, where the two are linked.
 
+### A host call takes the memory its operands and its reply hold
+
+**Decision.** A call's crossing takes from the host's allocator what its operands and its reply hold. A byte string is copied whole each way, and a list of them a string at a time. A list also takes a `Val` an element where its array is made, and one of numbers where its array is read. A reply's values are written into the call's results as they are encoded (`Replied`), with no list between. A write keeps the vector its operand arrived in where nothing is held before it (`taken_in`), and one descriptor's readiness is asked with no list, save where `select` is asked of one past what a set of its own holds (`ready_alone`). The types of the arrays the wire crosses as are registered with the engine once (`array_types`), and what allocates each is made once a store (`Guest::arrays`). Every import is defined by `Linker::func_new`, whoever answers its row, at the type its declaration gives it (`host_func_type`).
+
+**Rationale.** A program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Making an array's type takes the engine's registry's lock and memory, and making what allocates one registers its type with the store, so each is made once, beside what it belongs to. The untyped form alone states an array exactly, where the typed one states it at the abstract type, and a module's answer, whose signature is read where it is linked, has no other: one form answers every row.
+
+**Rejected.** A reply encoded to a list before it is written, which every call allocates and drops; an array's type or its allocator made again on each call; `Linker::func_new_unchecked`, which is `unsafe`.
+
 ### Validation stays with the engine
 
 **Decision.** `validate`, which decides whether a module's bytes are one the engine's configuration admits, is this crate's; everything that compiles is `curios-cranelift`'s.
