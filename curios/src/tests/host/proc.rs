@@ -29,6 +29,33 @@ entry()
     assert_eq!(io.output(), b"hello");
 }
 
+/// A list of byte strings crosses each string whole: one that is empty, one that holds every byte there is, and one after them.
+#[test]
+fn args_answer_an_empty_argument_and_one_of_every_byte() {
+    let every: Vec<u8> = (0..=u8::MAX).collect();
+    let (system, io) = MockHost::builder()
+        .args([b"".as_slice(), every.as_slice(), b"end".as_slice()])
+        .build();
+    run_text(
+        r#"
+        use /std/{Bytes, Io, List, Nat, Proc, Str, Try, print};
+        let entry() -> Io({}) =>
+            let arguments = Proc/args()!;
+            let () = print(Str/join(",", List/map(arguments, (b) => Nat/to_str(Bytes/length(b)))))!;
+            let _ = Try/run(Io/write(Proc/stdout, Bytes/flatten(arguments)))!;
+            Io/pure(());
+        entry()
+        "#,
+        system,
+    )
+    .expect("expected result");
+
+    assert_eq!(
+        io.output(),
+        [b"0,256,3".as_slice(), every.as_slice(), b"end".as_slice()].concat()
+    );
+}
+
 #[test]
 fn env_found_unwraps_to_some() {
     let (system, io) = MockHost::builder().env([("HOME", "/root")]).build();

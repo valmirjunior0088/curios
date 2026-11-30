@@ -268,7 +268,7 @@ impl Lower for Vec<u8> {
     }
 }
 
-/// `List(Bytes)`: an array of `anyref` whose elements are `Bytes` (`i8` arrays). The outer element type `(mut (ref null any))` matches the codegen's `$elems`, so the array's runtime type is the one downstream `ref.cast`s expect.
+/// `List(Bytes)`: an array of `anyref` whose elements are `Bytes` (`i8` arrays), each copied whole as a single byte string is, so a list takes the host's memory by its strings and never by their bytes. The outer element type `(mut (ref null any))` matches the codegen's `$elems`, so the array's runtime type is the one downstream `ref.cast`s expect.
 impl Lower for Vec<Vec<u8>> {
     fn shape() -> Vec<WireType> {
         vec![WireType::List(WireLeaf::Bytes)]
@@ -286,15 +286,7 @@ impl Lower for Vec<Vec<u8>> {
             .into_iter()
             .map(|bytes| {
                 Ok(Val::AnyRef(Some(
-                    ArrayRef::new_fixed(
-                        &mut *caller,
-                        &byte_pre,
-                        &bytes
-                            .into_iter()
-                            .map(|byte| Val::I32(byte as i32))
-                            .collect::<Vec<_>>(),
-                    )?
-                    .to_anyref(),
+                    ArrayRef::new_from_i8_slice(&mut *caller, &byte_pre, &bytes)?.to_anyref(),
                 )))
             })
             .collect::<Result<Vec<_>, wasmtime::Error>>()?;
