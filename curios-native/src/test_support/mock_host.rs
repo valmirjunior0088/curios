@@ -479,6 +479,29 @@ enum MockResource {
     },
 }
 
+impl MockResource {
+    /// What this resource is called where a test is told the guest left it open ([`MockIo::held`]).
+    fn kind(&self) -> &'static str {
+        match self {
+            MockResource::File(_) => "file",
+            MockResource::Child(_) => "child",
+            MockResource::Piped(_) => "pipe from a child",
+            MockResource::Sink => "pipe to a child",
+            MockResource::Later { .. } | MockResource::Settled(_) => "reply to come",
+            MockResource::Connecting { .. }
+            | MockResource::Outbound(_)
+            | MockResource::Inbound(_)
+            | MockResource::Socket => "socket",
+            MockResource::Listener => "listener",
+            MockResource::TlsConfig => "TLS configuration",
+            MockResource::Serial(_) => "serial port",
+            MockResource::Terminal => "terminal",
+            MockResource::Watch { .. } => "watch",
+            MockResource::Deadline { .. } => "deadline",
+        }
+    }
+}
+
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
     match handle {
@@ -501,8 +524,10 @@ pub struct MockHost {
     errors: Arc<Mutex<Vec<u8>>>,
     /// The in-memory filesystem backing `file_open`/`handle_read`/`handle_write`/`handle_close`. Shared with [`MockIo::file`].
     files: MockFileSystem,
-    /// One table for every non-stdio handle, keyed by token bytes: open files, outbound/inbound connections, and unconnected/listening sockets. The BSD lifecycle transitions a handle in place (`socket_open` → `socket_connect`) and `handle_close` releases any kind uniformly — the scripted mirror of `OsHost`'s real-resource table.
-    table: Mutex<Table<MockResource>>,
+    /// One table for every non-stdio handle, keyed by token bytes: open files, outbound/inbound connections, and unconnected/listening sockets. The BSD lifecycle transitions a handle in place (`socket_open` → `socket_connect`) and `handle_close` releases any kind uniformly — the scripted mirror of `OsHost`'s real-resource table. Shared with [`MockIo::held`].
+    table: Arc<Mutex<Table<MockResource>>>,
+    /// Every handle the host has answered, in the order it made them. Shared with [`MockIo::held`], which reads which of them the table still files.
+    minted: Arc<Mutex<Vec<Handle>>>,
     /// Scripted network endpoints: `host:port` → the peer a connection reads from. Read-only during the run; connecting elsewhere is refused.
     endpoints: HashMap<Vec<u8>, Script>,
     /// Scripted inbound peers, one served per `socket_accept` (FIFO).
@@ -705,9 +730,12 @@ impl MockHost {
             .push(SocketEvent::Wrote(count));
     }
 
-    /// Mint a fresh handle for `resource` under the table lock (see [`Table::mint`]).
+    /// Mint a fresh handle for `resource` under the table lock (see [`Table::mint`]), and record that it was answered.
     fn mint(&self, resource: MockResource) -> Handle {
-        self.table.lock().unwrap().mint(resource)
+        let handle = self.table.lock().unwrap().mint(resource);
+        self.minted.lock().unwrap().push(handle.clone());
+
+        handle
     }
 
     /// Whether a watch of `handle` asking to read is ready.
@@ -1648,9 +1676,23 @@ pub struct MockIo {
     serial_controls: Arc<Mutex<Vec<(u64, bool)>>>,
     serial_written: Arc<Mutex<HashMap<Vec<u8>, Vec<u8>>>>,
     serial_drains: Arc<Mutex<Vec<Vec<u8>>>>,
+    table: Arc<Mutex<Table<MockResource>>>,
+    minted: Arc<Mutex<Vec<Handle>>>,
 }
 
 impl MockIo {
+    /// What the guest was answered a handle to and the host still files, each by its kind, in the order they were made: empty once a program has closed everything it opened. A standard stream is no such handle.
+    pub fn held(&self) -> Vec<&'static str> {
+        let table = self.table.lock().unwrap();
+
+        self.minted
+            .lock()
+            .unwrap()
+            .iter()
+            .filter_map(|handle| table.get(handle).map(MockResource::kind))
+            .collect()
+    }
+
     /// Every byte the guest wrote to stdout and stderr, concatenated in write order.
     pub fn output(&self) -> Vec<u8> {
         self.output.lock().unwrap().clone()
@@ -2066,6 +2108,8 @@ impl MockHostBuilder {
         let serial_controls = Arc::new(Mutex::new(Vec::new()));
         let serial_written = Arc::new(Mutex::new(HashMap::new()));
         let serial_drains = Arc::new(Mutex::new(Vec::new()));
+        let table = Arc::new(Mutex::new(Table::new()));
+        let minted = Arc::new(Mutex::new(Vec::new()));
 
         let io = MockIo {
             output: output.clone(),
@@ -2079,6 +2123,8 @@ impl MockHostBuilder {
             serial_controls: serial_controls.clone(),
             serial_written: serial_written.clone(),
             serial_drains: serial_drains.clone(),
+            table: table.clone(),
+            minted: minted.clone(),
         };
 
         let host = MockHost {
@@ -2094,7 +2140,8 @@ impl MockHostBuilder {
             output,
             errors,
             files,
-            table: Mutex::new(Table::new()),
+            table,
+            minted,
             endpoints: self.endpoints,
             inbound: Mutex::new(self.inbound),
             connect_pending: self.connect_pending,

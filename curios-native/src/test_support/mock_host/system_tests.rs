@@ -1,4 +1,4 @@
-//! The rest of the scripted host: a handle missed loudly after close, the file system's root and directories, replies and children, and the timeline a wait and a deadline share.
+//! The rest of the scripted host: a handle missed loudly after close and held until it, the file system's root and directories, replies and children, and the timeline a wait and a deadline share.
 
 use {
     super::{test_support::*, *},
@@ -34,6 +34,24 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
         Err(Failure::NotFound)
     );
     assert_eq!(host.handle_write(fresh, b"ok".to_vec()), Ok(()));
+}
+
+/// What a test reads of a run's leaks: each handle the host answered is held, by its kind and in the order it was made, from its open to its close, and a standard stream is none of them.
+#[test]
+fn a_handle_is_held_from_its_open_to_its_close() {
+    let (host, io) = MockHost::builder().build();
+    assert!(io.held().is_empty());
+
+    let file = host.file_open(b"f".to_vec(), Mode::Write).unwrap();
+    let deadline = host.clock_deadline(9, 0);
+    assert_eq!(io.held(), ["file", "deadline"]);
+
+    host.handle_close(Handle::Stdout);
+    host.handle_close(file);
+    assert_eq!(io.held(), ["deadline"]);
+
+    host.handle_close(deadline);
+    assert!(io.held().is_empty());
 }
 
 /// A writing `file_open` under a directory that is not there answers `NotFound`, as the OS does, rather than filing a file whose parent `file_stat` would then deny; once the directory is made, the same open succeeds and the parent stats as a directory.
