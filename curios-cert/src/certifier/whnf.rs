@@ -175,6 +175,8 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
     let mut term = term;
     // The call the loop has unfolded since it last made progress, handed back where what it unfolds to is a stuck `match` ([`kept_call`]).
     let mut call = None;
+    // Whether the loop is continuing from an answer a reduced spelling gave. See the `Step::Stop` arm below.
+    let mut answered = false;
 
     loop {
         certifier.spend(Cost::STEP)?;
@@ -182,18 +184,12 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
             call = Some(term.clone());
         }
 
-        // An arm's case equation is consulted *before* the term is taken apart, not only on the value it reduced to. Both points are sound for the same reason and by the same test: [`Scope::refinement_of`] matches by `Term`'s structural equality, universe instances included, so a hit means this term *is* the registered scrutinee and the arm's hypothesis applies to it directly — and the value it substitutes reaches no key back to the term, so nothing cycles: an arm's own case is a constructor, a normal form, and a field read an inversion solved is equated with a value its occurs check held off the read's root, reduction going on from there.
+        // An arm's case equation is consulted *before* the term is taken apart, not only on the value it reduced to. Both points are sound for the same reason and by the same test: [`Scope::refinement_of`] matches by `Term`'s structural equality, universe instances included, so a hit means this term *is* the registered scrutinee and the arm's hypothesis applies to it directly — and the value it substitutes reaches no written key back to the term, so this lookup does not cycle: an arm's own case is a constructor or a literal, a normal form, and a field read an inversion solved is equated with a value its occurs check held off the read's root, reduction going on from there. A reduced spelling can be such a value, which is what the other point answers once for.
         //
         // Asking only afterwards would make the answer depend on affording the reduction: `Lt(i, len(b))` under a guard that refined exactly that comparison would fold the intrinsic first — evaluating `b` — and consult the equation about a value it had already spent the budget to compute. The elaborator's reducer asks first as well, so a program the elaborator accepts is not refused here for a reason that reads as a disagreement about the rule and is not one.
         //
         // The written spelling alone here. An equation is *recorded* under it, so this point answers the scrutinee's own occurrences — the common case, and the one whose whole cost is this comparison. The reduced spelling is what [`refined_reduct`] escalates to, at the other point, where the terms that need it arrive.
-        certifier.record_written(&term);
-        if let Some(refined) = certifier.refinement_of(&term) {
-            call = None;
-            term = refined;
-            continue;
-        }
-        if let Some(refined) = refined_spelling(certifier, &term) {
+        if let Some(refined) = refined_written(certifier, &term) {
             call = None;
             term = refined;
             continue;
@@ -272,7 +268,17 @@ fn whnf_within(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError>
             }
             Step::Stop(value) => {
                 // A stuck form standing under an arm's case equation *is* that case's value, definitionally; continue from it. This is the *second* of the two probe points, and it does not merge with the one above: that one asks about a term before it is taken apart, this one about a form reduction produced, and routing this one back to the top would re-decompose a normal form forever.
-                match refined_reduct(certifier, &value)? {
+                //
+                // **An answer a reduced spelling gave is final**, as the elaborator's reducer takes it: reduction goes on from it, and puts what it comes to to no reduced spelling. A reduced spelling can itself be a case value, where what stands around an equation decides its key: under `pick(k)` assumed `none()`, an arm that solves `k` to `0` restates the equation over `pick(0)`, which settles to `none()`. Asked again, such a value would answer itself, which the loop would take for progress until the budget ran out, and two equations spelled as each other's values would trade them the same way, `box(m + n)` for `box(n + m)` and back, so that an answer is another term than what was asked about ends neither. What the equation says is kept, since it is asked once: `pick(1)` assumed `some(y)` settles to `some(x)`, and the arm may need `some(x)` to be `some(y)`. The written spellings are asked at every turn: the value a field read stands for may be another field read an equation answers.
+                let refined = match refined_written(certifier, &value) {
+                    None if !answered => {
+                        let refined = refined_reduct(certifier, &value)?;
+                        answered = refined.is_some();
+                        refined
+                    }
+                    refined => refined,
+                };
+                match refined {
                     Some(refined) => {
                         call = None;
                         term = refined;
@@ -310,7 +316,16 @@ fn refined_spelling(certifier: &Certifier, term: &Term) -> Option<Term> {
     })
 }
 
-/// The refinement probe at a stuck reduct: the written spelling first, then the reduced one, settling reduced spellings until one answers or none is left to settle.
+/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands or another spelling of it ([`refined_spelling`]): the lookup both probe points make, recorded for a settlement under way.
+fn refined_written(certifier: &mut ByValue, term: &Term) -> Option<Term> {
+    certifier.record_written(term);
+
+    certifier
+        .refinement_of(term)
+        .or_else(|| refined_spelling(certifier, term))
+}
+
+/// The refinement probe at a stuck reduct the written spellings missed ([`refined_written`]): the reduced spellings, settled until one answers or none is left to settle.
 ///
 /// **Why the escalation is here and not at the other probe point.** An equation is recorded under the scrutinee as written, and reduction reaches the scrutinee's *reduct* — `Le(s + l, len b)` instantiated at a call arrives as `Le(0 + n, len b)` and folds to a spelling the written key does not carry. The point before decomposition sees terms on the way in, where the written spelling is what matches; this point sees the forms reduction produced, which is exactly where a spelling that exists only as a reduct can appear.
 ///
@@ -320,14 +335,6 @@ fn refined_spelling(certifier: &Certifier, term: &Term) -> Option<Term> {
 ///
 /// **The reduced spellings meet in operand-canonical form.** A settled reduct is the key's weak-head form with each operand weak-head reduced, and the value probed against it is brought to the same form here, so that `x && true` under a `match x && g(7)` meets the key whose `g(7)` the settlement folded, and `x && h(7)` meets it too. A weak-head form alone would not do: a `&&` behind a stuck left leaves its right as written, and the two spellings would then differ by exactly the fold the escalation exists to see through. It is computed only on a miss under a live equation and only for a tagged intrinsic — a `head_key` — which is the same path the elaborator's `refined_after_fold` canonicalizes on, and what keeps the two checkers reaching the same occurrences.
 fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>, ReduceError> {
-    certifier.record_written(value);
-    if let Some(refined) = certifier.refinement_of(value) {
-        return Ok(Some(refined));
-    }
-    if let Some(refined) = refined_spelling(certifier, value) {
-        return Ok(Some(refined));
-    }
-
     if !value.has_local_free() || !certifier.has_refinements() {
         return Ok(None);
     }

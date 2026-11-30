@@ -623,3 +623,70 @@ fn a_projection_refined_through_a_lets_definition_answers_nothing_in_a_sibling_a
     .refused(&[("Holds(g(n).0 == 3 || true)", "Holds(g(n).0 == 3)")])
     .by_elaborator_in("/pair", |error| matches!(error, Error::TypeMismatch { .. }));
 }
+
+// An equation whose reduced spelling is its own case value answers it once. `pick(k, x)` is assumed `none()`, and the arm that solves `k` to `0` restates the equation over `pick(0, x)`, which reduces to `none()`; a list's empty case is the same. The refusal claims the other case, which the equation does not state. `curios-cert`'s `an_answer_a_reduced_spelling_gave_is_put_to_none_again` holds the rule.
+#[test]
+fn an_equation_spelled_as_its_own_value_answers_it_once() {
+    control(
+        r#"
+        use /std/{Nat, Option, List, Eq};
+
+        let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
+            match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
+
+        let rep(@A: Type, k: Nat, x: A) -> List(A) =>
+            match k | 0 => [] | _ + 1 => [x] end;
+
+        let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(pick(k, x), Option/none()) =>
+            match pick(k, x)
+            | none() => match e | refl() => Eq/refl() end
+            | some(_) => match e | refl() => Eq/refl() end
+            end;
+
+        let repeated(@A: Type, k: Nat, x: A, e: Eq()(k, 0)) -> Eq()(rep(k, x), []) =>
+            match rep(k, x)
+            | [] => match e | refl() => Eq/refl() end
+            | [_, .._] => match e | refl() => Eq/refl() end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "-> Eq()(pick(k, x), Option/none()) =>",
+        "-> Eq()(pick(k, x), Option/some(x)) =>",
+    )])
+    .by_elaborator_in("/picked", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// An equation whose reduced spelling is a value still says what that value is. Where `k` is `1`, `pick(k, x)` reduces to `some(x)` and its arm assumes `some(y)`, so in that arm `some(x)` is `some(y)`, which the goal needs. The refusal asks it of `none()`.
+#[test]
+fn an_equation_spelled_as_a_value_says_what_the_value_is() {
+    control(
+        r#"
+        use /std/{Nat, Option, Eq};
+
+        let pick(@A: Type, k: Nat, x: A) -> Option(A) =>
+            match k | 0 => Option/none() | _ + 1 => Option/some(x) end;
+
+        let picked(@A: Type, k: Nat, x: A, e: Eq()(k, 1)) -> Eq()(pick(k, x), Option/some(x)) =>
+            match pick(k, x)
+            | none() => match e | refl() => Eq/refl() end
+            | some(_) => match e | refl() => Eq/refl() end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "-> Eq()(pick(k, x), Option/some(x)) =>",
+        "-> Eq()(pick(k, x), Option/none()) =>",
+    )])
+    .by_elaborator_in("/picked", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}

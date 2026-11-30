@@ -499,6 +499,52 @@ fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
     });
 }
 
+// A field read solved to another field read is read on through it, in either order the equations are matched and beneath a call, reduction meeting each read by its written spelling. The refusal drops the second match.
+#[test]
+fn a_field_read_solved_to_another_is_read_through_it() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let id(p: P) -> P => p;
+
+        let onward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
+            let refl() = e;
+            let refl() = f;
+            Eq/refl();
+
+        let backward(p: P, q: P, r: P, e: Eq()(p.x, q.x), f: Eq()(q.x, r.x)) -> Eq()(id(p).x, r.x) =>
+            let refl() = f;
+            let refl() = e;
+            Eq/refl();
+
+        let beneath(
+            g: (Nat) -> Nat,
+            p: P,
+            q: P,
+            r: P,
+            e: Eq()(p.x, g(q.x)),
+            f: Eq()(q.x, r.y),
+        ) -> Eq()(id(p).x, g(id(r).y)) =>
+            let refl() = e;
+            let refl() = f;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "let refl() = e;\n            let refl() = f;\n            Eq/refl();\n\n        let backward",
+        "let refl() = e;\n            let _ = f;\n            Eq/refl();\n\n        let backward",
+    )])
+    .by_elaborator_in("/onward", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other.
 #[test]
 fn two_fields_of_one_root_stand_aside() {

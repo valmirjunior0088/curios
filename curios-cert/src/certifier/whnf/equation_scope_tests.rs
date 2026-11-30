@@ -412,6 +412,60 @@ fn an_equation_is_settled_again_under_an_arm_on_an_expression() {
     });
 }
 
+/// An answer a reduced spelling gave is final. Each guard is a match on `e(c)`, so an arm on `e(c)` at `true` spells it as its `true` arm. The first is assumed `(c, c)` and spelled `(c, c)`, its own value; the other two are spelled as each other's values, `(c, d)` assumed `(d, c)` and `(d, c)` assumed `(c, d)`. A form that comes to the first value is it, and one that comes to `(c, d)` is `(d, c)`: each equation answers once, and what it answers is put to no reduced spelling. The written spellings are still asked of it: the last guard is spelled `(d, d)` and assumed `f(c)`, which is a scrutinee itself, assumed `(c, c)`, so a form that comes to `(d, d)` is `(c, c)`.
+///
+/// Mutation-checked: with the answer put to the reduced spellings again, the first reduction exhausts the budget; with an answer taken wherever it is another term than the form asked about, and put to them again, the first reduces and the second exhausts it; with no equation answering where it is spelled as a value, the second is `(c, d)`; with the written spellings asked only until a reduced one answers, the last is `f(c)`.
+#[test]
+fn an_answer_a_reduced_spelling_gave_is_put_to_none_again() {
+    let mut certifier = Certifier::new(20_000, SYNTAX);
+    let [
+        itself,
+        over,
+        back,
+        onward,
+        named,
+        key,
+        comes_to_itself,
+        comes_to_over,
+        comes_to_onward,
+        same,
+        one,
+        other,
+    ] = under(
+        &mut certifier,
+        "c: #NatType, d: #NatType, e: (x: #NatType) -> #BoolType, \
+         f: (x: #NatType) -> {#NatType, #NatType}",
+        "#{goal = {#NatType, #NatType}} match e(c) | false => (0, 0) | true => (c, c) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (1, 1) | true => (c, d) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (2, 2) | true => (d, c) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (5, 5) | true => (d, d) end, \
+         f(c), \
+         e(c), \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (3, 3) | true => (c, c) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (4, 4) | true => (c, d) end, \
+         #{goal = {#NatType, #NatType}} match e(c) | false => (6, 6) | true => (d, d) end, \
+         (c, c), (c, d), (d, c)",
+    );
+
+    certifier.scoped(|certifier| {
+        for (guard, value) in [
+            (itself, same.clone()),
+            (over, other.clone()),
+            (back, one),
+            (onward, named.clone()),
+            (named, same.clone()),
+            (key, term("true")),
+        ] {
+            certifier
+                .refine(guard, value)
+                .expect("the equation records");
+        }
+        assert_eq!(certifier.reduce(comes_to_itself), Ok(same.clone()));
+        assert_eq!(certifier.reduce(comes_to_over), Ok(other));
+        assert_eq!(certifier.reduce(comes_to_onward), Ok(same));
+    });
+}
+
 /// A spelling settled again under an arm goes with the arm. The guard above is `k(0)` in the arm on `e(c)` at `true`; in the arm beside it, at `false`, which stands at the same position among the equations, it is `k(1)`, and `k(0)` is no term the guard answers.
 ///
 /// Mutation-checked: with a retraction keeping the spellings settled again, the second arm reads the first's, and `k(0)` reduces to `true` under `e(c)` at `false`.
