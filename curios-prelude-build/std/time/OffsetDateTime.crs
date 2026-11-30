@@ -32,7 +32,7 @@ let ord(a: OffsetDateTime, b: OffsetDateTime) -> Ordering =>
         Ord/ord(a.date_time, b.date_time),
         Ord/ord(a.offset, b.offset)]);
 
--- The laws are the step's ([`Ordering/then`]), a piece at a time, each piece's part by its own type's law. Two that compare `eq` are one by their last two pieces, which are the two fields: a congruence written over them, where an equation between two projections solves nothing.
+-- The laws are the step's ([`Ordering/then`]), a piece at a time, each piece's part by its own type's law. Two that compare `eq` are one by their last two pieces, which are the two fields, each matched to `refl()` in turn.
 --- By the moment first, as java.time compares, then the local date-time, then the offset, `unknown()` first: two compare equal exactly where they are one value.
 satisfy Ord(OffsetDateTime) {
     ord = ord,
@@ -57,19 +57,6 @@ satisfy Ord(OffsetDateTime) {
             p,
             q),
     eq(a, b, h) =>
-        let fields(
-            date_time1: DateTime,
-            offset1: Offset,
-            date_time2: DateTime,
-            offset2: Offset,
-            date_time: Eq()(date_time1, date_time2),
-            offset: Eq()(offset1, offset2),
-        ) -> Eq()(
-            OffsetDateTime { date_time = date_time1, offset = offset1 },
-            OffsetDateTime { date_time = date_time2, offset = offset2 }) =>
-            let refl() = date_time;
-            let refl() = offset;
-            Eq/refl();
         let leading =
             Ordering/then/first(
                 Ordering/then(
@@ -77,18 +64,15 @@ satisfy Ord(OffsetDateTime) {
                     Ord/ord(a.date_time, b.date_time)),
                 Ord/ord(a.offset, b.offset),
                 h);
-        fields(
-            a.date_time,
-            a.offset,
-            b.date_time,
-            b.offset,
+        let refl() =
             Ord/eq(
                 a.date_time,
                 b.date_time,
                 Ordering/then/second(
                     Ord/ord(to_timestamp(a), to_timestamp(b)),
                     Ord/ord(a.date_time, b.date_time),
-                    leading)),
+                    leading));
+        let refl() =
             Ord/eq(
                 a.offset,
                 b.offset,
@@ -97,7 +81,8 @@ satisfy Ord(OffsetDateTime) {
                         Ord/ord(to_timestamp(a), to_timestamp(b)),
                         Ord/ord(a.date_time, b.date_time)),
                     Ord/ord(a.offset, b.offset),
-                    h))),
+                    h));
+        Eq/refl(),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
 }

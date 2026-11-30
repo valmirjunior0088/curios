@@ -330,22 +330,10 @@ pub let of_left(s: Str, t: Str, at: At(s)) -> At(Str/concat(s, t)) =>
 pub let of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
     At { offset = Bytes/length(s.bytes) + at.offset };
 
--- A congruence written over the fields and applied at the projections, where an equation between two projections solves nothing: two positions of one offset are one, their bounds being proofs. `Eql`'s law and `Ord`'s both read it, each from its own equation of the offsets.
+-- Two positions of one offset are one, their bound and their boundary being proofs. `Eql`'s law and `Ord`'s both read it, each from its own equation of the offsets.
 let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) -> Eq()(a, b) =>
-    let fields(
-        offset1: Nat,
-        within1: Holds(offset1 <= Bytes/length(s.bytes)),
-        boundary1: Holds(starts(Bytes/drop(s.bytes, offset1, @within1))),
-        offset2: Nat,
-        within2: Holds(offset2 <= Bytes/length(s.bytes)),
-        boundary2: Holds(starts(Bytes/drop(s.bytes, offset2, @within2))),
-        offset: Eq()(offset1, offset2),
-    ) -> Eq(@At(s))(
-        At { offset = offset1, @within = within1, @boundary = boundary1 },
-        At { offset = offset2, @within = within2, @boundary = boundary2 }) =>
-        let refl() = offset;
-        Eq/refl();
-    fields(a.offset, a.within, a.boundary, b.offset, b.within, b.boundary, offset);
+    let refl() = offset;
+    Eq/refl();
 
 --- Two positions are equal when their offsets are.
 satisfy (@s: Str) -> Eql(At(s)) {

@@ -32,11 +32,8 @@ pub let eq_of_list(
     w: Vec(T, n),
     p: Eq()(v.list, w.list),
 ) -> Eq()(v, w) =>
-    Eq/subst(
-        (l: List(T)) => (counted: Counted(l, n)) -> Eq()(v, Vec { list = l, @counted = counted }),
-        p,
-        (_: Counted(v.list, n)) => Eq/refl())(
-        w.counted);
+    let refl() = p;
+    Eq/refl();
 
 --- No elements.
 pub let nil(@T: Type) -> Vec(T, 0) =>

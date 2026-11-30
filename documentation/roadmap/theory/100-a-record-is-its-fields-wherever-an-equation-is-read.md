@@ -1,15 +1,14 @@
 # A record is its fields wherever an equation is read
 
-A record is its fields wherever an equation is read: conversion projects both sides at a tuple and at a judged struct ([Conversion is one relation in both checkers](../../design/soundness/conversion-is-one-relation-in-both-checkers.md)), and index inversion takes a record literal apart and solves a field read ([An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)). What is left is the benefit: `/std`'s convoys and helpers under *What is wrong today*, which work as they stand, each becoming a `refl()` match for each field, as a proof about an inductive's payloads is written. Stage 5 is a ready fix.
+A record is its fields wherever an equation is read: conversion projects both sides at a tuple and at a judged struct ([Conversion is one relation in both checkers](../../design/soundness/conversion-is-one-relation-in-both-checkers.md)), and index inversion takes a record literal apart and solves a field read ([An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)). What is left is the tuples' congruences under *What is wrong today*, which work as they stand. Stage 5 is a ready fix.
 
 ## What is wrong today
 
-- **`Str/eq_of_bytes` and `Uuid/eq_of_bytes`.** Each carries its equation over the proof field by `Eq/subst` under a written motive, a convoy. Each becomes a `refl()` match on the equation and `Eq/refl()`.
-- **The proof of a law at a struct and at a tuple, where the witness is written.** `Eql`'s `eq` is written at each as a congruence over field variables in a helper, taking an equation for each field, applied at the projections: one in each written witness of `Char`, `Map`, `Path`, `Set`, `Str/At` and the eight tuples of a field or more (`Tuple.crs`). `Ord`'s `eq` reads the same congruence at each, `Char/eq_of_code`, `Str/At`'s `eq_of_offset` and the tuples' `same1` to `same8`, and `OffsetDateTime`'s writes one more. `Vec`'s witness reads the convoy beside it, `Vec/eq_of_list`, as `Str`'s and `Uuid`'s read `eq_of_bytes`, and `Map/try_get`'s `of_root` is another. Each helper and each convoy becomes a `refl()` match on its field's equation and `Eq/refl()`.
+- **The proofs of a law at a tuple, where the witness is written.** `Eql`'s `eq` is written at each of the eight tuples of a field or more (`curios-prelude-build/std/Tuple.crs`) as a congruence over field variables in a helper, taking an equation for each field, applied at the projections, and `Ord`'s `eq` reads one too, `same1` to `same8`. Each helper becomes a `refl()` match on each field's equation and `Eq/refl()`.
 
 ## Stages
 
-**5. What it simplifies.** `Str/eq_of_bytes` and `Uuid/eq_of_bytes` lose their convoys, and the written witnesses their helpers. Check: `/std` builds and its tests pass.
+**5. What it simplifies.** The tuples' written witnesses lose their helpers. Check: `/std` builds and its tests pass.
 
 ## Verification and retirement
 

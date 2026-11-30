@@ -201,21 +201,6 @@ pub let of_map(
 ) -> Eq()(try_get(Map/map(m, f), key), Option/map(try_get(m, key), f)) =>
     Node/mapped_find(m.root, f, Hash/hash(key));
 
--- Two maps with one root are one map: what else a Map/map holds is the proof about its root.
-let of_root(
-    @K: Type,
-    use Hash/Key(K),
-    @V: Type,
-    a: Map(K, V),
-    b: Map(K, V),
-    e: Eq()(a.root, b.root),
-) -> Eq()(a, b) =>
-    Eq/subst(
-        (r: Node(K, V)) => (w: Node/Sound(r)) -> Eq()(a, Map { root = r, @sound = w }),
-        e,
-        (_) => Eq/refl())(
-        b.sound);
-
 -- A Map/map's trie is a function of its entries: the position a sound branch forks at is the first its keys differ at, and which twig holds a key is that key's digit there. So a proof about a Map/map binds to what it holds, and two maps built in different orders, or by different operations, are equal where they agree at every key.
 --- Two maps with the same value at every key are one Map/map.
 pub let inj(
@@ -226,7 +211,9 @@ pub let inj(
     b: Map(K, V),
     same: (key: K) -> Eq()(try_get(a, key), try_get(b, key)),
 ) -> Eq()(a, b) =>
-    of_root(a, b, Node/canonical(a.root, b.root, a.sound, b.sound, same));
+    -- What else a map holds is the proof about its root, so two with one root are one.
+    let refl() = Node/canonical(a.root, b.root, a.sound, b.sound, same);
+    Eq/refl();
 
 -- Two keys whose encodings compare equal, as an equation, are one key.
 let same_key(

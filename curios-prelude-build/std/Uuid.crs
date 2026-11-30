@@ -145,14 +145,8 @@ pub let of_str(s: Str) -> Option(Uuid) =>
 
 --- Two UUIDs of the same bytes are one UUID: the count of sixteen is a proof, and any two of it are one.
 pub let eq_of_bytes(a: Uuid, b: Uuid, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
-    Eq/subst(
-        (bytes: Bytes) =>
-            (sixteen: Holds(Bytes/length(bytes) == 16)) -> Eq()(
-                a,
-                Uuid { bytes = bytes, @sixteen = sixteen }),
-        p,
-        (_: Holds(Bytes/length(a.bytes) == 16)) => Eq/refl())(
-        b.sixteen);
+    let refl() = p;
+    Eq/refl();
 
 satisfy Eql(Uuid) {
     eql(a, b) => a.bytes == b.bytes,

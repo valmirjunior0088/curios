@@ -56,16 +56,9 @@ pub let difference(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
 --- Two sets are equal where they hold the same elements, which is where their maps are equal.
 satisfy (@K: Type, use Hash/Key(K)) -> Eql(Set(K)) {
     eql(a, b) => a.map == b.map,
-    -- A congruence written over the fields and applied at the projections, where an equation between two projections solves nothing. The law is applied outside it, at the projections: a field is below its record, so a family nested through this one descends through the law as it does through `eql`.
     eq(a, b, h) =>
-        let fields(
-            m1: Map(K, {}),
-            m2: Map(K, {}),
-            map: Eq()(m1, m2),
-        ) -> Eq(@Set(K))(Set { map = m1 }, Set { map = m2 }) =>
-            let refl() = map;
-            Eq/refl();
-        fields(a.map, b.map, prove()),
+        let refl() = prove(@Eq()(a.map, b.map));
+        Eq/refl(),
     refl(a) => Eql/refl(a.map),
 }
 

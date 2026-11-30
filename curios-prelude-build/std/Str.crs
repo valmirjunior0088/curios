@@ -138,11 +138,8 @@ pub let of_char(c: Char) -> Str =>
 
 --- Equal bytes are equal strings.
 pub let eq_of_bytes(a: Str, b: Str, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =>
-    Eq/subst(
-        (bytes: Bytes) => (valid: Valid(bytes)) -> Eq()(a, Str { bytes = bytes }),
-        p,
-        (_: Valid(a.bytes)) => Eq/refl())(
-        b.valid);
+    let refl() = p;
+    Eq/refl();
 
 --- `a` then `b`.
 pub let concat(a: Str, b: Str) -> Str =>
