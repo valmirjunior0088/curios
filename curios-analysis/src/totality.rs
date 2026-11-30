@@ -730,7 +730,7 @@ impl<D: Driver> Walk<'_, D> {
             self.caller,
             self.params,
             stored.named,
-            self.arities[stored.named],
+            stored.given.len(),
             &stored.given,
         )?;
         self.calls
@@ -748,7 +748,7 @@ impl<D: Driver> Walk<'_, D> {
         self.walks(&rest)
     }
 
-    /// Where a summarizing walk keeps a record, what a part a field makes by storing a member hands on: each of the holder's parameters the field hands the member at its own place, and each of the part's own where it stands at one place in the part and in the member's, as it does where the holder takes as many parameters as the member's leading lambdas. Any other parameter of its own is the member's part's at another place, where no summary looks, so it is used otherwise.
+    /// Where a summarizing walk keeps a record, what a part a field makes by storing a member hands on: each of the holder's parameters the field hands the member at its own place, and each of the part's own where it stands at one place in the part and in the member's, as it does where the holder takes as many parameters as the field hands the member. Any other parameter of its own is the member's part's at another place, where no summary looks, so it is used otherwise.
     fn hand_stored(&mut self, stored: &Stored) {
         let holder = self.arities[stored.holder];
         let aligned = holder == stored.given.len();

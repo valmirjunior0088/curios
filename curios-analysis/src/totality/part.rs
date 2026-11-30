@@ -38,7 +38,7 @@ pub struct GroupParts {
     pub stored: Vec<Stored>,
 }
 
-/// A field that names a member of its group, applied to every argument its leading lambdas take, with fields projected after them or none: what the field stores, read as the parts it would be written out as by eta ([`stored_calls`]).
+/// A field that names a member of its group, applied to every argument its leading lambdas take, with fields projected after them or none, or to fewer lists of arguments than they take: what the field stores, read as the parts it would be written out as by eta ([`stored_calls`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stored {
     pub place: FieldPlace,
@@ -48,6 +48,8 @@ pub struct Stored {
     pub named: usize,
     /// What the field applies that member to, over the holder's parameters.
     pub given: Vec<Term>,
+    /// Whether those fill the member's leading lambdas, by the lists of arguments they take, which a function of none takes one of. Where they do not, the field stores a function, the member applied to the rest, whose one part is the member's leading lambdas.
+    pub filled: bool,
     /// Each part the field makes, beside the part of the member it is.
     pub parts: Vec<(usize, usize)>,
 }
@@ -151,15 +153,18 @@ pub fn part_calls(
 
 /// The calls a field that stores a member makes, where `given` grades what it applies the member to against its holder's parameters.
 ///
-/// - The holder's leading lambdas call the member's: strict evaluation answers what a record holds as it answers the record, and nothing else of the member runs there.
-/// - Each part the field makes calls the part it is, the member's parameters handed what the field hands them and the part's own handed on, and the member's leading lambdas, which answer the record that part is read from. They are the calls the field written out by eta makes, so a recursion through what a field stores is one through its expansion.
+/// - Where the field fills them, the holder's leading lambdas call the member's: strict evaluation answers what a record holds as it answers the record, and nothing else of the member runs there. A function a field stores runs nothing there.
+/// - Each part the field makes calls the part it is, the member's parameters handed what the field hands them and the part's own handed on, and the member's leading lambdas, which answer the record that part is read from. The part of a stored function calls every part of the member, claiming nothing past what its leading lambdas take, since what they answer escapes. They are the calls the field written out by eta makes, so a recursion through what a field stores is one through its expansion.
 pub fn stored_calls(parts: &[PartShape], stored: &Stored, given: &CallMatrix) -> Vec<Call> {
     let arity = parts[stored.holder].arity;
-    let mut calls = vec![Call {
-        caller: stored.holder,
-        callee: stored.named,
-        matrix: given.clone(),
-    }];
+    let mut calls = Vec::new();
+    if stored.filled {
+        calls.push(Call {
+            caller: stored.holder,
+            callee: stored.named,
+            matrix: given.clone(),
+        });
+    }
     for &(part, of) in &stored.parts {
         let rows = parts[part].arity;
         let given = given.clone().over(rows);
@@ -167,16 +172,28 @@ pub fn stored_calls(parts: &[PartShape], stored: &Stored, given: &CallMatrix) ->
         for index in 0..rows - arity {
             own.set(arity + index, index, Size::Same);
         }
-        calls.push(Call {
-            caller: part,
-            callee: of,
-            matrix: given.beside(&own).expect("the same rows"),
-        });
-        calls.push(Call {
-            caller: part,
-            callee: stored.named,
-            matrix: given,
-        });
+        let through = given.beside(&own).expect("the same rows");
+        if stored.filled {
+            calls.push(Call {
+                caller: part,
+                callee: of,
+                matrix: through,
+            });
+            calls.push(Call {
+                caller: part,
+                callee: stored.named,
+                matrix: given,
+            });
+            continue;
+        }
+        for callee in member_parts(parts, parts[of].member) {
+            let rest = CallMatrix::unknown(rows, parts[callee].arity - parts[of].arity);
+            calls.push(Call {
+                caller: part,
+                callee,
+                matrix: through.beside(&rest).expect("the same rows"),
+            });
+        }
     }
     calls
 }
@@ -617,7 +634,7 @@ impl Opening {
         }
     }
 
-    /// Make the parts of the field `naming` is, where it fills the leading lambdas of the member it names and the member has parts under the fields it projects, [`HELD_LIMIT`] of them at most; `members` holds each member's parts, its leading lambdas first, which the field's join. Any other field is one its record runs.
+    /// Make the parts of the field `naming` is: where it fills the leading lambdas of the member it names, one for each part the member has under the fields it projects, [`HELD_LIMIT`] of them at most; and where it applies the member to fewer lists than they take, one for those lambdas, applied to the rest. `members` holds each member's parts, its leading lambdas first, which the field's join. Any other field is one its record runs.
     fn store_field<D: Driver>(
         &mut self,
         driver: &mut D,
@@ -632,19 +649,30 @@ impl Opening {
             named,
         } = naming;
         let base = members[named.member][0];
-        let of = members[named.member][1..]
-            .iter()
-            .copied()
-            .filter(|part| {
-                self.opened.parts[*part]
-                    .shape
-                    .path
-                    .starts_with(&named.projected)
-            })
-            .collect::<Vec<_>>();
-        let fills = named.lists == lists[named.member]
-            && named.given.len() == self.opened.parts[base].shape.arity;
-        if !fills || !(1..=HELD_LIMIT).contains(&of.len()) {
+        let takes = self.opened.parts[base].shape.arity;
+        let filled = named.lists == lists[named.member];
+        let (of, fits) = match filled {
+            true => {
+                let under = members[named.member][1..]
+                    .iter()
+                    .copied()
+                    .filter(|part| {
+                        self.opened.parts[*part]
+                            .shape
+                            .path
+                            .starts_with(&named.projected)
+                    })
+                    .collect::<Vec<_>>();
+                (under, named.given.len() == takes)
+            }
+            false => (
+                vec![base],
+                named.lists < lists[named.member]
+                    && named.projected.is_empty()
+                    && named.given.len() <= takes,
+            ),
+        };
+        if !fits || !(1..=HELD_LIMIT).contains(&of.len()) {
             self.opened.parts[owner].runs.push(field);
             return;
         }
@@ -669,6 +697,7 @@ impl Opening {
             holder: owner,
             named: base,
             given: named.given,
+            filled,
             parts,
         });
     }

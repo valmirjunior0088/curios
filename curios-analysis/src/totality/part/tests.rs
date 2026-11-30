@@ -142,6 +142,7 @@ fn a_stored_member_is_called_where_its_record_is_answered_and_by_each_part_it_ma
         holder: 0,
         named: 1,
         given: vec![var(1, "e")],
+        filled: true,
         parts: vec![(3, 2)],
     };
     let matrix = |rows, columns, same: &[(usize, usize)]| {
@@ -171,5 +172,49 @@ fn a_stored_member_is_called_where_its_record_is_answered_and_by_each_part_it_ma
                 matrix: matrix(3, 1, &[(1, 0)]),
             },
         ]
+    );
+}
+
+// A field that names a member short of its leading lambdas stores a function, whose one part is those lambdas, taking what they are not handed: answering the record calls nothing, and the part, applied, answers what escapes, so it calls each of the member's parts, claiming nothing past what the lambdas take. Here the holder's one parameter, graded below it, is the member's first, and the part's own is the member's second.
+#[test]
+fn a_stored_function_calls_each_part_of_its_member_where_it_is_applied() {
+    let shape = |member, path: &[usize], arity| PartShape {
+        member,
+        path: path.to_vec(),
+        arity,
+    };
+    let parts = [
+        shape(0, &[], 1),
+        shape(1, &[], 2),
+        shape(1, &[0], 4),
+        shape(0, &[0], 2),
+    ];
+    let stored = Stored {
+        place: FieldPlace {
+            member: 0,
+            path: vec![0],
+        },
+        holder: 0,
+        named: 1,
+        given: vec![var(1, "e")],
+        filled: false,
+        parts: vec![(3, 1)],
+    };
+    let mut given = CallMatrix::unknown(1, 1);
+    given.set(0, 0, Size::Less);
+    let through = |columns| {
+        let mut matrix = CallMatrix::unknown(2, columns);
+        matrix.set(0, 0, Size::Less);
+        matrix.set(1, 1, Size::Same);
+        matrix
+    };
+
+    assert_eq!(
+        stored_calls(&parts, &stored, &given),
+        [(1, through(2)), (2, through(4))].map(|(callee, matrix)| Call {
+            caller: 3,
+            callee,
+            matrix,
+        })
     );
 }

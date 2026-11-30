@@ -296,3 +296,119 @@ fn a_member_past_the_bound_is_named_as_any_term() {
             matches!(error, curios_cert::Error::NotTotal { .. })
         });
 }
+
+// A field may store a function, which is the member applied to what the field does not hand it: named bare, named with fewer lists of arguments than its leading lambdas take, and a function of none named as it stands. Each is accepted written either way, and answering the record runs none of them. The refusals have each reach itself at its own argument, through the field.
+//
+// Mutation-checked: with answering a record calling the function it stores, the controls named bare are refused; with a function of none told from what it answers by its arguments alone, its control is.
+#[test]
+fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
+    for stored in ["go", "(n) => go(n)"] {
+        stores(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq};
+
+        struct Fun: Type { go: (Nat) -> Nat, size: Nat }
+
+        let fun: Fun = Fun { go = ${stored}, size = 3 }
+        and go(n: Nat) -> Nat => match n | 0 => fun.size | p + 1 => fun.go(p) end;
+
+        let read: Eq()(go(2), 3) = Eq/refl();
+
+        let Small(n: Nat) -> /std/Bool/True =>
+            match go(n) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print("ok")
+        "#,
+                stored,
+            ),
+            "let read: Eq()(go(2), 3) = Eq/refl();",
+            &[
+                ("fun.go(p) end", "fun.go(n) end"),
+                ("fun.go(p) end", "fun.go(p + 1) end"),
+            ],
+        );
+    }
+
+    for stored in ["go", "() => go()"] {
+        stores(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq};
+
+        struct Thunk: Type { go: () -> Nat, size: Nat }
+
+        let thunk: Thunk = Thunk { go = ${stored}, size = 3 }
+        and go() -> Nat => thunk.size;
+
+        let read: Eq()(go(), 3) = Eq/refl();
+
+        let Small(_: Nat) -> /std/Bool/True =>
+            match go() == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print("ok")
+        "#,
+                stored,
+            ),
+            "let read: Eq()(go(), 3) = Eq/refl();",
+            &[("=> thunk.size;", "=> thunk.go();")],
+        );
+    }
+
+    for stored in ["go(k)", "(n) => go(k)(n)"] {
+        stores(
+            &fill!(
+                r#"
+        use /std/{Nat, Eq};
+
+        struct Fun: Type { go: (Nat) -> Nat, size: Nat }
+
+        let fun(k: Nat) -> Fun => Fun { go = ${stored}, size = k }
+        and go(k: Nat) -> (Nat) -> Nat =>
+            (n) => match n | 0 => fun(k).size | p + 1 => fun(k).go(p) end;
+
+        let read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();
+
+        let Small(k: Nat) -> /std/Bool/True =>
+            match go(k)(2) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print("ok")
+        "#,
+                stored,
+            ),
+            "let read(k: Nat) -> Eq()(go(k)(2), k) => Eq/refl();",
+            &[
+                ("fun(k).go(p) end", "fun(k).go(n) end"),
+                ("fun(k).go(p) end", "fun(k).go(p + 1) end"),
+            ],
+        );
+    }
+}
+
+// What a stored function answers where it is applied escapes, as what `(n) => go(n)` answers does: `make` stores `go`, whose record's field lambda reads `make`'s other field. The refusal has that lambda call itself through `make.go`, a recursion no call of `go`'s leading lambdas holds.
+//
+// Mutation-checked: with a stored function's part calling its leading lambdas alone, the refusal is admitted.
+#[test]
+fn what_a_stored_function_answers_escapes() {
+    stores(
+        r#"
+        use /std/{Nat, Bool, Eq};
+
+        struct Less: Type { lt: (Nat) -> Bool }
+
+        struct Make: Type { go: (Nat) -> Less, size: Nat }
+
+        let make: Make = Make { go = go, size = 3 }
+        and go(n: Nat) -> Less => Less { lt = (m) => make.size + n == m };
+
+        let read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();
+
+        let Small(n: Nat) -> /std/Bool/True =>
+            match go(n).lt(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print("ok")
+        "#,
+        "let read(n: Nat, m: Nat) -> Eq()(make.go(n).lt(m), 3 + n == m) => Eq/refl();",
+        &[("make.size + n == m }", "make.go(n).lt(m) }")],
+    );
+}

@@ -25,6 +25,10 @@ fn attack(declared: &str) -> String {
 
         struct Lasts: Type { last: Last, ord: (Nat) -> Nat }
 
+        struct Gives: Type { go: ((Nat) -> True, Nat) -> True, size: Nat }
+
+        struct Late: Type { go: (Nat, (Nat) -> True) -> True, size: Nat }
+
         let plain: Order = Order { less = Less { lt = (_) => True/qed() }, ord = (n) => n };
 
         let drive(o: Order, n: Nat) -> True => o.less.lt(n);
@@ -201,5 +205,37 @@ fn a_recursion_through_a_stored_field_of_a_member_is_refused() {
         ),
     ] {
         refuses(declared, "/spin", edit);
+    }
+}
+
+// A callback a stored function takes of its own is handed on or used otherwise by its place as a stored field lambda's is, the function named whole, or applied to what its holder hands it or to a constant: where the field hands it as many arguments as its holder takes, the callback stands at one place in both, and where it does not, the last at a place no other parameter of the group stands at.
+//
+// Mutation-checked: with a parameter standing at another place read as no use, the last refusal is admitted; with a part a field makes handing nothing on, the third is.
+#[test]
+fn a_callback_a_stored_function_takes_is_applied_at_its_place() {
+    for (declared, reached) in [
+        (
+            "let gives: Gives = Gives { go = go, size = 0 }\n        and go(f: (Nat) -> True, n: Nat) -> True => let _ = gives.size; f(n);",
+            "gives.go((_) => spin(k), n)",
+        ),
+        (
+            "let gives: Gives = Gives { go = go(0), size = 0 }\n        and go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives.size + k; f(n);",
+            "gives.go((_) => spin(k), n)",
+        ),
+        (
+            "let gives(k: Nat) -> Gives => Gives { go = go(k), size = k }\n        and go(k: Nat) -> ((Nat) -> True, Nat) -> True => (f, n) => let _ = gives(k).size; f(n);",
+            "gives(0).go((_) => spin(k), n)",
+        ),
+        (
+            "let late(j: Nat, k: Nat) -> Late => Late { go = go(k), size = j }\n        and go(k: Nat) -> (Nat, (Nat) -> True) -> True => (n, f) => let _ = late(k, k).size; f(n);",
+            "late(0, 0).go(n, (_) => spin(k))",
+        ),
+    ] {
+        let declared = fill!(
+            "${declared}\n\n        ${spin}",
+            declared,
+            spin = spin(reached)
+        );
+        refuses(&declared, "/spin", LOOPS);
     }
 }

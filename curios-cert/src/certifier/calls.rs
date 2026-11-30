@@ -775,7 +775,7 @@ impl Certifier<'_> {
             .flat_map(Segment::arguments)
             .map(|argument| self.graded(argument))
             .collect::<Vec<_>>();
-        let columns = self.calls.frames[frame].parts[stored.named].arity;
+        let columns = stored.given.len();
         let rows = self.calls.frames[frame].parts[caller].arity;
         let context = mem::take(&mut self.calls.context);
         let call = grade(
