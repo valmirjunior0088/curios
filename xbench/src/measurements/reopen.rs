@@ -44,19 +44,26 @@ struct Editor {
     reader: BufReader<ChildStdout>,
 }
 
-impl Editor {
-    /// A server over `root`: the release `curios` the runner built beside this bench, which ships, with no cabinet but the project's own, filing its stream at `stream` where one is given.
-    fn launch(root: &Path, stream: Option<&Path>) -> Self {
-        let curios = env::current_exe()
+/// The release `curios` the runner built beside this bench, which ships, to be run in `root` with no cabinet but the project's own.
+pub fn shipped_curios(root: &Path) -> Command {
+    let mut command = Command::new(
+        env::current_exe()
             .expect("the bench names its own executable")
-            .with_file_name("curios");
-        let mut command = Command::new(curios);
+            .with_file_name("curios"),
+    );
+    command.env_remove(CABINET).current_dir(root);
+
+    command
+}
+
+impl Editor {
+    /// A server over `root`, the [`shipped_curios`], filing its stream at `stream` where one is given.
+    fn launch(root: &Path, stream: Option<&Path>) -> Self {
+        let mut command = shipped_curios(root);
         if let Some(stream) = stream {
             command.arg("--profile").arg(stream);
         }
         let mut child = command
-            .env_remove(CABINET)
-            .current_dir(root)
             .args(["wonder", "--server"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

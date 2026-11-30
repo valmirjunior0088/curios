@@ -2,9 +2,17 @@
 
 use {
     super::*,
-    crate::{Measure, phase, read, read_span, turn},
+    crate::{Measure, phase, read, read_span, read_time, turn},
     curios::{TALLIES, test_support::*},
+    curios_common::{fill, test_support::Temporary},
     curios_native::{ForeignBindings, test_support::*},
+    curios_profile::{Memory, Profile, fold_at},
+    std::{
+        fs::{self, File},
+        path::{Path, PathBuf},
+        process::{Command, Stdio},
+        time::Instant,
+    },
 };
 
 /// Standard input copied to standard output a chunk at a time, through the `Io` read and write the standard streams serve.
@@ -73,6 +81,263 @@ fn assert_stream(io: &MockIo) {
     assert!(io.errors().is_empty());
 }
 
+/// A loop read over the real host: its name among the figures, the imports its turn needs past the loop's own, and the action a turn makes.
+struct Looped {
+    name: &'static str,
+    imports: &'static str,
+    turn: &'static str,
+}
+
+/// A turn that crosses nothing: the guest's own share of every other loop.
+const PURE: Looped = Looped {
+    name: "pure",
+    imports: "",
+    turn: "Io/pure(())",
+};
+
+/// A turn that reads the monotonic clock: numbers alone cross, and the host answers with no system call.
+const CLOCK: Looped = Looped {
+    name: "clock",
+    imports: "use /std/time/{Instant};",
+    turn: "Instant/now()",
+};
+
+/// A turn that writes no bytes to standard output: a handle and a byte string cross, and the host hands nothing on.
+const EMPTY_WRITE: Looped = Looped {
+    name: "empty_write",
+    imports: "",
+    turn: "Try/run(Io/write(Proc/stdout, 0x[]))",
+};
+
+/// A turn that prints a line of five bytes: what [`EMPTY_WRITE`] crosses, and a write the system takes.
+const PRINT: Looped = Looped {
+    name: "print",
+    imports: "use /std/{print};",
+    turn: r#"print("line\n")"#,
+};
+
+/// A turn that reads eight bytes of standard input: a byte string answered.
+const READ: Looped = Looped {
+    name: "read",
+    imports: "",
+    turn: "Try/run(Io/read(Proc/stdin, 8))",
+};
+
+/// How many turns the smaller and the larger run of a timed loop make: what the million between take is the larger run less the smaller, a process's start and end in neither.
+const TIMED: [u64; 2] = [100_000, 1_100_000];
+
+/// How many turns the two runs of a counted loop make under the recorder: what the thousand between allocate is the larger run's count less the smaller's. The two are written in as many digits, so the loop's reading of its own arguments, which takes memory by their length, is alike in both and in neither's difference.
+const COUNTED: [u64; 2] = [1_000, 2_000];
+
+/// How long the one argument `Proc/args` answers is, in bytes, where its lowering is counted short and long.
+const ARGUMENT: [(&str, usize); 2] = [("short", 1_000), ("long", 100_000)];
+
+/// The program a loop is: as many turns as its first argument says, each `looped`'s.
+fn loop_program(looped: &Looped) -> String {
+    let (imports, turn) = (looped.imports, looped.turn);
+
+    fill!(
+        r#"
+        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc};
+        ${imports}
+
+        let turns(n: Nat) -> Io({}) =>
+            match n
+            | 0 => Io/pure(())
+            | k + 1 =>
+                let _ = ${turn}!;
+                turns(k)
+            end;
+
+        let execute() -> Try(Io, Str, {}) =>
+            let arguments = Proc/args()!;
+            let bytes = Option/to_result(List/try_get(arguments, 1), "no input")!;
+            let s = Result/map_failure(Str/of_bytes(bytes), (_) => "invalid utf-8")!;
+            let n = Option/to_result(Nat/of_str(Str/trim(s)), "bad input")!;
+            let () = turns(n)!;
+            Try/pure(());
+
+        execute()
+        "#,
+        imports,
+        turn
+    )
+}
+
+/// `looped`'s program written under `root`, where the shipped `curios` reads it.
+fn written(root: &Path, looped: &Looped) -> PathBuf {
+    let source = root.join(format!("{}.crs", looped.name));
+    fs::write(&source, loop_program(looped)).expect("the loop is written");
+
+    source
+}
+
+/// `looped` compiled under `root` by the shipped `curios` to an executable of its own.
+fn compiled(root: &Path, looped: &Looped) -> PathBuf {
+    let executable = root.join(looped.name);
+    let built = shipped_curios(root)
+        .arg("compile")
+        .arg("--output")
+        .arg(&executable)
+        .arg(written(root, looped))
+        .output()
+        .expect("the compiler starts");
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+
+    executable
+}
+
+/// One round of the loop `name` compiled at `executable`: run as a process of its own at each size of [`TIMED`], nothing recording it, over the real host with its output to nothing, and read as `process/<name>/small`, `process/<name>/large` and, the larger less the smaller, `process/<name>/between`.
+fn process_round(name: &str, executable: &Path) {
+    let [small, large] = TIMED.map(|turns| {
+        let start = Instant::now();
+        let status = Command::new(executable)
+            .arg(turns.to_string())
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .expect("the loop starts");
+        let elapsed = start.elapsed();
+        assert!(status.success(), "`{name}` at {turns} turns: {status}");
+
+        elapsed
+    });
+    read_time(&format!("process/{name}/small"), Some(TIMED[0]), small);
+    read_time(&format!("process/{name}/large"), Some(TIMED[1]), large);
+    read_time(
+        &format!("process/{name}/between"),
+        Some(TIMED[1] - TIMED[0]),
+        large.saturating_sub(small),
+    );
+}
+
+/// The fold of the stream the shipped `curios` records of `source` run under `--profile` with `arguments`, over the real host, reading `input` and writing `output`.
+fn recorded(
+    root: &Path,
+    source: &Path,
+    arguments: &[String],
+    input: Stdio,
+    output: Stdio,
+) -> Profile {
+    let stream = root.join("stream.pftrace");
+    let ran = shipped_curios(root)
+        .arg("--profile")
+        .arg(&stream)
+        .arg("run")
+        .arg(source)
+        .args(arguments)
+        .stdin(input)
+        .stdout(output)
+        .stderr(Stdio::piped())
+        .output()
+        .expect("the compiler starts");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+
+    fold_at(&stream).expect("the run's stream folds")
+}
+
+/// What the allocator counted inside the span `part` of a recorded run, over every call the run made.
+fn part_memory(profile: &Profile, part: &str) -> Memory {
+    profile
+        .summaries
+        .iter()
+        .find(|summary| summary.name == part && summary.group.is_none())
+        .unwrap_or_else(|| panic!("every run calls its host, and enters `{part}`"))
+        .memory
+        .expect("the shipped `curios` counts what a span allocates")
+}
+
+/// What a thousand turns of `looped` allocate in each part of a host call, read as `counted/<workload>/<part>/allocated` and `counted/<workload>/<part>/allocations`: the loop run under the recorder at each size of [`COUNTED`], reading `input` and writing `output`, and the larger run's counts less the smaller's.
+fn counted(
+    root: &Path,
+    workload: &str,
+    looped: &Looped,
+    input: impl Fn() -> Stdio,
+    output: impl Fn() -> Stdio,
+) {
+    let source = written(root, looped);
+    let [small, large] =
+        COUNTED.map(|turns| recorded(root, &source, &[turns.to_string()], input(), output()));
+    let turns = COUNTED[1] - COUNTED[0];
+    // The call's three parts, past the call itself.
+    for part in &HOST_SPANS[1..] {
+        let (fewer, more) = (part_memory(&small, part), part_memory(&large, part));
+        read(
+            &format!("counted/{workload}/{part}/allocated"),
+            Measure::Bytes,
+            Some(turns),
+            more.allocated
+                .checked_sub(fewer.allocated)
+                .expect("more turns allocate no less"),
+        );
+        read(
+            &format!("counted/{workload}/{part}/allocations"),
+            Measure::Allocations,
+            Some(turns),
+            more.allocations
+                .checked_sub(fewer.allocations)
+                .expect("more turns allocate no less"),
+        );
+    }
+}
+
+/// What lowering `Proc/args`' answer allocates beside one argument of each length of [`ARGUMENT`], read as `counted/arguments/<length>/host::lower/allocated` and its `allocations`: a loop of no turns, whose one call of its host that answers a list is the reading of its arguments.
+fn counted_arguments(root: &Path) {
+    let source = written(root, &PURE);
+    for (label, length) in ARGUMENT {
+        let profile = recorded(
+            root,
+            &source,
+            &["0".to_string(), "a".repeat(length)],
+            Stdio::null(),
+            Stdio::null(),
+        );
+        let memory = part_memory(&profile, "host::lower");
+        let size = u64::try_from(length).ok();
+        read(
+            &format!("counted/arguments/{label}/host::lower/allocated"),
+            Measure::Bytes,
+            size,
+            memory.allocated,
+        );
+        read(
+            &format!("counted/arguments/{label}/host::lower/allocations"),
+            Measure::Allocations,
+            size,
+            memory.allocations,
+        );
+    }
+}
+
+/// Every count the measurement reads over the real host, once a group, since a count repeats: a print to a file and to a pipe that takes it whole, a clock's reading, a read of eight bytes from a file, and `Proc/args`' answer at two lengths.
+fn counted_loops(root: &Path) {
+    let filed = || Stdio::from(File::create(root.join("output")).expect("the output's file opens"));
+    counted(root, "print_file", &PRINT, Stdio::null, filed);
+    counted(root, "print_pipe", &PRINT, Stdio::null, Stdio::piped);
+    counted(root, "clock", &CLOCK, Stdio::null, Stdio::null);
+    let input = root.join("input");
+    let turns = usize::try_from(COUNTED[1]).expect("a loop's turns fit");
+    fs::write(&input, vec![b'a'; 8 * turns]).expect("the input is written");
+    counted(
+        root,
+        "read",
+        &READ,
+        || Stdio::from(File::open(&input).expect("the input's file opens")),
+        Stdio::null,
+    );
+    counted_arguments(root);
+}
+
 /// Measure compilation and execution around the host and guest boundary: the adapter, the rows' requirements and the library's readings of their replies.
 ///
 /// This capture times compilation and execution around the host and guest boundary — [a host operation is a foreign declaration whose types are its whole contract](../../../../documentation/design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md): the host's adapter, the rows' requirements and the readings `/std` makes of wire-shaped replies. It is a local native measurement, separate from the containerized cross-language series.
@@ -91,6 +356,16 @@ fn assert_stream(io: &MockIo) {
 ///
 /// These are wall-clock timings under built-in tracing, with its overhead included.
 ///
+/// ## Over the real host
+///
+/// Beside those, the shipped `curios`, which the runner builds beside the bench, reads loops over the real host, each as many turns of one action as its argument says.
+///
+/// - **`process/<loop>`:** the loop compiled once a group to an executable of its own and run as a process at 100,000 and at 1,100,000 turns, nothing recording it and its output to nothing, a round of it among the workloads' rounds. `process/<loop>/small` and `process/<loop>/large` are the two runs' times around the process, and `process/<loop>/between` the larger less the smaller: what a million turns take, a process's start and end in neither, so its microseconds are a turn's nanoseconds. The loops are `pure`, whose turn crosses nothing; `clock`, a read of the monotonic clock, numbers alone crossing; `empty_write`, a write of no bytes to standard output; and `print`, a line of five bytes.
+/// - **`counted/<workload>/<part>`:** what a thousand turns allocate in each part of a host call, `host::lift`, `host::answer` and `host::lower`, as `…/allocated` and `…/allocations`: the loop run by `curios --profile` at 1,000 and at 2,000 turns, once a group, and the larger run's counts less the smaller's. The workloads are `print_file` and `print_pipe`, a print to a file and to a pipe that takes it whole; `clock`; and `read`, eight bytes read from a file.
+/// - **`counted/arguments/<length>/host::lower`:** what lowering `Proc/args`' answer allocates beside one argument of 1,000 bytes, `short`, and of 100,000, `long`.
+///
+/// A count repeats, in every group; a process's time moves, and is read with its span.
+///
 /// ## Its records
 ///
 /// `cargo xbench report host_boundary_measurements` reads them: each figure's readings by group, and what each sitting was taken under.
@@ -100,6 +375,19 @@ pub fn host_boundary_measurements() {
     let mut tui = || sampled("tui", LISTING_PROGRAM);
     let mut print_loop = || sampled("print_loop", PRINT_LOOP);
     let mut pure_loop = || sampled("pure_loop", PURE_LOOP);
+    let root = Temporary::new("host-boundary", "loops");
+    fs::create_dir_all(&root).expect("the loops' directory is made");
+    counted_loops(&root);
+    let [
+        mut process_pure,
+        mut process_clock,
+        mut process_empty_write,
+        mut process_print,
+    ] = [PURE, CLOCK, EMPTY_WRITE, PRINT].map(|looped| {
+        let executable = compiled(&root, &looped);
+
+        move || process_round(looped.name, &executable)
+    });
     turn(
         5,
         &mut [
@@ -108,6 +396,10 @@ pub fn host_boundary_measurements() {
             &mut tui,
             &mut print_loop,
             &mut pure_loop,
+            &mut process_pure,
+            &mut process_clock,
+            &mut process_empty_write,
+            &mut process_print,
         ],
     );
 }

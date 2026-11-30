@@ -53,6 +53,11 @@ pub fn read(name: &str, measure: Measure, size: Option<u64>, value: u64) {
     });
 }
 
+/// Print a reading of the figure `name` as the time `elapsed`, at `size` where it is taken at one: what a measurement times by its own clock, a process it starts and waits for, where no recorder's span is around the work.
+pub fn read_time(name: &str, size: Option<u64>, elapsed: Duration) {
+    read(name, Measure::Microseconds, size, microseconds(elapsed));
+}
+
 /// `elapsed` in whole microseconds, the unit a time is read in: what a microsecond holds past its last whole one is dropped, and a time past what `u64` holds reads as its largest.
 fn microseconds(elapsed: Duration) -> u64 {
     u64::try_from(elapsed.as_micros()).unwrap_or(u64::MAX)
