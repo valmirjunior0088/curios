@@ -3,6 +3,7 @@
 //! Every case here runs against a scripted host, so what is asserted is the program's side of the contract rather than any real device — except `os`, the few programs that run against the real host to prove the scheduler's wait path against a certifier-backed descriptor.
 
 mod boundary;
+mod cut;
 mod description;
 mod file;
 mod fs;
