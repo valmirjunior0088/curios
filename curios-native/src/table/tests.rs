@@ -37,34 +37,6 @@ fn use_after_close_is_a_loud_miss_never_an_alias() {
 }
 
 #[test]
-fn a_declined_resource_stays_filed_under_its_handle() {
-    let mut table: Table<u32> = Table::new();
-
-    let a = table.mint(10);
-
-    // Declining hands the resource back to the table rather than to the caller: the handle still resolves, and to the same value.
-    let declined = table.take_if(&a, |value| match value {
-        10 => Err(10),
-        other => Ok(other),
-    });
-    assert_eq!(declined, None);
-    assert_eq!(table.get(&a), Some(&10));
-
-    // Claiming takes it out, so the handle misses afterwards — the transition `socket_connect`/`tls_start` perform.
-    assert_eq!(
-        table.take_if(&a, |value| Ok::<u32, u32>(value + 1)),
-        Some(11)
-    );
-    assert_eq!(table.get(&a), None);
-
-    // A handle that is not filed never reaches `select`.
-    let missing = table.take_if(&a, |_: u32| -> Result<u32, u32> {
-        panic!("select must not run for a handle the table does not hold")
-    });
-    assert_eq!(missing, None);
-}
-
-#[test]
 fn stdio_handles_are_never_in_the_table() {
     let table: Table<u32> = Table::new();
 

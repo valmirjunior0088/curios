@@ -4,7 +4,10 @@ use {
     super::{test_support::*, *},
     crate::*,
     curios_abi::{EventCodes, HostOps},
-    std::{num::NonZeroU32, sync::mpsc},
+    std::{
+        num::NonZeroU32,
+        sync::{Arc, mpsc},
+    },
 };
 
 #[test]
@@ -270,4 +273,73 @@ fn a_reading_and_a_deadline_share_one_timeline() {
     let ahead = host.clock_deadline(9, 0);
     assert!(host.wait(vec![ahead]).is_ok());
     assert_eq!(host.clock_mono().unwrap().secs, 9);
+}
+
+/// A wait's list may hold a watch twice, two watches of one handle, and the handle beside them, before and after, a TLS stream's as any other's: each is looked at and let go of before the next, as the native host looks at them, so the list is reported on, and a wait on it ends.
+#[test]
+fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
+    for tls in [false, true] {
+        let (host, _io) = MockHost::builder().inbound_open([vec!["ping"]]).build();
+        let host = Arc::new(host);
+        let listener = host.socket_listen(b"0.0.0.0:8080".to_vec()).unwrap();
+        let conn = host.socket_accept(listener).unwrap();
+        if tls {
+            let config = host.tls_server_config(vec![], vec![]).unwrap();
+            assert_eq!(host.tls_start_server(conn.clone(), config), Ok(()));
+        }
+        assert_eq!(
+            host.handle_read(conn.clone(), 8),
+            Ok(Some(b"ping".to_vec()))
+        );
+        let watch = host.handle_watch(conn.clone(), true, false);
+        let other = host.handle_watch(conn.clone(), true, false);
+
+        let listed = vec![
+            conn.clone(),
+            watch.clone(),
+            watch.clone(),
+            other.clone(),
+            conn,
+        ];
+        assert_eq!(
+            in_time(&host, move |host| host.handle_ready(listed)),
+            [EventCodes::READY, 0, 0, 0, EventCodes::READY],
+            "over TLS: {tls}"
+        );
+
+        // A deadline to end the wait by, listed twice as well.
+        let deadline = host.clock_deadline(1, 0);
+        let listed = vec![watch.clone(), watch, other, deadline.clone(), deadline];
+        assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
+    }
+}
+
+/// A reply to come is one handle however often a wait lists it, as on the native host.
+#[test]
+fn a_wait_ends_on_a_reply_to_come_listed_twice() {
+    let (host, _io) = MockHost::builder().build();
+    let host = Arc::new(host);
+    let (signal, signalled) = mpsc::channel::<()>();
+    let work = blocking(move || {
+        signalled.recv().unwrap();
+
+        3u64
+    });
+    let Err(token) = host.later(Box::pin(async move { Box::new(work.await) as Settled })) else {
+        panic!("the work waits for its signal");
+    };
+
+    let listed = vec![token.clone(), token.clone()];
+    assert_eq!(
+        in_time(&host, move |host| host.handle_ready(listed)),
+        [0, 0]
+    );
+
+    signal.send(()).unwrap();
+    let listed = vec![token.clone(), token.clone()];
+    assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
+    let Ok(Some(settled)) = host.settled(token) else {
+        panic!("the reply has come");
+    };
+    assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
 }

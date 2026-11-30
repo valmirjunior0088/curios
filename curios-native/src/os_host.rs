@@ -15,12 +15,12 @@ use {
             fd_set_num_elements, poll, select,
         },
         pipe::PIPE_BUF,
-        stdio::{dup2_stderr, dup2_stdin, dup2_stdout},
+        stdio::{dup2_stderr, dup2_stdin, dup2_stdout, stderr, stdin, stdout},
         termios::{OptionalActions, Termios, tcgetattr, tcgetwinsize, tcsetattr},
     },
     rustls::{
         ClientConfig, ClientConnection, ConnectionCommon, RootCertStore, ServerConfig,
-        ServerConnection, SideData, StreamOwned, crypto::ring, pki_types::ServerName,
+        ServerConnection, SideData, Stream, crypto::ring, pki_types::ServerName,
     },
     signal_hook::{
         consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM},
@@ -28,7 +28,7 @@ use {
     },
     socket2::{Domain, SockAddr, Socket, Type},
     std::{
-        collections::{HashMap, VecDeque},
+        collections::VecDeque,
         env, future,
         io::{Read, Write},
         mem,
@@ -134,7 +134,7 @@ static CLIENT_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
 ///
 /// Every kind on which a peer decides — a socket in any state, an accepted stream, a pipe to a child, a FIFO or a device opened by path, a serial port — is filed non-blocking at the moment it is minted, so no row waits on a peer: a `handle_read`, `handle_write`, `socket_connect` or `socket_accept` that cannot progress answers `WouldBlock` and the host's wait between turns is the one place it sleeps. A regular file is synchronous, since the disk rather than a peer answers it.
 enum OsResource {
-    File(std::fs::File),
+    File(Arc<std::fs::File>),
     /// A reply that comes later, filed by `later` with the [`Nudge`] its future wakes: polled again once woken, and filed as `Settled` once it has come.
     Later {
         answer: Answer,
@@ -143,27 +143,33 @@ enum OsResource {
     /// What a reply filed by `later` came to, until `settled` takes it.
     Settled(Settled),
     /// A bare owned descriptor — one end of a pipe to a child, filed by `proc_spawn`, or a device opened by path, filed by `file_open`. Named by what it holds, as `File` and `Listener` are, and the one thing separating it from `File` is that it is non-blocking for real: whoever files one makes it so first, so a reader suspends on `WouldBlock` instead of blocking the run, while `handle_read`, `handle_write`, `handle_watch` and `handle_close` serve it as they serve a file.
-    Descriptor(OwnedFd),
+    Descriptor(Arc<OwnedFd>),
     /// A FIFO opened by `file_open`, non-blocking from its open. It is served as a `Descriptor` is, except that a read waits for a writer: a FIFO no writer has opened reads as its end, so its read asks first whether anything is there.
-    Fifo(OwnedFd),
+    Fifo(Arc<OwnedFd>),
     /// A serial port filed by `serial_open`, non-blocking from its open. The stream rows serve it as they serve a `Descriptor`, it is the one kind `serial_control` and `serial_drain` serve, and dropping it discards its unsent output before its descriptor closes.
-    Serial(SerialPort),
+    Serial(Arc<SerialPort>),
     /// A running child minted by `proc_spawn`: its `done` pipe end becomes `READ`-ready when the reaper has recorded the end, `proc_wait` answers it, and `proc_kill` addresses its pid while it runs. Its piped streams are `Descriptor`s of their own, handed back beside it, so closing the child leaves them filed, and the reaper still reaps the process.
     Child {
-        running: Running,
+        running: Arc<Running>,
     },
-    Connected(Socket),
-    Unconnected(Socket),
+    Connected(Arc<Socket>),
+    Unconnected(Arc<Socket>),
     /// A non-blocking `socket_connect` under way: `EINPROGRESS` filed it, a watch waits on its descriptor for `WRITE`, and `socket_finish_connect` settles it into `Connected` or reports what refused it.
-    Connecting(Socket),
-    /// A listening socket. It never blocks, so `socket_accept` runs under the table lock like any other row.
-    Listener(Socket),
+    Connecting(Arc<Socket>),
+    /// A listening socket. It never blocks, so `socket_accept` runs under its lock like any other row.
+    Listener(Arc<Socket>),
     /// A client-side TLS stream: the encrypted conduit a `Connected` socket became under `tls_start`, serving the same `handle_read`/`handle_write`/`handle_close`.
     ///
-    /// Boxed, and so is [`OsResource::ServerTls`], because an enum is as large as its largest variant and a `rustls` connection carries its record buffers inline — around a kilobyte each. Unboxed they set the size of *every* entry in the handle table, so an open file or a plain socket paid a kilobyte for TLS state it does not have.
-    ClientTls(Box<StreamOwned<ClientConnection, Socket>>),
+    /// The connection stands beside its socket and takes it at each use ([`Stream`]), so that a wait shares the socket as it shares any other's. It is boxed, and so is [`OsResource::ServerTls`]'s, because an enum is as large as its largest variant and a `rustls` connection carries its record buffers inline — around a kilobyte each. Unboxed they set the size of *every* resource, so an open file or a plain socket paid a kilobyte for TLS state it does not have.
+    ClientTls {
+        conn: Box<ClientConnection>,
+        socket: Arc<Socket>,
+    },
     /// A server-side TLS stream: the encrypted conduit an accepted socket became under `tls_start_server`.
-    ServerTls(Box<StreamOwned<ServerConnection, Socket>>),
+    ServerTls {
+        conn: Box<ServerConnection>,
+        socket: Arc<Socket>,
+    },
     /// An opaque server TLS configuration minted by `tls_server_config`, held in the table as a handle and consumed by `tls_start_server`.
     TlsConfig(Arc<ServerConfig>),
     /// A watch minted by `handle_watch`: the handle it watches and the flags it asks of that handle's descriptor. It holds no descriptor of its own — the watched handle's is resolved wherever the watch is waited on — so a watched handle closed under it leaves a watch that is ready at once.
@@ -175,13 +181,6 @@ enum OsResource {
     Deadline(Option<std::time::Instant>),
 }
 
-/// The standard streams' owners, each with whether it is a FIFO, kept alive while a poll borrows their descriptors: none for one the program closed.
-type Streams = (
-    Option<(std::io::Stdin, bool)>,
-    Option<(std::io::Stdout, bool)>,
-    Option<(std::io::Stderr, bool)>,
-);
-
 /// A standard stream's place among input, output and error, or none for any other handle.
 fn standard(handle: &Handle) -> Option<usize> {
     match handle {
@@ -192,54 +191,127 @@ fn standard(handle: &Handle) -> Option<usize> {
     }
 }
 
-/// The descriptor a wait on `handle` polls, and the flags polled on its behalf for `asked`: a standard stream's own, a filed resource's, and none for a handle that names nothing a poll can watch — closed, a standard stream included, a config token, a watch or a deadline — so its waiter wakes at once into the call that says why.
-fn descriptor<'a>(
-    table: &'a Table<OsResource>,
-    streams: &'a Streams,
-    handle: &Handle,
-    asked: PollFlags,
-) -> Option<Watched<'a>> {
-    let watched = |fd, asked, fifo| Some(Watched { fd, asked, fifo });
+/// A resource as its handles reach it, behind the one lock that guards it.
+///
+/// **No two are locked at once.** A lock is taken by [`OsHost::locked`] alone, for as long as one row needs that resource, and whatever the row needs of another is taken once it has let go. So a handle listed twice, or beside a watch of it, never waits on itself, and no order of locks has to be kept.
+struct Held {
+    /// What it is now: none once it has been let go of, as a failed connect leaves its socket, and it then names nothing.
+    resource: Option<OsResource>,
+    /// What the host still holds of its writes: a write takes its whole message here, and every write, flush and finish hands on what is here before anything else, so no message is cut by what a peer has not yet taken. A close drops it, as a close never waits on the wire.
+    outbound: VecDeque<u8>,
+}
 
-    match handle {
-        Handle::Stdin => streams
-            .0
-            .as_ref()
-            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
-        Handle::Stdout => streams
-            .1
-            .as_ref()
-            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
-        Handle::Stderr => streams
-            .2
-            .as_ref()
-            .and_then(|(stream, fifo)| watched(stream.as_fd(), asked, *fifo)),
-        Handle::Other(_) => table.get(handle).and_then(|resource| match resource {
-            OsResource::File(file) => watched(file.as_fd(), asked, false),
+impl Held {
+    /// Hand on what is held of its writes as far as it takes it now: `Ok` once nothing is held, `WouldBlock` while it takes no more, and the stream's failure otherwise, on which what was held is dropped, so a failure is answered once, by the row that meets it. A TLS stream's records are pushed behind its plaintext, so `Ok` there means `rustls` holds none of them either.
+    fn handed_on(&mut self) -> Result<(), Failure> {
+        let held = &mut self.outbound;
+        let handed = match &mut self.resource {
+            Some(OsResource::File(file)) => drained(held, |bytes| (&**file).write(bytes)),
+            Some(OsResource::Connected(socket)) => drained(held, |bytes| (&**socket).write(bytes)),
+            Some(OsResource::ClientTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
+            Some(OsResource::ServerTls { conn, socket }) => tls_drained(held, &mut **conn, socket),
+            Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => drained(held, |bytes| {
+                rustix::io::write(&**fd, bytes).map_err(std::io::Error::from)
+            }),
+            Some(OsResource::Serial(port)) => drained(held, |bytes| {
+                rustix::io::write(&**port, bytes).map_err(std::io::Error::from)
+            }),
+            // Nothing is held of a kind no write reaches.
+            Some(_) => Ok(()),
+            None => Err(Failure::NotFound),
+        };
+        if handed != Err(Failure::WouldBlock) {
+            *held = VecDeque::new();
+        }
+
+        handed
+    }
+}
+
+/// Take the whole of `bytes` into `held`, behind what it holds already, or none of it: where the host cannot hold it beside that, the write fails having taken nothing. An empty write takes nothing: it hands on what is held already, as any write does.
+fn taken_in(held: &mut VecDeque<u8>, bytes: Vec<u8>) -> Result<(), Failure> {
+    if held.is_empty() {
+        *held = VecDeque::from(bytes);
+
+        return Ok(());
+    }
+
+    if held.try_reserve(bytes.len()).is_err() {
+        return Err(Failure::Other(
+            rustix::io::Errno::NOMEM.raw_os_error() as u32
+        ));
+    }
+    held.extend(bytes);
+
+    Ok(())
+}
+
+/// What keeps a descriptor open while a wait polls it with nothing locked.
+enum Owner {
+    /// A standard stream's, which is the process's and stays open as long as it runs.
+    Standard(BorrowedFd<'static>),
+    /// Any other's: its resource's own, shared out from under that resource's lock.
+    Shared(Arc<dyn AsFd + Send + Sync>),
+}
+
+/// One descriptor a wait polls, kept open by its [`Owner`], with what is asked of it and whether it is a FIFO, as [`Watched`] says.
+struct Polled {
+    owner: Owner,
+    asked: PollFlags,
+    fifo: bool,
+}
+
+impl Polled {
+    /// The descriptor to poll, borrowed from its owner.
+    fn watched(&self) -> Watched<'_> {
+        Watched {
+            fd: match &self.owner {
+                Owner::Standard(fd) => *fd,
+                Owner::Shared(owner) => owner.as_fd(),
+            },
+            asked: self.asked,
+            fifo: self.fifo,
+        }
+    }
+}
+
+impl OsResource {
+    /// The descriptor a wait on this resource polls, shared, and the flags polled on its behalf for `asked`: none for one no poll can watch — a config token, a watch, a deadline or a reply.
+    fn shared(&self, asked: PollFlags) -> Option<Polled> {
+        let through = |owner: Arc<dyn AsFd + Send + Sync>, asked, fifo| {
+            Some(Polled {
+                owner: Owner::Shared(owner),
+                asked,
+                fifo,
+            })
+        };
+
+        match self {
+            OsResource::File(file) => through(Arc::clone(file) as _, asked, false),
             // A connecting socket is ready to write once the connect has settled either way, which is what the kernel reports.
             OsResource::Connected(socket)
             | OsResource::Connecting(socket)
             | OsResource::Unconnected(socket)
-            | OsResource::Listener(socket) => watched(socket.as_fd(), asked, false),
+            | OsResource::Listener(socket) => through(Arc::clone(socket) as _, asked, false),
             // What a path opened is a FIFO or is none, told apart where it was opened.
-            OsResource::Descriptor(fd) => watched(fd.as_fd(), asked, false),
-            OsResource::Fifo(fd) => watched(fd.as_fd(), asked, true),
-            OsResource::Serial(port) => watched(port.as_fd(), asked, false),
+            OsResource::Descriptor(fd) => through(Arc::clone(fd) as _, asked, false),
+            OsResource::Fifo(fd) => through(Arc::clone(fd) as _, asked, true),
+            OsResource::Serial(port) => through(Arc::clone(port) as _, asked, false),
             // The reaper's pipe read end: ready to read once the child's end is recorded, which is when `proc_wait` answers.
-            OsResource::Child { running, .. } => watched(running.done(), asked, true),
+            OsResource::Child { running } => through(Arc::clone(running) as _, asked, true),
             // A TLS stream is watched through its socket, for what `rustls` itself needs while the handshake is under way and for the guest's own interest afterwards.
-            OsResource::ClientTls(stream) => {
-                watched(stream.sock.as_fd(), tls_watch(&stream.conn, asked), false)
+            OsResource::ClientTls { conn, socket } => {
+                through(Arc::clone(socket) as _, tls_watch(conn, asked), false)
             }
-            OsResource::ServerTls(stream) => {
-                watched(stream.sock.as_fd(), tls_watch(&stream.conn, asked), false)
+            OsResource::ServerTls { conn, socket } => {
+                through(Arc::clone(socket) as _, tls_watch(conn, asked), false)
             }
             OsResource::TlsConfig(_)
             | OsResource::Watch { .. }
             | OsResource::Deadline(_)
             | OsResource::Later { .. }
             | OsResource::Settled(_) => None,
-        }),
+        }
     }
 }
 
@@ -279,27 +351,9 @@ fn polled(answer: &mut Answer, nudge: &Arc<Nudge>) -> Poll<Settled> {
         .poll(&mut Context::from_waker(&Waker::from(Arc::clone(nudge))))
 }
 
-/// Poll every reply of `on` whose future was woken since it was last polled, filing what one comes to in its place.
-fn settle_woken(table: &mut Table<OsResource>, on: &[Handle]) {
-    for handle in on {
-        let settled = match table.get_mut(handle) {
-            Some(OsResource::Later { answer, nudge })
-                if nudge.woken.swap(false, Ordering::AcqRel) =>
-            {
-                polled(answer, nudge)
-            }
-            _ => continue,
-        };
-
-        if let Poll::Ready(settled) = settled {
-            table.insert(handle, OsResource::Settled(settled));
-        }
-    }
-}
-
 /// The pipe every reply the host holds for later wakes it through: written by their wakers, and read empty before each look, so it is readable again only once a waker writes again. Both ends are non-blocking, so neither a waker nor a look ever waits on it.
 struct WakePipe {
-    read: OwnedFd,
+    read: Arc<OwnedFd>,
     write: Arc<OwnedFd>,
 }
 
@@ -320,7 +374,7 @@ impl WakePipe {
         }
 
         Ok(Self {
-            read,
+            read: Arc::new(read),
             write: Arc::new(write),
         })
     }
@@ -329,7 +383,7 @@ impl WakePipe {
     fn drain(&self) {
         let mut bytes = [0; 64];
 
-        while matches!(rustix::io::read(&self.read, &mut bytes), Ok(read) if read > 0) {}
+        while matches!(rustix::io::read(&*self.read, &mut bytes), Ok(read) if read > 0) {}
     }
 }
 
@@ -441,73 +495,21 @@ fn selected(
         .collect())
 }
 
-/// What a wait on some handles holds out for: each watch's descriptor and what it asks of it, beside the watch's place among the handles, then the wake pipe where a reply to come is waited on, and the soonest of the deadlines.
-struct Waits<'a> {
-    watched: Vec<Watched<'a>>,
+/// What a wait on some handles holds out for: each watch's descriptor and what it asks of it, beside the watch's place among the handles, then the wake pipe where a reply to come is waited on, and the soonest of the deadlines. It holds what it polls, and no lock.
+struct Waits {
+    polled: Vec<Polled>,
     places: Vec<usize>,
     deadline: Option<std::time::Instant>,
     /// Whether a reply to come is waited on with no wake pipe to hear it come by, which no wait could end.
     stranded: bool,
 }
 
-impl<'a> Waits<'a> {
-    /// The waits `on` holds out for at `now`, beside a report for each handle that is ready already: a deadline the clock has reached, a watch of a handle no poll can watch, a reply that has come, and every handle that is none of these, which nothing would hold. A reply still to come is waited on through `wake`, the read end of the pipe its waker writes.
-    fn of(
-        table: &'a Table<OsResource>,
-        streams: &'a Streams,
-        on: &[Handle],
-        now: std::time::Instant,
-        wake: Option<BorrowedFd<'a>>,
-    ) -> (Self, Vec<u8>) {
-        let mut waits = Self {
-            watched: Vec::new(),
-            places: Vec::new(),
-            deadline: None,
-            stranded: false,
-        };
-        let mut reports = vec![0; on.len()];
-        let mut later = false;
-
-        for (place, handle) in on.iter().enumerate() {
-            match table.get(handle) {
-                Some(OsResource::Later { .. }) => later = true,
-                Some(OsResource::Watch { target, asked }) => {
-                    match descriptor(table, streams, target, *asked) {
-                        Some(watched) => {
-                            waits.watched.push(watched);
-                            waits.places.push(place);
-                        }
-                        None => reports[place] = EventCodes::READY,
-                    }
-                }
-                Some(OsResource::Deadline(Some(at))) if *at <= now => {
-                    reports[place] = EventCodes::READY
-                }
-                Some(OsResource::Deadline(Some(at))) => {
-                    waits.deadline = Some(waits.deadline.map_or(*at, |soonest| soonest.min(*at)));
-                }
-                Some(OsResource::Deadline(None)) => {}
-                _ => reports[place] = EventCodes::READY,
-            }
-        }
-
-        // The wake pipe watched last and at no place: its byte says only to look again.
-        match (later, wake) {
-            (true, Some(fd)) => waits.watched.push(Watched {
-                fd,
-                asked: PollFlags::IN,
-                fifo: true,
-            }),
-            (true, None) => waits.stranded = true,
-            (false, _) => {}
-        }
-
-        (waits, reports)
-    }
-
+impl Waits {
     /// Wait on the watches until one is ready, the wake pipe is written or the deadline passes — at once where `deadline` is `now` — and say which watches are ready by their handles' places, as [`ready`] waits: none where only the pipe was written or the deadline passed.
     fn poll(&self, deadline: Option<std::time::Instant>) -> Result<Vec<usize>, rustix::io::Errno> {
-        Ok(ready(&self.watched, deadline)?
+        let watched = self.polled.iter().map(Polled::watched).collect::<Vec<_>>();
+
+        Ok(ready(&watched, deadline)?
             .into_iter()
             .filter_map(|index| self.places.get(index).copied())
             .collect())
@@ -516,8 +518,8 @@ impl<'a> Waits<'a> {
 
 /// The native-OS `Host`: stdio passes straight through, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — lives in one token-keyed table so the BSD-style lifecycle can transition a handle in place. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own table, monotonic clock origin, `args`, and lazily-opened wake pipe.
 pub struct OsHost {
-    /// One [`Table`] for every non-stdio handle, keyed by token bytes. Files, unconnected sockets, connected streams, and listeners share it so the BSD lifecycle can transition a handle in place and `handle_close` releases any kind uniformly.
-    table: Mutex<Table<OsResource>>,
+    /// One [`Table`] for every non-stdio handle, keyed by token bytes, each entry a resource behind a lock of its own ([`Held`]). It is locked to find, file or remove an entry and for nothing else, so never while a resource is. Files, unconnected sockets, connected streams, and listeners share it so the BSD lifecycle can transition a handle in place and `handle_close` releases any kind uniformly.
+    table: Mutex<Table<Arc<Mutex<Held>>>>,
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
     /// The process arguments served by `proc_args` (argv\[0\] is the program name).
@@ -534,8 +536,8 @@ pub struct OsHost {
     fifos: [OnceLock<bool>; 3],
     /// Which standard streams the program closed, by their place among input, output and error: a closed one's token names nothing, as any closed handle's does. See [`OsHost::close_standard`].
     closed: [AtomicBool; 3],
-    /// What the host still holds of the writes it took, by the token of the handle they were written to: a write takes its whole message here, and every write, flush and finish of the handle hands on what is here before anything else, so no message is cut by what a peer has not yet taken. A handle that holds nothing has no entry, and closing one drops its entry, as a close never waits on the wire. Locked before the table wherever both are.
-    outbound: Mutex<HashMap<Vec<u8>, VecDeque<u8>>>,
+    /// What the host still holds of standard output's and standard error's writes, as [`Held`] holds any other handle's.
+    outbound: [Mutex<VecDeque<u8>>; 2],
 }
 
 impl OsHost {
@@ -559,7 +561,7 @@ impl OsHost {
                 AtomicBool::new(false),
                 AtomicBool::new(false),
             ],
-            outbound: Mutex::new(HashMap::new()),
+            outbound: [Mutex::new(VecDeque::new()), Mutex::new(VecDeque::new())],
         }
     }
 
@@ -568,27 +570,126 @@ impl OsHost {
         standard(handle).is_some_and(|place| self.closed[place].load(Ordering::Acquire))
     }
 
-    /// The standard streams a wait may poll: each the program has not closed.
-    fn streams(&self) -> Streams {
-        let open = |place: usize| !self.closed[place].load(Ordering::Acquire);
+    /// Run `apply` over what `handle` names, under its lock alone, or answer none where it names nothing this host filed. The table is let go of before the lock is taken, and `apply` takes no other resource's.
+    fn locked<R>(&self, handle: &Handle, apply: impl FnOnce(&mut Held) -> R) -> Option<R> {
+        let held = self.table.lock().unwrap().get(handle).cloned()?;
+        let mut held = held.lock().unwrap();
 
-        (
-            open(0).then(std::io::stdin).map(|stream| {
-                let fifo = self.standard_fifo(0, stream.as_fd());
+        Some(apply(&mut held))
+    }
 
-                (stream, fifo)
+    /// [`OsHost::locked`] for a row that fails with `NotFound` where `handle` names nothing.
+    fn found<R>(
+        &self,
+        handle: &Handle,
+        apply: impl FnOnce(&mut Held) -> Result<R, Failure>,
+    ) -> Result<R, Failure> {
+        self.locked(handle, apply).unwrap_or(Err(Failure::NotFound))
+    }
+
+    /// Let go of what `handle` names, at once: its entry, its resource, and what is held of its writes.
+    fn let_go(&self, handle: &Handle) {
+        let held = self.table.lock().unwrap().remove(handle);
+        if let Some(held) = held {
+            let mut held = held.lock().unwrap();
+            held.resource = None;
+            held.outbound = VecDeque::new();
+        }
+    }
+
+    /// The descriptor a wait on `handle` polls for `asked`: a standard stream's own, a filed resource's, shared under its lock ([`OsResource::shared`]), and none for a handle that names nothing a poll can watch, a closed one and a closed standard stream included, so its waiter wakes at once into the call that says why.
+    fn shared(&self, handle: &Handle, asked: PollFlags) -> Option<Polled> {
+        let Some(place) = standard(handle) else {
+            return self
+                .locked(handle, |held| held.resource.as_ref()?.shared(asked))
+                .flatten();
+        };
+        if self.closed(handle) {
+            return None;
+        }
+
+        let fd = match place {
+            0 => stdin(),
+            1 => stdout(),
+            _ => stderr(),
+        };
+
+        Some(Polled {
+            owner: Owner::Standard(fd),
+            asked,
+            fifo: self.standard_fifo(place, fd),
+        })
+    }
+
+    /// The waits `on` holds out for at `now`, beside a report for each handle that is ready already: a deadline the clock has reached, a watch of a handle no poll can watch, a reply that has come, and every handle that is none of these, which nothing would hold. A reply still to come is waited on through `wake`, the pipe its waker writes. Each handle is looked at under its own lock, and a watch's target under its own once the watch's is let go of.
+    fn waits(
+        &self,
+        on: &[Handle],
+        now: std::time::Instant,
+        wake: Option<&WakePipe>,
+    ) -> (Waits, Vec<u8>) {
+        let mut waits = Waits {
+            polled: Vec::new(),
+            places: Vec::new(),
+            deadline: None,
+            stranded: false,
+        };
+        let mut reports = vec![EventCodes::READY; on.len()];
+        let mut later = false;
+
+        for (place, handle) in on.iter().enumerate() {
+            let watch = self.locked(handle, |held| {
+                match &held.resource {
+                    Some(OsResource::Later { .. }) => later = true,
+                    Some(OsResource::Watch { target, asked }) => {
+                        return Some((target.clone(), *asked));
+                    }
+                    Some(OsResource::Deadline(Some(at))) if *at <= now => return None,
+                    Some(OsResource::Deadline(at)) => {
+                        waits.deadline = waits.deadline.into_iter().chain(*at).min();
+                    }
+                    _ => return None,
+                }
+                reports[place] = 0;
+
+                None
+            });
+
+            if let Some((target, asked)) = watch.flatten()
+                && let Some(polled) = self.shared(&target, asked)
+            {
+                waits.polled.push(polled);
+                waits.places.push(place);
+                reports[place] = 0;
+            }
+        }
+
+        // The wake pipe polled last and at no place: its byte says only to look again.
+        match (later, wake) {
+            (true, Some(wake)) => waits.polled.push(Polled {
+                owner: Owner::Shared(Arc::clone(&wake.read) as _),
+                asked: PollFlags::IN,
+                fifo: true,
             }),
-            open(1).then(std::io::stdout).map(|stream| {
-                let fifo = self.standard_fifo(1, stream.as_fd());
+            (true, None) => waits.stranded = true,
+            (false, _) => {}
+        }
 
-                (stream, fifo)
-            }),
-            open(2).then(std::io::stderr).map(|stream| {
-                let fifo = self.standard_fifo(2, stream.as_fd());
+        (waits, reports)
+    }
 
-                (stream, fifo)
-            }),
-        )
+    /// Poll every reply of `on` whose future was woken since it was last polled, under that reply's lock, filing what one comes to in its place.
+    fn settle_woken(&self, on: &[Handle]) {
+        for handle in on {
+            self.locked(handle, |held| {
+                if let Some(OsResource::Later { answer, nudge }) = &mut held.resource
+                    && nudge.woken.swap(false, Ordering::AcqRel)
+                    && let Poll::Ready(settled) = polled(answer, nudge)
+                {
+                    held.resource = Some(OsResource::Settled(settled));
+                }
+            });
+        }
     }
 
     /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the process's, what it was when the process began.
@@ -626,48 +727,21 @@ impl OsHost {
         }
     }
 
-    /// What `outbound` holds of `io`'s writes handed on as far as `io` takes it now, the entry kept while something stays held and dropped once nothing does or the stream has failed, so a failure is answered once, by the row that meets it.
-    fn handed_on(
-        &self,
-        outbound: &mut HashMap<Vec<u8>, VecDeque<u8>>,
-        io: &Handle,
-    ) -> Result<(), Failure> {
-        let mut held = outbound.remove(&io.bytes()).unwrap_or_default();
-        let handed = self.hand_on(io, &mut held);
-        if handed == Err(Failure::WouldBlock) && !held.is_empty() {
-            outbound.insert(io.bytes(), held);
+    /// Hand on what is held of the standard output stream's writes, output's or error's as `stream` says, as [`Held::handed_on`] hands on any other's. It is written through its raw descriptor, never `std`'s own buffer, which would hold what the guest wrote where neither the other stream's writes nor a flush can reach it.
+    fn standard_handed_on(&self, stream: usize, held: &mut VecDeque<u8>) -> Result<(), Failure> {
+        let fd = match stream {
+            0 => stdout(),
+            _ => stderr(),
+        };
+        let handed = self.hand_on_standard(stream, fd, held);
+        if handed != Err(Failure::WouldBlock) {
+            *held = VecDeque::new();
         }
 
         handed
     }
 
-    /// Hand on `held`, what the host holds of `io`'s writes, as far as `io` takes it now: `Ok` once nothing is held, `WouldBlock` while the handle takes no more, and the stream's failure otherwise. A TLS stream's records are pushed behind its plaintext, so `Ok` there means `rustls` holds none of them either. The standard output streams are written through their raw descriptors, never `std`'s own buffer, which would hold what the guest wrote where neither the other stream's writes nor a flush can reach it.
-    fn hand_on(&self, io: &Handle, held: &mut VecDeque<u8>) -> Result<(), Failure> {
-        match io {
-            Handle::Stdout => return self.hand_on_standard(0, std::io::stdout().as_fd(), held),
-            Handle::Stderr => return self.hand_on_standard(1, std::io::stderr().as_fd(), held),
-            Handle::Stdin => return Ok(()),
-            Handle::Other(_) => {}
-        }
-
-        match self.table.lock().unwrap().get_mut(io) {
-            Some(OsResource::File(file)) => drained(held, |bytes| file.write(bytes)),
-            Some(OsResource::Connected(socket)) => drained(held, |bytes| socket.write(bytes)),
-            Some(OsResource::ClientTls(tls)) => tls_drained(held, tls),
-            Some(OsResource::ServerTls(tls)) => tls_drained(held, tls),
-            Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => drained(held, |bytes| {
-                rustix::io::write(&*fd, bytes).map_err(std::io::Error::from)
-            }),
-            Some(OsResource::Serial(port)) => drained(held, |bytes| {
-                rustix::io::write(&*port, bytes).map_err(std::io::Error::from)
-            }),
-            // Nothing is held of a kind no write reaches.
-            Some(_) => Ok(()),
-            None => Err(Failure::NotFound),
-        }
-    }
-
-    /// [`OsHost::hand_on`] for standard output or standard error, gated as standard input's read is.
+    /// The writes of [`OsHost::standard_handed_on`], gated as standard input's read is.
     ///
     /// The descriptor is the process's, shared with whatever else writes to it, so its flags are never touched: a zero-timeout poll asks before each write whether it would take bytes now, and `WouldBlock` answers where it would not. A ready pipe or socket is only sure to take `PIPE_BUF` bytes without blocking, so each write to one hands it at most that; a terminal or a file takes the whole.
     fn hand_on_standard(
@@ -694,16 +768,13 @@ impl OsHost {
         Ok(())
     }
 
-    /// Hand on what `outbound` holds of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest, nothing being left to answer it.
+    /// Hand on what is still held of standard output's and standard error's writes, waiting on each stream's reader as a process's exit waits on it: what a write a `select` or `timeout` cut left held is written once nothing else will. A stream that fails drops the rest, nothing being left to answer it.
     fn hand_on_standard_at_end(&self) {
-        let mut outbound = self.outbound.lock().unwrap();
-        for (io, stream, fd) in [
-            (Handle::Stdout, 0, std::io::stdout().as_fd()),
-            (Handle::Stderr, 1, std::io::stderr().as_fd()),
-        ] {
-            let Some(mut held) = outbound.remove(&io.bytes()) else {
+        for (stream, fd) in [stdout(), stderr()].into_iter().enumerate() {
+            let mut held = self.outbound[stream].lock().unwrap();
+            if held.is_empty() {
                 continue;
-            };
+            }
             while self.hand_on_standard(stream, fd, &mut held) == Err(Failure::WouldBlock) {
                 let _ = ready(
                     &[Watched {
@@ -729,7 +800,7 @@ impl OsHost {
         });
     }
 
-    /// Run `apply` over the descriptor behind `handle` — a standard stream's, or an open file's, pipe's or serial port's out of the table. `None` for a handle with no descriptor a terminal `ioctl` could address, which the callers report as `NotFound`.
+    /// Run `apply` over the descriptor behind `handle` — a standard stream's, or an open file's, pipe's or serial port's, under its lock. `None` for a handle with no descriptor a terminal `ioctl` could address, which the callers report as `NotFound`.
     fn with_fd<R>(&self, handle: &Handle, apply: impl FnOnce(BorrowedFd<'_>) -> R) -> Option<R> {
         if self.closed(handle) {
             return None;
@@ -739,12 +810,16 @@ impl OsHost {
             Handle::Stdin => Some(apply(std::io::stdin().as_fd())),
             Handle::Stdout => Some(apply(std::io::stdout().as_fd())),
             Handle::Stderr => Some(apply(std::io::stderr().as_fd())),
-            Handle::Other(_) => match self.table.lock().unwrap().get(handle)? {
-                OsResource::File(file) => Some(apply(file.as_fd())),
-                OsResource::Descriptor(fd) | OsResource::Fifo(fd) => Some(apply(fd.as_fd())),
-                OsResource::Serial(port) => Some(apply(port.as_fd())),
-                _ => None,
-            },
+            Handle::Other(_) => self
+                .locked(handle, |held| match &held.resource {
+                    Some(OsResource::File(file)) => Some(apply(file.as_fd())),
+                    Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => {
+                        Some(apply(fd.as_fd()))
+                    }
+                    Some(OsResource::Serial(port)) => Some(apply(port.as_fd())),
+                    _ => None,
+                })
+                .flatten(),
         }
     }
 
@@ -758,24 +833,27 @@ impl OsHost {
             (Handle::Stdin, Direction::Read)
             | (Handle::Stdout | Handle::Stderr, Direction::Write) => Ok(()),
             (Handle::Stdin | Handle::Stdout | Handle::Stderr, _) => Err(bad_descriptor()),
-            (Handle::Other(_), _) => match self.table.lock().unwrap().get(handle) {
+            (Handle::Other(_), _) => self.found(handle, |held| match &held.resource {
                 Some(
                     OsResource::File(_)
                     | OsResource::Connected(_)
-                    | OsResource::ClientTls(_)
-                    | OsResource::ServerTls(_)
+                    | OsResource::ClientTls { .. }
+                    | OsResource::ServerTls { .. }
                     | OsResource::Descriptor(_)
                     | OsResource::Fifo(_)
                     | OsResource::Serial(_),
                 ) => Ok(()),
                 _ => Err(Failure::NotFound),
-            },
+            }),
         }
     }
 
-    /// Mint a fresh handle for `resource` under the table lock (see [`Table::mint`]).
+    /// Mint a fresh handle for `resource`, behind a lock of its own and with nothing held of its writes (see [`Table::mint`]).
     fn mint(&self, resource: OsResource) -> Handle {
-        self.table.lock().unwrap().mint(resource)
+        self.table.lock().unwrap().mint(Arc::new(Mutex::new(Held {
+            resource: Some(resource),
+            outbound: VecDeque::new(),
+        })))
     }
 
     /// The wake pipe, read empty for a look at what it wakes, where one is open.
@@ -784,28 +862,6 @@ impl OsHost {
         wake.drain();
 
         Some(wake)
-    }
-
-    /// Pull an unconnected socket out of the table by handle, leaving any other resource (or none) in place. Lets `socket_connect` transition a handle in place.
-    fn take_unconnected(&self, handle: &Handle) -> Option<Socket> {
-        self.table
-            .lock()
-            .unwrap()
-            .take_if(handle, |resource| match resource {
-                OsResource::Unconnected(socket) => Ok(socket),
-                other => Err(other),
-            })
-    }
-
-    /// Pull a connected stream socket out of the table by handle, leaving any other resource (or none) in place. Lets `tls_start`/`tls_start_server` upgrade a handle without holding the lock across the blocking handshake.
-    fn take_connected(&self, handle: &Handle) -> Option<Socket> {
-        self.table
-            .lock()
-            .unwrap()
-            .take_if(handle, |resource| match resource {
-                OsResource::Connected(socket) => Ok(socket),
-                other => Err(other),
-            })
     }
 }
 
@@ -988,12 +1044,12 @@ impl HostOps for OsHost {
                 .map_err(std::io::Error::from)
                 .map_err(failure_from_error)?;
 
-            return Ok(self.mint(OsResource::File(file)));
+            return Ok(self.mint(OsResource::File(Arc::new(file))));
         }
 
         Ok(self.mint(match kind.is_fifo() {
-            true => OsResource::Fifo(OwnedFd::from(file)),
-            false => OsResource::Descriptor(OwnedFd::from(file)),
+            true => OsResource::Fifo(Arc::new(OwnedFd::from(file))),
+            false => OsResource::Descriptor(Arc::new(OwnedFd::from(file))),
         }))
     }
 
@@ -1017,7 +1073,7 @@ impl HostOps for OsHost {
             .and_then(|socket| socket.set_nonblocking(true).map(|()| socket));
 
         created
-            .map(|socket| self.mint(OsResource::Unconnected(socket)))
+            .map(|socket| self.mint(OsResource::Unconnected(Arc::new(socket))))
             .map_err(failure_from_error)
     }
 
@@ -1028,78 +1084,61 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::NotFound),
         };
 
-        let socket = match self.take_unconnected(&io) {
-            Some(socket) => socket,
-            None => return Err(Failure::NotFound),
-        };
+        self.found(&io, |held| {
+            let Some(OsResource::Unconnected(socket)) = &held.resource else {
+                return Err(Failure::NotFound);
+            };
+            let socket = Arc::clone(socket);
 
-        // A non-blocking connect answers at once: `Ok` when the kernel completed it synchronously, as loopback often does, `EINPROGRESS` when it is under way — the socket is re-filed as connecting for a watch to wait on and `socket_finish_connect` to settle — and its refusal otherwise, on which the socket drops. `EINPROGRESS` and `EALREADY` have no `ErrorKind`, so they are matched by errno; an interrupted connect continues asynchronously by POSIX and is filed the same way.
-        match socket.connect(&SockAddr::from(address)) {
-            Ok(()) => {
-                self.table
-                    .lock()
-                    .unwrap()
-                    .insert(&io, OsResource::Connected(socket));
+            // A non-blocking connect answers at once: `Ok` when the kernel completed it synchronously, as loopback often does, `EINPROGRESS` when it is under way — the socket is re-filed as connecting for a watch to wait on and `socket_finish_connect` to settle — and its refusal otherwise, on which the socket drops. `EINPROGRESS` and `EALREADY` have no `ErrorKind`, so they are matched by errno; an interrupted connect continues asynchronously by POSIX and is filed the same way.
+            let (resource, answer) = match socket.connect(&SockAddr::from(address)) {
+                Ok(()) => (Some(OsResource::Connected(socket)), Ok(())),
+                Err(error) if is_errno(&error, rustix::io::Errno::ISCONN) => {
+                    (Some(OsResource::Connected(socket)), Ok(()))
+                }
+                Err(error)
+                    if is_errno(&error, rustix::io::Errno::INPROGRESS)
+                        || is_errno(&error, rustix::io::Errno::ALREADY)
+                        || error.kind() == std::io::ErrorKind::Interrupted =>
+                {
+                    (
+                        Some(OsResource::Connecting(socket)),
+                        Err(Failure::WouldBlock),
+                    )
+                }
+                Err(error) => (None, Err(failure_from_error(error))),
+            };
+            held.resource = resource;
 
-                Ok(())
-            }
-            Err(error) if is_errno(&error, rustix::io::Errno::ISCONN) => {
-                self.table
-                    .lock()
-                    .unwrap()
-                    .insert(&io, OsResource::Connected(socket));
-
-                Ok(())
-            }
-            Err(error)
-                if is_errno(&error, rustix::io::Errno::INPROGRESS)
-                    || is_errno(&error, rustix::io::Errno::ALREADY)
-                    || error.kind() == std::io::ErrorKind::Interrupted =>
-            {
-                self.table
-                    .lock()
-                    .unwrap()
-                    .insert(&io, OsResource::Connecting(socket));
-
-                Err(Failure::WouldBlock)
-            }
-            Err(error) => Err(failure_from_error(error)),
-        }
+            answer
+        })
     }
 
     fn socket_finish_connect(&self, io: Handle) -> Result<(), Failure> {
-        let mut table = self.table.lock().unwrap();
-        let socket = match table.take_if(&io, |resource| match resource {
-            OsResource::Connecting(socket) => Ok(socket),
-            other => Err(other),
-        }) {
-            Some(socket) => socket,
-            // A connect that completed synchronously was never pending, so settling it is a no-op rather than a fault.
-            None => {
-                return match table.get(&io) {
-                    Some(OsResource::Connected(_)) => Ok(()),
-                    _ => Err(Failure::NotFound),
-                };
-            }
-        };
+        self.found(&io, |held| {
+            let socket = match &held.resource {
+                Some(OsResource::Connecting(socket)) => Arc::clone(socket),
+                // A connect that completed synchronously was never pending, so settling it is a no-op rather than a fault.
+                Some(OsResource::Connected(_)) => return Ok(()),
+                _ => return Err(Failure::NotFound),
+            };
 
-        // `SO_ERROR` is zero both while the connect is pending and after it succeeded, so a clean report is followed by asking for the peer: `ENOTCONN` is the pending answer, and the socket goes back as connecting for another poll. Neither call blocks, so the lock is held across them.
-        match socket.take_error() {
-            Ok(Some(error)) | Err(error) => Err(failure_from_error(error)),
-            Ok(None) => match socket.peer_addr() {
-                Ok(_) => {
-                    table.insert(&io, OsResource::Connected(socket));
+            // `SO_ERROR` is zero both while the connect is pending and after it succeeded, so a clean report is followed by asking for the peer: `ENOTCONN` is the pending answer, and the socket goes back as connecting for another poll. Neither call blocks, so the lock is held across them.
+            let (resource, answer) = match socket.take_error() {
+                Ok(Some(error)) | Err(error) => (None, Err(failure_from_error(error))),
+                Ok(None) => match socket.peer_addr() {
+                    Ok(_) => (Some(OsResource::Connected(socket)), Ok(())),
+                    Err(error) if is_errno(&error, rustix::io::Errno::NOTCONN) => (
+                        Some(OsResource::Connecting(socket)),
+                        Err(Failure::WouldBlock),
+                    ),
+                    Err(error) => (None, Err(failure_from_error(error))),
+                },
+            };
+            held.resource = resource;
 
-                    Ok(())
-                }
-                Err(error) if is_errno(&error, rustix::io::Errno::NOTCONN) => {
-                    table.insert(&io, OsResource::Connecting(socket));
-
-                    Err(Failure::WouldBlock)
-                }
-                Err(error) => Err(failure_from_error(error)),
-            },
-        }
+            answer
+        })
     }
 
     fn tls_start(&self, io: Handle, sni: Vec<u8>) -> Result<(), Failure> {
@@ -1117,18 +1156,19 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::TlsError),
         };
 
-        let socket = match self.take_connected(&io) {
-            Some(socket) => socket,
-            None => return Err(Failure::NotFound),
-        };
+        self.found(&io, |held| {
+            let Some(OsResource::Connected(socket)) = &held.resource else {
+                return Err(Failure::NotFound);
+            };
 
-        // The stream is filed with its handshake still to run: the socket is non-blocking, so the handshake is driven by the reads and writes that follow — `rustls`'s stream completes prior IO before each — and waits on a watch like any other progress. A verification or protocol failure surfaces as `TlsError` from the read or write that discovers it.
-        self.table.lock().unwrap().insert(
-            &io,
-            OsResource::ClientTls(Box::new(StreamOwned::new(conn, socket))),
-        );
+            // The stream is filed with its handshake still to run: the socket is non-blocking, so the handshake is driven by the reads and writes that follow — `rustls`'s stream completes prior IO before each — and waits on a watch like any other progress. A verification or protocol failure surfaces as `TlsError` from the read or write that discovers it.
+            held.resource = Some(OsResource::ClientTls {
+                conn: Box::new(conn),
+                socket: Arc::clone(socket),
+            });
 
-        Ok(())
+            Ok(())
+        })
     }
 
     fn tls_server_config(&self, cert: Vec<u8>, key: Vec<u8>) -> Result<Handle, Failure> {
@@ -1157,11 +1197,11 @@ impl HostOps for OsHost {
     }
 
     fn tls_start_server(&self, io: Handle, cfg: Handle) -> Result<(), Failure> {
-        // Clone the config `Arc` out, never holding the lock across the handshake. The config handle stays in the table for reuse.
-        let config = match self.table.lock().unwrap().get(&cfg) {
-            Some(OsResource::TlsConfig(config)) => config.clone(),
-            _ => return Err(Failure::NotFound),
-        };
+        // The config is shared out under its own lock, let go of before the socket's is taken, and its handle keeps it for reuse.
+        let config = self.found(&cfg, |held| match &held.resource {
+            Some(OsResource::TlsConfig(config)) => Ok(Arc::clone(config)),
+            _ => Err(Failure::NotFound),
+        })?;
 
         // Built before the socket is taken, as `tls_start` builds its own, so a failure leaves the socket connected.
         let conn = match ServerConnection::new(config) {
@@ -1169,18 +1209,19 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::TlsError),
         };
 
-        let socket = match self.take_connected(&io) {
-            Some(socket) => socket,
-            None => return Err(Failure::NotFound),
-        };
+        self.found(&io, |held| {
+            let Some(OsResource::Connected(socket)) = &held.resource else {
+                return Err(Failure::NotFound);
+            };
 
-        // Filed with the handshake still to run, as `tls_start` files the client side.
-        self.table.lock().unwrap().insert(
-            &io,
-            OsResource::ServerTls(Box::new(StreamOwned::new(conn, socket))),
-        );
+            // Filed with the handshake still to run, as `tls_start` files the client side.
+            held.resource = Some(OsResource::ServerTls {
+                conn: Box::new(conn),
+                socket: Arc::clone(socket),
+            });
 
-        Ok(())
+            Ok(())
+        })
     }
 
     fn socket_listen(&self, addr: Vec<u8>) -> Result<Handle, Failure> {
@@ -1202,21 +1243,20 @@ impl HostOps for OsHost {
             });
 
         listening
-            .map(|socket| self.mint(OsResource::Listener(socket)))
+            .map(|socket| self.mint(OsResource::Listener(Arc::new(socket))))
             .map_err(failure_from_error)
     }
 
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
         // The listener is non-blocking, so the accept answers at once under the lock: `WouldBlock` with nothing pending, else the stream. `accept4` hands the stream over blocking whatever the listener's flag, so it is switched here, since its reader suspends on it rather than block.
-        let mut table = self.table.lock().unwrap();
-        let accepted = match table.get(&io) {
-            Some(OsResource::Listener(socket)) => socket.accept(),
-            _ => return Err(Failure::NotFound),
-        };
+        let accepted = self.found(&io, |held| match &held.resource {
+            Some(OsResource::Listener(socket)) => Ok(socket.accept()),
+            _ => Err(Failure::NotFound),
+        })?;
 
         accepted
             .and_then(|(stream, _)| stream.set_nonblocking(true).map(|()| stream))
-            .map(|stream| table.mint(OsResource::Connected(stream)))
+            .map(|stream| self.mint(OsResource::Connected(Arc::new(stream))))
             .map_err(failure_from_error)
     }
 
@@ -1229,17 +1269,9 @@ impl HostOps for OsHost {
     }
 
     fn handle_ready(&self, on: Vec<Handle>) -> Vec<u8> {
-        let mut table = self.table.lock().unwrap();
-        let streams = self.streams();
         let wake = self.looked();
-        settle_woken(&mut table, &on);
-        let (waits, mut reports) = Waits::of(
-            &table,
-            &streams,
-            &on,
-            std::time::Instant::now(),
-            wake.map(|wake| wake.read.as_fd()),
-        );
+        self.settle_woken(&on);
+        let (waits, mut reports) = self.waits(&on, std::time::Instant::now(), wake);
 
         // A poll the system refuses says nothing of any watch, so each reports ready, and its waiter wakes into the call that says why.
         let fired = waits
@@ -1253,20 +1285,11 @@ impl HostOps for OsHost {
     }
 
     fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
-        let mut table = self.table.lock().unwrap();
-        let streams = self.streams();
-
         // A poll ends at a watch's event, at the soonest deadline or where a reply to come wakes; one that ends with nothing of `on` ready looks again.
         loop {
             let wake = self.looked();
-            settle_woken(&mut table, &on);
-            let (waits, reports) = Waits::of(
-                &table,
-                &streams,
-                &on,
-                std::time::Instant::now(),
-                wake.map(|wake| wake.read.as_fd()),
-            );
+            self.settle_woken(&on);
+            let (waits, reports) = self.waits(&on, std::time::Instant::now(), wake);
             if reports.contains(&EventCodes::READY) {
                 return Ok(());
             }
@@ -1295,14 +1318,17 @@ impl HostOps for OsHost {
     }
 
     fn handle_close(&self, io: Handle) {
-        self.outbound.lock().unwrap().remove(&io.bytes());
-
         match standard(&io) {
-            Some(place) => self.close_standard(&io, place),
+            Some(place) => {
+                if let Some(stream) = place.checked_sub(1) {
+                    *self.outbound[stream].lock().unwrap() = VecDeque::new();
+                }
+                self.close_standard(&io, place);
+            }
             None => {
                 // A terminal still taken is given back while its descriptor still reaches it.
                 let _ = self.tty_give(io.clone());
-                self.table.lock().unwrap().remove(&io);
+                self.let_go(&io);
             }
         }
     }
@@ -1321,34 +1347,34 @@ impl HostOps for OsHost {
     }
 
     fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-        let mut table = self.table.lock().unwrap();
+        let come = self
+            .locked(&h, |held| match &mut held.resource {
+                // Polled whether or not it was woken: a future is free to be polled early, and the call that asks again is the one place nothing else would.
+                Some(OsResource::Later { answer, nudge }) => {
+                    nudge.woken.store(false, Ordering::Release);
 
-        // Polled whether or not it was woken: a future is free to be polled early, and the call that asks again is the one place nothing else would.
-        if let Some(OsResource::Later { answer, nudge }) = table.get_mut(&h) {
-            nudge.woken.store(false, Ordering::Release);
-
-            return match polled(answer, nudge) {
-                Poll::Pending => Ok(None),
-                Poll::Ready(settled) => {
-                    table.remove(&h);
-
-                    Ok(Some(settled))
+                    Some(polled(answer, nudge))
                 }
-            };
-        }
+                resource => {
+                    match resource.take_if(|resource| matches!(resource, OsResource::Settled(_))) {
+                        Some(OsResource::Settled(settled)) => Some(Poll::Ready(settled)),
+                        _ => None,
+                    }
+                }
+            })
+            .flatten();
 
-        table
-            .take_if(&h, |resource| match resource {
-                OsResource::Settled(settled) => Ok(settled),
-                other => Err(other),
-            })
-            .map(Some)
-            .ok_or_else(|| {
-                Refusal(
-                    "the call asks again with a token that names no reply this host holds"
-                        .to_string(),
-                )
-            })
+        match come {
+            Some(Poll::Pending) => Ok(None),
+            Some(Poll::Ready(settled)) => {
+                self.let_go(&h);
+
+                Ok(Some(settled))
+            }
+            None => Err(Refusal(
+                "the call asks again with a token that names no reply this host holds".to_string(),
+            )),
+        }
     }
 
     fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Vec<u8>>, Failure> {
@@ -1377,46 +1403,41 @@ impl HostOps for OsHost {
             // The output streams are open to write only, as a descriptor opened to write is.
             Handle::Stdout | Handle::Stderr => return Err(bad_descriptor()),
             Handle::Other(_) => {
-                let mut table = self.table.lock().unwrap();
-                let stream: &mut dyn Read = match table.get_mut(&io) {
-                    Some(OsResource::File(file)) => file,
-                    Some(OsResource::Connected(socket)) => socket,
-                    // A TLS read drives whatever handshake or record exchange is pending first, so its failures are `rustls`'s as well as the socket's.
-                    Some(OsResource::ClientTls(tls)) => {
-                        let result = tls.read(&mut buffer);
+                return self.found(&io, |held| {
+                    let result = match &mut held.resource {
+                        Some(OsResource::File(file)) => (&**file).read(&mut buffer),
+                        Some(OsResource::Connected(socket)) => (&**socket).read(&mut buffer),
+                        // A TLS read drives whatever handshake or record exchange is pending first, so its failures are `rustls`'s as well as the socket's.
+                        Some(OsResource::ClientTls { conn, socket }) => {
+                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
 
-                        return tls_read_outcome(result, buffer);
-                    }
-                    Some(OsResource::ServerTls(tls)) => {
-                        let result = tls.read(&mut buffer);
-
-                        return tls_read_outcome(result, buffer);
-                    }
-                    Some(OsResource::Descriptor(fd)) => {
-                        let result = rustix::io::read(&*fd, &mut buffer[..]);
-
-                        return read_outcome(result.map_err(std::io::Error::from), buffer);
-                    }
-                    // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
-                    Some(OsResource::Fifo(fd)) => {
-                        if !readable_now(fd.as_fd(), true) {
-                            return Err(Failure::WouldBlock);
+                            return tls_read_outcome(result, buffer);
                         }
+                        Some(OsResource::ServerTls { conn, socket }) => {
+                            let result = Stream::new(&mut **conn, &mut &**socket).read(&mut buffer);
 
-                        let result = rustix::io::read(&*fd, &mut buffer[..]);
+                            return tls_read_outcome(result, buffer);
+                        }
+                        Some(OsResource::Descriptor(fd)) => {
+                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        // A FIFO no writer has opened reads as its end, so it is read only once a wait finds a writer's bytes or its close there.
+                        Some(OsResource::Fifo(fd)) => {
+                            if !readable_now(fd.as_fd(), true) {
+                                return Err(Failure::WouldBlock);
+                            }
 
-                        return read_outcome(result.map_err(std::io::Error::from), buffer);
-                    }
-                    Some(OsResource::Serial(port)) => {
-                        let result = rustix::io::read(&*port, &mut buffer[..]);
+                            rustix::io::read(&**fd, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        Some(OsResource::Serial(port)) => {
+                            rustix::io::read(&**port, &mut buffer[..]).map_err(std::io::Error::from)
+                        }
+                        // A missing or non-stream handle is a fault, not an exhausted stream — mirror write's `NotFound` so use-after-close stays loud.
+                        _ => return Err(Failure::NotFound),
+                    };
 
-                        return read_outcome(result.map_err(std::io::Error::from), buffer);
-                    }
-                    // A missing or non-stream handle is a fault, not an exhausted stream — mirror write's `NotFound` so use-after-close stays loud.
-                    _ => return Err(Failure::NotFound),
-                };
-
-                stream.read(&mut buffer)
+                    read_outcome(result, buffer)
+                });
             }
         };
 
@@ -1426,57 +1447,61 @@ impl HostOps for OsHost {
     fn handle_write(&self, io: Handle, bytes: Vec<u8>) -> Result<(), Failure> {
         self.stream(&io, Direction::Write)?;
 
-        let mut outbound = self.outbound.lock().unwrap();
-        match outbound.get_mut(&io.bytes()) {
-            // An empty write takes nothing: it hands on what is held already, as any write does.
-            _ if bytes.is_empty() => {}
-            // The message is held whole or not at all: where the host cannot hold it beside what it holds already, the write fails having taken none of it.
-            Some(held) => {
-                if held.try_reserve(bytes.len()).is_err() {
-                    return Err(Failure::Other(
-                        rustix::io::Errno::NOMEM.raw_os_error() as u32
-                    ));
-                }
-                held.extend(bytes);
-            }
-            None => {
-                outbound.insert(io.bytes(), VecDeque::from(bytes));
-            }
-        }
-
         // The message is held, so a stream that takes no more of it now has taken it all the same, and the reply says so: `WouldBlock` is what is held waiting for a flush, never a write to send again.
-        self.handed_on(&mut outbound, &io)
+        match standard(&io) {
+            // Output's place is one and error's two: a write to input was refused above.
+            Some(place) => {
+                let stream = place - 1;
+                let mut held = self.outbound[stream].lock().unwrap();
+                taken_in(&mut held, bytes)?;
+
+                self.standard_handed_on(stream, &mut held)
+            }
+            None => self.found(&io, |held| {
+                taken_in(&mut held.outbound, bytes)?;
+
+                held.handed_on()
+            }),
+        }
     }
 
     fn handle_flush(&self, io: Handle) -> Result<(), Failure> {
-        let names = match standard(&io) {
-            Some(_) => !self.closed(&io),
-            None => self.table.lock().unwrap().get(&io).is_some(),
-        };
-        if !names {
-            return Err(Failure::NotFound);
-        }
+        match standard(&io) {
+            Some(_) if self.closed(&io) => Err(Failure::NotFound),
+            // Nothing is held of input, which no write reaches.
+            Some(0) => Ok(()),
+            Some(place) => {
+                let stream = place - 1;
 
-        self.handed_on(&mut self.outbound.lock().unwrap(), &io)
+                self.standard_handed_on(stream, &mut self.outbound[stream].lock().unwrap())
+            }
+            None => self.found(&io, Held::handed_on),
+        }
     }
 
     fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
-        // Only a connected stream has a sending half of its own, and only once what is held of its writes is handed on is it ended.
-        let finishes = matches!(
-            self.table.lock().unwrap().get(&io),
-            Some(OsResource::Connected(_) | OsResource::ClientTls(_) | OsResource::ServerTls(_))
-        );
-        if !finishes {
-            return Err(Failure::NotFound);
-        }
-        self.handed_on(&mut self.outbound.lock().unwrap(), &io)?;
+        self.found(&io, |held| {
+            // Only a connected stream has a sending half of its own, and only once what is held of its writes is handed on is it ended.
+            let finishes = matches!(
+                held.resource,
+                Some(
+                    OsResource::Connected(_)
+                        | OsResource::ClientTls { .. }
+                        | OsResource::ServerTls { .. }
+                )
+            );
+            if !finishes {
+                return Err(Failure::NotFound);
+            }
+            held.handed_on()?;
 
-        match self.table.lock().unwrap().get_mut(&io) {
-            Some(OsResource::Connected(socket)) => finish(socket),
-            Some(OsResource::ClientTls(tls)) => finish_tls(&mut tls.conn, &mut tls.sock),
-            Some(OsResource::ServerTls(tls)) => finish_tls(&mut tls.conn, &mut tls.sock),
-            _ => Err(Failure::NotFound),
-        }
+            match &mut held.resource {
+                Some(OsResource::Connected(socket)) => finish(socket),
+                Some(OsResource::ClientTls { conn, socket }) => finish_tls(conn, socket),
+                Some(OsResource::ServerTls { conn, socket }) => finish_tls(conn, socket),
+                _ => Err(Failure::NotFound),
+            }
+        })
     }
 
     fn clock_wall(&self) -> Result<ClockReading, Refusal> {
@@ -1616,25 +1641,25 @@ impl HostOps for OsHost {
         };
 
         SerialPort::open(&path, speed, frame)
-            .map(|port| self.mint(OsResource::Serial(port)))
+            .map(|port| self.mint(OsResource::Serial(Arc::new(port))))
             .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {
         // Decided by the kind filed rather than by asking the kernel, so a handle that is not a port — a standard stream among them — is `NotFound` whatever its descriptor's driver would say.
-        match self.table.lock().unwrap().get(&io) {
+        self.found(&io, |held| match &held.resource {
             Some(OsResource::Serial(port)) => port
                 .control(op, on)
                 .map_err(|errno| failure_from_error(std::io::Error::from(errno))),
             _ => Err(Failure::NotFound),
-        }
+        })
     }
 
     fn serial_drain(&self, io: Handle) -> Later<Result<(), Failure>> {
-        let drain = match self.table.lock().unwrap().get(&io) {
+        let drain = self.found(&io, |held| match &held.resource {
             Some(OsResource::Serial(port)) => port.drain(),
             _ => Err(Failure::NotFound),
-        };
+        });
 
         match drain {
             // `tcdrain`, run on the pool rather than the host's thread.
@@ -1743,28 +1768,29 @@ impl HostOps for OsHost {
         } = os_child::spawn(&argv, &cwd, &env, (stdin, stdout, stderr))?;
 
         // Each piped stream's parent end, non-blocking already, filed as a `Descriptor` the stream rows serve as they serve any pipe.
-        let file = |fd: Option<OwnedFd>| fd.map(|fd| self.mint(OsResource::Descriptor(fd)));
+        let file =
+            |fd: Option<OwnedFd>| fd.map(|fd| self.mint(OsResource::Descriptor(Arc::new(fd))));
 
         Ok(ChildHandles {
             stdin: file(stdin),
             stdout: file(stdout),
             stderr: file(stderr),
-            child: self.mint(OsResource::Child { running: child }),
+            child: self.mint(OsResource::Child {
+                running: Arc::new(child),
+            }),
         })
     }
 
     fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
         // Reached once a watch of the child's handle is ready, so the end is recorded; an early call leaves the handle intact and reports `WouldBlock`. Once answered — an exit, or the failure that kept the reaper from observing one — the handle is consumed.
-        let mut table = self.table.lock().unwrap();
-
-        let end = match table.get(&child) {
-            Some(OsResource::Child { running, .. }) => running.end(),
-            _ => return Err(Failure::NotFound),
-        };
+        let end = self.found(&child, |held| match &held.resource {
+            Some(OsResource::Child { running }) => Ok(running.end()),
+            _ => Err(Failure::NotFound),
+        })?;
 
         match end {
             Some(end) => {
-                table.remove(&child);
+                self.let_go(&child);
 
                 end
             }
@@ -1773,10 +1799,10 @@ impl HostOps for OsHost {
     }
 
     fn proc_kill(&self, child: Handle) -> Result<(), Failure> {
-        match self.table.lock().unwrap().get(&child) {
-            Some(OsResource::Child { running, .. }) => running.kill(),
+        self.found(&child, |held| match &held.resource {
+            Some(OsResource::Child { running }) => running.kill(),
             _ => Err(Failure::NotFound),
-        }
+        })
     }
 }
 
@@ -1882,7 +1908,8 @@ fn drained(
 /// [`drained`] for a TLS stream: its plaintext taken into `rustls` as far as its buffer holds it, and the records then pushed to the socket as [`flush_tls`] pushes them, round after round while each takes something: `Ok` once nothing is held and `rustls` holds no record. A write completes a pending handshake first and takes no plaintext until it has, so a stream still shaking hands keeps its plaintext held.
 fn tls_drained<C, Data>(
     held: &mut VecDeque<u8>,
-    tls: &mut StreamOwned<C, Socket>,
+    conn: &mut C,
+    mut socket: &Socket,
 ) -> Result<(), Failure>
 where
     C: DerefMut + Deref<Target = ConnectionCommon<Data>>,
@@ -1892,7 +1919,7 @@ where
         let before = held.len();
         while !held.is_empty() {
             let (front, _) = held.as_slices();
-            match tls.write(front) {
+            match Stream::new(&mut *conn, &mut socket).write(front) {
                 // `rustls`'s buffer is full: its records go first.
                 Ok(0) => break,
                 Ok(taken) => {
@@ -1903,7 +1930,7 @@ where
                 Err(error) => return Err(tls_failure(error)),
             }
         }
-        flush_tls(&mut tls.conn, &mut tls.sock)?;
+        flush_tls(conn, socket)?;
 
         if held.is_empty() {
             return Ok(());
@@ -1915,9 +1942,9 @@ where
 }
 
 /// Push a TLS stream's pending records to its socket until `rustls` holds none: `WouldBlock` when the socket takes no more, which a watch finds writable once it can, and a failure as [`tls_failure`] maps it.
-fn flush_tls<Data>(conn: &mut ConnectionCommon<Data>, sock: &mut Socket) -> Result<(), Failure> {
+fn flush_tls<Data>(conn: &mut ConnectionCommon<Data>, mut socket: &Socket) -> Result<(), Failure> {
     while conn.wants_write() {
-        match conn.write_tls(sock) {
+        match conn.write_tls(&mut socket) {
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
@@ -1938,11 +1965,11 @@ fn finish(socket: &Socket) -> Result<(), Failure> {
 }
 
 /// End a TLS stream's sending half: its closure alert, drained as [`flush_tls`] drains, and then the socket's own. `rustls` queues the alert once however often it is asked, so a call retried after `WouldBlock` drains what the first one left.
-fn finish_tls<Data>(conn: &mut ConnectionCommon<Data>, sock: &mut Socket) -> Result<(), Failure> {
+fn finish_tls<Data>(conn: &mut ConnectionCommon<Data>, socket: &Socket) -> Result<(), Failure> {
     conn.send_close_notify();
-    flush_tls(conn, sock)?;
+    flush_tls(conn, socket)?;
 
-    finish(sock)
+    finish(socket)
 }
 
 /// What a TLS stream's socket is watched for on behalf of a standing that asked for `asked`. While the handshake is under way `rustls`'s own demand replaces the guest's: a socket is nearly always writable, so a description suspended to write its request would spin while `rustls` was in fact waiting to read the server's reply. Afterwards the guest's interest stands, beside readiness to write whenever `rustls` still holds records to push.

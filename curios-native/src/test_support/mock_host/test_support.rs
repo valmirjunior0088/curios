@@ -3,6 +3,11 @@
 use {
     super::*,
     curios_abi::{EventCodes, HostOps},
+    std::{
+        sync::{Arc, mpsc},
+        thread,
+        time::Duration,
+    },
 };
 
 /// What `later` comes to, filed with `host` and waited for as a run waits for it.
@@ -45,4 +50,18 @@ pub fn spawned(host: &MockHost, program: &[u8]) -> ChildHandles {
         StdioMode::Inherit,
     )
     .unwrap()
+}
+
+/// What `act` makes of `host` on a thread of its own, which it must within ten seconds: a host that locked a resource it holds already would never answer, and is failed here in its place.
+pub fn in_time<R: Send + 'static>(
+    host: &Arc<MockHost>,
+    act: impl FnOnce(&MockHost) -> R + Send + 'static,
+) -> R {
+    let host = Arc::clone(host);
+    let (answered, answer) = mpsc::channel();
+    thread::spawn(move || answered.send(act(&host)));
+
+    answer
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the host answers in time")
 }

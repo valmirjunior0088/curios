@@ -1,6 +1,6 @@
 //! Sockets: a listener's address, a loopback connect, a TLS upgrade driven by the reads and writes that follow, and how each kind of end is reported.
 
-use {super::test_support::*, super::*};
+use {super::test_support::*, super::*, crate::blocking, curios_abi::EventCodes, std::sync::mpsc};
 
 /// Every entry in the handle table is one [`OsResource`], so the enum's size is what a plain file or an unconnected socket costs to hold. The two TLS variants are boxed because a `rustls` connection carries its record buffers inline, and unboxed it would set the size of every other kind.
 ///
@@ -9,10 +9,10 @@ use {super::test_support::*, super::*};
 fn a_table_entry_does_not_carry_a_tls_connection_inline() {
     assert!(
         size_of::<OsResource>() <= 64,
-        "OsResource is {} bytes; the TLS streams are {} and {}",
+        "OsResource is {} bytes; the TLS connections are {} and {}",
         size_of::<OsResource>(),
-        size_of::<StreamOwned<ClientConnection, Socket>>(),
-        size_of::<StreamOwned<ServerConnection, Socket>>(),
+        size_of::<ClientConnection>(),
+        size_of::<ServerConnection>(),
     );
 }
 
@@ -22,12 +22,13 @@ fn a_listener_s_address_is_reusable() {
     let host = OsHost::with_args(vec![]);
     let (listener, _) = loopback_listener(&host);
 
-    match host.table.lock().unwrap().get(&listener) {
+    host.locked(&listener, |held| match &held.resource {
         Some(OsResource::Listener(socket)) => {
             assert!(socket.reuse_address().expect("the option read"));
         }
         _ => panic!("the listener is filed as one"),
-    }
+    })
+    .expect("the listener is filed");
 
     host.handle_close(listener);
 }
@@ -323,4 +324,77 @@ fn a_tls_upgrade_that_cannot_start_leaves_the_socket_connected() {
     host.handle_close(server);
     host.handle_close(client);
     host.handle_close(listener);
+}
+
+/// A wait's list may hold a watch twice, two watches of one handle, and the handle beside them, before and after, a TLS stream's as any other's: each is looked at and let go of before the next, so the list is reported on, and a wait on it ends once a watch is ready.
+#[test]
+fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
+    for tls in [false, true] {
+        let host = Arc::new(OsHost::with_args(vec![]));
+        let (listener, client, server) = loopback_pair(&host);
+        if tls {
+            assert_eq!(
+                host.tls_start(client.clone(), b"localhost".to_vec()),
+                Ok(())
+            );
+        }
+        let watch = host.handle_watch(client.clone(), true, false);
+        let other = host.handle_watch(client.clone(), true, false);
+
+        // A handshake yet to start asks to write, which its socket takes at once; a plain socket's watch waits for what its peer sends. A handle that is no wait is ready.
+        let before = match tls {
+            true => EventCodes::READY,
+            false => 0,
+        };
+        let listed = vec![
+            client.clone(),
+            watch.clone(),
+            watch.clone(),
+            other.clone(),
+            client.clone(),
+        ];
+        assert_eq!(
+            in_time(&host, move |host| host.handle_ready(listed)),
+            [EventCodes::READY, before, before, before, EventCodes::READY],
+            "over TLS: {tls}"
+        );
+
+        // Watches alone, so that the wait polls.
+        assert_eq!(host.handle_write(server.clone(), b"x".to_vec()), Ok(()));
+        let listed = vec![watch.clone(), watch.clone(), other.clone()];
+        assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
+
+        for handle in [watch, other, server, client, listener] {
+            host.handle_close(handle);
+        }
+    }
+}
+
+/// A reply to come is one handle however often a wait lists it: it is polled once woken, and the wait on it ends.
+#[test]
+fn a_wait_ends_on_a_reply_to_come_listed_twice() {
+    let host = Arc::new(OsHost::with_args(vec![]));
+    let (signal, signalled) = mpsc::channel::<()>();
+    let work = blocking(move || {
+        signalled.recv().unwrap();
+
+        3u64
+    });
+    let Err(token) = host.later(Box::pin(async move { Box::new(work.await) as Settled })) else {
+        panic!("the work waits for its signal");
+    };
+
+    let listed = vec![token.clone(), token.clone()];
+    assert_eq!(
+        in_time(&host, move |host| host.handle_ready(listed)),
+        [0, 0]
+    );
+
+    signal.send(()).unwrap();
+    let listed = vec![token.clone(), token.clone()];
+    assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
+    let Ok(Some(settled)) = host.settled(token) else {
+        panic!("the reply has come");
+    };
+    assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
 }

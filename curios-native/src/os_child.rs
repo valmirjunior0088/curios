@@ -31,11 +31,6 @@ pub struct Running {
 }
 
 impl Running {
-    /// The read end of the pipe the reaper writes to once it has recorded the end: what a watch waits on to see the exit.
-    pub fn done(&self) -> BorrowedFd<'_> {
-        self.done.as_fd()
-    }
-
     /// How the child ended, once the reaper has recorded it.
     pub fn end(&self) -> End {
         *self.end.lock().unwrap()
@@ -51,6 +46,13 @@ impl Running {
 
         rustix::process::kill_process(self.pid, rustix::process::Signal::KILL)
             .map_err(errno_failure)
+    }
+}
+
+/// The read end of the pipe the reaper writes to once it has recorded the end: what a watch waits on to see the exit.
+impl AsFd for Running {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.done.as_fd()
     }
 }
 

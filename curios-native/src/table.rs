@@ -30,35 +30,8 @@ impl<T> Table<T> {
         self.map.get(&handle.bytes())
     }
 
-    pub fn get_mut(&mut self, handle: &Handle) -> Option<&mut T> {
-        self.map.get_mut(&handle.bytes())
-    }
-
-    /// File `resource` under `handle`, keeping the exact token the guest already holds — used to re-file a handle whose state changed in place (e.g. `socket_connect` turning a socket into a stream).
-    pub fn insert(&mut self, handle: &Handle, resource: T) {
-        self.map.insert(handle.bytes(), resource);
-    }
-
     pub fn remove(&mut self, handle: &Handle) -> Option<T> {
         self.map.remove(&handle.bytes())
-    }
-
-    /// Take the resource filed under `handle` if `select` claims it — `Ok(value)` hands the value out and leaves the handle free, `Err(resource)` re-files what it declined and answers `None`. A handle that is not filed answers `None` without consulting `select`.
-    ///
-    /// **The restore is why this is one operation rather than a `remove` and an `insert` at the caller.** A caller that removes before it can tell whether it wants what came out has to put a declined resource back, and a caller that forgets makes a handle the guest still holds vanish: a live socket answering `NotFound` on its next use, with the resource dropped. Stating it here keeps that obligation with the map it is about, instead of once per caller that transitions a handle in place.
-    pub fn take_if<U>(
-        &mut self,
-        handle: &Handle,
-        select: impl FnOnce(T) -> Result<U, T>,
-    ) -> Option<U> {
-        match select(self.remove(handle)?) {
-            Ok(value) => Some(value),
-            Err(declined) => {
-                self.insert(handle, declined);
-
-                None
-            }
-        }
     }
 }
 

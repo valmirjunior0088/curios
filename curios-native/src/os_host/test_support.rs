@@ -4,6 +4,7 @@ use {
     super::*,
     curios_abi::EventCodes,
     rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt},
+    std::sync::mpsc,
 };
 
 /// What `later` comes to, filed with `host` and waited for as a run waits for it.
@@ -54,15 +55,17 @@ pub fn awaited(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -
 pub fn loopback_listener(host: &OsHost) -> (Handle, Vec<u8>) {
     let listener = host.socket_listen(b"127.0.0.1:0".to_vec()).unwrap();
 
-    let port = match host.table.lock().unwrap().get(&listener) {
-        Some(OsResource::Listener(socket)) => socket
-            .local_addr()
-            .expect("a bound address")
-            .as_socket()
-            .expect("an IP address")
-            .port(),
-        _ => panic!("the listener is filed as one"),
-    };
+    let port = host
+        .locked(&listener, |held| match &held.resource {
+            Some(OsResource::Listener(socket)) => socket
+                .local_addr()
+                .expect("a bound address")
+                .as_socket()
+                .expect("an IP address")
+                .port(),
+            _ => panic!("the listener is filed as one"),
+        })
+        .expect("the listener is filed");
 
     (listener, format!("127.0.0.1:{port}").into_bytes())
 }
@@ -90,4 +93,18 @@ pub fn pseudo_terminal() -> (OwnedFd, Vec<u8>) {
     let name = ptsname(&near, Vec::new()).expect("its far end's name");
 
     (near, name.into_bytes())
+}
+
+/// What `act` makes of `host` on a thread of its own, which it must within ten seconds: a host that locked a resource it holds already would never answer, and is failed here in its place.
+pub fn in_time<R: Send + 'static>(
+    host: &Arc<OsHost>,
+    act: impl FnOnce(&OsHost) -> R + Send + 'static,
+) -> R {
+    let host = Arc::clone(host);
+    let (answered, answer) = mpsc::channel();
+    std::thread::spawn(move || answered.send(act(&host)));
+
+    answer
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("the host answers in time")
 }
