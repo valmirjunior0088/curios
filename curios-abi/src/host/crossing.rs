@@ -2,7 +2,7 @@
 //!
 //! An operand type states the [`WireType`] it arrives as ([`WireOperand`]). A payload states the slots a success fills, how it fills them, and the padding a reply without it fills them with ([`WirePayload`]). A reply type, built around a payload, states what crosses back, short of the one label its row states, and encodes the whole reply ([`WireReply`]): a bare payload crosses as its own slots; `Result<T, Failure>` puts a status ahead of them, as do `Result<Option<T>, Failure>`, a stream whose `None` is its end, and `Option<T>`, a lookup whose `None` is absence; `Result<T, Refusal>` crosses as its payload, its host free to refuse the call instead; and [`Termination`] crosses nothing, its row one that does not return. The generic shapes are disjoint because no `Option` or `Result` is a payload, which coherence holds rather than a comment.
 //!
-//! A reply encodes to the [`WireValue`]s it crosses with, in slot order ([`Encoded`]), which the runtime writes into wasm values: this leaf names no wasm value, and the table's types agree with the bindings built from them by construction, since both are read off the same row.
+//! A reply hands on each [`WireValue`] it crosses with as it encodes it, in slot order and with no list between, and says how it ended ([`Encoded`]). The runtime writes each into a wasm value as it takes it, and fails with an error of its own: this leaf names no wasm value, and the table's types agree with the bindings built from them by construction, since both are read off the same row.
 //!
 //! **A reply may come later.** A row whose host answers it later is written with [`Later`] around its reply, which crosses as that reply does once it has come; [`RowReply`] reads either back as what crosses and when. No reply is a `Later`, which coherence holds as it holds the rest.
 
@@ -91,10 +91,10 @@ pub enum WireValue {
     BytesList(Vec<Vec<u8>>),
 }
 
-/// A reply as it crosses: its values in slot order, the termination a diverging reply is, or the refusal of a call its host could not answer.
+/// How a reply was encoded: every value of it handed on, or none, where it is the termination a diverging reply is or the refusal of a call its host could not answer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Encoded {
-    Reply(Vec<WireValue>),
+    Reply,
     Terminate(u8),
     Refused(String),
 }
@@ -169,10 +169,11 @@ pub trait WirePayload: Sized {
 
     fn slots() -> PayloadSlots<Self::Label>;
 
-    fn encode(self, values: &mut Vec<WireValue>);
+    /// Hand each slot's value to `write`, in order, stopping at the first it fails on.
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E>;
 
     /// Fill the slots of a reply that carries no payload — a failure, an end of stream or an absence. The values are inert: the guest reads the status first and never projects them.
-    fn pad(values: &mut Vec<WireValue>);
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E>;
 }
 
 impl WirePayload for () {
@@ -182,9 +183,13 @@ impl WirePayload for () {
         PayloadSlots::None
     }
 
-    fn encode(self, _: &mut Vec<WireValue>) {}
+    fn encode<E>(self, _: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        Ok(())
+    }
 
-    fn pad(_: &mut Vec<WireValue>) {}
+    fn pad<E>(_: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        Ok(())
+    }
 }
 
 impl WirePayload for u64 {
@@ -194,12 +199,12 @@ impl WirePayload for u64 {
         PayloadSlots::Value(WireType::Nat, identity)
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Nat(self));
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Nat(self))
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.push(WireValue::Nat(0));
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Nat(0))
     }
 }
 
@@ -210,12 +215,12 @@ impl WirePayload for Vec<u8> {
         PayloadSlots::Value(WireType::Bytes, identity)
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Bytes(self));
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Bytes(self))
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.push(WireValue::Bytes(Vec::new()));
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Bytes(Vec::new()))
     }
 }
 
@@ -227,12 +232,12 @@ impl WirePayload for Handle {
         PayloadSlots::Value(WireType::Handle, identity)
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(Some(self)));
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Handle(Some(self)))
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(None));
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Handle(None))
     }
 }
 
@@ -243,12 +248,12 @@ impl WirePayload for Vec<Vec<u8>> {
         PayloadSlots::Value(WireType::List(WireLeaf::Bytes), identity)
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::BytesList(self));
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::BytesList(self))
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.push(WireValue::BytesList(Vec::new()));
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::BytesList(Vec::new()))
     }
 }
 
@@ -263,12 +268,16 @@ impl WirePayload for ClockReading {
         )
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.extend([WireValue::Int(self.secs), WireValue::Nat(self.nanos)]);
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [WireValue::Int(self.secs), WireValue::Nat(self.nanos)]
+            .into_iter()
+            .try_for_each(write)
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.extend([WireValue::Int(0), WireValue::Nat(0)]);
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [WireValue::Int(0), WireValue::Nat(0)]
+            .into_iter()
+            .try_for_each(write)
     }
 }
 
@@ -279,12 +288,16 @@ impl WirePayload for TtySize {
         PayloadSlots::Fields(("cols", WireType::Nat), ("rows", WireType::Nat), Vec::new())
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.extend([WireValue::Nat(self.cols), WireValue::Nat(self.rows)]);
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [WireValue::Nat(self.cols), WireValue::Nat(self.rows)]
+            .into_iter()
+            .try_for_each(write)
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.extend([WireValue::Nat(0), WireValue::Nat(0)]);
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [WireValue::Nat(0), WireValue::Nat(0)]
+            .into_iter()
+            .try_for_each(write)
     }
 }
 
@@ -303,22 +316,26 @@ impl WirePayload for FileStat {
         )
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.extend([
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [
             WireValue::Nat(self.kind.code()),
             WireValue::Nat(self.size),
             WireValue::Int(self.mtime_secs),
             WireValue::Nat(self.mtime_nanos),
-        ]);
+        ]
+        .into_iter()
+        .try_for_each(write)
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.extend([
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [
             WireValue::Nat(0),
             WireValue::Nat(0),
             WireValue::Int(0),
             WireValue::Nat(0),
-        ]);
+        ]
+        .into_iter()
+        .try_for_each(write)
     }
 }
 
@@ -334,17 +351,21 @@ impl WirePayload for ChildExit {
         )
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
         let (code, signal) = match self {
             ChildExit::Code(code) => (u64::from(code), 0),
             ChildExit::Signal(signal) => (0, u64::from(signal.get())),
         };
 
-        values.extend([WireValue::Nat(code), WireValue::Nat(signal)]);
+        [WireValue::Nat(code), WireValue::Nat(signal)]
+            .into_iter()
+            .try_for_each(write)
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.extend([WireValue::Nat(0), WireValue::Nat(0)]);
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [WireValue::Nat(0), WireValue::Nat(0)]
+            .into_iter()
+            .try_for_each(write)
     }
 }
 
@@ -360,13 +381,19 @@ impl WirePayload for ChildHandles {
         )
     }
 
-    fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(Some(self.child)));
-        values.extend([self.stdin, self.stdout, self.stderr].map(WireValue::Handle));
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::Handle(Some(self.child)))?;
+        [self.stdin, self.stdout, self.stderr]
+            .map(WireValue::Handle)
+            .into_iter()
+            .try_for_each(write)
     }
 
-    fn pad(values: &mut Vec<WireValue>) {
-        values.extend([(); 4].map(|()| WireValue::Handle(None)));
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        [(); 4]
+            .map(|()| WireValue::Handle(None))
+            .into_iter()
+            .try_for_each(write)
     }
 }
 
@@ -410,19 +437,24 @@ pub trait WireReply: Sized {
     /// A payload's own slots, a status ahead of them where the reply carries one, or nothing ever for a reply that ends the instance.
     fn shape() -> ReplyShape<Self::Label>;
 
-    fn encode(self) -> Encoded;
+    /// Hand each value of the reply to `write`, in slot order, and say how the reply was encoded, or what `write` failed with.
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E>;
 }
 
 /// A status, then either the payload or its padding.
-fn with_payload<T: WirePayload>(status: u64, payload: Option<T>) -> Encoded {
-    let mut values = vec![WireValue::Nat(status)];
+fn with_payload<T: WirePayload, E>(
+    status: u64,
+    payload: Option<T>,
+    write: &mut impl FnMut(WireValue) -> Result<(), E>,
+) -> Result<Encoded, E> {
+    write(WireValue::Nat(status))?;
 
     match payload {
-        Some(value) => value.encode(&mut values),
-        None => T::pad(&mut values),
+        Some(value) => value.encode(write)?,
+        None => T::pad(write)?,
     }
 
-    Encoded::Reply(values)
+    Ok(Encoded::Reply)
 }
 
 impl<T: WirePayload> WireReply for T {
@@ -432,11 +464,10 @@ impl<T: WirePayload> WireReply for T {
         ReplyShape::Alone(T::slots().alone())
     }
 
-    fn encode(self) -> Encoded {
-        let mut values = Vec::new();
-        WirePayload::encode(self, &mut values);
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+        WirePayload::encode(self, write)?;
 
-        Encoded::Reply(values)
+        Ok(Encoded::Reply)
     }
 }
 
@@ -447,10 +478,10 @@ impl<T: WirePayload> WireReply for Result<T, Failure> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode(self) -> Encoded {
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
         match self {
-            Ok(value) => with_payload(StatusCodes::OK, Some(value)),
-            Err(failure) => with_payload::<T>(failure.code(), None),
+            Ok(value) => with_payload(StatusCodes::OK, Some(value), write),
+            Err(failure) => with_payload::<T, E>(failure.code(), None, write),
         }
     }
 }
@@ -463,11 +494,11 @@ impl<T: WirePayload> WireReply for Result<Option<T>, Failure> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode(self) -> Encoded {
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
         match self {
-            Ok(Some(value)) => with_payload(StatusCodes::OK, Some(value)),
-            Ok(None) => with_payload::<T>(StatusCodes::EOF, None),
-            Err(failure) => with_payload::<T>(failure.code(), None),
+            Ok(Some(value)) => with_payload(StatusCodes::OK, Some(value), write),
+            Ok(None) => with_payload::<T, E>(StatusCodes::EOF, None, write),
+            Err(failure) => with_payload::<T, E>(failure.code(), None, write),
         }
     }
 }
@@ -480,10 +511,10 @@ impl<T: WirePayload> WireReply for Option<T> {
         ReplyShape::AfterStatus(T::slots())
     }
 
-    fn encode(self) -> Encoded {
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
         match self {
-            Some(value) => with_payload(StatusCodes::OK, Some(value)),
-            None => with_payload::<T>(Failure::NotFound.code(), None),
+            Some(value) => with_payload(StatusCodes::OK, Some(value), write),
+            None => with_payload::<T, E>(Failure::NotFound.code(), None, write),
         }
     }
 }
@@ -496,10 +527,10 @@ impl<T: WirePayload> WireReply for Result<T, Refusal> {
         ReplyShape::Alone(T::slots().alone())
     }
 
-    fn encode(self) -> Encoded {
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
         match self {
-            Ok(value) => WireReply::encode(value),
-            Err(Refusal(sentence)) => Encoded::Refused(sentence),
+            Ok(value) => WireReply::encode(value, write),
+            Err(Refusal(sentence)) => Ok(Encoded::Refused(sentence)),
         }
     }
 }
@@ -512,8 +543,8 @@ impl WireReply for Termination {
         ReplyShape::Never
     }
 
-    fn encode(self) -> Encoded {
-        Encoded::Terminate(self.0)
+    fn encode<E>(self, _: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<Encoded, E> {
+        Ok(Encoded::Terminate(self.0))
     }
 }
 

@@ -4,12 +4,15 @@ use {
         Encoded, Handle, HostOp, ReplyShape, StdioCodes, Termination, WireLeaf, WireReply,
         WireType, WireValue,
     },
-    std::{any::Any, sync::Arc},
+    std::{any::Any, slice, sync::Arc},
     wasmtime::{
         AnyRef, ArrayRef, ArrayRefPre, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31,
         Rooted, Val,
     },
 };
+
+#[cfg(test)]
+mod tests;
 
 /// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). Each impl produces the exact shape the generated code expects on that wire type (a scalar as its raw number, `Bytes` as an i8 array, `List` as an anyref-element array), so a host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
 pub trait Lower {
@@ -331,31 +334,31 @@ impl Reply for Termination {
     }
 }
 
-/// Write a reply's values into the slots they cross in, each as its wire type crosses.
+/// Write one value of a reply into the slot it crosses in, as its wire type crosses.
 fn written(
-    values: Vec<WireValue>,
+    value: WireValue,
     caller: &mut Caller<'_, Guest>,
-    results: &mut [Val],
+    slot: &mut Val,
 ) -> Result<(), wasmtime::Error> {
-    for (value, slot) in values.into_iter().zip(results.iter_mut()) {
-        let slot = std::slice::from_mut(slot);
+    let slot = slice::from_mut(slot);
 
-        match value {
-            WireValue::Nat(value) => value.lower(caller, slot)?,
-            WireValue::Int(value) => value.lower(caller, slot)?,
-            WireValue::Bytes(bytes) => bytes.lower(caller, slot)?,
-            WireValue::Handle(Some(handle)) => handle.lower(caller, slot)?,
-            WireValue::Handle(None) => slot[0] = Val::AnyRef(None),
-            WireValue::BytesList(list) => list.lower(caller, slot)?,
+    match value {
+        WireValue::Nat(value) => value.lower(caller, slot),
+        WireValue::Int(value) => value.lower(caller, slot),
+        WireValue::Bytes(bytes) => bytes.lower(caller, slot),
+        WireValue::Handle(Some(handle)) => handle.lower(caller, slot),
+        WireValue::Handle(None) => {
+            slot[0] = Val::AnyRef(None);
+
+            Ok(())
         }
+        WireValue::BytesList(list) => list.lower(caller, slot),
     }
-
-    Ok(())
 }
 
 /// A host's reply to one call of the row `op`, as its binding answers it.
 ///
-/// Lowering writes the reply as its type encodes it, which is what makes it a value of the row's wire types. The guest reads it unchecked, and nothing here holds it to more than its type: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
+/// Lowering writes each value of the reply as its type encodes it, with no list between, which is what makes it a value of the row's wire types. The guest reads it unchecked, and nothing here holds it to more than its type: what a row promises beyond that is its host's to keep, and the hosts' own tests' to hold.
 pub struct Replied<R> {
     pub op: HostOp,
     pub reply: R,
@@ -381,15 +384,28 @@ impl<R: WireReply> Reply for Replied<R> {
             )
         };
 
-        let values = match self.reply.encode() {
-            Encoded::Reply(values) => values,
-            // A termination is the guest-exit trap, which unwinds the call and which `instantiate` catches for its code: the one way a host ends the instance, so no implementation of a diverging row can return into the guest.
-            Encoded::Terminate(code) => return Err(wasmtime::Error::from(ExitTrap(code))),
-            // A host that could not answer a row with no failure lane refuses the call, naming why.
-            Encoded::Refused(sentence) => return Err(refused(sentence)),
-        };
+        let mut slots = results.iter_mut();
+        let encoded = self.reply.encode(&mut |value| {
+            let slot = slots.next().ok_or_else(|| {
+                raised(
+                    "compiler fault",
+                    format_args!(
+                        "{}: a reply has more values than its type states",
+                        self.op.declared()
+                    ),
+                )
+            })?;
 
-        written(values, caller, results)
+            written(value, caller, slot)
+        })?;
+
+        match encoded {
+            Encoded::Reply => Ok(()),
+            // A termination is the guest-exit trap, which unwinds the call and which `instantiate` catches for its code: the one way a host ends the instance, so no implementation of a diverging row can return into the guest.
+            Encoded::Terminate(code) => Err(wasmtime::Error::from(ExitTrap(code))),
+            // A host that could not answer a row with no failure lane refuses the call, naming why.
+            Encoded::Refused(sentence) => Err(refused(sentence)),
+        }
     }
 }
 

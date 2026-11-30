@@ -3,54 +3,78 @@
 use {
     super::*,
     crate::*,
-    std::{num::NonZeroU32, sync::Arc},
+    std::{convert::Infallible, num::NonZeroU32, sync::Arc},
 };
+
+/// What `reply` crosses as: its values in the order it hands them on, and how it was encoded.
+fn crossed(reply: impl WireReply) -> (Vec<WireValue>, Encoded) {
+    let mut values = Vec::new();
+    let Ok(encoded) = reply.encode(&mut |value| {
+        values.push(value);
+
+        Ok::<_, Infallible>(())
+    });
+
+    (values, encoded)
+}
 
 #[test]
 fn a_failure_pads_the_payload_it_does_not_carry() {
     assert_eq!(
-        Err::<Handle, _>(Failure::WouldBlock).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::WOULD_BLOCK),
-            WireValue::Handle(None)
-        ])
+        crossed(Err::<Handle, _>(Failure::WouldBlock)),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::WOULD_BLOCK),
+                WireValue::Handle(None)
+            ],
+            Encoded::Reply
+        )
     );
     assert_eq!(
-        Err::<TtySize, _>(Failure::Other(25)).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::OTHER_BASE + 25),
-            WireValue::Nat(0),
-            WireValue::Nat(0)
-        ])
+        crossed(Err::<TtySize, _>(Failure::Other(25))),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::OTHER_BASE + 25),
+                WireValue::Nat(0),
+                WireValue::Nat(0)
+            ],
+            Encoded::Reply
+        )
     );
 }
 
 #[test]
 fn a_stream_answers_its_bytes_or_its_end() {
     assert_eq!(
-        Ok::<_, Failure>(Some(b"ab".to_vec())).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::OK),
-            WireValue::Bytes(b"ab".to_vec())
-        ])
+        crossed(Ok::<_, Failure>(Some(b"ab".to_vec()))),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::OK),
+                WireValue::Bytes(b"ab".to_vec())
+            ],
+            Encoded::Reply
+        )
     );
     assert_eq!(
-        Ok::<Option<Vec<u8>>, Failure>(None).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::EOF),
-            WireValue::Bytes(vec![])
-        ])
+        crossed(Ok::<Option<Vec<u8>>, Failure>(None)),
+        (
+            vec![WireValue::Nat(StatusCodes::EOF), WireValue::Bytes(vec![])],
+            Encoded::Reply
+        )
     );
 }
 
 #[test]
 fn an_absence_crosses_as_not_found() {
     assert_eq!(
-        None::<Vec<u8>>.encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::NOT_FOUND),
-            WireValue::Bytes(vec![])
-        ])
+        crossed(None::<Vec<u8>>),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::NOT_FOUND),
+                WireValue::Bytes(vec![])
+            ],
+            Encoded::Reply
+        )
     );
 }
 
@@ -58,20 +82,28 @@ fn an_absence_crosses_as_not_found() {
 #[test]
 fn a_child_exit_fills_the_field_that_applies() {
     assert_eq!(
-        Ok::<_, Failure>(ChildExit::Code(3)).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::OK),
-            WireValue::Nat(3),
-            WireValue::Nat(0)
-        ])
+        crossed(Ok::<_, Failure>(ChildExit::Code(3))),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::OK),
+                WireValue::Nat(3),
+                WireValue::Nat(0)
+            ],
+            Encoded::Reply
+        )
     );
     assert_eq!(
-        Ok::<_, Failure>(ChildExit::Signal(NonZeroU32::new(9).unwrap())).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::OK),
-            WireValue::Nat(0),
-            WireValue::Nat(9)
-        ])
+        crossed(Ok::<_, Failure>(ChildExit::Signal(
+            NonZeroU32::new(9).unwrap()
+        ))),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::OK),
+                WireValue::Nat(0),
+                WireValue::Nat(9)
+            ],
+            Encoded::Reply
+        )
     );
 }
 
@@ -82,30 +114,35 @@ fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
     let (child, stdout) = (Handle::Held(Arc::new(7)), Handle::Held(Arc::new(8)));
 
     assert_eq!(
-        Ok::<_, Failure>(ChildHandles {
+        crossed(Ok::<_, Failure>(ChildHandles {
             child: child.clone(),
             stdin: None,
             stdout: Some(stdout.clone()),
             stderr: None,
-        })
-        .encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::OK),
-            WireValue::Handle(Some(child)),
-            none(),
-            WireValue::Handle(Some(stdout)),
-            none()
-        ])
+        })),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::OK),
+                WireValue::Handle(Some(child)),
+                none(),
+                WireValue::Handle(Some(stdout)),
+                none()
+            ],
+            Encoded::Reply
+        )
     );
     assert_eq!(
-        Err::<ChildHandles, _>(Failure::NotFound).encode(),
-        Encoded::Reply(vec![
-            WireValue::Nat(StatusCodes::NOT_FOUND),
-            none(),
-            none(),
-            none(),
-            none()
-        ])
+        crossed(Err::<ChildHandles, _>(Failure::NotFound)),
+        (
+            vec![
+                WireValue::Nat(StatusCodes::NOT_FOUND),
+                none(),
+                none(),
+                none(),
+                none()
+            ],
+            Encoded::Reply
+        )
     );
 }
 
@@ -113,16 +150,35 @@ fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
 #[test]
 fn a_refusal_stands_in_place_of_any_value() {
     assert_eq!(
-        Ok::<_, Refusal>(vec![7u8]).encode(),
-        Encoded::Reply(vec![WireValue::Bytes(vec![7])])
+        crossed(Ok::<_, Refusal>(vec![7u8])),
+        (vec![WireValue::Bytes(vec![7])], Encoded::Reply)
     );
     assert_eq!(
-        Err::<Vec<u8>, _>(Refusal("no entropy".to_string())).encode(),
-        Encoded::Refused("no entropy".to_string())
+        crossed(Err::<Vec<u8>, _>(Refusal("no entropy".to_string()))),
+        (vec![], Encoded::Refused("no entropy".to_string()))
     );
 }
 
 #[test]
 fn a_termination_ends_the_instance_in_place_of_any_value() {
-    assert_eq!(Termination(7).encode(), Encoded::Terminate(7));
+    assert_eq!(crossed(Termination(7)), (vec![], Encoded::Terminate(7)));
+}
+
+/// A value that could not be written ends the reply there, with what the writer failed with and nothing handed on after it.
+#[test]
+fn a_reply_stops_at_the_first_value_its_writer_fails_on() {
+    for refused in 0..3 {
+        let mut written = 0;
+        let encoded = Ok::<_, Failure>(TtySize { cols: 80, rows: 24 }).encode(&mut |_| {
+            written += 1;
+
+            match written > refused {
+                true => Err(refused),
+                false => Ok(()),
+            }
+        });
+
+        assert_eq!(encoded, Err(refused));
+        assert_eq!(written, refused + 1);
+    }
 }
