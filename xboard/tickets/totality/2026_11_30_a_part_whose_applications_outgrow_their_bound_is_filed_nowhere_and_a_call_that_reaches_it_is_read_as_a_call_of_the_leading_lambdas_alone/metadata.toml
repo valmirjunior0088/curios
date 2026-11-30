@@ -1,0 +1,18 @@
+title = "A part whose applications outgrow their bound is filed nowhere, and a call that reaches it is read as a call of the leading lambdas alone"
+status = "open"
+
+[[witness]]
+what = "a recursion through a callback `run`'s field applies at its arguments in every order, called through the field"
+source = "a_callback_a_field_applies_past_the_bound.crs"
+refused = [
+    { by = "elaborator", error = "PartialInErasedPosition", within = "entry" },
+    { by = "certifier", error = "NotTotal", within = "entry" },
+]
+
+[[witness]]
+what = "the same recursion through the record `run` answers, handed to `drive`, which applies its field"
+source = "a_callback_a_field_of_a_record_handed_on_applies_past_the_bound.crs"
+refused = [
+    { by = "elaborator", error = "PartialInErasedPosition", within = "entry" },
+    { by = "certifier", error = "NotTotal", within = "entry" },
+]

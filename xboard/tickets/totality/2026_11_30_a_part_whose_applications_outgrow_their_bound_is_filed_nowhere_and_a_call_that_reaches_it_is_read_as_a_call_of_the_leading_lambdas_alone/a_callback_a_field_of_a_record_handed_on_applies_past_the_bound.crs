@@ -1,0 +1,27 @@
+-- The recursion of `a_callback_a_field_applies_past_the_bound.crs` with the record `run` answers handed to `drive`, which applies its field. What `run`'s own argument is handed there is read off the part at that field, and where no part is filed there off the leading lambdas' summary, as a field they filled themselves would be: the lambda `spin` hands `run` is applied nowhere, its body is never walked, and `spin(0)` is `drive(run(…), 0)`, which is `spin(0)` again.
+use /std/{Nat};
+use /std/Bool/{False};
+
+struct Runner: Type {
+    go: (Nat, Nat, Nat, Nat, Nat, Nat) -> False,
+}
+
+let run(e: (Nat, Nat, Nat, Nat, Nat) -> False) -> Runner =>
+    Runner {
+        go(n, a, b, c, d, f) =>
+            match n
+            | 0 => e(a, b, c, d, f)
+            | m + 1 =>
+                match a
+                | 0 => run(e).go(m, b, a, c, d, f)
+                | _ + 1 => run(e).go(m, b, c, d, f, a)
+                end
+            end };
+
+let drive(r: Runner, n: Nat) -> False =>
+    r.go(n, n, n, n, n, n);
+
+let spin(n: Nat) -> False =>
+    drive(run((x, _, _, _, _) => spin(x)), n);
+
+spin(0)
