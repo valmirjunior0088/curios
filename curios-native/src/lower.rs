@@ -1,9 +1,14 @@
 use {
     super::{Element, ExitTrap, Guest, Returned, raised},
     curios_abi::{
-        Encoded, Handle, HostOp, ReplyShape, Termination, WireLeaf, WireReply, WireType, WireValue,
+        Encoded, Handle, HostOp, ReplyShape, StdioCodes, Termination, WireLeaf, WireReply,
+        WireType, WireValue,
     },
-    wasmtime::{ArrayRef, ArrayRefPre, Caller, Val},
+    std::{any::Any, sync::Arc},
+    wasmtime::{
+        AnyRef, ArrayRef, ArrayRefPre, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31,
+        Rooted, Val,
+    },
 };
 
 /// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). Each impl produces the exact shape the generated code expects on that wire type (a scalar as its raw number, `Bytes` as an i8 array, `List` as an anyref-element array), so a host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
@@ -29,7 +34,7 @@ impl Lower for () {
     }
 }
 
-/// A descriptor lowers as its wire token bytes — a `Bytes` (an i8 array), the same uniform shape the runtime keys handles on.
+/// A handle lowers as the reference it is (`handle_ref`).
 impl Lower for Handle {
     fn shape() -> Vec<WireType> {
         vec![WireType::Handle]
@@ -40,8 +45,35 @@ impl Lower for Handle {
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        self.bytes().lower(caller, results)
+        results[0] = Val::AnyRef(Some(handle_ref(&mut *caller, self)?));
+
+        Ok(())
     }
+}
+
+/// The reference `handle` is: a standard stream's constant as the small number it is, and what a host opened as a reference that holds it, so the resource is let go of with the last of the program's references to it.
+pub fn handle_ref(
+    mut store: impl AsContextMut,
+    handle: Handle,
+) -> Result<Rooted<AnyRef>, wasmtime::Error> {
+    let constant = match handle {
+        Handle::Stdin => StdioCodes::STDIN,
+        Handle::Stdout => StdioCodes::STDOUT,
+        Handle::Stderr => StdioCodes::STDERR,
+        Handle::Held(held) => {
+            // The engine hands the value back inside its refusal of a full heap, whose type is then the value's: what an array's refusal is, which the run reads, is the same without it.
+            let reference = ExternRef::new(&mut store, held).map_err(|error| {
+                match error.downcast::<GcHeapOutOfMemory<Arc<dyn Any + Send + Sync>>>() {
+                    Ok(full) => full.take_inner().1.into(),
+                    Err(error) => error,
+                }
+            })?;
+
+            return AnyRef::convert_extern(&mut store, reference);
+        }
+    };
+
+    Ok(AnyRef::from_i31(&mut store, I31::wrapping_u32(constant)))
 }
 
 /// An `Int` result, as the raw `i64` it is: the guest boxes it after the call, into the i31 or past it into the boxed magnitude, neither of which this side needs to know.
@@ -312,7 +344,8 @@ fn written(
             WireValue::Nat(value) => value.lower(caller, slot)?,
             WireValue::Int(value) => value.lower(caller, slot)?,
             WireValue::Bytes(bytes) => bytes.lower(caller, slot)?,
-            WireValue::Handle(handle) => handle.lower(caller, slot)?,
+            WireValue::Handle(Some(handle)) => handle.lower(caller, slot)?,
+            WireValue::Handle(None) => slot[0] = Val::AnyRef(None),
             WireValue::BytesList(list) => list.lower(caller, slot)?,
         }
     }
@@ -360,7 +393,7 @@ impl<R: WireReply> Reply for Replied<R> {
     }
 }
 
-/// `List(Handle)`: each handle as its token's bytes, the elements a `List(Bytes)` holds.
+/// `List(Handle)`: each handle as the reference it is.
 impl Lower for Vec<Handle> {
     fn shape() -> Vec<WireType> {
         vec![WireType::List(WireLeaf::Handle)]
@@ -371,10 +404,17 @@ impl Lower for Vec<Handle> {
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        self.into_iter()
-            .map(|handle| handle.bytes())
-            .collect::<Vec<_>>()
-            .lower(caller, results)
+        let elements = self
+            .into_iter()
+            .map(|handle| Ok(Val::AnyRef(Some(handle_ref(&mut *caller, handle)?))))
+            .collect::<Result<Vec<_>, wasmtime::Error>>()?;
+        let arrays = caller.data().arrays();
+
+        results[0] = Val::AnyRef(Some(
+            ArrayRef::new_fixed(&mut *caller, &arrays.elems, &elements)?.to_anyref(),
+        ));
+
+        Ok(())
     }
 }
 
@@ -403,7 +443,7 @@ where
     }
 }
 
-/// Fill `replies` with a value of each of `results`, a reply nothing reads: a zero for a scalar, an empty payload for a reference, and null for an option, whose carrier admits it.
+/// Fill `replies` with a value of each of `results`, a reply nothing reads: a zero for a scalar, an empty payload for a reference, and null for a handle or an option, whose carriers admit it.
 pub fn filled(
     caller: &mut Caller<'_, Guest>,
     results: &[WireType],
@@ -416,7 +456,8 @@ pub fn filled(
             WireType::Nat | WireType::Int => reply[0] = Val::I64(0),
             WireType::Bool | WireType::Byte => reply[0] = Val::I32(0),
             WireType::Flt => reply[0] = Val::F64(0f64.to_bits()),
-            WireType::Bytes | WireType::Handle => Vec::<u8>::new().lower(caller, reply)?,
+            WireType::Bytes => Vec::<u8>::new().lower(caller, reply)?,
+            WireType::Handle => reply[0] = Val::AnyRef(None),
             WireType::List(WireLeaf::Nat) => Vec::<u64>::new().lower(caller, reply)?,
             WireType::List(WireLeaf::Int) => Vec::<i64>::new().lower(caller, reply)?,
             WireType::List(WireLeaf::Bool) => Vec::<bool>::new().lower(caller, reply)?,

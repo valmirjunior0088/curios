@@ -970,10 +970,12 @@ impl<'a, 'b> Context<'a, 'b> {
         }
     }
 
-    /// The wire→rope step for a host call's reference result: it re-enters as a host-built flat payload and is embedded into a fresh leaf — deeply for `List(Bytes)`, whose elements the host lowered as raw `$bytes`, and out of `$longs` or `$words` for a list of scalars, each element boxed as a lone result is. A `Bytes` or `Handle` result is then normalised, so a small host answer enters the guest world already canonical. A handle is not exempt: its token is the minimal little-endian bytes of its `Natural` (`Handle::encode` in `curios-abi`), one byte for every token below 256, so it packs into the i31 exactly as a small `Bytes` does, and a producer that skipped this call would leave two spellings of one handle in the guest world.
+    /// The wire→rope step for a host call's reference result: it re-enters as a host-built flat payload and is embedded into a fresh leaf — deeply for `List(Bytes)`, whose elements the host lowered as raw `$bytes`, and out of `$longs` or `$words` for a list of scalars, each element boxed as a lone result is. A `Bytes` result is then normalised, so a small host answer enters the guest world already canonical. A `Handle` enters as the reference it is, alone or as an element, and is null where the reply carries none.
     fn wire_embed_instrs(&self, reference: WireReference) -> Vec<curios_wasm::Instr> {
         let embed = match reference {
-            WireReference::Bytes | WireReference::Handle => {
+            // A handle enters as the reference it is.
+            WireReference::Handle => return vec![],
+            WireReference::Bytes => {
                 return vec![
                     curios_wasm::Instr::Call {
                         func_name: self.table().bytes_embed_func(),
@@ -984,7 +986,8 @@ impl<'a, 'b> Context<'a, 'b> {
                 ];
             }
             WireReference::List(inner) | WireReference::Option(inner) => match inner {
-                WireLeaf::Bytes | WireLeaf::Handle => self.table().list_bytes_embed_func(),
+                WireLeaf::Bytes => self.table().list_bytes_embed_func(),
+                WireLeaf::Handle => self.table().list_embed_func(),
                 leaf @ (WireLeaf::Nat | WireLeaf::Bool | WireLeaf::Int) => {
                     self.table().scalars_embed_func(leaf)
                 }
@@ -1103,6 +1106,8 @@ impl<'a, 'b> Context<'a, 'b> {
                                     },
                                 ]);
                             }
+                            // A handle is null where the reply carries none, so it is held to nothing.
+                            Some(WireReference::Handle) => {}
                             Some(reference) => {
                                 output.push(curios_wasm::Instr::RefAsNonNull);
                                 output.extend(self.wire_embed_instrs(reference));
@@ -1245,16 +1250,19 @@ fn rope_read(table: &Table, load_as: &LoadAs) -> curios_wasm::Instr {
     }
 }
 
-/// The rope→wire step for a host argument crossing to the host: a reference param crosses as a flat payload exactly its run, since a host lifts the whole array, so the loaded rope is taken exact first — deeply for `List(Bytes)`/`List(Handle)`, whose *elements* the host lifts as raw `$bytes`, and into `$longs` or `$words` for a list of scalars, each element narrowed as a lone argument is.
+/// The rope→wire step for a host argument crossing to the host: a reference param crosses as a flat payload exactly its run, since a host lifts the whole array, so the loaded rope is taken exact first — deeply for `List(Bytes)`, whose *elements* the host lifts as raw `$bytes`, and not at all for a `Handle`, alone or as an element, which crosses as the reference it is, and into `$longs` or `$words` for a list of scalars, each element narrowed as a lone argument is.
 fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
     let force = match wire_type {
         // No rope to force: a scalar reaches the wire from a register carrier, and `Flt`'s is the `f64` its box already holds.
         WireType::Nat | WireType::Bool | WireType::Byte | WireType::Int | WireType::Flt => {
             return vec![];
         }
-        WireType::Bytes | WireType::Handle => table.bytes_exact_func(),
+        // A handle crosses as the reference it is.
+        WireType::Handle => return vec![],
+        WireType::Bytes => table.bytes_exact_func(),
         WireType::List(inner) | WireType::Option(inner) => match inner {
-            WireLeaf::Bytes | WireLeaf::Handle => table.list_bytes_force_func(),
+            WireLeaf::Bytes => table.list_bytes_force_func(),
+            WireLeaf::Handle => table.list_exact_func(),
             leaf @ (WireLeaf::Nat | WireLeaf::Bool | WireLeaf::Int) => {
                 table.scalars_force_func(*leaf)
             }
@@ -1264,7 +1272,7 @@ fn wire_forced(table: &Table, wire_type: &WireType) -> Vec<curios_wasm::Instr> {
     vec![curios_wasm::Instr::Call { func_name: force }]
 }
 
-/// How a host-import operand of the given wire type is loaded at the call site: a `Bool` or a `Byte` as its word, a `Nat` or `Int` narrowed to the wire's `i64` — refusing a value the wire cannot carry, the one narrowing that refuses — `Flt` read out of its box, and the reference shapes cast to their rope base type (a handle is its `Bytes` token) — the force step to the flat wire payload follows in `wire_force_instrs`.
+/// How a host-import operand of the given wire type is loaded at the call site: a `Bool` or a `Byte` as its word, a `Nat` or `Int` narrowed to the wire's `i64` — refusing a value the wire cannot carry, the one narrowing that refuses — `Flt` read out of its box, the rope shapes cast to their base type, and a `Handle` taken as the uniform reference it is — the force step to the flat wire payload follows in `wire_force_instrs`.
 impl From<&WireType> for LoadAs {
     fn from(wire_type: &WireType) -> LoadAs {
         match wire_type {
@@ -1272,7 +1280,8 @@ impl From<&WireType> for LoadAs {
             WireType::Nat => LoadAs::WireNat,
             WireType::Int => LoadAs::WireInt,
             WireType::Flt => LoadAs::Flt,
-            WireType::Bytes | WireType::Handle => LoadAs::Bytes,
+            WireType::Bytes => LoadAs::Bytes,
+            WireType::Handle => LoadAs::Null,
             WireType::List(_) | WireType::Option(_) => LoadAs::List,
         }
     }

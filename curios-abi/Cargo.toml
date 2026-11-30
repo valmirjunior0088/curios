@@ -10,4 +10,3 @@ workspace = true
 
 [dependencies]
 curios-archive = { workspace = true }
-curios-num = { workspace = true }

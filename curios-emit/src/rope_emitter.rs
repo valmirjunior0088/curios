@@ -11,7 +11,7 @@
 //! - `$list/map` applies a unary closure to every element of the forced payload, filling a fresh leaf.
 //! - `$reply/masks` and `$reply/bools` walk a host's flat reply for the guest's checks of it (`context/reply.rs`): every mask byte within the bits a row allows, every `List(Bool)` word `0` or `1`. Each answers whether its values hold, and the call site refuses.
 //!
-//! The `list/bytes` variants are the host boundary's deep forms: a `List(Bytes)` / `List(Handle)` wire value carries `Bytes`-shaped *elements*, which the host lifts and lowers as raw `$bytes` — so params force each element too, and results embed each element back. A list of scalars crosses flat, one element per value — `$longs` for a `Nat` or `Int`, `$words` for a `Bool`: `$list/<leaf>/to_<payload>` narrows each element on the way out and `$list/<leaf>/of_<payload>` boxes each on the way back, so a host never builds or reads a guest box.
+//! The `list/bytes` variants are the host boundary's deep forms: a `List(Bytes)` wire value carries `Bytes`-shaped *elements*, which the host lifts and lowers as raw `$bytes` — so params force each element too, and results embed each element back. A list of scalars crosses flat, one element per value — `$longs` for a `Nat` or `Int`, `$words` for a `Bool`: `$list/<leaf>/to_<payload>` narrows each element on the way out and `$list/<leaf>/of_<payload>` boxes each on the way back, so a host never builds or reads a guest box.
 
 mod force_walk;
 use force_walk::*;
@@ -1719,7 +1719,7 @@ impl<'a, 'b> RopeEmitter<'a, 'b> {
             curios_wasm::Instr::StructNew {
                 type_name: rope.leaf.clone(),
             },
-            // A host-built element enters the guest world canonical: a small `Bytes` or `Handle` becomes the i31 here.
+            // A host-built element enters the guest world canonical: a small `Bytes` becomes the i31 here.
             curios_wasm::Instr::Call {
                 func_name: norm_func,
             },

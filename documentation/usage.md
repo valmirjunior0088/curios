@@ -261,7 +261,7 @@ The program runs on the page's main thread, its output written to the `<pre>` an
 
 A framed page — one whose window has a parent other than itself — posts to that parent, at its own origin alone: `{ type: "started" }` before the program runs, `{ type: "wrote", stream, bytes }` for each write it makes on a standard stream as it makes it, and `{ type: "outcome", outcome }` after, `outcome` being `{ exitCode, trap, records }`, `records` what the program reported through `/test/report` where it returned — for a test program each check its test found failed, the text `/std/Test` writes of it as a `Uint8Array`, and none for a program — and `null` where it exited or trapped. It is how the runner of [`test --target browser`](#serving-the-tests) reads each test, and any embedder's to use.
 
-Each export a row's `answers` table names is a function answering the declaration it is named for, held to the row where the page loads it: an export that is no function is refused before the program runs, naming the row. It is handed each operand as the JavaScript value its wire type names, a copy it owns, then an `AbortSignal` that fires where the call is cancelled, and it answers the row's results in the same values — nothing for a row with none, the value for a row with one, and an object keyed by exactly the results' labels for a row with several — at once, or as a promise of them, which the call waits on while the rest of the program runs. A row declared `-> Never` is answered by an export that ends the program by throwing. An answer outside the row, or a promise that rejects, stops the program naming the row; a value of another JavaScript type is refused rather than converted: a `Number` where a `Nat` is declared stops the program.
+Each export a row's `answers` table names is a function answering the declaration it is named for, held to the row where the page loads it: an export that is no function is refused before the program runs, naming the row. It is handed each operand as the JavaScript value its wire type names, a copy it owns unless it is a handle, then an `AbortSignal` that fires where the call is cancelled, and it answers the row's results in the same values — nothing for a row with none, the value for a row with one, and an object keyed by exactly the results' labels for a row with several — at once, or as a promise of them, which the call waits on while the rest of the program runs. A row declared `-> Never` is answered by an export that ends the program by throwing. An answer outside the row, or a promise that rejects, stops the program naming the row; a value of another JavaScript type is refused rather than converted: a `Number` where a `Nat` is declared stops the program.
 
 | Wire type | Handed and answered as |
 | --- | --- |
@@ -270,7 +270,8 @@ Each export a row's `answers` table names is a function answering the declaratio
 | `Bool` | a boolean |
 | `Byte` | a number from 0 to 255 |
 | `Flt` | a number |
-| `Bytes`, `Handle` | a `Uint8Array` |
+| `Bytes` | a `Uint8Array` |
+| `Handle` | `0`, `1` or `2` for a standard stream, and otherwise an object: one the run made, or one a hook answered, handed back as the same object |
 | `List(T)` | an array of what `T` is handed as |
 | `Option(T)` | what `T` is handed as, or `null` |
 

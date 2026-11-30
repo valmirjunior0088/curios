@@ -174,7 +174,7 @@ fn a_request_for_nothing_moves_nothing() {
     assert_eq!(host.handle_read(Handle::Stdin, 8), Ok(None));
     assert_eq!(host.handle_write(Handle::Stdout, vec![]), Ok(()));
     assert_eq!(
-        host.handle_read(Handle::Other(vec![0xff]), 0),
+        host.handle_read(Handle::Held(Arc::new(())), 0),
         Err(Failure::NotFound)
     );
 }
@@ -202,7 +202,7 @@ fn a_scripted_flush_waits_then_drains() {
     assert_eq!(host.handle_flush(socket.clone()), Ok(()));
     assert_eq!(host.handle_write(socket, b"taken".to_vec()), Ok(()));
     assert_eq!(
-        host.handle_flush(Handle::Other(vec![0xff])),
+        host.handle_flush(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
     );
 }
@@ -222,7 +222,7 @@ fn a_scripted_finish_waits_then_ends_the_sending_half() {
 
     assert_eq!(host.handle_finish(Handle::Stdout), Err(Failure::NotFound));
     assert_eq!(
-        host.handle_finish(Handle::Other(vec![0xff])),
+        host.handle_finish(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
     );
     assert_eq!(host.handle_finish(socket.clone()), Err(Failure::WouldBlock));

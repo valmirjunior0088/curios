@@ -1,25 +1,15 @@
-//! What the harness is configured with that no program changes: the codes it answers with, the standard streams' tokens, the first token it may mint, the report of a program suspended on nothing, and the name each host row is declared under beside the host method that answers it. Everything is read off `curios-abi`, so the browser cannot drift from the compiler and the native host as a hand-copied constants file could, and rendered once, as JSON.
+//! What the harness is configured with that no program changes: the codes it answers with, the standard streams' constants, the report of a program suspended on nothing, and the name each host row is declared under beside the host method that answers it. Everything is read off `curios-abi`, so the browser cannot drift from the compiler and the native host as a hand-copied constants file could, and rendered once, as JSON.
 
 use {
-    curios_abi::{CodeCarrier, DEADLOCK, ErrnoCodes, Failure, Handle, HostOp, code_sets},
+    curios_abi::{CodeCarrier, DEADLOCK, ErrnoCodes, Failure, HostOp, StdioCodes, code_sets},
     serde_json::{Map, Value, json},
 };
-
-/// A handle's token as the harness keys it: the hex of its exact bytes. A handle crosses as its token's bytes, so a token is only ever the bytes it is: the empty token is not stdin's, and a padded or a long one names no stream.
-fn token(handle: Handle) -> String {
-    handle
-        .bytes()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
 
 /// The harness's configuration, as JSON.
 ///
 /// - `status`: every status code under its constant's name, as a decimal string, since a code is a `Nat` the harness answers as a `BigInt` and JSON carries no integer past 2⁵³ exactly.
 /// - Every code set a byte carries, the poll masks among them, under the set's name, as numbers.
-/// - `stdio`: the standard streams' tokens, each the hex of its exact bytes.
-/// - `seed`: the first token the harness may mint.
+/// - `stdio`: the numbers the standard streams are, which is what they cross as.
 /// - `deadlock`: what a host reports of a program suspended on nothing.
 /// - `rows`: the name the standard library declares each host row under, beside the host method that answers it.
 ///
@@ -54,12 +44,11 @@ pub fn configuration() -> String {
     configuration.insert(
         "stdio".to_string(),
         json!({
-            "STDIN": token(Handle::Stdin),
-            "STDOUT": token(Handle::Stdout),
-            "STDERR": token(Handle::Stderr),
+            "STDIN": StdioCodes::STDIN,
+            "STDOUT": StdioCodes::STDOUT,
+            "STDERR": StdioCodes::STDERR,
         }),
     );
-    configuration.insert("seed".to_string(), Value::from(Handle::HANDLE_SEED));
     configuration.insert("deadlock".to_string(), Value::from(DEADLOCK));
     configuration.insert(
         "rows".to_string(),

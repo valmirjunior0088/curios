@@ -31,6 +31,6 @@ pub enum Constant {
     Byte(u8),
     /// A packed binary.
     Bytes(Binary),
-    /// An opaque host handle token.
+    /// A standard stream's handle, by its constant: every other handle is its host's to make.
     Handle(u32),
 }

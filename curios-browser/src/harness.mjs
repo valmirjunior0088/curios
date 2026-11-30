@@ -2,9 +2,9 @@
 //
 // A `Nat` or `Int` crosses as an `i64`, which JavaScript sees as a `BigInt` in both directions: a count arrives as one, and every status, size and time handed back must be one — the status codes in `config` arrive as decimal strings, exact in JSON whatever their size, and are read as `BigInt`s before anything answers with one. A `Bool` and a `Byte`, the exit code among them, cross as plain numbers.
 //
-// A handle crosses as its token's bytes, and this harness keys a token on the hex of exactly those bytes, never on a number decoded from them: the empty token is not stdin's `00`, a padded `0100` is not stdout's `01`, and a token longer than any number stays itself.
+// A handle crosses as the reference it is: a standard stream as its number, which the engine makes an i31, and any other as an object, one this harness makes or one a hook answered. Null is no handle, the padding a reply that carries none fills its slot with. Anything else, an object of the program's own among it, is refused wherever a handle is taken.
 //
-// The browser host is deliberately shallow: stdout/stderr stream to the hooks that take them and accumulate otherwise, stdin is at EOF, the clocks and randomness are real, and everything filesystem/network answers PERMISSION_DENIED. The only handles it mints are what a program suspends on: watches, deadlines, and the replies a hook's promise answers later. A handle this host never minted names nothing: a row the host serves answers NOT_FOUND for it, as a closed one does on every host, and a row it denies answers PERMISSION_DENIED whatever it is handed.
+// The browser host is deliberately shallow: stdout/stderr stream to the hooks that take them and accumulate otherwise, stdin is at EOF, the clocks and randomness are real, and everything filesystem/network answers PERMISSION_DENIED. The only handles it makes are what a program suspends on: watches, deadlines, and the replies a hook's promise answers later. An object a hook answered names nothing here: a row the host serves answers NOT_FOUND for it, as a closed one does on every host, and a row it denies answers PERMISSION_DENIED whatever it is handed.
 //
 // A program that can suspend exports `func/advance` beside its entry, and both answer turns: whether it suspended, what it yielded, the handles it waits on, its cancel and its rest. The run advances turn after turn, awaiting a deadline or a hook's promise between them, so the event loop runs while the program waits.
 
@@ -51,11 +51,37 @@ const describe = (value) => {
     : `${typeof value} ${String(value)}`;
 };
 
+/** A handle this harness makes: a watch, a deadline or a reply to come. Its state is private to this class, which is what tells one from every other object, and an object a hook is handed shows nothing of it. */
+class Made {
+  #entry;
+
+  constructor(entry) {
+    this.#entry = entry;
+  }
+
+  /** Whether `value` is one of these, let go of or not. */
+  static is(value) {
+    return typeof value === "object" && value !== null && #entry in value;
+  }
+
+  /** The state of `value`, where it is one of these and has not been let go of. */
+  static entry(value) {
+    return Made.is(value) ? value.#entry : undefined;
+  }
+
+  /** Let go of what `value` names, where it is one of these: it names nothing from here. */
+  static forget(value) {
+    if (Made.is(value)) {
+      value.#entry = undefined;
+    }
+  }
+}
+
 /**
  * Run a compiled program. `config` carries:
  * - `compiled`: what `compile` returned — `program`, the module bytes, and `foreigns`, the program's own `foreign` rows as `{ name, params, results }`, `never: true` in place of `results` for a row that does not return;
  * - `bridge`: the bridge module's bytes, from `bridge_bytes`;
- * - `status`, `event`, `stdio`, `seed`, `deadlock`: the wire code tables, the standard streams' tokens, the first token this host may mint and the report of a program suspended on nothing, from the configuration curios-browser renders;
+ * - `status`, `event`, `stdio`, `deadlock`: the wire code tables, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
  * - `args`: optional, the program's arguments, each a `Uint8Array`, its name first, which a page passes and the playground does not;
  * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled.
@@ -94,12 +120,6 @@ export async function run(config) {
 
   const emptyBytes = () => encodeBytes(new Uint8Array(0));
 
-  const hex = (bytes) =>
-    Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-
-  // A handle's key: the hex of its token's exact bytes.
-  const keyOf = (handle) => hex(decodeBytes(handle));
-
   const { event } = config;
   // The status codes arrive as decimal strings, which JSON carries exactly, and cross as `BigInt`s, a code being a `Nat`.
   const status = Object.fromEntries(
@@ -110,25 +130,23 @@ export async function run(config) {
   // The standard streams the program closed: each names nothing after, as a closed handle does on every host.
   const closed = new Set();
 
-  // The handles this host mints — watches and deadlines — keyed as every token is, each beside whether it is ready now and, for a deadline, the instant it is ready at. A token is the minimal little-endian bytes of a count from `seed` up, as every host mints them, so it collides with no constant token.
-  const minted = new Map();
-  let next = BigInt(config.seed);
+  // The objects the hooks answered as handles, held weakly, so that one nothing else holds is let go of.
+  const theirs = new WeakSet();
 
-  const mint = (entry) => {
-    const token = [];
+  const isHandle = (value) =>
+    standard.has(value) || Made.is(value) || theirs.has(value);
 
-    for (let count = next; count > 0n || token.length === 0; count >>= 8n) {
-      token.push(Number(count & 0xffn));
+  // A handle the program hands over, refused where it is none: a module this compiler did not emit.
+  const handled = (value) => {
+    if (!isHandle(value)) {
+      throw new Error(`a handle arrived as ${describe(value)}`);
     }
 
-    next += 1n;
-    minted.set(hex(token), entry);
-
-    return encodeBytes(Uint8Array.from(token));
+    return value;
   };
 
   // A handle is ready unless it is a deadline the clock has not reached: a watch is, since the standard streams always are and nothing else here is a stream, and so is any other handle, which nothing would hold.
-  const ready = (key) => minted.get(key)?.ready() ?? true;
+  const ready = (handle) => Made.entry(handle)?.ready() ?? true;
 
   const output = { stdout: [], stderr: [] };
 
@@ -148,13 +166,12 @@ export async function run(config) {
   // The output streams take every write whole and hand it on as they take it, so nothing is held for a flush. Standard input is not open for writing, as on every host.
   const write = (handle, ref) => {
     const bytes = decodeBytes(ref);
-    const key = keyOf(handle);
 
-    if (closed.has(key)) {
+    if (closed.has(handled(handle))) {
       return status.NOT_FOUND;
     }
 
-    switch (key) {
+    switch (handle) {
       case STDOUT:
         emitted("stdout", bytes);
         break;
@@ -170,7 +187,9 @@ export async function run(config) {
     return status.OK;
   };
 
-  const deniedHandle = () => [status.PERMISSION_DENIED, emptyBytes()];
+  const deniedHandle = () => [status.PERMISSION_DENIED, null];
+
+  const deniedBytes = () => [status.PERMISSION_DENIED, emptyBytes()];
 
   const deniedList = () => [status.PERMISSION_DENIED, bridge.list_new(0)];
 
@@ -180,13 +199,11 @@ export async function run(config) {
   const host = {
     // Standard input is at its end, so a read of it answers `EOF` — or, asked for nothing, succeeds with nothing, since a request for nothing only asks whether the handle could be read. The output streams are not open for reading.
     handle_read: (handle, count) => {
-      const key = keyOf(handle);
-
-      if (closed.has(key)) {
+      if (closed.has(handled(handle))) {
         return [status.NOT_FOUND, emptyBytes()];
       }
 
-      switch (key) {
+      switch (handle) {
         case STDIN:
           return [count === 0n ? status.OK : status.EOF, emptyBytes()];
         case STDOUT:
@@ -208,41 +225,44 @@ export async function run(config) {
     tls_server_config: deniedHandle,
     tls_start_server: denied,
     // A watch is ready at once, as every handle a watch could name here is.
-    handle_watch: () => mint({ ready: () => true }),
+    handle_watch: (handle) => {
+      handled(handle);
+
+      return new Made({ ready: () => true });
+    },
     // A byte for each handle, ready or not, in the list's order.
     handle_ready: (on) => {
       const count = bridge.list_len(on);
       const reports = new Uint8Array(count);
 
       for (let i = 0; i < count; i += 1) {
-        reports[i] = ready(keyOf(bridge.list_get(on, i))) ? event.READY : 0;
+        reports[i] = ready(handled(bridge.list_get(on, i))) ? event.READY : 0;
       }
 
       return encodeBytes(reports);
     },
     // Closing a standard stream leaves it naming nothing; closing a watch, a deadline or a reply to come forgets it, aborting the hook's signal for the last; closing anything else does nothing, as closing an unknown handle does on every host.
     handle_close: (handle) => {
-      const key = keyOf(handle);
-
-      if (standard.has(key)) {
-        closed.add(key);
+      if (standard.has(handled(handle))) {
+        closed.add(handle);
 
         return;
       }
 
-      minted.get(key)?.close?.();
-      minted.delete(key);
+      Made.entry(handle)?.close?.();
+      Made.forget(handle);
     },
     // Nothing is held back in the playground — every write is delivered as it is made — so a standard stream's flush has nothing to drain, and no other handle exists here.
-    handle_flush: (handle) => {
-      const key = keyOf(handle);
-
-      return standard.has(key) && !closed.has(key)
+    handle_flush: (handle) =>
+      standard.has(handled(handle)) && !closed.has(handle)
         ? status.OK
-        : status.NOT_FOUND;
-    },
+        : status.NOT_FOUND,
     // No stream here has a sending half of its own to end: the standard streams are not sockets, and no other handle exists.
-    handle_finish: () => status.NOT_FOUND,
+    handle_finish: (handle) => {
+      handled(handle);
+
+      return status.NOT_FOUND;
+    },
     // Seconds floored and the nanoseconds past them, so a clock before 1970 reads as itself: its seconds below zero, its nanoseconds counting forward.
     clock_wall: () => {
       const millis = Date.now();
@@ -263,7 +283,7 @@ export async function run(config) {
     clock_deadline: (secs, nanos) => {
       const at = Number(secs) * 1000 + Number(nanos) / 1_000_000;
 
-      return mint({ ready: () => performance.now() >= at, at });
+      return new Made({ ready: () => performance.now() >= at, at });
     },
     // Exactly `count` bytes, or a refusal where this host cannot hold that many — never fewer.
     rand_bytes: (count) => {
@@ -317,15 +337,9 @@ export async function run(config) {
     dir_list: deniedList,
     dir_create: denied,
     dir_remove: denied,
-    proc_cwd: deniedHandle,
-    // WASI has no process creation and neither does the playground. A spawn answers the child and its three streams, so its denial pads four tokens.
-    proc_spawn: () => [
-      status.PERMISSION_DENIED,
-      emptyBytes(),
-      emptyBytes(),
-      emptyBytes(),
-      emptyBytes(),
-    ],
+    proc_cwd: deniedBytes,
+    // WASI has no process creation and neither does the playground. A spawn answers the child and its three streams, so its denial pads four handles.
+    proc_spawn: () => [status.PERMISSION_DENIED, null, null, null, null],
     proc_wait: () => [status.PERMISSION_DENIED, 0n, 0n],
     proc_kill: denied,
     // The row diverges, so this never returns: the signal unwinds the guest, and a code outside a byte is a module this compiler did not emit.
@@ -364,7 +378,7 @@ export async function run(config) {
   const truth = (word, fail) =>
     word === 0 || word === 1 ? word === 1 : fail(`a Bool arrived as ${word}`);
 
-  // What a hook is handed for each type a row spells: a `BigInt` for a `Nat` or an `Int`, a boolean for a `Bool`, a number for a `Byte` or an `Flt`, a `Uint8Array` for a `Bytes` or `Handle`, an array of those for a `List`, and for an `Option` its one value or `null` — each a copy the hook owns.
+  // What a hook is handed for each type a row spells: a `BigInt` for a `Nat` or an `Int`, a boolean for a `Bool`, a number for a `Byte` or an `Flt`, a `Uint8Array` for a `Bytes`, an array of those for a `List`, and for an `Option` its one value or `null` — each a copy the hook owns. A `Handle` is handed as itself: a standard stream's number, an object a hook answered, as that object, or one this harness made, whose state no hook can read.
   const lifts = {
     Nat: (value) => BigInt.asUintN(64, value),
     Int: (value) => value,
@@ -372,7 +386,8 @@ export async function run(config) {
     Byte: (value) => value,
     Flt: (value) => value,
     Bytes: decodeBytes,
-    Handle: decodeBytes,
+    Handle: (value, fail) =>
+      isHandle(value) ? value : fail(`a Handle arrived as ${describe(value)}`),
     "List(Nat)": (ref) =>
       elements("longs", ref, bridge.longs_get).map((value) =>
         BigInt.asUintN(64, value),
@@ -382,8 +397,10 @@ export async function run(config) {
       elements("words", ref, bridge.words_get).map((word) => truth(word, fail)),
     "List(Bytes)": (ref) =>
       elements("list", ref, bridge.list_get).map(decodeBytes),
-    "List(Handle)": (ref) =>
-      elements("list", ref, bridge.list_get).map(decodeBytes),
+    "List(Handle)": (ref, fail) =>
+      elements("list", ref, bridge.list_get).map((value) =>
+        lifts.Handle(value, fail),
+      ),
   };
 
   // An option rides its element's list, holding the one value `some` holds, and crosses as null where it holds none.
@@ -401,7 +418,7 @@ export async function run(config) {
     };
   }
 
-  // What a hook must answer for each type a row spells, the same JavaScript type it is handed, and what crosses back for it: the value checked strictly — a value of another JavaScript type is refused rather than converted, since a conversion would hide the disagreement — and every buffer copied in.
+  // What a hook must answer for each type a row spells, the same JavaScript type it is handed, and what crosses back for it: the value checked strictly — a value of another JavaScript type is refused rather than converted, since a conversion would hide the disagreement — and every buffer copied in. A `Handle` is answered as a standard stream's number or as any object but a `Uint8Array`, which crosses as itself and is known from then on by `theirs`.
   const scalar = {
     Nat: [
       (value) => typeof value === "bigint" && value >= 0n && value <= NAT_MAX,
@@ -431,9 +448,19 @@ export async function run(config) {
       "a Uint8Array",
     ],
     Handle: [
-      (value) => value instanceof Uint8Array,
-      encodeBytes,
-      "a Uint8Array",
+      (value) =>
+        standard.has(value) ||
+        (typeof value === "object" &&
+          value !== null &&
+          !(value instanceof Uint8Array)),
+      (value) => {
+        if (!isHandle(value)) {
+          theirs.add(value);
+        }
+
+        return value;
+      },
+      "0, 1 or 2 or an object other than a Uint8Array",
     ],
   };
 
@@ -556,7 +583,7 @@ export async function run(config) {
     }
   };
 
-  // A value of `type` standing where nothing reads it: a zero for a scalar, an empty payload for a reference, and null for an option.
+  // A value of `type` standing where nothing reads it: a zero for a scalar, an empty payload for a reference, and null for a handle or an option.
   const filler = (type) => {
     const element = /^List\((\w+)\)$/.exec(type)?.[1];
 
@@ -576,6 +603,8 @@ export async function run(config) {
       case "Byte":
       case "Flt":
         return 0;
+      case "Handle":
+        return null;
       default:
         return emptyBytes();
     }
@@ -623,7 +652,7 @@ export async function run(config) {
       });
 
     const token = bridge.list_new(1);
-    bridge.list_set(token, 0, mint(entry));
+    bridge.list_set(token, 0, new Made(entry));
 
     return token;
   };
@@ -634,19 +663,18 @@ export async function run(config) {
     (...operands) => {
       const dropped = operands.pop();
       const pending = operands.pop();
-      const key = pending === null ? null : keyOf(bridge.list_get(pending, 0));
+      const handle =
+        pending === null ? null : handled(bridge.list_get(pending, 0));
 
       if (dropped === 1) {
-        if (key !== null) {
-          minted.get(key)?.close?.();
-          minted.delete(key);
-        }
+        Made.entry(handle)?.close?.();
+        Made.forget(handle);
 
         return withToken(row, fillers(row), null);
       }
 
-      if (key !== null) {
-        const entry = minted.get(key);
+      if (handle !== null) {
+        const entry = Made.entry(handle);
 
         if (entry?.done === undefined) {
           throw new Error(
@@ -658,7 +686,7 @@ export async function run(config) {
           return withToken(row, fillers(row), pending);
         }
 
-        minted.delete(key);
+        Made.forget(handle);
 
         if ("error" in entry.outcome) {
           throw new Error(
@@ -725,17 +753,17 @@ export async function run(config) {
     return bytes;
   };
 
-  // The handles a turn waits on, by key.
+  // The handles a turn waits on.
   const waits = (list) =>
     Array.from({ length: bridge.list_len(list) }, (_, i) =>
-      keyOf(bridge.list_get(list, i)),
+      handled(bridge.list_get(list, i)),
     );
 
   // Hold out until a handle of `on` is ready: at once where one is, and otherwise until the soonest of its deadlines or the first of its hooks' promises to settle, the things here that become ready with time — asking again after each, since a timeout may fire before the clock `clock_mono` reads has reached its instant. A wait on neither could never end, and is refused.
   const waited = async (on) => {
     while (!on.some(ready)) {
       const entries = on
-        .map((key) => minted.get(key))
+        .map((handle) => Made.entry(handle))
         .filter((entry) => entry !== undefined);
       const instants = entries
         .map((entry) => entry.at)

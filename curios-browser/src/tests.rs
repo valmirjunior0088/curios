@@ -268,7 +268,7 @@ fn the_configuration_holds_what_the_harness_reads() {
     let configuration =
         serde_json::from_str::<serde_json::Value>(&crate::configuration()).expect("JSON");
 
-    for key in ["status", "event", "stdio", "seed", "deadlock", "rows"] {
+    for key in ["status", "event", "stdio", "deadlock", "rows"] {
         assert!(
             configuration.get(key).is_some(),
             "the configuration lacks `{key}`"

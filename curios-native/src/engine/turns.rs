@@ -4,7 +4,7 @@
 
 use {
     super::{ExitTrap, Guest},
-    crate::raised,
+    crate::{handle_of, raised},
     curios_abi::{ADVANCE, DEADLOCK, Handle, HostOps},
     wasmtime::{
         AnyRef, AsContextMut, Func, Instance, OwnedRooted, RootScope, Rooted, Store, TypedFunc,
@@ -137,7 +137,7 @@ fn took(
     }
 }
 
-/// The handles a suspension waits on, read off the flat payload a `List(Handle)` crosses as: an array of each handle's token bytes.
+/// The handles a suspension waits on, read off the array a `List(Handle)` crosses as.
 fn handles(
     mut store: impl AsContextMut,
     on: Option<Rooted<AnyRef>>,
@@ -151,15 +151,9 @@ fn handles(
 
     (0..count)
         .map(|index| {
-            let token = on
-                .get(&mut store, index)?
-                .unwrap_anyref()
-                .and_then(|token| token.as_array(&store).transpose())
-                .ok_or_else(not_a_list)??;
-            let mut bytes = vec![0; token.len(&store)? as usize];
-            token.copy_to_i8_slice(&mut store, &mut bytes)?;
+            let handle = on.get(&mut store, index)?;
 
-            Ok(Handle::from_bytes(bytes))
+            handle_of(&mut store, handle.unwrap_anyref())
         })
         .collect()
 }

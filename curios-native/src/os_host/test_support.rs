@@ -55,17 +55,16 @@ pub fn awaited(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -
 pub fn loopback_listener(host: &OsHost) -> (Handle, Vec<u8>) {
     let listener = host.socket_listen(b"127.0.0.1:0".to_vec()).unwrap();
 
-    let port = host
-        .locked(&listener, |held| match &held.resource {
-            Some(OsResource::Listener(socket)) => socket
-                .local_addr()
-                .expect("a bound address")
-                .as_socket()
-                .expect("an IP address")
-                .port(),
-            _ => panic!("the listener is filed as one"),
-        })
-        .expect("the listener is filed");
+    let port = locked(&listener, |held| match &held.resource {
+        Some(OsResource::Listener(socket)) => socket
+            .local_addr()
+            .expect("a bound address")
+            .as_socket()
+            .expect("an IP address")
+            .port(),
+        _ => panic!("the listener is filed as one"),
+    })
+    .expect("the listener is filed");
 
     (listener, format!("127.0.0.1:{port}").into_bytes())
 }

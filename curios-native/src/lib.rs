@@ -27,9 +27,6 @@ use stop::*;
 mod host;
 use host::*;
 
-mod table;
-use table::*;
-
 mod blocking;
 pub use blocking::{Blocking, blocking};
 

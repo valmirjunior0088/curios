@@ -1,5 +1,5 @@
 use {
-    super::{Running, SerialPort, Spawned, Table, os_child, serial_devices},
+    super::{Running, SerialPort, Spawned, os_child, serial_devices},
     crate::{
         Direction, blocking, failure_from_error, lookup_address, names_a_variable, serial_frame,
         serial_speed,
@@ -130,7 +130,7 @@ static CLIENT_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     )
 });
 
-/// A non-stdio handle in [`OsHost`]'s unified table, tracking the BSD lifecycle with one concrete type per state: `file_open` files a `File`; `socket_open` mints an `Unconnected` socket, `socket_connect` turns it into a `Connected` one at once or into a `Connecting` one that `socket_finish_connect` settles (`socket_accept` mints a `Connected` one directly), and `socket_listen` mints a `Listener`. `tls_start` / `tls_start_server` upgrade a `Connected` socket in place to a `ClientTls` / `ServerTls` stream; `tls_server_config` files a host-owned `TlsConfig` token; `serial_open` files a `Serial` port, and `file_open` a `Fifo` or a `Descriptor` where the path names no regular file or directory. `handle_read`/`handle_write` serve `File`, `Connected`, both TLS streams, a `Descriptor`, a `Fifo` and a `Serial` port alike; `handle_close` drops any kind, releasing its descriptor.
+/// What a non-stdio handle of [`OsHost`]'s names, tracking the BSD lifecycle with one concrete type per state: `file_open` files a `File`; `socket_open` mints an `Unconnected` socket, `socket_connect` turns it into a `Connected` one at once or into a `Connecting` one that `socket_finish_connect` settles (`socket_accept` mints a `Connected` one directly), and `socket_listen` mints a `Listener`. `tls_start` / `tls_start_server` upgrade a `Connected` socket in place to a `ClientTls` / `ServerTls` stream; `tls_server_config` files a host-owned `TlsConfig`; `serial_open` files a `Serial` port, and `file_open` a `Fifo` or a `Descriptor` where the path names no regular file or directory. `handle_read`/`handle_write` serve `File`, `Connected`, both TLS streams, a `Descriptor`, a `Fifo` and a `Serial` port alike; `handle_close` drops any kind, releasing its descriptor.
 ///
 /// Every kind on which a peer decides — a socket in any state, an accepted stream, a pipe to a child, a FIFO or a device opened by path, a serial port — is filed non-blocking at the moment it is minted, so no row waits on a peer: a `handle_read`, `handle_write`, `socket_connect` or `socket_accept` that cannot progress answers `WouldBlock` and the host's wait between turns is the one place it sleeps. A regular file is synchronous, since the disk rather than a peer answers it.
 enum OsResource {
@@ -187,13 +187,13 @@ fn standard(handle: &Handle) -> Option<usize> {
         Handle::Stdin => Some(0),
         Handle::Stdout => Some(1),
         Handle::Stderr => Some(2),
-        Handle::Other(_) => None,
+        Handle::Held(_) => None,
     }
 }
 
 /// A resource as its handles reach it, behind the one lock that guards it.
 ///
-/// **No two are locked at once.** A lock is taken by [`OsHost::locked`] alone, for as long as one row needs that resource, and whatever the row needs of another is taken once it has let go. So a handle listed twice, or beside a watch of it, never waits on itself, and no order of locks has to be kept.
+/// **No two are locked at once.** A lock is taken by [`locked`] alone, for as long as one row needs that resource, and whatever the row needs of another is taken once it has let go. So a handle listed twice, or beside a watch of it, never waits on itself, and no order of locks has to be kept.
 struct Held {
     /// What it is now: none once it has been let go of, as a failed connect leaves its socket, and it then names nothing.
     resource: Option<OsResource>,
@@ -225,6 +225,54 @@ impl Held {
         }
 
         handed
+    }
+}
+
+/// Run `apply` over what `handle` names, under its lock alone, or answer none where it names nothing of this host's: a standard stream, or a reference to what another host opened. `apply` takes no other resource's lock.
+fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Held) -> R) -> Option<R> {
+    let Handle::Held(held) = handle else {
+        return None;
+    };
+    let mut held = held.downcast_ref::<Mutex<Held>>()?.lock().unwrap();
+
+    Some(apply(&mut held))
+}
+
+/// [`locked`] for a row that fails with `NotFound` where `handle` names nothing.
+fn found<R>(
+    handle: &Handle,
+    apply: impl FnOnce(&mut Held) -> Result<R, Failure>,
+) -> Result<R, Failure> {
+    locked(handle, apply).unwrap_or(Err(Failure::NotFound))
+}
+
+/// Let go of what `handle` names, at once, with what is held of its writes: every reference to it names nothing from here.
+fn let_go(handle: &Handle) {
+    locked(handle, |held| {
+        held.resource = None;
+        held.outbound = VecDeque::new();
+    });
+}
+
+/// A fresh handle for `resource`, behind a lock of its own and with nothing held of its writes.
+fn mint(resource: OsResource) -> Handle {
+    Handle::Held(Arc::new(Mutex::new(Held {
+        resource: Some(resource),
+        outbound: VecDeque::new(),
+    })))
+}
+
+/// Poll every reply of `on` whose future was woken since it was last polled, under that reply's lock, filing what one comes to in its place.
+fn settle_woken(on: &[Handle]) {
+    for handle in on {
+        locked(handle, |held| {
+            if let Some(OsResource::Later { answer, nudge }) = &mut held.resource
+                && nudge.woken.swap(false, Ordering::AcqRel)
+                && let Poll::Ready(settled) = polled(answer, nudge)
+            {
+                held.resource = Some(OsResource::Settled(settled));
+            }
+        });
     }
 }
 
@@ -276,7 +324,7 @@ impl Polled {
 }
 
 impl OsResource {
-    /// The descriptor a wait on this resource polls, shared, and the flags polled on its behalf for `asked`: none for one no poll can watch — a config token, a watch, a deadline or a reply.
+    /// The descriptor a wait on this resource polls, shared, and the flags polled on its behalf for `asked`: none for one no poll can watch — a TLS configuration, a watch, a deadline or a reply.
     fn shared(&self, asked: PollFlags) -> Option<Polled> {
         let through = |owner: Arc<dyn AsFd + Send + Sync>, asked, fifo| {
             Some(Polled {
@@ -516,10 +564,8 @@ impl Waits {
     }
 }
 
-/// The native-OS `Host`: stdio passes straight through, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — lives in one token-keyed table so the BSD-style lifecycle can transition a handle in place. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own table, monotonic clock origin, `args`, and lazily-opened wake pipe.
+/// The native-OS `Host`: stdio passes straight through, and every other handle — files, plain and TLS sockets, listeners, replies to come, TLS configs — is a reference to what it names (`Held`), so the BSD-style lifecycle transitions a handle in place and the host keeps no list of what is open. This is the host the CLI's `run` and a bundled executable execute under; tests reach for `MockHost` instead. Each instance is self-contained: its own monotonic clock origin, `args`, and lazily-opened wake pipe.
 pub struct OsHost {
-    /// One [`Table`] for every non-stdio handle, keyed by token bytes, each entry a resource behind a lock of its own ([`Held`]). It is locked to find, file or remove an entry and for nothing else, so never while a resource is. Files, unconnected sockets, connected streams, and listeners share it so the BSD lifecycle can transition a handle in place and `handle_close` releases any kind uniformly.
-    table: Mutex<Table<Arc<Mutex<Held>>>>,
     /// Monotonic origin: `clock_mono` reports elapsed time since this.
     start: std::time::Instant,
     /// The process arguments served by `proc_args` (argv\[0\] is the program name).
@@ -534,7 +580,7 @@ pub struct OsHost {
     bounded: [OnceLock<bool>; 2],
     /// Whether each standard stream is a FIFO, by its place among input, output and error, read the first time one is waited on. See [`OsHost::standard_fifo`].
     fifos: [OnceLock<bool>; 3],
-    /// Which standard streams the program closed, by their place among input, output and error: a closed one's token names nothing, as any closed handle's does. See [`OsHost::close_standard`].
+    /// Which standard streams the program closed, by their place among input, output and error: a closed one names nothing, as any closed handle does. See [`OsHost::close_standard`].
     closed: [AtomicBool; 3],
     /// What the host still holds of standard output's and standard error's writes, as [`Held`] holds any other handle's.
     outbound: [Mutex<VecDeque<u8>>; 2],
@@ -548,7 +594,6 @@ impl OsHost {
     /// Build a host whose `proc_args` are the given byte strings — used by the CLI to forward a program's own arguments instead of the `curios` process's.
     pub fn with_args(args: Vec<Vec<u8>>) -> Self {
         Self {
-            table: Mutex::new(Table::new()),
             start: std::time::Instant::now(),
             args,
             wake: OnceLock::new(),
@@ -570,39 +615,10 @@ impl OsHost {
         standard(handle).is_some_and(|place| self.closed[place].load(Ordering::Acquire))
     }
 
-    /// Run `apply` over what `handle` names, under its lock alone, or answer none where it names nothing this host filed. The table is let go of before the lock is taken, and `apply` takes no other resource's.
-    fn locked<R>(&self, handle: &Handle, apply: impl FnOnce(&mut Held) -> R) -> Option<R> {
-        let held = self.table.lock().unwrap().get(handle).cloned()?;
-        let mut held = held.lock().unwrap();
-
-        Some(apply(&mut held))
-    }
-
-    /// [`OsHost::locked`] for a row that fails with `NotFound` where `handle` names nothing.
-    fn found<R>(
-        &self,
-        handle: &Handle,
-        apply: impl FnOnce(&mut Held) -> Result<R, Failure>,
-    ) -> Result<R, Failure> {
-        self.locked(handle, apply).unwrap_or(Err(Failure::NotFound))
-    }
-
-    /// Let go of what `handle` names, at once: its entry, its resource, and what is held of its writes.
-    fn let_go(&self, handle: &Handle) {
-        let held = self.table.lock().unwrap().remove(handle);
-        if let Some(held) = held {
-            let mut held = held.lock().unwrap();
-            held.resource = None;
-            held.outbound = VecDeque::new();
-        }
-    }
-
     /// The descriptor a wait on `handle` polls for `asked`: a standard stream's own, a filed resource's, shared under its lock ([`OsResource::shared`]), and none for a handle that names nothing a poll can watch, a closed one and a closed standard stream included, so its waiter wakes at once into the call that says why.
     fn shared(&self, handle: &Handle, asked: PollFlags) -> Option<Polled> {
         let Some(place) = standard(handle) else {
-            return self
-                .locked(handle, |held| held.resource.as_ref()?.shared(asked))
-                .flatten();
+            return locked(handle, |held| held.resource.as_ref()?.shared(asked)).flatten();
         };
         if self.closed(handle) {
             return None;
@@ -638,7 +654,7 @@ impl OsHost {
         let mut later = false;
 
         for (place, handle) in on.iter().enumerate() {
-            let watch = self.locked(handle, |held| {
+            let watch = locked(handle, |held| {
                 match &held.resource {
                     Some(OsResource::Later { .. }) => later = true,
                     Some(OsResource::Watch { target, asked }) => {
@@ -678,34 +694,19 @@ impl OsHost {
         (waits, reports)
     }
 
-    /// Poll every reply of `on` whose future was woken since it was last polled, under that reply's lock, filing what one comes to in its place.
-    fn settle_woken(&self, on: &[Handle]) {
-        for handle in on {
-            self.locked(handle, |held| {
-                if let Some(OsResource::Later { answer, nudge }) = &mut held.resource
-                    && nudge.woken.swap(false, Ordering::AcqRel)
-                    && let Poll::Ready(settled) = polled(answer, nudge)
-                {
-                    held.resource = Some(OsResource::Settled(settled));
-                }
-            });
-        }
-    }
-
     /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the process's, what it was when the process began.
     fn standard_fifo(&self, place: usize, fd: BorrowedFd<'_>) -> bool {
         *self.fifos[place].get_or_init(|| fifo(fd))
     }
 
-    /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. The null device then takes the descriptor's number, which lets go of the stream — its reader reads the end, its writer meets a broken pipe, once nothing else holds it — and keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the stream held until the process exits, its token naming nothing all the same.
+    /// Close the standard stream at `place`, which `io` names. A terminal the program switched raw is restored first, while the descriptor still reaches it. The null device then takes the descriptor's number, which lets go of the stream — its reader reads the end, its writer meets a broken pipe, once nothing else holds it — and keeps the number from whatever is opened next, so nothing is ever read or written through it by mistake. A null device the system refuses leaves the stream held until the process exits, its handle naming nothing all the same.
     fn close_standard(&self, io: &Handle, place: usize) {
         if self.closed[place].swap(true, Ordering::AcqRel) {
             return;
         }
 
-        let token = io.bytes();
         let mut records = self.taken.lock().unwrap();
-        if let Some(index) = records.iter().position(|taken| taken.token == token) {
+        if let Some(index) = records.iter().position(|taken| taken.handle == *io) {
             let _ = give_back(&records.remove(index));
         }
         drop(records);
@@ -810,16 +811,13 @@ impl OsHost {
             Handle::Stdin => Some(apply(std::io::stdin().as_fd())),
             Handle::Stdout => Some(apply(std::io::stdout().as_fd())),
             Handle::Stderr => Some(apply(std::io::stderr().as_fd())),
-            Handle::Other(_) => self
-                .locked(handle, |held| match &held.resource {
-                    Some(OsResource::File(file)) => Some(apply(file.as_fd())),
-                    Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => {
-                        Some(apply(fd.as_fd()))
-                    }
-                    Some(OsResource::Serial(port)) => Some(apply(port.as_fd())),
-                    _ => None,
-                })
-                .flatten(),
+            Handle::Held(_) => locked(handle, |held| match &held.resource {
+                Some(OsResource::File(file)) => Some(apply(file.as_fd())),
+                Some(OsResource::Descriptor(fd) | OsResource::Fifo(fd)) => Some(apply(fd.as_fd())),
+                Some(OsResource::Serial(port)) => Some(apply(port.as_fd())),
+                _ => None,
+            })
+            .flatten(),
         }
     }
 
@@ -833,7 +831,7 @@ impl OsHost {
             (Handle::Stdin, Direction::Read)
             | (Handle::Stdout | Handle::Stderr, Direction::Write) => Ok(()),
             (Handle::Stdin | Handle::Stdout | Handle::Stderr, _) => Err(bad_descriptor()),
-            (Handle::Other(_), _) => self.found(handle, |held| match &held.resource {
+            (Handle::Held(_), _) => found(handle, |held| match &held.resource {
                 Some(
                     OsResource::File(_)
                     | OsResource::Connected(_)
@@ -846,14 +844,6 @@ impl OsHost {
                 _ => Err(Failure::NotFound),
             }),
         }
-    }
-
-    /// Mint a fresh handle for `resource`, behind a lock of its own and with nothing held of its writes (see [`Table::mint`]).
-    fn mint(&self, resource: OsResource) -> Handle {
-        self.table.lock().unwrap().mint(Arc::new(Mutex::new(Held {
-            resource: Some(resource),
-            outbound: VecDeque::new(),
-        })))
     }
 
     /// The wake pipe, read empty for a look at what it wakes, where one is open.
@@ -886,9 +876,9 @@ impl Drop for OsHost {
     }
 }
 
-/// A terminal `tty_take` took: its handle's token, a descriptor of its own on the terminal, the termios it had, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no handle table.
+/// A terminal `tty_take` took: its handle, which keeps it open until it is given back, a descriptor of its own on the terminal, the termios it had, and the bytes that undo what the program set on it. The descriptor is the record's, so a terminal is given back however its handle went and from a thread that holds no handle table.
 struct Taken {
-    token: Vec<u8>,
+    handle: Handle,
     fd: OwnedFd,
     saved: Termios,
     leave: Vec<u8>,
@@ -1044,10 +1034,10 @@ impl HostOps for OsHost {
                 .map_err(std::io::Error::from)
                 .map_err(failure_from_error)?;
 
-            return Ok(self.mint(OsResource::File(Arc::new(file))));
+            return Ok(mint(OsResource::File(Arc::new(file))));
         }
 
-        Ok(self.mint(match kind.is_fifo() {
+        Ok(mint(match kind.is_fifo() {
             true => OsResource::Fifo(Arc::new(OwnedFd::from(file))),
             false => OsResource::Descriptor(Arc::new(OwnedFd::from(file))),
         }))
@@ -1073,7 +1063,7 @@ impl HostOps for OsHost {
             .and_then(|socket| socket.set_nonblocking(true).map(|()| socket));
 
         created
-            .map(|socket| self.mint(OsResource::Unconnected(Arc::new(socket))))
+            .map(|socket| mint(OsResource::Unconnected(Arc::new(socket))))
             .map_err(failure_from_error)
     }
 
@@ -1084,7 +1074,7 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::NotFound),
         };
 
-        self.found(&io, |held| {
+        found(&io, |held| {
             let Some(OsResource::Unconnected(socket)) = &held.resource else {
                 return Err(Failure::NotFound);
             };
@@ -1115,7 +1105,7 @@ impl HostOps for OsHost {
     }
 
     fn socket_finish_connect(&self, io: Handle) -> Result<(), Failure> {
-        self.found(&io, |held| {
+        found(&io, |held| {
             let socket = match &held.resource {
                 Some(OsResource::Connecting(socket)) => Arc::clone(socket),
                 // A connect that completed synchronously was never pending, so settling it is a no-op rather than a fault.
@@ -1156,7 +1146,7 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::TlsError),
         };
 
-        self.found(&io, |held| {
+        found(&io, |held| {
             let Some(OsResource::Connected(socket)) = &held.resource else {
                 return Err(Failure::NotFound);
             };
@@ -1193,12 +1183,12 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::TlsError),
         };
 
-        Ok(self.mint(OsResource::TlsConfig(config)))
+        Ok(mint(OsResource::TlsConfig(config)))
     }
 
     fn tls_start_server(&self, io: Handle, cfg: Handle) -> Result<(), Failure> {
         // The config is shared out under its own lock, let go of before the socket's is taken, and its handle keeps it for reuse.
-        let config = self.found(&cfg, |held| match &held.resource {
+        let config = found(&cfg, |held| match &held.resource {
             Some(OsResource::TlsConfig(config)) => Ok(Arc::clone(config)),
             _ => Err(Failure::NotFound),
         })?;
@@ -1209,7 +1199,7 @@ impl HostOps for OsHost {
             Err(_) => return Err(Failure::TlsError),
         };
 
-        self.found(&io, |held| {
+        found(&io, |held| {
             let Some(OsResource::Connected(socket)) = &held.resource else {
                 return Err(Failure::NotFound);
             };
@@ -1243,20 +1233,20 @@ impl HostOps for OsHost {
             });
 
         listening
-            .map(|socket| self.mint(OsResource::Listener(Arc::new(socket))))
+            .map(|socket| mint(OsResource::Listener(Arc::new(socket))))
             .map_err(failure_from_error)
     }
 
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
         // The listener is non-blocking, so the accept answers at once under the lock: `WouldBlock` with nothing pending, else the stream. `accept4` hands the stream over blocking whatever the listener's flag, so it is switched here, since its reader suspends on it rather than block.
-        let accepted = self.found(&io, |held| match &held.resource {
+        let accepted = found(&io, |held| match &held.resource {
             Some(OsResource::Listener(socket)) => Ok(socket.accept()),
             _ => Err(Failure::NotFound),
         })?;
 
         accepted
             .and_then(|(stream, _)| stream.set_nonblocking(true).map(|()| stream))
-            .map(|stream| self.mint(OsResource::Connected(Arc::new(stream))))
+            .map(|stream| mint(OsResource::Connected(Arc::new(stream))))
             .map_err(failure_from_error)
     }
 
@@ -1265,12 +1255,12 @@ impl HostOps for OsHost {
         asked.set(PollFlags::IN, readable);
         asked.set(PollFlags::OUT, writable);
 
-        self.mint(OsResource::Watch { target: h, asked })
+        mint(OsResource::Watch { target: h, asked })
     }
 
     fn handle_ready(&self, on: Vec<Handle>) -> Vec<u8> {
         let wake = self.looked();
-        self.settle_woken(&on);
+        settle_woken(&on);
         let (waits, mut reports) = self.waits(&on, std::time::Instant::now(), wake);
 
         // A poll the system refuses says nothing of any watch, so each reports ready, and its waiter wakes into the call that says why.
@@ -1288,7 +1278,7 @@ impl HostOps for OsHost {
         // A poll ends at a watch's event, at the soonest deadline or where a reply to come wakes; one that ends with nothing of `on` ready looks again.
         loop {
             let wake = self.looked();
-            self.settle_woken(&on);
+            settle_woken(&on);
             let (waits, reports) = self.waits(&on, std::time::Instant::now(), wake);
             if reports.contains(&EventCodes::READY) {
                 return Ok(());
@@ -1328,7 +1318,7 @@ impl HostOps for OsHost {
             None => {
                 // A terminal still taken is given back while its descriptor still reaches it.
                 let _ = self.tty_give(io.clone());
-                self.let_go(&io);
+                let_go(&io);
             }
         }
     }
@@ -1342,37 +1332,36 @@ impl HostOps for OsHost {
 
         match polled(&mut answer, &nudge) {
             Poll::Ready(settled) => Ok(settled),
-            Poll::Pending => Err(self.mint(OsResource::Later { answer, nudge })),
+            Poll::Pending => Err(mint(OsResource::Later { answer, nudge })),
         }
     }
 
     fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-        let come = self
-            .locked(&h, |held| match &mut held.resource {
-                // Polled whether or not it was woken: a future is free to be polled early, and the call that asks again is the one place nothing else would.
-                Some(OsResource::Later { answer, nudge }) => {
-                    nudge.woken.store(false, Ordering::Release);
+        let come = locked(&h, |held| match &mut held.resource {
+            // Polled whether or not it was woken: a future is free to be polled early, and the call that asks again is the one place nothing else would.
+            Some(OsResource::Later { answer, nudge }) => {
+                nudge.woken.store(false, Ordering::Release);
 
-                    Some(polled(answer, nudge))
+                Some(polled(answer, nudge))
+            }
+            resource => {
+                match resource.take_if(|resource| matches!(resource, OsResource::Settled(_))) {
+                    Some(OsResource::Settled(settled)) => Some(Poll::Ready(settled)),
+                    _ => None,
                 }
-                resource => {
-                    match resource.take_if(|resource| matches!(resource, OsResource::Settled(_))) {
-                        Some(OsResource::Settled(settled)) => Some(Poll::Ready(settled)),
-                        _ => None,
-                    }
-                }
-            })
-            .flatten();
+            }
+        })
+        .flatten();
 
         match come {
             Some(Poll::Pending) => Ok(None),
             Some(Poll::Ready(settled)) => {
-                self.let_go(&h);
+                let_go(&h);
 
                 Ok(Some(settled))
             }
             None => Err(Refusal(
-                "the call asks again with a token that names no reply this host holds".to_string(),
+                "the call asks again with a handle that names no reply this host holds".to_string(),
             )),
         }
     }
@@ -1402,8 +1391,8 @@ impl HostOps for OsHost {
             }
             // The output streams are open to write only, as a descriptor opened to write is.
             Handle::Stdout | Handle::Stderr => return Err(bad_descriptor()),
-            Handle::Other(_) => {
-                return self.found(&io, |held| {
+            Handle::Held(_) => {
+                return found(&io, |held| {
                     let result = match &mut held.resource {
                         Some(OsResource::File(file)) => (&**file).read(&mut buffer),
                         Some(OsResource::Connected(socket)) => (&**socket).read(&mut buffer),
@@ -1457,7 +1446,7 @@ impl HostOps for OsHost {
 
                 self.standard_handed_on(stream, &mut held)
             }
-            None => self.found(&io, |held| {
+            None => found(&io, |held| {
                 taken_in(&mut held.outbound, bytes)?;
 
                 held.handed_on()
@@ -1475,12 +1464,12 @@ impl HostOps for OsHost {
 
                 self.standard_handed_on(stream, &mut self.outbound[stream].lock().unwrap())
             }
-            None => self.found(&io, Held::handed_on),
+            None => found(&io, Held::handed_on),
         }
     }
 
     fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
-        self.found(&io, |held| {
+        found(&io, |held| {
             // Only a connected stream has a sending half of its own, and only once what is held of its writes is handed on is it ended.
             let finishes = matches!(
                 held.resource,
@@ -1521,7 +1510,7 @@ impl HostOps for OsHost {
             Err(_) => Some(self.start),
         };
 
-        self.mint(OsResource::Deadline(at))
+        mint(OsResource::Deadline(at))
     }
 
     fn rand_bytes(&self, count: u64) -> Result<Vec<u8>, Refusal> {
@@ -1556,17 +1545,15 @@ impl HostOps for OsHost {
     }
 
     fn tty_take(&self, io: Handle, leave: Vec<u8>) -> Result<(), Failure> {
-        let token = io.bytes();
-
         let outcome = self.with_fd(&io, |fd| {
             let current = tcgetattr(fd)?;
             let mut records = self.taken.lock().unwrap();
 
-            match records.iter_mut().find(|taken| taken.token == token) {
+            match records.iter_mut().find(|taken| taken.handle == io) {
                 // Taken again: the termios first recorded stays, so raw settings never stand for the ones the program found.
                 Some(taken) => taken.leave = leave,
                 None => records.push(Taken {
-                    token,
+                    handle: io.clone(),
                     fd: rustix::io::dup(fd)?,
                     saved: current.clone(),
                     leave,
@@ -1591,12 +1578,10 @@ impl HostOps for OsHost {
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
-        let token = io.bytes();
-
         let outcome = self.with_fd(&io, |_| {
             let mut records = self.taken.lock().unwrap();
 
-            match records.iter().position(|taken| taken.token == token) {
+            match records.iter().position(|taken| taken.handle == io) {
                 Some(index) => give_back(&records.remove(index)),
                 // Never taken: there is nothing to give back.
                 None => Ok(()),
@@ -1641,13 +1626,13 @@ impl HostOps for OsHost {
         };
 
         SerialPort::open(&path, speed, frame)
-            .map(|port| self.mint(OsResource::Serial(Arc::new(port))))
+            .map(|port| mint(OsResource::Serial(Arc::new(port))))
             .map_err(|errno| failure_from_error(std::io::Error::from(errno)))
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {
         // Decided by the kind filed rather than by asking the kernel, so a handle that is not a port — a standard stream among them — is `NotFound` whatever its descriptor's driver would say.
-        self.found(&io, |held| match &held.resource {
+        found(&io, |held| match &held.resource {
             Some(OsResource::Serial(port)) => port
                 .control(op, on)
                 .map_err(|errno| failure_from_error(std::io::Error::from(errno))),
@@ -1656,7 +1641,7 @@ impl HostOps for OsHost {
     }
 
     fn serial_drain(&self, io: Handle) -> Later<Result<(), Failure>> {
-        let drain = self.found(&io, |held| match &held.resource {
+        let drain = found(&io, |held| match &held.resource {
             Some(OsResource::Serial(port)) => port.drain(),
             _ => Err(Failure::NotFound),
         });
@@ -1768,14 +1753,13 @@ impl HostOps for OsHost {
         } = os_child::spawn(&argv, &cwd, &env, (stdin, stdout, stderr))?;
 
         // Each piped stream's parent end, non-blocking already, filed as a `Descriptor` the stream rows serve as they serve any pipe.
-        let file =
-            |fd: Option<OwnedFd>| fd.map(|fd| self.mint(OsResource::Descriptor(Arc::new(fd))));
+        let file = |fd: Option<OwnedFd>| fd.map(|fd| mint(OsResource::Descriptor(Arc::new(fd))));
 
         Ok(ChildHandles {
             stdin: file(stdin),
             stdout: file(stdout),
             stderr: file(stderr),
-            child: self.mint(OsResource::Child {
+            child: mint(OsResource::Child {
                 running: Arc::new(child),
             }),
         })
@@ -1783,14 +1767,14 @@ impl HostOps for OsHost {
 
     fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
         // Reached once a watch of the child's handle is ready, so the end is recorded; an early call leaves the handle intact and reports `WouldBlock`. Once answered — an exit, or the failure that kept the reaper from observing one — the handle is consumed.
-        let end = self.found(&child, |held| match &held.resource {
+        let end = found(&child, |held| match &held.resource {
             Some(OsResource::Child { running }) => Ok(running.end()),
             _ => Err(Failure::NotFound),
         })?;
 
         match end {
             Some(end) => {
-                self.let_go(&child);
+                let_go(&child);
 
                 end
             }
@@ -1799,7 +1783,7 @@ impl HostOps for OsHost {
     }
 
     fn proc_kill(&self, child: Handle) -> Result<(), Failure> {
-        self.found(&child, |held| match &held.resource {
+        found(&child, |held| match &held.resource {
             Some(OsResource::Child { running }) => running.kill(),
             _ => Err(Failure::NotFound),
         })

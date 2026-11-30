@@ -1,5 +1,5 @@
 use {
-    crate::{Direction, Table, lookup_address, names_a_variable, serial_frame, serial_speed},
+    crate::{Direction, lookup_address, names_a_variable, serial_frame, serial_speed},
     curios_abi::{
         Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, ErrnoCodes, EventCodes, Failure,
         FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
@@ -462,7 +462,7 @@ enum MockResource {
     Inbound(MockServer),
     Socket,
     Listener,
-    /// A server TLS config token minted by `tls_server_config`. The scripted host runs cleartext, so it carries no real configuration — it only marks the handle so `tls_start_server` can recognise it.
+    /// A server TLS configuration minted by `tls_server_config`. The scripted host runs cleartext, so it carries no real configuration — it only marks the handle so `tls_start_server` can recognise it.
     TlsConfig,
     Serial(MockSerial),
     /// The controlling terminal `file_open` answers at `/dev/tty`: it reads the scripted standard input and writes where standard output does, as a terminal behind both streams is one device with one queue of keys.
@@ -502,8 +502,63 @@ impl MockResource {
     }
 }
 
-/// A resource as its handles reach it, behind the one lock that guards it: none once it has been let go of. As in the native host, no two are locked at once, each being locked by [`MockHost::locked`] alone.
-type Filed = Arc<Mutex<Option<MockResource>>>;
+/// A resource as its handles reach it, behind the one lock that guards it: none once it has been let go of. As in the native host, no two are locked at once, each being locked by [`locked`] alone.
+type Filed = Mutex<Option<MockResource>>;
+
+/// Run `apply` over what `handle` names, under its lock alone, or answer none where it names nothing of a scripted host's. `apply` takes no other resource's lock.
+fn locked<R>(handle: &Handle, apply: impl FnOnce(&mut Option<MockResource>) -> R) -> Option<R> {
+    let Handle::Held(filed) = handle else {
+        return None;
+    };
+    let mut resource = filed.downcast_ref::<Filed>()?.lock().unwrap();
+
+    Some(apply(&mut resource))
+}
+
+/// [`locked`] for a row that fails with `NotFound` where `handle` names nothing.
+fn found<R>(
+    handle: &Handle,
+    apply: impl FnOnce(&mut Option<MockResource>) -> Result<R, Failure>,
+) -> Result<R, Failure> {
+    locked(handle, apply).unwrap_or(Err(Failure::NotFound))
+}
+
+/// Whether `handle` names a resource `kind` holds of.
+fn names(handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> bool {
+    locked(handle, |resource| resource.as_ref().is_some_and(kind)).unwrap_or(false)
+}
+
+/// Let go of what `handle` names, answering what it was.
+fn let_go(handle: &Handle) -> Option<MockResource> {
+    locked(handle, Option::take).flatten()
+}
+
+/// Whether `handle` names the controlling terminal.
+fn terminal(handle: &Handle) -> bool {
+    names(handle, |resource| {
+        matches!(resource, MockResource::Terminal)
+    })
+}
+
+/// Whether a watch of `handle` asking to write is ready.
+fn write_ready(handle: &Handle) -> bool {
+    match handle {
+        Handle::Stdin | Handle::Stdout | Handle::Stderr => true,
+        Handle::Held(_) => locked(handle, |resource| match resource {
+            // The connect is due once it has been waited on, and the wait is answered at once: the next `socket_finish_connect` settles it.
+            Some(MockResource::Connecting { due, .. }) => {
+                *due = true;
+
+                true
+            }
+            // A child's handle is waited on for its end alone, and is never written.
+            Some(MockResource::Child(_)) => false,
+            // Nothing a script holds refuses a write for want of room.
+            Some(_) | None => true,
+        })
+        .unwrap_or(true),
+    }
+}
 
 /// Whether the reply `resource` is has come, polled again where it woke since it was last looked at, and filed as what it came to once it has; what is no reply still to come is ready.
 fn has_come(resource: &mut Option<MockResource>) -> bool {
@@ -533,7 +588,7 @@ fn standard(handle: &Handle) -> Option<usize> {
         Handle::Stdin => Some(0),
         Handle::Stdout => Some(1),
         Handle::Stderr => Some(2),
-        Handle::Other(_) => None,
+        Handle::Held(_) => None,
     }
 }
 
@@ -549,8 +604,6 @@ pub struct MockHost {
     errors: Arc<Mutex<Vec<u8>>>,
     /// The in-memory filesystem backing `file_open`/`handle_read`/`handle_write`/`handle_close`. Shared with [`MockIo::file`].
     files: MockFileSystem,
-    /// One table for every non-stdio handle, keyed by token bytes: open files, outbound/inbound connections, and unconnected/listening sockets. The BSD lifecycle transitions a handle in place (`socket_open` → `socket_connect`) and `handle_close` releases any kind uniformly — the scripted mirror of `OsHost`'s real-resource table. Shared with [`MockIo::held`].
-    table: Arc<Mutex<Table<Filed>>>,
     /// Every handle the host has answered, in the order it made them. Shared with [`MockIo::held`], which reads which of them the table still files.
     minted: Arc<Mutex<Vec<Handle>>>,
     /// Scripted network endpoints: `host:port` → the peer a connection reads from. Read-only during the run; connecting elsewhere is refused.
@@ -573,7 +626,7 @@ pub struct MockHost {
     clock_mono_seq: Mutex<VecDeque<(i64, u64)>>,
     /// The mock's one timeline, in nanoseconds: what `clock_mono` reads and deadlines are due on. A scripted reading moves it forward, and a wait moves it to the soonest deadline it holds out for, so no reading after a wait is before the deadline it woke for.
     clock: Mutex<i128>,
-    /// Which standard streams the program closed, by their place among input, output and error: a closed one's token names nothing, as the native host answers it.
+    /// Which standard streams the program closed, by their place among input, output and error: a closed one names nothing, as the native host answers it.
     closed: Mutex<[bool; 3]>,
     /// Deterministic xorshift64 state backing `rand_bytes`.
     rng: Mutex<u64>,
@@ -583,8 +636,8 @@ pub struct MockHost {
     env: HashMap<Vec<u8>, Vec<u8>>,
     /// Every switch of a terminal, in order: `true` where `tty_take` took one and `false` where it was given back. Shared with [`MockIo::raw_modes`], so a test can see that a scope took the terminal and gave it back.
     raw_modes: Arc<Mutex<Vec<bool>>>,
-    /// Every terminal taken and not yet given back, by its handle's token, with the leave bytes a give writes to it.
-    taken: Mutex<Vec<(Vec<u8>, Vec<u8>)>>,
+    /// Every terminal taken and not yet given back, by its handle, with the leave bytes a give writes to it.
+    taken: Mutex<Vec<(Handle, Vec<u8>)>>,
     /// Terminal sizes served in order, repeating the last; an empty script answers `ENOTTY` as a host with no terminal does.
     tty_sizes: Mutex<VecDeque<(u64, u64)>>,
     /// The scripted working directory `proc_cwd` answers.
@@ -693,40 +746,6 @@ impl MockHost {
         MockHostBuilder::default()
     }
 
-    /// Run `apply` over what `handle` names, under its lock alone, or answer none where it names nothing this host filed. The table is let go of before the lock is taken, and `apply` takes no other resource's.
-    fn locked<R>(
-        &self,
-        handle: &Handle,
-        apply: impl FnOnce(&mut Option<MockResource>) -> R,
-    ) -> Option<R> {
-        let filed = self.table.lock().unwrap().get(handle).cloned()?;
-        let mut resource = filed.lock().unwrap();
-
-        Some(apply(&mut resource))
-    }
-
-    /// [`MockHost::locked`] for a row that fails with `NotFound` where `handle` names nothing.
-    fn found<R>(
-        &self,
-        handle: &Handle,
-        apply: impl FnOnce(&mut Option<MockResource>) -> Result<R, Failure>,
-    ) -> Result<R, Failure> {
-        self.locked(handle, apply).unwrap_or(Err(Failure::NotFound))
-    }
-
-    /// Whether `handle` names a resource `kind` holds of.
-    fn names(&self, handle: &Handle, kind: impl FnOnce(&MockResource) -> bool) -> bool {
-        self.locked(handle, |resource| resource.as_ref().is_some_and(kind))
-            .unwrap_or(false)
-    }
-
-    /// Let go of what `handle` names, its entry and its resource, answering what it was.
-    fn let_go(&self, handle: &Handle) -> Option<MockResource> {
-        let filed = self.table.lock().unwrap().remove(handle)?;
-
-        filed.lock().unwrap().take()
-    }
-
     /// Whether `handle` is a standard stream the program closed.
     fn closed(&self, handle: &Handle) -> bool {
         standard(handle).is_some_and(|place| self.closed.lock().unwrap()[place])
@@ -744,7 +763,7 @@ impl MockHost {
             (Handle::Stdin, Direction::Read)
             | (Handle::Stdout | Handle::Stderr, Direction::Write) => Ok(()),
             (Handle::Stdin | Handle::Stdout | Handle::Stderr, _) => wrong_way,
-            (Handle::Other(_), _) => self.found(handle, |resource| match (resource, direction) {
+            (Handle::Held(_), _) => found(handle, |resource| match (resource, direction) {
                 (Some(MockResource::File(open)), Direction::Read)
                     if !matches!(open.mode, Mode::Read | Mode::ReadWrite) =>
                 {
@@ -789,10 +808,10 @@ impl MockHost {
             .push(SocketEvent::Wrote(count));
     }
 
-    /// Mint a fresh handle for `resource`, behind a lock of its own (see [`Table::mint`]), and record that it was answered.
+    /// Mint a fresh handle for `resource`, behind a lock of its own, and record that it was answered.
     fn mint(&self, resource: MockResource) -> Handle {
-        let filed = Arc::new(Mutex::new(Some(resource)));
-        let handle = self.table.lock().unwrap().mint(filed);
+        let filed: Filed = Mutex::new(Some(resource));
+        let handle = Handle::Held(Arc::new(filed));
         self.minted.lock().unwrap().push(handle.clone());
 
         handle
@@ -809,26 +828,23 @@ impl MockHost {
             Handle::Stdin => self.input_ready(),
             // The output streams answer a read at once, with the refusal a stream open only to write gives.
             Handle::Stdout | Handle::Stderr => true,
-            Handle::Other(_) => self
-                .locked(handle, |resource| match resource {
-                    Some(MockResource::Terminal) => self.input_ready(),
-                    Some(MockResource::Outbound(stream) | MockResource::Piped(stream)) => {
-                        stream.arm()
-                    }
-                    Some(MockResource::Inbound(conn)) => conn.bytes.arm(),
-                    Some(MockResource::Serial(port)) => {
-                        port.bytes.arm();
+            Handle::Held(_) => locked(handle, |resource| match resource {
+                Some(MockResource::Terminal) => self.input_ready(),
+                Some(MockResource::Outbound(stream) | MockResource::Piped(stream)) => stream.arm(),
+                Some(MockResource::Inbound(conn)) => conn.bytes.arm(),
+                Some(MockResource::Serial(port)) => {
+                    port.bytes.arm();
 
-                        true
-                    }
-                    // A connect settles as readiness to write, and a socket still connecting has nothing to read.
-                    Some(MockResource::Connecting { .. }) => false,
-                    // A child is readable once it has ended, which is when `proc_wait` answers.
-                    Some(MockResource::Child(child)) => child.exit.is_some(),
-                    Some(_) | None => true,
-                })
-                // An unknown handle — closed, say — is ready, as the native host reports its failure, so a waiter wakes into the call that reports why.
-                .unwrap_or(true),
+                    true
+                }
+                // A connect settles as readiness to write, and a socket still connecting has nothing to read.
+                Some(MockResource::Connecting { .. }) => false,
+                // A child is readable once it has ended, which is when `proc_wait` answers.
+                Some(MockResource::Child(child)) => child.exit.is_some(),
+                Some(_) | None => true,
+            })
+            // An unknown handle — closed, say — is ready, as the native host reports its failure, so a waiter wakes into the call that reports why.
+            .unwrap_or(true),
         }
     }
 
@@ -844,48 +860,20 @@ impl MockHost {
         true
     }
 
-    /// Whether `handle` names the controlling terminal.
-    fn terminal(&self, handle: &Handle) -> bool {
-        self.names(handle, |resource| {
-            matches!(resource, MockResource::Terminal)
-        })
-    }
-
-    /// Give back the terminal `token` names where it is still taken: its leave bytes are written where the terminal writes, and the switch is recorded.
-    fn give_back(&self, token: &[u8]) {
+    /// Give back the terminal `io` names where it is still taken: its leave bytes are written where the terminal writes, and the switch is recorded.
+    fn give_back(&self, io: &Handle) {
         let mut taken = self.taken.lock().unwrap();
 
-        if let Some(index) = taken.iter().position(|(held, _)| held == token) {
+        if let Some(index) = taken.iter().position(|(held, _)| held == io) {
             let (_, leave) = taken.remove(index);
             self.output.lock().unwrap().extend_from_slice(&leave);
             self.raw_modes.lock().unwrap().push(false);
         }
     }
 
-    /// Whether a watch of `handle` asking to write is ready.
-    fn write_ready(&self, handle: &Handle) -> bool {
-        match handle {
-            Handle::Stdin | Handle::Stdout | Handle::Stderr => true,
-            Handle::Other(_) => self
-                .locked(handle, |resource| match resource {
-                    // The connect is due once it has been waited on, and the wait is answered at once: the next `socket_finish_connect` settles it.
-                    Some(MockResource::Connecting { due, .. }) => {
-                        *due = true;
-
-                        true
-                    }
-                    // A child's handle is waited on for its end alone, and is never written.
-                    Some(MockResource::Child(_)) => false,
-                    // Nothing a script holds refuses a write for want of room.
-                    Some(_) | None => true,
-                })
-                .unwrap_or(true),
-        }
-    }
-
     /// Whether `handle` is ready now, as `handle_ready` reports it: a watch once its handle is ready for what it asks, a deadline once the clock has reached it, a reply filed for later once it has come, and anything else at once.
     fn ready(&self, handle: &Handle) -> bool {
-        let watch = self.locked(handle, |resource| match resource {
+        let watch = locked(handle, |resource| match resource {
             Some(MockResource::Watch {
                 target,
                 readable,
@@ -896,10 +884,10 @@ impl MockHost {
 
         // A watch's target is looked at under its own lock, once the watch's is let go of.
         if let Some((target, readable, writable)) = watch.flatten() {
-            return readable && self.read_ready(&target) || writable && self.write_ready(&target);
+            return readable && self.read_ready(&target) || writable && write_ready(&target);
         }
 
-        self.locked(handle, |resource| match resource {
+        locked(handle, |resource| match resource {
             Some(MockResource::Deadline { at }) => *at <= *self.clock.lock().unwrap(),
             resource => has_come(resource),
         })
@@ -959,7 +947,7 @@ impl HostOps for MockHost {
     }
 
     fn socket_connect(&self, io: Handle, addr: Vec<u8>) -> Result<(), Failure> {
-        self.found(&io, |resource| {
+        found(&io, |resource| {
             // The handle must be an unconnected socket minted by `socket_open`; consume it up front so a refusal leaves no half-open handle behind.
             if !matches!(resource, Some(MockResource::Socket)) {
                 return Err(Failure::NotFound);
@@ -988,7 +976,7 @@ impl HostOps for MockHost {
     }
 
     fn socket_finish_connect(&self, io: Handle) -> Result<(), Failure> {
-        self.found(&io, |resource| match resource {
+        found(&io, |resource| match resource {
             Some(MockResource::Connecting { due: false, .. }) => Err(Failure::WouldBlock),
             Some(MockResource::Connecting { due: true, .. }) => {
                 let Some(MockResource::Connecting { outcome, .. }) = resource.take() else {
@@ -1006,7 +994,7 @@ impl HostOps for MockHost {
 
     fn tls_start(&self, io: Handle, _sni: Vec<u8>) -> Result<(), Failure> {
         // The scripted host serves cleartext; a client TLS upgrade is a no-op identity over the existing outbound connection.
-        match self.names(&io, |resource| {
+        match names(&io, |resource| {
             matches!(resource, MockResource::Outbound(_))
         }) {
             true => Ok(()),
@@ -1015,14 +1003,14 @@ impl HostOps for MockHost {
     }
 
     fn tls_server_config(&self, _cert: Vec<u8>, _key: Vec<u8>) -> Result<Handle, Failure> {
-        // No real config under test — just mint a token the handle table can hand back to `tls_start_server`.
+        // No real config under test — just mint a handle a program can hand back to `tls_start_server`.
         Ok(self.mint(MockResource::TlsConfig))
     }
 
     fn tls_start_server(&self, io: Handle, cfg: Handle) -> Result<(), Failure> {
-        // A no-op identity over the accepted connection, given a config token, each looked at under its own lock alone.
-        let has_config = self.names(&cfg, |resource| matches!(resource, MockResource::TlsConfig));
-        let has_conn = self.names(&io, |resource| matches!(resource, MockResource::Inbound(_)));
+        // A no-op identity over the accepted connection, given a configuration, each looked at under its own lock alone.
+        let has_config = names(&cfg, |resource| matches!(resource, MockResource::TlsConfig));
+        let has_conn = names(&io, |resource| matches!(resource, MockResource::Inbound(_)));
 
         match has_config && has_conn {
             true => Ok(()),
@@ -1035,7 +1023,7 @@ impl HostOps for MockHost {
     }
 
     fn socket_accept(&self, io: Handle) -> Result<Handle, Failure> {
-        if !self.names(&io, |resource| matches!(resource, MockResource::Listener)) {
+        if !names(&io, |resource| matches!(resource, MockResource::Listener)) {
             return Err(Failure::NotFound);
         }
 
@@ -1059,7 +1047,7 @@ impl HostOps for MockHost {
     }
 
     fn handle_finish(&self, io: Handle) -> Result<(), Failure> {
-        self.found(&io, |resource| {
+        found(&io, |resource| {
             let stream = match resource {
                 Some(MockResource::Inbound(conn)) => &mut conn.bytes,
                 Some(MockResource::Outbound(stream)) => stream,
@@ -1093,7 +1081,7 @@ impl HostOps for MockHost {
             };
         }
 
-        if !self.names(&io, |_| true) {
+        if !names(&io, |_| true) {
             return Err(Failure::NotFound);
         }
 
@@ -1144,7 +1132,7 @@ impl HostOps for MockHost {
             let soonest = on
                 .iter()
                 .filter_map(|handle| {
-                    self.locked(handle, |resource| match resource {
+                    locked(handle, |resource| match resource {
                         Some(MockResource::Deadline { at }) => Some(*at),
                         _ => None,
                     })
@@ -1161,7 +1149,7 @@ impl HostOps for MockHost {
 
             // A native wait on watches alone sleeps until one is ready, and nothing moves a script but the program: one that readies none would be waited on without end, so the run is refused saying so. A reply to come is the one thing that moves elsewhere, so a wait that holds out for one sleeps until one wakes.
             if !on.iter().any(|handle| {
-                self.names(handle, |resource| {
+                names(handle, |resource| {
                     matches!(resource, MockResource::Later { .. })
                 })
             }) {
@@ -1200,31 +1188,30 @@ impl HostOps for MockHost {
     }
 
     fn settled(&self, h: Handle) -> Result<Option<Settled>, Refusal> {
-        let come = self
-            .locked(&h, |resource| match resource {
-                Some(MockResource::Later { answer, nudge }) => {
-                    nudge.woken.store(false, Ordering::Release);
+        let come = locked(&h, |resource| match resource {
+            Some(MockResource::Later { answer, nudge }) => {
+                nudge.woken.store(false, Ordering::Release);
 
-                    Some(polled(answer, nudge))
-                }
-                resource => match resource
-                    .take_if(|resource| matches!(resource, MockResource::Settled(_)))
-                {
+                Some(polled(answer, nudge))
+            }
+            resource => {
+                match resource.take_if(|resource| matches!(resource, MockResource::Settled(_))) {
                     Some(MockResource::Settled(settled)) => Some(Poll::Ready(settled)),
                     _ => None,
-                },
-            })
-            .flatten();
+                }
+            }
+        })
+        .flatten();
 
         match come {
             Some(Poll::Pending) => Ok(None),
             Some(Poll::Ready(settled)) => {
-                self.let_go(&h);
+                let_go(&h);
 
                 Ok(Some(settled))
             }
             None => Err(Refusal(
-                "the call asks again with a token that names no reply this host holds".to_string(),
+                "the call asks again with a handle that names no reply this host holds".to_string(),
             )),
         }
     }
@@ -1237,10 +1224,10 @@ impl HostOps for MockHost {
         }
 
         // A terminal still taken is given back before its handle goes, as the native host gives it back while the descriptor still reaches it.
-        self.give_back(&io.bytes());
+        self.give_back(&io);
 
         if matches!(
-            self.let_go(&io),
+            let_go(&io),
             Some(MockResource::Inbound(_) | MockResource::Outbound(_))
         ) {
             self.socket_events.lock().unwrap().push(SocketEvent::Closed);
@@ -1260,7 +1247,7 @@ impl HostOps for MockHost {
             return self.input.lock().unwrap().read(count);
         }
 
-        self.found(&io, |resource| match resource {
+        found(&io, |resource| match resource {
             // File-backed handle: serve from the in-memory filesystem.
             Some(MockResource::File(open)) => self.files.with(&open.path, |contents| {
                 serve_from(contents, &mut open.position, count)
@@ -1299,7 +1286,7 @@ impl HostOps for MockHost {
             return Ok(());
         }
 
-        self.found(&io, |resource| match resource {
+        found(&io, |resource| match resource {
             // File-backed handle: append to the in-memory filesystem.
             Some(MockResource::File(open)) => {
                 self.files.append(&open.path, &bytes);
@@ -1408,16 +1395,15 @@ impl HostOps for MockHost {
     }
 
     fn tty_take(&self, io: Handle, leave: Vec<u8>) -> Result<(), Failure> {
-        if !self.terminal(&io) {
+        if !terminal(&io) {
             return Err(Failure::Other(ENOTTY));
         }
 
-        let token = io.bytes();
         let mut taken = self.taken.lock().unwrap();
 
-        match taken.iter_mut().find(|(held, _)| *held == token) {
+        match taken.iter_mut().find(|(held, _)| *held == io) {
             Some((_, held)) => *held = leave,
-            None => taken.push((token, leave)),
+            None => taken.push((io, leave)),
         }
         self.raw_modes.lock().unwrap().push(true);
 
@@ -1425,17 +1411,17 @@ impl HostOps for MockHost {
     }
 
     fn tty_give(&self, io: Handle) -> Result<(), Failure> {
-        if !self.terminal(&io) {
+        if !terminal(&io) {
             return Err(Failure::NotFound);
         }
 
-        self.give_back(&io.bytes());
+        self.give_back(&io);
 
         Ok(())
     }
 
     fn tty_size(&self, io: Handle) -> Result<TtySize, Failure> {
-        if !self.terminal(&io) {
+        if !terminal(&io) {
             return Err(Failure::Other(ENOTTY));
         }
 
@@ -1484,7 +1470,7 @@ impl HostOps for MockHost {
     }
 
     fn serial_control(&self, io: Handle, op: SerialOp, on: bool) -> Result<(), Failure> {
-        self.found(&io, |resource| {
+        found(&io, |resource| {
             // A handle that is not a port — closed, a standard stream, or a file, a pipe or a socket — is `NotFound`, as the native host answers by the kind it filed.
             let Some(MockResource::Serial(port)) = resource else {
                 return Err(Failure::NotFound);
@@ -1501,7 +1487,7 @@ impl HostOps for MockHost {
     }
 
     fn serial_drain(&self, io: Handle) -> Later<Result<(), Failure>> {
-        let path = self.found(&io, |resource| match resource {
+        let path = found(&io, |resource| match resource {
             Some(MockResource::Serial(port)) => Ok(port.path.clone()),
             _ => Err(Failure::NotFound),
         });
@@ -1606,18 +1592,18 @@ impl HostOps for MockHost {
 
     fn proc_wait(&self, child: Handle) -> Result<ChildExit, Failure> {
         // Only an ended child is consumed: a running one answers `would_block`, and anything that is not a child stays filed.
-        let exit = self.found(&child, |resource| match resource {
+        let exit = found(&child, |resource| match resource {
             Some(MockResource::Child(scripted)) => scripted.exit.ok_or(Failure::WouldBlock),
             _ => Err(Failure::NotFound),
         })?;
 
-        self.let_go(&child);
+        let_go(&child);
 
         Ok(exit)
     }
 
     fn proc_kill(&self, child: Handle) -> Result<(), Failure> {
-        self.found(&child, |resource| match resource {
+        found(&child, |resource| match resource {
             // A running child ends by the signal, which is recorded; an ended one is not signaled at all, as the native host never signals a pid it has reaped.
             Some(MockResource::Child(scripted)) => {
                 if scripted.exit.is_none() {
@@ -1701,7 +1687,6 @@ pub struct MockIo {
     serial_controls: Arc<Mutex<Vec<(u64, bool)>>>,
     serial_written: Arc<Mutex<HashMap<Vec<u8>, Vec<u8>>>>,
     serial_drains: Arc<Mutex<Vec<Vec<u8>>>>,
-    table: Arc<Mutex<Table<Filed>>>,
     minted: Arc<Mutex<Vec<Handle>>>,
 }
 
@@ -1713,10 +1698,7 @@ impl MockIo {
         minted
             .iter()
             .filter_map(|handle| {
-                let filed = self.table.lock().unwrap().get(handle).cloned()?;
-                let resource = filed.lock().unwrap();
-
-                resource.as_ref().map(MockResource::kind)
+                locked(handle, |resource| resource.as_ref().map(MockResource::kind)).flatten()
             })
             .collect()
     }
@@ -2136,7 +2118,6 @@ impl MockHostBuilder {
         let serial_controls = Arc::new(Mutex::new(Vec::new()));
         let serial_written = Arc::new(Mutex::new(HashMap::new()));
         let serial_drains = Arc::new(Mutex::new(Vec::new()));
-        let table = Arc::new(Mutex::new(Table::new()));
         let minted = Arc::new(Mutex::new(Vec::new()));
 
         let io = MockIo {
@@ -2151,7 +2132,6 @@ impl MockHostBuilder {
             serial_controls: serial_controls.clone(),
             serial_written: serial_written.clone(),
             serial_drains: serial_drains.clone(),
-            table: table.clone(),
             minted: minted.clone(),
         };
 
@@ -2168,7 +2148,6 @@ impl MockHostBuilder {
             output,
             errors,
             files,
-            table,
             minted,
             endpoints: self.endpoints,
             inbound: Mutex::new(self.inbound),

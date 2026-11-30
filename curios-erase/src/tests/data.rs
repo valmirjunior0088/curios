@@ -667,6 +667,50 @@ fn payload_shapes_chase_newtype_chains_and_terminate_on_cycles() {
     );
 }
 
+/// A handle is an i31 or a reference its host made, so a payload that holds one records no shape: nothing may be read off it that only one of the two has.
+#[test]
+fn a_payload_that_holds_a_handle_records_no_shape() {
+    let handle = || curios_core::Term::intrinsic(curios_core::Intrinsic::HandleType);
+    let mut induct_decls = BTreeMap::new();
+    induct_decls.insert(nominal("Kept"), unary_induct(handle()));
+
+    let value = fresh(Some("v"));
+    let body = curios_core::Term::func(
+        [(value, handle())],
+        curios_core::Term::variant(
+            nominal("Kept"),
+            Vec::<curios_core::Term>::new(),
+            curios_core::Atom::from("mk"),
+            [curios_core::Term::free_var(&value)],
+        ),
+    );
+    let kept = curios_core::Term::induct_type(
+        nominal("Kept"),
+        Vec::<curios_core::Term>::new(),
+        Vec::<curios_core::Term>::new(),
+    );
+    let fixture = curios_core::Program {
+        definitions: curios_core::test_support::declaring(
+            curios_core::Definitions {
+                items: Vec::new().into(),
+            },
+            induct_decls,
+            BTreeMap::new(),
+            [],
+        ),
+        entrypoint: curios_core::Entrypoint { body, type_: None },
+    };
+    let erased = erase(
+        &fixture,
+        curios_core::Term::func_type([(value, handle())], kept),
+    );
+
+    assert_eq!(
+        payload(&erased, "/Kept"),
+        vec![("x", curios_anf::FieldShape::Opaque)]
+    );
+}
+
 #[test]
 fn an_integers_switch_erases_to_a_switch_keyed_by_integers() {
     let keys = curios_core::Keyed::new(vec![

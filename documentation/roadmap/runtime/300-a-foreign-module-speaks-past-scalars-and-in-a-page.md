@@ -12,6 +12,8 @@
 
 **The ceiling.** A `Handle`, a `List` and an `Option` are each refused where a signature is read (`crossing`, `curios-native/src/plugin.rs`), and a module with an allocator of its own answers one result or none: marshalling is the host copying between the guest's GC array and the plugin's linear memory, and only scalars and byte strings have a copy. The ceiling holds on either target.
 
+**A handle, as an idea kept.** A handle is a reference ([A handle is a reference to what it names](../../design/runtime/a-handle-is-a-reference-to-what-it-names.md)), so its refusal rests on no table a module cannot see. It rests on a module importing nothing: one handed a handle has no row to pass it to, a close among them. A module that takes a handle is therefore a module that imports rows of the host's, which gives up that a module computes and does nothing else. And a module keeps a reference only in a table of its instance, which holds it until the run ends, so a collection lets go of a handle a module was handed only where the module kept none. Nothing has asked for a handle in a module. The refusal stands, and this chooses no design.
+
 **Refinement**, for the shape its consumer needs: its layout on both sides, the copy the host performs, the ABI row it adds, and the native and JavaScript implementations that must agree with it.
 
 ## A module in a page

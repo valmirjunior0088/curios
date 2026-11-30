@@ -1,12 +1,22 @@
 //! Sockets: a listener's address, a loopback connect, a TLS upgrade driven by the reads and writes that follow, and how each kind of end is reported.
 
-use {super::test_support::*, super::*, crate::blocking, curios_abi::EventCodes, std::sync::mpsc};
+use {
+    super::test_support::*,
+    super::*,
+    crate::{
+        GUEST_HEAP, blocking, guest_store, handle_ref, shared_engine,
+        test_support::start_test_engine,
+    },
+    curios_abi::EventCodes,
+    std::sync::mpsc,
+    wasmtime::{AsContextMut, RootScope},
+};
 
-/// Every entry in the handle table is one [`OsResource`], so the enum's size is what a plain file or an unconnected socket costs to hold. The two TLS variants are boxed because a `rustls` connection carries its record buffers inline, and unboxed it would set the size of every other kind.
+/// What every handle names is one [`OsResource`], so the enum's size is what a plain file or an unconnected socket costs to hold. The two TLS variants are boxed because a `rustls` connection carries its record buffers inline, and unboxed it would set the size of every other kind.
 ///
 /// The bound is the guard rather than the figure: unboxing either variant, or adding a third large one inline, puts a kilobyte back on every handle and fails here.
 #[test]
-fn a_table_entry_does_not_carry_a_tls_connection_inline() {
+fn a_resource_does_not_carry_a_tls_connection_inline() {
     assert!(
         size_of::<OsResource>() <= 64,
         "OsResource is {} bytes; the TLS connections are {} and {}",
@@ -22,7 +32,7 @@ fn a_listener_s_address_is_reusable() {
     let host = OsHost::with_args(vec![]);
     let (listener, _) = loopback_listener(&host);
 
-    host.locked(&listener, |held| match &held.resource {
+    locked(&listener, |held| match &held.resource {
         Some(OsResource::Listener(socket)) => {
             assert!(socket.reuse_address().expect("the option read"));
         }
@@ -201,7 +211,7 @@ fn a_flush_pushes_what_rustls_holds() {
 
     assert_eq!(host.handle_flush(Handle::Stdout), Ok(()));
     assert_eq!(
-        host.handle_flush(Handle::Other(vec![0xff, 0xff])),
+        host.handle_flush(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
     );
 
@@ -249,7 +259,7 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
     assert_eq!(host.handle_finish(Handle::Stdout), Err(Failure::NotFound));
     assert_eq!(host.handle_finish(listener.clone()), Err(Failure::NotFound));
     assert_eq!(
-        host.handle_finish(Handle::Other(vec![0xff, 0xff])),
+        host.handle_finish(Handle::Held(Arc::new(()))),
         Err(Failure::NotFound)
     );
 
@@ -397,4 +407,49 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
         panic!("the reply has come");
     };
     assert_eq!(*settled.downcast::<u64>().unwrap(), 3);
+}
+
+/// A connection the program let go of unclosed stays open until a collection finds it unreached, and its peer then reads its end.
+#[test]
+fn a_connection_let_go_of_unclosed_ends_for_its_peer_at_a_collection() {
+    start_test_engine();
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+    let mut store = guest_store(shared_engine(), GUEST_HEAP);
+
+    {
+        let mut reached = RootScope::new(&mut store);
+        handle_ref(&mut reached, client).unwrap();
+        reached.as_context_mut().gc(None).unwrap();
+        assert_eq!(
+            host.handle_read(server.clone(), 8),
+            Err(Failure::WouldBlock)
+        );
+    }
+    store.gc(None).unwrap();
+
+    assert!(awaited(&host, &server, true, false));
+    assert_eq!(host.handle_read(server.clone(), 8), Ok(None));
+
+    host.handle_close(server);
+    host.handle_close(listener);
+}
+
+/// A watch keeps what it watches: with no other reference to the connection left, it is still not ready until its peer sends, where a closed one's watch is ready at once.
+#[test]
+fn a_watch_keeps_the_handle_it_watches() {
+    let host = OsHost::with_args(vec![]);
+    let (listener, client, server) = loopback_pair(&host);
+    let watch = host.handle_watch(client, true, false);
+
+    assert_eq!(host.handle_ready(vec![watch.clone()]), [0]);
+    assert_eq!(host.handle_write(server.clone(), b"x".to_vec()), Ok(()));
+    let now = host.clock_mono().unwrap();
+    let deadline = host.clock_deadline(now.secs + 5, now.nanos);
+    host.wait(vec![watch.clone(), deadline]).unwrap();
+    assert_eq!(host.handle_ready(vec![watch.clone()]), [EventCodes::READY]);
+
+    for handle in [watch, server, listener] {
+        host.handle_close(handle);
+    }
 }

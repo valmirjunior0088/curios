@@ -885,6 +885,7 @@ impl<'a> Table<'a> {
             Carrier::Longs => concrete_val(self.longs_type(), wire_type.admits_null()),
             Carrier::Words => concrete_val(self.words_type.clone(), wire_type.admits_null()),
             Carrier::Elems => concrete_val(self.elems_type(), wire_type.admits_null()),
+            Carrier::Any => Table::top_type(true),
         }
     }
 
@@ -1190,7 +1191,7 @@ impl<'a> Table<'a> {
         self.list_overwrite.get().is_some()
     }
 
-    /// `$list/bytes/force (ref $rope/list) -> (ref $elems)`: force a `List(Bytes)` / `List(Handle)` host argument *deeply* — the outer rope to a fresh payload whose every element is itself forced to `$bytes`, the element shape the host lifts.
+    /// `$list/bytes/force (ref $rope/list) -> (ref $elems)`: force a `List(Bytes)` host argument *deeply* — the outer rope to a fresh payload whose every element is itself forced to `$bytes`, the element shape the host lifts.
     pub fn list_bytes_force_func(&self) -> curios_wasm::FuncName {
         self.list_bytes_force
             .get_or_init(|| curios_wasm::FuncName::from("list/bytes/force"))

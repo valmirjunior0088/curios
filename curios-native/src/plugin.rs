@@ -413,7 +413,7 @@ fn reached<'a>(
 ///
 /// A scalar is itself: a `Nat` or `Int` an `i64`, a `Bool` or a `Byte` an `i32`, an `Flt` an `f64`, as they cross to the host. A byte string is a `(ptr, len)` pair, which is why it costs two slots where a scalar costs one — the shape every raw-ABI toolchain already emits, rather than a convention invented here.
 ///
-/// `Handle`, `List` and `Option` are refused. A handle is a token into the *host's* resource table and means nothing inside a plugin, which holds none; a list or an option holds elements whose marshalling nothing has asked for. Each is refused where a signature is read rather than mistranslated where it is called.
+/// `Handle`, `List` and `Option` are refused. A handle is a reference of the host's, and a module, which imports nothing, has no row to hand one to; a list or an option holds elements whose marshalling nothing has asked for. Each is refused where a signature is read rather than mistranslated where it is called.
 fn crossing(wire: WireType, subject: &Subject, declaration: &str) -> Result<Crossing, Unlinked> {
     match wire {
         WireType::Nat => Ok(Crossing::Nat),
@@ -428,7 +428,7 @@ fn crossing(wire: WireType, subject: &Subject, declaration: &str) -> Result<Cros
                 "{subject} answers `{declaration}`, whose signature names a `Handle`, a `List` or an `Option`"
             ))
             .stating("a foreign module takes scalars and byte strings")
-            .stating("a handle is a token into the host's own table, and names nothing inside a module")
+            .stating("a handle is the host's own reference, and a module imports no row to hand one to")
             .stating("a list or an option has no element marshalling yet")),
     }
 }

@@ -486,3 +486,22 @@ fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
         }
     }
 }
+
+/// A terminal taken is kept by its host until it is given back, whatever the program lets go of, so what names it there is never another resource's.
+#[test]
+fn a_taken_terminal_is_kept_until_it_is_given_back() {
+    let (_near, name) = pseudo_terminal();
+    let host = OsHost::with_args(vec![]);
+    let far = host.file_open(name, Mode::ReadWrite).unwrap();
+    let Handle::Held(resource) = &far else {
+        panic!("an open answers a resource");
+    };
+    let held = Arc::downgrade(resource);
+
+    assert_eq!(host.tty_take(far.clone(), vec![]), Ok(()));
+    drop(far);
+    assert!(held.upgrade().is_some());
+
+    drop(host);
+    assert!(held.upgrade().is_none());
+}

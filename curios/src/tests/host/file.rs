@@ -1,6 +1,9 @@
 //! Opening, reading and writing a file, and the scope its handle lives inside — synchronous, and across a suspension through the stream witnesses.
 
-use {crate::test_support::*, curios_native::test_support::*};
+use {
+    crate::test_support::*,
+    curios_native::{ForeignBindings, test_support::*},
+};
 
 #[test]
 fn read_all_reads_a_seeded_file() {
@@ -183,4 +186,45 @@ fn a_file_opened_to_create_refuses_a_path_something_is_at() {
     run_text(source, system).expect("expected result");
     assert_eq!(io.output(), b"made already_exists");
     assert_eq!(io.file(b"lock"), Some(b"first".to_vec()));
+}
+
+/// A file a program keeps open while it allocates past several collections is the file it opened: its handle is a reference the collector moves with everything else the program holds.
+#[test]
+fn a_file_kept_open_across_collections_is_still_its_own() {
+    let source = r#"
+        use /std/{File, Path, Try, Io, List, Nat, Proc};
+        let churn(n: Nat, kept: List(Nat)) -> Io(Nat) =>
+            match n
+            | 0 => Io/pure(List/length(kept))
+            | k + 1 =>
+                let () = Io/yield()!;
+                churn(k, List/map([n, k, n, k, n, k, n, k], (m: Nat) => m + 1))
+            end;
+        let said(c: Io/Chunk) -> Try(Io, Io/Error, {}) =>
+            match c | bytes(b, @_) => Io/write(Proc/stdout, b) | ended() => Try/pure(()) end;
+        let body(s: Io/Scope) -> Try(Io, Io/Error, {}) =>
+            let one = File/open(s, Path/of_str("one"), File/Mode/read())!;
+            let two = File/open(s, Path/of_str("two"), File/Mode/read())!;
+            let _ = churn(400000, [])!;
+            let a = Io/read(one, 16)!;
+            let b = Io/read(two, 16)!;
+            let () = said(a)!;
+            said(b);
+        let entry() -> Io({}) =>
+            match Try/run(Try/scope(body))!
+            | success(()) => Io/pure(())
+            | failure(_) => /std/print("error")
+            end;
+        entry()
+        "#;
+
+    let compiled = compile(source).expect("the program compiles");
+    let (system, io) = MockHost::builder()
+        .files([("one", "first"), ("two", "second")])
+        .build();
+    let (ended, collected) = collected(|| compiled.run(system, ForeignBindings::empty()));
+    assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+    assert!(collected.collections >= 2, "{}", collected.collections);
+    assert_eq!(io.output(), b"firstsecond");
+    assert_eq!(io.held(), Vec::<&str>::new());
 }

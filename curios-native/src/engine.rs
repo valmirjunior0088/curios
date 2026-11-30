@@ -249,6 +249,7 @@ fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]) ->
         Carrier::Longs => array_ref(wire_type, &arrays.longs),
         Carrier::Words => array_ref(wire_type, &arrays.words),
         Carrier::Elems => array_ref(wire_type, &arrays.elems),
+        Carrier::Any => ValType::Ref(RefType::new(true, HeapType::Any)),
     };
 
     FuncType::new(

@@ -627,7 +627,6 @@ name = "curios-abi"
 version = "0.17.0"
 dependencies = [
  "curios-archive",
- "curios-num",
 ]
 
 [[package]]

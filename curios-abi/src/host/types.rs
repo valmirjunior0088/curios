@@ -1,112 +1,68 @@
 //! The semantic Rust types a host operation speaks in — the pure halves, free of any native-platform dependency, that the [`HostOps`](super::HostOps) trait's signatures reference and every host adapter shares.
 //!
-//! [`Termination`] is how a diverging row answers, and [`Failure`] how a fallible one says why it failed. The rest mirror guest-side notions: a [`Handle`] is its token bytes (a `Bytes`), a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`] and [`ChildHandles`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
+//! [`Termination`] is how a diverging row answers, and [`Failure`] how a fallible one says why it failed. The rest mirror guest-side notions: a [`Handle`] is a standard stream or a reference to what its host opened, a [`Mode`] its [`OpenModeCodes`] tag, and [`ClockReading`], [`TtySize`], [`FileStat`], [`ChildExit`] and [`ChildHandles`] the payloads whose several fields the guest projects by label. How each crosses the wire is its [`WireOperand`](super::WireOperand), [`WirePayload`](super::WirePayload) or [`WireReply`](super::WireReply) impl's to say; the native adapter's own concerns — mapping an `io::Error` to a `Failure`, a wait on the platform's descriptors — live with the adapter (`curios-native`), not here.
 
 use {
     crate::{
         FileKindCodes, OpenModeCodes, SerialFlowCodes, SerialOpCodes, SerialParityCodes,
         StdioCodes, StdioModeCodes,
     },
-    curios_num::Natural,
-    std::num::NonZeroU32,
+    std::{
+        any::Any,
+        fmt::{self, Debug, Formatter},
+        num::NonZeroU32,
+        sync::Arc,
+    },
 };
 
-/// A handle the guest shuttles across the host boundary: one of the three standard streams, or a host-minted token for a resource it opened — a file, socket, TLS config, lookup, child or serial port. Mirrors the guest's `/sys/Handle` values; lifts from / lowers to its `Bytes` wire token (the opaque bytes a host mints — see [`bytes`](Self::bytes)).
-#[derive(Debug, Clone)]
+/// A handle the guest shuttles across the host boundary: one of the three standard streams, or a reference to a resource its host opened — a file, socket, TLS config, lookup, child or serial port. It names no wasm value, so the table of rows and every host stay free of the engine: an adapter lifts one from the guest's reference and lowers it to one.
+///
+/// Null is no handle: it is the padding a reply that carries none fills a handle's slot with ([`WireValue::Handle`](super::WireValue::Handle)), and never a `Handle`.
+#[derive(Clone)]
 pub enum Handle {
     Stdin,
     Stdout,
     Stderr,
-    Other(Vec<u8>),
+    /// What a host opened, with its state: each host reads its own resource out of one and refuses another's.
+    Held(Arc<dyn Any + Send + Sync>),
 }
 
 impl Handle {
-    /// The well-known stdin handle token minted by the `/sys` prelude.
-    const STDIN: u32 = StdioCodes::STDIN;
-    /// The well-known stdout handle token.
-    const STDOUT: u32 = StdioCodes::STDOUT;
-    /// The well-known stderr handle token.
-    const STDERR: u32 = StdioCodes::STDERR;
-    /// The first handle token a host mints, one past the standard streams' so a minted file or socket handle never collides with one; each host counts up from here with a [`TokenMint`].
-    pub const HANDLE_SEED: u32 = Self::STDERR + 1;
-
-    /// The canonical byte encoding of a token: its little-endian [`Natural`] bytes — one zero byte for zero, never the empty string, and never padded to a fixed width. This is the one place the convention is spelled: [`TokenMint`] mints through it, hosts key their tables on the bytes it returns, and the `anf → cont` lowering calls it for the stdio constants `Handle(0/1/2)` — so the three ends cannot drift.
-    pub fn encode(token: &Natural) -> Vec<u8> {
-        token.to_bytes_le()
-    }
-
-    /// No handle: the empty token, which no host mints. It is the padding a failed handle row answers beside its status, and what `proc_spawn` answers for a stream the call did not pipe; `/sys` reads neither, since it reads a payload only under a success and a spawned stream by the mode the call asked for. `handle_close` on it is the no-op closing any unknown handle is.
-    pub fn none() -> Self {
-        Handle::Other(Vec::new())
-    }
-
-    /// Whether this is [`none`](Self::none) — the empty token rather than a stream or a minted handle.
-    pub fn is_none(&self) -> bool {
-        matches!(self, Handle::Other(bytes) if bytes.is_empty())
-    }
-
-    /// The raw wire token bytes: the stdio encodings, or the minted handle.
-    pub fn bytes(&self) -> Vec<u8> {
-        match self {
-            Handle::Stdin => Self::encode(&Natural::from(Self::STDIN)),
-            Handle::Stdout => Self::encode(&Natural::from(Self::STDOUT)),
-            Handle::Stderr => Self::encode(&Natural::from(Self::STDERR)),
-            Handle::Other(bytes) => bytes.clone(),
-        }
-    }
-
-    /// Lift wire token bytes back to a descriptor: the three stdio encodings map to the named streams, anything else is a host-minted handle. The inverse of [`bytes`](Self::bytes).
-    pub fn from_bytes(bytes: Vec<u8>) -> Self {
-        if bytes == Self::encode(&Natural::from(Self::STDIN)) {
-            Handle::Stdin
-        } else if bytes == Self::encode(&Natural::from(Self::STDOUT)) {
-            Handle::Stdout
-        } else if bytes == Self::encode(&Natural::from(Self::STDERR)) {
-            Handle::Stderr
-        } else {
-            Handle::Other(bytes)
+    /// The standard stream whose constant in `/sys/Handle` is `constant` ([`StdioCodes`]), which is how the guest holds one, or none where it is no stream's.
+    pub fn standard(constant: u32) -> Option<Self> {
+        match constant {
+            StdioCodes::STDIN => Some(Handle::Stdin),
+            StdioCodes::STDOUT => Some(Handle::Stdout),
+            StdioCodes::STDERR => Some(Handle::Stderr),
+            _ => None,
         }
     }
 }
 
-/// A handle is its token: two are one handle exactly when their bytes are, so a standard stream equals the minted spelling of its token and the empty token equals nothing but itself.
+/// Two handles are one exactly when they are one standard stream or references to one resource.
 impl PartialEq for Handle {
     fn eq(&self, other: &Self) -> bool {
-        self.bytes() == other.bytes()
+        match (self, other) {
+            (Handle::Stdin, Handle::Stdin)
+            | (Handle::Stdout, Handle::Stdout)
+            | (Handle::Stderr, Handle::Stderr) => true,
+            (Handle::Held(this), Handle::Held(that)) => Arc::ptr_eq(this, that),
+            _ => false,
+        }
     }
 }
 
 impl Eq for Handle {}
 
-/// The monotonic source a host mints handle tokens from, seeded one past the standard streams' tokens so a minted token never collides with one.
-///
-/// It lives beside [`Handle`] rather than in the host that drives it because the token encoding is wire contract, not host policy: [`Handle::bytes`] reads back the same little-endian convention this writes. A host owns *when* to mint and what to file under the result; it does not get its own opinion about what a token looks like.
-///
-/// The counter is unbounded and never wraps, so a token is never reused. A closed handle's bytes are removed from the host's table and never minted again, which is what makes use-after-close a loud miss rather than a silent alias onto a later resource.
-pub struct TokenMint {
-    next: Natural,
-}
-
-impl TokenMint {
-    /// A mint seeded at [`Handle::HANDLE_SEED`], having issued nothing.
-    pub fn new() -> Self {
-        Self {
-            next: Natural::from(Handle::HANDLE_SEED),
-        }
-    }
-
-    /// The next token's canonical bytes, advancing the counter past it so no later call can reproduce them.
-    pub fn mint(&mut self) -> Vec<u8> {
-        let bytes = Handle::encode(&self.next);
-        self.next = &self.next + Natural::one();
-
-        bytes
-    }
-}
-
-impl Default for TokenMint {
-    fn default() -> Self {
-        Self::new()
+/// A held resource is its host's alone, so nothing of it is shown.
+impl Debug for Handle {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Handle::Stdin => "Stdin",
+            Handle::Stdout => "Stdout",
+            Handle::Stderr => "Stderr",
+            Handle::Held(_) => "Held(..)",
+        })
     }
 }
 

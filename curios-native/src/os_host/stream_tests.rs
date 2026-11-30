@@ -179,7 +179,7 @@ fn a_standard_stream_is_open_one_way() {
 fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
     let host = OsHost::with_args(vec![]);
     let null = host.file_open(b"/dev/null".to_vec(), Mode::Read).unwrap();
-    let unknown = Handle::Other(vec![0xff, 0xff]);
+    let unknown = Handle::Held(Arc::new(()));
 
     assert_eq!(host.handle_read(null.clone(), 0), Ok(Some(vec![])));
     assert_eq!(host.handle_read(null.clone(), 8), Ok(None));
@@ -350,4 +350,26 @@ fn a_closed_standard_input_names_nothing() {
     assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::NotFound));
     let watch = host.handle_watch(Handle::Stdin, true, false);
     assert_eq!(host.handle_ready(vec![watch]), [EventCodes::READY]);
+}
+
+/// A closed handle is the same reference with nothing behind it: every row that would reach its resource answers `NotFound`, a watch of it is ready at once, so its waiter learns why, and closing it again is nothing.
+#[test]
+fn a_closed_handle_names_nothing() {
+    let host = OsHost::with_args(vec![]);
+    let null = host
+        .file_open(b"/dev/null".to_vec(), Mode::ReadWrite)
+        .unwrap();
+    assert_eq!(host.handle_write(null.clone(), b"x".to_vec()), Ok(()));
+
+    for _ in 0..2 {
+        host.handle_close(null.clone());
+
+        assert_eq!(host.handle_read(null.clone(), 8), Err(Failure::NotFound));
+        assert_eq!(
+            host.handle_write(null.clone(), b"x".to_vec()),
+            Err(Failure::NotFound)
+        );
+        assert_eq!(host.handle_flush(null.clone()), Err(Failure::NotFound));
+        assert!(watched(&host, &null, true, false));
+    }
 }

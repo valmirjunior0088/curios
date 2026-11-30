@@ -29,9 +29,9 @@ fn use_after_close_on_a_handle_is_a_loud_miss_not_an_alias() {
     // ...and a double close is a no-op, not a panic.
     host.handle_close(handle.clone());
 
-    // A second open never reuses the closed token, and the stale handle keeps missing rather than aliasing the freshly opened file.
+    // A second open never answers the closed handle, and the stale handle keeps missing rather than aliasing the freshly opened file.
     let fresh = host.file_open(b"g".to_vec(), Mode::Write).unwrap();
-    assert_ne!(handle.bytes(), fresh.bytes());
+    assert_ne!(handle, fresh);
     assert_eq!(
         host.handle_write(handle, b"z".to_vec()),
         Err(Failure::NotFound)

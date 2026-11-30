@@ -9,9 +9,8 @@ use {
         Atom, Constant, ConstantId, ConstructorId, FamilyEncoding, FamilyId, FunctionId, Layout,
         Module, ProductId, SequenceGrain, ValueId, edge, sequence_get_op, sequence_rest_op,
     },
-    curios_abi::Handle,
     curios_common::Lineage,
-    curios_num::{Binary, Natural},
+    curios_num::Natural,
     std::collections::BTreeMap,
 };
 
@@ -279,10 +278,8 @@ impl<'a> Emitter<'a> {
             Constant::Int(value) => curios_cps::Literal::Int(value.clone()),
             Constant::Flt(value) => curios_cps::Literal::Flt(*value),
             Constant::Bytes(value) => curios_cps::Literal::Bytes(value.clone()),
-            // A Handle descriptor token rides the packed-binary carrier, spelled by the one encoding the host reads back.
-            Constant::Handle(token) => curios_cps::Literal::Bytes(Binary::from_bytes(
-                Handle::encode(&Natural::from(*token)),
-            )),
+            // A standard stream is the small number its constant is, which its host reads back as an i31; every other handle is a reference its host makes.
+            Constant::Handle(token) => curios_cps::Literal::Nat(Natural::from(*token)),
         }
     }
 

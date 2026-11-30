@@ -103,7 +103,7 @@ impl<'a, 'b> TurnEmitter<'a, 'b> {
         instrs.extend(slot(0));
         instrs.push(curios_wasm::Instr::RefAsNonNull);
         instrs.push(curios_wasm::Instr::Call {
-            func_name: self.table.list_bytes_force_func(),
+            func_name: self.table.list_exact_func(),
         });
         instrs.extend(slot(2));
         instrs.extend(slot(3));

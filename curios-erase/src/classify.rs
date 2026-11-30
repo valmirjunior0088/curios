@@ -30,7 +30,7 @@ pub fn constructor_entries<B: Bound>(
     Ok(entries)
 }
 
-/// The erased carrier shape of a kept field's declared type — the full recorder behind [`curios_anf::FieldShape`]. `Immediate` iff every runtime value of the type lives in the uniform carrier's immediate population — an intrinsic head riding the i31 carrier, or a chain of single-field collapses (a structure with one relevant field, a tuple of one field) landing on one. `Number` is a `Nat` or `Int`, an i31 while small and a boxed magnitude past it. The other shaped answers name the erased carrier the type always takes: the boxed `Flt` struct, a packed `Bytes` (a `Handle` token is its bytes, the ABI's encoding), a list rope, a closure at its telescope's arity, a boxed product row at its relevant width, or a multi-constructor family. Everything unstated answers `Opaque`, and the asymmetry is the point: a conservative answer only misses an encoding or a census entry, an aggressive one would corrupt what is spent on it.
+/// The erased carrier shape of a kept field's declared type — the full recorder behind [`curios_anf::FieldShape`]. `Immediate` iff every runtime value of the type lives in the uniform carrier's immediate population — an intrinsic head riding the i31 carrier, or a chain of single-field collapses (a structure with one relevant field, a tuple of one field) landing on one. `Number` is a `Nat` or `Int`, an i31 while small and a boxed magnitude past it. The other shaped answers name the erased carrier the type always takes: the boxed `Flt` struct, a packed `Bytes`, a list rope, a closure at its telescope's arity, a boxed product row at its relevant width, or a multi-constructor family. Everything unstated answers `Opaque`, a `Handle` among it, which is an i31 or a reference its host made and so of no one shape, and the asymmetry is the point: a conservative answer only misses an encoding or a census entry, an aggressive one would corrupt what is spent on it.
 ///
 /// `visited` makes the chain-chasing terminate: a self-referential struct elaborates (it is merely uninhabited), so the recursion through nominal declarations can cycle, and a cycle classifies `Opaque`. The chain recurses into at most one field per level, so the set is the ancestor chain and never needs unwinding.
 fn field_shape(
@@ -132,9 +132,6 @@ fn shape_walk(
             Ok(curios_anf::FieldShape::Flt)
         }
         curios_core::Subterm::Intrinsic(curios_core::Intrinsic::BytesType) => {
-            Ok(curios_anf::FieldShape::Bytes)
-        }
-        curios_core::Subterm::Intrinsic(curios_core::Intrinsic::HandleType) => {
             Ok(curios_anf::FieldShape::Bytes)
         }
         curios_core::Subterm::Intrinsic(curios_core::Intrinsic::ListType(_)) => {

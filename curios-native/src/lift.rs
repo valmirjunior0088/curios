@@ -3,8 +3,12 @@ use {
     curios_abi::{
         ClosedCode, Handle, Mode, SerialFlow, SerialOp, SerialParity, StdioMode, WireLeaf, WireType,
     },
-    wasmtime::{AnyRef, AsContextMut, Caller, Rooted, Val},
+    std::{any::Any, sync::Arc},
+    wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, Rooted, Val},
 };
+
+#[cfg(test)]
+mod tests;
 
 /// Decoding one host-import argument list out of wasmtime `Val`s — the inbound half of the FFI boundary (`Lower` is the outbound half). `ForeignBindings::define` and the `sys`-tier glue compose each trampoline from `Li::lift`/`Lo::lower`, so a host implementation is written against plain Rust types (`u64`, `Vec<u8>`, [`Handle`], tuples) and never touches a `Val`.
 ///
@@ -27,14 +31,14 @@ impl Lift for () {
     }
 }
 
-/// A descriptor lifts from its wire token bytes (a `Bytes`): the three stdio encodings map to the named streams, anything else is a host-minted handle.
+/// A handle lifts from the reference it crosses as (`handle_of`).
 impl Lift for Handle {
     fn shape() -> Vec<WireType> {
         vec![WireType::Handle]
     }
 
     fn lift(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<Self, wasmtime::Error> {
-        Ok(Handle::from_bytes(Vec::<u8>::lift(caller, params)?))
+        handle_of(caller, params[0].unwrap_anyref())
     }
 }
 
@@ -278,11 +282,29 @@ pub fn bytes_of(
     Ok(bytes)
 }
 
-/// Read a `List(Bytes)` host-import argument: a `params[0]` anyref array whose elements are themselves `Bytes` (i8 arrays). The inbound dual of `lower.rs`'s `Vec<Vec<u8>>` lowering; `List(Handle)` rides this shape, a handle being its token's bytes.
-fn lift_bytes_array(
+/// The handle `anyref` is, wherever one crosses to a host: a row's operand, or one a turn waits on. It is a standard stream's constant, or a reference a host made. Null is no handle, and neither is any other number or anything a program makes, so each is refused; whose resource a reference holds is for the host that reads it to say.
+pub fn handle_of(
+    mut store: impl AsContextMut,
+    anyref: Option<&Rooted<AnyRef>>,
+) -> Result<Handle, wasmtime::Error> {
+    let refused = || raised("compiler fault", "expected a handle");
+    let anyref = anyref.ok_or_else(refused)?;
+    if let Some(constant) = anyref.as_i31(&store)? {
+        return Handle::standard(constant.get_u32()).ok_or_else(refused);
+    }
+
+    ExternRef::convert_any(&mut store, *anyref)?
+        .data(store.as_context())?
+        .and_then(|data| data.downcast_ref::<Arc<dyn Any + Send + Sync>>())
+        .map(|held| Handle::Held(Arc::clone(held)))
+        .ok_or_else(refused)
+}
+
+/// Read a list of references, `params[0]` an array whose every element is lifted as a lone one of its type is: the inbound dual of how `lower.rs` lowers one.
+fn lift_elements<T: Lift>(
     caller: &mut Caller<'_, Guest>,
     param: &Val,
-) -> Result<Vec<Vec<u8>>, wasmtime::Error> {
+) -> Result<Vec<T>, wasmtime::Error> {
     let Val::AnyRef(Some(anyref)) = param else {
         return Err(raised("compiler fault", "expected non-null anyref"));
     };
@@ -297,7 +319,7 @@ fn lift_bytes_array(
         .map(|index| {
             let element = array_ref.get(&mut *caller, index)?;
 
-            Vec::<u8>::lift(caller, &[element])
+            T::lift(caller, &[element])
         })
         .collect()
 }
@@ -309,21 +331,18 @@ impl Lift for Vec<Vec<u8>> {
     }
 
     fn lift(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<Self, wasmtime::Error> {
-        lift_bytes_array(caller, &params[0])
+        lift_elements(caller, &params[0])
     }
 }
 
-/// `List(Handle)` lifts each token through the same stdio/handle classification a single `Handle` does — a suspension's handles, and `handle_ready`'s.
+/// `List(Handle)` lifts each element as the handle it is — `handle_ready`'s.
 impl Lift for Vec<Handle> {
     fn shape() -> Vec<WireType> {
         vec![WireType::List(WireLeaf::Handle)]
     }
 
     fn lift(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<Self, wasmtime::Error> {
-        Ok(lift_bytes_array(caller, &params[0])?
-            .into_iter()
-            .map(Handle::from_bytes)
-            .collect())
+        lift_elements(caller, &params[0])
     }
 }
 

@@ -123,6 +123,16 @@ const READ: Looped = Looped {
     turn: "Try/run(Io/read(Proc/stdin, 8))",
 };
 
+/// A turn that waits on a deadline: a handle made, waited on and closed, whose reference is left for a collection to let go of.
+const WAIT: Looped = Looped {
+    name: "wait",
+    imports: "use /std/time/{Duration};",
+    turn: "Io/sleep(Duration/of_nanos(1))",
+};
+
+/// How many turns [`WAIT`] makes where the most its process holds is read: enough to take the program through several collections.
+const WAITED: u64 = 100_000;
+
 /// How many turns the smaller and the larger run of a timed loop make: what the million between take is the larger run less the smaller, a process's start and end in neither.
 const TIMED: [u64; 2] = [100_000, 1_100_000];
 
@@ -319,7 +329,58 @@ fn counted_arguments(root: &Path) {
     }
 }
 
-/// Every count the measurement reads over the real host, once a group, since a count repeats: a print to a file and to a pipe that takes it whole, a clock's reading, a read of eight bytes from a file, and `Proc/args`' answer at two lengths.
+/// The most a process holds while [`WAIT`] makes [`WAITED`] turns, read as `counted/waits/peak`: what its allocator handed out and has not had back, which holds what stands behind the program's references and nothing of the engine's heap.
+///
+/// The loop is an executable of a package, run once unrecorded, so that its machine code is in the package's own cabinet. Compiled in the recorded process, the compiler's own peak would be the one read, and a file no package declares is compiled by every run.
+fn counted_waits(root: &Path) {
+    let package = root.join("waits");
+    fs::create_dir_all(&package).expect("the package's directory is made");
+    let version = env!("CARGO_PKG_VERSION");
+    fs::write(
+        package.join("curios.toml"),
+        fill!(
+            r#"
+            name = "waits"
+            compiler = "${version}"
+
+            [executables]
+            wait = {}
+            "#,
+            version
+        ),
+    )
+    .expect("the manifest is written");
+    written(&package, &WAIT);
+
+    let kept = shipped_curios(&package)
+        .args(["run", WAIT.name, "1"])
+        .output()
+        .expect("the compiler starts");
+    assert!(
+        kept.status.success(),
+        "{}",
+        String::from_utf8_lossy(&kept.stderr)
+    );
+
+    let profile = recorded(
+        &package,
+        Path::new(WAIT.name),
+        &[WAITED.to_string()],
+        Stdio::null(),
+        Stdio::null(),
+    );
+    let peak = profile
+        .peak
+        .expect("the shipped `curios` counts what its process holds");
+    read(
+        "counted/waits/peak",
+        Measure::Bytes,
+        Some(WAITED),
+        u64::try_from(peak).expect("a peak fits"),
+    );
+}
+
+/// Every count the measurement reads over the real host, once a group, since a count repeats: a print to a file and to a pipe that takes it whole, a clock's reading, a read of eight bytes from a file, `Proc/args`' answer at two lengths, and the most a loop of waits holds.
 fn counted_loops(root: &Path) {
     let filed = || Stdio::from(File::create(root.join("output")).expect("the output's file opens"));
     counted(root, "print_file", &PRINT, Stdio::null, filed);
@@ -336,6 +397,7 @@ fn counted_loops(root: &Path) {
         Stdio::null,
     );
     counted_arguments(root);
+    counted_waits(root);
 }
 
 /// Measure compilation and execution around the host and guest boundary: the adapter, the rows' requirements and the library's readings of their replies.
@@ -363,6 +425,7 @@ fn counted_loops(root: &Path) {
 /// - **`process/<loop>`:** the loop compiled once a group to an executable of its own and run as a process at 100,000 and at 1,100,000 turns, nothing recording it and its output to nothing, a round of it among the workloads' rounds. `process/<loop>/small` and `process/<loop>/large` are the two runs' times around the process, and `process/<loop>/between` the larger less the smaller: what a million turns take, a process's start and end in neither, so its microseconds are a turn's nanoseconds. The loops are `pure`, whose turn crosses nothing; `clock`, a read of the monotonic clock, numbers alone crossing; `empty_write`, a write of no bytes to standard output; and `print`, a line of five bytes.
 /// - **`counted/<workload>/<part>`:** what a thousand turns allocate in each part of a host call, `host::lift`, `host::answer` and `host::lower`, as `…/allocated` and `…/allocations`: the loop run by `curios --profile` at 1,000 and at 2,000 turns, once a group, and the larger run's counts less the smaller's. The workloads are `print_file` and `print_pipe`, a print to a file and to a pipe that takes it whole; `clock`; and `read`, eight bytes read from a file.
 /// - **`counted/arguments/<length>/host::lower`:** what lowering `Proc/args`' answer allocates beside one argument of 1,000 bytes, `short`, and of 100,000, `long`.
+/// - **`counted/waits/peak`:** the most the process holds, in what its allocator handed out, while a loop waits on 100,000 deadlines one after another, each a handle let go of at a collection. The loop is run by `curios --profile` from the machine code an unrecorded run filed, so the process recorded compiles nothing.
 ///
 /// A count repeats, in every group; a process's time moves, and is read with its span.
 ///

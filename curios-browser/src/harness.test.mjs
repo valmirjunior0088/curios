@@ -1,9 +1,11 @@
-// The browser harness under Node's own test runner, against the bundle `CURIOS_JS` names, the directory `cargo xtask bundle build` filed: fixture programs compiled by the bundle's `compile` and run by its `run` against scripted hooks. It holds what only a JavaScript host can get wrong — a `foreign` hook held to its row, a handle's exact token, the harness's answers to the host rows — which no Rust test reaches, since the harness runs only under a JavaScript engine. `cargo xtask bundle test` builds the bundle and runs this.
+// The browser harness under Node's own test runner, against the bundle `CURIOS_JS` names, the directory `cargo xtask bundle build` filed: fixture programs compiled by the bundle's `compile` and run by its `run` against scripted hooks. It holds what only a JavaScript host can get wrong — a `foreign` hook held to its row, what is a handle and what is not, the harness's answers to the host rows — which no Rust test reaches, since the harness runs only under a JavaScript engine. `cargo xtask bundle test` builds the bundle and runs this.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 
 const bundled = process.env.CURIOS_JS;
 
@@ -77,6 +79,18 @@ const TAKE = `
 foreign token() -> Handle;
 foreign take(Nat, Int, Bool, Byte, Flt, Bytes, List(Nat), List(Int), List(Bool), List(Bytes), List(Handle)) -> {};
 /std/Io/bind(token(), (h) => take(18446744073709551615, -5, true, 200, 1.5, 0x[1, 2], [1, 2], [-1, 3], [true, false], [0x[7], 0x[]], [h]))
+`;
+
+const KEPT = `
+foreign token(Nat) -> Handle;
+foreign collect() -> {};
+foreign take(List(Handle)) -> {};
+let main() -> /std/Io({}) =>
+    let one = token(1)!;
+    let two = token(2)!;
+    let () = collect()!;
+    take([one, two]);
+main()
 `;
 
 const LISTS = `
@@ -358,7 +372,7 @@ test("a hook is handed each operand as the JavaScript value its type names, then
 
   const { trap } = await execute(TAKE, {
     foreign: {
-      "/token": () => Uint8Array.of(1),
+      "/token": () => 1,
       "/take": (...operands) => {
         handed = operands;
       },
@@ -378,7 +392,7 @@ test("a hook is handed each operand as the JavaScript value its type names, then
     [-1n, 3n],
     [true, false],
     [Uint8Array.of(7), new Uint8Array()],
-    [Uint8Array.of(1)],
+    [1],
   ]);
 });
 
@@ -439,41 +453,138 @@ test("a buffer a hook keeps is a copy, so changing it afterwards changes nothing
   assert.equal(stdout, "abcxyz");
 });
 
-test("a handle is its token's exact bytes: the empty, a padded and a long token name no stream", async () => {
-  const writing = (token) =>
-    execute(WRITE, { foreign: { "/token": () => token } });
+test("a handle a hook answers is a standard stream's number or an object, which names nothing here", async () => {
+  const writing = (token) => ({ foreign: { "/token": () => token } });
 
-  assert.equal((await writing(Uint8Array.of(1))).stdout, "hi wrote");
+  assert.equal((await execute(WRITE, writing(1))).stdout, "hi wrote");
 
-  const standardError = await writing(Uint8Array.of(2));
+  const standardError = await execute(WRITE, writing(2));
 
   assert.equal(standardError.stderr, "hi");
   assert.equal(standardError.stdout, " wrote");
+  assert.equal((await execute(WRITE, writing(0))).stdout, "other(9)");
 
-  for (const token of [
-    new Uint8Array(),
-    Uint8Array.of(1, 0),
-    new Uint8Array(9).fill(0xff),
-  ]) {
-    const { stdout, stderr } = await writing(token);
+  for (const token of [{}, [], new Map()]) {
+    const { stdout, stderr } = await execute(WRITE, writing(token));
 
     assert.equal(stdout, "not_found");
     assert.equal(stderr, "");
   }
 
-  assert.equal((await writing(Uint8Array.of(0))).stdout, "other(9)");
+  for (const token of [null, undefined, 3, 1n, "1", Uint8Array.of(1)]) {
+    await stopped(
+      WRITE,
+      writing(token),
+      /the result is .*, not 0, 1 or 2 or an object other than a Uint8Array/,
+    );
+  }
 });
 
-test("a stream used against its direction fails with EBADF, and a handle this host never minted is not found", async () => {
+test("an object a hook answers as a handle is handed back as the same object", async () => {
+  const mine = { opened: "here" };
+  let handed;
+
+  const { trap } = await execute(TAKE, {
+    foreign: {
+      "/token": () => mine,
+      "/take": (...operands) => {
+        handed = operands;
+      },
+    },
+  });
+
+  assert.equal(trap, null);
+  assert.equal(handed.at(-2).length, 1);
+  assert.equal(handed.at(-2)[0], mine);
+});
+
+test("a handle only the program keeps is still the object its hook answered after a full collection", async () => {
+  setFlagsFromString("--expose-gc");
+  const collect = runInNewContext("gc");
+  const compiled = compile(KEPT);
+
+  // Nothing keeps this one once the task that made it has ended, so its absence says the collection was made.
+  const unkept = new WeakRef({});
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  let collected = false;
+  let handed;
+
+  const { trap } = await run(compiled, {
+    foreign: {
+      "/token": (n) => ({ opened: n }),
+      "/collect": () => {
+        collect();
+        collected = unkept.deref() === undefined;
+      },
+      "/take": (handles) => {
+        handed = handles;
+      },
+    },
+  });
+
+  assert.equal(trap, null);
+  assert.equal(collected, true);
+  assert.deepEqual(handed, [{ opened: 1n }, { opened: 2n }]);
+});
+
+test("an object the program made is no handle, whatever its row says it is", async () => {
+  // The row is described to the harness as taking a handle, where the program hands it a byte string.
+  const compiled = compile(KEEP);
+  const row = compiled.foreigns.find(({ name }) => name === "/keep");
+  row.params = ["Handle"];
+  let called = false;
+
+  const { trap } = await run(compiled, {
+    foreign: {
+      "/keep": (bytes) => {
+        called = true;
+
+        return bytes;
+      },
+      "/poke": () => {},
+    },
+  });
+
+  assert.match(trap, /ffi \/keep: a Handle arrived as an object/);
+  assert.equal(called, false);
+});
+
+test("a stream used against its direction fails with EBADF, and a handle this host never made is not found", async () => {
   const { stdout } = await execute(DIRECTION, {
     foreign: {
-      "/input": () => Uint8Array.of(0),
-      "/output": () => Uint8Array.of(1),
-      "/token": () => new Uint8Array(),
+      "/input": () => 0,
+      "/output": () => 1,
+      "/token": () => ({}),
     },
   });
 
   assert.equal(stdout, "other(9) other(9) eof not_found");
+});
+
+test("an open a page denies answers its failure and no handle", async () => {
+  const { stdout, trap } = await execute(`
+use /std/{File, Path, Show, Try, print};
+let main() -> /std/Io({}) =>
+    let r = Try/run(Try/scope((s) => File/open(s, Path/of_str("a"), File/Mode/read())))!;
+    match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
+main()
+`);
+
+  assert.equal(trap, null);
+  assert.equal(stdout, "permission_denied");
+});
+
+test("the working directory a page has none of is denied as the bytes it would be", async () => {
+  const { stdout, trap } = await execute(`
+use /std/{Proc, Show, Try, print};
+let main() -> /std/Io({}) =>
+    let r = Try/run(Proc/cwd())!;
+    match r | success(_) => print("here") | failure(e) => print(Show/show(e)) end;
+main()
+`);
+
+  assert.equal(trap, null);
+  assert.equal(stdout, "permission_denied");
 });
 
 test("listing a directory is denied rather than refused", async () => {

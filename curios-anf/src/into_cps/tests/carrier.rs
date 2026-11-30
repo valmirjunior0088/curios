@@ -792,26 +792,16 @@ fn a_halt_lowers_to_its_node() {
     );
 }
 
+/// A standard stream's constant is the small number it is, with no payload of bytes behind it.
 #[test]
-fn io_constants_ride_the_binary_carrier() {
+fn a_handle_constant_is_the_number_it_is() {
     let mut builder = Builder::new();
     builder.open_block();
     let stdout = builder.constant(Constant::Handle(1));
-    let width = builder.let_value(
-        None,
-        Rhs::Sequence {
-            operation: SequenceOp::BytesLen,
-            operands: vec![Atom::Constant(stdout)],
-        },
-    );
-    let entry = builder.seal_block(Terminator::Return(Atom::Value(width)));
+    let entry = builder.seal_block(Terminator::Return(Atom::Constant(stdout)));
     builder.set_entry(entry);
-    let module = builder.finalize().expect("verifies");
-    let cps = lowered(&module);
-    assert!(
-        has_intrinsic(&cps, |op| matches!(op, curios_cps::Intrinsic::BytesLen)),
-        "{cps}"
-    );
+    let cps = lowered(&builder.finalize().expect("verifies"));
+    assert!(has_nat_operand(&cps, 1), "{cps}");
 }
 
 /// An integer's switch is decided by one `IntEql` test a key, since no signed narrowing of the scrutinee indexes a table.

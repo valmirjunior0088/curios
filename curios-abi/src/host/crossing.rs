@@ -86,7 +86,8 @@ pub enum WireValue {
     Nat(u64),
     Int(i64),
     Bytes(Vec<u8>),
-    Handle(Handle),
+    /// A handle, or null where the reply carries none.
+    Handle(Option<Handle>),
     BytesList(Vec<Vec<u8>>),
 }
 
@@ -218,7 +219,7 @@ impl WirePayload for Vec<u8> {
     }
 }
 
-/// A handle pads as [`Handle::none`], the empty token no host mints, which is why a successful handle is never that token.
+/// A handle pads as null, which is no handle, so a successful one is never its padding.
 impl WirePayload for Handle {
     type Label = &'static str;
 
@@ -227,11 +228,11 @@ impl WirePayload for Handle {
     }
 
     fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(self));
+        values.push(WireValue::Handle(Some(self)));
     }
 
     fn pad(values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(Handle::none()));
+        values.push(WireValue::Handle(None));
     }
 }
 
@@ -347,7 +348,7 @@ impl WirePayload for ChildExit {
     }
 }
 
-/// A stream the call did not pipe crosses as [`Handle::none`], the padding a failure fills every slot with: which streams a success holds is the call's to say.
+/// A stream the call did not pipe crosses as null, the padding a failure fills every slot with: which streams a success holds is the call's to say.
 impl WirePayload for ChildHandles {
     type Label = ();
 
@@ -360,15 +361,12 @@ impl WirePayload for ChildHandles {
     }
 
     fn encode(self, values: &mut Vec<WireValue>) {
-        values.push(WireValue::Handle(self.child));
-        values.extend(
-            [self.stdin, self.stdout, self.stderr]
-                .map(|stream| WireValue::Handle(stream.unwrap_or_else(Handle::none))),
-        );
+        values.push(WireValue::Handle(Some(self.child)));
+        values.extend([self.stdin, self.stdout, self.stderr].map(WireValue::Handle));
     }
 
     fn pad(values: &mut Vec<WireValue>) {
-        values.extend([(); 4].map(|()| WireValue::Handle(Handle::none())));
+        values.extend([(); 4].map(|()| WireValue::Handle(None)));
     }
 }
 

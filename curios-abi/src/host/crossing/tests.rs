@@ -1,6 +1,10 @@
 //! How a reply encodes: the status first, a payload's values or the padding in their place, and a termination or a refusal in place of any value.
 
-use {super::*, crate::*, std::num::NonZeroU32};
+use {
+    super::*,
+    crate::*,
+    std::{num::NonZeroU32, sync::Arc},
+};
 
 #[test]
 fn a_failure_pads_the_payload_it_does_not_carry() {
@@ -8,7 +12,7 @@ fn a_failure_pads_the_payload_it_does_not_carry() {
         Err::<Handle, _>(Failure::WouldBlock).encode(),
         Encoded::Reply(vec![
             WireValue::Nat(StatusCodes::WOULD_BLOCK),
-            WireValue::Handle(Handle::none())
+            WireValue::Handle(None)
         ])
     );
     assert_eq!(
@@ -71,24 +75,25 @@ fn a_child_exit_fills_the_field_that_applies() {
     );
 }
 
-/// A stream the call did not pipe crosses as the empty token, which is also what every slot of a failed spawn crosses as.
+/// A stream the call did not pipe crosses as null, which is also what every slot of a failed spawn crosses as.
 #[test]
-fn a_spawn_answers_the_empty_token_for_a_stream_it_did_not_pipe() {
-    let none = || WireValue::Handle(Handle::none());
+fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
+    let none = || WireValue::Handle(None);
+    let (child, stdout) = (Handle::Held(Arc::new(7)), Handle::Held(Arc::new(8)));
 
     assert_eq!(
         Ok::<_, Failure>(ChildHandles {
-            child: Handle::Other(vec![7]),
+            child: child.clone(),
             stdin: None,
-            stdout: Some(Handle::Other(vec![8])),
+            stdout: Some(stdout.clone()),
             stderr: None,
         })
         .encode(),
         Encoded::Reply(vec![
             WireValue::Nat(StatusCodes::OK),
-            WireValue::Handle(Handle::Other(vec![7])),
+            WireValue::Handle(Some(child)),
             none(),
-            WireValue::Handle(Handle::Other(vec![8])),
+            WireValue::Handle(Some(stdout)),
             none()
         ])
     );
