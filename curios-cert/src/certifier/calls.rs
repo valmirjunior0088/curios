@@ -12,9 +12,9 @@ mod tests;
 use {
     super::{Certifier, Error},
     curios_analysis::{
-        Answer, Applied, Call, PartShape, Segment, SizeContext, Standing, base_part, binder_bounds,
-        call_path, decide, grade, group_parts, handed, handed_member, handed_within, nonzero_by,
-        part_calls, refined_by_arm, ruled_out,
+        Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
+        base_part, binder_bounds, call_path, decide, grade, group_parts, handed, handed_member,
+        handed_within, nonzero_by, part_calls, refined_by_arm, ruled_out,
     },
     curios_common::Keyed,
     curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
@@ -58,7 +58,7 @@ pub struct Calls {
     record: bool,
     /// How many judgments under way type a term no body states, whose calls are none a group makes ([`Certifier::unrecorded`]).
     unrecorded: usize,
-    /// The definition applied at a field of the record a part answers that the next typing of that term types, which answers it held ([`held_application`](curios_analysis::held_application)). Keyed by the term, so no other application's typing takes it.
+    /// The definition applied at a field of the record a part answers that the next typing of that term types, which answers it held ([`GroupParts`]). Keyed by the term, so no other application's typing takes it.
     held: Option<Term>,
 }
 
@@ -85,6 +85,8 @@ struct Frame {
     members: Vec<Free>,
     /// The group's parts ([`PartShape`]): each member's leading lambdas and each field lambda of the record under them, with the arity a call to it is graded over.
     parts: Vec<PartShape>,
+    /// The fields of its members' records that hold a definition ([`GroupParts`]).
+    held: Vec<FieldPlace>,
     /// The part whose body is being checked, and the parameters its lambdas have bound so far. `None` before the bodies and after them: a member named in a signature or in the group's tail is not a call from a body.
     caller: Option<(usize, Vec<Free>)>,
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
@@ -287,6 +289,19 @@ impl Calls {
         self.held = None;
     }
 
+    /// Whether the field at `slot` of the record being checked, its member's or one held at a field of it, holds a definition, as the group's parts say ([`GroupParts`]).
+    pub fn holds_definition(&self, slot: usize) -> bool {
+        self.frames.last().is_some_and(|frame| {
+            frame.caller.as_ref().is_some_and(|(caller, _)| {
+                let member = frame.parts[*caller].member;
+                frame.held.iter().any(|field| {
+                    field.member == member
+                        && field.path.split_last() == Some((&slot, frame.path.as_slice()))
+                })
+            })
+        })
+    }
+
     /// Mark `term`, a definition applied at a field of the record a part answers, as answered held by the typing about to run.
     pub fn hold(&mut self, term: &Term) {
         self.held = Some(term.clone());
@@ -339,10 +354,11 @@ impl Calls {
 impl Certifier<'_> {
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_known`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
-        let parts = group_parts(self, group);
+        let GroupParts { shapes, held } = group_parts(self, group);
         self.calls.frames.push(Frame {
             members: members.to_vec(),
-            parts,
+            parts: shapes,
+            held,
             caller: None,
             path: Vec::new(),
             calls: Vec::new(),

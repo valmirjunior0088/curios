@@ -28,8 +28,8 @@ use matrix::*;
 mod part;
 use part::*;
 pub use part::{
-    Holding, PartShape, Segment, base_part, call_path, group_parts, handed_member,
-    held_application, part_calls, peel,
+    FieldPlace, GroupParts, PartShape, Segment, base_part, call_path, group_parts, handed_member,
+    part_calls, peel,
 };
 
 mod shape;
@@ -66,7 +66,7 @@ use {
 /// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
     curios_tracing::profile!("group_totality");
-    let parts = open_parts(driver, group);
+    let parts = open_parts(driver, group).parts;
     let shapes = parts
         .iter()
         .map(|part| part.shape.clone())
@@ -107,7 +107,7 @@ pub fn group_applications<D: Driver>(
     group: &RecGroup,
 ) -> Result<Vec<Applications>, D::Error> {
     curios_tracing::profile!("group_applications");
-    let parts = open_parts(driver, group);
+    let parts = open_parts(driver, group).parts;
     summaries(driver, Some(group), parts, group.length())
 }
 

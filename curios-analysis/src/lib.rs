@@ -67,9 +67,9 @@ pub use variance::{
 mod totality;
 use totality::*;
 pub use totality::{
-    Answer, Applied, Call, Holding, PartShape, Segment, SizeContext, Standing, base_part,
-    binder_bounds, blocker, call_path, decide, definition_applications, grade, group_applications,
-    group_parts, group_totality, handed, handed_member, handed_within, held_application,
+    Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
+    base_part, binder_bounds, blocker, call_path, decide, definition_applications, grade,
+    group_applications, group_parts, group_totality, handed, handed_member, handed_within,
     known_to_terminate, nonzero_by, part_calls, refined_by_arm, ruled_out, yields_a_sort_where,
 };
 

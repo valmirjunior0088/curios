@@ -29,7 +29,7 @@ use {
         Certifier, Counted, Error, Handed, Sort, as_sort, check_group, convert, field_handed,
         infer_sort, synth_neutral,
     },
-    curios_analysis::{Answer, Segment, call_path, catch_all_tests, held_application},
+    curios_analysis::{Answer, Segment, call_path, catch_all_tests},
     curios_common::recurse,
     curios_core::{
         Bound, Carrier, Cases, Cost, Field, Foreign, Free, Func, FuncType, InductType, Intrinsic,
@@ -1155,8 +1155,8 @@ fn check_field(
     }
     let checked = match record {
         false => check(certifier, field, type_),
-        // A definition a field holds applied to every argument its leading lambdas take is answered by the part whose record holds it, held, its own parts claiming the rest ([`held_application`]): checked where it stands, as no part of its own.
-        true if held_application(certifier, field).is_some() => {
+        // A definition a field holds applied to every argument its leading lambdas take is answered by the part whose record holds it, held, its own parts claiming the rest ([`Calls::holds_definition`](super::Calls::holds_definition)): checked where it stands, as no part of its own.
+        true if certifier.calls.holds_definition(slot) => {
             certifier.calls.hold(field);
             check(certifier, field, type_)
         }
