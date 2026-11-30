@@ -3,6 +3,9 @@
 mod growth;
 pub use growth::{Growth, grown, joined, program, repeated};
 
+mod scans;
+pub use scans::{Scanned, Scans, guard_chain, scanned};
+
 mod towers;
 pub use towers::{Shape, Stands, chain, tower};
 

@@ -37,7 +37,7 @@ struct Refinement {
     resolved: Option<Term>,
     /// The value this case assumes the scrutinee is.
     value: Term,
-    /// The weak-head normal form of `key` twice over — as a judgment reduces it, and as plain reduction does, a reading's mode ([`ByValue::plainly`](super::ByValue::plainly)) — each computed at most once and only when a probe of that reduction has already missed the written spelling. See [`Scope::unasked_refinement`].
+    /// The weak-head normal form of `key` twice over — as a judgment reduces it, and as plain reduction does, a reading's mode ([`ByValue::plainly`](super::ByValue::plainly)) — each computed at most once and only when a probe of that reduction has already missed the written spelling. See [`Scope::keys_in_force`].
     ///
     /// One for each because a probe is compared with the spelling reduced the way the probe was: plain reduction asks its checker's conversion nothing, so where a key holds a fold only a question decides, its two reducts are two terms.
     ///
@@ -87,8 +87,6 @@ impl Reduct {
 
 /// An equation in force a probe's scan reads, settled at the height in view.
 pub struct Settled {
-    /// Its position among the equations.
-    pub index: usize,
     /// Its reduced spelling at the height in view.
     pub reduct: Term,
     /// What a probe's form must meet for the shared rule to be asked of the spelling (`curios_analysis::equation_threshold`).
@@ -365,7 +363,7 @@ impl Scope {
 
     /// Assume an arm's case equation: within the arm, `scrutinee` is `value`, definitionally. Answers whether one was recorded — a scrutinee naming no local records none, and then nothing in force has changed. Both are by value: the door that records one unfolds them (`Certifier::refine`), and a restatement substitutes a solution into a recorded one ([`Scope::restate`]).
     ///
-    /// **Keyed on the scrutinee as written.** Keying on its weak-head normal form would reduce it once per arm, and a scrutinee mentioning a local can be memoized by nothing, so a web of combinator definitions each naming the one before it twice would unfold exponentially to produce a key a literal arm body never probes. The written spelling costs nothing to record; the reduced one is computed only when a probe misses, at most once per equation, by [`Scope::unasked_refinement`] and its caller.
+    /// **Keyed on the scrutinee as written.** Keying on its weak-head normal form would reduce it once per arm, and a scrutinee mentioning a local can be memoized by nothing, so a web of combinator definitions each naming the one before it twice would unfold exponentially to produce a key a literal arm body never probes. The written spelling costs nothing to record; the reduced one is computed only when a probe misses, at most once per equation, by the scan of the positions [`Scope::keys_in_force`] gives.
     ///
     /// A local-free scrutinee is skipped rather than recorded — [`records_case_equation`], the rule the elaborator records by as well — and that gate sits on the written spelling. Local-free terms reduce to their case values instead of sticking, and the skip is also what keeps the evaluation memos sound — a local-free term's entry outlives the arm, and reduction of a local-free term never encounters a local-bearing stuck form, so no such reduct can depend on an equation that was later retracted; a local-bearing term's entry may, and is cleared with the equation. The reduced spelling a settlement computes is *not* covered by this gate, and does not need to be: the probe that consults it is asked only about local-bearing terms, so a local-free reduct can be recorded and can never fire. The resolved spelling *is* gated, separately, because it is asked at the probe before decomposition, which every term reaches: opening a dispatch substitutes its arguments into the method's body, and a method that ignores its local argument resolves to a local-free comparison that would then answer local-free terms inside the arm and hand the memos an entry resting on the equation.
     ///
@@ -552,27 +550,28 @@ impl Scope {
         self.aside > 0
     }
 
-    /// The equations in force a stuck form may be put to, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions the two lookups below read.
+    /// The equations in force a stuck form may be put to, innermost first, as their positions and their keys: each no arm has restated. What [`could_answer`](curios_analysis::could_answer) is asked of, once a probe, to admit the positions its scan reads and settles.
+    ///
+    /// Each position is inside the current limit, which is what lets [`Scope::hide_refinements_from`] take it as the new limit rather than the smaller of the two: a settlement can only ever reach further out than the one it is nested in.
+    ///
+    /// **Reading the view here is also what makes a nest of settlements finite.** An entry whose own spelling is being settled is outside the limit for the whole of its reduction, and one being settled again is the one withheld alone, so a probe reached from inside cannot select either again at the height it is being settled at; and what a probe inside settles is read one height down ([`Scope::height`]), so the heights a nest of settlements asks at only fall.
+    ///
+    /// **What the filter admits of them decides whether a reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `Sort::of` walking a telescope, an arm body's own erasure obligations — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
     pub fn keys_in_force(&self) -> Vec<(usize, Term)> {
         self.in_force_innermost_first()
             .map(|(index, entry)| (index, entry.key.clone()))
             .collect()
     }
 
-    /// The equations in force among `admitted` whose reduced spelling is settled at the height in view, innermost first. What [`answers`](curios_analysis::answers) is asked of.
-    pub fn settled_refinements(&self, admitted: &[usize], plain: bool) -> Vec<Settled> {
-        self.in_force_innermost_first()
-            .filter(|(index, _)| admitted.contains(index))
-            .filter_map(|(index, entry)| {
-                let (reduct, threshold) = self.spelled(index, plain)?;
-                Some(Settled {
-                    index,
-                    reduct: reduct?.clone(),
-                    threshold: threshold.cloned(),
-                    value: entry.value.clone(),
-                })
-            })
-            .collect()
+    /// The equation at `index` as settled at the height in view: `None` where no probe has asked for its spelling there, `Some(None)` where reducing it refused. What [`answers`](curios_analysis::answers) is asked of.
+    pub fn settled_refinement(&self, index: usize, plain: bool) -> Option<Option<Settled>> {
+        let (reduct, threshold) = self.spelled(index, plain)?;
+
+        Some(reduct.map(|reduct| Settled {
+            reduct: reduct.clone(),
+            threshold: threshold.cloned(),
+            value: self.refinements[index].value.clone(),
+        }))
     }
 
     /// The equations among `admitted` whose reduced spelling has been asked for at the height in view: what a probe's scan has read of them.
@@ -582,18 +581,6 @@ impl Scope {
             .copied()
             .filter(|index| self.reduct(*index, plain).is_some())
             .collect()
-    }
-
-    /// The innermost equation in force among `admitted` whose reduced spelling has not been asked for at the height in view, as its position and its key.
-    ///
-    /// The position is always inside the current limit, which is what lets [`Scope::hide_refinements_from`] take it as the new limit rather than the smaller of the two: a settlement can only ever reach further out than the one it is nested in.
-    ///
-    /// **Reading the view here is also what makes the settlement loop finite**, and that is a second job rather than a restatement of the first. An entry whose own spelling is being settled is outside the limit for the whole of its reduction, and one being settled again is the one withheld alone, so a probe reached from inside cannot select either again at the height it is being settled at; and what a probe inside settles is read one height down ([`Scope::height`]), so the heights a nest of settlements asks at only fall.
-    /// **`admitted` is what decides whether the reduction happens at all**, and without that test the deferral buys nothing. A settlement is the whole cost the two-tier key exists to avoid, and a probe reached under freshly opened binders — `Sort::of` walking a telescope, an arm body's own erasure obligations — presents a stuck form on almost every reduction, so *some* term would trigger a settlement in any arm whatever. What [`could_answer`](curios_analysis::could_answer) tests is the one thing a reduct's spelling cannot lie about: the binders conversion reads of it.
-    pub fn unasked_refinement(&self, admitted: &[usize], plain: bool) -> Option<(usize, Term)> {
-        self.in_force_innermost_first()
-            .find(|(index, _)| admitted.contains(index) && self.reduct(*index, plain).is_none())
-            .map(|(index, entry)| (index, entry.key.clone()))
     }
 
     /// Record what the equation at `index` reduces to as its own spelling, beside its threshold, or that reducing its key refused.

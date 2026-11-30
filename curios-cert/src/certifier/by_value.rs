@@ -444,18 +444,9 @@ impl ByValue<'_, '_> {
         self.certifier.scope.keys_in_force()
     }
 
-    /// The equations in force among `admitted` whose reduced spelling this reading's reduction settled, innermost first.
-    pub(crate) fn settled_refinements(&self, admitted: &[usize]) -> Vec<Settled> {
-        self.certifier
-            .scope
-            .settled_refinements(admitted, self.plain)
-    }
-
-    /// The innermost equation in force among `admitted` whose reduced spelling this reading's reduction has not asked for, as its position and the term to reduce.
-    pub(crate) fn unasked_refinement(&self, admitted: &[usize]) -> Option<(usize, Term)> {
-        self.certifier
-            .scope
-            .unasked_refinement(admitted, self.plain)
+    /// The equation at `index` as this reading's reduction settled it at the height in view (`Scope::settled_refinement`).
+    pub(crate) fn settled_refinement(&self, index: usize) -> Option<Option<Settled>> {
+        self.certifier.scope.settled_refinement(index, self.plain)
     }
 
     /// The remembered weak-head reduct of `term` this reading's reduction took, per entry point, handed back for nothing.

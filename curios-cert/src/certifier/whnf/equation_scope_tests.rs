@@ -276,7 +276,7 @@ fn a_case_equation_answers_a_spelling_only_reduction_reaches() {
 ///
 /// The subject nests an inner equation over `n + 1` inside an outer one, then probes with the outer equation's true reduct — what a certifier that never assumed the inner one computes, which is what `control` is for. Reaching it means the settlement did not consult the inner equation.
 ///
-/// Mutation-checked with the mutation that moves this fixture and nothing else: leaving `Scope::unasked_refinement`'s reading of the limit alone — so the loop still terminates — while the two probes skip only the equation being settled. The inner equation then fires inside the outer's reduction, which answers `5 + 64` and settles the outer spelling to `69`, so the probe misses and the unrefined reduct comes back. The three coarser mutations recorded on [`a_case_equation_answers_a_spelling_only_reduction_reaches`] move this fixture too, and none of them separates the two halves of what withholding does; this one does. Relaxing *both* readings instead sends the settlement back into the entry it is already settling, which is `Scope::unasked_refinement`'s second job and not this fixture's.
+/// Mutation-checked by leaving `Scope::keys_in_force`'s reading of the limit alone — so a nest of settlements still ends — while the two lookups skip only the equation being settled, which moves five other tests of this crate too. The inner equation then fires inside the outer's reduction, which answers `5 + 64` and settles the outer spelling to `69`, so the probe misses and the unrefined reduct comes back. The three coarser mutations recorded on [`a_case_equation_answers_a_spelling_only_reduction_reaches`] move this fixture too, and none of them separates the two halves of what withholding does; this one does. Reading no limit in either instead sends the settlement back into the entry it is already settling, until the depth allowed it is spent, which `Scope::keys_in_force`'s reading keeps it from and is not this fixture's to hold.
 #[test]
 fn settling_a_reduced_spelling_withholds_the_equations_inside_it() {
     let nested = "#NatAdd(n, 1), #NatAdd(#NatAdd(n, 1), #NatAdd(30, 34))";
@@ -1236,6 +1236,45 @@ fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
         assert!(
             certifier.scope.again(0, 2, false).is_none(),
             "and the older one is not settled for it"
+        );
+    });
+}
+
+/// A settlement settles, at the height in view, its own equation and no other but the newest. Each of three equations is a match on `e(c)`, over `k`, `s` and `y`, oldest first, and the probe `k(0)` is admitted for the first alone. Settling that one again reduces `e(c)`, which is put to the other two one height down, where each reads its own spelling; at the height in view the newest reads its own still, and the one between them another. So a scan that read that one before this settlement reads it as it stands. The elaborator's `reduce::settlement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with an equation withheld alone leaving the height as it is, the one between is settled at three.
+#[test]
+fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
+    let mut certifier = certifier();
+    let [oldest, between, newest, probe] = under(
+        &mut certifier,
+        "c: #NatType, e: (x: #NatType) -> #BoolType, k: (x: #NatType) -> #BoolType, s: (x: #NatType) -> #BoolType, y: (x: #NatType) -> #BoolType",
+        "#{goal = #BoolType} match e(c) | false => k(1) | true => k(0) end, \
+         #{goal = #BoolType} match e(c) | false => s(1) | true => s(0) end, \
+         #{goal = #BoolType} match e(c) | false => y(1) | true => y(0) end, \
+         k(0)",
+    );
+
+    certifier.scoped(|certifier| {
+        for guard in [oldest, between, newest] {
+            certifier
+                .refine(guard, term("true"))
+                .expect("the equation records");
+        }
+
+        assert_eq!(certifier.reduce(probe.clone()), Ok(probe));
+        let scope = &certifier.scope;
+        assert!(
+            scope.again(0, 3, false).is_some(),
+            "the probe settles the oldest"
+        );
+        assert!(
+            scope.own_reduct(1, false).is_some() && scope.own_reduct(2, false).is_some(),
+            "and that settlement settles the other two's own spellings"
+        );
+        assert!(
+            scope.again(1, 3, false).is_none(),
+            "of which the height in view, three, reads the newest's alone"
         );
     });
 }

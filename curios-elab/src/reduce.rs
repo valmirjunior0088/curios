@@ -1258,7 +1258,9 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
         // The entries the scan read: the admitted ones settled where it ended. One it left unsettled it never read, and one height up, with what it read standing, it reaches the answer it reached before it.
         let read = admitted
             .into_iter()
-            .filter(|(frame, key)| context.settled_key(*frame, key).is_some())
+            .map(|at| &in_view[at])
+            .filter(|entry| context.settled_key(entry.frame, &entry.key).is_some())
+            .map(|entry| (entry.frame, entry.key.clone()))
             .collect();
         context.record_stuck(Stuck {
             probe,
@@ -1314,42 +1316,44 @@ fn entries_in_view(context: &Context) -> Vec<InView> {
     entries.into_iter().map(|(_, in_view)| in_view).collect()
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `form` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry settled in turn, until one answers or none is left.
+/// The scan [`refined_reduct`] puts the stuck form `form` to, `in_view` being the entries in view ([`entries_in_view`]) and `admitted` the places among them of those the filter admitted for it: the settled spellings first, newest first, then each unsettled admitted entry as it is settled, newest first, until one answers or none is left.
+///
+/// **Each entry is read once, and its spelling where its turn comes.** A settlement settles no other entry's spelling at the height in view but the newest equation's own, which has had its turn wherever the filter admits it. A comparison that declines is to leave what a spelling rests on as it was ([`hold_at_one_instance`]), and none is known to move it within a pass; an entry's spelling is read again where its turn comes all the same, a lookup, so one that did not stand would be settled there and not passed over.
 fn put_to_spellings(
     context: &mut Context,
     form: &Form,
     in_view: &[InView],
-    admitted: &[(usize, Term)],
+    admitted: &[usize],
 ) -> Result<Option<Term>, ReduceError> {
     if in_view.is_empty() {
         return Ok(None);
     }
-    // The entries already put to the shared rule, so each is asked once however many settlements the loop makes.
-    let mut consulted = Vec::new();
-
-    loop {
-        let unsettled = match scan_settled(context, form, in_view, admitted)? {
-            Scan::Answer(answer) => return Ok(Some(answer)),
-            Scan::Settle {
-                frame,
-                key,
-                original,
-            } => Some((frame, key, original)),
-            Scan::Miss => None,
+    let unsettled = match settled_pass(context, form, in_view, admitted)? {
+        Pass::Answer(answer) => return Ok(Some(answer)),
+        Pass::Unsettled(unsettled) => unsettled,
+    };
+    for entry in unsettled {
+        if context.settled_key(entry.frame, &entry.key).is_none() {
+            settle(context, entry.frame, entry.key.clone(), &entry.original)?;
+        }
+        let Some(Some(settled)) = context.settled_key(entry.frame, &entry.key) else {
+            continue;
         };
-        // The settled spellings once more, by the rule both reducers share, before another settlement is paid for: the certifier's order.
-        if let Some(answer) = answered(context, form, in_view, admitted, &mut consulted)? {
+        if settled.compared == *form.compared
+            && hold_at_one_instance(context, form.probe, &settled.unerased)?
+        {
+            return Ok(Some(entry.value.clone()));
+        }
+        if let Some(answer) = answered(context, form, entry, &settled)? {
             return Ok(Some(answer));
         }
-        let Some((frame, key, original)) = unsettled else {
-            // What a lookup that asked conversion would have been put to: the entries this stuck form could be the term of, each settled and none answering.
-            if let asked @ 1.. = admitted.len() {
-                curios_tracing::sample!("reduce::missed_lookup", asked);
-            }
-            return Ok(None);
-        };
-        settle(context, frame, key, &original)?;
     }
+
+    // What a lookup that asked conversion would have been put to: the entries this stuck form could be the term of, each settled and none answering.
+    if let asked @ 1.. = admitted.len() {
+        curios_tracing::sample!("reduce::missed_lookup", asked);
+    }
+    Ok(None)
 }
 
 /// A stuck operation folded once more over its operands as classed, its opaque atoms by the elaborator's own conversion and the operations among them by their own readers, where that decides more than the fold did (`curios_analysis::refold`) — the certifier's `refolded`, at the certifier's point, once every equation in force has been asked of the stuck form, and under the certifier's two conditions: only of a term that names a local, and never by plain reduction ([`Context::plainly`]).
@@ -1389,15 +1393,14 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
     Ok(taken)
 }
 
-/// What the shared rule says of a stuck reduct against each settled entry among `admitted`, newest first: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
+/// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
 ///
 /// Read at the unerased spellings, since the readers compare numbers up to universe instances themselves, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
 fn answered(
     context: &mut Context,
     form: &Form,
-    in_view: &[InView],
-    admitted: &[(usize, Term)],
-    consulted: &mut Vec<(usize, Term)>,
+    entry: &InView,
+    settled: &Settled,
 ) -> Result<Option<Term>, ReduceError> {
     let Form {
         value,
@@ -1405,33 +1408,15 @@ fn answered(
         thresholds,
         ..
     } = *form;
-    let settled = in_view
-        .iter()
-        .filter(|entry| is_admitted(admitted, entry.frame, &entry.key))
-        .filter_map(|entry| match context.settled_key(entry.frame, &entry.key) {
-            Some(Some(settled)) => Some((
-                (entry.frame, entry.key.clone()),
-                settled.unerased.clone(),
-                settled.threshold.clone(),
-                entry.value.clone(),
-            )),
-            _ => None,
-        })
-        .collect::<Vec<_>>();
-
-    for (entry, unerased, threshold, assumed) in settled {
-        if consulted.contains(&entry) {
-            continue;
-        }
-        let (frame, registered) = entry.clone();
-        consulted.push(entry);
-        if !thresholds.meet(threshold.as_ref())
-            || levels_clash_to_conversion(context, value, &unerased)?
-        {
-            continue;
-        }
-        // Where the rule hands a question back, the elaborator's conversion answers it — unless reduction is plain, which asks nothing. The certifier's steps, in the certifier's order.
-        let answer = match answers(&mut Reading(&mut *context), probe, &unerased, &assumed)? {
+    let key = &settled.unerased;
+    if !thresholds.meet(settled.threshold.as_ref())
+        || levels_clash_to_conversion(context, value, key)?
+    {
+        return Ok(None);
+    }
+    // Where the rule hands a question back, the elaborator's conversion answers it — unless reduction is plain, which asks nothing. The certifier's steps, in the certifier's order.
+    Ok(
+        match answers(&mut Reading(&mut *context), probe, key, &entry.value)? {
             Answered::Value(answer) => Some(answer),
             Answered::Silent => None,
             _ if context.plain() => None,
@@ -1440,22 +1425,17 @@ fn answered(
                 answers_classed(
                     &mut Reading(&mut *context),
                     probe,
-                    &unerased,
-                    &assumed,
+                    key,
+                    &entry.value,
                     &mut classes,
                 )?
             }
             Answered::Whole => {
-                asked_scrutinee(context, frame, &registered, probe, &unerased, &assumed)?
-                    .then_some(assumed)
+                asked_scrutinee(context, entry.frame, &entry.key, probe, key, &entry.value)?
+                    .then(|| entry.value.clone())
             }
-        };
-        if answer.is_some() {
-            return Ok(answer);
-        }
-    }
-
-    Ok(None)
+        },
+    )
 }
 
 /// What an arm that assumes `key` holds says of `term`: `Some(true)` where `term` is `key` to the rule a stuck form is answered by (`curios_analysis::answers`, the pair's atoms classed where the rule hands them back), `Some(false)` where it is `key` negated, and `None` where the arm's equation says nothing of it. Both are read as reduction leaves a stuck form. What the procedure that proves a bound asks before it opens a case split, since a split inside an arm that decides its guard has a case no value reaches.
@@ -1482,13 +1462,10 @@ fn admitted(
     probe: &Term,
     proofs: &[Free],
     in_view: &[InView],
-) -> Result<Vec<(usize, Term)>, ReduceError> {
-    let entries = in_view
-        .iter()
-        .map(|entry| (entry.frame, entry.key.clone(), entry.original.clone()))
-        .collect::<Vec<_>>();
+) -> Result<Vec<usize>, ReduceError> {
+    let originals = in_view.iter().map(|entry| entry.original.clone()).collect();
 
-    admitted_among(context, probe, proofs, entries)
+    admitted_among(context, probe, proofs, originals)
 }
 
 /// [`admitted`] among `entries` alone, each as the depth of the frame that registers it, its key and the scrutinee it was recorded on, read in the view [`admitted`] reads every entry in: every entry from the outermost frame in view that registers one withheld.
@@ -1496,8 +1473,8 @@ fn admitted_among(
     context: &mut Context,
     probe: &Term,
     proofs: &[Free],
-    entries: Vec<(usize, Term, Term)>,
-) -> Result<Vec<(usize, Term)>, ReduceError> {
+    originals: Vec<Term>,
+) -> Result<Vec<usize>, ReduceError> {
     let Some(outermost) = context
         .visible_scrutinee_entries()
         .map(|(frame, _, _)| frame)
@@ -1505,31 +1482,24 @@ fn admitted_among(
     else {
         return Ok(Vec::new());
     };
-    let entries = entries
-        .into_iter()
-        .map(|(frame, key, original)| (frame, key, context.certifier_spelled(&original)))
+    let keys = originals
+        .iter()
+        .map(|original| context.certifier_spelled(original))
         .collect::<Vec<_>>();
     let candidate = context.certifier_spelled(probe);
     // Read with every entry withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
     context.with_refinements_withheld_from(outermost, |context| {
         context.plainly(|context| {
             let mut admitted = Vec::new();
-            for (frame, key, spelled) in entries {
-                if could_answer(context, &spelled, &candidate, proofs)? {
-                    admitted.push((frame, key));
+            for (at, key) in keys.iter().enumerate() {
+                if could_answer(context, key, &candidate, proofs)? {
+                    admitted.push(at);
                 }
             }
 
             Ok(admitted)
         })
     })
-}
-
-/// Whether the entry `key` registered in `frame` is among `admitted`.
-fn is_admitted(admitted: &[(usize, Term)], frame: usize, key: &Term) -> bool {
-    admitted
-        .iter()
-        .any(|(admitted, admitted_key)| *admitted == frame && admitted_key == key)
 }
 
 /// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_analysis::could_answer`).
@@ -1665,59 +1635,46 @@ impl IntrinsicDriver for Reading<'_, '_> {
     }
 }
 
-/// What one pass over the visible entries found for a stuck reduct.
-enum Scan {
-    /// A settled spelling is the probe's: the entry's value.
+/// What a scan's pass over the entries in view found for a stuck form.
+enum Pass<'e> {
+    /// A settled spelling answers: the value it gives the form.
     Answer(Term),
-    /// Nothing settled answered, and this is the newest admitted entry that has never been settled.
-    Settle {
-        frame: usize,
-        key: Term,
-        original: Term,
-    },
-    /// Nothing settled answered, and no admitted entry is left to settle.
-    Miss,
+    /// None does, and these are the admitted entries with no spelling at the height in view, newest first.
+    Unsettled(Vec<&'e InView>),
 }
 
-/// One pass over `in_view`, newest first: a settled spelling that answers wins outright, and only where none does is the first eligible unsettled entry handed back to be settled — the certifier's order, which asks every settled spelling before it pays for a settlement. Every comparison is a cached hash until two terms are equal, and a spelling the probe's is, its universes erased, answers with the two held to one instance ([`hold_at_one_instance`]).
-fn scan_settled(
+/// A scan's one pass over `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's, universes erased, a cached hash until the two are equal and the two then held to one instance ([`hold_at_one_instance`]); then each settled one among `admitted` put to the rule both reducers share ([`answered`]).
+///
+/// **Its span is opened once a probe**, so its calls beside `reduce::refined_reduct`'s tell a scan that passes over the entries again.
+fn settled_pass<'e>(
     context: &mut Context,
     form: &Form,
-    in_view: &[InView],
-    admitted: &[(usize, Term)],
-) -> Result<Scan, ReduceError> {
-    let mut unsettled = None;
-    let mut spelled = Vec::new();
-
+    in_view: &'e [InView],
+    admitted: &[usize],
+) -> Result<Pass<'e>, ReduceError> {
+    curios_tracing::profile!("reduce::scan");
     for entry in in_view {
+        if let Some(Some(settled)) = context.settled_key(entry.frame, &entry.key)
+            && settled.compared == *form.compared
+            && hold_at_one_instance(context, form.probe, &settled.unerased)?
+        {
+            return Ok(Pass::Answer(entry.value.clone()));
+        }
+    }
+    let mut unsettled = Vec::new();
+    for entry in admitted.iter().map(|at| &in_view[*at]) {
         match context.settled_key(entry.frame, &entry.key) {
             Some(Some(settled)) => {
-                if settled.compared == *form.compared {
-                    spelled.push((settled.unerased.clone(), entry.value.clone()));
+                if let Some(answer) = answered(context, form, entry, &settled)? {
+                    return Ok(Pass::Answer(answer));
                 }
             }
             Some(None) => {}
-            None => {
-                if unsettled.is_none() && is_admitted(admitted, entry.frame, &entry.key) {
-                    unsettled = Some((entry.frame, entry.key.clone(), entry.original.clone()));
-                }
-            }
-        }
-    }
-    for (unerased, value) in spelled {
-        if hold_at_one_instance(context, form.probe, &unerased)? {
-            return Ok(Scan::Answer(value));
+            None => unsettled.push(entry),
         }
     }
 
-    Ok(match unsettled {
-        Some((frame, key, original)) => Scan::Settle {
-            frame,
-            key,
-            original,
-        },
-        None => Scan::Miss,
-    })
+    Ok(Pass::Unsettled(unsettled))
 }
 
 /// Settle the reduced spelling of the entry `key` registered in `frame` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its unerased spelling reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
@@ -1870,20 +1827,14 @@ fn answers_a_probe(
             &proofs,
             added
                 .iter()
-                .map(|(frame, key, entry)| (*frame, key.clone(), entry.original.clone()))
+                .map(|(_, _, entry)| entry.original.clone())
                 .collect(),
         )?;
-        for (frame, key) in admitted {
-            let Some((_, _, entry)) = added
-                .iter()
-                .find(|(at, at_key, _)| *at == frame && *at_key == key)
-            else {
-                continue;
-            };
-            if context.settled_key(frame, &key).is_none() {
-                settle(context, frame, key.clone(), &entry.original)?;
+        for (frame, key, entry) in admitted.iter().map(|at| &added[*at]) {
+            if context.settled_key(*frame, key).is_none() {
+                settle(context, *frame, key.clone(), &entry.original)?;
             }
-            let Some(Some(settled)) = context.settled_key(frame, &key) else {
+            let Some(Some(settled)) = context.settled_key(*frame, key) else {
                 continue;
             };
             if settled.compared == stuck.compared {

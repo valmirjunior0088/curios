@@ -183,20 +183,6 @@ fn literal_arms(size: usize) -> String {
     )
 }
 
-/// `pick(code)`, a chain of `size` guards `code == k`, each arm discharging two bounds over `code` from its own guard.
-fn guard_chain(size: usize) -> String {
-    let arms = (1..=size)
-        .map(|k| fill!("    | code == ${k} => take(code)\n", k))
-        .collect::<String>();
-    program(
-        &fill!(
-            "use /std/Bool/{Holds};\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
-            arms,
-        ),
-        "pick(a)",
-    )
-}
-
 /// A match settles each fact above its arms once, and reads a fact only where a form may meet it: forty literal arms and a guarded catch-all elaborate within a hundred and fifty thousand units, and forty guards each discharging two bounds within two hundred thousand. A spelling is kept across a height whose equation answers none of the forms its reduction asked, and the shared rule is asked of a settled spelling, in a probe's scan and in that test alike, only where the form meets its threshold, so a form meets a catch-all's literals at a comparison each, where reading each cost a square in the arms, and settling each fact again at every arm's height a cube.
 ///
 /// Mutation-checked: with no spelling kept, or no threshold compared in either the scan or the test that keeps a spelling, each match runs out of its budget.

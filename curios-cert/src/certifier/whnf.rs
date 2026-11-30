@@ -339,6 +339,7 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
         return Ok(None);
     }
 
+    curios_tracing::profile!("whnf::refined_reduct");
     let canonical = canonical_operands(certifier, value)?;
     // The binders the form names that are proofs, which the filter in front of every equation passes over.
     let proofs = certifier.proofs_named(&canonical)?;
@@ -353,50 +354,83 @@ fn refined_reduct(certifier: &mut ByValue, value: &Term) -> Result<Option<Term>,
     answer
 }
 
-/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `thresholds` being the thresholds it meets a settled spelling at and `admitted` the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation settled in turn, until one answers or none is left.
+/// The scan [`refined_reduct`] puts the stuck form `canonical` to, `thresholds` being the thresholds it meets a settled spelling at and `admitted` the equations the filter admitted for it: the settled spellings first, innermost first, then each unsettled admitted equation as it is settled, innermost first, until one answers or none is left.
+///
+/// **Each equation is read once, and its spelling where its turn comes.** A settlement settles no other equation's spelling at the height in view but the innermost one's own, which has had its turn wherever the filter admits it.
 fn put_to_reducts(
     certifier: &mut ByValue,
     canonical: &Term,
     thresholds: &Thresholds,
     admitted: &[usize],
 ) -> Result<Option<Term>, ReduceError> {
-    // The equations already put to the shared rule, so each is asked once however many settlements the loop makes.
-    let mut consulted = Vec::new();
-
-    loop {
-        if let Some(refined) = certifier.refinement_of_reduct(canonical) {
-            return Ok(Some(refined));
+    let unsettled = match settled_pass(certifier, canonical, thresholds, admitted)? {
+        Pass::Answer(answer) => return Ok(Some(answer)),
+        Pass::Unsettled(unsettled) => unsettled,
+    };
+    for index in unsettled {
+        if certifier.settled_refinement(index).is_none() {
+            let key = certifier.scope.equation(index).0.clone();
+            certifier.settle_refinement(index, key)?;
         }
-        // The settled spellings once more, by the rule both reducers share: a term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is. One whose threshold the form does not meet is passed over unread, the rule being silent of it.
-        for settled in certifier.settled_refinements(admitted) {
-            if consulted.contains(&settled.index) {
-                continue;
-            }
-            consulted.push(settled.index);
-            if !thresholds.meet(settled.threshold.as_ref()) {
-                continue;
-            }
-            if let Some(answer) = answered(
-                certifier,
-                settled.index,
-                canonical,
-                &settled.reduct,
-                &settled.value,
-            )? {
-                return Ok(Some(answer));
-            }
-        }
-
-        let Some((index, key)) = certifier.unasked_refinement(admitted) else {
-            // What a lookup that asked conversion would have been put to: the equations this stuck form could be the term of, each settled and none answering.
-            if let asked @ 1.. = admitted.len() {
-                curios_tracing::sample!("whnf::missed_lookup", asked);
-            }
-            return Ok(None);
+        let Some(Some(settled)) = certifier.settled_refinement(index) else {
+            continue;
         };
-
-        certifier.settle_refinement(index, key)?;
+        if settled.reduct == *canonical {
+            return Ok(Some(settled.value));
+        }
+        if thresholds.meet(settled.threshold.as_ref())
+            && let Some(answer) =
+                answered(certifier, index, canonical, &settled.reduct, &settled.value)?
+        {
+            return Ok(Some(answer));
+        }
     }
+
+    // What a lookup that asked conversion would have been put to: the equations this stuck form could be the term of, each settled and none answering.
+    if let asked @ 1.. = admitted.len() {
+        curios_tracing::sample!("whnf::missed_lookup", asked);
+    }
+    Ok(None)
+}
+
+/// What a scan's pass over the equations in force found for a stuck form.
+enum Pass {
+    /// A settled spelling answers: the value it gives the form.
+    Answer(Term),
+    /// None does, and these are the admitted equations with no spelling at the height in view, innermost first.
+    Unsettled(Vec<usize>),
+}
+
+/// A scan's one pass over the equations in force, before a settlement is paid for: each settled spelling compared with `canonical`, then each settled one among `admitted` put to the rule both reducers share. A term the carriers' readers hold equal to a key, or to a key negated, is the key's term, and so is one the certifier's own conversion says is; one whose threshold the form does not meet is passed over unread, the rule being silent of it.
+///
+/// **Its span is opened once a probe**, so its calls beside `whnf::refined_reduct`'s tell a scan that passes over the equations again.
+fn settled_pass(
+    certifier: &mut ByValue,
+    canonical: &Term,
+    thresholds: &Thresholds,
+    admitted: &[usize],
+) -> Result<Pass, ReduceError> {
+    curios_tracing::profile!("whnf::scan");
+    if let Some(refined) = certifier.refinement_of_reduct(canonical) {
+        return Ok(Pass::Answer(refined));
+    }
+    let mut unsettled = Vec::new();
+    for &index in admitted {
+        match certifier.settled_refinement(index) {
+            Some(Some(settled)) => {
+                if thresholds.meet(settled.threshold.as_ref())
+                    && let Some(answer) =
+                        answered(certifier, index, canonical, &settled.reduct, &settled.value)?
+                {
+                    return Ok(Pass::Answer(answer));
+                }
+            }
+            Some(None) => {}
+            None => unsettled.push(index),
+        }
+    }
+
+    Ok(Pass::Unsettled(unsettled))
 }
 
 /// The positions of the equations in force `candidate` could be the term of (`curios_analysis::could_answer`), each asked once a probe: what the probe puts it to, and settles. `proofs` is the binders `candidate` names that are proofs.

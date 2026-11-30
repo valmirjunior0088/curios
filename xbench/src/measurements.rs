@@ -65,6 +65,9 @@ use prelude_build::*;
 mod growth;
 use growth::*;
 
+mod scans;
+use scans::*;
+
 mod reduction;
 use reduction::*;
 
@@ -240,6 +243,11 @@ const MEASUREMENTS: &[Measurement] = &[
         name: "host_boundary_measurements",
         spread: Spread::Moves,
         take: host_boundary_measurements,
+    },
+    Measurement {
+        name: "scan_measurements",
+        spread: Spread::Repeats,
+        take: scan_measurements,
     },
     Measurement {
         name: "growth_slopes",

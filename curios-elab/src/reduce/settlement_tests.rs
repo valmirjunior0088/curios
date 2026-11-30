@@ -618,3 +618,51 @@ fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
         );
     });
 }
+
+/// A settlement settles, at the height in view, its own equation and no other but the newest. Each of three equations is a match on `e(c)`, over `k`, `s` and `y`, oldest first, and the probe `k(0)` is admitted for the first alone. Settling that one again reduces `e(c)`, which is put to the other two one height down, where each reads its own spelling; at the height in view the newest reads its own still, and the one between them another. So a scan that read that one before this settlement reads it as it stands. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with an equation withheld alone leaving the height as it is, the settlements nest until the depth allowed them is spent.
+#[test]
+fn a_settlement_settles_only_itself_and_the_newest_at_the_height_in_view() {
+    let Calls {
+        mut context,
+        c,
+        e,
+        k,
+        s,
+        y,
+        ..
+    } = calls();
+    let probe = call(&k, nat(0));
+    let head = call(&e, Term::free_var(&c));
+
+    context.with_frame(|context| {
+        refine_head(context, &guard_over(head.clone(), &k), &truth())
+            .expect("the oldest registers");
+        let oldest = entry(context);
+        context.with_frame(|context| {
+            refine_head(context, &guard_over(head.clone(), &s), &truth())
+                .expect("the one between registers");
+            let between = entry(context);
+            context.with_frame(|context| {
+                refine_head(context, &guard_over(head, &y), &truth())
+                    .expect("the newest registers");
+                let newest = entry(context);
+
+                assert_eq!(super::reduce(context, probe.clone()), Ok(probe));
+                assert!(
+                    settled_here(context, &oldest),
+                    "the probe settles the oldest"
+                );
+                assert!(
+                    settled(context, &between) && settled(context, &newest),
+                    "and that settlement settles the other two's own spellings"
+                );
+                assert!(
+                    settled_here(context, &newest) && !settled_here(context, &between),
+                    "of which the height in view reads the newest's alone"
+                );
+            });
+        });
+    });
+}
