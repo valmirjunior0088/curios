@@ -218,8 +218,17 @@ impl Driver for Context<'_> {
         self.definition_applications(name)
     }
 
+    /// What the arms in force refine (`Context::in_force_refinements`), their solved metavariables materialized. A solved one stands over a spine of the locals in scope where it was born and would read as naming them, so a case value holding one, as a proof's does whose type argument was inferred, would reach every local there, and the occurs check would refuse a solution the certifier takes. Nothing else is respelled: a refined variable and a local definition stay the names a reader follows to what they stand for.
     fn refined(&self) -> Vec<(Term, Term)> {
         self.in_force_refinements()
+            .into_iter()
+            .map(|(refined, value)| {
+                (
+                    zonk_solved_term_metas(self, &refined),
+                    zonk_solved_term_metas(self, &value),
+                )
+            })
+            .collect()
     }
 
     fn universe_floor(&self) -> usize {

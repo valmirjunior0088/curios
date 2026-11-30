@@ -611,6 +611,54 @@ fn a_field_read_is_solved_where_its_proof_is_a_call() {
     });
 }
 
+// An inferred type argument names no local the occurs check follows. The metavariable it was stands over every local in scope where it was born, `b` among them, and the first arm's equation holds it in its case value; read so, the equation leads from `a` to `b`, and the second arm does not solve `b.f1`. It is solved whether the argument is inferred or written, through a law a parameter takes and through a concept's. The refusal drops the second match.
+#[test]
+fn an_inferred_type_argument_names_no_local_an_arm_solves() {
+    let control = control(
+        r#"
+        use /std/{Bool, Eq};
+        use /std/Bool/{Holds};
+        use /std/ops/{Eql};
+
+        struct S: Type { f0: Bool, f1: Bool }
+
+        let inferred(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
+            let refl() = l(a.f0, b.f0);
+            let refl() = l(a.f1, b.f1);
+            Eq/refl();
+
+        let written(l: (@A: Type, x: A, y: A) -> Eq()(x, y), a: S, b: S) -> Eq()(a, b) =>
+            let refl() = l(@Bool, a.f0, b.f0);
+            let refl() = l(@Bool, a.f1, b.f1);
+            Eq/refl();
+
+        let law(a: S, b: S, p: Holds(a.f0 == b.f0), q: Holds(a.f1 == b.f1)) -> Eq()(a, b) =>
+            let refl() = Eql/eq(a.f0, b.f0, p);
+            let refl() = Eql/eq(a.f1, b.f1, q);
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        (
+            "let refl() = l(a.f1, b.f1);",
+            "let _ = l(a.f1, b.f1);",
+            "/inferred",
+        ),
+        (
+            "let refl() = Eql/eq(a.f1, b.f1, q);",
+            "let _ = Eql/eq(a.f1, b.f1, q);",
+            "/law",
+        ),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
 // Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other.
 #[test]
 fn two_fields_of_one_root_stand_aside() {
