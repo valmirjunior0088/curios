@@ -272,6 +272,44 @@ fn serve_finishes_a_connection_before_it_closes_it() {
     );
 }
 
+/// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the server wherever it waits by then.
+const SERVER_CUT: &str = r#"
+    use /std/{Nat, List, Try, Io, Proc};
+    use /std/tcp/{Listener, Socket};
+    use /std/time/{Duration};
+    let handler(c: Socket) -> Io({}) =>
+        Io/sleep(Duration/of_secs(3600));
+    let served() -> Io({}) =>
+        Io/bind(Try/run(Listener/serve("0.0.0.0", 8080, handler)), (_) => Io/pure(()));
+    let cutter(k: Nat) -> Io({}) =>
+        match k
+        | 0 => Io/pure(())
+        | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
+        end;
+    let program() -> Io({}) =>
+        let arguments = Proc/args()!;
+        let () = Io/select([served(), cutter(List/length(arguments) - 1)])!;
+        /std/print("cut");
+    program()
+    "#;
+
+// A server dropped at each pass in turn, the pass that accepts its one connection among them, leaves the host holding nothing: the connection's branch accepts into a scope of its own, so a scope owns it from the step that accepts it, where a branch not yet started once carried it and was dropped unrun.
+#[test]
+fn a_server_cut_at_any_pass_leaves_no_connection_open() {
+    let compiled = compile(SERVER_CUT).expect("the program compiles");
+
+    for passes in 0..6 {
+        let (system, io) = MockHost::builder()
+            .args(cut_after(passes))
+            .inbound(["ping"])
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.output(), b"cut");
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+    }
+}
+
 // Server TLS termination: `serve_tls` builds a config token, then files the server session on each accepted connection before the handler runs. The mock host runs cleartext, so the upgrade is a no-op identity and the handler echoes the scripted request the host captures.
 #[test]
 fn serve_tls_handles_a_scripted_inbound_connection() {

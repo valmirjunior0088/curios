@@ -1,4 +1,4 @@
-use /std/{Bytes, Str, Nat, Try, Io};
+use /std/{Bytes, Str, Nat, Bool, Try, Io};
 use /std/tcp/{resolve, Socket, owned};
 use /std/internal/{Handle, Status};
 
@@ -48,39 +48,39 @@ satisfy Io/Close(Listener) {
     close(l) => Io/close(l.0),
 }
 
-let accept_loop(l: Listener, on_conn: (Handle) -> Io({})) -> Io({}) =>
-    let go() -> Io({}) =>
-        let r = Try/run(accepted(l))!;
-        match r
+-- One connection's branch, a child of `s` in a scope of its own: it accepts into that scope, so the connection is owned from the step that accepts it; starts beside itself, in `s`, the branch that accepts the next; and, where `ready` says the connection may be served, hands it to `handler`, its scope releasing it as `Socket/connect`'s does once the handler ends. An accept that fails ends the branch and starts no other, which is how a server stops accepting.
+let serving(
+    s: Io/Scope,
+    l: Listener,
+    ready: (Socket) -> Io(Bool),
+    handler: (Socket) -> Io({}),
+) -> Io({}) =>
+    Io/scope((c) =>
+        let next = Try/run(accept(c, l))!;
+        match next
         | failure(_) => Io/pure(())
-        | success(h) =>
-            let () = on_conn(h)!;
-            go()
-        end;
-    go();
-
--- The connection `h` served by `handler` beside the accept loop, a child of `s` in a scope of its own, which releases it as `Socket/connect`'s does once the handler ends: a TLS stream has sent its records and its closure alert before it is closed.
-let serve_conn(s: Io/Scope, h: Handle, handler: (Socket) -> Io({})) -> Io({}) =>
-    let served = Io/scope((c) => Io/bind(owned(c, h), (()) => handler(Socket { h })));
-    Io/bind(Io/Scope/spawn(s, served), (_) => Io/pure(()));
+        | success(socket) =>
+            let _ = Io/Scope/spawn(s, serving(s, l, ready, handler))!;
+            let go = ready(socket)!;
+            match go | true => handler(socket) | false => Io/close(socket) end
+        end);
 
 --- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end; the listener is closed however the serving ends.
 pub let serve(host: Str, port: Nat, handler: (Socket) -> Io({})) -> Try(Io, Io/Error, {}) =>
     Try/scope((s) =>
         let l = listen(s, host, port)!;
-        let () = accept_loop(l, (h) => serve_conn(s, h, handler))!;
+        let _ = Io/Scope/spawn(s, serving(s, l, (_) => Io/pure(true), handler))!;
         let () = Io/Scope/join_all(s)!;
         Try/pure(()));
 
 --- Upgrade this socket to a TLS server stream under this configuration: `ok`, or the status of the failure.
 foreign tls_start_server(Handle, Handle) -> Nat;
 
-let serve_tls_conn(s: Io/Scope, h: Handle, cfg: Handle, handler: (Socket) -> Io({})) -> Io({}) =>
-    let status = tls_start_server(h, cfg)!;
-    match Status/of_code(status)
-    | settled(ok()) => serve_conn(s, h, handler)
-    | _ => Io/close(h)
-    end;
+-- Whether `socket` was upgraded to a TLS server stream under `cfg`: a connection whose upgrade fails is closed with nothing said, and never served.
+let upgraded(cfg: Handle, socket: Socket) -> Io(Bool) =>
+    let status = tls_start_server(socket.0, cfg)!;
+    Io/pure(
+        match Status/of_code(status) | settled(ok()) => true | _ => false end);
 
 --- A server's TLS configuration from this certificate chain and this key: `ok` beside its handle, or the status of the failure.
 foreign tls_server_config(Bytes, Bytes) -> {status: Nat, handle: Handle};
@@ -99,6 +99,6 @@ pub let serve_tls(
         let cfg = reply.handle;
         let () = Io/Scope/defer(s, (_) => Io/close(cfg))!;
         let l = listen(s, host, port)!;
-        let () = accept_loop(l, (h) => serve_tls_conn(s, h, cfg, handler))!;
+        let _ = Io/Scope/spawn(s, serving(s, l, (socket) => upgraded(cfg, socket), handler))!;
         let () = Io/Scope/join_all(s)!;
         Try/pure(()));
