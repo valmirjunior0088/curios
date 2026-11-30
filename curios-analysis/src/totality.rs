@@ -174,8 +174,7 @@ fn summaries<D: Driver>(
     Ok((0..members)
         .map(|member| {
             let summaries = member_parts(&shapes, member)
-                .filter_map(|part| {
-                    let leading = shapes[part].path.is_empty();
+                .map(|part| {
                     let mut fields = Vec::new();
                     let applied = (0..arities[part])
                         .map(|position| {
@@ -218,8 +217,8 @@ fn summaries<D: Driver>(
                             Some(own)
                         })
                         .collect();
-                    let summary = PartApplications::new(shapes[part].path.clone(), applied, fields);
-                    (leading || !summary.states_nothing()).then_some(summary)
+                    // Filed whatever it states: a reader takes a field no part lies at for one the leading lambdas filled, whose uses their own summary states, so a part left out would be read as applying nothing.
+                    PartApplications::new(shapes[part].path.clone(), applied, fields)
                 })
                 .collect();
             Applications::new(summaries)

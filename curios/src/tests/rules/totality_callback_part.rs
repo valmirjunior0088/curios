@@ -1,6 +1,6 @@
 //! The size-change obligation through a callback, part by part: a definition's summary states each parameter's applications as the part that makes them, a field lambda's — itself or through a member it hands the parameter on to — as the field's and never as its leading lambdas'.
 
-use super::test_support::*;
+use {super::test_support::*, curios_common::fill};
 
 // A callback a field lambda hands on to a member at its own place is applied wherever the field is called, as the field's own: `def` applies `f` below `n` in its leading lambdas, and in the control its field hands `app` a lambda of its own, so `spin`, which hands `def` its lambda and lets the record escape to `h`, descends. The refusal has the field hand `f` itself on to `app`, which applies it at `n`; read by the leading lambdas' `f(k)` alone, `spin(0)`, which is `h(def(0, …), 0)`, which is `app(0, …)`, would be a total `spin(0)` again.
 #[test]
@@ -358,4 +358,73 @@ fn a_member_handed_where_its_callee_applies_it_nowhere_makes_no_call() {
     .by_elaborator_in("/go", |error| {
         matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
     });
+}
+
+/// A program whose `run` answers a record the field lambda of which applies `e` in `count` ways, each at another pair of its nine parameters, and whose `spin` hands `run` a lambda that calls it below its argument, reaching the field through `reached`.
+fn applying(count: usize, reached: &str) -> String {
+    let names = ["a", "b", "c", "d", "f", "g", "h", "i", "j"];
+    let mut applications = names
+        .iter()
+        .flat_map(|first| {
+            names
+                .iter()
+                .map(move |second| format!("e({first}, {second})"))
+        })
+        .take(count)
+        .collect::<Vec<_>>();
+    assert_eq!(applications.len(), count, "the pairs run out");
+    let last = applications.pop().expect("one application at least");
+    let earlier = applications
+        .iter()
+        .map(|application| format!("let _ = {application};\n"))
+        .collect::<String>();
+    fill!(
+        r#"
+        use /std/{Nat};
+        use /std/Bool/{True};
+
+        struct Runner: Type { go: (Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> True }
+
+        let run(e: (Nat, Nat) -> True) -> Runner =>
+            Runner { go(a, b, c, d, f, g, h, i, j) => ${earlier}${last} };
+
+        let drive(r: Runner, n: Nat) -> True => r.go(n, n, n, n, n, n, n, n, n);
+
+        let spin(n: Nat) -> True =>
+            match n | 0 => True/qed() | k + 1 => ${reached} end;
+
+        let _ = spin(1);
+        let _ = drive(run((_, _) => True/qed()), 0);
+        /std/print("ok")
+        "#,
+        earlier,
+        last,
+        reached,
+    )
+}
+
+/// Both checkers accept `spin` where its lambda calls it below its argument, and refuse it where the lambda calls it at what it is handed, with `run`'s field reached through `reached`, at the bound on what its part states of `e` and past it.
+fn claims_nothing_past_its_bound(reached: &str) {
+    for count in [64, 65] {
+        control(&applying(count, reached), b"ok")
+            .refused(&[("(_, _) => spin(k)", "(x, _) => spin(x)")])
+            .by_elaborator_in("/spin", |error| {
+                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+            })
+            .by_certifier_in("/spin", |error| {
+                matches!(error, curios_cert::Error::NotTotal { .. })
+            });
+    }
+}
+
+// A part whose applications of a parameter outgrow the 64 a summary holds states nothing of it, and a call of its field claims nothing of what it is handed there: `run`'s field applies `e` in 64 ways, which its part states, and in 65, which it does not, and `spin` calls the field by its path. The control's lambda calls `spin` below its argument. The refusal's calls `spin` at what it is handed, `n` itself; with the part left out of `run`'s summary, the call would be read off the leading lambdas alone, which apply `e` nowhere, and the lambda would make no call.
+#[test]
+fn a_field_called_past_its_parts_bound_claims_nothing_of_what_it_is_handed() {
+    claims_nothing_past_its_bound("run((_, _) => spin(k)).go(n, n, n, n, n, n, n, n, n)");
+}
+
+// What a definition hands on inside another's application is read off the part each application reaches, so a part that states nothing claims nothing there too: `spin` hands `run`'s record to `drive`, which applies its field, in 64 ways and in 65. The control's lambda calls `spin` below its argument. The refusal's calls `spin` at what it is handed, `n` itself; with the part left out of `run`'s summary, the field would be read as one the leading lambdas filled, whose summary states `e` applied nowhere, and the lambda would make no call.
+#[test]
+fn a_record_handed_on_past_its_parts_bound_claims_nothing_of_what_it_is_handed() {
+    claims_nothing_past_its_bound("drive(run((_, _) => spin(k)), n)");
 }

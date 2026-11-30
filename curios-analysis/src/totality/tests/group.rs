@@ -562,3 +562,62 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
         .expect("every use of `f` is seen");
     assert!(!applied.is_empty(), "`f` is stated applied nowhere");
 }
+
+/// The summary of a definition of one parameter `f` whose leading lambdas apply it nowhere and whose record's field lambda, of nine parameters of its own, applies it in `count` ways, each at another pair of them.
+fn applying(count: usize) -> Applications {
+    let f = Free::local(1, Some("f"));
+    let own = (2..11)
+        .map(|index| Free::local(index, None))
+        .collect::<Vec<_>>();
+    let applications = own
+        .iter()
+        .flat_map(|first| own.iter().map(move |second| [first, second]))
+        .take(count)
+        .map(|pair| Term::apply(Term::free_var(&f), pair.map(Term::free_var)))
+        .collect::<Vec<_>>();
+    assert_eq!(applications.len(), count, "the pairs run out");
+    let part = |path: Vec<usize>, params: Vec<Free>, runs: Vec<Term>| Part {
+        shape: PartShape {
+            member: 0,
+            path,
+            arity: params.len(),
+        },
+        params,
+        types: Vec::new(),
+        runs,
+        answers: Vec::new(),
+        held: None,
+    };
+    let parts = vec![
+        part(Vec::new(), vec![f], Vec::new()),
+        part(vec![0], [vec![f], own].concat(), applications),
+    ];
+
+    let Ok(mut summaries) = summaries(&mut Unreducing::default(), None, parts, 1);
+    summaries.remove(0)
+}
+
+/// A part whose applications of a parameter outgrow their bound states nothing of it and is filed all the same, so a reader finds it where its field is called: left out, its field would be read as one the leading lambdas filled, whose summary states the parameter applied nowhere. At the bound the part states each application.
+///
+/// Mutation-checked: with a part that states nothing left out, none is found at the field past the bound.
+#[test]
+fn a_part_past_its_bound_is_filed_stating_nothing() {
+    let stated = |applications: &Applications| {
+        applications
+            .part(&[0])
+            .expect("the field's part is filed")
+            .of(0)
+            .map(<[CallMatrix]>::len)
+    };
+    let past = applying(APPLICATIONS_LIMIT + 1);
+
+    assert_eq!(
+        stated(&applying(APPLICATIONS_LIMIT)),
+        Some(APPLICATIONS_LIMIT)
+    );
+    assert_eq!(stated(&past), None);
+    assert_eq!(
+        past.part(&[]).and_then(|leading| leading.of(0)),
+        Some(&[][..])
+    );
+}

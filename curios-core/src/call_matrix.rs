@@ -231,7 +231,7 @@ impl Applications {
         self.parts.iter().find(|part| part.path == path)
     }
 
-    /// Each part's summary filed: the leading lambdas', and each field lambda's that applies something.
+    /// The summary of every part, one that states nothing among them: a field no part lies at is one the leading lambdas filled, so a part left out would be read as theirs.
     pub fn parts(&self) -> &[PartApplications] {
         &self.parts
     }
@@ -281,7 +281,7 @@ impl PartApplications {
     }
 
     /// Whether every parameter is used otherwise, so that the part states nothing of any ([`Applications::states_nothing`]).
-    pub fn states_nothing(&self) -> bool {
+    fn states_nothing(&self) -> bool {
         self.parameters.iter().all(Option::is_none)
     }
 }

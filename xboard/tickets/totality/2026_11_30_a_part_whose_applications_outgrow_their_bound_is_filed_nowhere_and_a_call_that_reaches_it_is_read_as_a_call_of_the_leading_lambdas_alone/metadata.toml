@@ -1,5 +1,5 @@
 title = "A part whose applications outgrow their bound is filed nowhere, and a call that reaches it is read as a call of the leading lambdas alone"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "a recursion through a callback `run`'s field applies at its arguments in every order, called through the field"
