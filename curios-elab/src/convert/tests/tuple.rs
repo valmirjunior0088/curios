@@ -775,3 +775,40 @@ fn declare_struct(context: &mut Context, path: &str, fields: Telescope<()>) -> T
         params: Vec::new(),
     }))
 }
+
+/// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The certifier's twin of this proposition shares the name.
+///
+/// Mutation-checked: with a stuck type taken as given the literal is held one with the variable at it, and with the literal's refusal dropped it is held one with that variable and with the number.
+#[test]
+fn a_literal_is_no_value_at_a_type_a_case_decides() {
+    let mut context = context();
+    let [c, x, u, n] = ["c", "x", "u", "n"].map(|name| context.fresh(Some(name)));
+    context.assume(&c, &Term::intrinsic(Intrinsic::BoolType));
+    // `match c | false => Nat | true => {} end`: the unit by a case equation alone, which conversion does not assume.
+    let revealed = Term::bool_match(
+        Term::free_var(&c),
+        Term::type_ground(),
+        nat_type(),
+        Term::tuple_type_unit(),
+    );
+    context.assume(&x, &revealed);
+    context.assume(&u, &Term::tuple_type_unit());
+    context.assume(&n, &nat_type());
+    let [x, u, n] = [x, u, n].map(|name| Term::free_var(&name));
+    let unit = Term::tuple(Vec::<Term>::new());
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut context, by, this, that);
+
+    for by in [By::Type(revealed), By::Lookup] {
+        assert_eq!(at(&by, &unit, &u), Ok(true), "{by:?}");
+        assert_eq!(
+            [
+                at(&by, &x, &unit),
+                at(&by, &unit, &x),
+                at(&by, &x, &u),
+                at(&by, &unit, &n),
+            ],
+            [Ok(false), Ok(false), Ok(false), Ok(false)],
+            "{by:?}"
+        );
+    }
+}

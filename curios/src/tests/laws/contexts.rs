@@ -379,15 +379,6 @@ fn contexts_of(audit: Audit) -> &'static [Context] {
     }
 }
 
-/// The name of each context `audit` places a side of `type_` under.
-pub fn names_under(audit: Audit, type_: &str) -> Vec<&'static str> {
-    contexts_of(audit)
-        .iter()
-        .filter(|context| context.only == TYPE || context.takes(type_))
-        .map(|context| context.name)
-        .collect()
-}
-
 /// Two sides at one type, under the binders they are over, each put in the hole of a context that takes the type: the row's binders and its claim.
 ///
 /// A hole that is a type takes every pair, as the argument of a family over its type: `on(left)` against `on(right)`. A side that was itself a type would write a `Type` on each side, each settling a level of its own where the elaborator is not asked to compare them, and a row keeps its levels out of what it asks: a level is a question the elaborator solves and the certifier judges.

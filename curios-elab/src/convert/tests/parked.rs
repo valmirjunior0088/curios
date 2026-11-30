@@ -6,7 +6,8 @@ use {
     curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Constructors, InductDecl, Level, MetavarId, Telescope, Term, UniverseContext,
+        Atom, Constructors, InductDecl, Intrinsic, Level, MetavarId, Telescope, Term,
+        UniverseContext,
     },
 };
 
@@ -94,7 +95,7 @@ fn parked_goals_without_their_refinement_mismatch() {
     assert!(context.drain_parked().is_err());
 }
 
-/// A goal conversion surrenders is retried under the binders it was posed under. Two eliminations of one scrutinee hand on, in their arm, a proof the arm binds: one through an elimination stuck on an unsolved metavariable, the other the arm's second proof. The pair cannot be decided while the metavariable is unsolved, so it is surrendered as blocked; once it is solved the first side reduces to the arm's first proof, and the two are one by the proposition the arm's binders were opened at. Retried under no binder they are two labels nothing types, and stay apart — which is what the verdict would be, following whether the goal parked, were the binders kept anywhere but with the goal.
+/// A goal conversion surrenders is retried under the binders it was posed under. Two eliminations of one scrutinee hand on, in their arm, a proof the arm binds: one through an elimination stuck on an unsolved metavariable, at a type the same metavariable decides, the other the arm's second proof. No type says what the pair is while the metavariable is unsolved, so it is surrendered as blocked; once it is solved the first side reduces to the arm's first proof, and the two are one by the proposition the arm's binders were opened at. Retried under no binder they are two labels nothing types, and stay apart — which is what the verdict would be, following whether the goal parked, were the binders kept anywhere but with the goal.
 ///
 /// Mutation-checked: with a goal parked under no binder the retry is a mismatch.
 #[test]
@@ -147,12 +148,18 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
     let result = Term::tuple_type([(x, proposition.clone()), (y, nat_type())]);
     let handing_on = |context: &mut Context, through_the_hole: bool| {
         let (a, b) = (context.fresh(Some("a")), context.fresh(Some("b")));
-        // `match ?0 | 0 => a | pred + 1 => a end`, stuck until the metavariable is solved.
+        // `match ?0 | 0 => a | pred + 1 => a end` at `match ?0 | 0 => P | pred + 1 => P end`, both stuck until the metavariable is solved.
         let pred = context.fresh(Some("pred"));
         let handed = match through_the_hole {
             true => Term::nat_match(
                 Term::hole(0),
-                proposition.clone(),
+                Term::nat_match(
+                    Term::hole(0),
+                    Term::prop(),
+                    proposition.clone(),
+                    &pred,
+                    proposition.clone(),
+                ),
                 Term::free_var(&a),
                 &pred,
                 Term::free_var(&a),
@@ -259,4 +266,53 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
     context.solve_metavar(MetavarId(0), Term::type_at(Level::constant(1)));
 
     assert!(context.drain_parked().is_err());
+}
+
+/// A literal beside a side a lookup types at another type is apart from it, except where a metavariable holds that side stuck: it may yet reduce to the literal, so the pair waits. `match ?0 | 0 => () | pred + 1 => () end` at `match c | false => Nat | true => {} end`, a type that stays stuck, is `()` once `?0` is solved. The control is the same elimination on a variable, which is apart from the literal outright.
+///
+/// Mutation-checked: without the wait the first pair is a mismatch.
+#[test]
+fn a_literal_waits_for_a_side_a_metavariable_holds_stuck() {
+    let mut context = context();
+    let [c, n, pred] = ["c", "n", "pred"].map(|name| context.fresh(Some(name)));
+    context.assume(&c, &Term::intrinsic(Intrinsic::BoolType));
+    context.assume(&n, &nat_type());
+    context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
+    let unit = Term::tuple(Vec::<Term>::new());
+    let eliminated = |scrutinee: Term| {
+        let revealed = Term::bool_match(
+            Term::free_var(&c),
+            Term::type_ground(),
+            nat_type(),
+            Term::tuple_type_unit(),
+        );
+
+        Term::nat_match(scrutinee, revealed, unit.clone(), &pred, unit.clone())
+    };
+    let compared = |context: &mut Context, this: &Term| {
+        convert_under(
+            context,
+            &Binders::default(),
+            &Pairs::default(),
+            &By::Lookup,
+            this,
+            &unit,
+        )
+    };
+
+    let waiting = eliminated(Term::hole(0));
+    assert!(matches!(
+        compared(&mut context, &waiting),
+        Ok(Outcome::Blocked(_))
+    ));
+    assert!(matches!(
+        compared(&mut context, &eliminated(Term::free_var(&n))),
+        Ok(Outcome::Mismatch(_))
+    ));
+
+    context.solve_metavar(MetavarId(0), nat(0));
+    assert!(matches!(
+        compared(&mut context, &waiting),
+        Ok(Outcome::Converts)
+    ));
 }

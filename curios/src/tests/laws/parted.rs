@@ -25,53 +25,9 @@ pub enum Audit {
 /// One row a checker puts on the other side than derived: the audit that states it, its name as that audit spells it, what each checker says, and the finding or specification that holds why, by its heading under `documentation/roadmap/`.
 pub type Parted = (Audit, String, Answers, &'static str);
 
-const THROUGH_AN_ARM: &str = "Conversion is transitive through an arm compared with no type";
-
-/// Every row listed.
+/// Every row listed. There is none: both checkers put every row where its seed derives.
 pub fn parted() -> Vec<Parted> {
-    let mut parted = Vec::new();
-    let mut list = |audit, row: String, answers| {
-        parted.push((audit, row, answers, THROUGH_AN_ARM));
-    };
-
-    // At every place a seed is put. A literal's eta is taken by its shape against a neutral of any type, in both.
-    for (seed, type_) in [
-        (
-            "unit eta at a type only an arm's case reveals, the literal",
-            "Sel({}, opt)",
-        ),
-        (
-            "unit eta at an argument's type only an arm's case reveals, the literal",
-            "Nat",
-        ),
-    ] {
-        let answers = Answers::both(true);
-        list(Audit::Seeds, seed.to_owned(), answers);
-        list(Audit::Reversed, format!("{seed}, reversed"), answers);
-        for audit in [Audit::Typed, Audit::Arms, Audit::Heads, Audit::Types] {
-            for context in names_under(audit, type_) {
-                list(audit, format!("{seed} under {context}"), answers);
-            }
-        }
-    }
-
-    // Two neutrals in an arm, at a looked-up type with more than one inhabitant, are told apart by their heads.
-    for fixed in [
-        "a record whose components guards fix",
-        "a struct whose fields guards fix",
-        "a call whose components guards fix",
-        "a function of a proof a guard on its call fixes",
-    ] {
-        for context in names_under(Audit::Guarded, "") {
-            list(
-                Audit::Guarded,
-                format!("{fixed}, the chain under {context}"),
-                Answers::both(false),
-            );
-        }
-    }
-
-    parted
+    Vec::new()
 }
 
 /// Hold what `audit` found — each row a checker put on the other side than derived, with what each said — equal to the rows the table lists for it.

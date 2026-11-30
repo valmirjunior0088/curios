@@ -453,3 +453,37 @@ fn a_short_struct_literal_does_not_convert_with_a_neutral() {
         Ok(false)
     );
 }
+
+/// `match c | false => Nat | true => {} end`, over a `Bool` `c`: the unit by a case equation alone, which conversion does not assume.
+const REVEALED: &str = "#{goal = Type} match c | false => #NatType | true => {} end";
+
+/// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The elaborator's twin of this proposition shares the name.
+///
+/// Mutation-checked: with a stuck type taken as given the literal is held one with the variable at it, and with the literal's refusal dropped it is held one with that variable and with the number.
+#[test]
+fn a_literal_is_no_value_at_a_type_a_case_decides() {
+    let mut certifier = certifier();
+    let [revealed, x, u, n, unit] = under(
+        &mut certifier,
+        &fill!(
+            "c: #BoolType, x: ${revealed}, u: {}, n: #NatType",
+            revealed = REVEALED
+        ),
+        &fill!("${revealed}, x, u, n, ()", revealed = REVEALED),
+    );
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut certifier, by, this, that);
+
+    for by in [By::Type(revealed), By::Lookup] {
+        assert_eq!(at(&by, &unit, &u), Ok(true), "{by:?}");
+        assert_eq!(
+            [
+                at(&by, &x, &unit),
+                at(&by, &unit, &x),
+                at(&by, &x, &u),
+                at(&by, &unit, &n),
+            ],
+            [Ok(false), Ok(false), Ok(false), Ok(false)],
+            "{by:?}"
+        );
+    }
+}

@@ -483,6 +483,86 @@ impl Subterm {
         }
     }
 
+    /// Whether this type, in weak-head normal form, has eta: a function, record or struct type, whose every value is its expansion.
+    ///
+    /// Both checkers read it to say which looked-up types direct a comparison. Whether a struct's eta is taken is each checker's own record of the structs it has judged.
+    pub fn has_eta(&self) -> bool {
+        match self {
+            Subterm::FuncType(_) | Subterm::TupleType(_) | Subterm::StructType(_) => true,
+            Subterm::Sort(_)
+            | Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::Tuple(_)
+            | Subterm::InductType(_)
+            | Subterm::Variant(_)
+            | Subterm::Match(_)
+            | Subterm::Struct(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
+        }
+    }
+
+    /// Whether this term is a literal of a type that has eta ([`has_eta`](Self::has_eta)): a lambda, or a tuple or struct literal. No lookup types one, its type being its parts'.
+    pub fn is_literal(&self) -> bool {
+        match self {
+            Subterm::Func(_) | Subterm::Tuple(_) | Subterm::Struct(_) => true,
+            Subterm::Sort(_)
+            | Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::InductType(_)
+            | Subterm::Variant(_)
+            | Subterm::Match(_)
+            | Subterm::StructType(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
+        }
+    }
+
+    /// Whether `type_`, in weak-head normal form, is this literal's own type by their formers: a function type a lambda's, a record type a tuple's, and a struct's type that struct's literal's. A term that is no literal ([`is_literal`](Self::is_literal)) has none.
+    ///
+    /// Both checkers read it to say where a literal is compared with a side a lookup types.
+    pub fn is_literal_of(&self, type_: &Subterm) -> bool {
+        match self {
+            Subterm::Func(_) => matches!(type_, Subterm::FuncType(_)),
+            Subterm::Tuple(_) => matches!(type_, Subterm::TupleType(_)),
+            Subterm::Struct(Struct { name, .. }) => {
+                matches!(type_, Subterm::StructType(of) if of.name == *name)
+            }
+            Subterm::Sort(_)
+            | Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::InductType(_)
+            | Subterm::Variant(_)
+            | Subterm::Match(_)
+            | Subterm::StructType(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
+        }
+    }
+
     /// Whether this term, in weak-head normal form, shows its type in its head: a sort, a type former, a lambda, a tuple or struct literal, a constructor's value, a host call, or an intrinsic that produces a sort or a carrier ([`Intrinsic::shows_its_type`]). Every other is a neutral, whose shape says nothing of its type: a variable, an application, a projection, a stuck elimination, a `rec` block, a universe instance, an intrinsic operation at a type its operands state.
     ///
     /// Both checkers read it to say which terms a literal's eta is taken against.

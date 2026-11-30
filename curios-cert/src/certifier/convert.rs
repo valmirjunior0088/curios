@@ -16,7 +16,7 @@
 //!
 //! # Where a child has no type of its own, and why refusing is the safe direction
 //!
-//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), and nothing a type directs of one inhabitant is forfeited there. Between two sides a lookup types — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a local group by its stuck tail, a constructor's value by its declaration (`looked_up`) — what the type directs is read off it (`by_their_own_type`): that it is a proposition, or has one inhabitant by its shape. Eta by a literal needs no type — a lambda, a tuple literal or a struct literal against a neutral inhabitant states what the type would have, and fires there as it does anywhere (`function_eta`, `tuple_eta`, `struct_eta`) — and two literals are compared by their parts. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a `rec` group or a projection of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope (`induct_type_args`), which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope (`params_at`); and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: unfolded first a proof argument lands in a stuck scrutinee, where the type a lookup gives it is what equates it, and after eta the pair is no application of the definition at its head. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
+//! Some child positions are handed no type, and are told from two types, which are compared at a sort and ask no lookup (`two_types`). What an application or a projection takes apart, a head, is compared by its structure alone (`by_structure`): no type is asked of it, since where its type is a proposition or has one inhabitant so has the type of what is eliminated from it, which decided the goal before its head was reached. A value — a stuck elimination's scrutinee and its arms' bodies, and a body or a component of a pair compared at none — is compared by a lookup (`by_lookup`), as is one at a type still stuck once forced, and nothing a type directs is forfeited there. A lookup types every side but a literal of a function, a record or a struct — a neutral by its head, a stuck elimination by its goal, an operation by its signature, a local group by its stuck tail, a constructor's value by its declaration (`looked_up`) — and where the two types are one that directs a comparison, the pair is compared at it (`own_type`). A literal against a side a lookup types is compared at that side's type where it is the literal's own, and is apart from it otherwise; against a side none types, its eta is taken by its shape (`function_eta`, `tuple_eta`, `struct_eta`); and two literals are compared by their parts. What only an arm's case equation makes equal is apart there, conversion assuming none. And a binder an arm opens is opened at the type its position gives it, read off the scrutinee's looked-up type (`compare_cases`), so a lookup under it reads what the elimination's typing read. The stand-in `Type` is what such a binder keeps where no lookup types the scrutinee, which no checked term reaches and which can only refuse. Everything else is typed. An application spine's arguments compare at the telescope its head carries — a variable, a universe instance of one, a `rec` group or a projection of one, a stuck elimination or an operation, and an application or a record projection of one, each read by `synth_neutral` as a lookup rather than an inference (`compare_arguments`). An inductive type-former's arguments compare at the declaration's own index telescope (`induct_type_args`), which is what lets a family indexed by two proofs of a `P : Prop`, `Same(@P)(p, q)`, convert with `Same(@P)(p, p)`; a struct type's, a struct literal's and a constructor's parameters at the declaration's outer telescope (`params_at`); and a struct literal's fields and a constructor's payload at the declaration's telescope (`compare_fields_at`), which is what lets a proof field discharge without being read, so two `Str`s built from different proofs of the same bytes are one value. Two applications of one definition are compared by their spines *before* either is unfolded and ahead of eta by the goal's type, as the elaborator compares them (`one_definition_by_its_spines`), which keeps the two calls folded: unfolded first a proof argument lands in a stuck scrutinee, where the type a lookup gives it is what equates it, and after eta the pair is no application of the definition at its head. A nominal node, a type or a value of it, compares its levels where its family is invariant in them and at nothing where it is irrelevant (`Certifier::instances_eq`). Two instances of one `rec` group are decided by their levels under the item's hypotheses (`rec_instances`), every one of them, the equation a definition's instance takes, and the same member of two groups is decided by the groups compared as binders, before either is unfolded (`two_groups`).
 //!
 //! Where a lookup gives no type, the direction is deliberate. An incomplete conversion refuses programs; an unsound one admits them. A refusal is visible — it is a disagreement between the two checkers, which is precisely the signal this certifier exists to produce — whereas an over-eager acceptance is silent and is exactly what a second opinion is supposed to catch. A refusal can be strengthened later against a real program that needs it, and none can be strengthened back from having been wrong.
 
@@ -197,7 +197,7 @@ fn compare(
             return Ok(true);
         }
 
-        // Snapshotted before any rule runs: a pair left apart inside `by_their_own_type`'s own unfolding is one this comparison rested on as much as one left apart below, and a verdict reached across either is a fact about this path alone.
+        // Snapshotted before any rule runs: a pair left apart inside `own_type`'s own unfolding is one this comparison rested on as much as one left apart below, and a verdict reached across either is a fact about this path alone.
         let apart = pairs.apart;
         let (decided, unfolded) = pairs.rested(|pairs| decide(certifier, pairs, by, this, that));
 
@@ -237,9 +237,11 @@ fn decide(
     this: &Term,
     that: &Term,
 ) -> Result<Decided, Error> {
-    // Where nothing has typed this pair, what a type directs between two neutrals is asked of the type a lookup gives both sides.
-    if *by == By::Lookup && by_their_own_type(certifier, pairs, this, that)? {
-        return Ok(Decided::Answered(true));
+    // Where nothing has typed this pair, it is compared at the type a lookup gives its sides, where that type directs a comparison.
+    if *by == By::Lookup
+        && let Some(type_) = own_type(certifier, pairs, this, that)?
+    {
+        return at_type(certifier, pairs, &type_, this, that).map(Decided::Answered);
     }
 
     // Two projections of one recursive group at two universe instances are a verdict, not a comparison: unfolding either reproduces the pair one level down, so their levels decide here, before `reduce_forced` opens a function member into its lambda.
@@ -276,7 +278,17 @@ fn directed(
     that: &Term,
 ) -> Result<bool, Error> {
     let by = match by {
-        By::Type(type_) => By::Type(certifier.reduce_forced(type_.clone())?),
+        By::Type(type_) => {
+            let at = certifier.reduce_forced(type_.clone())?;
+            match at.is_type_former(&certifier.syntax()) || matches!(&*at, Subterm::Sort(_)) {
+                true => By::Type(at),
+                // A type still stuck once forced says nothing of the two sides, so they are compared as two whose position hands them none.
+                false => match own_type(certifier, pairs, this, that)? {
+                    Some(type_) => return at_type(certifier, pairs, &type_, this, that),
+                    None => By::Lookup,
+                },
+            }
+        }
         By::Lookup | By::Structure => by.clone(),
     };
     let at = match &by {
@@ -340,38 +352,70 @@ fn forced(
         return Ok(true);
     }
 
-    // A side that was a redex as posed is a neutral a lookup types only now.
-    if *by == By::Lookup
-        && (forced_this != *this || forced_that != *that)
-        && by_their_own_type(certifier, pairs, &forced_this, &forced_that)?
-    {
-        return Ok(true);
+    if *by == By::Lookup {
+        // A side that was a redex as posed is a neutral a lookup types only now.
+        if (forced_this != *this || forced_that != *that)
+            && let Some(type_) = own_type(certifier, pairs, &forced_this, &forced_that)?
+        {
+            return at_type(certifier, pairs, &type_, &forced_this, &forced_that);
+        }
+        // A literal against a side whose looked-up type is not the literal's: the two are of two types, or of one a case equation alone makes the literal's, which conversion does not assume. Asked of the two sides forced, so the refusal follows no spelling.
+        let beside_a_literal = match (forced_this.is_literal(), forced_that.is_literal()) {
+            (true, false) => Some(&forced_that),
+            (false, true) => Some(&forced_this),
+            (true, true) | (false, false) => None,
+        };
+        if let Some(beside) = beside_a_literal
+            && looked_up(certifier, beside)?.is_some()
+        {
+            return Ok(false);
+        }
     }
 
     structural(certifier, pairs, by, &forced_this, &forced_that)
 }
 
-/// What a type directs between two terms, asked of the type a lookup reads where the position handed none: two terms a lookup types at one type that has one inhabitant are equal.
+/// The type a pair its position hands no type is compared at: the one a lookup gives both its sides, where it directs a comparison ([`directs`]), and the one a lookup gives one side where the other is a literal of it.
 ///
-/// **It is the typed rule, with the type looked up.** Conversion is asked about two terms of one type, and here that is checked rather than assumed: each side's type is read by [`looked_up`], a lookup, a substitution and a reduction, and the two are compared. Without it nothing reads what a stuck elimination's scrutinee is of, two eliminations of two proofs of one proposition stay apart, and two calls of one definition that differ in a proof part wherever reduction unfolds them before the pair is posed, their verdict following a spelling.
+/// **It is the typed rule, with the type looked up.** Conversion is asked about two terms of one type, and here that is checked rather than assumed: each side's type is read by [`looked_up`], a lookup, a substitution and a reduction, and the two are compared. A literal's type is its parts', which no lookup reads, so it is held to the former of the other side's. Without it nothing reads what a stuck elimination's scrutinee is of, two eliminations of two proofs of one proposition stay apart, and two neutrals are told apart by their heads where guards fix what they hold.
 ///
-/// **It is what a type directs between two neutrals that can be read here.** Eta at a looked-up type would apply or project both sides; the projections' heads are compared with no type, this lookup would type them again, and the goal it posed would be the goal in hand, posed again without end. Reading the type poses no goal about the two sides, so nothing can recur, and where a field has a second inhabitant the two are left to their heads, which the structural rules decide.
+/// **It ends, since a head is asked no type.** Eta at the type poses goals about the two sides applied or projected, each at the type its position then has; where one is left to its structure, its head is what the side applied or projected, a strictly smaller term no rule expands. Were a head looked up too, eta would project it again and pose the goal in hand, without end.
 ///
-/// A lookup that fails for any reason but a spent budget is no answer, and the pair goes on untyped; so does a pair one side of which is a lambda or a tuple literal, which is decided by its parts.
-fn by_their_own_type(
+/// A lookup that fails for any reason but a spent budget is no answer, and the pair goes on untyped.
+fn own_type(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
     this: &Term,
     that: &Term,
-) -> Result<bool, Error> {
-    let (Some(this_type), Some(that_type)) =
-        (looked_up(certifier, this)?, looked_up(certifier, that)?)
-    else {
+) -> Result<Option<Term>, Error> {
+    let (type_, literal) = match (looked_up(certifier, this)?, looked_up(certifier, that)?) {
+        (Some(this_type), Some(that_type)) => {
+            let one = directs(certifier, &this_type)?
+                && two_types(certifier, pairs, &this_type, &that_type)?;
+            return Ok(one.then_some(this_type));
+        }
+        (Some(type_), None) => (type_, that),
+        (None, Some(type_)) => (type_, this),
+        (None, None) => return Ok(None),
+    };
+
+    Ok(certifier
+        .reduce_forced(type_)
+        .probed()?
+        .filter(|at| literal.is_literal_of(at)))
+}
+
+/// Whether `type_` directs a comparison of two terms at it: it has eta ([`Subterm::has_eta`]), or it is a proposition. A type still stuck once forced is neither, so a pair is never compared at one twice over.
+fn directs(certifier: &mut ByValue, type_: &Term) -> Result<bool, Error> {
+    let Some(at) = certifier.reduce_forced(type_.clone()).probed()? else {
         return Ok(false);
     };
 
-    Ok(one_inhabitant(certifier, &this_type)?
-        && two_types(certifier, pairs, &this_type, &that_type)?)
+    Ok(at.has_eta()
+        || certifier
+            .sort_of(&at)
+            .probed()?
+            .is_some_and(|sort| sort.is_prop()))
 }
 
 /// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`ByValue::synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. Each is a lookup and a substitution, and neither reaches conversion. `None` where the side is neither, or its declaration refuses the occurrence.
@@ -409,7 +453,7 @@ fn looked_up(certifier: &mut ByValue, term: &Term) -> Result<Option<Term>, Error
 
 /// Whether `type_` has one inhabitant by its shape: a proposition, the empty Σ, a Σ or a nominal struct whose every field's type has one, or a function type whose codomain has one.
 ///
-/// **It is what the rules above derive, read off the type.** Any two inhabitants of such a type convert by them: irrelevance at the proposition, eta at the function, at the record and at a judged struct down to each field, and at a struct not yet judged the eta its literal has against a neutral, taken on both sides. Read off the type it poses no goal about the two sides, so it answers where eta cannot be fired: between two neutrals at a struct not yet judged, and at the type a lookup gives ([`by_their_own_type`]).
+/// **It is what the rules above derive, read off the type.** Any two inhabitants of such a type convert by them: irrelevance at the proposition, eta at the function, at the record and at a judged struct down to each field, and at a struct not yet judged the eta its literal has against a neutral, taken on both sides. Read off the type it poses no goal about the two sides, so it answers where eta cannot be fired, between two neutrals at a struct not yet judged.
 ///
 /// **It ends at a struct not yet judged.** A struct met again while it is being read answers no where this certifier has not judged it ([`Certifier::judged`]): a struct whose own declaration is under way, which the formation rules have not read, so it may reach itself through the positions this walk opens, a declaration being opened by this walk and by no reduction, and the answer is the refusing one. One met again that is judged is read again: the formation rules refused every struct that reaches itself through a field, a tuple's component or a function's result, so it was met through a parameter it was instantiated at, and its declaration abbreviates a record of its fields, the parameter a part of the type the walk began at, or what a definition that ends made of one. Every other type is forced as eta by the goal's type forces it, a recursive definition's call unfolding as far as it computes, and is bounded as that walk is, by the budget.
 ///
@@ -505,7 +549,7 @@ fn fields_inhabited_once(
 ///
 /// It is tried on the pair as posed, at whatever type, which is where the elaborator tries it: congruence holds at every type, and eta by the goal's type would hand on a pair this rule no longer recognizes. A curried spine is one definition's too — `h(p)(x)` against `h(q)(x)`, two heads that are themselves two calls of one definition by this rule — as the elaborator's rule looks through one.
 ///
-/// Forcing first would open two calls whose spines already say they are equal, as the elaborator, which compares the spines of one global or one `rec` member before it unfolds, does not. Unfolded, a proof lands in a stuck match's scrutinee, where the type a lookup gives it is what equates it ([`by_their_own_type`]), and two calls of a recursive function carrying two proofs would be unfolded once and left apart where the unfolding posed them again. The spine compares at the head's telescope through [`compare_arguments`], so the proof meets irrelevance at its own type. `tests::rules`'s `a_definition_applied_to_two_proofs_converts_before_unfolding` and `a_recursive_function_carrying_a_proof_converts_without_unfolding` are the programs; its `tests::irrelevance` and `tests::recursion` put the same two to this function directly.
+/// Forcing first would open two calls whose spines already say they are equal, as the elaborator, which compares the spines of one global or one `rec` member before it unfolds, does not. Unfolded, a proof lands in a stuck match's scrutinee, where the type a lookup gives it is what equates it ([`own_type`]), and two calls of a recursive function carrying two proofs would be unfolded once and left apart where the unfolding posed them again. The spine compares at the head's telescope through [`compare_arguments`], so the proof meets irrelevance at its own type. `tests::rules`'s `a_definition_applied_to_two_proofs_converts_before_unfolding` and `a_recursive_function_carrying_a_proof_converts_without_unfolding` are the programs; its `tests::irrelevance` and `tests::recursion` put the same two to this function directly.
 ///
 /// Only heads that would unfold qualify, because a head with nothing to unfold reaches the same spine comparison in [`structural`] anyway, and asking twice would double the cost of every mismatch.
 ///
@@ -645,7 +689,7 @@ fn eta_function(
 ///
 /// A later field's type may mention an earlier one, and names it by a projection of the *left* side — sound because the earlier components have already been shown equal by the time that type is used.
 ///
-/// **At the empty Σ this is unit eta.** No component is left to compare, so any two terms convert at `{}` without either being read: the type has one inhabitant, and conversion is asked about two terms of the goal's type, the invariant irrelevance discharges a proposition on. It composes with the rules above it — two terms at a record of units, or two functions into one, convert by the eta that reaches the unit — and where a child is compared by a lookup the same verdict is read off the type a lookup gives ([`one_inhabitant`]).
+/// **At the empty Σ this is unit eta.** No component is left to compare, so any two terms convert at `{}` without either being read: the type has one inhabitant, and conversion is asked about two terms of the goal's type, the invariant irrelevance discharges a proposition on. It composes with the rules above it — two terms at a record of units, or two functions into one, convert by the eta that reaches the unit — and a child compared by a lookup is compared at that type where a lookup gives it ([`own_type`]).
 fn eta_tuple(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -672,7 +716,7 @@ fn eta_tuple(
 
 /// Eta at a struct this certifier has judged: both sides projected, field by field, and compared at the type the declaration gives each field, whatever their shapes, as [`eta_tuple`] compares a record's.
 ///
-/// A later field's type is opened at the *left* side's projections before it, the earlier fields having been shown equal by the time it is used. A field at a proposition is compared by irrelevance, unread, so a struct whose every field has one inhabitant converts any two of its inhabitants, the reading [`one_inhabitant`] makes of a looked-up type. What licenses projecting two neutrals is the formation rules: a judged struct reaches itself through no field, component or function's result, so the goals this poses end, and two neutrals whose fields an arm's equations fix are one where projected they are, which keeps conversion transitive at the struct.
+/// A later field's type is opened at the *left* side's projections before it, the earlier fields having been shown equal by the time it is used. A field at a proposition is compared by irrelevance, unread, so a struct whose every field has one inhabitant converts any two of its inhabitants, what [`one_inhabitant`] reads of one not yet judged. What licenses projecting two neutrals is the formation rules: a judged struct reaches itself through no field, component or function's result, so the goals this poses end, and two neutrals whose fields an arm's equations fix are one where projected they are, which keeps conversion transitive at the struct.
 fn eta_struct(
     certifier: &mut ByValue,
     pairs: &mut Pairs,

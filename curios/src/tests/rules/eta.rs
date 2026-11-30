@@ -1,4 +1,4 @@
-//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, and two neutrals at a judged struct, projected as two at a record are.
+//! Eta at a function, a record and a struct: an expansion that drops a binder or swaps components is none, a literal's eta where no type directs it, a struct's function fields, a struct eta would not end at, refused where it is declared, two neutrals at a judged struct, projected as two at a record are, and the chains an arm holds where no position gives its body a type.
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
@@ -374,4 +374,178 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
             .refused(&[(from, to)])
             .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
     }
+}
+
+// **Conversion is transitive in an arm, where the position gives its body no type.** The pair is compared at the type a lookup gives both sides, so two neutrals whose components, fields, or values at a proof guards fix meet there as they do at a goal of that type, each meeting the literal and each other. Each refusal beside the control drops one guard, so that one of the two is no longer fixed and they are apart.
+#[test]
+fn a_chain_through_what_guards_fix_converts_in_an_arm() {
+    let control = control(
+        r#"
+        use /std/{Bool, Eq, Nat};
+        use /std/Bool/{Holds};
+
+        struct P: Type { x: Bool, y: Bool }
+
+        let record(a: {Bool, Bool}, b: {Bool, Bool}, c: Bool) -> Bool =>
+            match
+            | a.0, a.1, b.0, b.1 =>
+                let _: Eq()(
+                    match c | true => a | false => a end,
+                    match c | true => (true, true) | false => a end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => (true, true) | false => a end,
+                    match c | true => b | false => a end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => a | false => a end,
+                    match c | true => b | false => a end) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        let structure(a: P, b: P, c: Bool) -> Bool =>
+            match
+            | a.x, a.y, b.x, b.y =>
+                let _: Eq()(
+                    match c | true => a | false => a end,
+                    match c | true => P { x = true, y = true } | false => a end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => P { x = true, y = true } | false => a end,
+                    match c | true => b | false => a end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => a | false => a end,
+                    match c | true => b | false => a end) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        let call(r: (Bool) -> {Bool, Bool}, s: (Bool) -> {Bool, Bool}, c: Bool) -> Bool =>
+            match
+            | r(true).0, r(true).1, s(true).0, s(true).1 =>
+                let _: Eq()(
+                    match c | true => r(true) | false => r(false) end,
+                    match c | true => (true, true) | false => r(false) end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => (true, true) | false => r(false) end,
+                    match c | true => s(true) | false => r(false) end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => r(true) | false => r(false) end,
+                    match c | true => s(true) | false => r(false) end) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        let function(
+            f: (Holds(0 < 1)) -> Bool,
+            g: (Holds(0 < 1)) -> Bool,
+            p: Holds(0 < 1),
+            c: Bool,
+        ) -> Bool =>
+            match
+            | f(p), g(p) =>
+                let _: Eq()(
+                    match c | true => f | false => f end,
+                    match c | true => (_: Holds(0 < 1)) => true | false => f end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => (_: Holds(0 < 1)) => true | false => f end,
+                    match c | true => g | false => f end) = Eq/refl();
+                let _: Eq()(
+                    match c | true => f | false => f end,
+                    match c | true => g | false => f end) = Eq/refl();
+                true
+            | _ => false
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        ("| a.0, a.1, b.0, b.1 =>", "| a.0, a.1, b.0 =>", "/record"),
+        (
+            "| a.x, a.y, b.x, b.y =>",
+            "| a.x, a.y, b.x =>",
+            "/structure",
+        ),
+        (
+            "| r(true).0, r(true).1, s(true).0, s(true).1 =>",
+            "| r(true).0, r(true).1, s(true).0 =>",
+            "/call",
+        ),
+        ("| f(p), g(p) =>", "| f(p) =>", "/function"),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// **A type only an arm's case reveals gives a pair none, so conversion stays transitive at it.** `Sel({}, maybe)` is the unit in the `some` arm alone, and conversion assumes no case equation: `()` and `u`, each at the unit, are one wherever they stand, and `x` at the stuck type is neither, in the arm and as an argument of a function whose parameter has that type. Held equal to the literal by the literal's shape, `x` was `()` and `()` was `u`, where `x` was not `u`.
+#[test]
+fn a_value_at_a_type_only_its_arm_reveals_is_no_unit_there() {
+    let control = control(
+        r#"
+        use /std/{Eq, Nat, Option};
+
+        let Sel(A: Type, maybe: Option(Nat)) -> Type =>
+            match maybe | some(_) => A | none() => Nat end;
+
+        let arm(maybe: Option(Nat), x: Sel({}, maybe), u: {})
+            -> Eq(@(Sel({}, maybe)))(
+                match maybe | some(_) => () | none() => 0 end,
+                match maybe | some(_) => u | none() => 0 end)
+            => Eq/refl();
+
+        let argument(maybe: Option(Nat), x: Sel({}, maybe), u: {}, g: (Sel({}, maybe)) -> Nat)
+            -> Eq(@Nat)(
+                match maybe | some(_) => g(()) | none() => 0 end,
+                match maybe | some(_) => g(u) | none() => 0 end)
+            => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (from, to, at) in [
+        ("some(_) => u ", "some(_) => x ", "/arm"),
+        ("some(_) => () ", "some(_) => x ", "/arm"),
+        ("g(u)", "g(x)", "/argument"),
+        ("g(())", "g(x)", "/argument"),
+    ] {
+        control
+            .refused(&[(from, to)])
+            .by_elaborator_in(at, |error| matches!(error, Error::TypeMismatch { .. }));
+    }
+}
+
+// Two calls of one function apart in a proof, in an arm whose case alone makes their type a record: they are one by their spines, and no type is asked of what they are. Compared at the arm's goal, they would be projected at a type no lookup reads of them, which the elaborator holds and the certifier cannot classify. The refusal beside it calls another function.
+#[test]
+fn two_calls_apart_in_a_proof_are_one_where_an_arm_reveals_their_type() {
+    control(
+        r#"
+        use /std/{Eq, Nat, Option};
+        use /std/Bool/{Holds};
+
+        let Sel(A: Type, maybe: Option(Nat)) -> Type =>
+            match maybe | some(_) => A | none() => Nat end;
+
+        let apart(
+            maybe: Option(Nat),
+            p: Holds(0 < 1),
+            q: Holds(0 < 1),
+            f: (Holds(0 < 1)) -> Sel({A: Type, held: A}, maybe),
+            h: (Holds(0 < 1)) -> Sel({A: Type, held: A}, maybe),
+        )
+            -> Eq(@(Sel({A: Type, held: A}, maybe)))(
+                match maybe | some(_) => f(p) | none() => 0 end,
+                match maybe | some(_) => f(q) | none() => 0 end)
+            => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("f(q)", "h(q)")])
+    .by_elaborator_in("/apart", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
 }

@@ -3072,9 +3072,33 @@ impl Convert {
                 continue;
             }
 
-            // Where nothing has typed this pair, what a type directs between two neutrals is asked of the type a lookup gives both sides, as the certifier asks it.
-            if by == By::Lookup && by_their_own_type(context, &posed, &posed_pairs, &this, &that)? {
-                continue;
+            // Where nothing has typed this pair, or its type is still stuck once forced, it is compared at the type a lookup gives its sides, as the certifier compares it. A type a metavariable holds stuck may yet say what it is, so the pair keeps it. The goal is posed over the raw spellings, which are what it parks under.
+            let untyped = match &by {
+                By::Type(at) => {
+                    !at.is_type_former(&context.syntax())
+                        && !matches!(&**at, Subterm::Sort(_))
+                        && !blocked_on_unsolved_metavar(context, at)
+                }
+                By::Lookup => true,
+                By::Structure => false,
+            };
+            if untyped {
+                match own_type(context, &posed, &posed_pairs, &this, &that)? {
+                    OwnType::At(type_) => {
+                        self.enqueue(By::Type(type_), this_raw, that_raw);
+                        continue;
+                    }
+                    // What a metavariable holds stuck may yet reduce to the literal.
+                    OwnType::Apart
+                        if blocked_on_unsolved_metavar(context, &this)
+                            || blocked_on_unsolved_metavar(context, &that) =>
+                    {
+                        self.blocked.push(raw_problem(&by));
+                        continue;
+                    }
+                    OwnType::Apart => return Ok(false),
+                    OwnType::Undirected => {}
+                }
             }
 
             let problem = Problem {
@@ -3087,12 +3111,6 @@ impl Convert {
             };
 
             // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders, and at a record type and a struct the elaborator has judged both are projected, whatever their shapes. A lambda, a tuple literal and a struct literal are left to their own arms below, each the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, each by a lookup — and held apart where each converts with the literal and the certifier, which projects them, accepts.
-            let literal = |term: &Term| {
-                matches!(
-                    &**term,
-                    Subterm::Func(_) | Subterm::Tuple(_) | Subterm::Struct(_)
-                )
-            };
             let expands = |context: &Context, type_: &Term| match &**type_ {
                 Subterm::FuncType(_) | Subterm::TupleType(_) => true,
                 Subterm::StructType(StructType { name, .. }) => context.judged(name),
@@ -3100,8 +3118,8 @@ impl Convert {
             };
             if let By::Type(type_) = &by
                 && expands(context, type_)
-                && !literal(&this)
-                && !literal(&that)
+                && !this.is_literal()
+                && !that.is_literal()
             {
                 let expanded = self.eta_expand_neutral(context, this, that, &by)?;
                 assert!(
@@ -3617,44 +3635,78 @@ fn decided_by_its_type(
     }
 }
 
-/// What a type directs between two terms, asked of the type a lookup reads where the problem carries none: two terms a lookup types at one type that has one inhabitant are equal. The two looked-up types are compared, so it is the typed rule with its type looked up; `curios-cert`'s rule of the same name says why neither side is expanded — eta between two neutrals decides nothing the type's shape does not, and the goal it would pose at a looked-up type poses its two heads again, which the same lookup types.
+/// What a lookup says of a pair its position hands no type ([`own_type`]).
+enum OwnType {
+    /// The type the pair is compared at.
+    At(Term),
+    /// One side is a literal, and the other's type is not the literal's own.
+    Apart,
+    /// No type that directs a comparison, which leaves the pair to its structure.
+    Undirected,
+}
+
+/// The type a pair its position hands no type is compared at: the one a lookup gives both its sides, where it directs a comparison ([`directs`]), and the one a lookup gives one side where the other is a literal of it. `curios-cert`'s rule of the same name carries the argument, and why asking it of no head is what ends it.
 ///
-/// Each side and each looked-up type is read through the solutions already committed, so the verdict does not follow whether an implicit was written or solved. Nothing here solves: one that still mentions an unsolved metavariable is left to the rules that do. A side is typed by [`looked_up`], under the binders the problem is posed under.
-fn by_their_own_type(
+/// Each looked-up type is read through the solutions already committed, so the verdict does not follow whether an implicit was written or solved. One that still mentions an unsolved metavariable directs nothing yet, and the pair is left to the rules that may solve it. A side is typed by [`looked_up`], under the binders the problem is posed under.
+fn own_type(
     context: &mut Context,
     binders: &Binders,
     pairs: &Pairs,
     this: &Term,
     that: &Term,
-) -> Result<bool, ReduceError> {
-    let through = |context: &Context, term: &Term| match term.has_metavar() {
-        true => zonk_solved_term_metas(context, term),
-        false => term.clone(),
+) -> Result<OwnType, ReduceError> {
+    let through = |context: &Context, term: Term| match term.has_metavar() {
+        true => zonk_solved_term_metas(context, &term),
+        false => term,
     };
-    let (Some(this_type), Some(that_type)) = (
+    let (type_, literal) = match (
         looked_up(context, binders, this)?,
         looked_up(context, binders, that)?,
-    ) else {
-        return Ok(false);
+    ) {
+        (Some(this_type), Some(that_type)) => {
+            let this_type = through(context, this_type);
+            if this_type.has_metavar() || !directs(context, binders, &this_type)? {
+                return Ok(OwnType::Undirected);
+            }
+            let that_type = through(context, that_type);
+            if that_type.has_metavar() {
+                return Ok(OwnType::Undirected);
+            }
+
+            return Ok(
+                match convert_under(context, binders, pairs, &By::sort(), &this_type, &that_type)? {
+                    Outcome::Converts => OwnType::At(this_type),
+                    Outcome::Mismatch(_) | Outcome::Blocked(_) => OwnType::Undirected,
+                },
+            );
+        }
+        (Some(type_), None) if that.is_literal() => (type_, that),
+        (None, Some(type_)) if this.is_literal() => (type_, this),
+        (Some(_), None) | (None, Some(_)) | (None, None) => return Ok(OwnType::Undirected),
     };
 
-    // The type first, and the sides only where it decides: nearly every pair here is two types at a sort, which this leaves at the cost of two lookups.
-    let this_type = through(context, &this_type);
-    if this_type.has_metavar() || !one_inhabitant(context, binders, &this_type)? {
-        return Ok(false);
+    let type_ = through(context, type_);
+    if type_.has_metavar() {
+        return Ok(OwnType::Undirected);
     }
-    let that_type = through(context, &that_type);
-    if through(context, this).has_metavar()
-        || through(context, that).has_metavar()
-        || that_type.has_metavar()
-    {
-        return Ok(false);
-    }
+    let at = reduce_forced(context, type_)?;
 
-    Ok(matches!(
-        convert_under(context, binders, pairs, &By::sort(), &this_type, &that_type)?,
-        Outcome::Converts
-    ))
+    Ok(match literal.is_literal_of(&at) {
+        true => OwnType::At(at),
+        false => OwnType::Apart,
+    })
+}
+
+/// Whether `type_` directs a comparison of two terms at it: it has eta ([`Subterm::has_eta`]), or it is a proposition. A type still stuck once forced is neither, so a pair is never compared at one twice over.
+fn directs(context: &mut Context, binders: &Binders, type_: &Term) -> Result<bool, ReduceError> {
+    let at = reduce_forced(context, type_.clone())?;
+
+    Ok(at.has_eta()
+        || is_prop_to(
+            &sort_of_under(context, binders, &mut Opened::default(), &at)?,
+            context,
+            "directs",
+        ))
 }
 
 /// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. `curios-cert`'s function of the same name reads the same two.

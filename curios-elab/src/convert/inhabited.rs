@@ -1,4 +1,4 @@
-//! Whether a type has one inhabitant by its shape, which conversion reads where eta cannot be fired: between two neutrals at a struct not yet judged, met inside its own declaration, and at the type a lookup gives two sides their position handed none.
+//! Whether a type has one inhabitant by its shape, which conversion reads where eta cannot be fired: between two neutrals at a struct not yet judged, met inside its own declaration.
 
 use {
     super::{Binders, Opened},
