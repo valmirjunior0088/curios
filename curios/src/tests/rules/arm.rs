@@ -690,3 +690,43 @@ fn an_equation_spelled_as_a_value_says_what_the_value_is() {
         matches!(error, Error::TypeMismatch { .. })
     });
 }
+
+// Two equations spelled as each other's values each answer once, in an arm a value reaches. Where `k` is `0`, `f` is `box(@m + n)` and its arm assumes `box(@n + m)`, its index; `g` is the other way round. The two are one value, spelled apart, so either answers the other without end if what it answers is put to both again. The refusal claims an index neither has.
+#[test]
+fn two_equations_spelled_as_each_others_values_each_answer_once() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+
+        induct Box: (Nat) -> Type
+        | box(@k: Nat): (k)
+        end
+
+        let size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
+
+        let f(n: Nat, m: Nat, k: Nat) -> Box(n + m) =>
+            match k | 0 => Box/box(@m + n) | _ + 1 => Box/box(@n + m) end;
+
+        let g(n: Nat, m: Nat, k: Nat) -> Box(m + n) =>
+            match k | 0 => Box/box(@n + m) | _ + 1 => Box/box(@m + n) end;
+
+        let traded(n: Nat, m: Nat, k: Nat, e: Eq()(k, 0)) -> Eq()(size(f(n, m, 0)), n + m) =>
+            match f(n, m, k)
+            | box() =>
+                match g(n, m, k)
+                | box() => match e | refl() => Eq/refl() end
+                end
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "-> Eq()(size(f(n, m, 0)), n + m) =>",
+        "-> Eq()(size(f(n, m, 0)), n) =>",
+    )])
+    .by_elaborator_in("/traded", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}

@@ -545,6 +545,72 @@ fn a_field_read_solved_to_another_is_read_through_it() {
     });
 }
 
+// A case's binder is solved to an index that names an argument of the scrutinee: an arm on `f(n)` is in the case `box(@k)` with `k` the `h(n)` its type states, whatever `f` is applied to, as an arm on a hypothesis is. The scrutinee's own equation leads from `n` to `k`, and is recorded once the case is solved, which is when the certifier assumes it. The refusals claim another index and another argument's.
+#[test]
+fn a_case_is_solved_before_its_scrutinee_is_recorded() {
+    let control = control(
+        r#"
+        use /std/{Nat, Eq};
+
+        induct Box: (Nat) -> Type
+        | box(@k: Nat): (k)
+        end
+
+        let size(@k: Nat, b: Box(k)) -> Nat => match b | box(@j) => j end;
+
+        let equated(n: Nat, m: Nat, g: (Nat) -> Nat, f: (Nat) -> Eq()(g(n), m)) -> Eq()(g(n), m) =>
+            match f(n) | refl() => Eq/refl() end;
+
+        let sized(n: Nat, m: Nat, h: (Nat) -> Nat, f: (k: Nat) -> Box(h(k))) -> Eq()(size(f(n)), h(n)) =>
+            match f(n) | box() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for to in [
+        "-> Eq()(size(f(n)), h(n) + 1) =>",
+        "-> Eq()(size(f(n)), h(m)) =>",
+        "-> Eq()(size(f(n)), n) =>",
+    ] {
+        control
+            .refused(&[("-> Eq()(size(f(n)), h(n)) =>", to)])
+            .by_elaborator_in("/sized", |error| {
+                matches!(error, Error::TypeMismatch { .. })
+            });
+    }
+}
+
+// A field read is solved where the proof matched is a call, as where it is a variable: a concept's law at two records' fields, and one a parameter takes the records themselves of. The refusal matches the law at the other field.
+#[test]
+fn a_field_read_is_solved_where_its_proof_is_a_call() {
+    control(
+        r#"
+        use /std/{Nat, Eq};
+        use /std/Bool/{Holds};
+        use /std/ops/{Eql};
+
+        struct D: Type { nanos: Nat, other: Nat }
+
+        let by_law(a: D, b: D, h: Holds(a.nanos == b.nanos)) -> Eq()(a.nanos, b.nanos) =>
+            match Eql/eq(a.nanos, b.nanos, h) | refl() => Eq/refl() end;
+
+        let by_parameter(a: D, b: D, f: (a: D, b: D) -> Eq()(a.nanos, b.nanos)) -> Eq()(a.nanos, b.nanos) =>
+            match f(a, b) | refl() => Eq/refl() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "h: Holds(a.nanos == b.nanos)) -> Eq()(a.nanos, b.nanos) =>",
+        "h: Holds(a.nanos == b.nanos)) -> Eq()(a.other, b.other) =>",
+    )])
+    .by_elaborator_in("/by_law", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // Two fields of one root are not solved against each other: the value would name the root its read stands on, which the occurs check refuses, and the equation stands aside, so the arm learns nothing of it. The control reads two records, one field refined to the other.
 #[test]
 fn two_fields_of_one_root_stand_aside() {
@@ -653,6 +719,32 @@ fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
 
     assert!(
         report.contains("match h | refl(@_) => one(k(p)) end, 2)"),
+        "{report}"
+    );
+}
+
+// The report re-enters the arm of a match on a call as it was typed: the case is solved before its scrutinee is recorded there too, so `q.x` is `p.x` in the arm on `f(p, q)`, the bound `same` asks is filled again where the reader stands, and the report leaves it out. Mutation-checked: with the arm entered for the report recording its scrutinee first, neither field is solved and the report spells the bound.
+#[test]
+fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
+    let report = error(
+        r#"
+        use /std/{Nat, Eq};
+        use /std/Bool/{Holds};
+
+        struct P: Type { x: Nat, y: Nat }
+
+        let same(n: Nat, m: Nat, @_: Holds(n == m)) -> Nat => n;
+
+        let shown(p: P, q: P, f: (p: P, q: P) -> Eq()(p.x, q.x)) -> Nat =>
+            let _: Eq()(match f(p, q) | refl() => same(p.x, q.x) end, 2) = Eq/refl();
+            0;
+
+        /std/print("ok")
+        "#,
+    );
+
+    assert!(
+        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end, 2)"),
         "{report}"
     );
 }

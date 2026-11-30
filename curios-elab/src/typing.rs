@@ -1441,6 +1441,8 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
 }
 
 /// The most-general solution of a case's index equations, `actuals ~ targets` over the case's `binders` and the outer variables, each side as the certifier is handed it ([`Context::certifier_spelling`]). A variable an arm in force refined is spelled as its value there, so the outer variables are the same locals to both checkers and none is one an arm already solved, and the occurs check reads what the elaborator's store would read back.
+///
+/// **Asked before the scrutinee is recorded as its case** ([`refine_head`]), as the certifier solves a case before it assumes the case's value. The occurs check follows every equation in force, and the scrutinee's own leads from each local the scrutinee names to the case's binders: recorded first, `f(n)` standing for `refl(z)` leads from `n` to `z`, and `z` is not solved to the `g(n)` its index says it is.
 pub fn solve_case_indices(
     context: &mut Context,
     actuals: &[Term],
@@ -1494,10 +1496,10 @@ pub fn enter_induct_case(
         tag.clone(),
         vars.to_vec(),
     );
+    // Before the scrutinee is recorded as its case ([`solve_case_indices`]).
+    let inversion = solve_case_indices(context, family.actual_indices, &targets, labels)?;
     refine_head(context, head, &value)?;
-    if let Invert::Solved { variables, fields } =
-        solve_case_indices(context, family.actual_indices, &targets, labels)?
-    {
+    if let Invert::Solved { variables, fields } = inversion {
         for (name, solution) in variables {
             context.refine(&name, &solution);
         }

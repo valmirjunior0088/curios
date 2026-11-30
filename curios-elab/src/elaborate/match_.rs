@@ -1176,6 +1176,8 @@ impl NominalSplit {
         let (body, held) = context
             .with_frame(|context| {
                 let ix_c = assume_payload(context, payload, labels);
+                // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
+                let inversion = solve_case_indices(context, &self.actual_indices, &ix_c, labels)?;
                 open_arm(context, &self.head, &ctor_val)?;
                 // The type the case's value has: the family at the case's targets.
                 let case = Term::induct_type_at(
@@ -1186,21 +1188,20 @@ impl NominalSplit {
                 );
 
                 // The index equations: the most-general solution of `actual indices ~ case targets` over the arm's binders and the outer variables, by the certifier's own function, and recorded as the same frame-scoped refinements. A definite clash means the arm is unreachable; it was written, so it is simply checked as is, with nothing solved, and an error it raises is reported as one in an arm that may be left out. Refinements never justify the typing (the goal at the case does); they are convertibility aids, so the body's occurrences of a solved variable reduce at the arm's indices.
-                let (solutions, fields) =
-                    match solve_case_indices(context, &self.actual_indices, &ix_c, labels)? {
-                        Invert::Solved { variables, fields } => (variables, fields),
-                        Invert::Impossible => {
-                            let scrutinee = Term::induct_type_at(
-                                self.name,
-                                self.universes.clone(),
-                                self.params.clone(),
-                                self.actual_indices.clone(),
-                            );
-                            ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
+                let (solutions, fields) = match inversion {
+                    Invert::Solved { variables, fields } => (variables, fields),
+                    Invert::Impossible => {
+                        let scrutinee = Term::induct_type_at(
+                            self.name,
+                            self.universes.clone(),
+                            self.params.clone(),
+                            self.actual_indices.clone(),
+                        );
+                        ruled_out = Some(context.rule_out_arm(case.clone(), scrutinee));
 
-                            (Vec::new(), Vec::new())
-                        }
-                    };
+                        (Vec::new(), Vec::new())
+                    }
+                };
                 for (name, solution) in &solutions {
                     context.refine(name, solution);
                 }
