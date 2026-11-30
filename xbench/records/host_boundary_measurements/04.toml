@@ -1,0 +1,1288 @@
+taken = 2026-11-30
+subject = "curios 0.17.0 (a685bcff7)"
+
+[platform]
+machine = "AMD Ryzen 7 5800X3D 8-Core Processor, x86_64, 16 cpus, 31.2 GiB"
+state = "governor performance, boost on, smt on"
+software = "kernel 7.3.4-ogc8.1.fc45.x86_64, microcode 0xa201213"
+
+[[pinned]]
+tool = "rustc"
+version = "1.99.1"
+
+[[pinned]]
+tool = "wasmtime"
+version = "50.0.0"
+
+[[pinned]]
+tool = "wasmtime in Curios"
+version = "50.0.0"
+
+[[pinned]]
+tool = "binaryen"
+version = "version_133"
+
+[[figures]]
+name = "counted/print_file/host::lift/allocated"
+measure = "bytes"
+size = 1000
+readings = [[8000], [8000], [8000], [8000], [8000]]
+
+[[figures]]
+name = "counted/print_file/host::lift/allocations"
+measure = "allocations"
+size = 1000
+readings = [[4000], [4000], [4000], [4000], [4000]]
+
+[[figures]]
+name = "counted/print_file/host::answer/allocated"
+measure = "bytes"
+size = 1000
+readings = [[43000], [43000], [43000], [43000], [43000]]
+
+[[figures]]
+name = "counted/print_file/host::answer/allocations"
+measure = "allocations"
+size = 1000
+readings = [[5000], [5000], [5000], [5000], [5000]]
+
+[[figures]]
+name = "counted/print_file/host::lower/allocated"
+measure = "bytes"
+size = 1000
+readings = [[32000], [32000], [32000], [32000], [32000]]
+
+[[figures]]
+name = "counted/print_file/host::lower/allocations"
+measure = "allocations"
+size = 1000
+readings = [[1000], [1000], [1000], [1000], [1000]]
+
+[[figures]]
+name = "counted/print_pipe/host::lift/allocated"
+measure = "bytes"
+size = 1000
+readings = [[8000], [8000], [8000], [8000], [8000]]
+
+[[figures]]
+name = "counted/print_pipe/host::lift/allocations"
+measure = "allocations"
+size = 1000
+readings = [[4000], [4000], [4000], [4000], [4000]]
+
+[[figures]]
+name = "counted/print_pipe/host::answer/allocated"
+measure = "bytes"
+size = 1000
+readings = [[67000], [67000], [67000], [67000], [67000]]
+
+[[figures]]
+name = "counted/print_pipe/host::answer/allocations"
+measure = "allocations"
+size = 1000
+readings = [[7000], [7000], [7000], [7000], [7000]]
+
+[[figures]]
+name = "counted/print_pipe/host::lower/allocated"
+measure = "bytes"
+size = 1000
+readings = [[32000], [32000], [32000], [32000], [32000]]
+
+[[figures]]
+name = "counted/print_pipe/host::lower/allocations"
+measure = "allocations"
+size = 1000
+readings = [[1000], [1000], [1000], [1000], [1000]]
+
+[[figures]]
+name = "counted/clock/host::lift/allocated"
+measure = "bytes"
+size = 1000
+readings = [[0], [0], [0], [0], [0]]
+
+[[figures]]
+name = "counted/clock/host::lift/allocations"
+measure = "allocations"
+size = 1000
+readings = [[0], [0], [0], [0], [0]]
+
+[[figures]]
+name = "counted/clock/host::answer/allocated"
+measure = "bytes"
+size = 1000
+readings = [[0], [0], [0], [0], [0]]
+
+[[figures]]
+name = "counted/clock/host::answer/allocations"
+measure = "allocations"
+size = 1000
+readings = [[0], [0], [0], [0], [0]]
+
+[[figures]]
+name = "counted/clock/host::lower/allocated"
+measure = "bytes"
+size = 1000
+readings = [[128000], [128000], [128000], [128000], [128000]]
+
+[[figures]]
+name = "counted/clock/host::lower/allocations"
+measure = "allocations"
+size = 1000
+readings = [[1000], [1000], [1000], [1000], [1000]]
+
+[[figures]]
+name = "counted/read/host::lift/allocated"
+measure = "bytes"
+size = 1000
+readings = [[2000], [2000], [2000], [2000], [2000]]
+
+[[figures]]
+name = "counted/read/host::lift/allocations"
+measure = "allocations"
+size = 1000
+readings = [[2000], [2000], [2000], [2000], [2000]]
+
+[[figures]]
+name = "counted/read/host::answer/allocated"
+measure = "bytes"
+size = 1000
+readings = [[48000], [48000], [48000], [48000], [48000]]
+
+[[figures]]
+name = "counted/read/host::answer/allocations"
+measure = "allocations"
+size = 1000
+readings = [[3000], [3000], [3000], [3000], [3000]]
+
+[[figures]]
+name = "counted/read/host::lower/allocated"
+measure = "bytes"
+size = 1000
+readings = [[128000], [128000], [128000], [128000], [128000]]
+
+[[figures]]
+name = "counted/read/host::lower/allocations"
+measure = "allocations"
+size = 1000
+readings = [[2000], [2000], [2000], [2000], [2000]]
+
+[[figures]]
+name = "counted/arguments/short/host::lower/allocated"
+measure = "bytes"
+size = 1000
+readings = [[160], [160], [160], [160], [160]]
+
+[[figures]]
+name = "counted/arguments/short/host::lower/allocations"
+measure = "allocations"
+size = 1000
+readings = [[2], [2], [2], [2], [2]]
+
+[[figures]]
+name = "counted/arguments/long/host::lower/allocated"
+measure = "bytes"
+size = 100000
+readings = [[160], [160], [160], [160], [160]]
+
+[[figures]]
+name = "counted/arguments/long/host::lower/allocations"
+measure = "allocations"
+size = 100000
+readings = [[2], [2], [2], [2], [2]]
+
+[[figures]]
+name = "monad_io/compile"
+measure = "microseconds"
+readings = [[1130922, 1222963, 1162876, 1235435, 1032125], [1012036, 500757, 641922, 1447334, 1267997], [1309991, 493799, 491294, 492355, 491016], [643114, 1837014, 510364, 498666, 498490], [496353, 493715, 497846, 494687, 495602]]
+
+[[figures]]
+name = "monad_io/compile/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "monad_io/compile/allocated"
+measure = "bytes"
+readings = [[184006792, 183990640, 184010048, 184001496, 184004636], [184015464, 184011280, 183998840, 184013816, 184015308], [184000216, 184006976, 184020488, 184007584, 184013300], [184030080, 184004712, 184003096, 184025808, 184013724], [184005968, 184030840, 184010480, 184025536, 184002788]]
+
+[[figures]]
+name = "monad_io/compile/allocations"
+measure = "allocations"
+readings = [[1825727, 1825648, 1825854, 1825690, 1825743], [1825801, 1825812, 1825750, 1825799, 1825878], [1825660, 1825701, 1825849, 1825793, 1825882], [1825908, 1825807, 1825690, 1825867, 1825829], [1825820, 1825969, 1825774, 1825953, 1825687]]
+
+[[figures]]
+name = "monad_io/compile/looks"
+measure = "count"
+readings = [[309578, 309578, 309578, 309578, 309578], [309578, 309578, 309578, 309578, 309578], [309578, 309578, 309578, 309578, 309578], [309578, 309578, 309578, 309578, 309578], [309578, 309578, 309578, 309578, 309578]]
+
+[[figures]]
+name = "monad_io/run"
+measure = "microseconds"
+readings = [[1065, 1287, 2090, 1464, 2708], [4152, 613, 901, 886, 1303], [802, 597, 591, 601, 618], [688, 925, 645, 570, 611], [619, 633, 604, 597, 617]]
+
+[[figures]]
+name = "monad_io/run/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "monad_io/run/allocated"
+measure = "bytes"
+readings = [[18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784]]
+
+[[figures]]
+name = "monad_io/run/allocations"
+measure = "allocations"
+readings = [[372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372]]
+
+[[figures]]
+name = "monad_io/run/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/host::call//std/Proc/proc_args"
+measure = "microseconds"
+readings = [[32, 30, 32, 31, 29], [35, 22, 31, 33, 34], [29, 23, 22, 23, 22], [25, 30, 23, 19, 23], [23, 23, 23, 23, 24]]
+
+[[figures]]
+name = "monad_io/host::call//std/Proc/proc_args/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "monad_io/host::call//std/Proc/proc_args/allocated"
+measure = "bytes"
+readings = [[220, 220, 220, 220, 220], [220, 220, 220, 220, 220], [220, 220, 220, 220, 220], [220, 220, 220, 220, 220], [220, 220, 220, 220, 220]]
+
+[[figures]]
+name = "monad_io/host::call//std/Proc/proc_args/allocations"
+measure = "allocations"
+readings = [[5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5], [5, 5, 5, 5, 5]]
+
+[[figures]]
+name = "monad_io/host::call//std/Proc/proc_args/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/host::call//std/internal/Handle/handle_write"
+measure = "microseconds"
+readings = [[16, 14, 15, 14, 14], [12, 9, 15, 16, 14], [12, 9, 9, 10, 9], [9, 16, 10, 8, 9], [9, 10, 9, 9, 9]]
+
+[[figures]]
+name = "monad_io/host::call//std/internal/Handle/handle_write/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "monad_io/host::call//std/internal/Handle/handle_write/allocated"
+measure = "bytes"
+readings = [[49, 49, 49, 49, 49], [49, 49, 49, 49, 49], [49, 49, 49, 49, 49], [49, 49, 49, 49, 49], [49, 49, 49, 49, 49]]
+
+[[figures]]
+name = "monad_io/host::call//std/internal/Handle/handle_write/allocations"
+measure = "allocations"
+readings = [[6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6]]
+
+[[figures]]
+name = "monad_io/host::call//std/internal/Handle/handle_write/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/host::lower"
+measure = "microseconds"
+readings = [[11, 10, 11, 11, 9], [13, 7, 10, 10, 11], [9, 8, 7, 7, 7], [10, 10, 8, 6, 7], [7, 7, 7, 8, 7]]
+
+[[figures]]
+name = "monad_io/host::lower/calls"
+measure = "count"
+readings = [[2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2]]
+
+[[figures]]
+name = "monad_io/host::lower/allocated"
+measure = "bytes"
+readings = [[192, 192, 192, 192, 192], [192, 192, 192, 192, 192], [192, 192, 192, 192, 192], [192, 192, 192, 192, 192], [192, 192, 192, 192, 192]]
+
+[[figures]]
+name = "monad_io/host::lower/allocations"
+measure = "allocations"
+readings = [[3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3]]
+
+[[figures]]
+name = "monad_io/host::lower/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/host::lift"
+measure = "microseconds"
+readings = [[6, 6, 7, 6, 6], [5, 4, 6, 6, 6], [5, 4, 4, 5, 4], [4, 7, 5, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "monad_io/host::lift/calls"
+measure = "count"
+readings = [[2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2]]
+
+[[figures]]
+name = "monad_io/host::lift/allocated"
+measure = "bytes"
+readings = [[9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9]]
+
+[[figures]]
+name = "monad_io/host::lift/allocations"
+measure = "allocations"
+readings = [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "monad_io/host::lift/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/host::answer"
+measure = "microseconds"
+readings = [[3, 3, 4, 3, 4], [3, 2, 4, 4, 3], [3, 2, 2, 3, 2], [3, 3, 2, 2, 2], [2, 2, 2, 2, 2]]
+
+[[figures]]
+name = "monad_io/host::answer/calls"
+measure = "count"
+readings = [[2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2], [2, 2, 2, 2, 2]]
+
+[[figures]]
+name = "monad_io/host::answer/allocated"
+measure = "bytes"
+readings = [[68, 68, 68, 68, 68], [68, 68, 68, 68, 68], [68, 68, 68, 68, 68], [68, 68, 68, 68, 68], [68, 68, 68, 68, 68]]
+
+[[figures]]
+name = "monad_io/host::answer/allocations"
+measure = "allocations"
+readings = [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "monad_io/host::answer/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "monad_io/output"
+measure = "count"
+readings = [[6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6], [6, 6, 6, 6, 6]]
+
+[[figures]]
+name = "stream_copy/compile"
+measure = "microseconds"
+readings = [[459464, 422443, 557823, 472865, 482000], [446798, 165620, 303415, 435882, 583858], [579094, 167255, 158026, 157450, 160247], [185060, 217779, 165173, 161150, 163557], [160202, 161393, 160888, 161491, 161198]]
+
+[[figures]]
+name = "stream_copy/compile/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "stream_copy/compile/allocated"
+measure = "bytes"
+readings = [[80319321, 80319025, 80316833, 80316857, 80318089], [80318873, 80319049, 80320265, 80318369, 80316449], [80319953, 80317657, 80318665, 80320249, 80318273], [80318433, 80318929, 80318185, 80319657, 80317265], [80319049, 80318001, 80318121, 80319681, 80319169]]
+
+[[figures]]
+name = "stream_copy/compile/allocations"
+measure = "allocations"
+readings = [[945582, 945577, 945568, 945574, 945580], [945580, 945575, 945590, 945582, 945574], [945589, 945584, 945574, 945602, 945580], [945571, 945586, 945574, 945591, 945563], [945585, 945579, 945578, 945580, 945580]]
+
+[[figures]]
+name = "stream_copy/compile/looks"
+measure = "count"
+readings = [[49909, 49909, 49909, 49909, 49909], [49909, 49909, 49909, 49909, 49909], [49909, 49909, 49909, 49909, 49909], [49909, 49909, 49909, 49909, 49909], [49909, 49909, 49909, 49909, 49909]]
+
+[[figures]]
+name = "stream_copy/run"
+measure = "microseconds"
+readings = [[111209, 144286, 174088, 108963, 127914], [103803, 55057, 120302, 136449, 139152], [130779, 55029, 55944, 54662, 54715], [57209, 56657, 55236, 55601, 53985], [54766, 53842, 54766, 54127, 54199]]
+
+[[figures]]
+name = "stream_copy/run/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "stream_copy/run/allocated"
+measure = "bytes"
+readings = [[18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784]]
+
+[[figures]]
+name = "stream_copy/run/allocations"
+measure = "allocations"
+readings = [[372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372]]
+
+[[figures]]
+name = "stream_copy/run/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_read"
+measure = "microseconds"
+readings = [[29602, 39063, 67218, 32946, 33907], [30310, 15554, 33396, 34038, 46754], [32574, 15776, 15926, 15530, 15443], [16577, 16280, 15857, 15781, 15417], [15559, 15358, 15580, 15395, 15461]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_read/calls"
+measure = "count"
+readings = [[4000, 4000, 4000, 4000, 4000], [4000, 4000, 4000, 4000, 4000], [4000, 4000, 4000, 4000, 4000], [4000, 4000, 4000, 4000, 4000], [4000, 4000, 4000, 4000, 4000]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_read/allocated"
+measure = "bytes"
+readings = [[1032000, 1032000, 1032000, 1032000, 1032000], [1032000, 1032000, 1032000, 1032000, 1032000], [1032000, 1032000, 1032000, 1032000, 1032000], [1032000, 1032000, 1032000, 1032000, 1032000], [1032000, 1032000, 1032000, 1032000, 1032000]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_read/allocations"
+measure = "allocations"
+readings = [[18000, 18000, 18000, 18000, 18000], [18000, 18000, 18000, 18000, 18000], [18000, 18000, 18000, 18000, 18000], [18000, 18000, 18000, 18000, 18000], [18000, 18000, 18000, 18000, 18000]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_read/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_watch"
+measure = "microseconds"
+readings = [[18203, 21738, 19108, 15726, 17484], [14895, 7793, 16832, 16310, 17125], [16318, 7673, 7833, 7735, 7895], [8012, 7987, 7907, 7912, 7685], [7777, 7686, 7704, 7659, 7705]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_watch/calls"
+measure = "count"
+readings = [[1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_watch/allocated"
+measure = "bytes"
+readings = [[324470, 324470, 324470, 324470, 324470], [324470, 324470, 324470, 324470, 324470], [324470, 324470, 324470, 324470, 324470], [324470, 324470, 324470, 324470, 324470], [324470, 324470, 324470, 324470, 324470]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_watch/allocations"
+measure = "allocations"
+readings = [[14004, 14004, 14004, 14004, 14004], [14004, 14004, 14004, 14004, 14004], [14004, 14004, 14004, 14004, 14004], [14004, 14004, 14004, 14004, 14004], [14004, 14004, 14004, 14004, 14004]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_watch/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_close"
+measure = "microseconds"
+readings = [[16728, 20818, 19148, 14463, 16357], [14490, 7695, 16035, 24761, 16438], [15660, 7680, 7678, 7554, 7510], [7848, 7832, 7673, 7847, 7593], [7643, 7564, 7565, 7660, 7558]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_close/calls"
+measure = "count"
+readings = [[1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999], [1999, 1999, 1999, 1999, 1999]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_close/allocated"
+measure = "bytes"
+readings = [[17232, 17232, 17232, 17232, 17232], [17232, 17232, 17232, 17232, 17232], [17232, 17232, 17232, 17232, 17232], [17232, 17232, 17232, 17232, 17232], [17232, 17232, 17232, 17232, 17232]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_close/allocations"
+measure = "allocations"
+readings = [[11994, 11994, 11994, 11994, 11994], [11994, 11994, 11994, 11994, 11994], [11994, 11994, 11994, 11994, 11994], [11994, 11994, 11994, 11994, 11994], [11994, 11994, 11994, 11994, 11994]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_close/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_write"
+measure = "microseconds"
+readings = [[14295, 20143, 16160, 14618, 16469], [14670, 7948, 16187, 15916, 16443], [15782, 7779, 7817, 7740, 7810], [8002, 8013, 7793, 7870, 7627], [7831, 7782, 7735, 7771, 7739]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_write/calls"
+measure = "count"
+readings = [[2000, 2000, 2000, 2000, 2000], [2000, 2000, 2000, 2000, 2000], [2000, 2000, 2000, 2000, 2000], [2000, 2000, 2000, 2000, 2000], [2000, 2000, 2000, 2000, 2000]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_write/allocated"
+measure = "bytes"
+readings = [[1106288, 1106288, 1106288, 1106288, 1106288], [1106288, 1106288, 1106288, 1106288, 1106288], [1106288, 1106288, 1106288, 1106288, 1106288], [1106288, 1106288, 1106288, 1106288, 1106288], [1106288, 1106288, 1106288, 1106288, 1106288]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_write/allocations"
+measure = "allocations"
+readings = [[10012, 10012, 10012, 10012, 10012], [10012, 10012, 10012, 10012, 10012], [10012, 10012, 10012, 10012, 10012], [10012, 10012, 10012, 10012, 10012], [10012, 10012, 10012, 10012, 10012]]
+
+[[figures]]
+name = "stream_copy/host::call//std/internal/Handle/handle_write/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::lift"
+measure = "microseconds"
+readings = [[11966, 18017, 13248, 12193, 13980], [12192, 6641, 13745, 13451, 13907], [13224, 6569, 6651, 6589, 6559], [6738, 6721, 6617, 6638, 6540], [6533, 6581, 6515, 6554, 6491]]
+
+[[figures]]
+name = "stream_copy/host::lift/calls"
+measure = "count"
+readings = [[9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998]]
+
+[[figures]]
+name = "stream_copy/host::lift/allocated"
+measure = "bytes"
+readings = [[539740, 539740, 539740, 539740, 539740], [539740, 539740, 539740, 539740, 539740], [539740, 539740, 539740, 539740, 539740], [539740, 539740, 539740, 539740, 539740], [539740, 539740, 539740, 539740, 539740]]
+
+[[figures]]
+name = "stream_copy/host::lift/allocations"
+measure = "allocations"
+readings = [[27994, 27994, 27994, 27994, 27994], [27994, 27994, 27994, 27994, 27994], [27994, 27994, 27994, 27994, 27994], [27994, 27994, 27994, 27994, 27994], [27994, 27994, 27994, 27994, 27994]]
+
+[[figures]]
+name = "stream_copy/host::lift/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::lower"
+measure = "microseconds"
+readings = [[11227, 14309, 12666, 14137, 13060], [11258, 5908, 13032, 13060, 13177], [12590, 5795, 6079, 5928, 5954], [6099, 6025, 5897, 5994, 5811], [5773, 5672, 5895, 5887, 5870]]
+
+[[figures]]
+name = "stream_copy/host::lower/calls"
+measure = "count"
+readings = [[9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998]]
+
+[[figures]]
+name = "stream_copy/host::lower/allocated"
+measure = "bytes"
+readings = [[835617, 835617, 835617, 835617, 835617], [835617, 835617, 835617, 835617, 835617], [835617, 835617, 835617, 835617, 835617], [835617, 835617, 835617, 835617, 835617], [835617, 835617, 835617, 835617, 835617]]
+
+[[figures]]
+name = "stream_copy/host::lower/allocations"
+measure = "allocations"
+readings = [[13998, 13998, 13998, 13998, 13998], [13998, 13998, 13998, 13998, 13998], [13998, 13998, 13998, 13998, 13998], [13998, 13998, 13998, 13998, 13998], [13998, 13998, 13998, 13998, 13998]]
+
+[[figures]]
+name = "stream_copy/host::lower/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/host::answer"
+measure = "microseconds"
+readings = [[9638, 12281, 17572, 9904, 11413], [10064, 5273, 11091, 19868, 15116], [10803, 5299, 5247, 5148, 5209], [5637, 5629, 5339, 5327, 5156], [5074, 5100, 5144, 5038, 5040]]
+
+[[figures]]
+name = "stream_copy/host::answer/calls"
+measure = "count"
+readings = [[9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998], [9998, 9998, 9998, 9998, 9998]]
+
+[[figures]]
+name = "stream_copy/host::answer/allocated"
+measure = "bytes"
+readings = [[1104633, 1104633, 1104633, 1104633, 1104633], [1104633, 1104633, 1104633, 1104633, 1104633], [1104633, 1104633, 1104633, 1104633, 1104633], [1104633, 1104633, 1104633, 1104633, 1104633], [1104633, 1104633, 1104633, 1104633, 1104633]]
+
+[[figures]]
+name = "stream_copy/host::answer/allocations"
+measure = "allocations"
+readings = [[12018, 12018, 12018, 12018, 12018], [12018, 12018, 12018, 12018, 12018], [12018, 12018, 12018, 12018, 12018], [12018, 12018, 12018, 12018, 12018], [12018, 12018, 12018, 12018, 12018]]
+
+[[figures]]
+name = "stream_copy/host::answer/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "stream_copy/output"
+measure = "count"
+readings = [[512000, 512000, 512000, 512000, 512000], [512000, 512000, 512000, 512000, 512000], [512000, 512000, 512000, 512000, 512000], [512000, 512000, 512000, 512000, 512000], [512000, 512000, 512000, 512000, 512000]]
+
+[[figures]]
+name = "tui/compile"
+measure = "microseconds"
+readings = [[6483793, 6858711, 6760855, 6727568, 6475603], [4280239, 3270559, 3437826, 6411331, 8303571], [3855377, 3414807, 3198995, 3170011, 3176452], [7659462, 3262593, 8941349, 3229963, 3207618], [3200775, 3211885, 3214057, 3203228, 3179052]]
+
+[[figures]]
+name = "tui/compile/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "tui/compile/allocated"
+measure = "bytes"
+readings = [[1319089018, 1319085070, 1319082498, 1319085242, 1319086434], [1319088946, 1319079054, 1319088834, 1319092442, 1319098354], [1319090514, 1319084054, 1319073186, 1319089138, 1319075770], [1319081458, 1319079350, 1319077682, 1319091474, 1319080450], [1319082026, 1319085990, 1319081650, 1319083122, 1319093530]]
+
+[[figures]]
+name = "tui/compile/allocations"
+measure = "allocations"
+readings = [[15318872, 15318862, 15318831, 15318843, 15318845], [15318853, 15318794, 15318879, 15318829, 15318924], [15318886, 15318819, 15318739, 15318870, 15318752], [15318781, 15318781, 15318772, 15318886, 15318790], [15318804, 15318811, 15318819, 15318792, 15318810]]
+
+[[figures]]
+name = "tui/compile/looks"
+measure = "count"
+readings = [[122105, 122105, 122105, 122105, 122105], [122105, 122105, 122105, 122105, 122105], [122105, 122105, 122105, 122105, 122105], [122105, 122105, 122105, 122105, 122105], [122105, 122105, 122105, 122105, 122105]]
+
+[[figures]]
+name = "tui/run"
+measure = "microseconds"
+readings = [[152217, 100202, 107146, 126198, 106778], [52332, 52802, 53543, 107659, 154202], [53134, 53495, 52157, 51760, 51824], [103519, 53033, 134349, 53247, 52756], [52475, 51511, 51770, 52235, 52750]]
+
+[[figures]]
+name = "tui/run/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "tui/run/allocated"
+measure = "bytes"
+readings = [[18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784]]
+
+[[figures]]
+name = "tui/run/allocations"
+measure = "allocations"
+readings = [[372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372]]
+
+[[figures]]
+name = "tui/run/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_ready"
+measure = "microseconds"
+readings = [[9291, 3286, 3414, 4036, 3328], [1794, 1738, 1887, 3635, 3843], [1756, 1757, 1950, 1747, 1731], [3422, 1741, 3768, 1778, 1718], [1722, 1740, 1757, 1816, 1778]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_ready/calls"
+measure = "count"
+readings = [[405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_ready/allocated"
+measure = "bytes"
+readings = [[93596, 93596, 93596, 93596, 93596], [93596, 93596, 93596, 93596, 93596], [93596, 93596, 93596, 93596, 93596], [93596, 93596, 93596, 93596, 93596], [93596, 93596, 93596, 93596, 93596]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_ready/allocations"
+measure = "allocations"
+readings = [[3681, 3681, 3681, 3681, 3681], [3681, 3681, 3681, 3681, 3681], [3681, 3681, 3681, 3681, 3681], [3681, 3681, 3681, 3681, 3681], [3681, 3681, 3681, 3681, 3681]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_ready/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_give"
+measure = "microseconds"
+readings = [[3899, 10, 11, 11, 10], [6, 5, 6, 11, 11], [6, 5, 5, 5, 5], [10, 5, 11, 5, 5], [5, 5, 5, 5, 5]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_give/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_give/allocated"
+measure = "bytes"
+readings = [[38, 38, 38, 38, 38], [38, 38, 38, 38, 38], [38, 38, 38, 38, 38], [38, 38, 38, 38, 38], [38, 38, 38, 38, 38]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_give/allocations"
+measure = "allocations"
+readings = [[7, 7, 7, 7, 7], [7, 7, 7, 7, 7], [7, 7, 7, 7, 7], [7, 7, 7, 7, 7], [7, 7, 7, 7, 7]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_give/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_read"
+measure = "microseconds"
+readings = [[3618, 3591, 3449, 4129, 3347], [1737, 1714, 1763, 3741, 3988], [1750, 1751, 1748, 1752, 1751], [3075, 1724, 3830, 1772, 1714], [1714, 1719, 1715, 1751, 1755]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_read/calls"
+measure = "count"
+readings = [[405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405], [405, 405, 405, 405, 405]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_read/allocated"
+measure = "bytes"
+readings = [[54877, 54877, 54877, 54877, 54877], [54877, 54877, 54877, 54877, 54877], [54877, 54877, 54877, 54877, 54877], [54877, 54877, 54877, 54877, 54877], [54877, 54877, 54877, 54877, 54877]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_read/allocations"
+measure = "allocations"
+readings = [[3443, 3443, 3443, 3443, 3443], [3443, 3443, 3443, 3443, 3443], [3443, 3443, 3443, 3443, 3443], [3443, 3443, 3443, 3443, 3443], [3443, 3443, 3443, 3443, 3443]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_read/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::lift"
+measure = "microseconds"
+readings = [[2520, 2209, 2393, 2859, 5083], [1197, 1180, 1249, 2692, 2747], [1216, 1210, 1205, 1183, 1180], [2440, 1199, 2660, 1218, 1193], [1186, 1173, 1201, 1180, 1182]]
+
+[[figures]]
+name = "tui/host::lift/calls"
+measure = "count"
+readings = [[1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439]]
+
+[[figures]]
+name = "tui/host::lift/allocated"
+measure = "bytes"
+readings = [[53374, 53374, 53374, 53374, 53374], [53374, 53374, 53374, 53374, 53374], [53374, 53374, 53374, 53374, 53374], [53374, 53374, 53374, 53374, 53374], [53374, 53374, 53374, 53374, 53374]]
+
+[[figures]]
+name = "tui/host::lift/allocations"
+measure = "allocations"
+readings = [[6352, 6352, 6352, 6352, 6352], [6352, 6352, 6352, 6352, 6352], [6352, 6352, 6352, 6352, 6352], [6352, 6352, 6352, 6352, 6352], [6352, 6352, 6352, 6352, 6352]]
+
+[[figures]]
+name = "tui/host::lift/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_write"
+measure = "microseconds"
+readings = [[2482, 2105, 2233, 2646, 4943], [1136, 1134, 1185, 2508, 2757], [1126, 1119, 1141, 1172, 1102], [2110, 1137, 2648, 1100, 1097], [1094, 1102, 1087, 1101, 1108]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_write/calls"
+measure = "count"
+readings = [[206, 206, 206, 206, 206], [206, 206, 206, 206, 206], [206, 206, 206, 206, 206], [206, 206, 206, 206, 206], [206, 206, 206, 206, 206]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_write/allocated"
+measure = "bytes"
+readings = [[28234, 28234, 28234, 28234, 28234], [28234, 28234, 28234, 28234, 28234], [28234, 28234, 28234, 28234, 28234], [28234, 28234, 28234, 28234, 28234], [28234, 28234, 28234, 28234, 28234]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_write/allocations"
+measure = "allocations"
+readings = [[1653, 1653, 1653, 1653, 1653], [1653, 1653, 1653, 1653, 1653], [1653, 1653, 1653, 1653, 1653], [1653, 1653, 1653, 1653, 1653], [1653, 1653, 1653, 1653, 1653]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_write/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::answer"
+measure = "microseconds"
+readings = [[1928, 1792, 1815, 2172, 1804], [991, 956, 1043, 1999, 2142], [936, 958, 948, 972, 954], [1627, 983, 2052, 967, 970], [972, 952, 947, 1051, 958]]
+
+[[figures]]
+name = "tui/host::answer/calls"
+measure = "count"
+readings = [[1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439]]
+
+[[figures]]
+name = "tui/host::answer/allocated"
+measure = "bytes"
+readings = [[23549, 23549, 23549, 23549, 23549], [23549, 23549, 23549, 23549, 23549], [23549, 23549, 23549, 23549, 23549], [23549, 23549, 23549, 23549, 23549], [23549, 23549, 23549, 23549, 23549]]
+
+[[figures]]
+name = "tui/host::answer/allocations"
+measure = "allocations"
+readings = [[3715, 3715, 3715, 3715, 3715], [3715, 3715, 3715, 3715, 3715], [3715, 3715, 3715, 3715, 3715], [3715, 3715, 3715, 3715, 3715], [3715, 3715, 3715, 3715, 3715]]
+
+[[figures]]
+name = "tui/host::answer/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::lower"
+measure = "microseconds"
+readings = [[1898, 1729, 1783, 2115, 1716], [908, 915, 915, 1949, 2070], [906, 906, 1116, 893, 927], [1872, 916, 1969, 911, 888], [882, 909, 908, 913, 923]]
+
+[[figures]]
+name = "tui/host::lower/calls"
+measure = "count"
+readings = [[1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439], [1439, 1439, 1439, 1439, 1439]]
+
+[[figures]]
+name = "tui/host::lower/allocated"
+measure = "bytes"
+readings = [[137935, 137935, 137935, 137935, 137935], [137935, 137935, 137935, 137935, 137935], [137935, 137935, 137935, 137935, 137935], [137935, 137935, 137935, 137935, 137935], [137935, 137935, 137935, 137935, 137935]]
+
+[[figures]]
+name = "tui/host::lower/allocations"
+measure = "allocations"
+readings = [[1848, 1848, 1848, 1848, 1848], [1848, 1848, 1848, 1848, 1848], [1848, 1848, 1848, 1848, 1848], [1848, 1848, 1848, 1848, 1848], [1848, 1848, 1848, 1848, 1848]]
+
+[[figures]]
+name = "tui/host::lower/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_watch"
+measure = "microseconds"
+readings = [[1753, 1607, 1684, 1930, 1598], [845, 830, 926, 2161, 1828], [863, 886, 834, 831, 844], [1441, 843, 1799, 863, 825], [860, 840, 847, 848, 856]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_watch/calls"
+measure = "count"
+readings = [[202, 202, 202, 202, 202], [202, 202, 202, 202, 202], [202, 202, 202, 202, 202], [202, 202, 202, 202, 202], [202, 202, 202, 202, 202]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_watch/allocated"
+measure = "bytes"
+readings = [[33424, 33424, 33424, 33424, 33424], [33424, 33424, 33424, 33424, 33424], [33424, 33424, 33424, 33424, 33424], [33424, 33424, 33424, 33424, 33424], [33424, 33424, 33424, 33424, 33424]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_watch/allocations"
+measure = "allocations"
+readings = [[1823, 1823, 1823, 1823, 1823], [1823, 1823, 1823, 1823, 1823], [1823, 1823, 1823, 1823, 1823], [1823, 1823, 1823, 1823, 1823], [1823, 1823, 1823, 1823, 1823]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_watch/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_close"
+measure = "microseconds"
+readings = [[1630, 1612, 1568, 1785, 1730], [822, 816, 836, 1625, 1703], [785, 805, 800, 787, 793], [1411, 817, 1661, 810, 807], [798, 790, 812, 798, 802]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_close/calls"
+measure = "count"
+readings = [[207, 207, 207, 207, 207], [207, 207, 207, 207, 207], [207, 207, 207, 207, 207], [207, 207, 207, 207, 207], [207, 207, 207, 207, 207]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_close/allocated"
+measure = "bytes"
+readings = [[1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_close/allocations"
+measure = "allocations"
+readings = [[1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242], [1242, 1242, 1242, 1242, 1242]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/handle_close/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/file_open"
+measure = "microseconds"
+readings = [[33, 36, 35, 55, 37], [27, 25, 26, 36, 38], [26, 24, 26, 25, 25], [256, 26, 33, 26, 26], [26, 26, 27, 26, 25]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/file_open/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/file_open/allocated"
+measure = "bytes"
+readings = [[704, 704, 704, 704, 704], [704, 704, 704, 704, 704], [704, 704, 704, 704, 704], [704, 704, 704, 704, 704], [704, 704, 704, 704, 704]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/file_open/allocations"
+measure = "allocations"
+readings = [[9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9], [9, 9, 9, 9, 9]]
+
+[[figures]]
+name = "tui/host::call//std/internal/Handle/file_open/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/Io/clock_deadline"
+measure = "microseconds"
+readings = [[30, 30, 31, 39, 30], [17, 16, 18, 32, 34], [16, 22, 16, 16, 17], [32, 18, 31, 15, 18], [18, 16, 16, 15, 16]]
+
+[[figures]]
+name = "tui/host::call//std/Io/clock_deadline/calls"
+measure = "count"
+readings = [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "tui/host::call//std/Io/clock_deadline/allocated"
+measure = "bytes"
+readings = [[1544, 1544, 1544, 1544, 1544], [1544, 1544, 1544, 1544, 1544], [1544, 1544, 1544, 1544, 1544], [1544, 1544, 1544, 1544, 1544], [1544, 1544, 1544, 1544, 1544]]
+
+[[figures]]
+name = "tui/host::call//std/Io/clock_deadline/allocations"
+measure = "allocations"
+readings = [[22, 22, 22, 22, 22], [22, 22, 22, 22, 22], [22, 22, 22, 22, 22], [22, 22, 22, 22, 22], [22, 22, 22, 22, 22]]
+
+[[figures]]
+name = "tui/host::call//std/Io/clock_deadline/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/time/Instant/clock_mono"
+measure = "microseconds"
+readings = [[29, 28, 29, 35, 34], [15, 15, 16, 30, 31], [15, 15, 15, 15, 16], [32, 17, 28, 15, 17], [18, 15, 15, 15, 15]]
+
+[[figures]]
+name = "tui/host::call//std/time/Instant/clock_mono/calls"
+measure = "count"
+readings = [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "tui/host::call//std/time/Instant/clock_mono/allocated"
+measure = "bytes"
+readings = [[512, 512, 512, 512, 512], [512, 512, 512, 512, 512], [512, 512, 512, 512, 512], [512, 512, 512, 512, 512], [512, 512, 512, 512, 512]]
+
+[[figures]]
+name = "tui/host::call//std/time/Instant/clock_mono/allocations"
+measure = "allocations"
+readings = [[4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4], [4, 4, 4, 4, 4]]
+
+[[figures]]
+name = "tui/host::call//std/time/Instant/clock_mono/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_size"
+measure = "microseconds"
+readings = [[29, 24, 32, 29, 23], [18, 13, 15, 26, 28], [14, 13, 14, 14, 15], [31, 14, 23, 14, 14], [14, 16, 14, 14, 14]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_size/calls"
+measure = "count"
+readings = [[3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3], [3, 3, 3, 3, 3]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_size/allocated"
+measure = "bytes"
+readings = [[399, 399, 399, 399, 399], [399, 399, 399, 399, 399], [399, 399, 399, 399, 399], [399, 399, 399, 399, 399], [399, 399, 399, 399, 399]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_size/allocations"
+measure = "allocations"
+readings = [[21, 21, 21, 21, 21], [21, 21, 21, 21, 21], [21, 21, 21, 21, 21], [21, 21, 21, 21, 21], [21, 21, 21, 21, 21]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_size/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_take"
+measure = "microseconds"
+readings = [[11, 11, 10, 12, 10], [7, 8, 8, 10, 12], [7, 6, 7, 7, 7], [11, 12, 11, 7, 8], [7, 7, 8, 7, 8]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_take/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_take/allocated"
+measure = "bytes"
+readings = [[288, 288, 288, 288, 288], [288, 288, 288, 288, 288], [288, 288, 288, 288, 288], [288, 288, 288, 288, 288], [288, 288, 288, 288, 288]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_take/allocations"
+measure = "allocations"
+readings = [[10, 10, 10, 10, 10], [10, 10, 10, 10, 10], [10, 10, 10, 10, 10], [10, 10, 10, 10, 10], [10, 10, 10, 10, 10]]
+
+[[figures]]
+name = "tui/host::call//std/Tty/tty_take/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "tui/output"
+measure = "count"
+readings = [[8747, 8747, 8747, 8747, 8747], [8747, 8747, 8747, 8747, 8747], [8747, 8747, 8747, 8747, 8747], [8747, 8747, 8747, 8747, 8747], [8747, 8747, 8747, 8747, 8747]]
+
+[[figures]]
+name = "print_loop/compile"
+measure = "microseconds"
+readings = [[604536, 626689, 492531, 521632, 424109], [182610, 178550, 482833, 628370, 543752], [175825, 176614, 174414, 170298, 173113], [456203, 177106, 823582, 179648, 174668], [176651, 177881, 174671, 172683, 174636]]
+
+[[figures]]
+name = "print_loop/compile/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "print_loop/compile/allocated"
+measure = "bytes"
+readings = [[83314858, 83314198, 83313962, 83309218, 83315282], [83317562, 83318702, 83311042, 83324978, 83316138], [83316610, 83320038, 83316890, 83316442, 83316882], [83318538, 83315870, 83315698, 83316130, 83319994], [83316866, 83313934, 83313570, 83316778, 83312970]]
+
+[[figures]]
+name = "print_loop/compile/allocations"
+measure = "allocations"
+readings = [[958589, 958584, 958569, 958556, 958583], [958614, 958616, 958562, 958669, 958585], [958618, 958638, 958610, 958604, 958604], [958640, 958615, 958611, 958597, 958631], [958610, 958590, 958577, 958585, 958592]]
+
+[[figures]]
+name = "print_loop/compile/looks"
+measure = "count"
+readings = [[41423, 41423, 41423, 41423, 41423], [41423, 41423, 41423, 41423, 41423], [41423, 41423, 41423, 41423, 41423], [41423, 41423, 41423, 41423, 41423], [41423, 41423, 41423, 41423, 41423]]
+
+[[figures]]
+name = "print_loop/run"
+measure = "microseconds"
+readings = [[2199693, 1983211, 1966511, 1898426, 1931755], [998440, 994925, 1439088, 1730887, 2049981], [981210, 1010776, 972747, 969844, 953529], [2058114, 987486, 2299104, 984953, 970149], [934519, 959934, 959360, 932540, 952049]]
+
+[[figures]]
+name = "print_loop/run/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "print_loop/run/allocated"
+measure = "bytes"
+readings = [[18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784]]
+
+[[figures]]
+name = "print_loop/run/allocations"
+measure = "allocations"
+readings = [[372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372]]
+
+[[figures]]
+name = "print_loop/run/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "print_loop/host::call//std/internal/Handle/handle_write"
+measure = "microseconds"
+readings = [[1675947, 1536841, 1538461, 1477713, 1485130], [767768, 768265, 1108760, 1334877, 1597979], [762333, 793673, 761071, 755674, 742109], [1590295, 767139, 1763125, 766967, 752123], [719761, 748055, 739323, 724408, 739052]]
+
+[[figures]]
+name = "print_loop/host::call//std/internal/Handle/handle_write/calls"
+measure = "count"
+readings = [[200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000]]
+
+[[figures]]
+name = "print_loop/host::call//std/internal/Handle/handle_write/allocated"
+measure = "bytes"
+readings = [[9048576, 9048576, 9048576, 9048576, 9048576], [9048576, 9048576, 9048576, 9048576, 9048576], [9048576, 9048576, 9048576, 9048576, 9048576], [9048576, 9048576, 9048576, 9048576, 9048576], [9048576, 9048576, 9048576, 9048576, 9048576]]
+
+[[figures]]
+name = "print_loop/host::call//std/internal/Handle/handle_write/allocations"
+measure = "allocations"
+readings = [[1000018, 1000018, 1000018, 1000018, 1000018], [1000018, 1000018, 1000018, 1000018, 1000018], [1000018, 1000018, 1000018, 1000018, 1000018], [1000018, 1000018, 1000018, 1000018, 1000018], [1000018, 1000018, 1000018, 1000018, 1000018]]
+
+[[figures]]
+name = "print_loop/host::call//std/internal/Handle/handle_write/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "print_loop/host::lift"
+measure = "microseconds"
+readings = [[337054, 306532, 305708, 293668, 281750], [160041, 159591, 214055, 265929, 310560], [158088, 159850, 156525, 154308, 154956], [302371, 163901, 310012, 157902, 157741], [151901, 159594, 154360, 150064, 154098]]
+
+[[figures]]
+name = "print_loop/host::lift/calls"
+measure = "count"
+readings = [[200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000]]
+
+[[figures]]
+name = "print_loop/host::lift/allocated"
+measure = "bytes"
+readings = [[1600000, 1600000, 1600000, 1600000, 1600000], [1600000, 1600000, 1600000, 1600000, 1600000], [1600000, 1600000, 1600000, 1600000, 1600000], [1600000, 1600000, 1600000, 1600000, 1600000], [1600000, 1600000, 1600000, 1600000, 1600000]]
+
+[[figures]]
+name = "print_loop/host::lift/allocations"
+measure = "allocations"
+readings = [[800000, 800000, 800000, 800000, 800000], [800000, 800000, 800000, 800000, 800000], [800000, 800000, 800000, 800000, 800000], [800000, 800000, 800000, 800000, 800000], [800000, 800000, 800000, 800000, 800000]]
+
+[[figures]]
+name = "print_loop/host::lift/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "print_loop/host::lower"
+measure = "microseconds"
+readings = [[205984, 180297, 188750, 174474, 178677], [91285, 91760, 120488, 150945, 181154], [89388, 91692, 88404, 88813, 85778], [199404, 89755, 240074, 90355, 87003], [85414, 90189, 87479, 87016, 87748]]
+
+[[figures]]
+name = "print_loop/host::lower/calls"
+measure = "count"
+readings = [[200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000]]
+
+[[figures]]
+name = "print_loop/host::lower/allocated"
+measure = "bytes"
+readings = [[6400000, 6400000, 6400000, 6400000, 6400000], [6400000, 6400000, 6400000, 6400000, 6400000], [6400000, 6400000, 6400000, 6400000, 6400000], [6400000, 6400000, 6400000, 6400000, 6400000], [6400000, 6400000, 6400000, 6400000, 6400000]]
+
+[[figures]]
+name = "print_loop/host::lower/allocations"
+measure = "allocations"
+readings = [[200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000]]
+
+[[figures]]
+name = "print_loop/host::lower/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "print_loop/host::answer"
+measure = "microseconds"
+readings = [[200247, 191584, 193079, 178924, 187678], [94906, 98720, 132179, 168629, 185159], [95332, 109776, 99880, 98034, 100434], [181445, 92509, 224076, 99095, 89651], [85989, 91811, 88518, 87913, 94809]]
+
+[[figures]]
+name = "print_loop/host::answer/calls"
+measure = "count"
+readings = [[200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000], [200000, 200000, 200000, 200000, 200000]]
+
+[[figures]]
+name = "print_loop/host::answer/allocated"
+measure = "bytes"
+readings = [[1048576, 1048576, 1048576, 1048576, 1048576], [1048576, 1048576, 1048576, 1048576, 1048576], [1048576, 1048576, 1048576, 1048576, 1048576], [1048576, 1048576, 1048576, 1048576, 1048576], [1048576, 1048576, 1048576, 1048576, 1048576]]
+
+[[figures]]
+name = "print_loop/host::answer/allocations"
+measure = "allocations"
+readings = [[18, 18, 18, 18, 18], [18, 18, 18, 18, 18], [18, 18, 18, 18, 18], [18, 18, 18, 18, 18], [18, 18, 18, 18, 18]]
+
+[[figures]]
+name = "print_loop/host::answer/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "print_loop/output"
+measure = "count"
+readings = [[1000000, 1000000, 1000000, 1000000, 1000000], [1000000, 1000000, 1000000, 1000000, 1000000], [1000000, 1000000, 1000000, 1000000, 1000000], [1000000, 1000000, 1000000, 1000000, 1000000], [1000000, 1000000, 1000000, 1000000, 1000000]]
+
+[[figures]]
+name = "pure_loop/compile"
+measure = "microseconds"
+readings = [[349626, 367225, 384134, 300842, 365962], [160103, 158723, 233960, 203669, 256790], [157204, 156744, 154273, 153492, 140193], [396167, 158986, 315286, 153422, 141831], [154115, 153729, 153793, 155439, 142891]]
+
+[[figures]]
+name = "pure_loop/compile/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "pure_loop/compile/allocated"
+measure = "bytes"
+readings = [[250307658, 250306882, 250307802, 250307058, 250306866], [250307130, 250308082, 250307290, 250307362, 250307378], [250307146, 250307682, 250307018, 250307858, 250307506], [250307706, 250308002, 250306138, 250307314, 250307730], [250307674, 250306834, 250308106, 250307346, 250307170]]
+
+[[figures]]
+name = "pure_loop/compile/allocations"
+measure = "allocations"
+readings = [[2421805, 2421796, 2421806, 2421799, 2421798], [2421801, 2421808, 2421804, 2421804, 2421801], [2421802, 2421804, 2421799, 2421807, 2421803], [2421808, 2421810, 2421793, 2421800, 2421803], [2421807, 2421800, 2421812, 2421802, 2421803]]
+
+[[figures]]
+name = "pure_loop/compile/looks"
+measure = "count"
+readings = [[20361, 20361, 20361, 20361, 20361], [20361, 20361, 20361, 20361, 20361], [20361, 20361, 20361, 20361, 20361], [20361, 20361, 20361, 20361, 20361], [20361, 20361, 20361, 20361, 20361]]
+
+[[figures]]
+name = "pure_loop/run"
+measure = "microseconds"
+readings = [[7299, 6587, 12591, 7004, 8433], [4765, 4393, 6509, 4740, 6824], [4693, 4902, 4584, 4705, 4652], [19764, 4512, 20987, 5003, 4655], [4603, 4662, 4682, 4673, 4430]]
+
+[[figures]]
+name = "pure_loop/run/calls"
+measure = "count"
+readings = [[1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1], [1, 1, 1, 1, 1]]
+
+[[figures]]
+name = "pure_loop/run/allocated"
+measure = "bytes"
+readings = [[18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784], [18784, 18784, 18784, 18784, 18784]]
+
+[[figures]]
+name = "pure_loop/run/allocations"
+measure = "allocations"
+readings = [[372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372], [372, 372, 372, 372, 372]]
+
+[[figures]]
+name = "pure_loop/run/looks"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "pure_loop/output"
+measure = "count"
+readings = [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+
+[[figures]]
+name = "process/pure/small"
+measure = "microseconds"
+size = 100000
+readings = [[14542, 22871, 13377, 14034, 13605], [9373, 8959, 9518, 9794, 17702], [8428, 8578, 8624, 8749, 8592], [17108, 9306, 28040, 9007, 9119], [8964, 8922, 9109, 8840, 8872]]
+
+[[figures]]
+name = "process/pure/large"
+measure = "microseconds"
+size = 1100000
+readings = [[67180, 56447, 47194, 58713, 47158], [30436, 29739, 38231, 31258, 52620], [29390, 29656, 29066, 28781, 29658], [45532, 30824, 147214, 29402, 29405], [29442, 29532, 29631, 29818, 29268]]
+
+[[figures]]
+name = "process/pure/between"
+measure = "microseconds"
+size = 1000000
+readings = [[52638, 33576, 33816, 44678, 33553], [21063, 20780, 28713, 21463, 34917], [20962, 21077, 20442, 20031, 21066], [28423, 21518, 119174, 20395, 20285], [20478, 20609, 20522, 20977, 20395]]
+
+[[figures]]
+name = "process/clock/small"
+measure = "microseconds"
+size = 100000
+readings = [[107034, 151551, 75256, 109521, 78682], [39051, 38531, 76237, 40797, 74256], [38663, 38682, 38107, 38998, 38519], [70803, 39112, 80286, 39211, 38611], [38862, 39383, 39152, 38870, 38961]]
+
+[[figures]]
+name = "process/clock/large"
+measure = "microseconds"
+size = 1100000
+readings = [[650204, 632873, 652624, 644825, 682414], [323728, 317627, 404743, 339001, 824633], [330224, 320838, 317787, 315618, 317450], [696194, 316180, 605389, 360583, 320244], [325428, 316049, 322768, 315647, 322933]]
+
+[[figures]]
+name = "process/clock/between"
+measure = "microseconds"
+size = 1000000
+readings = [[543169, 481322, 577368, 535303, 603732], [284677, 279095, 328505, 298203, 750377], [291560, 282155, 279680, 276619, 278931], [625391, 277068, 525102, 321371, 281632], [286566, 276665, 283616, 276776, 283972]]
+
+[[figures]]
+name = "process/empty_write/small"
+measure = "microseconds"
+size = 100000
+readings = [[170565, 201776, 201209, 221892, 224263], [90834, 91267, 95870, 94552, 178813], [89308, 90701, 88558, 90336, 90028], [180483, 91276, 327773, 90805, 90166], [90962, 89514, 90805, 92805, 90219]]
+
+[[figures]]
+name = "process/empty_write/large"
+measure = "microseconds"
+size = 1100000
+readings = [[1723444, 1794309, 1779955, 1725338, 1697257], [842405, 866811, 1420451, 870980, 1861956], [842583, 866769, 827473, 825710, 832068], [1854725, 945771, 1585372, 839646, 829441], [852216, 837288, 855826, 831795, 830205]]
+
+[[figures]]
+name = "process/empty_write/between"
+measure = "microseconds"
+size = 1000000
+readings = [[1552879, 1592532, 1578745, 1503446, 1472993], [751571, 775543, 1324581, 776428, 1683143], [753274, 776068, 738915, 735373, 742040], [1674241, 854495, 1257598, 748840, 739275], [761253, 747773, 765020, 738990, 739985]]
+
+[[figures]]
+name = "process/print/small"
+measure = "microseconds"
+size = 100000
+readings = [[395797, 444126, 398847, 437098, 396465], [231118, 228988, 242176, 235775, 402157], [233778, 225928, 229708, 222354, 225162], [617380, 345084, 237434, 229830, 231551], [230407, 226900, 231387, 227531, 223962]]
+
+[[figures]]
+name = "process/print/large"
+measure = "microseconds"
+size = 1100000
+readings = [[4511240, 4583574, 4278065, 4563605, 4432561], [2412050, 2412301, 2521902, 4099986, 4705681], [2489624, 2411777, 2418390, 2373373, 2388600], [4707581, 5223438, 2438935, 2458425, 2422701], [2405201, 2401839, 2407365, 2400642, 2382972]]
+
+[[figures]]
+name = "process/print/between"
+measure = "microseconds"
+size = 1000000
+readings = [[4115442, 4139448, 3879217, 4126506, 4036095], [2180931, 2183312, 2279726, 3864211, 4303524], [2255845, 2185849, 2188682, 2151019, 2163437], [4090201, 4878353, 2201501, 2228595, 2191149], [2174794, 2174939, 2175978, 2173111, 2159010]]
