@@ -3,8 +3,7 @@
 //! Everything here is registry state — inductive, struct, and concept declarations, the witness table, and per-definition totality verdicts and variance vectors. None of it is lexically scoped: `enter_frame`/`leave_frame` never touch these stores, and entries are only ever added or refined in place, never popped — except a refused declaration's, which the item loop takes out whole (`remove_induct` and its siblings, `remove_witness`) so nothing a later item reads was written by an item that failed. The writes that must reach the cache stamps (`insert_witness`, `update_witness_scheme`, the removals) are stamped by the `Context` façade, which alone holds the [`Caches`](super::Caches).
 
 use {
-    super::InScope,
-    crate::{Classified, Error, Vectors, Witness},
+    crate::{Classified, Error, Established, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
         Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField,
@@ -17,7 +16,7 @@ use {
 #[derive(Debug, Default)]
 pub struct Program<'s> {
     /// The units in scope: asked where these stores hold nothing under a name, and never written.
-    scope: Option<&'s dyn InScope>,
+    scope: Option<&'s Established<'s>>,
     /// Inductive declarations, keyed by the type's qualified name ("Result").
     induct_decls: BTreeMap<Global, InductDecl>,
     /// Struct declarations, keyed the same way. Consulted by `elaborate_struct`/`elaborate_proj`/`erase`.
@@ -48,7 +47,7 @@ impl<'s> Program<'s> {
     }
 
     /// Read through to `scope` where these stores hold nothing under a name.
-    pub fn read_through(&mut self, scope: &'s dyn InScope) {
+    pub fn read_through(&mut self, scope: &'s Established<'s>) {
         self.scope = Some(scope);
     }
 

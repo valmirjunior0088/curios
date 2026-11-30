@@ -18,7 +18,7 @@ use {
     },
     crate::DefinedGroup,
     crate::{
-        BirthTelescope, DeadArm, Defined, InScope,
+        BirthTelescope, DeadArm, Defined, Established,
         context::{Footing, SharedSpine, Window},
         locals_outside_spines, read_outside_spines,
     },
@@ -39,7 +39,7 @@ use {
 #[derive(Debug)]
 pub struct Frames<'s> {
     /// The units in scope, beneath the declarations: asked where the elaboration has declared no name, and never written.
-    scope: Option<&'s dyn InScope>,
+    scope: Option<&'s Established<'s>>,
     /// The declarations the elaboration has made: they persist for the whole elaboration, beneath every frame.
     declarations: Declarations,
     /// The base frame: it persists for the whole elaboration, beneath every frame entered.
@@ -254,7 +254,7 @@ impl<'s> Frames<'s> {
     }
 
     /// Read through to `scope` where no frame holds a name.
-    pub fn read_through(&mut self, scope: &'s dyn InScope) {
+    pub fn read_through(&mut self, scope: &'s Established<'s>) {
         self.scope = Some(scope);
     }
 

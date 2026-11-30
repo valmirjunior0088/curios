@@ -83,7 +83,7 @@ mod tests;
 
 use {
     super::{Error, UniverseMark},
-    crate::{Classified, Published, Witness, ZonkPass, zonk},
+    crate::{Classified, Established, Published, Witness, ZonkPass, zonk},
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
@@ -203,8 +203,8 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Read through to `scope` wherever this context's own stores hold nothing under a name: the units already judged, which a unit is judged against and nothing of which is brought in (`InScope`).
-    pub(crate) fn read_through(&mut self, scope: &'s dyn InScope) {
+    /// Read through to `scope` wherever this context's own stores hold nothing under a name: the units already judged, which a unit is judged against and nothing of which is brought in ([`Established`]).
+    pub(crate) fn read_through(&mut self, scope: &'s Established<'s>) {
         self.typing.frames.read_through(scope);
         self.typing.program.read_through(scope);
     }

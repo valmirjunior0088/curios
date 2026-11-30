@@ -1,18 +1,15 @@
 //! What a context reads of the units in scope, where its own stores hold nothing under a name.
 //!
-//! A unit is judged against the units before it, and what it reads of them is read where they stand: the frames and the registries ask the scope on a miss ([`InScope`]) and are answered by reference into the unit that holds the declaration, so nothing of a scope is defined again, cloned or keyed again, and a compile pays for the declarations of its scope that it reads.
+//! A unit is judged against the units before it, and what it reads of them is read where they stand: the frames and the registries ask the scope on a miss ([`Established`](crate::Established)) and are answered by reference into the unit that holds the declaration, so nothing of a scope is defined again, cloned or keyed again, and a compile pays for the declarations of its scope that it reads.
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
-//!
-//! **A trait, because two readers want two forms of one scope.** Elaboration reads the units as they were elaborated (`Established`), and erasure reads each declaration out of its universes, made the first time it is asked for.
 
 use {
     curios_common::Qualifier,
     curios_core::{
-        Applications, ConceptDecl, FuncType, Global, InductDecl, ParameterField, RecGroup,
-        StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
+        Applications, FuncType, Global, ParameterField, RecGroup, Subterm, Term, Totality,
+        UniverseContext, Variance,
     },
-    std::fmt::Debug,
 };
 
 /// One recursive group a unit in scope declares: the group, the names its members are defined under in member order, and the universe context its declaration states.
@@ -82,28 +79,4 @@ impl<'a> Defined<'a> {
             _ => 0,
         }
     }
-}
-
-/// The units in scope, answering by name.
-pub trait InScope: Debug {
-    /// The definition a unit in scope declares under `name`.
-    fn definition(&self, name: &Global) -> Option<Defined<'_>>;
-
-    fn induct_decl(&self, name: &Global) -> Option<&InductDecl>;
-
-    fn struct_decl(&self, name: &Global) -> Option<&StructDecl>;
-
-    fn concept(&self, name: &Global) -> Option<&ConceptDecl>;
-
-    /// The witness a unit in scope declares at `(concept, key)`, by its name.
-    fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Global>;
-
-    /// Every witness the units in scope declare, each with its concept and its key: the raw material of a report's survey, never of a resolution.
-    fn witnesses(&self) -> Vec<(Global, WitnessKey, Global)>;
-
-    /// Every recursive group the units in scope declare, each with its members' names in member order: what a report folds a group's unfolding back to.
-    fn groups(&self) -> Vec<DefinedGroup>;
-
-    /// The names a unit in scope defines `group`'s members under, in member order.
-    fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>>;
 }

@@ -1,6 +1,6 @@
 //! What elaboration starts from: the units already elaborated, read where they stand.
 //!
-//! Elaboration of a compilation unit happens against everything already in scope, and that scope is not a *part* of the unit: it is a set of finished modules. [`Established`] is those modules as a declaration reads them — a name's type, its body, a registry entry, the witness at a key — each answered by reference into the unit that holds it (`InScope`).
+//! Elaboration of a compilation unit happens against everything already in scope, and that scope is not a *part* of the unit: it is a set of finished modules. [`Established`] is those modules as a declaration reads them — a name's type, its body, a registry entry, the witness at a key — each answered by reference into the unit that holds it.
 //!
 //! **Nothing of a scope is brought in.** A context is handed the scope and reads through to it where its own stores miss, so what a compile costs of its scope is what its declarations read: no definition is defined again, no registry entry cloned, no witness registered again by reducing a signature its own unit already keyed. A unit in scope answers for its names by the places its own unit keeps for it (`curios_core::Places`), made once for as long as the unit is held.
 //!
@@ -9,7 +9,7 @@
 //! **A witness in scope is found by its name**, which states its concept and its key (`curios_core::WitnessId`): a unit's witnesses are an ordered set of names, so the witnesses at a concept and a key are the names from there on.
 
 use {
-    super::{Defined, Error, InScope, Question, part_digest},
+    super::{Defined, Error, Question, part_digest},
     crate::{Classifications, DefinedGroup},
     curios_common::{Mount, Qualifier},
     curios_core::{
@@ -470,32 +470,33 @@ impl<'a> Established<'a> {
     fn find<'s, T>(&'s self, asked: impl Fn(&'s Standing<'a>) -> Option<T>) -> Option<T> {
         self.units.iter().rev().find_map(asked)
     }
-}
 
-impl InScope for Established<'_> {
-    fn definition(&self, name: &Global) -> Option<Defined<'_>> {
+    /// The definition a unit in scope declares under `name`.
+    pub(crate) fn definition(&self, name: &Global) -> Option<Defined<'_>> {
         self.find(|unit| unit.definition(name))
     }
 
-    fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
+    pub(crate) fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
         self.find(|unit| unit.induct_decl(name))
     }
 
-    fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
+    pub(crate) fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
         self.find(|unit| unit.struct_decl(name))
     }
 
-    fn concept(&self, name: &Global) -> Option<&ConceptDecl> {
+    pub(crate) fn concept(&self, name: &Global) -> Option<&ConceptDecl> {
         self.find(|unit| unit.concept(name))
     }
 
-    fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Global> {
+    /// The witness a unit in scope declares at `(concept, key)`, by its name.
+    pub(crate) fn witness(&self, concept: &Global, key: &WitnessKey) -> Option<Global> {
         let concept = concept.qualifier()?;
 
         self.find(|unit| unit.witness(concept, key))
     }
 
-    fn witnesses(&self) -> Vec<(Global, WitnessKey, Global)> {
+    /// Every witness the units in scope declare, each with its concept and its key: the raw material of a report's survey, never of a resolution.
+    pub(crate) fn witnesses(&self) -> Vec<(Global, WitnessKey, Global)> {
         self.units
             .iter()
             .flat_map(Standing::witnesses)
@@ -507,11 +508,13 @@ impl InScope for Established<'_> {
             .collect()
     }
 
-    fn groups(&self) -> Vec<DefinedGroup> {
+    /// Every recursive group the units in scope declare, each with its members' names in member order: what a report folds a group's unfolding back to.
+    pub(crate) fn groups(&self) -> Vec<DefinedGroup> {
         self.units.iter().flat_map(Standing::groups).collect()
     }
 
-    fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
+    /// The names a unit in scope defines `group`'s members under, in member order.
+    pub(crate) fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
         self.find(|unit| unit.member_names(group))
     }
 }
