@@ -151,7 +151,7 @@ fn the_standard_library_derives_option_result_and_order() {
 
 // --- The laws: `eq`, that two values `eql` holds equal are one, and `refl`, that a value is equal to itself, proved where a witness is declared. ---
 
-// The derivation writes both proofs, which a program reads through the concept as it reads the method: over a recursive family, a family nested through `List`'s witness and through a pair's inside it, a parameterized family under a premise, a constructor holding a proof, and a struct holding a proof of its own field. Each law is used at a variable, where only the proof answers, and the bridge at two closed values, where the comparison reduces.
+// The derivation writes both proofs, which a program reads through the concept as it reads the method: over a recursive family, a family nested through `List`'s witness and through a pair's inside it, a parameterized family under a premise, a constructor holding a proof, a struct holding a proof of its own field, and a struct of several fields, alone and twice beneath one constructor, where the second one's proof names what the first's arm solved. Each law is used at a variable, where only the proof answers, and the bridge at two closed values, where the comparison reduces.
 #[test]
 fn a_derived_witness_proves_both_laws() {
     let source = r#"
@@ -164,12 +164,16 @@ fn a_derived_witness_proves_both_laws() {
         induct Rose(A: Type): Type | rose(A, List(Rose(A))) end
         induct Certified: Type | cert(n: Nat, proof: Eq()(n, n)) end
         struct Small: Type { n: Nat, @below: Holds(n < 10) }
+        struct Style: Type { name: Str, width: Nat, bold: Bool }
+        induct Tile: Type | tile(Style, Style) | gap() end
 
         satisfy Eql(Tree) { .. }
         satisfy Eql(Doc) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Rose(A)) { .. }
         satisfy Eql(Certified) { .. }
         satisfy Eql(Small) { .. }
+        satisfy Eql(Style) { .. }
+        satisfy Eql(Tile) { .. }
 
         let one(@A: Type, use Eql(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) =>
             Eql/eq(a, b, h);
@@ -180,6 +184,8 @@ fn a_derived_witness_proves_both_laws() {
         let _roses(a: Rose(Doc), b: Rose(Doc), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
         let _certified(a: Certified, b: Certified, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
         let _small(a: Small, b: Small, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _styles(a: Style, b: Style, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _tiles(a: Tile, b: Tile, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
 
         let _a_tree(a: Tree) -> Holds(a == a) => itself(a);
         let _a_doc(a: Doc) -> Holds(a == a) => itself(a);

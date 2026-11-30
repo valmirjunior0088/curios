@@ -467,47 +467,16 @@ fn struct_parts(
     let mut opened = Opened::default();
     opened.push(*value, site.key.clone());
 
-    struct_parts_read(
-        context,
-        site,
-        (name, decl, params),
-        &projections,
-        opened,
-        None,
-    )
+    struct_parts_read(context, site, (name, decl, params), &projections, opened)
 }
 
-/// [`struct_parts`] with a binder standing for each field, hidden ones included, where a body is written over the fields and no value of the struct is in scope: each field's type read under the binders before it, as a constructor's payloads are ([`Constructor::parts`]). Answers each field's type beside the parts, the type its binder is bound at.
-fn struct_parts_over(
-    context: &mut Context,
-    site: &Site<'_>,
-    name: &Global,
-    decl: &StructDecl,
-    params: &[Term],
-    binders: &[Free],
-) -> Result<(Vec<Classified>, Vec<Term>), Error> {
-    let fields = binders.iter().map(Term::free_var).collect::<Vec<_>>();
-    let mut types = Vec::new();
-    let parts = struct_parts_read(
-        context,
-        site,
-        (name, decl, params),
-        &fields,
-        Opened::default(),
-        Some((binders, &mut types)),
-    )?;
-
-    Ok((parts, types))
-}
-
-/// The walk [`struct_parts`] and [`struct_parts_over`] share: the struct's field telescope opened at `fields`, the terms its fields are read as, each classified under `opened`. `bound` is the binders those terms are, where they are binders, each entered in scope at its field's type once it is classified, with the types kept.
+/// The walk [`struct_parts`] reads: the struct's field telescope opened at `fields`, the terms its fields are read as, each classified under `opened`.
 fn struct_parts_read(
     context: &mut Context,
     site: &Site<'_>,
     (name, decl, params): (&Global, &StructDecl, &[Term]),
     fields: &[Term],
     mut opened: Opened,
-    mut bound: Option<(&[Free], &mut Vec<Term>)>,
 ) -> Result<Vec<Classified>, Error> {
     let telescope = decl.arity.clone().open(&params.iter().collect::<Vec<_>>());
     let labels = telescope
@@ -534,10 +503,6 @@ fn struct_parts_read(
             type_,
             marks[index],
         )?);
-        if let Some((binders, types)) = &mut bound {
-            opened.push(binders[index], type_.clone());
-            types.push(type_.clone());
-        }
         Ok::<(), Error>(())
     })?;
     Ok(parts)
@@ -1171,7 +1136,7 @@ fn compare(
 ///
 /// **An inductive is matched on both sides, an arm for every pair of constructors.** At two different constructors `eql` answered `false`, so the hypothesis reduces to a proposition nothing proves and the arm is its zero-arm match; at the same constructor the comparisons hold part by part ([`equated`]). A default cannot stand for the mismatched arms as it does in `eql`: the hypothesis reduces only where the second constructor is known.
 ///
-/// **A struct's proof is a congruence written over its fields and applied at the projections.** A struct has no arm to bind its fields, and an equation between two projections solves nothing, so the proof is a helper over a binder for each field of each side and an equation for each field that is a value, which states that the two literals are one, applied at the two values' projections, where eta holds a value one with the literal of its projections. The concept's law is applied outside it, at the projections: a field is below its record, so a family nested through the struct descends through the law as it does through `eql`, which a call at the helper's own binders would not show.
+/// **A struct's proof matches each field's equation in turn, at the projections.** A struct has no arm to bind its fields, and an equation between two field reads off a variable is solved as one between two variables is, so the proof is the equations matched in turn ([`equated`]), where eta holds two values of a judged struct one by their projections. The concept's law is applied at the projections: a field is below its record, so a family nested through the struct descends through the law as it does through `eql`.
 fn equal_where_eql(
     context: &mut Context,
     site: &Site<'_>,
@@ -1261,8 +1226,7 @@ fn equal_where_eql(
                     Term::proj_struct(Term::free_var(&right), *name, index),
                 )
             };
-            let equal = equations(context, site, &Compared::new(row, &parts, &reads), &held);
-            congruent(context, site, (name, decl, params), (&left, &right), equal)?
+            equated(context, site, &Compared::new(row, &parts, &reads), &held)
         }
     };
 
@@ -1273,109 +1237,6 @@ fn equal_where_eql(
             (held, Term::hole(context.mint_metavar())),
         ],
         proof,
-    ))
-}
-
-/// That two values of a struct are one, from an equation for each field that is a value, in the fields' order, under the proofs `bound` binds.
-///
-/// The proof is a helper over a binder for each field of each side and an equation for each field that is a value, which states that the two literals are one and matches each equation in turn ([`matched`]), applied at the two values' projections, where eta holds a value one with the literal of its projections. The equations are written outside it, at the projections.
-fn congruent(
-    context: &mut Context,
-    site: &Site<'_>,
-    (name, decl, params): (&Global, &StructDecl, &[Term]),
-    (left, right): (&Free, &Free),
-    (bound, equations): (Vec<(Free, Term)>, Vec<Term>),
-) -> Result<Term, Error> {
-    let Subterm::StructType(StructType { universes, .. }) = &**site.key else {
-        unreachable!("a struct is derived for at a struct type");
-    };
-    let width = decl
-        .arity
-        .clone()
-        .open(&params.iter().collect::<Vec<_>>())
-        .len();
-    let lefts = (0..width).map(|_| context.fresh(None)).collect::<Vec<_>>();
-    let rights = (0..width).map(|_| context.fresh(None)).collect::<Vec<_>>();
-    let literal = |fields: &[Free]| {
-        Term::struct_at(
-            *name,
-            universes.clone(),
-            params.to_vec(),
-            fields.iter().map(Term::free_var).collect::<Vec<_>>(),
-        )
-    };
-
-    // Each field's type under the fields before it, and the other side's the same types at its own binders.
-    let (fields, left_types) = struct_parts_over(context, site, name, decl, params, &lefts)?;
-    let renamed = lefts
-        .iter()
-        .zip(&rights)
-        .map(|(left, right)| (*left, Term::free_var(right)))
-        .collect::<Vec<_>>();
-    let right_types = left_types.iter().map(|type_| type_.substitute(&renamed));
-    let family = context.syntax().equality.family;
-    let equal =
-        |this: Term, that: Term| site.at(Term::apply(syn_call(family, []), vec![this, that]));
-
-    // The helper's type takes an equation for each field that is a value and states the two literals one, and its body, a lambda checked against that type, matches each equation in turn.
-    let premises = fields
-        .iter()
-        .filter(|classified| matches!(classified.part, Part::Value { .. }))
-        .map(|classified| {
-            let equation = equal(
-                Term::free_var(&lefts[classified.position]),
-                Term::free_var(&rights[classified.position]),
-            );
-            (context.fresh(None), equation)
-        })
-        .collect::<Vec<_>>();
-    let signature = Term::func_type(
-        lefts
-            .iter()
-            .copied()
-            .zip(left_types.iter().cloned())
-            .chain(rights.iter().copied().zip(right_types))
-            .chain(premises.iter().cloned())
-            .collect::<Vec<_>>(),
-        equal(literal(&lefts), literal(&rights)),
-    );
-    let closing = reflexive(context, site);
-    let proved = matched(
-        context,
-        site,
-        premises
-            .iter()
-            .map(|(premise, _)| Term::free_var(premise))
-            .collect(),
-        closing,
-    );
-    let binders = lefts
-        .iter()
-        .chain(&rights)
-        .chain(premises.iter().map(|(premise, _)| premise))
-        .map(|binder| (*binder, Term::hole(context.mint_metavar())))
-        .collect::<Vec<_>>();
-
-    let projections = |value: &Free| {
-        (0..width)
-            .map(|index| Term::proj_struct(Term::free_var(value), *name, index))
-            .collect::<Vec<_>>()
-    };
-    let helper = context.fresh(None);
-    let applied = site.at(Term::apply(
-        Term::free_var(&helper),
-        projections(left)
-            .into_iter()
-            .chain(projections(right))
-            .chain(equations)
-            .collect::<Vec<_>>(),
-    ));
-
-    Ok(Term::let_(
-        &helper,
-        signature,
-        Term::func(binders, proved),
-        bound_around(context, bound, applied),
     ))
 }
 
@@ -1391,7 +1252,17 @@ fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Term {
 
 /// A proof that the two sides `compared` reads are one value, from `held`, a proof that every comparison holds: each part's equation ([`equations`]) matched in turn ([`matched`]).
 fn equated(context: &mut Context, site: &Site<'_>, compared: &Compared<'_>, held: &Free) -> Term {
-    let (bound, equations) = equations(context, site, compared, held);
+    let equal = equations(context, site, compared, held);
+
+    matched_all(context, site, equal)
+}
+
+/// That two values are one from an equation for each part, in the parts' order, under the proofs `bound` binds: each matched in turn ([`matched`]), closed by reflexivity.
+fn matched_all(
+    context: &mut Context,
+    site: &Site<'_>,
+    (bound, equations): (Vec<(Free, Term)>, Vec<Term>),
+) -> Term {
     let closing = reflexive(context, site);
     let proof = matched(context, site, equations, closing);
 
@@ -2185,7 +2056,7 @@ fn carried_across(
 
 /// `eq`: that two values `ord` answers `eq` at are one, as a function of the two and of the proof that it does.
 ///
-/// Each value's equation comes from its answer being `eq` ([`Pieces::equations`]). A struct's are handed to its congruence ([`congruent`]). An inductive's are matched in turn at one constructor ([`matched`]), under the equation of the two positions `by_tag`'s law reads off the hypothesis ([`facing`]).
+/// Each value's equation comes from its answer being `eq` ([`Pieces::equations`]). A struct's are matched in turn at its projections ([`matched_all`]), and an inductive's at one constructor ([`matched`]), under the equation of the two positions `by_tag`'s law reads off the hypothesis ([`facing`]).
 fn equal_where_tied(
     context: &mut Context,
     site: &Site<'_>,
@@ -2201,7 +2072,7 @@ fn equal_where_tied(
             let parts = struct_parts(context, site, name, decl, params, &left)?;
             let sides: [Side<'_>; 2] = [&projected(&left, name), &projected(&right, name)];
             let equal = Pieces::new(row, &parts).equations(context, site, sides, &held);
-            congruent(context, site, (name, decl, params), (&left, &right), equal)?
+            matched_all(context, site, equal)
         }
         Subject::Induct { name, decl, params } => {
             let family = (name, decl, params.as_slice());

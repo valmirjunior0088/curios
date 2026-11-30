@@ -4,10 +4,10 @@
 
 ## What is wrong today
 
-- `curios-prelude-build/std/Tuple.crs` holds `Eql` for tuples of one to eight fields with a congruence helper for each (`same1` to `same8`), 506 lines, and `Ord` for the same eight with its five laws, 1,022 lines, each a comparison of projections and its laws proved a field at a time, as `curios-elab/src/derive.rs` writes a struct's (`congruent`, `Pieces`).
+- `curios-prelude-build/std/Tuple.crs` holds `Eql` for tuples of one to eight fields with a congruence helper for each (`same1` to `same8`), 506 lines, and `Ord` for the same eight with its five laws, 1,022 lines, each a comparison of projections and its laws proved a field at a time, as `curios-elab/src/derive.rs` writes a struct's (`matched_all`, `Pieces`).
 - Its `Hash` and `Hash/Key` for the tuples of zero to eight fields, 137 and 705 lines, are written the same way, each encoding the one a derivation writes for a struct, and each key's `mono` the chain of `Hash/Key/then` and `last` a derived key's is. A derived tuple key would ask the derived order, which the written one is not, so the two would derive together.
 - [A witness body may be written by the compiler](../../design/surface/a-witness-body-may-be-written-by-the-compiler.md) derives from "a registered `induct` or `struct`" and says tuples "take `/std/Tuple`'s per-arity ones", giving no reason; the laws are what made the per-arity witnesses long.
-- The derivation reads its key as a registered `induct` or `struct` alone (`subject`), a tuple's type being a node of its own, and the struct's path is entered at nine places, reading a field by the struct's projection and building a value in two. From a program, the orphan rule refuses a tuple's witness before the derivation is asked.
+- The derivation reads its key as a registered `induct` or `struct` alone (`subject`), a tuple's type being a node of its own, and the struct's path is entered at nine places, reading a field by the struct's projection. From a program, the orphan rule refuses a tuple's witness before the derivation is asked.
 
 ## Peers
 
