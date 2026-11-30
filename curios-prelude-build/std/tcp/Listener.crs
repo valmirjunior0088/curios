@@ -1,5 +1,5 @@
 use /std/{Bytes, Str, Nat, Try, Io};
-use /std/tcp/{resolve, Socket, release};
+use /std/tcp/{resolve, Socket, owned};
 use /std/internal/{Handle, Status};
 
 --- A bound, listening socket.
@@ -40,7 +40,7 @@ let accepted(l: Listener) -> Try(Io, Io/Error, Handle) =>
 --- The next connection, waiting until a peer arrives, opened into `s` as `Socket/connect` opens one.
 pub let accept(s: Io/Scope, l: Listener) -> Try(Io, Io/Error, Socket) =>
     let h = accepted(l)!;
-    let () = Io/Scope/defer(s, (how) => release(h, how))!;
+    let () = owned(s, h)!;
     Try/pure(Socket { h });
 
 --- Close `l` before its scope ends.
@@ -61,9 +61,7 @@ let accept_loop(l: Listener, on_conn: (Handle) -> Io({})) -> Io({}) =>
 
 -- The connection `h` served by `handler` beside the accept loop, a child of `s` in a scope of its own, which releases it as `Socket/connect`'s does once the handler ends: a TLS stream has sent its records and its closure alert before it is closed.
 let serve_conn(s: Io/Scope, h: Handle, handler: (Socket) -> Io({})) -> Io({}) =>
-    let served =
-        Io/scope((c) =>
-            Io/bind(Io/Scope/defer(c, (how) => release(h, how)), (()) => handler(Socket { h })));
+    let served = Io/scope((c) => Io/bind(owned(c, h), (()) => handler(Socket { h })));
     Io/bind(Io/Scope/spawn(s, served), (_) => Io/pure(()));
 
 --- Every connection to `host` at `port` handed to `handler` in a branch of its own, until an accept fails, when the connections still open are served to their end; the listener is closed however the serving ends.

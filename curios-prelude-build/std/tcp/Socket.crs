@@ -1,5 +1,5 @@
 use /std/{Bytes, Str, Nat, Bool, Try, Io};
-use /std/tcp/{resolve, Socket, release};
+use /std/tcp/{resolve, Socket, owned};
 use /std/internal/{Handle, Status};
 
 satisfy Io/Read(Socket) {
@@ -72,7 +72,7 @@ let upgrade(h: Handle, host: Str, tls: Bool) -> Try(Io, Io/Error, {}) =>
 
 let connect_addr(s: Io/Scope, host: Str, addr: Bytes, tls: Bool) -> Try(Io, Io/Error, Socket) =>
     let h = opened(addr)!;
-    let () = Io/Scope/defer(s, (how) => release(h, how))!;
+    let () = owned(s, h)!;
     let () = Try/rescue(connected(h, addr), (e) => close_raising(h, e))!;
     let () = Try/rescue(upgrade(h, host, tls), (e) => close_raising(h, e))!;
     Try/pure(Socket { h });

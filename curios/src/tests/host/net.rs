@@ -108,6 +108,60 @@ fn a_write_is_flushed_only_where_the_host_still_holds_some() {
     }
 }
 
+/// The arguments a program is cut by: its name, then one for each pass the branch beside its action yields through before it answers, which is how a program compiled once is cut at each pass in turn.
+fn cut_after(passes: usize) -> Vec<&'static str> {
+    vec!["pass"; passes + 1]
+}
+
+/// A connection made in a scope that answers at once, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the scope wherever it waits by then.
+const CONNECTION_CUT: &str = r#"
+    use /std/{Nat, List, Try, Io, Proc};
+    use /std/tcp/{Socket};
+    let connected() -> Io({}) =>
+        Io/bind(
+            Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", 80), (_) => Try/pure(())))),
+            (_) => Io/pure(()));
+    let cutter(k: Nat) -> Io({}) =>
+        match k
+        | 0 => Io/pure(())
+        | j + 1 => Io/bind(Io/yield(), (()) => cutter(j))
+        end;
+    let program() -> Io({}) =>
+        let arguments = Proc/args()!;
+        let () = Io/select([connected(), cutter(List/length(arguments) - 1)])!;
+        /std/print("cut");
+    program()
+    "#;
+
+// A connection's scope answers at once, so its courtesy runs and its flush waits on the host. Dropped at each pass in turn by the branch beside it, the connection is closed wherever it had been opened, and one of those cuts lands while the flush waits: the close is a release of its own, run however the courtesy ended, where it once followed the courtesy in one description and was dropped with it.
+#[test]
+fn a_connection_whose_courtesy_is_cut_is_still_closed() {
+    let compiled = compile(CONNECTION_CUT).expect("the program compiles");
+    let mut cut_in_the_courtesy = false;
+
+    for passes in 0..6 {
+        let (system, io) = MockHost::builder()
+            .args(cut_after(passes))
+            .net([("example.com:80", "pong")])
+            .pending_flushes(2)
+            .build();
+        let ended = compiled.run(system, ForeignBindings::empty());
+        assert_eq!(ended.map_err(|stop| stop.to_string()), Ok(0));
+        assert_eq!(io.output(), b"cut");
+        assert_eq!(io.held(), Vec::<&str>::new(), "cut after {passes} passes");
+
+        let events = io.socket_events();
+        cut_in_the_courtesy |= events.contains(&SocketEvent::Flushed)
+            && !events.contains(&SocketEvent::Finished)
+            && events.last() == Some(&SocketEvent::Closed);
+    }
+
+    assert!(
+        cut_in_the_courtesy,
+        "no cut landed while the courtesy's flush waited"
+    );
+}
+
 // A peer that resets the connection is a failure with a name, the same on every system, where its errno is not.
 #[test]
 fn a_peer_that_resets_reads_as_connection_reset() {

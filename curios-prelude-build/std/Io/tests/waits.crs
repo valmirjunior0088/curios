@@ -88,6 +88,19 @@ test a_release_deferred_by_a_release_runs_at_once =>
     let finished = heard(endings, true)!;
     Test/assert("the release a release deferred ran, told the scope had finished", finished);
 
+-- A scope that answered runs its releases, the latest first, and the latest waits for good: dropped there, it is the end of that release alone, and the one deferred before it still runs, told the scope was cancelled.
+test a_scope_cut_while_a_release_waits_runs_the_releases_after_it =>
+    let endings = Channel/new(@Io/Scope/Ended, 1)!;
+    let never = Future/new(@{})!;
+    let body =
+        Io/scope((scope) =>
+            Io/bind(
+                Io/Scope/defer(scope, (how) => told(endings, how)),
+                (()) => Io/Scope/defer(scope, (_) => Future/wait(never))));
+    let () = Io/select([body, Io/pure(())])!;
+    let cancelled = heard(endings, false)!;
+    Test/assert("the earlier release ran, told the scope was cut", cancelled);
+
 -- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
 test every_join_of_a_scope_answers_once_its_children_have_ended =>
     let joined =

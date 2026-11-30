@@ -84,11 +84,17 @@ let spawned(children: Box(Option(List(Io({}))))) -> Io(List(Branch)) =>
         | none() => (Option/none(), [])
         end);
 
--- Each of `releases` told `how`, in its order.
+-- Each of `releases` told `how`, in its order, and each however the one before it ended: a release dropped where it waits has its cancel performed, as `using` performs a body's, and those after it then run, told the scope was cancelled, so none is lost to a wait in another.
 let each(releases: List((Ended) -> Io({})), how: Ended) -> Io({}) =>
     match releases
     | [] => pure(())
-    | [r, ..more] => bind(r(how), (()) => each(more, how))
+    | [r, ..more] =>
+        using(
+            (ended) =>
+                each(
+                    more,
+                    match ended | finished() => how | cancelled() => Ended/cancelled() end),
+            r(how))
     end;
 
 -- Every release deferred to `s`, the latest first, told `how` it ended. The step that takes them out leaves `how` in their place, so the scope has ended from that step on.

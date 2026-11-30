@@ -24,11 +24,8 @@ let courtesy(h: Handle) -> Io({}) =>
     let _ = Try/run(Io/finish(h))!;
     Io/pure(());
 
--- How a scope releases a connection it owns: the courtesy where the scope finished, then, however it ended, the close.
-let release(h: Handle, how: Io/Scope/Ended) -> Io({}) =>
-    let () =
-        match how
-        | finished() => courtesy(h)
-        | cancelled() => Io/pure(())
-        end!;
-    Io/close(h);
+-- `h` given to `s` as a connection it owns: when `s` ends, the courtesy where it finished, and then the close, each a release of its own, so the close runs however the courtesy ended, dropped where it waits among them. The close is deferred first, a scope running its releases the latest first.
+let owned(s: Io/Scope, h: Handle) -> Io({}) =>
+    let () = Io/Scope/defer(s, (_) => Io/close(h))!;
+    Io/Scope/defer(s, (how) =>
+        match how | finished() => courtesy(h) | cancelled() => Io/pure(()) end);
