@@ -1207,3 +1207,35 @@ fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
 
     assert_eq!(answered, Ok(term("3")));
 }
+
+/// A frame's newest equation is asked before an older one is settled for the probe. Under `n < 20` and then `(n, 0).0`, recorded in one bracket, the probe `n` is the newer one's reduced spelling and nothing the older one answers, and it leaves the older one unsettled at the height in view. The probe is a local because a form's parts are probes of their own, and one that nothing answers settles every equation its filter admits. The elaborator's `reduce::settlement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the oldest unsettled equation settled first, the older one is settled.
+#[test]
+fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
+    let mut certifier = certifier();
+    let [older, newer, probe] = under(
+        &mut certifier,
+        "n: #NatType",
+        "#NatLt(n, 20), ((n, 0)).0, n",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(older, term("true"))
+            .expect("the older equation records");
+        certifier
+            .refine(newer, term("3"))
+            .expect("the newer equation records");
+
+        assert_eq!(
+            certifier.reduce(probe.clone()),
+            Ok(term("3")),
+            "the newer equation answers the probe"
+        );
+        assert!(
+            certifier.scope.again(0, 2, false).is_none(),
+            "and the older one is not settled for it"
+        );
+    });
+}

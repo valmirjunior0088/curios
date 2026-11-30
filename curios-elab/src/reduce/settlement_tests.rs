@@ -592,3 +592,29 @@ fn a_spelling_is_settled_again_where_a_spelling_it_reads_has_moved() {
         });
     });
 }
+
+/// A frame's newest equation is asked before an older one is settled for the probe. Under `n < 20` and then `(n, 0).0`, registered in one frame, the probe `n` is the newer one's reduced spelling and nothing the older one answers, and it leaves the older one unsettled at the height in view. The probe is a local because a form's parts are probes of their own, and one that nothing answers settles every equation its filter admits. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with a frame's entries read in the order they were registered, the older one is settled.
+#[test]
+fn a_frames_newest_equation_answers_before_an_older_one_is_settled() {
+    let Guarded { mut context, n, .. } = guarded();
+    let held = Term::proj(Term::tuple([Term::free_var(&n), nat(0)]), 0);
+
+    context.with_frame(|context| {
+        let bound = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(20)));
+        refine_head(context, &bound, &truth()).expect("the older equation registers");
+        let older = entry(context);
+        refine_head(context, &held, &nat(3)).expect("the newer equation registers");
+
+        assert_eq!(
+            super::reduce(context, Term::free_var(&n)),
+            Ok(nat(3)),
+            "the newer equation answers the probe"
+        );
+        assert!(
+            !settled_here(context, &older),
+            "and the older one is not settled for it"
+        );
+    });
+}
