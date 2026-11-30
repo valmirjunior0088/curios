@@ -276,10 +276,10 @@ impl SpelledAgain {
 
 /// The forms a settlement of a spelling again put to the entries in view, which a spelling kept past a height asks of the equation that height adds. The certifier's `Probes`.
 ///
-/// **A reduction differs between two views only where it asks the entries something.** It asks before a form is taken apart, after an intrinsic folds and where it stopped, so a form it asked about at none of them is one no entry reaches; and where the equation a height adds answers none of the forms asked and every other entry answers each as before, the reduction is the same one, step for step. The forms a conversion question or a dispatch's tests reduce pass the same points, inside the settlement.
+/// **A reduction differs between two views only where it asks the entries something.** It asks at two points, before a form is taken apart and where it stopped, so a form it asked about at neither is one no entry reaches; and where the equation a height adds answers none of the forms asked and every other entry answers each as before, the reduction is the same one, step for step. The forms a conversion question or a dispatch's tests reduce pass the same points, inside the settlement.
 #[derive(Debug, Default)]
 pub struct Probes {
-    /// Each form asked about as it stands, by an entry's key and by the key of each of its other spellings: before it was taken apart, after it folded, and where it stopped.
+    /// Each form asked about as it stands, by an entry's key and by the key of each of its other spellings: before it was taken apart, and where it stopped.
     written: Vec<Term>,
     /// Each stuck form put to the entries' reduced spellings.
     stuck: Vec<Stuck>,

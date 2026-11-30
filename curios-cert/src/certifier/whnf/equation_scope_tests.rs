@@ -1010,3 +1010,74 @@ fn a_remembered_reduct_does_not_outlive_the_types_a_binding_re_assumed_its_local
     assert_eq!(cached, [Ok(None), Ok(Some(true)), Ok(None)]);
     assert_eq!(cached, sequence(Certifier::uncached(1_000_000, SYNTAX)));
 }
+
+/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. [`FOLDING`] is assumed `NatEql(h(a + b), h(b + a))`, whose sides conversion holds one. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no fold taken once a reduced spelling has answered, the comparison stays stuck.
+#[test]
+fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
+    let binders = "n: #NatType, a: #NatType, b: #NatType, h: (x: #NatType) -> #NatType";
+    let mut control = certifier();
+    let [written] = under(&mut control, binders, FOLDING);
+    let reduct = control.reduce(written.clone()).expect("reduces");
+    assert_ne!(
+        reduct, written,
+        "the written spelling has to fold, or the probe below is the written spelling's"
+    );
+
+    let mut subject = certifier();
+    let [answer, written] = under(
+        &mut subject,
+        binders,
+        &fill!(
+            "#NatEql(h(#NatAdd(a, b)), h(#NatAdd(b, a))), ${folding}",
+            folding = FOLDING
+        ),
+    );
+    let answered = subject.scoped(|certifier| {
+        certifier
+            .refine(written, answer)
+            .expect("the equation records");
+
+        certifier.reduce(reduct.clone())
+    });
+
+    assert_eq!(answered, Ok(term("true")));
+}
+
+/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. [`FOLDING`] is assumed `NatLt(0 + a, b)`, which is no key and folds to the key `NatLt(a, b)`, assumed `true`, only where reduction stops. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the written spellings not asked where reduction stops, the comparison it folds to stays stuck.
+#[test]
+fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
+    let binders = "n: #NatType, a: #NatType, b: #NatType";
+    let mut control = certifier();
+    let [written] = under(&mut control, binders, FOLDING);
+    let reduct = control.reduce(written.clone()).expect("reduces");
+    assert_ne!(
+        reduct, written,
+        "the written spelling has to fold, or the probe below is the written spelling's"
+    );
+
+    let mut subject = certifier();
+    let [answer, guard, written] = under(
+        &mut subject,
+        binders,
+        &fill!(
+            "#NatLt(#NatAdd(0, a), b), #NatLt(a, b), ${folding}",
+            folding = FOLDING
+        ),
+    );
+    let answered = subject.scoped(|certifier| {
+        certifier
+            .refine(guard, term("true"))
+            .expect("the guard records");
+        certifier
+            .refine(written, answer)
+            .expect("the equation records");
+
+        certifier.reduce(reduct.clone())
+    });
+
+    assert_eq!(answered, Ok(term("true")));
+}

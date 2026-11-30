@@ -1177,28 +1177,49 @@ fn shallow_answer(context: &mut Context, spelling: &Term, negated: bool) -> Opti
     Some(Term::intrinsic(Intrinsic::Bool(literal != negated)))
 }
 
-/// The refinement probe for an intrinsic the loop has just folded — the second look every *other* arm of the dispatch gets for free.
-///
-/// **Why one arm needs its own.** Each arm returns a [`Reduce`]: on progress it `Continue`s, the loop comes back around, and the probe at the top runs again on the new term. That is how a refinement keeps up with reduction. This arm answers a normal form in one step and breaks, so without this the store is asked exactly once, about a term whose operands have not been reduced yet.
-///
-/// **The written keys alone, under the folded form's own spelling and its dual and successor spellings.** A guard is recorded as written (`shallow_scrutinee`), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a fold that turns the term into that spelling is answered here for one hash. Where the fold leaves another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: the stuck form goes on to [`refined_reduct`], which compares it with each entry's reduced spelling as the certifier does.
-///
-/// Suppression needs no arm: `scrutinee_reduct` withholds under it, and breaking on the folded term leaves standing the neutral a suppressed key wants.
-fn refined_after_fold(context: &mut Context, folded: &Term) -> Option<Term> {
-    if !context.has_scrutinee_refinements() {
-        return None;
-    }
-    context.record_written(folded);
+/// What an equation in force says of a term by a spelling it was recorded under ([`refined_written`]).
+enum Written {
+    /// It gives the term this value.
+    Answer(Term),
+    /// The term is a key a frame set aside registers, and stands as it is spelled.
+    SetAside,
+    /// Nothing.
+    Silent,
+}
 
-    let head = folded.head_key()?;
-    if context.scrutinee_head_refined(head) {
-        let shallow = shallow_scrutinee(context, folded);
-        if let Some(value) = context.scrutinee_reduct(&shallow, folded) {
-            return Some(value);
+/// What an equation in force says of `term` by a spelling it was recorded under, `term` as it stands or another spelling of it ([`refined_spelling`]): the lookup both probe points make, recorded for a settlement under way. The certifier's `refined_written`, asked at the certifier's two points: before a term is taken apart, and at each form reduction stops at.
+///
+/// **A form is asked about again where reduction stops at it**, since a step can end on a key it did not begin on, and a step that stops is not taken round the loop to the first point. `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
+///
+/// **The written keys alone.** A guard is recorded as written (`shallow_scrutinee`), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
+///
+/// **A key a frame set aside registers stands as it is spelled**, its value being out of view, as a `Var` key already stands: a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands, the registered form and never the unfolded body. What stands is the probe as spelled and never the key: the key erases universe instances, and a solution committed from it would hold a bare occurrence of a universe scheme, which the certifier refuses.
+fn refined_written(context: &mut Context, term: &Term) -> Written {
+    if !context.has_scrutinee_refinements() {
+        return Written::Silent;
+    }
+    // What a settlement recording its probes asks, whatever answers it: one height up, the equation that height adds is asked the same.
+    context.record_written(term);
+
+    // Gated cheaply, on a refined applied-head symbol, before the term is keyed and looked up.
+    if let Some(head) = term.head_key()
+        && context.scrutinee_head_refined(head)
+    {
+        let shallow = shallow_scrutinee(context, term);
+
+        // A key a frame set aside registers answers `None` here, so this serves only what stands — the caller's own arm, and within a judgment made where a metavariable was born that birth's arms and the judged term's own.
+        if let Some(value) = context.scrutinee_reduct(&shallow, term) {
+            return Written::Answer(value);
+        }
+        if context.is_key_set_aside(&shallow) {
+            return Written::SetAside;
         }
     }
 
-    refined_spelling(context, folded)
+    match refined_spelling(context, term) {
+        Some(value) => Written::Answer(value),
+        None => Written::Silent,
+    }
 }
 
 /// The refinement probe at a stuck reduct: an entry's *reduced* spelling, where the written one missed.
@@ -1211,12 +1232,11 @@ fn refined_after_fold(context: &mut Context, folded: &Term) -> Option<Term> {
 ///
 /// **A local inside an unsolved metavariable's spine is none the probe bears.** The spine names every local in scope where the metavariable was born, so the filter would admit a form that names a local only there for every entry over those locals, and each would be settled for a form the certifier never probes: the metavariable is the unifier's to solve and no reduct of any key, and a form holding it, as `Option(?A)` is compared while a catch-all's `Option/none()` waits for its type argument, is one the certifier is handed only with the solution in its place. So the form is read as the certifier is handed it, its solved metavariables spelled as their solutions — a filled recursive slot as its member's name — and is probed only where it names a local outside an unsolved one's occurrence (`locals_outside_spines`); where a solution lands, its spelling is reduced again, and probed.
 ///
-/// **A settlement that records what it asks records the form** before it reads which entries are in view (`Frames::begin_probes`): one height up the equation that height adds may be in view where none was, and the form is one the reduction asks it of there. A form whose locals stand only in a metavariable's spine is recorded as asked about and put to no reduced spelling at any height.
+/// **A settlement that records what it asks records the form** whichever entries are in view (`Frames::begin_probes`): one height up the equation that height adds may be in view where none was, and the form is one the reduction asks it of there. A form whose locals stand only in a metavariable's spine is recorded as asked about, where reduction stopped at it ([`refined_written`]), and put to no reduced spelling at any height.
 fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, ReduceError> {
     if !context.has_scrutinee_refinements() || !value.has_local_free() {
         return Ok(None);
     }
-    context.record_written(value);
     let recording = context.records_probes();
     if !recording && context.visible_scrutinee_entries().next().is_none() {
         return Ok(None);
@@ -2029,51 +2049,22 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
         );
 
         let step = 'step: {
-            // What a settlement recording its probes asks here, whatever answers it: one height up, the equation that height adds is asked the same.
-            if context.has_scrutinee_refinements() {
-                context.record_written(&term);
-            }
-            // Index refinement for stuck applications (convertibility-keyed). Gated cheaply — store non-empty, then a refined applied-head symbol — before keying the candidate and looking it up.
-            if context.has_scrutinee_refinements()
-                && let Some(head) = term.head_key()
-                && context.scrutinee_head_refined(head)
-            {
-                let shallow = shallow_scrutinee(context, &term);
-
-                if let Some(value) = context.scrutinee_reduct(&shallow, &term) {
-                    // A key a frame set aside registers answers `None` here, so this serves only what stands — the caller's own arm, and within a judgment made where a metavariable was born that birth's arms and the judged term's own.
-                    break 'step Reduce::Continue(value);
-                } else if context.is_key_set_aside(&shallow) {
-                    // The value is not in view, but keep an application key neutral — as a `Var` key already is — so a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands (the registered form, never the unfolded body). What stays neutral is the probe as spelled, never the key: the key erases universe instances, and a solution committed from it would hold a bare occurrence of a universe scheme, which the certifier refuses.
-                    break 'step Reduce::Break(term.clone());
-                }
-                // A candidate spelled otherwise than its key is decided where the certifier decides it: at the stuck form reduction leaves it as, against the entries' reduced spellings ([`refined_reduct`]).
-            }
-
-            // Another spelling, when the written one has no key: the false arm of `n < m` recorded `n < m` alone, and `m <= n` is the same fact read the other way; a bound arriving as `i + 1 <= len(l)` under a guard written `i < len(l)` is one fact spelled twice; and the false arm of `x <= 4` is `5 <= x`, the two readings composed. Lookup only — every key stays as written.
-            if context.has_scrutinee_refinements()
-                && let Some(value) = refined_spelling(context, &term)
-            {
-                break 'step Reduce::Continue(value);
+            // The first of the two points the equations in force are asked at: before the term is taken apart, so an answer does not wait on affording its reduction.
+            match refined_written(context, &term) {
+                Written::Answer(value) => break 'step Reduce::Continue(value),
+                Written::SetAside => break 'step Reduce::Break(term.clone()),
+                Written::Silent => {}
             }
 
             let closed = !term.has_local_free() && !term.has_metavar();
             // An intrinsic's allocation, for a fold that leaves it as it was to hand back ([`Term::rebuilt`]).
             let intrinsic = matches!(&*term, Subterm::Intrinsic(_)).then(|| term.clone());
             match Term::unwrap_or_clone(term) {
-                // **The one arm that answers a normal form and breaks, so the one that has to ask the store a second time.** Every other arm `Continue`s when it makes progress and the loop comes back around, which re-runs the probe above on the new term — that is how a refinement keeps up with reduction, and why no other arm needs anything here. This one folds and leaves, so a fold that turns the term *into* the registered shape would never be asked about again: `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
-                //
-                // The written keys alone ([`refined_after_fold`]): an intrinsic's head tag is its *operation*, so reducing a key to compare it here would put that cost on every comparison of that operation in the declaration. A fold that leaves another spelling of a guard is met at the stuck-reduct probe below.
-                Subterm::Intrinsic(written) => {
-                    let folded = intrinsic
+                Subterm::Intrinsic(written) => Reduce::Break(
+                    intrinsic
                         .expect("an intrinsic's allocation is kept")
-                        .rebuilt(reduce_intrinsic(context, &written)?);
-
-                    match refined_after_fold(context, &folded) {
-                        Some(value) => Reduce::Continue(value),
-                        None => Reduce::Break(folded),
-                    }
-                }
+                        .rebuilt(reduce_intrinsic(context, &written)?),
+                ),
                 // The scrutinee is reduced by a nested call, so a tower of matches over a deep closed spine costs one native frame per link. That is data-shaped depth, which is what [`recurse`] at the entry point is for. The nested call probes and stores the reduction cache under the scrutinee itself, so a warm scrutinee needs no special case here.
                 Subterm::Match(m) => {
                     // A match the instance it states decides does not reduce its scrutinee, and reads nothing of it: a match that states one eliminates a proposition, whose closed proofs are total and are its one constructor. Closed, it is its arm: at no payload where the arm names none, as the closed machine takes it, and at the payload the stated instance's indices say where it names one. Open, stating an instance of a proposition whose indices pin its payload, it is its arm at that payload where the instance is the one the constructor builds there, and stands where it is not. A match that states none is reduced by its scrutinee's value, a match on data among them, whose closed scrutinee may be a loop no checker unfolds.
@@ -2148,35 +2139,36 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
                 }
                 term = next;
             }
-            // A stuck form standing under an arm's equation *is* that case's value, and the written spellings have all been asked by now: the one probe left is the entries' reduced spellings, the certifier's second point.
+            // A stuck form standing under an arm's equation *is* that case's value. The second of the two points, which does not go round to the first: that one asks about a term before it is taken apart, this one about a form reduction stopped at, and taken round it would be taken apart again without end. The certifier's steps, in the certifier's order: the written spellings, then the entries' reduced ones, then a fold over classed atoms.
             //
-            // **An answer is final.** What it hands back is a case value — a constructor or a literal, a normal form — so there is nothing left for an equation to say about it, and it is not asked again. That is a rule rather than an observation: a reduced spelling can itself be a case value, where equations outside an entry decide its key, whose spelling then settles to that value. Asked again, such a value would answer itself, which the loop would take for progress until the budget ran out, and two entries spelled as each other's values would trade it back and forth the same way.
-            Reduce::Break(result) => match answered {
-                true => {
-                    let result = kept_call(call.as_ref(), result);
-                    remember(context, declined, entry, &result);
-                    return Ok(result);
-                }
-                false => match refined_reduct(context, &result)? {
+            // **An answer a reduced spelling gave is final**: reduction goes on from it and puts what it comes to to no reduced spelling. That is a rule rather than an observation: a reduced spelling can itself be a case value, where equations outside an entry decide its key, whose spelling then settles to that value. Asked again, such a value would answer itself, which the loop would take for progress until the budget ran out, and two entries spelled as each other's values would trade it back and forth the same way. The written spellings are asked at every stop, no key being a constructor, and so is the fold, which no equation answers.
+            Reduce::Break(result) => {
+                let refined = match refined_written(context, &result) {
+                    Written::Answer(value) => Some(value),
+                    Written::SetAside | Written::Silent if !answered => {
+                        let refined = refined_reduct(context, &result)?;
+                        answered = refined.is_some();
+                        refined
+                    }
+                    Written::SetAside | Written::Silent => None,
+                };
+                // Where no equation answers, a fold the elaborator's own conversion decides is reduced on. Asked after every equation, where the certifier's reducer asks, so the two take one answer where an equation and a fold both have one — which only an arm no value reaches can make differ.
+                let next = match refined {
+                    Some(value) => Some(value),
+                    None => refolded(context, &result)?,
+                };
+                match next {
                     Some(value) => {
-                        answered = true;
                         call = None;
                         term = value;
                     }
-                    // No equation answers it: a fold the elaborator's own conversion decides is reduced on. Asked after every equation, where the certifier's reducer asks, so the two take one answer where an equation and a fold both have one — which only an arm no value reaches can make differ.
-                    None => match refolded(context, &result)? {
-                        Some(value) => {
-                            call = None;
-                            term = value;
-                        }
-                        None => {
-                            let result = kept_call(call.as_ref(), result);
-                            remember(context, declined, entry, &result);
-                            return Ok(result);
-                        }
-                    },
-                },
-            },
+                    None => {
+                        let result = kept_call(call.as_ref(), result);
+                        remember(context, declined, entry, &result);
+                        return Ok(result);
+                    }
+                }
+            }
         }
     }
 }

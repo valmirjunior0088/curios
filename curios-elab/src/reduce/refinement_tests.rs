@@ -3,7 +3,7 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Intrinsic, Level, Term, UniverseMetaId, UniverseRole},
+    curios_core::{Free, Intrinsic, Level, Term, UniverseMetaId, UniverseRole},
 };
 
 #[test]
@@ -281,5 +281,84 @@ fn a_case_equation_follows_a_solution_naming_a_variable_solved_in_turn() {
 
             assert_eq!(decided(context, &written), Ok(Some(true)));
         });
+    });
+}
+
+/// `head(argument)`, `head` a local assumed a function from `Nat`.
+fn applied(head: &Free, argument: Term) -> Term {
+    Term::apply(Term::free_var(head), [argument])
+}
+
+/// A local assumed at `Nat` in `context`.
+fn natural(context: &mut Context, hint: &str) -> Free {
+    let name = context.fresh(Some(hint));
+    context.assume(&name, &Term::intrinsic(Intrinsic::NatType));
+    name
+}
+
+/// A local assumed at `(Nat) -> Nat` in `context`.
+fn function(context: &mut Context, hint: &str) -> Free {
+    let name = context.fresh(Some(hint));
+    let x = context.fresh(Some("x"));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    context.assume(&name, &Term::func_type([(x, nat_type.clone())], nat_type));
+    name
+}
+
+/// What an equation's reduced spelling answers with is folded over its atoms as conversion classes them, as any stuck form is: the answer is put to no reduced spelling again, and a fold is none. `n + (30 + 34)` is assumed `h(a + b) == h(b + a)`, whose sides conversion holds one. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no fold taken once a reduced spelling has answered, the comparison stays stuck.
+#[test]
+fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
+    let mut context = context();
+    let [n, a, b] = ["n", "a", "b"].map(|hint| natural(&mut context, hint));
+    let h = function(&mut context, "h");
+    let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
+    let written = sum(Term::free_var(&n), sum(nat(30), nat(34)));
+    let answer = Term::intrinsic(Intrinsic::nat_eql(
+        applied(&h, sum(Term::free_var(&a), Term::free_var(&b))),
+        applied(&h, sum(Term::free_var(&b), Term::free_var(&a))),
+    ));
+    let reduct = reduce(&mut context, written.clone()).expect("reduces");
+    assert_ne!(
+        reduct, written,
+        "the written spelling has to fold, or the probe below is the written spelling's"
+    );
+
+    context.with_frame(|context| {
+        let canonical = shallow_scrutinee(context, &written);
+        context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
+
+        assert_eq!(
+            reduce(context, reduct.clone()),
+            Ok(Term::intrinsic(Intrinsic::Bool(true)))
+        );
+    });
+}
+
+/// What an equation's reduced spelling answers with is asked about as written where reduction stops at it, though it is put to no reduced spelling again. `n + (30 + 34)` is assumed `0 + a < b`, which is no key and folds to the key `a < b`, assumed `true`, only where reduction stops. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the written spellings not asked where reduction stops, the comparison it folds to stays stuck.
+#[test]
+fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
+    let mut context = context();
+    let [n, a, b] = ["n", "a", "b"].map(|hint| natural(&mut context, hint));
+    let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
+    let below_b = |left: Term| Term::intrinsic(Intrinsic::nat_lt(left, Term::free_var(&b)));
+    let written = sum(Term::free_var(&n), sum(nat(30), nat(34)));
+    let answer = below_b(sum(nat(0), Term::free_var(&a)));
+    let truth = Term::intrinsic(Intrinsic::Bool(true));
+    let reduct = reduce(&mut context, written.clone()).expect("reduces");
+    assert_ne!(
+        reduct, written,
+        "the written spelling has to fold, or the probe below is the written spelling's"
+    );
+
+    context.with_frame(|context| {
+        refine_head(context, &below_b(Term::free_var(&a)), &truth).expect("the guard registers");
+        let canonical = shallow_scrutinee(context, &written);
+        context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
+
+        assert_eq!(reduce(context, reduct.clone()), Ok(truth.clone()));
     });
 }
