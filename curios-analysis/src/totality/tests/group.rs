@@ -65,6 +65,7 @@ fn graded_in(group: &RecGroup, n: Free, body: &Term) -> Vec<Call> {
     let mut walk = Walk {
         driver: &mut certifier,
         group: Some(group),
+        stored: &[],
         parts: &parts,
         arities: &arities,
         caller: 0,
@@ -83,6 +84,8 @@ fn graded_in(group: &RecGroup, n: Free, body: &Term) -> Vec<Call> {
         runs: vec![body.clone()],
         answers: Vec::new(),
         held: None,
+        stores: Vec::new(),
+        stored: None,
     });
 
     walk.calls
@@ -265,6 +268,7 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     let mut walk = Walk {
         driver: &mut certifier,
         group: Some(group),
+        stored: &[],
         parts: &parts,
         arities: &arities,
         caller: 0,
@@ -283,6 +287,8 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         runs: vec![body.clone()],
         answers: Vec::new(),
         held: None,
+        stores: Vec::new(),
+        stored: None,
     });
 
     // The call passes the parameter itself, so it grades `Same` — a grade only a walk that reached the bottom of the nest can record.
@@ -483,6 +489,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
     let mut walk = Walk {
         driver: &mut driver,
         group: Some(group),
+        stored: &[],
         parts: &parts,
         arities: &arities,
         caller: 0,
@@ -501,6 +508,8 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         runs: Vec::new(),
         answers: vec![(callee, vec![Term::rec_proj(group.clone(), 0)])],
         held: None,
+        stores: Vec::new(),
+        stored: None,
     });
 
     let callees = walk
@@ -539,6 +548,8 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
             runs: Vec::new(),
             answers: vec![(callee, vec![lambda.clone()])],
             held: None,
+            stores: Vec::new(),
+            stored: None,
         },
         Part {
             shape: shapes[1].clone(),
@@ -552,10 +563,12 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
                 path: vec![0],
                 own: 1,
             }),
+            stores: Vec::new(),
+            stored: None,
         },
     ];
 
-    let Ok(summaries) = summaries(&mut driver, None, parts, 1);
+    let Ok(summaries) = summaries(&mut driver, None, parts, &[], 1);
     let applied = summaries[0]
         .part(&[])
         .and_then(|leading| leading.of(1))
@@ -587,13 +600,15 @@ fn applying(count: usize) -> Applications {
         runs,
         answers: Vec::new(),
         held: None,
+        stores: Vec::new(),
+        stored: None,
     };
     let parts = vec![
         part(Vec::new(), vec![f], Vec::new()),
         part(vec![0], [vec![f], own].concat(), applications),
     ];
 
-    let Ok(mut summaries) = summaries(&mut Unreducing::default(), None, parts, 1);
+    let Ok(mut summaries) = summaries(&mut Unreducing::default(), None, parts, &[], 1);
     summaries.remove(0)
 }
 

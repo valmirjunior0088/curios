@@ -1,6 +1,6 @@
 //! The recursive calls one walk typed — the call sites a group's descent is decided from.
 //!
-//! Like the erased positions, this is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted.
+//! Like the erased positions, this is the certifier's *output*, collected during the typing walk because that is the only place the answer is available. A group's members are assumed under fresh locals while its bodies are checked (`check_group`), so a recursive call, as the certifier types it, is an application whose spine head is one of those locals, and every such application the walk types is a call it records. What the walk types is every position it accepts, which is what makes the set fail closed where a separate traversal fails open: a position that traversal never visits contributes no edge, and a group with no edges is accepted. A field that stores a member is the one path whose calls its check records rather than its typing, whatever the typing recorded ([`Certifier::record_stored`]), so it fails closed as the rest does.
 //!
 //! **Graded when recorded.** A call is graded by the shared [`grade`] once its arguments are typed, against every parameter of the caller's part as the member's leading lambdas bind them — one typed in a binder's type, before the binders after it, hands those nothing it is graded against, so the shared walk's grading of the call is its own — under a [`SizeContext`] the arms enclosing the call built: each arm's own case, where it scrutinizes a binder, its binders below the value it scrutinizes, where it scrutinizes an expression, and nothing its index inversion solved ([`Certifier::assume_arm`]), whose solutions are typed recording no call ([`Certifier::unrecorded`]) — its payload binders, the nonzero facts a boolean or switch arm establishes, and, where a lambda is applied on the spot, each of its binders standing for its argument. The context lives in the certifier's scope brackets: `Certifier::scoped` marks it and retracts it with the binders, so an arm's knowledge leaves with the arm on every path.
 //!
@@ -13,8 +13,9 @@ use {
     super::{Certifier, Error},
     curios_analysis::{
         Answer, Applied, Call, FieldPlace, GroupParts, PartShape, Segment, SizeContext, Standing,
-        base_part, binder_bounds, call_path, decide, grade, group_parts, handed, handed_member,
-        handed_within, nonzero_by, part_calls, refined_by_arm, ruled_out,
+        Stored, base_part, binder_bounds, call_path, decide, grade, group_parts, handed,
+        handed_member, handed_within, nonzero_by, part_calls, refined_by_arm, ruled_out,
+        stored_calls,
     },
     curios_common::Keyed,
     curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
@@ -60,6 +61,8 @@ pub struct Calls {
     unrecorded: usize,
     /// The definition applied at a field of the record a part answers that the next typing of that term types, which answers it held ([`GroupParts`]). Keyed by the term, so no other application's typing takes it.
     held: Option<Term>,
+    /// The field that stores a member whose typing is about to run, which records no call of its own path: its check records the calls it makes ([`Certifier::record_stored`]). Keyed by the term, so no other path's typing takes it, and a typing that takes no mark records the path as it records any other, beside them.
+    stored: Option<Term>,
 }
 
 /// What a call hands one argument where its callee applies it ([`handed`]), once for each frame whose body is being checked: the frame, and the callee's applications of the argument and of its fields graded against that frame's caller. A lambda handed inside an inner group's body runs within the enclosing member's invocation too, so its binders stand to every caller whose body holds it, as a call of an enclosing member is graded against that member's parameters ([`Certifier::record_call`]).
@@ -87,6 +90,8 @@ struct Frame {
     parts: Vec<PartShape>,
     /// The fields of its members' records that hold a definition ([`GroupParts`]).
     held: Vec<FieldPlace>,
+    /// The fields of its members' records that store a member ([`GroupParts`]).
+    stored: Vec<Stored>,
     /// The part whose body is being checked, and the parameters its lambdas have bound so far. `None` before the bodies and after them: a member named in a signature or in the group's tail is not a call from a body.
     caller: Option<(usize, Vec<Free>)>,
     /// Where in the record its member's leading lambdas answer the check stands: empty but while a field of it is checked.
@@ -287,6 +292,30 @@ impl Calls {
         self.within = None;
         self.literal = None;
         self.held = None;
+        self.stored = None;
+    }
+
+    /// The field at `slot` of the record being checked, its member's or one held at a field of it, among those the group's parts say store a member ([`GroupParts`]), by its place there.
+    pub fn stores_member(&self, slot: usize) -> Option<usize> {
+        let frame = self.frames.last()?;
+        let (caller, _) = frame.caller.as_ref()?;
+        frame.stored.iter().position(|stored| {
+            stored.holder == *caller
+                && stored.place.path.split_last() == Some((&slot, frame.path.as_slice()))
+        })
+    }
+
+    /// Mark `term`, a field that stores a member, as one whose check records its path's calls.
+    pub fn store(&mut self, term: &Term) {
+        self.stored = Some(term.clone());
+    }
+
+    /// Whether the check of the path `term` about to be typed records its calls, clearing the mark: `false` for any other term.
+    pub fn take_stored(&mut self, term: &Term) -> bool {
+        match &self.stored {
+            Some(stored) if stored == term => self.stored.take().is_some(),
+            _ => false,
+        }
     }
 
     /// Whether the field at `slot` of the record being checked, its member's or one held at a field of it, holds a definition, as the group's parts say ([`GroupParts`]).
@@ -354,11 +383,16 @@ impl Calls {
 impl Certifier<'_> {
     /// Open `group` for recording, its members assumed under `members`, each standing for nothing until [`Certifier::read_known`] reads it by value.
     pub(super) fn open_group(&mut self, group: &RecGroup, members: &[Free]) {
-        let GroupParts { shapes, held } = group_parts(self, group);
+        let GroupParts {
+            shapes,
+            held,
+            stored,
+        } = group_parts(self, group);
         self.calls.frames.push(Frame {
             members: members.to_vec(),
             parts: shapes,
             held,
+            stored,
             caller: None,
             path: Vec::new(),
             calls: Vec::new(),
@@ -719,6 +753,45 @@ impl Certifier<'_> {
                 callee: part,
                 matrix,
             }));
+        Ok(())
+    }
+
+    /// Record the calls the field at `place` among the innermost group's that store a member makes ([`stored_calls`]), once `field` is checked, what it applies the member to graded as a call's arguments are ([`Certifier::record_call`]).
+    ///
+    /// Asked by the field's check whatever its typing recorded, so no field that stores a member goes unrecorded: its typing leaves out its path's own call only where it takes the mark ([`Calls::take_stored`]), and records it beside these where it does not, a call of each of the member's parts claiming nothing.
+    pub(super) fn record_stored(&mut self, place: usize, field: &Term) -> Result<(), Error> {
+        if self.positions.suppressed() || self.calls.unrecorded > 0 {
+            return Ok(());
+        }
+        let frame = self.calls.frames.len() - 1;
+        let stored = self.calls.frames[frame].stored[place].clone();
+        let Some((caller, params)) = self.calls.frames[frame].caller.clone() else {
+            return Ok(());
+        };
+        let (_, steps) = call_path(field);
+        // Graded on what each argument passes, as a call is.
+        let arguments = steps
+            .iter()
+            .flat_map(Segment::arguments)
+            .map(|argument| self.graded(argument))
+            .collect::<Vec<_>>();
+        let columns = self.calls.frames[frame].parts[stored.named].arity;
+        let rows = self.calls.frames[frame].parts[caller].arity;
+        let context = mem::take(&mut self.calls.context);
+        let call = grade(
+            self,
+            &context,
+            caller,
+            &params,
+            stored.named,
+            columns,
+            &arguments,
+        );
+        self.calls.context = context;
+        let given = call?.matrix.over(rows);
+        let open = &mut self.calls.frames[frame];
+        let calls = stored_calls(&open.parts, &stored, &given);
+        open.calls.extend(calls);
         Ok(())
     }
 

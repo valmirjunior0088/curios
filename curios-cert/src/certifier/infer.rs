@@ -138,7 +138,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
         // A variable has the type it was bound at. There is no fallback: an unbound name in a finished term is a broken term.
         //
-        // A member of a group being checked, named anywhere but at the head of an application, is a call no size relation can be read off — passed along, it may be applied to anything — so it is recorded with no arguments, which grades as unknown throughout; save where it is handed to a definition that applies it as its summary states, whose applications are the calls it makes ([`Certifier::record_handed`]).
+        // A member of a group being checked, named anywhere but at the head of an application, is a call no size relation can be read off — passed along, it may be applied to anything — so it is recorded with no arguments, which grades as unknown throughout; save where it is handed to a definition that applies it as its summary states, whose applications are the calls it makes ([`Certifier::record_handed`]), and where a field stores it, whose check records the calls it makes ([`Certifier::record_stored`]).
         //
         // A *bound* index reaching here is the other broken term, and it is refused rather than looked up: a term closed under the scopes above it has none, which the boundary holds every position to (`curios_core::open_positions_of`), and the scope holds no type for a variable with no identity to look one up by (`Var::as_free`). The depth is all the refusal can name, the index having no identity, and it is the rule's own as much as the boundary's — a rule that aborted where a boundary already refused would die before the verdict was read.
         Subterm::Var(var) => {
@@ -148,7 +148,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 });
             };
 
-            if !spine_head {
+            if !spine_head && !certifier.calls.take_stored(term) {
                 match certifier.calls.take_handed(free) {
                     Some(handed) => certifier.record_handed(free, None, &handed)?,
                     None => certifier.record_call(free, &[])?,
@@ -176,6 +176,8 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             let later = certifier.calls.take_later();
             // A member applied to its own arguments, handed where its callee applies it, takes what it is handed before its arguments are typed, so no member local inside them takes it.
             let path = (!spine_head).then(|| call_path(term));
+            // A field that stores a member is marked before its arguments are typed, whose checks clear the mark, as a member handed on is.
+            let stored = !spine_head && certifier.calls.take_stored(term);
             let member_handed = path.as_ref().and_then(|(head, steps)| match &**head {
                 Subterm::Var(var)
                     if steps
@@ -302,7 +304,8 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 certifier.calls.leave_rest_handed(rest);
             }
 
-            if let Some((head, steps)) = &path
+            if !stored
+                && let Some((head, steps)) = &path
                 && let Subterm::Var(var) = &**head
                 && let Some(free) = var.as_free()
             {
@@ -347,6 +350,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
             // A projection is a step of the path its head starts, typed as part of it, and the path's call is recorded where the path ends: a member's field applied is a call of the part it reaches, and one named unapplied a call it cannot grade ([`Certifier::record_call`]).
             // The steps after this projection, its own field first, go to its head where the head is a step of the same path, an application or a projection, as an application hands its own, so a definition's call the path roots at reads the part it reaches; whatever the head hands the argument lists after them stays for the application around this one. Any other head — a `let`, a match — types its applications as spines of their own, which reach no field of this path.
+            let stored = !spine_head && certifier.calls.take_stored(term);
             let later = certifier.calls.take_later();
             if !later.is_empty() && matches!(&**head, Subterm::Apply(_) | Subterm::Proj(_)) {
                 let mut steps = vec![Segment::Field(index)];
@@ -358,7 +362,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             // A head answered from the memo takes none, so none outlives it.
             certifier.calls.take_later();
             let head_type = head_type?;
-            if !spine_head {
+            if !spine_head && !stored {
                 let (root, steps) = call_path(term);
                 if let Subterm::Var(var) = &*root
                     && let Some(free) = var.as_free()
@@ -1153,14 +1157,22 @@ fn check_field(
     {
         certifier.calls.hand(field, handed);
     }
-    let checked = match record {
-        false => check(certifier, field, type_),
+    let stored = record
+        .then(|| certifier.calls.stores_member(slot))
+        .flatten();
+    let checked = match (record, stored) {
+        (false, _) => check(certifier, field, type_),
+        // A member a field stores is answered with the record, its own parts claiming the rest: the field is checked where it stands, its path recording no call, and the calls it makes are recorded once it is.
+        (true, Some(place)) => {
+            certifier.calls.store(field);
+            check(certifier, field, type_).and_then(|()| certifier.record_stored(place, field))
+        }
         // A definition a field holds applied to every argument its leading lambdas take is answered by the part whose record holds it, held, its own parts claiming the rest ([`Calls::holds_definition`](super::Calls::holds_definition)): checked where it stands, as no part of its own.
-        true if certifier.calls.holds_definition(slot) => {
+        (true, None) if certifier.calls.holds_definition(slot) => {
             certifier.calls.hold(field);
             check(certifier, field, type_)
         }
-        true => {
+        (true, None) => {
             let saved = certifier.enter_field(slot);
             let checked = check(certifier, field, type_);
             certifier.leave_field(saved);

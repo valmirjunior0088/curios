@@ -28,8 +28,8 @@ use matrix::*;
 mod part;
 use part::*;
 pub use part::{
-    FieldPlace, GroupParts, PartShape, Segment, base_part, call_path, group_parts, handed_member,
-    part_calls, peel,
+    FieldPlace, GroupParts, PartShape, Segment, Stored, base_part, call_path, group_parts,
+    handed_member, part_calls, peel, stored_calls,
 };
 
 mod shape;
@@ -66,7 +66,7 @@ use {
 /// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
     curios_tracing::profile!("group_totality");
-    let parts = open_parts(driver, group).parts;
+    let Opened { parts, stored, .. } = open_parts(driver, group);
     let shapes = parts
         .iter()
         .map(|part| part.shape.clone())
@@ -78,6 +78,7 @@ pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Tot
         let mut walk = Walk {
             driver,
             group: Some(group),
+            stored: &stored,
             parts: &shapes,
             arities: &arities,
             caller: index,
@@ -107,8 +108,8 @@ pub fn group_applications<D: Driver>(
     group: &RecGroup,
 ) -> Result<Vec<Applications>, D::Error> {
     curios_tracing::profile!("group_applications");
-    let parts = open_parts(driver, group).parts;
-    summaries(driver, Some(group), parts, group.length())
+    let Opened { parts, stored, .. } = open_parts(driver, group);
+    summaries(driver, Some(group), parts, &stored, group.length())
 }
 
 /// How a definition that is no recursive group applies its parameters, as [`group_applications`] reads a member's: `None` where it states nothing of any parameter ([`Applications::states_nothing`]), and where no parameter of its leading lambdas is of a type that is applied or projected, whose body is not walked.
@@ -120,18 +121,19 @@ pub fn definition_applications<D: Driver>(
     let Some(parts) = open_definition(driver, body)? else {
         return Ok(None);
     };
-    let applications = summaries(driver, None, parts, 1)?;
+    let applications = summaries(driver, None, parts, &[], 1)?;
     Ok(applications
         .into_iter()
         .next()
         .filter(|applications| !applications.states_nothing()))
 }
 
-/// The summaries of `members` members whose parts are `parts`, walked as parts of `group` where there is one, and as parts of no group otherwise ([`group_applications`]).
+/// The summaries of `members` members whose parts are `parts` and whose fields store what `stored` says, walked as parts of `group` where there is one, and as parts of no group otherwise ([`group_applications`]).
 fn summaries<D: Driver>(
     driver: &mut D,
     group: Option<&RecGroup>,
     parts: Vec<Part>,
+    stored: &[Stored],
     members: usize,
 ) -> Result<Vec<Applications>, D::Error> {
     let shapes = parts
@@ -146,6 +148,7 @@ fn summaries<D: Driver>(
         let mut walk = Walk {
             driver,
             group,
+            stored,
             parts: &shapes,
             arities: &arities,
             caller: index,
@@ -318,6 +321,8 @@ struct Walk<'a, D: Driver> {
     driver: &'a mut D,
     /// The group whose members the walk reads as callees, and none where it walks a definition that is no group, whose calls are all of other declarations.
     group: Option<&'a RecGroup>,
+    /// The fields of the group's records that store a member.
+    stored: &'a [Stored],
     /// The group's parts, which a call's path is read against ([`part_calls`]).
     parts: &'a [PartShape],
     /// Each part's arity — the columns a call to it is graded over.
@@ -717,6 +722,55 @@ impl<D: Driver> Walk<'_, D> {
         Ok(())
     }
 
+    /// Walk a field that stores a member where its record is answered: every call it makes, there and by the parts it makes ([`stored_calls`]), what it hands the member graded once. A parameter it hands the member at its own place is the member's parameter there, which those parts hand on ([`Walk::hand_stored`]). Any other argument is walked as it stands, as a held definition's is ([`Walk::walk_answering`]): the member's parts apply it where they run, which no part of the holder grades, so every call it can make is recorded here, which every call reaching one of those parts reaches too.
+    fn walk_stored(&mut self, stored: &Stored) -> Result<(), D::Error> {
+        let graded = grade(
+            self.driver,
+            &self.context,
+            self.caller,
+            self.params,
+            stored.named,
+            self.arities[stored.named],
+            &stored.given,
+        )?;
+        self.calls
+            .extend(stored_calls(self.parts, stored, &graded.matrix));
+        let (handed, rest): (Vec<_>, Vec<_>) =
+            stored.given.iter().enumerate().partition(|(position, argument)| {
+                self.tracked.is_some()
+                    && matches!(&***argument, Subterm::Var(var) if var.as_free() == self.params.get(*position))
+            });
+        self.record_handed_on(&handed);
+        let rest = rest
+            .into_iter()
+            .map(|(_, argument)| argument.clone())
+            .collect::<Vec<_>>();
+        self.walks(&rest)
+    }
+
+    /// Where a summarizing walk keeps a record, what a part a field makes by storing a member hands on: each of the holder's parameters the field hands the member at its own place, and each of the part's own where it stands at one place in the part and in the member's, as it does where the holder takes as many parameters as the member's leading lambdas. Any other parameter of its own is the member's part's at another place, where no summary looks, so it is used otherwise.
+    fn hand_stored(&mut self, stored: &Stored) {
+        let holder = self.arities[stored.holder];
+        let aligned = holder == stored.given.len();
+        for position in 0..self.params.len() {
+            let param = self.params[position];
+            let handed = match position < holder {
+                true => matches!(
+                    stored.given.get(position).map(|argument| &**argument),
+                    Some(Subterm::Var(var)) if var.as_free() == Some(&param)
+                ),
+                false => aligned,
+            };
+            if handed {
+                if let Some(tracked) = &mut self.tracked {
+                    tracked.handed[position] = true;
+                }
+            } else if position >= holder {
+                self.escaped(Some(&param));
+            }
+        }
+    }
+
     /// Walk a record literal's fields where a callee applies the record as `applied` grades, each handed what its own path is applied with.
     fn walk_fields(&mut self, fields: &[Term], applied: &Applied) -> Result<(), D::Error> {
         for (slot, field) in fields.iter().enumerate() {
@@ -764,7 +818,7 @@ impl<D: Driver> Walk<'_, D> {
         (binders, body)
     }
 
-    /// Find the recursive calls in what `part`'s call runs, tracking the refinements that make their arguments comparable: its terms, each definition its record holds answered held ([`Walk::walk_answering`]), and, for a part a field holds, its call of that definition's part ([`Walk::walk_held`]).
+    /// Find the recursive calls in what `part`'s call runs, tracking the refinements that make their arguments comparable: its terms, each definition its record holds answered held ([`Walk::walk_answering`]), each field of it that stores a member ([`Walk::walk_stored`]), and, for a part a field holds or makes, its call of that definition's part ([`Walk::walk_held`]) or what it hands the member's ([`Walk::hand_stored`]).
     ///
     /// Scope discipline holds by construction: an arm's refinement is taken on by [`Walk::scoped`], which walks the body and puts it back, so no path can drop a refinement or carry one out.
     fn walk(&mut self, part: &Part) -> Result<(), D::Error> {
@@ -774,6 +828,13 @@ impl<D: Driver> Walk<'_, D> {
         }
         if let Some(held) = &part.held {
             self.walk_held(held)?;
+        }
+        let stored = self.stored;
+        for place in &part.stores {
+            self.walk_stored(&stored[*place])?;
+        }
+        if let Some(place) = part.stored {
+            self.hand_stored(&stored[place]);
         }
 
         assert!(

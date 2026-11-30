@@ -47,3 +47,6 @@ mod totality_projection;
 mod totality_proof_release;
 mod totality_record;
 mod totality_standing;
+mod totality_stored;
+mod totality_stored_summary;
+mod totality_stored_witness;

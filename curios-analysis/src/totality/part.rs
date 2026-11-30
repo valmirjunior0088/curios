@@ -1,17 +1,18 @@
 //! A recursive group's callable parts, and the path a call reaches one by.
 //!
-//! A member is called where its leading lambdas are applied, and where the body under them is a record literal — a structure's or a tuple's — each field that is a lambda is called where the member's value is projected to it and applied: `(W.0)(l)` runs the field's lambda, and nothing of the member's but its own parameters. So a group's call graph has a node for each such part, its parameters the member's followed by the field lambda's, and for each part of a definition a field holds applied to every argument its leading lambdas take, its parameters the member's followed by the part's own ([`Held`]); and a call is read off a path — the member, its own arguments, a field, the field's arguments — rather than off a bare variable. A part is read off a member's body as it stands: whether the record came from a `satisfy` is never asked, so a structure of handlers is graded as a witness is.
+//! A member is called where its leading lambdas are applied, and where the body under them is a record literal — a structure's or a tuple's — each field that is a lambda is called where the member's value is projected to it and applied: `(W.0)(l)` runs the field's lambda, and nothing of the member's but its own parameters. So a group's call graph has a node for each such part, its parameters the member's followed by the field lambda's, and for each part of a definition a field holds applied to every argument its leading lambdas take, its parameters the member's followed by the part's own ([`Held`]), and for each part of a member a field stores, its parameters the holder's followed by the part's own, whose call is the member's part ([`Stored`], [`stored_calls`]); and a call is read off a path — the member, its own arguments, a field, the field's arguments — rather than off a bare variable. A part is read off a member's body as it stands: whether the record came from a `satisfy` is never asked, so a structure of handlers is graded as a witness is.
 
 #[cfg(test)]
 mod tests;
 
 use {
-    super::Applied,
+    super::{Applied, Call},
     crate::Driver,
     curios_core::{
         Advance, Applications, CallMatrix, Free, Func, Global, Inward, PartApplications, RecGroup,
-        Struct, Subterm, Term, Tuple,
+        Size, Struct, Subterm, Term, Tuple,
     },
+    std::{collections::VecDeque, mem},
 };
 
 /// One callable part of a recursive group: member `member`'s leading lambdas where `path` is empty, and otherwise the field of the record literal under them that `path` projects to, nested literals followed; `arity` counts the member's parameters and the field lambda's after them.
@@ -29,11 +30,26 @@ pub struct FieldPlace {
     pub path: Vec<usize>,
 }
 
-/// A group's parts as both checkers read them ([`group_parts`]): each part's shape, in the order both number them, and each field that holds a definition applied to every argument its leading lambdas take, whose parts are its own.
+/// A group's parts as both checkers read them ([`group_parts`]): each part's shape, in the order both number them, each field that holds a definition applied to every argument its leading lambdas take, whose parts are its own, and each that stores a member of the group, whose parts are the member's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GroupParts {
     pub shapes: Vec<PartShape>,
     pub held: Vec<FieldPlace>,
+    pub stored: Vec<Stored>,
+}
+
+/// A field that names a member of its group, applied to every argument its leading lambdas take, with fields projected after them or none: what the field stores, read as the parts it would be written out as by eta ([`stored_calls`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub place: FieldPlace,
+    /// The leading lambdas of the member whose record holds the field, by their place among the parts.
+    pub holder: usize,
+    /// The leading lambdas of the member the field names.
+    pub named: usize,
+    /// What the field applies that member to, over the holder's parameters.
+    pub given: Vec<Term>,
+    /// Each part the field makes, beside the part of the member it is.
+    pub parts: Vec<(usize, usize)>,
 }
 
 /// One step of a call's path past its root.
@@ -74,7 +90,7 @@ pub fn call_path(term: &Term) -> (Term, Vec<Segment>) {
 ///
 /// A field is followed where the arguments before it fill exactly the part it projects out of and a part lies at the field, or a record literal holding one does; the path stops at the first field that is not, its later steps applied to what the part reached answers, so `f(x).0`, a member's result projected to a field that is no part, is the call `f(x)` it was. The calls are:
 /// - the part the path reaches, with every argument it handed;
-/// - where the path reaches no field lambda — the member named with its own arguments or none, or a record literal held at a field — every part under where it stands, with those arguments: the record it answers escapes, and any field lambda of it may run, with anything past them;
+/// - where the path reaches no field lambda — the member named with its own arguments or none, or a record literal held at a field, and no field that stores it, whose calls [`stored_calls`] states — every part under where it stands, with those arguments: the record it answers escapes, and any field lambda of it may run, with anything past them;
 /// - where the path followed a field out of what the member's leading lambdas answer, those too, with their arguments: the record is answered, and its fields that are no part run, before the field is read.
 pub fn part_calls(
     parts: &[PartShape],
@@ -129,6 +145,38 @@ pub fn part_calls(
         && calls.iter().all(|(part, _)| *part != base)
     {
         calls.push((base, answered));
+    }
+    calls
+}
+
+/// The calls a field that stores a member makes, where `given` grades what it applies the member to against its holder's parameters.
+///
+/// - The holder's leading lambdas call the member's: strict evaluation answers what a record holds as it answers the record, and nothing else of the member runs there.
+/// - Each part the field makes calls the part it is, the member's parameters handed what the field hands them and the part's own handed on, and the member's leading lambdas, which answer the record that part is read from. They are the calls the field written out by eta makes, so a recursion through what a field stores is one through its expansion.
+pub fn stored_calls(parts: &[PartShape], stored: &Stored, given: &CallMatrix) -> Vec<Call> {
+    let arity = parts[stored.holder].arity;
+    let mut calls = vec![Call {
+        caller: stored.holder,
+        callee: stored.named,
+        matrix: given.clone(),
+    }];
+    for &(part, of) in &stored.parts {
+        let rows = parts[part].arity;
+        let given = given.clone().over(rows);
+        let mut own = CallMatrix::unknown(rows, rows - arity);
+        for index in 0..rows - arity {
+            own.set(arity + index, index, Size::Same);
+        }
+        calls.push(Call {
+            caller: part,
+            callee: of,
+            matrix: given.beside(&own).expect("the same rows"),
+        });
+        calls.push(Call {
+            caller: part,
+            callee: stored.named,
+            matrix: given,
+        });
     }
     calls
 }
@@ -224,6 +272,10 @@ pub(super) struct Part {
     pub answers: Vec<(Global, Vec<Term>)>,
     /// Where a field holds the part by reference, what it is a part of.
     pub held: Option<Held>,
+    /// The fields of the record the leading lambdas answer that store a member, by their places in [`Opened::stored`].
+    pub stores: Vec<usize>,
+    /// Where a field makes the part by storing a member, that field's place in [`Opened::stored`].
+    pub stored: Option<usize>,
 }
 
 /// A part a field holds by reference: the field holds `callee` applied to `given`, every argument its leading lambdas take, and the part is `callee`'s at `path`, called with the member's arguments to those and its own `own` after them.
@@ -266,13 +318,69 @@ fn held_application<D: Driver>(driver: &D, term: &Term) -> Option<Holding> {
     })
 }
 
-/// The parts of `group`, in the order both checkers number them: each member's leading lambdas, then the fields of the record under them, depth first.
-pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened {
-    let mut opened = Opened::default();
-    for member in 0..group.length() {
-        let (params, types, body) = peel(driver, group.member_body(member));
-        opened.member(driver, member, params, types, &body);
+/// A member of a group a term names: how many lists of arguments it is applied to, the arguments, and the fields projected after them.
+struct Named {
+    member: usize,
+    lists: usize,
+    given: Vec<Term>,
+    projected: Vec<usize>,
+}
+
+/// `term` as a [`Named`] member of `group`, where it is one.
+fn named_member(group: &RecGroup, term: &Term) -> Option<Named> {
+    let (root, steps) = call_path(term);
+    let (named, member) = root.as_rec_proj()?;
+    if named != group {
+        return None;
     }
+    let lists = steps
+        .iter()
+        .take_while(|step| matches!(step, Segment::Arguments(_)))
+        .count();
+    let projected = steps[lists..]
+        .iter()
+        .map(|step| match step {
+            Segment::Field(slot) => Some(*slot),
+            Segment::Arguments(_) => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let given = steps[..lists]
+        .iter()
+        .flat_map(Segment::arguments)
+        .cloned()
+        .collect();
+
+    Some(Named {
+        member,
+        lists,
+        given,
+        projected,
+    })
+}
+
+/// How many lambdas lead `body`, each taking one list of a call's arguments: what tells a function of none from what it answers, which take as many arguments.
+fn leading_lambdas(body: &Term) -> usize {
+    let mut count = 0;
+    let mut body = body;
+    while let Subterm::Func(Func { telescope, .. }) = &**body {
+        body = telescope.terminal();
+        count += 1;
+    }
+    count
+}
+
+/// The parts of `group`, in the order both checkers number them: each member's leading lambdas, then the fields of the record under them, depth first, and after them the parts each field that stores a member makes ([`Opening::store`]).
+pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened {
+    let mut opening = Opening::default();
+    let mut lists = Vec::with_capacity(group.length());
+    for member in 0..group.length() {
+        let body = group.member_body(member);
+        lists.push(leading_lambdas(&body));
+        let (params, types, body) = peel(driver, body);
+        opening.member(driver, Some(group), member, params, types, &body);
+    }
+    opening.store(driver, &lists);
+    let opened = opening.opened;
     curios_tracing::sample!("totality::parts", opened.parts.len());
     opened
 }
@@ -296,18 +404,24 @@ pub(super) fn open_definition<D: Driver>(
     if !applicable {
         return Ok(None);
     }
-    let mut opened = Opened::default();
-    opened.member(driver, 0, params, types, &body);
-    curios_tracing::sample!("totality::parts", opened.parts.len());
-    Ok(Some(opened.parts))
+    let mut opening = Opening::default();
+    opening.member(driver, None, 0, params, types, &body);
+    let parts = opening.opened.parts;
+    curios_tracing::sample!("totality::parts", parts.len());
+    Ok(Some(parts))
 }
 
 /// What a call of `group` is graded over and where a path leads, and what a field of its members' records holds.
 pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> GroupParts {
-    let Opened { parts, held } = open_parts(driver, group);
+    let Opened {
+        parts,
+        held,
+        stored,
+    } = open_parts(driver, group);
     GroupParts {
         shapes: parts.into_iter().map(|part| part.shape).collect(),
         held,
+        stored,
     }
 }
 
@@ -329,25 +443,44 @@ pub fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<Term>,
     (params, types, body)
 }
 
-/// The parts of a group or of a definition as they are opened, and each field that holds a definition ([`Holding`]).
+/// A field that names a member as it is met, until [`Opening::store`] reads it: the leading lambdas whose record holds it, its path in that record, and the field itself.
+struct Naming {
+    owner: usize,
+    path: Vec<usize>,
+    field: Term,
+    named: Named,
+}
+
+/// The parts of a group or of a definition as they are opened, with what its records' fields hold and store.
 #[derive(Default)]
 pub(super) struct Opened {
     pub parts: Vec<Part>,
+    /// Each field that holds a definition ([`Holding`]).
     pub held: Vec<FieldPlace>,
+    /// Each field that stores a member of the group.
+    pub stored: Vec<Stored>,
 }
 
-impl Opened {
+/// What opens the parts of a group or of a definition: those opened so far, and the fields met that name a member, which [`Opening::store`] reads once every member's parts are.
+#[derive(Default)]
+struct Opening {
+    opened: Opened,
+    naming: Vec<Naming>,
+}
+
+impl Opening {
     /// Push member `member`'s parts: its leading lambdas, binding `params`, and the fields of the record `body`, under them, answers.
     fn member<D: Driver>(
         &mut self,
         driver: &mut D,
+        group: Option<&RecGroup>,
         member: usize,
         params: Vec<Free>,
         types: Vec<Term>,
         body: &Term,
     ) {
-        let owner = self.parts.len();
-        self.parts.push(Part {
+        let owner = self.opened.parts.len();
+        self.opened.parts.push(Part {
             types,
             shape: PartShape {
                 member,
@@ -358,40 +491,59 @@ impl Opened {
             runs: Vec::new(),
             answers: Vec::new(),
             held: None,
+            stores: Vec::new(),
+            stored: None,
         });
-        self.record(driver, owner, &[], body);
+        self.record(driver, group, owner, &[], body);
     }
 
-    /// Hand part `owner`, a member's leading lambdas, what `body`, at `path` in what they answer, runs where that part is called: itself, unless it is a record literal, whose parameters and fields that are no part it runs, each field that is a lambda pushed as a part, each that is a record literal followed in turn, and each that holds a definition applied to every argument its leading lambdas take answered held, that definition's parts pushed as parts under the field ([`held_application`]).
-    fn record<D: Driver>(&mut self, driver: &mut D, owner: usize, path: &[usize], body: &Term) {
+    /// Hand part `owner`, a member's leading lambdas, what `body`, at `path` in what they answer, runs where that part is called: itself, unless it is a record literal, whose parameters and fields that are no part it runs, each field that is a lambda pushed as a part, each that is a record literal followed in turn, and each that holds a definition applied to every argument its leading lambdas take answered held, that definition's parts pushed as parts under the field ([`held_application`]). A field that names a member of `group` is left to [`Opening::store`], which every member's parts come before.
+    fn record<D: Driver>(
+        &mut self,
+        driver: &mut D,
+        group: Option<&RecGroup>,
+        owner: usize,
+        path: &[usize],
+        body: &Term,
+    ) {
         let (held, fields): (&[Term], &[Term]) = match &**body {
             Subterm::Struct(Struct { params, fields, .. }) => (params, fields),
             Subterm::Tuple(Tuple { fields, .. }) => (&[], fields),
             _ => {
-                self.parts[owner].runs.push(body.clone());
+                self.opened.parts[owner].runs.push(body.clone());
                 return;
             }
         };
-        let member = self.parts[owner].shape.member;
-        self.parts[owner].runs.extend(held.iter().cloned());
+        let member = self.opened.parts[owner].shape.member;
+        self.opened.parts[owner].runs.extend(held.iter().cloned());
         for (slot, field) in fields.iter().enumerate() {
             let mut at = path.to_vec();
             at.push(slot);
             match &**field {
                 Subterm::Func(_) => {
                     let (own, _, inner) = peel(driver, field.clone());
-                    let mut params = self.parts[owner].params.clone();
+                    let mut params = self.opened.parts[owner].params.clone();
                     params.extend(own);
                     self.push_under(owner, at, params, vec![inner], None);
                 }
-                Subterm::Struct(_) | Subterm::Tuple(_) => self.record(driver, owner, &at, field),
-                _ => match held_application(driver, field) {
-                    Some(holding) => {
+                Subterm::Struct(_) | Subterm::Tuple(_) => {
+                    self.record(driver, group, owner, &at, field)
+                }
+                _ => {
+                    if let Some(named) = group.and_then(|group| named_member(group, field)) {
+                        self.naming.push(Naming {
+                            owner,
+                            path: at,
+                            field: field.clone(),
+                            named,
+                        });
+                    } else if let Some(holding) = held_application(driver, field) {
                         self.hold(driver, owner, &at, holding);
-                        self.held.push(FieldPlace { member, path: at });
+                        self.opened.held.push(FieldPlace { member, path: at });
+                    } else {
+                        self.opened.parts[owner].runs.push(field.clone());
                     }
-                    None => self.parts[owner].runs.push(field.clone()),
-                },
+                }
             }
         }
     }
@@ -410,7 +562,7 @@ impl Opened {
             .filter(|part| !part.path().is_empty())
         {
             let own = part.arity().saturating_sub(leading);
-            let mut params = self.parts[owner].params.clone();
+            let mut params = self.opened.parts[owner].params.clone();
             params.extend((0..own).map(|_| driver.fresh(None)));
             let held = Held {
                 callee,
@@ -426,7 +578,99 @@ impl Opened {
                 Some(held),
             );
         }
-        self.parts[owner].answers.push((callee, given));
+        self.opened.parts[owner].answers.push((callee, given));
+    }
+
+    /// Make what each field that names a member stores ([`Stored`]). A holder's are made once those of the members its fields fill are, so what a field makes is whole, by a count of what each holder waits on and a queue of those that wait on nothing: every member and field is read once. A field is left as any term its record runs where it stores nothing ([`Opening::store_field`]), and where what it names names its holder back, through any fields: each of those fields calls the leading lambdas it names, so the circle is a recursion of theirs.
+    fn store<D: Driver>(&mut self, driver: &mut D, lists: &[usize]) {
+        let mut members = vec![Vec::new(); lists.len()];
+        for (part, opened) in self.opened.parts.iter().enumerate() {
+            members[opened.shape.member].push(part);
+        }
+        let mut fields = lists.iter().map(|_| Vec::new()).collect::<Vec<_>>();
+        let mut waits = vec![0usize; lists.len()];
+        let mut awaited = vec![Vec::new(); lists.len()];
+        for naming in mem::take(&mut self.naming) {
+            let holder = self.opened.parts[naming.owner].shape.member;
+            if naming.named.lists == lists[naming.named.member] {
+                waits[holder] += 1;
+                awaited[naming.named.member].push(holder);
+            }
+            fields[holder].push(naming);
+        }
+        let mut ready = (0..lists.len())
+            .filter(|member| waits[*member] == 0)
+            .collect::<VecDeque<_>>();
+        while let Some(member) = ready.pop_front() {
+            for naming in mem::take(&mut fields[member]) {
+                self.store_field(driver, lists, &mut members, naming);
+            }
+            for holder in mem::take(&mut awaited[member]) {
+                waits[holder] -= 1;
+                if waits[holder] == 0 {
+                    ready.push_back(holder);
+                }
+            }
+        }
+        for naming in fields.into_iter().flatten() {
+            self.opened.parts[naming.owner].runs.push(naming.field);
+        }
+    }
+
+    /// Make the parts of the field `naming` is, where it fills the leading lambdas of the member it names and the member has parts under the fields it projects, [`HELD_LIMIT`] of them at most; `members` holds each member's parts, its leading lambdas first, which the field's join. Any other field is one its record runs.
+    fn store_field<D: Driver>(
+        &mut self,
+        driver: &mut D,
+        lists: &[usize],
+        members: &mut [Vec<usize>],
+        naming: Naming,
+    ) {
+        let Naming {
+            owner,
+            path,
+            field,
+            named,
+        } = naming;
+        let base = members[named.member][0];
+        let of = members[named.member][1..]
+            .iter()
+            .copied()
+            .filter(|part| {
+                self.opened.parts[*part]
+                    .shape
+                    .path
+                    .starts_with(&named.projected)
+            })
+            .collect::<Vec<_>>();
+        let fills = named.lists == lists[named.member]
+            && named.given.len() == self.opened.parts[base].shape.arity;
+        if !fills || !(1..=HELD_LIMIT).contains(&of.len()) {
+            self.opened.parts[owner].runs.push(field);
+            return;
+        }
+        let place = self.opened.stored.len();
+        let member = self.opened.parts[owner].shape.member;
+        let mut parts = Vec::with_capacity(of.len());
+        for of in of {
+            let own = self.opened.parts[of].shape.arity - named.given.len();
+            let under = &self.opened.parts[of].shape.path[named.projected.len()..];
+            let at = [path.as_slice(), under].concat();
+            let mut params = self.opened.parts[owner].params.clone();
+            params.extend((0..own).map(|_| driver.fresh(None)));
+            let part = self.opened.parts.len();
+            self.push_under(owner, at, params, Vec::new(), None);
+            self.opened.parts[part].stored = Some(place);
+            members[member].push(part);
+            parts.push((part, of));
+        }
+        self.opened.parts[owner].stores.push(place);
+        self.opened.stored.push(Stored {
+            place: FieldPlace { member, path },
+            holder: owner,
+            named: base,
+            given: named.given,
+            parts,
+        });
     }
 
     /// Push a part of part `owner`'s member at `path`, over `params`, its own after the member's.
@@ -438,17 +682,19 @@ impl Opened {
         runs: Vec<Term>,
         held: Option<Held>,
     ) {
-        self.parts.push(Part {
+        self.opened.parts.push(Part {
             shape: PartShape {
-                member: self.parts[owner].shape.member,
+                member: self.opened.parts[owner].shape.member,
                 path,
                 arity: params.len(),
             },
             params,
-            types: self.parts[owner].types.clone(),
+            types: self.opened.parts[owner].types.clone(),
             runs,
             answers: Vec::new(),
             held,
+            stores: Vec::new(),
+            stored: None,
         });
     }
 }

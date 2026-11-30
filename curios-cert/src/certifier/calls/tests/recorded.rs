@@ -169,3 +169,68 @@ fn a_call_in_a_list_literals_element_type_is_recorded() {
         Err(Error::NotDescending { .. }),
     ));
 }
+
+/// A field that stores a member records the calls it makes whatever its typing recorded: typed under its mark, it records no call of its path, and the group, whose `order` stores `less` and whose `less` calls `order`'s other field, descends. Typed under none, it records its path as any other member named bare is, a call of each of `less`'s parts from `order`'s leading lambdas, beside the calls it makes, and the group does not. So a mark that is missed refuses more, and records nothing less.
+///
+/// Mutation-checked: with every typing of a member named bare taken as marked, the second group records no escape and descends.
+#[test]
+fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
+    let closed = |marked: bool| {
+        let term = term(
+            "(let less: {(#NatType) -> #NatType} = ((n: #NatType) => order.1(n),) and order: {{(#NatType) -> #NatType}, (#NatType) -> #NatType} = (less, (n: #NatType) => n); order)",
+        );
+        let Subterm::Rec(rec) = &*term else {
+            panic!("two members are a group: {term:?}");
+        };
+        let group = rec.group();
+        let mut certifier = certifier();
+        let members = [
+            certifier.fresh(Some("less")),
+            certifier.fresh(Some("order")),
+        ];
+        for (index, member) in members.iter().enumerate() {
+            certifier.assume(member, &group.member_type(index));
+        }
+        let n = certifier.fresh(Some("n"));
+        certifier.assume(&n, &self::term("#NatType"));
+        let [less, order] = members;
+        certifier.open_group(group, &members);
+
+        certifier.begin_member(0);
+        let field = certifier.enter_field(0);
+        certifier.bind_parameter(&n);
+        let argument = Segment::Arguments(vec![Term::free_var(&n)]);
+        certifier
+            .record_call(&order, &[Segment::Field(1), argument])
+            .expect("the call is graded");
+        certifier.leave_field(field);
+
+        certifier.begin_member(1);
+        let place = certifier
+            .calls
+            .stores_member(0)
+            .expect("`order` stores `less` at its first field");
+        let stored = Term::free_var(&less);
+        if marked {
+            certifier.calls.store(&stored);
+        }
+        infer(&mut certifier, &stored).expect("a member is typed");
+        certifier
+            .record_stored(place, &stored)
+            .expect("the calls are graded");
+
+        let calls = certifier.calls.frames[0]
+            .calls
+            .iter()
+            .map(|call| (call.caller, call.callee))
+            .collect::<Vec<_>>();
+        (calls, certifier.close_group(group, vec![false, false]))
+    };
+
+    let (marked, descends) = closed(true);
+    let (unmarked, does_not) = closed(false);
+    assert_eq!(descends, Totality::Total);
+    assert_ne!(does_not, Totality::Total);
+    assert!(marked.iter().all(|call| unmarked.contains(call)));
+    assert!(marked.len() < unmarked.len());
+}

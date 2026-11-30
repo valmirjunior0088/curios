@@ -119,3 +119,57 @@ fn a_path_short_of_a_field_lambda_calls_every_part_under_where_it_stands() {
         [(1, vec![a.clone()]), (0, vec![a.clone()])]
     );
 }
+
+// A field that stores a member calls its leading lambdas from its holder's, as the record is answered, and nothing else there. Each part the field makes calls the part it is, at what the field hands the member and its own argument after it, and the member's leading lambdas, which answer the record that part is read from. Here the holder's second parameter is the member's first, and its first is handed nowhere.
+#[test]
+fn a_stored_member_is_called_where_its_record_is_answered_and_by_each_part_it_makes() {
+    let shape = |member, path: &[usize], arity| PartShape {
+        member,
+        path: path.to_vec(),
+        arity,
+    };
+    let parts = [
+        shape(0, &[], 2),
+        shape(1, &[], 1),
+        shape(1, &[1], 2),
+        shape(0, &[0, 1], 3),
+    ];
+    let stored = Stored {
+        place: FieldPlace {
+            member: 0,
+            path: vec![0],
+        },
+        holder: 0,
+        named: 1,
+        given: vec![var(1, "e")],
+        parts: vec![(3, 2)],
+    };
+    let matrix = |rows, columns, same: &[(usize, usize)]| {
+        let mut matrix = CallMatrix::unknown(rows, columns);
+        for (row, column) in same {
+            matrix.set(*row, *column, Size::Same);
+        }
+        matrix
+    };
+
+    assert_eq!(
+        stored_calls(&parts, &stored, &matrix(2, 1, &[(1, 0)])),
+        [
+            Call {
+                caller: 0,
+                callee: 1,
+                matrix: matrix(2, 1, &[(1, 0)]),
+            },
+            Call {
+                caller: 3,
+                callee: 2,
+                matrix: matrix(3, 2, &[(1, 0), (2, 1)]),
+            },
+            Call {
+                caller: 3,
+                callee: 1,
+                matrix: matrix(3, 1, &[(1, 0)]),
+            },
+        ]
+    );
+}
