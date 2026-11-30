@@ -1,6 +1,6 @@
 # Storing a member of its group is no loop
 
-[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 1.
+[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 2.
 
 ## What is wrong today
 
@@ -21,8 +21,6 @@
 - **The verdict follows a spelling.** The pair is accepted with the slot written out as the record it is by eta, `less = Less { lt = (n) => less.lt(n) }`. A field that names a function of the group is the same: over `struct Fun: Type { go: (Nat) -> Nat, size: Nat }`, `fun` is kept folded with `go = go` and accepted with `go = (n) => go(n)`, where `go(_) => fun.size`; and so for a function of none, `go = go` and `go = () => go()`.
 
 - **A definition held at a field is copied once for each route to it.** A field holding a definition applied to all its leading lambdas take holds that definition's parts, its own held parts among them (`record`, `curios-analysis/src/totality/part.rs`). Over a chain in which each definition answers a record holding the next one at two fields, the source grows by two declarations a level and the parts double, against [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md): `curios check -` takes 1.0, 3.7 and 14.3 seconds at depths 10, 11 and 12 (one run of each, at `e335bfd14`, on a busy machine). A member read as its parts doubles alike.
-
-- **A part that states nothing is not filed, and a call that reaches it is read as a call of the leading lambdas alone.** It is a proof of `False`, the board's open `totality` ticket of 2026-11-30, which owns its status. A part states nothing where its applications outgrow `APPLICATIONS_LIMIT`, and both readers of a filed summary, `handed` and `handed_within` (`curios-analysis/src/totality/grade.rs`), take a field with no filed part for one the leading lambdas filled. What this specification adds is read through both.
 
 ## Known
 
@@ -48,7 +46,6 @@
 - **A holder's parts are made once those of the members its fields name are**, so one that names a member that names it back, by any field, is read as it is today. Nothing is lost by it: each of those fields calls the leading lambdas it names, so the circle is one of leading lambdas, which must descend on its own.
 - **A field holds at most 64 parts**, of a member or of a definition. Past it, what the field holds is read as any term, so the parts of a group grow with what is written and not with its routes.
 - **A stored field's calls are recorded where its check ends, always.** The certifier's typing leaves out the call the field's own path would make and records its arguments' calls, and the check of the field then records what it stores. Where the typing does not recognize the field, it records today's escape as well, so a mark missed refuses more and never less.
-- **A definition that files anything files all its parts**, those that state nothing among them, as the decision already has each definition publish a summary "for each of its parts".
 
 **Rejected.**
 
@@ -66,11 +63,10 @@
 
 ## Stages
 
-1. **A definition files all its parts.** The summary of a definition that files anything holds every part, and the open ticket turns to fixed, its witnesses refused by both checkers. Check: both witnesses on the board, with each reader held by a test under one name in both checkers and, for each, a control of 64 applications, refused before and after; and each declaration of `/std` keeps its verdict.
 2. **What a field holds is bounded.** A definition of more than 64 parts is held as any term. Check: a sample of a definition's parts, over the chain above at depths 8, 16, 32 and 64, grows no faster than its depth, and the chain is accepted at each; and each declaration of `/std` keeps its verdict.
 3. **A group's parts say what each field holds.** `group_parts` answers one structure, the parts beside what each field holds, and the certifier asks it what a field holds in place of reading the field again. It moves no verdict. Check: the suites that read a group's parts pass, and the images of `/sys` and `/std` are byte for byte what they were.
 4. **A field that names a member holds its parts**, in the shared walk and in the certifier, with the order, the bound and the recording stated above. Check: one test under one name in both checkers for each program above, the records, functions, functions of none, applied members and witness pairs accepted, in both spellings where there are two, and each loop refused; each of the twenty terms at `False` a held attack, refused; each piece of the rule mutation-checked, by the program it lets in; a sample of a member's parts over a chain of stored members growing no faster than its depth; and the images of `/sys` and `/std` byte for byte what they were, or each declaration that moves named and argued.
 
 ## Verification and retirement
 
-Retired once both checkers accept each pair above, its field written either way, and refuse each loop; the board shows its ticket fixed; and each stage's check holds. The totality decision is restated where it reads a member named at a field, what a held definition's parts are and what is rejected. The certifier's decision on a group's calls is restated for a field that names a member, and the rustdoc of `curios-analysis`' `totality::part` for what a field holds. The second stage of the specification that waits on this one is then ready, which it states.
+Retired once both checkers accept each pair above, its field written either way, and refuse each loop, and each stage's check holds. The totality decision is restated where it reads a member named at a field, what a held definition's parts are and what is rejected. The certifier's decision on a group's calls is restated for a field that names a member, and the rustdoc of `curios-analysis`' `totality::part` for what a field holds. The second stage of the specification that waits on this one is then ready, which it states.
