@@ -1,8 +1,8 @@
 # A host call costs what its answer holds
 
-A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 reads and a specification of its own decides.
+A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which [a specification of its own](101-a-row-is-linked-at-the-types-it-states.md) decides.
 
-**Its next step is stage 8, a bounded investigation that ends with its reading filed.**
+**Its next step is its retirement, a ready delivery: every stage has landed.**
 
 ## Known
 
@@ -10,38 +10,14 @@ A program that prints a line, reads a chunk or asks a clock crosses to its host.
 
 - **A write keeps one copy of its text.** Operands arrive owned, and the host keeps no reference to guest memory across a call ([A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md)).
 
-- **What linking and an array's type cost, in Wasmtime alone.** Timed by a module whose loop calls one import, linked by `Linker::func_new` or by `func_wrap`, over Wasmtime 50.0.0 with this tree's engine settings: 100,000 and 2,100,000 calls, interleaved, the least of 15 runs a size, the loop's own time taken off. Two runs agree within 2.5%, and the first reads, in nanoseconds a call:
-
-  | What crosses | Untyped | Typed |
-  | --- | --- | --- |
-  | A number answered | 35.9 | 4.4 |
-  | A byte string taken, its length read | 115.7 | 22.3 |
-  | Eight bytes answered, the type and the allocator made each call | 467.3 | |
-  | Eight bytes answered, the type kept | 255.8 | |
-  | Eight bytes answered, the type and the allocator kept, as today | 197.6 | 70.3, the guest's cast included |
-
-  It times no lane, no copy of the bytes taken and none of the host's work, so no part of it is subtracted from a call's time above.
-
-- **What a typed row changes.** Wasmtime's typed form states an array at the abstract type, and an import links only to a function of the type the module declares of it. A row with an array typed that way has the module declare its arrays abstract and cast each one answered, which changes what `curios-emit` declares and what the browser's host is handed. The unchecked form, `Linker::func_new_unchecked`, is `unsafe`.
-
-- **What a typed row makes impossible.** The untyped form hands each operand over as a `Val`, which an adapter reads back by its position, and checks every result against the row again as it returns (`store_untyped_results`, Wasmtime's `func.rs`), where [the decision](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) holds a reply to its row by construction and has nothing examine it again. The typed form states a number and an `anyref` exactly: there the closure's types are the import's, nothing is read by position and nothing is checked again. It states an array at the abstract type alone, less than the import says today, and the cast it asks of the guest is a check of a reply there, which the same decision leaves the guest without. A module's answer is linked untyped whatever the host's rows are, its signature being read at the link. Of the host's 42 rows, 25 declare an array. Every row that returns also carries the lane, whose token crosses as the handle itself, so the 17 rows that declare no array cross none.
-
 - **Wasmtime has a bulk copy for arrays of bytes alone**, `new_from_i8_slice` and `copy_to_i8_slice`, so a list of numbers is made and read an element at a time.
 
 ## Peers
 
-- **Wasmtime** calls `Func::wrap` the more performant form, since it can optimize a signature it knows, and gives no figure ([`Func`](https://docs.wasmtime.dev/api/wasmtime/struct.Func.html)). Its component lowering writes a list of integers in one loop that "LLVM should pretty easily transform" into "a memcpy on little-endian platforms" (`component/func/typed.rs`, 50.0.0). Adopted: a byte string is copied whole wherever it stands. Stage 8 weighs the typed form. Its component resources are named by an index and a 32-bit generation, "to prevent the ABA problem" of a reused index (`component/resources/host_tables.rs`, 50.0.0). Not adopted: a reference has no index to reuse.
+- **Wasmtime** calls `Func::wrap` the more performant form, since it can optimize a signature it knows, and gives no figure ([`Func`](https://docs.wasmtime.dev/api/wasmtime/struct.Func.html)). Its component lowering writes a list of integers in one loop that "LLVM should pretty easily transform" into "a memcpy on little-endian platforms" (`component/func/typed.rs`, 50.0.0). Adopted: a byte string is copied whole wherever it stands. How a row is linked is [a specification of its own](101-a-row-is-linked-at-the-types-it-states.md)'s. Its component resources are named by an index and a 32-bit generation, "to prevent the ABA problem" of a reused index (`component/resources/host_tables.rs`, 50.0.0). Not adopted: a reference has no index to reuse.
 - **Deno**'s `op2` takes a resource's id as a small integer, `#[smi] ResourceId`, and a buffer borrowed, which "JS may modify" while the op holds it "if V8 is called re-entrantly", or copied, "Safe, but forces a copy" ([`op2`](https://docs.rs/deno_ops/0.118.0/deno_ops/attr.op2.html)). Its ids count up in a `u32` by `next_rid += 1` ([`resources.rs`](https://docs.rs/deno_core/0.206.0/src/deno_core/resources.rs.html)), which runs out after four billion. None is adopted: an operand stays the host's own, as *Known* says, and a handle is a reference ([A handle is a reference to what it names](../../design/runtime/a-handle-is-a-reference-to-what-it-names.md)).
 - **Go** writes first and waits only once the write answers `EAGAIN` ([`fd_unix.go`](https://go.dev/src/internal/poll/fd_unix.go)), on descriptors it can wait on. Not adopted for a standard stream, whose flags are the process's.
 
-## Open
-
-- How a row is linked. A typed row is weighed by what it makes impossible first and by its time second (decided by the user on 2026-11-30), in a specification of its own, which stage 8 files with its reading and with the three choices it leaves: an array declared abstract and cast, or its rows left untyped; whether two forms of linking stand side by side; and what the browser's host is handed, one module serving both targets.
-
-## Stages
-
-8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by the `process` loops of `host_boundary_measurements`, and by a loop that reads eight bytes, which that copy alone holds, since none of those answers an array, beside the tree as it then stands, the two interleaved. It ends with the reading filed in the specification *Open* names, `runtime/101`, whatever it reads.
-
 ## Verification and retirement
 
-Two records of `host_boundary_measurements` are taken after the rebase this lands by (decided by the user on 2026-11-30): one before the stages, at the commit that adds the measurement, and one after stage 7. They replace records `02` to `04`, whose commits that rebase replaces, and what is cited here of those is restated from the two. Until then a stage's check is read off one group, taken and not filed. The check workflow's macOS job is still to run over the readiness of one descriptor asked alone (`ready_alone`, `os_host.rs`): it is the one run of `ready`'s order where a poll cannot watch a descriptor. The specification is retired with `curios-native`'s README stating what a call allocates, where an array's type and allocator are kept and how a row is linked, and its reason.
+Two records of `host_boundary_measurements` are taken after the rebase this lands by (decided by the user on 2026-11-30): one before the stages, at the commit that adds the measurement, and one after the last of them. They replace records `02` to `04`, whose commits that rebase replaces, and what is cited here of those is restated from the two. Until then a stage's check is read off one group, taken and not filed. The check workflow's macOS job is still to run over the readiness of one descriptor asked alone (`ready_alone`, `os_host.rs`): it is the one run of `ready`'s order where a poll cannot watch a descriptor. The specification is retired with `curios-native`'s README stating what a call allocates, where an array's type and allocator are kept and how a row is linked, and its reason.
