@@ -40,8 +40,8 @@ pub use Spell/{let Spell};
 pub mod Monad;
 pub use Monad/{let Monad};
 
---- The witnesses for the positional tuple shapes, up to eight fields. A labelled product wanting the same is a `struct`.
-pub mod Tuple;
+--- The witnesses for the positional tuple shapes, up to eight fields, and `Program`'s for `{}`. A labelled product wanting the same is a `struct`.
+pub mod tuple;
 
 --- One octet, `0` through `255`.
 pub mod Byte;

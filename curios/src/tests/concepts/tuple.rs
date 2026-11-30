@@ -1,4 +1,4 @@
-//! The standard library's witnesses on the tuple shapes, end to end: `/std/Tuple`'s `Show`, `Eql` and `Ord`.
+//! The standard library's witnesses on the tuple shapes, end to end: `/std/tuple`'s `Show`, `Eql` and `Ord`.
 
 use crate::test_support::*;
 

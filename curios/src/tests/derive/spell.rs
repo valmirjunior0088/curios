@@ -182,7 +182,7 @@ fn the_renderers_spell_a_call_and_a_record() {
     );
 }
 
-// A tuple spells as its literal — the one-field form keeping the comma that separates it from a parenthesized term — through the positional-shape witnesses `/std/Tuple` writes up to three fields.
+// A tuple spells as its literal — the one-field form keeping the comma that separates it from a parenthesized term — through the positional-shape witnesses `/std/tuple` writes up to eight fields.
 #[test]
 fn a_tuple_spells_as_its_literal() {
     let source = r#"

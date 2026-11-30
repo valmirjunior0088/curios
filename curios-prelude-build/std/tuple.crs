@@ -1,6 +1,11 @@
-use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, prove};
+use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, Io, Program, prove};
 use /std/ops/{Ord, Eql};
 use /std/Bool/{True};
+
+--- A program that closes with `()` has done what it does by its last `!`.
+satisfy Program({}) {
+    execute(()) => Io/pure(()),
+}
 
 let parens(parts: List(Str)) -> Str =>
     Fmt/render("(%)")(Str/join(", ", parts));

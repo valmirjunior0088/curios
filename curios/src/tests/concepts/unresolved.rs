@@ -40,7 +40,7 @@ fn missing_witness_in_constructor_index_names_the_concept() {
 
 // Which call needs the witness. A curried application — every partial application, and `Fmt/print(fmt)(a)(b)` in particular — heads its outer apply with another apply, so reading only the outermost node named `<function>` for exactly the calls a reader most needs identified.
 //
-// The argument is a *labeled* tuple deliberately: `/std/Tuple` shows every positional shape, and labels are part of a tuple type's identity, so the labeled product is what still has no `Show`.
+// The argument is a *labeled* tuple deliberately: `/std/tuple` shows every positional shape, and labels are part of a tuple type's identity, so the labeled product is what still has no `Show`.
 #[test]
 fn a_missing_witness_names_a_curried_head_by_its_innermost_reference() {
     let source = r#"

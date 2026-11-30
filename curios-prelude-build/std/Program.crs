@@ -11,8 +11,3 @@ pub concept Program(T: Type): pub Type {
 }
 
 pub use Program/*;
-
---- A program that closes with `()` has done what it does by its last `!`.
-satisfy Program({}) {
-    execute(()) => Io/pure(()),
-}
