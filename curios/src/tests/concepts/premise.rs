@@ -299,6 +299,90 @@ fn a_type_naming_another_dictionary_is_read_under_it() {
     assert_eq!(run(source), b"truefalsefalsenonetruefalse");
 }
 
+// A witness's head may name a dictionary another witness builds from its premise: `Slot(Option(A))` under `use Key(A)` holds `Key(Option(A))`'s witness applied to the premise. Applied to a premise yet to be found that witness is stuck where the goal's computes, so no unification names the premise, and the goal's dictionary names it through the witness both apply: one level down and two at the registered dictionaries, and in a function whose own premise is the dictionary, a hand-written one among them, which the last digit reads.
+#[test]
+fn a_premise_is_named_through_the_witness_that_builds_a_dictionary() {
+    let source = r#"
+        use /std/{Nat, Bool, Str, Option, print};
+        pub concept Key(K: Type): pub Type {
+            same(K, K) -> Bool
+        }
+        pub struct Slot(K: Type, use Key(K)): pub Type {
+            key: K
+        }
+        pub concept Sized(T: Type): pub Type {
+            size(T) -> Nat
+        }
+        satisfy Key(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy (@A: Type, use Key(A)) -> Key(Option(A)) {
+            same(a, b) =>
+                match a
+                | some(x) => match b | some(y) => Key/same(x, y) | none() => false end
+                | none() => match b | some(_) => false | none() => true end
+                end
+        }
+        satisfy (@A: Type, use Key(A)) -> Sized(Slot(Option(A))) {
+            size(at) => match Key/same(at.key, at.key) | true => 1 | false => 0 end
+        }
+        let never: Key(Nat) = Key { same(a, b) => false };
+        let made(@A: Type, use Key(A), key: A) -> Slot(Option(A)) =>
+            Slot { key = Option/some(key) };
+        let through(@A: Type, use Key(A), at: Slot(Option(A))) -> Nat =>
+            Sized/size(at);
+        let one: Slot(Option(Nat)) = Slot { key = Option/some(1) };
+        let two: Slot(Option(Option(Nat))) = Slot { key = Option/some(Option/some(1)) };
+        print(Str/concat(
+            Str/concat(Nat/to_str(Sized/size(one)), Nat/to_str(Sized/size(two))),
+            Str/concat(
+                Nat/to_str(through(made(1))),
+                Nat/to_str(through(@Nat, use never, made(@Nat, use never, 1))))))
+        "#;
+
+    assert_eq!(run(source), b"1110");
+}
+
+// The control: a dictionary that is no witness applied names no premise, so the type under a hand-written one has no witness, and the report says which was wanted.
+#[test]
+fn a_dictionary_no_witness_builds_names_no_premise() {
+    let source = r#"
+        use /std/{Nat, Bool, Option, print};
+        pub concept Key(K: Type): pub Type {
+            same(K, K) -> Bool
+        }
+        pub struct Slot(K: Type, use Key(K)): pub Type {
+            key: K
+        }
+        pub concept Sized(T: Type): pub Type {
+            size(T) -> Nat
+        }
+        satisfy Key(Nat) {
+            same(a, b) => a == b
+        }
+        satisfy (@A: Type, use Key(A)) -> Key(Option(A)) {
+            same(a, b) =>
+                match a
+                | some(x) => match b | some(y) => Key/same(x, y) | none() => false end
+                | none() => match b | some(_) => false | none() => true end
+                end
+        }
+        satisfy (@A: Type, use Key(A)) -> Sized(Slot(Option(A))) {
+            size(at) => 1
+        }
+        let flat: Key(Option(Nat)) = Key { same(a, b) => true };
+        let odd: Slot(Option(Nat), use flat) = Slot { key = Option/some(1) };
+        print(Nat/to_str(Sized/size(odd)))
+        "#;
+
+    let message = error(source);
+    assert!(message.contains("no witness"), "got: {message}");
+    assert!(
+        message.contains("wanted: `Sized(Slot(Option(Nat), use Key { (a, b) => true }))`"),
+        "got: {message}"
+    );
+}
+
 // One premise is one dictionary: two values under different ones cannot both be the arguments of an operation whose signature names the dictionary once, and the elaborator says so rather than choosing.
 #[test]
 fn two_dictionaries_in_one_call_are_refused() {

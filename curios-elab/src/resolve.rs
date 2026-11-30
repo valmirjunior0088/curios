@@ -828,7 +828,92 @@ fn node_type(context: &mut Context, node: &Term) -> Result<Term, Error> {
     }
 }
 
-/// Instantiate a table hit: fresh metavariables for `@` binders, recursive goals for `use` premises, then unify the result type against the goal (which checks the parameters past the head). Premise goals run through the same algorithm; a premise that parks leaves its metavariable in the built term, spliced once it solves.
+/// `term` read through the metavariables that are solved at its head.
+fn solved(context: &Context, term: &Term) -> Term {
+    let mut term = term.clone();
+    while let Subterm::Metavar(metavar) = &*term
+        && let Some(solution) = context.resolve_metavar(metavar)
+    {
+        term = solution;
+    }
+
+    term
+}
+
+/// What a goal's type `asked` names of the premises `slots` a witness's head `own` builds its dictionaries from, added to `named`: the two read former by former, a parameter that is a type read in turn and one that is a dictionary read by the witnesses it applies ([`named_through_witnesses`]). Two types that are not one former applied name nothing, and are left to the unification that follows.
+fn named_through_formers(
+    context: &mut Context,
+    own: &Term,
+    asked: &Term,
+    slots: &[MetavarId],
+    named: &mut Vec<(MetavarId, Term)>,
+) -> Result<(), Error> {
+    let own = reduce_with(context, own)?;
+    let asked = reduce_with(context, asked)?;
+    // The mark each parameter of the former is declared under: a structure's or a concept's, or an inductive family's.
+    let (marks, own, asked) = match (&*own, &*asked) {
+        (Subterm::StructType(own), Subterm::StructType(asked)) if own.name == asked.name => (
+            context
+                .struct_decl(&own.name)
+                .map(|record| record.arity.marks()),
+            own.params.clone(),
+            asked.params.clone(),
+        ),
+        (Subterm::InductType(own), Subterm::InductType(asked)) if own.name == asked.name => (
+            context
+                .induct_decl(&own.name)
+                .map(|family| family.arity().marks()),
+            own.params.clone(),
+            asked.params.clone(),
+        ),
+        _ => return Ok(()),
+    };
+    let marks = marks.unwrap_or_default();
+
+    for (position, (own, asked)) in own.iter().zip(&asked).enumerate() {
+        match marks.get(position) {
+            Some(Plicity::Witness) => named_through_witnesses(context, own, asked, slots, named),
+            _ => named_through_formers(context, own, asked, slots, named)?,
+        }
+    }
+
+    Ok(())
+}
+
+/// What the dictionary `asked` names of the premises `slots` the dictionary `own` is built from, added to `named`: where both are one witness applied, a premise standing as that witness's own premise is what `asked` gives it there, and a dictionary standing there is read in turn. A premise standing bare is named by unification, and a dictionary that is not the same witness applied names nothing.
+fn named_through_witnesses(
+    context: &Context,
+    own: &Term,
+    asked: &Term,
+    slots: &[MetavarId],
+    named: &mut Vec<(MetavarId, Term)>,
+) {
+    let (own, asked) = (solved(context, own), solved(context, asked));
+    let (Subterm::Apply(own), Subterm::Apply(asked)) = (&*own, &*asked) else {
+        return;
+    };
+    let same = match (&*solved(context, &own.head), &*solved(context, &asked.head)) {
+        (Subterm::Instance(own), Subterm::Instance(asked)) => own.name == asked.name,
+        (own, asked) => own == asked,
+    };
+    if !same || own.arguments.len() != asked.arguments.len() {
+        return;
+    }
+
+    for (own, asked) in own.arguments.iter().zip(&asked.arguments) {
+        if own.plicity != Plicity::Witness || asked.plicity != Plicity::Witness {
+            continue;
+        }
+        match &*solved(context, &own.term) {
+            Subterm::Metavar(metavar) if slots.contains(&metavar.id) => {
+                named.push((metavar.id, asked.term.clone()));
+            }
+            _ => named_through_witnesses(context, &own.term, &asked.term, slots, named),
+        }
+    }
+}
+
+/// Instantiate a table hit: fresh metavariables for `@` binders, recursive goals for `use` premises, then unify the result type against the goal (which checks the parameters past the head), a premise the goal's dictionary names taken from it first ([`named_through_formers`]). Premise goals run through the same algorithm; a premise that parks leaves its metavariable in the built term, spliced once it solves.
 fn instantiate(
     context: &mut Context,
     witness: &Witness,
@@ -905,6 +990,18 @@ fn instantiate(
         }
         _ => (Vec::new(), Vec::new(), Vec::new(), signature),
     };
+
+    // A premise the goal's dictionary names through the witness the head builds its own with is the goal's, before the two are unified: applied to a premise yet to be found, that witness is stuck where the goal's computes, and the unification that names a premise standing bare cannot name this one.
+    let slots = premises.iter().map(|(slot, ..)| *slot).collect::<Vec<_>>();
+    if !slots.is_empty() {
+        let mut named = Vec::new();
+        named_through_formers(context, &terminal, goal, &slots, &mut named)?;
+        for (slot, dictionary) in named {
+            if context.metavar_solution(slot).is_none() {
+                context.solve_metavar(slot, dictionary);
+            }
+        }
+    }
 
     // Instantiated premise types must reflect solutions the terminal unification lands, so unify first, then resolve premises.
     match commit_match(context, &terminal, goal)? {
