@@ -220,7 +220,10 @@ pub(super) struct Held {
     pub own: usize,
 }
 
-/// A definition `term` applies to every argument its leading lambdas take, where it files a field lambda's summary, so a field holding it holds that definition's parts ([`group_parts`]) and the leading lambdas whose record holds it answer it held.
+/// How many field lambdas' summaries a definition may file and be held at a field ([`held_application`]). A field holding one brings its parts to the record that holds it, its own held parts among them, so along a chain of records each holding the one before it at two fields they would double at each record. Past the bound the field is read as any term, the definition applied and its record escaping, so a record's parts grow with its fields and not with the routes through them.
+const HELD_LIMIT: usize = 64;
+
+/// A definition `term` applies to every argument its leading lambdas take, where it files the summaries of field lambdas, at most `HELD_LIMIT` of them, so a field holding it holds that definition's parts ([`group_parts`]) and the leading lambdas whose record holds it answer it held.
 pub struct Holding {
     pub callee: Global,
     pub given: Vec<Term>,
@@ -236,11 +239,12 @@ pub fn held_application<D: Driver>(driver: &D, term: &Term) -> Option<Holding> {
     };
     let applications = driver.applications(&instance.name)?;
     let leading = applications.part(&[])?;
-    let holds = leading.arity() == given.len()
-        && applications
-            .parts()
-            .iter()
-            .any(|part| !part.path().is_empty());
+    let fields = applications
+        .parts()
+        .iter()
+        .filter(|part| !part.path().is_empty())
+        .count();
+    let holds = leading.arity() == given.len() && (1..=HELD_LIMIT).contains(&fields);
     holds.then(|| Holding {
         callee: instance.name,
         given: given.clone(),
@@ -255,6 +259,7 @@ pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Vec<Par
         let (params, types, body) = peel(driver, group.member_body(member));
         open_member(driver, member, params, types, &body, &mut parts);
     }
+    curios_tracing::sample!("totality::parts", parts.len());
     parts
 }
 
@@ -279,6 +284,7 @@ pub(super) fn open_definition<D: Driver>(
     }
     let mut parts = Vec::new();
     open_member(driver, 0, params, types, &body, &mut parts);
+    curios_tracing::sample!("totality::parts", parts.len());
     Ok(Some(parts))
 }
 
