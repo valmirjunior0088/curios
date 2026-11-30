@@ -2,7 +2,7 @@
 //!
 //! **A group is a process.** What a run draws — the keys its maps hash with, the addresses it is handed, its restore of the prelude — differs between processes, so the span between groups is the span between processes; inside one, the harness turns the contestants a measurement compares round-robin.
 //!
-//! **Built in release.** A figure is the compiler a user runs, without the checks a debug build keeps, which move counts as well as times: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build.
+//! **Built in release.** A figure is the compiler a user runs, without the checks a debug build keeps, which move counts as well as times: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. The `curios` a measurement runs beside it is built first, in an invocation of its own, so that no feature the bench asks of a dependency the two share reaches the compiler that ships.
 
 #[cfg(test)]
 mod tests;
@@ -35,20 +35,23 @@ struct Target {
     name: String,
 }
 
-/// Build the bench in release, and the shipped `curios` beside it, which a measurement of the language server runs as its server, and name the executable a group sits in.
+/// Build the shipped `curios` in release and then the bench beside it, and name the executable a group sits in. A measurement runs that `curios` as its language server and as the compiler of the programs it starts as processes, so each is built in a Cargo invocation of its own: built in the bench's, the compiler takes the features the bench's twin runner asks of Wasmtime, and the launcher it embeds refuses the machine code it then compiles.
 fn built(root: &Path) -> Result<PathBuf, String> {
+    released(root, "curios")?;
+
+    released(root, "xbench")
+}
+
+/// Build the binary `package` names in release, in a Cargo invocation of its own, and name its executable.
+fn released(root: &Path, package: &str) -> Result<PathBuf, String> {
     let built = Command::new("cargo")
         .args([
             "build",
             "--release",
             "--package",
-            "xbench",
+            package,
             "--bin",
-            "xbench",
-            "--package",
-            "curios",
-            "--bin",
-            "curios",
+            package,
             "--message-format=json-render-diagnostics",
         ])
         .current_dir(root)
@@ -57,15 +60,15 @@ fn built(root: &Path) -> Result<PathBuf, String> {
         .output()
         .map_err(|error| format!("cargo did not start: {error}"))?;
     if !built.status.success() {
-        return Err(format!("the bench did not build: {}", built.status));
+        return Err(format!("`{package}` did not build: {}", built.status));
     }
 
     String::from_utf8_lossy(&built.stdout)
         .lines()
         .filter_map(|line| serde_json::from_str::<Built>(line).ok())
-        .filter(|built| built.reason == "compiler-artifact" && built.target.name == "xbench")
+        .filter(|built| built.reason == "compiler-artifact" && built.target.name == package)
         .find_map(|built| built.executable)
-        .ok_or_else(|| "cargo named no executable of the bench".to_string())
+        .ok_or_else(|| format!("cargo named no executable of `{package}`"))
 }
 
 /// One group of `measurement`: a process of `bench` of its own, and the readings it printed, or why it failed, in which case nothing is filed.
