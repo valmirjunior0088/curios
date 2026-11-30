@@ -879,6 +879,16 @@ impl Made {
         }
     }
 
+    /// This name as it is made, with every term hash-consed against `sharing` — see [`Definitions::shared`].
+    pub fn shared(&self, sharing: &Sharing) -> Self {
+        Self {
+            value_sort: self.value_sort.as_ref().map(|sort| sharing.share(sort)),
+            type_: sharing.share(&self.type_),
+            body: sharing.share(&self.body),
+            ..self.clone()
+        }
+    }
+
     /// The value constructors of the family `owner` whose entry is `declaration`, one to a case in declaration order, each made by [`Made::constructor`].
     pub fn constructors(
         owner: Qualifier,
@@ -1005,6 +1015,14 @@ impl RecItem {
 
     pub fn universe_context(&self) -> &UniverseContext {
         &self.universe_context
+    }
+
+    /// What the member at `member` is read by: its type, each reference it makes to the group a projection out of it, and its own projection, which its name unfolds to. Made anew at each asking.
+    pub fn member(&self, member: usize) -> (Term, Term) {
+        (
+            self.group.member_type(member),
+            Term::rec_proj(self.group.clone(), member),
+        )
     }
 
     /// The item's universe context, to restate in place: no count of the item reads it.

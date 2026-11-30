@@ -469,6 +469,7 @@ impl<'s> Context<'s> {
     /// Publish a finished item: bind each of its names to what it elaborated to and file the registry entries it declares, each zonked ([`zonk_published`](crate::zonk_published)) and consed in the table the unit's declarations are published through (`Underway::published`). What another declaration reads of this one then holds no metavariable of the state it was elaborated in, which the next declaration replaces, and is the form its unit stores, one node for each structure as it is spelled under no position, whether it was elaborated here or taken from a record. The item the unit holds keeps its positions: the declaration's own judgments and its erasure read those.
     pub(crate) fn publish(&mut self, published: &Published) {
         let published = &self.consed(published);
+        let sharing = self.underway.published.clone();
         for (name, declaration) in &published.induct_decls {
             self.update_induct(name, declaration.clone());
         }
@@ -504,12 +505,14 @@ impl<'s> Context<'s> {
             Item::Rec(rec) => {
                 for (index, definition) in rec.exports().iter().enumerate() {
                     let name = definition.name;
-                    let type_ = rec.group().member_type(index);
+                    // Made of the consed group and so outside the table: opening a member's type builds what mentions the group again.
+                    let (type_, projection) = rec.member(index);
+                    let type_ = sharing.share(&type_);
                     self.redeclare(&name, &type_);
                     self.set_universe_context(&name, rec.universe_context().clone());
                     self.define_published(
                         &name,
-                        &Term::rec_proj(rec.group().clone(), index),
+                        &sharing.share(&projection),
                         Some(&definition.kind),
                         definition.proof,
                     );
@@ -526,18 +529,17 @@ impl<'s> Context<'s> {
         }
         // A declaration's formers and a family's constructors are names its item declares and holds no definition of: each declared here and bound to what the entry just published makes of it, consed with it, at its declaration's universes, and total by construction.
         let item = self.carrying(published.item.clone());
-        let sharing = self.underway.published.clone();
         for made in item.formers().into_iter().chain(item.constructors()) {
+            let made = made.shared(&sharing);
             let name = made.name;
             self.forget(&name);
-            self.declare(&name, &sharing.share(&made.type_));
-            self.define_published(&name, &sharing.share(&made.body), None, false);
+            self.declare(&name, &made.type_);
+            self.define_published(&name, &made.body, None, false);
             self.set_universe_context(&name, made.universe_context.clone());
             self.record_definition_totality(&name, curios_core::Totality::Total);
-            self.typing.program.record_definition_value_sort(
-                &name,
-                made.value_sort.map(|sort| sharing.share(&sort)).as_ref(),
-            );
+            self.typing
+                .program
+                .record_definition_value_sort(&name, made.value_sort.as_ref());
         }
     }
 

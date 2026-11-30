@@ -170,14 +170,7 @@ impl Places {
             .and_then(|held| held.member.as_deref())
             .expect("a member of a group the module holds");
 
-        cell.get_or_init(|| {
-            let index = member as usize;
-
-            (
-                rec.group().member_type(index),
-                Term::rec_proj(rec.group().clone(), index),
-            )
-        })
+        cell.get_or_init(|| rec.member(member as usize))
     }
 
     /// The name `name`, which `item` makes of an entry it holds, as the entry makes it ([`Item::made`]): a former or a constructor, kept from the first time it is asked for.
