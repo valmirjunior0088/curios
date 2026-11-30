@@ -1,6 +1,6 @@
 //! What an arm learns from a guard: the dual its false arm proves, a bound across the successor seam, and the definition the guard answers.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A refinement on a boolean connective reaches every spelling of the scrutinee that reduces to it. `x && g(7)` is the scrutinee; the occurrence is spelled `x && h(7)`, with `h` a different function folding to the same `true`, so the written key misses and the two have to meet through their canonical forms — every operand reduced, on both sides. That is the form each checker's `refined_reduct` brings a probed value and an entry's key to, which is what keeps them reaching the same occurrences when `&&` leaves its right operand as written behind a stuck left. The connectives are tagged in `Term::head_key`: untagged, an operator-spelled scrutinee would register a key nothing looks up, and not even `x && g(7)` itself would refine.
 //
@@ -358,4 +358,139 @@ fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
             && unlaid(&elaborated).contains(&unlaid("#{goal = #NatType} match true")),
         "{elaborated}"
     );
+}
+
+/// A scrutinee as the fixtures below write one over a call: the call's answer's type, what is read of the answer, and what an answer holding `3` there is.
+const READ: [(&str, &str, &str); 2] = [("{Nat, Nat}", ".0", "(3, m)"), ("Nat", "", "3")];
+
+/// An arm on a projection is followed into a match on a variable its base names, as an arm on a call is: under `g(i).0` at `3`, the `0` arm of a match on `i` holds `g(0).0 == 3`.
+///
+/// Mutation-checked: with the elaborator neither restating an equation on a projection nor putting a projection to a reduced spelling, the proof about `g(0).0` is refused.
+#[test]
+fn a_projections_fact_holds_under_a_match_on_a_variable_it_names() {
+    for (answer, read, value) in READ {
+        let source = fill!(
+            r#"
+            use /std/{Nat};
+            use /std/Bool/{True, Holds};
+
+            let restated(i: Nat, g: (Nat) -> ${answer}) -> Nat =>
+                match g(i)${read}
+                | 3 =>
+                    match i
+                    | 0 => let _: Holds(g(0)${read} == 3) = True/qed(); 0
+                    | _ + 1 => 1
+                    end
+                | _ => 2
+                end;
+
+            /std/print(Nat/to_str(restated(0, (m) => ${value})))
+            "#,
+            answer,
+            read,
+            value
+        );
+
+        assert_eq!(run(&source), b"0", "g(i){read}");
+    }
+}
+
+/// An arm on a projection answers the projection of another spelling of its base, as an arm on a call answers another spelling of the call: under `g(i).0` at `3`, `g(i + 0).0 == 3`.
+///
+/// Mutation-checked: with the elaborator putting no projection to a reduced spelling, the proof about `g(i + 0).0` is refused.
+#[test]
+fn a_projections_fact_answers_another_spelling_of_its_base() {
+    for (answer, read, value) in READ {
+        let source = fill!(
+            r#"
+            use /std/{Nat};
+            use /std/Bool/{True, Holds};
+
+            let respelled(i: Nat, g: (Nat) -> ${answer}) -> Nat =>
+                match g(i)${read}
+                | 3 => let _: Holds(g(i + 0)${read} == 3) = True/qed(); 0
+                | _ => 1
+                end;
+
+            /std/print(Nat/to_str(respelled(0, (m) => ${value})))
+            "#,
+            answer,
+            read,
+            value
+        );
+
+        assert_eq!(run(&source), b"0", "g(i){read}");
+    }
+}
+
+/// A form that drops a binder only through an arm around a guard is not put to the guard, whether the arm is on a projection or on a call, since the filter in front of an equation reads with none in force: the proof is refused where it is written, in both, and not by the certifier.
+///
+/// Mutation-checked: with the elaborator's filter reading under the equation on `p(n).0`, the program is refused by the certifier alone.
+#[test]
+fn a_form_an_outer_arm_alone_rids_of_a_binder_is_refused_where_it_is_written() {
+    for (answer, read, _) in READ {
+        let error = error(&fill!(
+            r#"
+            use /std/{Nat};
+            use /std/Bool/{True, Holds};
+
+            let filtered(n: Nat, b: Nat, c: Nat, p: (Nat) -> ${answer}, f: (Nat) -> Nat) -> Nat =>
+                match p(n)${read}
+                | 0 =>
+                    match f(b) < 5
+                    | true => let _: Holds(f(b + p(n)${read} * c) < 5) = True/qed(); 0
+                    | false => 1
+                    end
+                | _ => 2
+                end;
+
+            /std/print("ok")
+            "#,
+            answer,
+            read
+        ));
+
+        assert!(
+            error.contains("type mismatch") && !error.contains("certifier refusal"),
+            "expected the elaborator to refuse the proof over p(n){read}, got: {error}"
+        );
+    }
+}
+
+/// An arm on a projection that an inner arm's solution closes is in force no longer, as a guard it closes is not: with `v` solved to `(3, 4)`, `v.0` is `3`, and a proof that it is `5` is refused where it is written.
+///
+/// Mutation-checked: with the elaborator leaving the closed equation in force, the program is accepted.
+#[test]
+fn an_arm_on_a_projection_a_solution_closes_proves_nothing() {
+    for (binders, scrutinee, case, claim) in [
+        ("v: {Nat, Nat}, h: Eq()(v, (3, 4))", "v.0", "5", "v.0 == 5"),
+        ("k: Nat, h: Eq()(k, 7)", "k < 5", "true", "k < 5"),
+    ] {
+        let error = error(&fill!(
+            r#"
+            use /std/{Nat, Eq};
+            use /std/Bool/{True, Holds};
+
+            let closed(${binders}) -> Nat =>
+                match ${scrutinee}
+                | ${case} =>
+                    let refl() = h;
+                    let _: Holds(${claim}) = True/qed();
+                    0
+                | _ => 1
+                end;
+
+            /std/print("ok")
+            "#,
+            binders,
+            scrutinee,
+            case,
+            claim
+        ));
+
+        assert!(
+            error.contains("type mismatch") && !error.contains("certifier refusal"),
+            "expected the elaborator to refuse `{claim}`, got: {error}"
+        );
+    }
 }

@@ -17,9 +17,9 @@ use {
         solve_indices,
     },
     curios_core::{
-        Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Extent, Field, Free, Func, FuncType,
-        Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Proj, Quality, ReduceError,
-        Sort, Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
+        Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Extent, Free, Func, FuncType, Global,
+        Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
+        Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
     },
     std::{
         cell::RefCell,
@@ -1344,35 +1344,16 @@ fn retry_checking(
     Ok(())
 }
 
-/// `term`, a chain of projections rooted at a local `let`, with its root spelled as the `let`'s definition: what the certifier, reading the scrutinee by value, matches on. Nothing where the chain roots at anything else.
-fn through_definition(context: &Context, term: &Term) -> Option<Term> {
-    let mut fields = Vec::new();
-    let mut root = term;
-    while let Subterm::Proj(Proj { head, field }) = &**root {
-        fields.push(field.clone());
-        root = head;
-    }
-    let Subterm::Var(var) = &**root else {
-        return None;
-    };
-    let definition = context.definition_body(var.as_free()?)?.clone();
-
-    Some(fields.into_iter().rev().fold(definition, |head, field| {
-        Term::from(Subterm::Proj(Proj { head, field }))
-    }))
-}
-
-/// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Three keyings, by head shape:
+/// Register a counterfactual match-arm refinement of a scrutinee, so a context hypothesis whose type mentions it reduces at the arm's value. The frame holding the refinement is scoped to the arm, so the (counterfactual) assumption does not leak. Two keyings, by head shape:
 ///
 /// - a `Var` reduces to the value (`refine`), and a local `let`'s definition is refined to the same value in turn: the certifier reads a scrutinee by value, so the one it matches on is the definition, and a name refined alone disagrees with the definition it unfolds to — the solver reifies a local definition into the solution it stores, and that spelling saw nothing;
-/// - a projection — a `Bool`/`Nat` match on a tuple field, a character's code, a string's bytes — refines that projection (`refine_projection`), and where the chain of projections it ends roots at a local `let`, however deep, the same chain over the definition in turn, for the reason a `let`-bound variable's definition is;
-/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)` — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), where an occurrence spelled otherwise is met at the entry's reduced spelling.
+/// - any other head — a stuck application like `classify(c)` / `Nat/in_range(...)`, or a projection, which a `Bool`/`Nat` match on a tuple field, a character's code or a string's bytes scrutinizes — is recorded as written in the term-keyed scrutinee store (`refine_scrutinee`), and beside it as the certifier spells it over the values of the local definitions it names. An occurrence spelled otherwise is met at the entry's reduced spelling.
 ///
 /// A scrutinee's *indices* are not refined here: an arm solves their equations with `curios_analysis::solve_indices`, the certifier's own function, and records the variables it solves. Keying a non-variable index — a constructor, a stuck application — as an equation on the index itself would record the reverse of what the inverter pins, or a fact the certifier does not have.
 ///
 /// Nothing is recorded under a spelling [`records_case_equation`] refuses — one that mentions no local, which is where the certifier records none either — judged on the scrutinee as the certifier spells it, its local definitions substituted and the variables the arms around it refined spelled as their values ([`Context::certifier_spelling`]), and again on each spelling the term-keyed store would hold: an equation one checker records and the other does not reads a dead arm two ways.
 ///
-/// All three rest on one premise — the arm is reached only when the scrutinee *equals* the case's value — and every scrutinee has it, because a term of non-`Io` type denotes one value.
+/// Both rest on one premise — the arm is reached only when the scrutinee *equals* the case's value — and every scrutinee has it, because a term of non-`Io` type denotes one value.
 ///
 /// That is a typing fact, not an analysis, because every host operation returns `Io`. `Box/get(b)` denotes differently before and after a `Box/set`, and an equation for it would read one term as `true` in one arm and `false` in a nested one — an equation between two `Bool` literals, and from there a closed inhabitant of `False` — but it has type `Io(T)`, which is opaque and has no cases, so it cannot be a scrutinee at all. And no inhabitant of `(Bool) -> Bool` performs an effect, so `f(true)` fixes a value for every possible caller binding, a binder `f` included.
 pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(), Error> {
@@ -1388,19 +1369,6 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
             context.refine(name, value);
             if let Some(definition) = context.definition_body(name).cloned() {
                 refine_head(context, &definition, value)?;
-            }
-        }
-        Subterm::Proj(Proj {
-            head,
-            field: field @ (Field::Tuple(index) | Field::Struct(_, index)),
-        }) => {
-            context.refine_projection(head.clone(), *index, value.clone());
-            if let Some(definition) = through_definition(context, head) {
-                let projected = Term::from(Subterm::Proj(Proj {
-                    head: definition,
-                    field: field.clone(),
-                }));
-                refine_head(context, &projected, value)?;
             }
         }
         _ => {
@@ -1552,7 +1520,7 @@ fn contradicted_guard(context: &mut Context, head: &Term, value: &Term) -> Optio
     None
 }
 
-/// The spellings a scrutinee that is neither a variable nor a projection is met by, each with the term it was registered from: as written, and resolved through a concept dispatch where it has one. The written key is read from `keyed`, which is `head` or a spelling of it the key reads alike, as its universes erased ([`Context::erased_by_value`]).
+/// The spellings a scrutinee that is no variable is met by, each with the term it was registered from: as written, and resolved through a concept dispatch where it has one. The written key is read from `keyed`, which is `head` or a spelling of it the key reads alike, as its universes erased ([`Context::erased_by_value`]).
 fn scrutinee_spellings(
     context: &mut Context,
     head: &Term,

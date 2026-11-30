@@ -12,9 +12,9 @@
 
 use {
     super::{
-        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptWindow, Prefix, Probes,
-        ProjectionEntry, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
-        refined_through, refinements_within, stand,
+        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptWindow, KeyHead, Prefix,
+        Probes, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at, refined_through,
+        refinements_within, stand,
     },
     crate::DefinedGroup,
     crate::{
@@ -23,10 +23,7 @@ use {
         locals_outside_spines, read_outside_spines,
     },
     curios_common::Keyed,
-    curios_core::{
-        Free, Global, HeadTag, Mention, RecGroup, Term, UniverseContext, Universes,
-        project_erased_universes,
-    },
+    curios_core::{Free, Global, Mention, RecGroup, Term, UniverseContext, Universes},
     std::{
         cell::RefCell,
         collections::{BTreeMap, HashMap},
@@ -745,20 +742,6 @@ impl<'s> Frames<'s> {
             .or_else(|| self.in_scope(name).map(|defined| defined.universe_context))
     }
 
-    /// The entry a projection's counterfactual match-arm refinement is registered under, from the frames no settlement withholds.
-    ///
-    /// The whole entry rather than its value, for the reason [`Frames::scrutinee_entry`] gives: the key cannot decide a universe instance, so the read above compares the unerased bases instead.
-    pub fn projection_entry(&self, base: &Term, index: usize) -> Option<&ProjectionEntry> {
-        let projected = Keyed::new((project_erased_universes(base), index));
-        self.refined_in_view().find_map(|frame| {
-            let entry = frame.refinement_projections.get(&projected);
-            if entry.is_some() {
-                self.mark(frame.number);
-            }
-            entry
-        })
-    }
-
     /// Register a counterfactual match-arm refinement of a variable. Unlike a definition, this is the arm's alone: a judgment made for a metavariable born outside the arm stands on frames that hold none of it. The façade clears the caches first.
     pub fn refine(&mut self, name: &Free, term: &Term) {
         let frame = self.innermost();
@@ -766,19 +749,7 @@ impl<'s> Frames<'s> {
         forget_settled_windows(frame);
     }
 
-    /// Register a counterfactual refinement of a projection (`refine_head` on a `Proj` scrutinee). The façade clears the caches first.
-    pub fn refine_projection(&mut self, base: Term, index: usize, value: Term) {
-        let frame = self.innermost();
-        frame.refinement_projections.insert(
-            Keyed::new((project_erased_universes(&base), index)),
-            ProjectionEntry {
-                original: base,
-                value,
-            },
-        );
-        forget_settled_windows(frame);
-    }
-    /// Register a counterfactual refinement of a stuck-application scrutinee (`refine_head` on a non-key head). `canonical` is the cheap key (as written, metas and universes normalized); `original` is the unerased spelling a settlement reduces; `value` is the arm's constructor. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because `value` is a constructor of the scrutinee's inductive, a normal form. The façade clears the caches first.
+    /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). `canonical` is the cheap key (as written, metas and universes normalized); `original` is the unerased spelling a settlement reduces; `value` is the arm's constructor. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because `value` is a constructor of the scrutinee's inductive, a normal form. The façade clears the caches first.
     pub fn refine_scrutinee(&mut self, canonical: Term, entry: ScrutineeEntry) {
         let frame = self.innermost();
         // A key registered again is another entry, and what the one before it settled to is not its spelling.
@@ -797,15 +768,13 @@ impl<'s> Frames<'s> {
             .is_some_and(|top| !top.entries_aside.is_empty())
     }
 
-    /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each as the depth of the frame that registers it, its key and its entry: `None` where the step brings more, a frame shown whole that registers a variable's or a projection's refinement besides, or none ([`Frames::one_short`]).
+    /// The entries of the one equation the step from one equation short of `height` up to it brings into view, each as the depth of the frame that registers it, its key and its entry: `None` where the step brings more, a frame shown whole that refines a variable besides, or none ([`Frames::one_short`]).
     pub fn added_alone(&self, height: Height) -> Option<Vec<(usize, Term, ScrutineeEntry)>> {
         let (frame, equation) = match height.below {
             0 => {
                 let frame = height.frame.checked_sub(1)?;
                 let registering = self.frame_at(frame)?;
-                if !registering.refinements.is_empty()
-                    || !registering.refinement_projections.is_empty()
-                {
+                if !registering.refinements.is_empty() {
                     return None;
                 }
                 (frame, self.equations_held(frame).checked_sub(1)?)
@@ -969,13 +938,13 @@ impl<'s> Frames<'s> {
                 .chain(self.aside.iter().flatten())
                 .any(|top| top.scrutinees_through() > 0)
     }
-    /// Whether some registered scrutinee key shares `head` as its applied-head symbol. The second gate, past `Term::head_key`: only a head that is actually refined justifies building the candidate's key.
-    pub fn scrutinee_head_refined(&self, head: HeadTag) -> bool {
+    /// Whether some registered scrutinee key is told apart as `head` is ([`KeyHead`]). The second gate: only a head that is actually refined justifies building the candidate's key.
+    pub fn scrutinee_head_refined(&self, head: KeyHead) -> bool {
         self.refined_everywhere().any(|frame| {
             frame
                 .refinement_scrutinees
                 .keys()
-                .any(|key| key.head_key() == Some(head))
+                .any(|key| head.tells(key))
         })
     }
 
@@ -1122,18 +1091,6 @@ impl<'s> Frames<'s> {
         variables.into_iter().collect()
     }
 
-    /// The projections the arms in the window refine, each as the term it projects beside the value the projection stands for.
-    pub fn projection_refinements(&self) -> Vec<(Term, Term)> {
-        self.refined_in_view()
-            .flat_map(|frame| {
-                frame.refinement_projections.iter().map(|(_, entry)| {
-                    self.mark(frame.number);
-                    (entry.original.clone(), entry.value.clone())
-                })
-            })
-            .collect()
-    }
-
     /// Whether `canonical` is a scrutinee key registered in a frame a judgment standing on held frames set aside, and in none that stands: a guard the judgment's own frames register is its own, whether or not a settlement withholds it, and unfolds where it does not answer as it would with nothing set aside. A `Var`/`Proj` key stays neutral there for free (its refinement is not in view, so it does not unfold); an application key would otherwise unfold to its definition body and stop being a key. The reducer consults this to keep such a key neutral, so a solution committed where a guard is not in view stays a term the guard can still fire on where it is.
     pub fn is_key_set_aside(&self, canonical: &Term) -> bool {
         if !self.aside.is_empty() {
@@ -1175,7 +1132,7 @@ impl<'s> Frames<'s> {
 
     /// Begin withholding the refinements of the frame at depth `frame` and every frame inside it, but for the equations that frame registered before the one numbered `equation`, returning what was withheld before: the bracket intrinsic for `Context::with_equations_withheld_from`, the view the entry of that equation settles its own spelling in where its frame registered one before it — the view of its own height ([`Frames::own_bound`]).
     ///
-    /// The certifier's `Scope::hide_refinements_from`, which withholds from a position: an equation an arm registers beside another — the instances its solution restates, a catch-all's tests — is settled with the ones registered before it in view and the ones after it withheld, as the certifier settles it. The frame's variable and projection refinements stay withheld, as they are where its frame is withheld whole.
+    /// The certifier's `Scope::hide_refinements_from`, which withholds from a position: an equation an arm registers beside another — the instances its solution restates, a catch-all's tests — is settled with the ones registered before it in view and the ones after it withheld, as the certifier settles it. The frame's refinements of variables stay withheld, as they are where its frame is withheld whole.
     pub fn withhold_from_equation(&mut self, frame: usize, equation: usize) -> Withheld {
         self.install(Some(frame), Some((frame, equation)), None)
     }
@@ -1262,7 +1219,7 @@ impl<'s> Frames<'s> {
         })
     }
 
-    /// The height up to which the entry of the equation numbered `equation` in the frame at depth `frame` reads its own spelling: the one past it, or past its frame where it is the last its frame holds. At a height past that one, a probe reads its spelling settled again ([`Frames::withhold_equation`]); the equations its frame registers after it, and the frame's other refinements, are what such a height adds to its own.
+    /// The height up to which the entry of the equation numbered `equation` in the frame at depth `frame` reads its own spelling: the one past it, or past its frame where it is the last its frame holds. At a height past that one, a probe reads its spelling settled again ([`Frames::withhold_equation`]); the equations its frame registers after it, and the frame's refinements of variables, are what such a height adds to its own.
     pub fn own_bound(&self, frame: usize, equation: usize) -> Height {
         match equation + 1 >= self.equations_held(frame) {
             true => Height::whole(frame + 1),
@@ -1367,7 +1324,7 @@ pub struct Withheld {
     masked: Option<(usize, usize)>,
 }
 
-/// A height: how much of the equations in force a view shows, as the certifier counts its equations, ordered frame first. It shows every frame before `frame` whole and, past them, the equations `frame` registers numbered below `below` ([`ScrutineeEntry::equation`]) and none of its other refinements; at `below` zero it shows nothing of `frame`.
+/// A height: how much of the equations in force a view shows, as the certifier counts its equations, ordered frame first. It shows every frame before `frame` whole and, past them, the equations `frame` registers numbered below `below` ([`ScrutineeEntry::equation`]) and none of its refinements of variables; at `below` zero it shows nothing of `frame`.
 ///
 /// **A frame's equations are heights of their own.** An arm registers several where its solution restates the equations in force, or where a catch-all passes several keys, and the certifier records each at a position of its own: a frame counted whole would read an equation registered before another at its own height, where the certifier settles it again with the later one in view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

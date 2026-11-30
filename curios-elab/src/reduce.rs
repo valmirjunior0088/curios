@@ -21,7 +21,7 @@ pub mod test_support;
 
 use {
     super::{
-        Context, Height, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
+        Context, Height, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
@@ -730,7 +730,7 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
 ///
 /// **The universe erasure is deliberate, and the exactness it gives up is recovered at the read rather than here.** `Type u` embeds a level in a term, so two instances of one applied definition can reduce to different values and erasing identifies them — which is why `curios-cert`'s key keeps its universes (`Scope::refine`, with `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance` as the fixture). Keeping them *here* would not be the repair: every polymorphic occurrence mints fresh universe metavariables (`UniverseSolver::instantiate`) and this walk materializes *term* metas only, so a verbatim key would split two occurrences of one scrutinee and the prelude would stop elaborating at `/std/List.crs`'s `match i < len(a)`, whose `true` arm supplies `/sys/List/get`'s implicit `ok` by exactly this refinement.
 ///
-/// The asymmetry with the certifier is *when*, not what. The rule is not in dispute — identify only terms already definitionally equal — and the certifier states it exactly because it judges a module whose levels are settled. This key is computed while they are still being solved: an arm records it on entry and it is then probed for as long as the arm stands, with metavariables solved in between. So "concrete levels kept apart, open ones held together" cannot be a property of a key at all; it is a property of a *comparison*, and the only step that happens after solving is the read. `Context::scrutinee_reduct` and `Context::proj_reduct` make it there, by committing a hit's two unerased spellings to one instance and declining the hit where they cannot be: the two then close together or the declaration is refused where its levels close, and a term the elaborator refined is one the certifier's key answers.
+/// The asymmetry with the certifier is *when*, not what. The rule is not in dispute — identify only terms already definitionally equal — and the certifier states it exactly because it judges a module whose levels are settled. This key is computed while they are still being solved: an arm records it on entry and it is then probed for as long as the arm stands, with metavariables solved in between. So "concrete levels kept apart, open ones held together" cannot be a property of a key at all; it is a property of a *comparison*, and the only step that happens after solving is the read. `Context::scrutinee_reduct` makes it there, by committing a hit's two unerased spellings to one instance and declining the hit where they cannot be: the two then close together or the declaration is refused where its levels close, and a term the elaborator refined is one the certifier's key answers.
 ///
 /// **Spelled as the arm spells it.** A variable an arm in force refined is read as its value ([`Context::spelled_as_refined`]), at a registration and at a probe alike: the certifier reads its arm with a case's solution substituted, an equation the arm restates is keyed at that instance ([`Context::restate_equations`]), and a term here may still name the variable.
 pub fn shallow_scrutinee(context: &Context, term: &Term) -> Term {
@@ -802,23 +802,16 @@ fn reduce_apply(context: &mut Context, apply: Apply) -> Result<Reduce, ReduceErr
 fn reduce_proj(context: &mut Context, proj: Proj) -> Result<Reduce, ReduceError> {
     let Proj { head, field } = proj;
     // Label projections are normally resolved (and rebuilt positionally) by elaborate. One path reaches here with a label still attached: `elaborate_apply` substitutes a *postponed* argument's raw surface term into the remaining telescope and the result type (that raw spelling is load-bearing — beta-reducing it through the result is what lets `expect` pin the metavariables the postponed slot is waiting on). If such an argument is a lambda whose body projects by label, beta-reduction here manufactures a label projection on a not-yet-solved head, which no earlier pass could have resolved. Leave it stuck rather than panicking: the conversion it sits under then fails as an ordinary mismatch at its origin extent, or succeeds once the slot is settled and re-opened.
-    let Some(index) = field.slot() else {
+    if field.slot().is_none() {
         return Ok(Reduce::Break(Term::from(Subterm::Proj(Proj {
             head,
             field,
         }))));
-    };
-
-    if let Some(value) = context.proj_reduct(&head, index) {
-        return Ok(Reduce::Continue(value));
     }
 
     // A projection demands the call it projects, and the demand is judged over the call's path ([`Subterm::called_member`]), not at the record the member answers: forced whole ([`force_rec`]), `lookup(leaf(k, v), h).0` is `k` and `lookup(t, h).0` stays folded. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`reduce_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again.
     let head = reduce(context, head)?;
     if head.is_folded() {
-        if let Some(value) = context.proj_reduct(&head, index) {
-            return Ok(Reduce::Continue(value));
-        }
         let folded = Term::from(Subterm::Proj(Proj { head, field }));
         let forced = force_rec(context, folded.clone())?;
 
@@ -831,13 +824,10 @@ fn reduce_proj(context: &mut Context, proj: Proj) -> Result<Reduce, ReduceError>
     // Which literal a slot reads is `project_literal`'s to say, as it is for the closed machine. Its flat view of a constructor value, slot `i + 1` being payload component `i`, is one nothing in this module builds (see [`reduce_match`]'s rejected alternative): it stays because a `Proj` over a constructor value can still arrive from elsewhere, and answering it is strictly better than leaving it stuck.
     match project_literal(&field, force_rec(context, head)?) {
         Ok(component) => Ok(Reduce::Continue(component)),
-        Err(head) => match context.proj_reduct(&head, index) {
-            Some(value) => Ok(Reduce::Continue(value)),
-            None => Ok(Reduce::Break(Term::from(Subterm::Proj(Proj {
-                head,
-                field,
-            })))),
-        },
+        Err(head) => Ok(Reduce::Break(Term::from(Subterm::Proj(Proj {
+            head,
+            field,
+        })))),
     }
 }
 
@@ -1169,7 +1159,7 @@ fn refined_spelling(context: &mut Context, term: &Term) -> Option<Term> {
 
 /// What the shallow key of `spelling` holds, as the answer for the probe it spells: the guard's literal, negated where `spelling` is a dual of the probe.
 fn shallow_answer(context: &mut Context, spelling: &Term, negated: bool) -> Option<Term> {
-    if !context.scrutinee_head_refined(spelling.head_key()?) {
+    if !context.scrutinee_head_refined(KeyHead::of(spelling)?) {
         return None;
     }
     let shallow = shallow_scrutinee(context, spelling);
@@ -1201,8 +1191,8 @@ fn refined_written(context: &mut Context, term: &Term) -> Written {
     // What a settlement recording its probes asks, whatever answers it: one height up, the equation that height adds is asked the same.
     context.record_written(term);
 
-    // Gated cheaply, on a refined applied-head symbol, before the term is keyed and looked up.
-    if let Some(head) = term.head_key()
+    // Gated cheaply, on a refined head or slot, before the term is keyed and looked up.
+    if let Some(head) = KeyHead::of(term)
         && context.scrutinee_head_refined(head)
     {
         let shallow = shallow_scrutinee(context, term);
@@ -1753,7 +1743,7 @@ fn spelled_below(
 
 /// The spelling of the entry `key` registered in `frame` at `height`, past its own, where it is its spelling one equation short of it: kept, with nothing reduced. The certifier's `kept_spelling`, at the elaborator's heights. `None` where it is not, and where no probe has asked for the spelling one equation short, which leaves it to be settled as before: kept only from what a probe has asked, a kept spelling stands where a settlement would have been paid, and keeping reduces nothing a settlement would not.
 ///
-/// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every entry it reads stands as it did**: the spelling at `height` is the entry's own spelling reduced on with every equation shown at `height` but its own in view, each read one equation short, and the one a height down is the same reduction without the equation `height` adds, each read a further equation short. A height that adds anything beside one equation — a frame shown whole with a variable's or a projection's refinement among its own — is settled, and so is the first height past the entry's own, and every height while an arm withholds or restates an entry registered outside it, since the entries in force at a height are then not the ones a spelling there was settled with.
+/// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every entry it reads stands as it did**: the spelling at `height` is the entry's own spelling reduced on with every equation shown at `height` but its own in view, each read one equation short, and the one a height down is the same reduction without the equation `height` adds, each read a further equation short. A height that adds anything beside one equation — a frame shown whole that refines a variable besides — is settled, and so is the first height past the entry's own, and every height while an arm withholds or restates an entry registered outside it, since the entries in force at a height are then not the ones a spelling there was settled with.
 fn kept_spelling(
     context: &mut Context,
     frame: usize,

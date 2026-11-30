@@ -1081,3 +1081,129 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
 
     assert_eq!(answered, Ok(term("true")));
 }
+
+/// An equation on a projection follows the solution an arm is checked under, as one on a call does: under `f(n).0` assumed `3`, an arm that solves `n` to `0` holds `f(0).0`. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with an equation on a projection not restated, `f(0).0` stays stuck under the arm.
+#[test]
+fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
+    let mut certifier = certifier();
+    let (locals, [written, at_zero]) = hypotheses(
+        &mut certifier,
+        "n: #NatType, f: (x: #NatType) -> #NatType",
+        "(f(n)).0, (f(0)).0",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(written, term("3"))
+            .expect("the equation records");
+        assert_ne!(
+            certifier.reduce(at_zero.clone()),
+            Ok(term("3")),
+            "the instance is no term the arm was written on, or the arm below proves nothing"
+        );
+
+        certifier.scoped(|certifier| {
+            certifier.restate_refinements(&[(locals[0], term("0"))]);
+            assert_eq!(certifier.reduce(at_zero.clone()), Ok(term("3")));
+        });
+    });
+}
+
+/// An equation on a projection answers a projection of another spelling of its base, which conversion holds one with it. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no projection put to a reduced spelling, `f(n + 0).0` stays stuck.
+#[test]
+fn a_projections_equation_answers_another_spelling_of_its_base() {
+    let mut certifier = certifier();
+    let [written, respelled] = under(
+        &mut certifier,
+        "n: #NatType, f: (x: #NatType) -> #NatType",
+        "(f(n)).0, (f(#NatAdd(n, 0))).0",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(written, term("3"))
+            .expect("the equation records");
+        assert_eq!(certifier.reduce(respelled.clone()), Ok(term("3")));
+    });
+}
+
+/// An equation's filter reads with no equation on a projection in force. Under `p(n).0` assumed `0` and then `f(b)` assumed `1`, the form `f(b + p(n).0 * c)` names `c` to the filter, which drops it only by the first, so the second is not asked of it. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the filter reading under the equation on `p(n).0`, the form is answered `1`.
+#[test]
+fn an_equations_filter_reads_with_no_projections_equation_in_force() {
+    let mut certifier = certifier();
+    let [projection, call, form] = under(
+        &mut certifier,
+        "n: #NatType, b: #NatType, c: #NatType, p: (x: #NatType) -> #NatType, f: (x: #NatType) -> #NatType",
+        "(p(n)).0, f(b), f(#NatAdd(b, #NatMul((p(n)).0, c)))",
+    );
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(projection, term("0"))
+            .expect("the outer equation records");
+        certifier.scoped(|certifier| {
+            certifier
+                .refine(call, term("1"))
+                .expect("the inner equation records");
+            assert_ne!(certifier.reduce(form.clone()), Ok(term("1")));
+        });
+    });
+}
+
+/// An equation on a projection that an arm's solution leaves naming no local is not recorded, as none is: under `v.0` assumed `5`, an arm that solves `v` to `(3, 4)` reads `(3, 4).0`, which computes. The elaborator's `reduce::refinement_tests` holds this proposition under this name, where the variable stays spelled.
+///
+/// Mutation-checked two ways. With the equation not restated, `v.0` still answers `5`. With an equation on a projection recorded whatever it names, `(3, 4).0` answers `5`.
+#[test]
+fn a_projections_equation_an_arm_closes_is_not_in_force() {
+    let mut certifier = certifier();
+    let (locals, [written, solution, closed]) =
+        hypotheses(&mut certifier, "v: #NatType", "(v).0, (3, 4), ((3, 4)).0");
+
+    certifier.scoped(|certifier| {
+        certifier
+            .refine(written.clone(), term("5"))
+            .expect("the equation records");
+        certifier.scoped(|certifier| {
+            certifier.restate_refinements(&[(locals[0], solution.clone())]);
+            assert_eq!(certifier.reduce(closed.clone()), Ok(term("3")));
+            for spelling in [&written, &closed] {
+                assert_eq!(certifier.refinement_of(spelling), None);
+            }
+        });
+    });
+}
+
+/// An equation on a projection answers before the base is reduced, as [`a_case_equation_answers_a_term_the_budget_cannot_reduce`] holds of a call. The elaborator's `reduce::refinement_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no projection asked about before it is taken apart, the subject is exhausted as the control is.
+#[test]
+fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
+    let budget = Cost::FRAME.get() * 4;
+    let projection = fill!("(#NatAdd(${chain}, n)).0,", chain = added("0", 100_000));
+
+    let mut control = Certifier::new(budget, SYNTAX);
+    let [unaffordable] = under(&mut control, "n: #NatType", &projection);
+    assert!(
+        control
+            .reduce(unaffordable)
+            .is_err_and(|spent| spent.is_exhausted()),
+        "the base has to be unaffordable, or the subject's answer proves nothing"
+    );
+
+    let mut subject = Certifier::new(budget, SYNTAX);
+    let [projection] = under(&mut subject, "n: #NatType", &projection);
+    let answered = subject.scoped(|certifier| {
+        certifier
+            .refine(projection.clone(), term("3"))
+            .expect("the equation records");
+        certifier.reduce(projection.clone())
+    });
+
+    assert_eq!(answered, Ok(term("3")));
+}

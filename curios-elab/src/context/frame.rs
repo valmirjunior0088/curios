@@ -1,6 +1,6 @@
 //! One frame of the context: what a binder scope adds, and the scope through it, as one value.
 //!
-//! A frame is entered where a scope opens and left where it closes ([`Frames`]). Each holds its refinements of a variable, of a projection and of a stuck application, the reduced spelling each of the last was settled to, why its arm is dead where it is, and whether it is an arm or a function's body.
+//! A frame is entered where a scope opens and left where it closes ([`Frames`]). Each holds its refinements of a variable and of any other scrutinee, the reduced spelling each of the last was settled to, why its arm is dead where it is, and whether it is an arm or a function's body.
 //!
 //! **A frame carries the scope through it.** A frame entered over another refers to it and carries what the local frames through it hold — the assumptions and the definitions by name, the locals and the witness binders in the order they were bound — in persistent maps it shares with the frame beneath: entering a frame copies nothing, a binding costs a map's logarithm, and a lookup asks the innermost frame and the base frame, walking no stack. The base frame is the elaboration's and carries only its own, so a frame held while a declaration is published reads the base frame as it stands. A frame's refinements are its own, which few frames register, and it links the nearest frame beneath that registers any, so a question put to every refinement in view walks only the frames that register one. The keys the frames through it set aside it carries as it carries the scope, so whether an arm inside a frame set one of that frame's entries aside is a lookup and walks none. A second link reaches the frame at any depth beneath in a logarithm of the depth, as in Myers' applicative random-access stack.
 //!
@@ -17,8 +17,8 @@ use {
     super::{BirthTelescope, Footing, Window},
     crate::DeadArm,
     curios_analysis::{Threshold, Thresholds},
-    curios_common::{Keyed, Ordered, Persistent},
-    curios_core::{DefinitionKind, Free, MetavarSpine, Term},
+    curios_common::{Ordered, Persistent},
+    curios_core::{DefinitionKind, Free, HeadTag, MetavarSpine, Subterm, Term},
     std::{
         cell::RefCell,
         collections::{HashMap, HashSet},
@@ -320,13 +320,37 @@ pub struct Stuck {
     pub read: Vec<(usize, Term)>,
 }
 
-/// One projection refinement: the base as *written* (unerased, so a probe at another universe instance can be told apart from the spelling the arm actually scrutinized), and the arm's value.
+/// What a term is told apart by before it is keyed and looked up among the entries: its head key, or its slot where it is a projection, which has none. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
 ///
-/// The key beside it is universes-erased, which is what lets two occurrences of one polymorphic base merge while their instances are still undecided. Erasure cannot tell one instance from another, so the base is kept whole and [`Context::proj_reduct`](crate::Context) holds the two to one instance at the read.
-#[derive(Debug, Clone, PartialEq)]
-pub struct ProjectionEntry {
-    pub original: Term,
-    pub value: Term,
+/// The elaborator's own, since the certifier compares each term it asks about and gates none: [`Term::head_key`] says more than what a probe is gated on, the spelling a dispatch resolves to and the form a settled comparison takes being read off it in both checkers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyHead {
+    Head(HeadTag),
+    Slot(usize),
+}
+
+impl KeyHead {
+    /// What `term` is told apart by, where it can be a key a probe asks for. A projection has no head key, so a term with one is read for it alone.
+    pub fn of(term: &Term) -> Option<Self> {
+        if let Some(head) = term.head_key() {
+            return Some(Self::Head(head));
+        }
+        match &**term {
+            Subterm::Proj(projection) => projection.field.slot().map(Self::Slot),
+            _ => None,
+        }
+    }
+
+    /// Whether `key` is told apart as `self` is. Asked of each key in force, so a key is read for what `self` is and for nothing else: a guard written through a concept applies a projection and has no head key, and [`KeyHead::of`] would read it again to find it no projection.
+    pub fn tells(self, key: &Term) -> bool {
+        match self {
+            Self::Head(head) => key.head_key() == Some(head),
+            Self::Slot(slot) => matches!(
+                &**key,
+                Subterm::Proj(projection) if projection.field.slot() == Some(slot)
+            ),
+        }
+    }
 }
 
 /// Entries by key, read back in the order they were recorded, persistent: a clone shares every entry, and a record into either leaves the other as it was.
@@ -437,9 +461,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Recorded<K, V> {
     }
 }
 
-/// The projection a refinement is registered under, its base's universe instances erased: told apart from another by its hash, so a probe compares no base but the one it asks for.
-pub type Projected = Keyed<(Term, usize)>;
-
 /// One name as the scope binds it: its type, its universe context, and the place of its binding among the locals.
 #[derive(Debug, Clone)]
 pub struct Binding {
@@ -491,8 +512,7 @@ pub struct Frame {
     next_witness: i64,
     /// Counterfactual match-arm refinements of a variable (`refine_head`), kept beside the definitions but suppressible: re-validation of a metavariable solution must keep stable definitions yet ignore these.
     refinements: Recorded<Free, Term>,
-    refinement_projections: Recorded<Projected, ProjectionEntry>,
-    /// Counterfactual refinements keyed by a *stuck application* scrutinee — a non-key match head (`classify(c)`, `Nat/in_range(...)`) that `refine_head` could not record. Keyed by the scrutinee as written, its metavariables and universes normalized (`reduce`'s `shallow_scrutinee`); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the two stores above, suppressed by the same flag.
+    /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Keyed by the scrutinee as written, its metavariables and universes normalized (`reduce`'s `shallow_scrutinee`); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
     refinement_scrutinees: Recorded<Term, ScrutineeEntry>,
     /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, under its key — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
     ///
@@ -552,7 +572,6 @@ impl Frame {
                 witnesses: Ordered::new(),
                 next_witness: 0,
                 refinements: Recorded::new(),
-                refinement_projections: Recorded::new(),
                 refinement_scrutinees: Recorded::new(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
@@ -590,7 +609,6 @@ impl Frame {
             witnesses: beneath.witnesses.clone(),
             next_witness: beneath.next_witness,
             refinements: Recorded::new(),
-            refinement_projections: Recorded::new(),
             refinement_scrutinees: Recorded::new(),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
@@ -608,9 +626,7 @@ impl Frame {
 
     /// Whether the frame registers a refinement of any kind.
     pub fn refined(&self) -> bool {
-        !self.refinements.is_empty()
-            || !self.refinement_projections.is_empty()
-            || !self.refinement_scrutinees.is_empty()
+        !self.refinements.is_empty() || !self.refinement_scrutinees.is_empty()
     }
 
     /// How many scrutinee entries this frame and the frames beneath it register.
@@ -621,9 +637,6 @@ impl Frame {
     /// Whether the two frames register the same refinements, of every kind and in the same order.
     fn refined_as(&self, other: &Frame) -> bool {
         self.refinements.same_as(&other.refinements)
-            && self
-                .refinement_projections
-                .same_as(&other.refinement_projections)
             && self
                 .refinement_scrutinees
                 .same_as(&other.refinement_scrutinees)
@@ -736,7 +749,6 @@ impl fmt::Debug for Frame {
             .field("number", &self.number)
             .field("depth", &self.depth)
             .field("refinements", &self.refinements)
-            .field("refinement_projections", &self.refinement_projections)
             .field("refinement_scrutinees", &self.refinement_scrutinees)
             .field("arm", &self.arm.is_some())
             .field("body", &self.body)
@@ -849,9 +861,6 @@ pub fn refinements_within(these: &[&Frame], those: &[&Frame]) -> bool {
             frame
                 .refinements
                 .within(those.iter().map(|other| &other.refinements))
-                && frame
-                    .refinement_projections
-                    .within(those.iter().map(|other| &other.refinement_projections))
                 && frame
                     .refinement_scrutinees
                     .within(those.iter().map(|other| &other.refinement_scrutinees))

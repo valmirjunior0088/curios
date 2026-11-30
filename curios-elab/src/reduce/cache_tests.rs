@@ -24,7 +24,7 @@ fn define_invalidates_cached_reduction() {
 }
 
 #[test]
-fn refine_projection_invalidates_cached_reduction() {
+fn refining_a_projection_invalidates_its_cached_reduction() {
     let mut context = context();
     let r = context.fresh(Some("r"));
     let proj: Term = Term::proj(Term::free_var(&r), 0);
@@ -33,7 +33,7 @@ fn refine_projection_invalidates_cached_reduction() {
     assert_eq!(reduce(&mut context, proj.clone()), Ok(proj.clone()));
 
     // Refining the projection must clear the cache.
-    context.refine_projection(Term::free_var(&r), 0, nat(1));
+    refine_head(&mut context, &proj, &nat(1)).expect("the equation registers");
     assert_eq!(reduce(&mut context, proj), Ok(nat(1)));
 }
 

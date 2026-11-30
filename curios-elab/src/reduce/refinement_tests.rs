@@ -3,17 +3,17 @@
 use {
     super::test_support::*,
     crate::*,
-    curios_core::{Free, Intrinsic, Level, Term, UniverseMetaId, UniverseRole},
+    curios_analysis::test_support::*,
+    curios_core::{Cost, Exhaustion, Free, Intrinsic, Level, Term, UniverseMetaId, UniverseRole},
 };
 
 #[test]
 fn proj_refinement_lookup() {
     let mut context = context();
     let r = context.fresh(Some("r"));
-
-    context.refine_projection(Term::free_var(&r), 0, nat(1));
-
     let term: Term = Term::proj(Term::free_var(&r), 0);
+
+    refine_head(&mut context, &term, &nat(1)).expect("the equation registers");
 
     assert_eq!(reduce(&mut context, term.clone()), Ok(nat(1)));
 }
@@ -87,23 +87,29 @@ fn scrutinee_refinement_does_not_fire_at_another_ground_universe_instance() {
     assert_eq!(reduce(&mut context, probe.clone()), Ok(probe));
 }
 
-/// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] over the projection store, which keys the same way and keeps no unerased spelling of its own.
+/// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] over a projection, whose key erases the universes of its base.
 #[test]
 fn projection_refinement_does_not_fire_at_another_ground_universe_instance() {
     let mut context = context();
     let record_binder = nominal("record");
-    let at = |level: Level| Term::apply(Term::instance(record_binder, vec![level]), [nat(0)]);
+    // Applied to a local, for the reason the scrutinee case below is.
+    let x = context.fresh(Some("x"));
+    let at = |level: Level| {
+        let base = Term::apply(
+            Term::instance(record_binder, vec![level]),
+            [Term::free_var(&x)],
+        );
+        Term::proj(base, 0)
+    };
     let registered = at(Level::zero());
-    let probe = Term::proj(
-        at(Level::zero().succ().expect("level zero has a successor")),
-        0,
-    );
-    context.refine_projection(registered, 0, nat(1));
+    let probe = at(Level::zero().succ().expect("level zero has a successor"));
+    let canonical = shallow_scrutinee(&context, &registered);
+    context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
 
     assert_eq!(reduce(&mut context, probe.clone()), Ok(probe));
 }
 
-/// [`scrutinee_refinement_holds_fresh_universe_instances_to_one`] over the projection store.
+/// [`scrutinee_refinement_holds_fresh_universe_instances_to_one`] over a projection.
 #[test]
 fn projection_refinement_holds_fresh_universe_instances_to_one() {
     let mut context = context();
@@ -111,17 +117,18 @@ fn projection_refinement_holds_fresh_universe_instances_to_one() {
     // Applied to a local, for the reason the scrutinee case is.
     let x = context.fresh(Some("x"));
     let (registered_at, probed_at) = fresh_instances(&mut context);
-    let registered = Term::apply(
-        Term::instance(record_binder, vec![Level::meta(registered_at)]),
-        [Term::free_var(&x)],
-    );
-    let probe = Term::apply(
-        Term::instance(record_binder, vec![Level::meta(probed_at)]),
-        [Term::free_var(&x)],
-    );
-    context.refine_projection(registered, 0, nat(1));
+    let at = |level: UniverseMetaId| {
+        let base = Term::apply(
+            Term::instance(record_binder, vec![Level::meta(level)]),
+            [Term::free_var(&x)],
+        );
+        Term::proj(base, 0)
+    };
+    let registered = at(registered_at);
+    let canonical = shallow_scrutinee(&context, &registered);
+    context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
 
-    assert_eq!(reduce(&mut context, Term::proj(probe, 0)), Ok(nat(1)));
+    assert_eq!(reduce(&mut context, at(probed_at)), Ok(nat(1)));
     assert_eq!(
         instance(&context, registered_at),
         instance(&context, probed_at)
@@ -360,5 +367,119 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
         context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
 
         assert_eq!(reduce(context, reduct.clone()), Ok(truth.clone()));
+    });
+}
+
+/// An equation on a projection follows the solution an arm is checked under, as one on a call does: under `f(n).0` assumed `3`, an arm that refines `n` to `0` holds `f(0).0`. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with an equation on a projection not restated and no projection put to a reduced spelling, `f(0).0` stays stuck under the arm. Either alone answers it.
+#[test]
+fn a_projections_equation_follows_the_solution_an_arm_is_checked_under() {
+    let mut context = context();
+    let n = natural(&mut context, "n");
+    let f = function(&mut context, "f");
+    let at = |argument: Term| Term::proj(applied(&f, argument), 0);
+
+    context.with_frame(|context| {
+        refine_head(context, &at(Term::free_var(&n)), &nat(3)).expect("the equation registers");
+        assert_ne!(
+            reduce(context, at(nat(0))),
+            Ok(nat(3)),
+            "the instance is no term the arm was written on, or the arm below proves nothing"
+        );
+
+        context.with_frame(|context| {
+            context.refine(&n, &nat(0));
+            assert_eq!(reduce(context, at(nat(0))), Ok(nat(3)));
+        });
+    });
+}
+
+/// An equation on a projection answers a projection of another spelling of its base, which conversion holds one with it. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with no projection put to a reduced spelling, `f(n + 0).0` stays stuck.
+#[test]
+fn a_projections_equation_answers_another_spelling_of_its_base() {
+    let mut context = context();
+    let n = natural(&mut context, "n");
+    let f = function(&mut context, "f");
+    let at = |argument: Term| Term::proj(applied(&f, argument), 0);
+    let respelled = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), nat(0)));
+
+    context.with_frame(|context| {
+        refine_head(context, &at(Term::free_var(&n)), &nat(3)).expect("the equation registers");
+        assert_eq!(reduce(context, at(respelled)), Ok(nat(3)));
+    });
+}
+
+/// An equation's filter reads with no equation on a projection in force. Under `p(n).0` assumed `0` and then `f(b)` assumed `1`, the form `f(b + p(n).0 * c)` names `c` to the filter, which drops it only by the first, so the second is not asked of it. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the filter reading under the equation on `p(n).0`, the form is answered `1`.
+#[test]
+fn an_equations_filter_reads_with_no_projections_equation_in_force() {
+    let mut context = context();
+    let [n, b, c] = ["n", "b", "c"].map(|hint| natural(&mut context, hint));
+    let [p, f] = ["p", "f"].map(|hint| function(&mut context, hint));
+    let projection = Term::proj(applied(&p, Term::free_var(&n)), 0);
+    let dropped = Term::intrinsic(Intrinsic::nat_mul(projection.clone(), Term::free_var(&c)));
+    let form = applied(
+        &f,
+        Term::intrinsic(Intrinsic::nat_add(Term::free_var(&b), dropped)),
+    );
+
+    context.with_frame(|context| {
+        refine_head(context, &projection, &nat(0)).expect("the outer equation registers");
+        context.with_frame(|context| {
+            refine_head(context, &applied(&f, Term::free_var(&b)), &nat(1))
+                .expect("the inner equation registers");
+            assert_ne!(reduce(context, form.clone()), Ok(nat(1)));
+        });
+    });
+}
+
+/// An equation on a projection that an arm's solution leaves naming no local is not in force, as none is: under `v.0` assumed `5`, an arm that refines `v` to `(3, 4)` reads `v.0` as `(3, 4).0`, which computes. The certifier's `whnf::equation_scope_tests` holds this proposition under this name, by substituting the solution.
+///
+/// Mutation-checked: with the equation on `v.0` left in force under the arm, `v.0` is answered `5`.
+#[test]
+fn a_projections_equation_an_arm_closes_is_not_in_force() {
+    let mut context = context();
+    let v = natural(&mut context, "v");
+    let projection = Term::proj(Term::free_var(&v), 0);
+
+    context.with_frame(|context| {
+        refine_head(context, &projection, &nat(5)).expect("the equation registers");
+        context.with_frame(|context| {
+            context.refine(&v, &Term::tuple([nat(3), nat(4)]));
+            assert_eq!(reduce(context, projection.clone()), Ok(nat(3)));
+        });
+    });
+}
+
+/// An equation on a projection answers before the base is reduced, as one on a call answers before the call is, so it answers a projection whose base the budget cannot reduce. The certifier's `whnf::equation_scope_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with a projection told apart by no slot ([`KeyHead`]), the subject is exhausted as the control is.
+#[test]
+fn a_projections_equation_answers_a_term_the_budget_cannot_reduce() {
+    let unaffordable = || {
+        let mut context = Context::new(Cost::FRAME.get() * 4, SYNTAX);
+        let n = natural(&mut context, "n");
+        let chain = (0..100_000).fold(nat(0), |sum, _| {
+            Term::intrinsic(Intrinsic::nat_add(sum, nat(1)))
+        });
+        let base = Term::intrinsic(Intrinsic::nat_add(chain, Term::free_var(&n)));
+
+        (context, Term::proj(base, 0))
+    };
+
+    let (mut control, projection) = unaffordable();
+    assert!(
+        reduce(&mut control, projection).is_err_and(|spent| spent.is_exhausted()),
+        "the base has to be unaffordable, or the subject's answer proves nothing"
+    );
+
+    let (mut subject, projection) = unaffordable();
+    subject.with_frame(|context| {
+        refine_head(context, &projection, &nat(3)).expect("the equation registers");
+        assert_eq!(reduce(context, projection.clone()), Ok(nat(3)));
     });
 }

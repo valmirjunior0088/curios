@@ -4,14 +4,14 @@ use {
     super::{Bracket, ByValue, DefEntry, Frames, Height, KeptWindow, Withheld},
     crate::DefinedGroup,
     crate::{
-        Context, DeadArm, HeldFrames, Question, ScrutineeEntry, hold_at_one_instance, key_spelling,
-        shallow_scrutinee, zonk_solved_term_metas,
+        Context, DeadArm, HeldFrames, KeyHead, Question, ScrutineeEntry, hold_at_one_instance,
+        key_spelling, shallow_scrutinee, zonk_solved_term_metas,
     },
     curios_analysis::{reads_one_of, records_case_equation},
     curios_common::Plicity,
     curios_core::{
-        Advance, DefinitionKind, Free, Global, HeadTag, Label, Mention, RecGroup, Subterm, Term,
-        Universes, project_erased_universes,
+        Advance, DefinitionKind, Free, Global, Label, Mention, RecGroup, Subterm, Term, Universes,
+        project_erased_universes,
     },
     std::{collections::HashMap, rc::Rc},
 };
@@ -458,12 +458,6 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// [`Frames::refine_projection`](super::Frames::refine_projection), with the refinement cache protocol.
-    pub(crate) fn refine_projection(&mut self, base: Term, index: usize, value: Term) {
-        self.typing.caches.invalidate_for_refinement();
-        self.typing.frames.refine_projection(base, index, value);
-    }
-
     /// [`Frames::definition_body`](super::Frames::definition_body), and a name a fresh definition can unstick a reduct on where there is none ([`Context::absent`]).
     pub(crate) fn definition_body(&self, name: &Free) -> Option<&Term> {
         let body = self.typing.frames.definition_body(name);
@@ -540,18 +534,6 @@ impl<'s> Context<'s> {
         reduct
     }
 
-    /// [`Frames::projection_entry`](super::Frames::projection_entry)'s value, with `base` and the base the arm scrutinized held to one universe instance, and declined where they cannot be ([`hold_at_one_instance`]).
-    ///
-    /// The commitment sits in the accessor for the reason [`Context::scrutinee_reduct`] states, and this store needs one more thing to carry it: its key erases the base, so the unerased spelling is kept beside the value rather than recovered.
-    pub(crate) fn proj_reduct(&mut self, base: &Term, index: usize) -> Option<Term> {
-        let entry = self.typing.frames.projection_entry(base, index)?;
-        let (original, value) = (entry.original.clone(), entry.value.clone());
-
-        hold_at_one_instance(self, base, &original)
-            .unwrap_or(false)
-            .then_some(value)
-    }
-
     /// Record one guard's equation under every spelling it is met by — each `(canonical, original, alias)` — with the refinement cache protocol run once for all of them rather than once per spelling.
     pub(crate) fn refine_scrutinee_spellings(
         &mut self,
@@ -580,7 +562,7 @@ impl<'s> Context<'s> {
         self.typing.frames.has_scrutinee_refinements()
     }
 
-    pub(crate) fn scrutinee_head_refined(&self, head: HeadTag) -> bool {
+    pub(crate) fn scrutinee_head_refined(&self, head: KeyHead) -> bool {
         self.typing.frames.scrutinee_head_refined(head)
     }
 
@@ -612,7 +594,7 @@ impl<'s> Context<'s> {
             .collect()
     }
 
-    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, each projection by the term it projects, and each scrutinee equation in force under its key and its unerased spelling ([`curios_analysis::Driver::refined`]).
+    /// What the arms in force refine, each as a term naming the refined term's locals beside its value: each variable an arm refines, and each scrutinee equation in force under its key and its unerased spelling ([`curios_analysis::Driver::refined`]).
     pub(crate) fn in_force_refinements(&self) -> Vec<(Term, Term)> {
         let frames = &self.typing.frames;
         let variables = frames
@@ -626,10 +608,7 @@ impl<'s> Context<'s> {
                 [(key, entry.value.clone()), (entry.original, entry.value)]
             });
 
-        variables
-            .chain(frames.projection_refinements())
-            .chain(scrutinees)
-            .collect()
+        variables.chain(scrutinees).collect()
     }
 
     /// Every equation an arm in force withholds, innermost frame first.

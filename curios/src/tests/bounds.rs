@@ -4,7 +4,7 @@
 //!
 //! **Every row compiles, and every control is refused for its bound and nothing else** — a control refused for a misspelling would pass as refused, so the refusal must name what nothing discharged. A control states what the procedure's fragment leaves out. Why the procedure is what it is is `documentation/design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md`, and its contract is `curios-elab`'s `entailment` documentation.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// The imports every program opens with.
 const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove}; use /std/Bool/{True, False, Holds};";
@@ -1439,6 +1439,50 @@ fn a_proof_field_of_a_term_a_bound_names_is_a_fact_where_the_term_stands() {
             && !refused.contains("List/get(other.list, y).counted"),
         "{refused}"
     );
+}
+
+/// A guard read out of a tuple is a fact where it reduces to a comparison, as a guard a `let` names is: `i < List/length(xs)` in the first place of `p` bounds a read under `p.0`. One short of the bound is listed beside the comparison it reduces to.
+///
+/// Mutation-checked: with a guard written as a projection passed over, the bound under `p.0` is not discharged.
+#[test]
+fn a_guard_read_out_of_a_tuple_is_a_fact() {
+    for (held, opens, closes, read, listed) in [
+        (
+            "{Bool, Nat}",
+            "(",
+            ", 0)",
+            ".0",
+            "`p.0`: `i <= List/length(xs)`",
+        ),
+        ("Bool", "", "", "", "`i <= List/length(xs)`"),
+    ] {
+        let row = |comparison: &str| {
+            fill!(
+                r#"
+                use /std/{Nat, Bool, List};
+
+                let row(xs: List(Nat), i: Nat) -> Nat =>
+                    let p: ${held} = ${opens}i ${comparison} List/length(xs)${closes};
+                    match p${read} | true => List/get(xs, i) | false => 0 end;
+
+                /std/print(Nat/to_str(row([4, 5, 6], 1) * 10 + row([4, 5, 6], 3)))
+                "#,
+                held,
+                opens,
+                comparison,
+                closes,
+                read
+            )
+        };
+
+        assert_eq!(run(&row("<")), b"50", "p{read}");
+
+        let short = typecheck(&row("<=")).expect_err("the guard is one short of the bound");
+        assert!(
+            short.contains(&format!("    a guard, {listed}\n")),
+            "{short}"
+        );
+    }
 }
 
 #[test]
