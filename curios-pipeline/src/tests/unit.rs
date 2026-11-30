@@ -458,3 +458,56 @@ fn a_declaration_files_the_places_of_its_own_text_alone() {
 
     assert_stored_alike(&in_hand, &over_restored);
 }
+
+/// A unit is stored alike however a unit in its scope was come by: `/dep` in hand, restored from the one run a filing writes, and restored from a run for each item, as a filing an item leaves it. `/dep` is all that `stuck` reads in [`A_BAD_SCAN`], and `/app` is `stuck`, which compares the `Scan/bad()` that `interrupted`'s signature names with the one `from_bad`'s does. The two are one node where `/dep` is read from one run and two where it is in hand or lies in a run an item, and the walk that pairs two terms' levels passes over one node and asks what `bad` declares of two.
+///
+/// Mutation-checked: with a scope read where it stands, `/app` after `/dep` from one run is named apart from `/app` after `/dep` in hand.
+#[test]
+fn a_unit_is_stored_alike_however_one_in_its_scope_was_come_by() {
+    let (read, stuck) = A_BAD_SCAN
+        .split_once("pub let stuck")
+        .expect("the scan declares `stuck`");
+    let app = [
+        "use /std/{Nat, Eq};\nuse /std/Bool/{False};\nuse /dep/{Scan, step, from, from_bad, interrupted};\n\npub let stuck",
+        stuck,
+    ]
+    .concat();
+    let dependency = unit_after("dep", read, &[]);
+    let stored = dependency.stored().expect("a unit serializes");
+    let one_run = restored_as_filed(&stored, |_| ());
+    let a_run_an_item = restored_as_filed(&stored, |digest| *digest);
+
+    let in_hand = unit_after("app", &app, &[&dependency]);
+
+    assert_stored_alike(&in_hand, &unit_after("app", &app, &[&one_run]));
+    assert_stored_alike(&in_hand, &unit_after("app", &app, &[&a_run_an_item]));
+}
+
+/// A unit is stored alike over a library however many runs the library was restored from: the declarations of a program that decodes a document, after `/std` as an ordinary unit, whose reads are recorded, restored from the one run it is imaged in and from seven.
+///
+/// Mutation-checked: with a scope read where it stands, `execute` asks otherwise over the two, and the unit is named apart.
+#[test]
+fn a_unit_is_stored_alike_over_a_library_restored_from_one_run_and_from_several() {
+    let declarations = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../programs/toml_round_trip.crs"
+    ))
+    .trim_end()
+    .strip_suffix("execute()")
+    .expect("the program closes by performing `execute`");
+
+    with_prelude(|prelude| {
+        let [system, library] = prelude else {
+            panic!("the prelude is two roots");
+        };
+        let stored = library.imaged().expect("a unit serializes");
+        let over = |library: &Unit| unit_over("app", declarations, &[*system, library]);
+
+        assert_stored_alike(
+            &over(&restored_as_filed(&stored, |_| ())),
+            &over(&restored_as_filed(&stored, |digest| {
+                digest.as_bytes()[0] % 7
+            })),
+        );
+    });
+}

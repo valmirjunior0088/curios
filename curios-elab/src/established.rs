@@ -1,8 +1,10 @@
-//! What elaboration starts from: the units already elaborated, read where they stand.
+//! What elaboration starts from: the units already elaborated, each declaration read through the compile's table.
 //!
-//! Elaboration of a compilation unit happens against everything already in scope, and that scope is not a *part* of the unit: it is a set of finished modules. [`Established`] is those modules as a declaration reads them — a name's type, its body, a registry entry, the witness at a key — each answered by reference into the unit that holds it.
+//! Elaboration of a compilation unit happens against everything already in scope, and that scope is not a *part* of the unit: it is a set of finished modules. [`Established`] is those modules as a declaration reads them — a name's type, its body, a registry entry, the witness at a key.
 //!
-//! **Nothing of a scope is brought in.** A context is handed the scope and reads through to it where its own stores miss, so what a compile costs of its scope is what its declarations read: no definition is defined again, no registry entry cloned, no witness registered again by reducing a signature its own unit already keyed. A unit in scope answers for its names by the places its own unit keeps for it (`curios_core::Places`), made once for as long as the unit is held.
+//! **What is read of a scope is consed in the table the compile publishes through** (`Established::published`), as it is first read, and kept for as long as the scope is: the item that declares a name, and what a former, a constructor or a group's member is read by, which no item holds as a term. A unit compiled in this process holds what its elaboration built, under its positions, and a restored one is consed a run at a time, so read where it stands a unit would be shared as it was come by, and the elaborator's shortcuts on two terms being one allocation would file one text under two records. Consed in the one table, with every declaration the unit being compiled publishes, each structure as it is spelled is one node wherever a declaration reads it, whichever unit declares it and the compiler's own among them, under no position. A declaration reads a scope's terms here and nowhere else, as it reads its own unit's where the context publishes them; what digests a part of a scope, or surveys one for a report, reads its units as they stand.
+//!
+//! **A compile pays for what it reads of its scope.** A context is handed the scope and reads through to it where its own stores miss, and a declaration no one reads is neither restored nor consed: no definition is defined again, no registry entry cloned, no witness registered again by reducing a signature its own unit already keyed. A unit in scope answers for its names by the places its own unit keeps for it (`curios_core::Places`), made once for as long as the unit is held.
 //!
 //! **A baseline is one more layer, of names.** A unit compiled over a baseline reads a declaration it keeps where its context publishes it, as it is first read, consed with every declaration the unit's declarations read: the baseline is what the declaration is published from, and the layer it stands as, above the scope and beneath the unit's own stores, answers which names the declarations it keeps declare and where — the witness at a key, a group's members — and none of their terms or entries. Which it keeps is its walk's to say: the layer answers for none of them at first, then for every declaration but the ones the walk holds to decide, and for each of those from where the walk keeps it ([`Established::keeping`], [`Established::answer_but`], [`Established::keep`]). A walk that holds every declaration leaves it answering for each from where it keeps it.
 //!
@@ -11,10 +13,10 @@
 use {
     super::{Defined, Error, Question, part_digest},
     crate::{Classifications, DefinedGroup},
-    curios_common::{Mount, Qualifier},
+    curios_common::{Mount, OnceMap, Qualifier},
     curios_core::{
-        ConceptDecl, Definitions, Global, InductDecl, Item, Place, Places, RecGroup, RecItem,
-        StructDecl, Totality, WitnessKey,
+        ConceptDecl, Definitions, Global, InductDecl, Item, Made, Nominal, Place, Places, RecGroup,
+        RecItem, Sharing, StructDecl, Term, Totality, WitnessKey,
     },
     std::{
         cell::RefCell,
@@ -29,10 +31,22 @@ enum Placed<'a> {
     Made(Places),
 }
 
+/// What a compile has read of one unit, each consed in the compile's table as it was first read.
+#[derive(Debug, Default)]
+struct Consed {
+    /// The items read, each by its place among the unit's.
+    items: OnceMap<usize, Item>,
+    /// The formers and constructors read, each as its item's entry makes it.
+    made: OnceMap<Global, Made>,
+    /// The members of groups read, each by its type and its projection out of its group.
+    members: OnceMap<Global, (Term, Term)>,
+}
+
 /// One unit in scope, answering for its names.
 #[derive(Debug)]
 struct Standing<'a> {
     definitions: &'a Definitions,
+    consed: Consed,
     places: Placed<'a>,
     /// What its elaboration concluded of each of its definitions besides their terms ([`Classified`](crate::Classified)).
     classifications: &'a Classifications,
@@ -102,12 +116,32 @@ impl<'a> Standing<'a> {
         self.answering.is_none() && self.answers(name)
     }
 
-    fn definition(&self, name: &Global) -> Option<Defined<'_>> {
+    /// The item at `place`, consed in `table` as it is first read.
+    fn item(&self, place: usize, table: &Sharing) -> &Item {
+        self.consed
+            .items
+            .get_or_insert_with(place, || self.definitions.items[place].shared(table))
+    }
+
+    /// The entry the former `name` is made of, as [`Standing::item`] reads the item that holds it.
+    fn nominal(&self, name: &Global, table: &Sharing) -> Option<&Nominal> {
+        if !self.reads(name) {
+            return None;
+        }
+
+        match self.places().place(name)? {
+            place @ Place::Made { .. } => self.item(place.item(), table).nominal(name),
+            Place::Let(_) | Place::Member { .. } => None,
+        }
+    }
+
+    fn definition(&self, name: &Global, table: &Sharing) -> Option<Defined<'_>> {
         if !self.reads(name) {
             return None;
         }
 
         let place = self.places().place(name)?;
+        let item = self.item(place.item(), table);
         let classified = self.classifications.classified(name);
         let totality = classified.map_or(Totality::Partial, |classified| classified.totality);
         let applications = classified
@@ -119,7 +153,7 @@ impl<'a> Standing<'a> {
         let parameter_field = vectors.and_then(|vectors| vectors.parameter_field);
         match place {
             Place::Let(_) => {
-                let Item::Let(definition) = &self.definitions.items[place.item()] else {
+                let Item::Let(definition) = item else {
                     unreachable!("a definition's place is a definition's");
                 };
 
@@ -144,9 +178,16 @@ impl<'a> Standing<'a> {
                 })
             }
             Place::Member { member, .. } => {
-                let rec = self.group(place.item());
-                let definition = &rec.exports()[member as usize];
-                let (type_, body) = self.places().member(name, rec, member);
+                let Item::Rec(rec) = item else {
+                    unreachable!("a member's place is a group's");
+                };
+                let member = member as usize;
+                let definition = &rec.exports()[member];
+                let (type_, body) = self.consed.members.get_or_insert_with(*name, || {
+                    let (type_, projection) = rec.member(member);
+
+                    (table.share(&type_), table.share(&projection))
+                });
 
                 Some(Defined {
                     type_,
@@ -163,9 +204,11 @@ impl<'a> Standing<'a> {
             }
             // A former or a family's constructor, as its entry makes it: total by construction.
             Place::Made { .. } => {
-                let made = self
-                    .places()
-                    .made(name, &self.definitions.items[place.item()]);
+                let made = self.consed.made.get_or_insert_with(*name, || {
+                    item.made(name)
+                        .expect("a made name's item holds its entry")
+                        .shared(table)
+                });
 
                 Some(Defined {
                     type_: &made.type_,
@@ -181,24 +224,6 @@ impl<'a> Standing<'a> {
                 })
             }
         }
-    }
-
-    fn induct_decl(&self, name: &Global) -> Option<&'a InductDecl> {
-        self.definitions
-            .induct_decl(self.places(), name)
-            .filter(|_| self.reads(name))
-    }
-
-    fn struct_decl(&self, name: &Global) -> Option<&'a StructDecl> {
-        self.definitions
-            .struct_decl(self.places(), name)
-            .filter(|_| self.reads(name))
-    }
-
-    fn concept(&self, name: &Global) -> Option<&'a ConceptDecl> {
-        self.definitions
-            .concept(self.places(), name)
-            .filter(|_| self.reads(name))
     }
 
     /// The witnesses this unit answers for, in the order of their names: by concept, then by key.
@@ -264,9 +289,16 @@ pub struct Established<'a> {
     mounts: Vec<&'a [Mount]>,
     /// Whether any unit in scope is other than the one the baseline was compiled after.
     moved: bool,
+    /// The compile's one table ([`Established::published`]).
+    published: Sharing,
 }
 
 impl<'a> Established<'a> {
+    /// The compile's one table: what is read of the scope is consed in it as it is first read, and what a context that reads through this scope publishes is consed in it too (`Context::read_through`), so what a declaration reads of another is one node for each structure as it is spelled, whichever unit declares it.
+    pub(crate) fn published(&self) -> &Sharing {
+        &self.published
+    }
+
     /// Nothing in scope: the unit is elaborated whole, against itself alone.
     pub fn nothing() -> Self {
         Self::default()
@@ -279,6 +311,7 @@ impl<'a> Established<'a> {
                 .iter()
                 .map(|(definitions, _, classifications)| Standing {
                     definitions,
+                    consed: Consed::default(),
                     places: Placed::Made(Places::of(definitions)),
                     classifications,
                     answering: None,
@@ -292,6 +325,7 @@ impl<'a> Established<'a> {
                 .collect(),
             mounts: modules.iter().map(|(_, mounts, _)| *mounts).collect(),
             moved: false,
+            published: Sharing::new(),
         }
     }
 
@@ -309,6 +343,7 @@ impl<'a> Established<'a> {
                 .iter()
                 .map(|(definitions, places, _, classifications)| Standing {
                     definitions,
+                    consed: Consed::default(),
                     places: Placed::Kept(places),
                     classifications,
                     answering: None,
@@ -319,6 +354,7 @@ impl<'a> Established<'a> {
             modules: units.iter().map(|(definitions, ..)| *definitions).collect(),
             mounts: units.iter().map(|(_, _, mounts, _)| *mounts).collect(),
             moved: false,
+            published: Sharing::new(),
         }
     }
 
@@ -364,6 +400,7 @@ impl<'a> Established<'a> {
     ) -> Self {
         self.units.push(Standing {
             definitions: baseline,
+            consed: Consed::default(),
             places: Placed::Kept(places),
             classifications,
             answering: Some(RefCell::new(Answering::Kept(HashSet::new()))),
@@ -473,19 +510,19 @@ impl<'a> Established<'a> {
 
     /// The definition a unit in scope declares under `name`.
     pub(crate) fn definition(&self, name: &Global) -> Option<Defined<'_>> {
-        self.find(|unit| unit.definition(name))
+        self.find(|unit| unit.definition(name, &self.published))
     }
 
     pub(crate) fn induct_decl(&self, name: &Global) -> Option<&InductDecl> {
-        self.find(|unit| unit.induct_decl(name))
+        self.find(|unit| unit.nominal(name, &self.published)?.inductive())
     }
 
     pub(crate) fn struct_decl(&self, name: &Global) -> Option<&StructDecl> {
-        self.find(|unit| unit.struct_decl(name))
+        self.find(|unit| unit.nominal(name, &self.published)?.record())
     }
 
     pub(crate) fn concept(&self, name: &Global) -> Option<&ConceptDecl> {
-        self.find(|unit| unit.concept(name))
+        self.find(|unit| unit.nominal(name, &self.published)?.concept())
     }
 
     /// The witness a unit in scope declares at `(concept, key)`, by its name.

@@ -203,8 +203,9 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Read through to `scope` wherever this context's own stores hold nothing under a name: the units already judged, which a unit is judged against and nothing of which is brought in ([`Established`]).
+    /// Read through to `scope` wherever this context's own stores hold nothing under a name: the units already judged, which a unit is judged against. What this context publishes from here on is consed in the table the scope is read through ([`Established::published`]), so it is asked before anything is published.
     pub(crate) fn read_through(&mut self, scope: &'s Established<'s>) {
+        self.underway.published = scope.published().clone();
         self.typing.frames.read_through(scope);
         self.typing.program.read_through(scope);
     }

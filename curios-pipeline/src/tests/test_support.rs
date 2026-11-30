@@ -2,6 +2,7 @@
 
 use {
     crate::{compile::test_support::*, test_support::*, *},
+    curios_archive::Bytes,
     curios_cert::Rechecked,
     curios_common::{Blob, Digest, Facet, Report, RootKind, test_support::*},
     curios_core::{Definitions, Enter, Item, LintKind, Nominal, Term, Variance},
@@ -10,10 +11,10 @@ use {
     curios_module::{RootSource, SYNTAX, UnitSource},
     curios_prelude::with_prelude,
     curios_surface::Entrypoint,
-    curios_unit::{Pack, Predecessors, Unit, packed},
+    curios_unit::{Indexed, Pack, Predecessors, Unit, packed},
     std::{
         cell::{Cell, RefCell},
-        collections::BTreeSet,
+        collections::{BTreeMap, BTreeSet},
         fs,
         rc::Rc,
     },
@@ -367,22 +368,46 @@ pub fn recompile_over(source: &str, baseline: &Unit) -> Result<Unit, String> {
 
 /// `source` compiled whole as the unit at `prefix`, against the prelude and then `units`, each of which it may name.
 pub fn unit_after(prefix: &str, source: &str, units: &[&Unit]) -> Unit {
-    let modules = mounted(prefix, source);
-
     with_prelude(|prelude| {
         let scope = prelude.iter().chain(units).copied().collect::<Vec<_>>();
 
-        compile_unit(
-            DEFAULT_BUDGET,
-            Predecessors::over(&scope),
-            &SYNTAX,
-            &UnitSource::mounted(&modules),
-            &|_| {},
-            Telling::default(),
-        )
+        unit_over(prefix, source, &scope)
     })
+}
+
+/// `source` compiled whole as the unit at `prefix`, against `scope` alone, each unit of which it may name.
+pub fn unit_over(prefix: &str, source: &str, scope: &[&Unit]) -> Unit {
+    let modules = mounted(prefix, source);
+
+    compile_unit(
+        DEFAULT_BUDGET,
+        Predecessors::over(scope),
+        &SYNTAX,
+        &UnitSource::mounted(&modules),
+        &|_| {},
+        Telling::default(),
+    )
     .map_err(String::from)
     .expect("the unit compiles")
+}
+
+/// The unit `stored` is of, restored as a cabinet holds it whose packs no merge has reached: each blob written by the filing `filing` says, so the elaborated items of one filing lie in one run and those of two in two.
+pub fn restored_as_filed<F: Ord>(stored: &Indexed, filing: impl Fn(&Digest) -> F) -> Unit {
+    let mut filings = BTreeMap::<F, BTreeSet<Digest>>::new();
+    for digest in stored.digests() {
+        filings.entry(filing(digest)).or_default().insert(*digest);
+    }
+    let blobs = filings
+        .values()
+        .flat_map(|filed| {
+            stored
+                .blobs(|digest| filed.contains(digest))
+                .expect("a unit's blobs serialize")
+        })
+        .collect::<Vec<_>>();
+    let pack = Pack::read(Bytes::from(packed(&blobs))).expect("a unit's blobs pack");
+
+    Unit::restored(stored.index(), |digest| pack.get(digest)).expect("a stored unit restores")
 }
 
 /// `source` compiled as the unit at `prefix` over `baseline`, against the prelude and then `units`, where `moved` says of each of `units` whether it is other than the one `baseline` was compiled after. The prelude's units are the compiler's own, which no baseline is compiled after another of.
@@ -795,3 +820,46 @@ pub fn solution(report: &Report) -> Option<String> {
 
     inferred.or(stated).map(str::to_string)
 }
+
+/// A scan that goes bad and stays bad, after the shape of `/std/Str/Valid`'s: `stuck` hands `from_bad` evidence carried along `interrupted` by `Eq/subst`, an instance at a level, whose arguments name `Scan/bad()` both as `interrupted`'s signature writes it and as `from_bad`'s does.
+pub const A_BAD_SCAN: &str = "use /std/{Nat, Bool, Eq};
+use /std/Bool/{False, Holds};
+
+pub induct Scan: pub Type
+| lead()
+| bad()
+| cont(rem: Nat)
+end
+
+pub let step(s: Scan) -> Scan =>
+    match s
+    | lead() => Scan/lead()
+    | bad() => Scan/bad()
+    | cont(_) => Scan/bad()
+    end;
+
+pub let scan_from(s: Scan, n: Nat) -> Scan =>
+    match n
+    | 0 => s
+    | m + 1 => scan_from(step(s), m)
+    end;
+
+pub let at_lead(s: Scan) -> Bool =>
+    match s
+    | lead() => true
+    | _ => false
+    end;
+
+pub let from(s: Scan, n: Nat) -> Prop => Holds(at_lead(scan_from(s, n)));
+
+pub let from_bad(@n: Nat, w: from(Scan/bad(), n)) -> False =>
+    match n
+    | 0 => match w end
+    | m + 1 => from_bad(@m, w)
+    end;
+
+pub let interrupted(r: Nat) -> Eq()(step(Scan/cont(r)), Scan/bad()) => Eq/refl();
+
+pub let stuck(r: Nat, n: Nat, d: from(step(Scan/cont(r)), n)) -> False =>
+    from_bad(@n, Eq/subst((sc: Scan) => from(sc, n), interrupted(r), d));
+";

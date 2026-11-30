@@ -1549,7 +1549,7 @@ struct ElaboratedSuffix {
 ///
 /// **One protocol serves both entry points**, and that is the point. `established` is [`Established::nothing`] for a from-scratch elaboration and the units in scope otherwise; every step below degenerates to the whole-module reading when it is empty, so there is no second implementation to keep in agreement by reading — the shape of a configuration-dependent defect, a rule correct in the configuration its author was looking at and wrong in the other one.
 ///
-/// A scope is read through where it stands and nothing of it is elaborated or brought in ([`Context::read_through`]), and so are the declarations a unit compiled `over` a baseline keeps of it: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `module`'s items make, by which the walk asks for one.
+/// A scope is read through and nothing of it is elaborated ([`Context::read_through`]): a declaration of it is consed in the table the unit publishes through as it is first read ([`Established::published`]). Nor is a declaration a unit compiled `over` a baseline keeps: `established` holds the baseline as its last layer ([`Established::keeping`]), answering for every declaration the walk does not hold, and for each it holds from where the walk keeps it. `declarations` are the ones `module`'s items make, by which the walk asks for one.
 fn elaborate_definitions_suffix<'s>(
     context: &mut Context<'s>,
     established: Option<&'s Established<'_>>,
@@ -1949,7 +1949,7 @@ pub enum Tail<'a> {
 
 /// Elaborate one unit's [`Definitions`] against the units already established, then zonk and check it.
 ///
-/// `established` is that scope: the modules elaborated ahead of this one, in dependency order and *borrowed* rather than merged. What a predecessor contributes is read where it stands — a name's type and body, a registry entry, a totality verdict, the witness at a key — and nothing of it is seeded into the [`Context`] but its mounts.
+/// `established` is that scope: the modules elaborated ahead of this one, in dependency order and *borrowed* rather than merged. What a predecessor contributes is read through it as it is asked for — a name's type and body and a registry entry consed in the unit's table, a totality verdict and the witness at a key as they stand — and nothing of it is seeded into the [`Context`] but its mounts.
 ///
 /// Sound because a scope is unit-independent: its items never see this unit's code, and — since top-level definitions are excluded from a metavariable's Γ (`Context::identity_snapshot`) — an item elaborates against the identical local context it would with no scope at all, so the solutions (and the zonked output) are identical.
 ///

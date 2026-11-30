@@ -1,6 +1,6 @@
 //! What a context reads of the units in scope, where its own stores hold nothing under a name.
 //!
-//! A unit is judged against the units before it, and what it reads of them is read where they stand: the frames and the registries ask the scope on a miss ([`Established`](crate::Established)) and are answered by reference into the unit that holds the declaration, so nothing of a scope is defined again, cloned or keyed again, and a compile pays for the declarations of its scope that it reads.
+//! A unit is judged against the units before it: the frames and the registries ask the scope on a miss ([`Established`](crate::Established)) and are answered by reference into what it holds of the declaration, consed in the compile's table as it was first read, so nothing of a scope is defined or keyed again, and a compile pays for the declarations of its scope that it reads.
 //!
 //! **A scope is read and never written.** Its units are finished, so an answer holds for as long as the context does, and no cache is held against one. What a context writes — the unit's own declarations, a refused one's undoing — is its own stores', above the scope.
 
@@ -22,7 +22,7 @@ pub struct DefinedGroup {
     pub universe_context: UniverseContext,
 }
 
-/// One definition of a unit in scope, as a declaration reads it: every part a reference into the unit that holds it.
+/// One definition of a unit in scope, as a declaration reads it, every part a reference: its terms and its scheme into what the scope holds of it, consed in the compile's table as it was first read, and what its elaboration concluded into the unit that declares it.
 #[derive(Debug, Clone, Copy)]
 pub struct Defined<'a> {
     pub type_: &'a Term,
