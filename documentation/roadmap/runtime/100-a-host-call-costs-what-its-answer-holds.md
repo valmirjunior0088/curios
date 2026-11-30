@@ -2,13 +2,7 @@
 
 A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 reads and a specification of its own decides.
 
-**Its next step is stage 7, a ready delivery.**
-
-## What is wrong today
-
-Read from record `02` of `host_boundary_measurements`, taken at `0a21235b9` over the real host: its `counted` figures are what a thousand turns of a loop allocate in each part of a host call, by the recorder's counters at the two ends of each `host::` span of a program run under `curios --profile`, and every one is alike in each of its groups.
-
-- **A reply is encoded to a list before it is written** (`curios-abi/src/host/crossing.rs`): the one allocation of a clock's reading, of 128 bytes (`counted/clock`), and both of an eight-byte read's in record `04`, taken at `a685bcff7`, of 128 bytes together (`counted/read`): the list is made with room for the status, 32 bytes, and its payload grows it by 96 (`with_payload`), read from that code and not profiled.
+**Its next step is stage 8, a bounded investigation that ends with its reading filed.**
 
 ## Known
 
@@ -46,7 +40,6 @@ Read from record `02` of `host_boundary_measurements`, taken at `0a21235b9` over
 
 ## Stages
 
-7. **A reply is written as it is encoded**, with no list between. Check: neither a clock's reading nor an eight-byte read allocates anything in `host::lower`.
 8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by the `process` loops of `host_boundary_measurements` beside the tree as it then stands, the two interleaved. It ends with the reading filed in the specification *Open* names, `runtime/101`, whatever it reads.
 
 ## Verification and retirement
