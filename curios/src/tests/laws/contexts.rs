@@ -256,6 +256,14 @@ const ARMS: &[Context] = &[
         "Sel({T}, maybe)",
         "match maybe | some(got) => {hole} | none() => 0 end",
     ),
+    // A match at a type with one inhabitant is decided by that type, whatever its arms hold. Beside a number it is not, and the number's projection compares the two matches arm by arm, so a component of an arm's tuple is where a seed at such a type is compared at no type.
+    any(
+        "a component of an arm's tuple",
+        Former::Tuple,
+        "flag: Bool",
+        "{{T}, Nat}",
+        "match flag | true => ({hole}, 1) | false => ({rest}, 2) end",
+    ),
 ];
 
 /// A hole that is what its former takes apart or computes on: a head, a scrutinee, an operand.
@@ -360,74 +368,150 @@ impl Context {
     }
 }
 
-/// Every seed this context's hole takes, under it: the row's name, the row, and whether its seed holds.
+/// The contexts `audit` places its rows under: none, where it states them bare alone.
+fn contexts_of(audit: Audit) -> &'static [Context] {
+    match audit {
+        Audit::Typed | Audit::ChainedTyped => TYPED,
+        Audit::Arms | Audit::ChainedArms | Audit::Guarded => ARMS,
+        Audit::Heads | Audit::ChainedHeads => HEADS,
+        Audit::Types | Audit::ChainedTypes => TYPES,
+        Audit::Seeds | Audit::Reversed | Audit::Chained | Audit::Substituted => &[],
+    }
+}
+
+/// The name of each context `audit` places a side of `type_` under.
+pub fn names_under(audit: Audit, type_: &str) -> Vec<&'static str> {
+    contexts_of(audit)
+        .iter()
+        .filter(|context| context.only == TYPE || context.takes(type_))
+        .map(|context| context.name)
+        .collect()
+}
+
+/// Two sides at one type, under the binders they are over, each put in the hole of a context that takes the type: the row's binders and its claim.
 ///
-/// A hole that is a type takes every seed, as the argument of a family over the seed's type: `on(left)` against `on(right)`. A seed that was itself a type would write a `Type` on each side, each settling a level of its own where the elaborator is not asked to compare them, and a row keeps its levels out of what it asks: a level is a question the elaborator solves and the certifier judges.
-fn rows_under(context: &Context) -> Vec<(String, (String, String), bool)> {
+/// A hole that is a type takes every pair, as the argument of a family over its type: `on(left)` against `on(right)`. A side that was itself a type would write a `Type` on each side, each settling a level of its own where the elaborator is not asked to compare them, and a row keeps its levels out of what it asks: a level is a question the elaborator solves and the certifier judges.
+fn placed(
+    context: &Context,
+    (binders, type_): (&str, &str),
+    (left, right): (&str, &str),
+) -> Option<(String, String)> {
     let lifts = context.only == TYPE;
+    if !lifts && !context.takes(type_) {
+        return None;
+    }
+    let (type_, left, right, family) = match lifts {
+        true => (
+            "Type",
+            format!("on({left})"),
+            format!("on({right})"),
+            format!("on: ({type_}) -> Type"),
+        ),
+        false => (type_, left.to_owned(), right.to_owned(), String::new()),
+    };
+    let fill = |template: &str, hole: &str| Context::fill(template, type_, hole, &right);
+    let binders = [binders.to_owned(), family, fill(context.binders, &left)]
+        .into_iter()
+        .filter(|binders| !binders.is_empty())
+        .collect::<Vec<_>>()
+        .join(", ");
+
+    Some((
+        binders,
+        claim(
+            &fill(context.type_, &left),
+            &fill(context.around, &left),
+            &fill(context.around, &right),
+        ),
+    ))
+}
+
+/// Two sides at one type in the hole of each context whose hole is in an arm, under `binders`: each context's name, and the row's binders and claim.
+pub fn placed_in_arms(
+    binders: &str,
+    type_: &str,
+    left: &str,
+    right: &str,
+) -> Vec<(&'static str, (String, String))> {
+    contexts_of(Audit::Guarded)
+        .iter()
+        .filter_map(|context| {
+            Some((
+                context.name,
+                placed(context, (binders, type_), (left, right))?,
+            ))
+        })
+        .collect()
+}
+
+/// A row under a context: its name, its binders and claim, and whether its seeds derive that it holds.
+struct Placed {
+    name: String,
+    row: (String, String),
+    holds: bool,
+}
+
+/// Every seed this context's hole takes, under it.
+fn rows_under(context: &Context) -> Vec<Placed> {
     SEEDS
         .iter()
-        .filter(|seeds| lifts || context.takes(seeds.type_))
         .flat_map(|seeds| {
-            seeds.seeds.iter().map(move |seed| {
-                let (type_, left, right, family) = match lifts {
-                    true => (
-                        "Type",
-                        format!("on({})", seed.left),
-                        format!("on({})", seed.right),
-                        format!("on: ({}) -> Type", seeds.type_),
-                    ),
-                    false => (
-                        seeds.type_,
-                        seed.left.to_owned(),
-                        seed.right.to_owned(),
-                        String::new(),
-                    ),
-                };
-                let fill =
-                    |template: &str, hole: &str| Context::fill(template, type_, hole, &right);
-                let binders = [
-                    seeds.binders.to_owned(),
-                    family,
-                    fill(context.binders, &left),
-                ]
-                .into_iter()
-                .filter(|binders| !binders.is_empty())
-                .collect::<Vec<_>>()
-                .join(", ");
-                (
-                    format!("{} under {}", seed.rule, context.name),
-                    (
-                        binders,
-                        claim(
-                            &fill(context.type_, &left),
-                            &fill(context.around, &left),
-                            &fill(context.around, &right),
-                        ),
-                    ),
-                    seed.holds,
-                )
+            seeds.seeds.iter().filter_map(|seed| {
+                Some(Placed {
+                    name: format!("{} under {}", seed.rule, context.name),
+                    row: placed(
+                        context,
+                        (seeds.binders, seeds.type_),
+                        (seed.left, seed.right),
+                    )?,
+                    holds: seed.holds,
+                })
             })
         })
         .collect()
 }
 
-/// Hold every seed to its own side under each of `contexts`, in both checkers asked alone, but for the rows the table lists.
-fn keeps_its_side_under(audit: Audit, contexts: &[Context]) {
-    let found = contexts
+/// Every two held seeds that share a side, chained through it ([`Seeds::chained`]) under this context: congruence over transitivity, which neither audit of one law alone asks.
+fn chains_under(context: &Context) -> Vec<Placed> {
+    SEEDS
         .iter()
-        .flat_map(|context| {
-            let stated = rows_under(context);
+        .flat_map(|seeds| {
+            seeds
+                .chained()
+                .into_iter()
+                .filter_map(|(name, left, right)| {
+                    Some(Placed {
+                        name: format!("{name} under {}", context.name),
+                        row: placed(context, (seeds.binders, seeds.type_), (left, right))?,
+                        holds: true,
+                    })
+                })
+        })
+        .collect()
+}
+
+/// Hold what `rows_under` states under each context of `audit` to its own side, in both checkers asked alone, but for the rows the table lists.
+fn keeps_its_side_under(audit: Audit, rows_under: fn(&Context) -> Vec<Placed>) {
+    let stated = contexts_of(audit)
+        .iter()
+        .map(|context| (context.name, rows_under(context)))
+        .filter(|(_, stated)| !stated.is_empty())
+        .collect::<Vec<_>>();
+    // An audit that generated nothing would pass having asked nothing.
+    assert!(!stated.is_empty());
+    let found = stated
+        .into_iter()
+        .flat_map(|(name, stated)| {
             let rows = stated
                 .iter()
-                .map(|(_, row, _)| row.clone())
+                .map(|placed| placed.row.clone())
                 .collect::<Vec<_>>();
-            let answers = asked_alone(STRUCTURAL, context.name, &rows);
+            let answers = asked_alone(STRUCTURAL, name, &rows);
             stated
                 .into_iter()
                 .zip(answers)
-                .filter(|((_, _, holds), answers)| *answers != Answers::both(*holds))
-                .map(|((name, _, _), answers)| (name, answers))
+                .filter(|(placed, answers)| *answers != Answers::both(placed.holds))
+                .map(|(placed, answers)| (placed.name, answers))
                 .collect::<Vec<_>>()
         })
         .collect::<Vec<_>>();
@@ -436,22 +520,42 @@ fn keeps_its_side_under(audit: Audit, contexts: &[Context]) {
 
 #[test]
 fn every_seed_keeps_its_side_where_a_child_is_typed() {
-    keeps_its_side_under(Audit::Typed, TYPED);
+    keeps_its_side_under(Audit::Typed, rows_under);
 }
 
 #[test]
 fn every_seed_keeps_its_side_in_an_arm() {
-    keeps_its_side_under(Audit::Arms, ARMS);
+    keeps_its_side_under(Audit::Arms, rows_under);
 }
 
 #[test]
 fn every_seed_keeps_its_side_at_a_head() {
-    keeps_its_side_under(Audit::Heads, HEADS);
+    keeps_its_side_under(Audit::Heads, rows_under);
 }
 
 #[test]
 fn every_seed_keeps_its_side_in_a_type() {
-    keeps_its_side_under(Audit::Types, TYPES);
+    keeps_its_side_under(Audit::Types, rows_under);
+}
+
+#[test]
+fn every_two_seeds_sharing_a_side_chain_where_a_child_is_typed() {
+    keeps_its_side_under(Audit::ChainedTyped, chains_under);
+}
+
+#[test]
+fn every_two_seeds_sharing_a_side_chain_in_an_arm() {
+    keeps_its_side_under(Audit::ChainedArms, chains_under);
+}
+
+#[test]
+fn every_two_seeds_sharing_a_side_chain_at_a_head() {
+    keeps_its_side_under(Audit::ChainedHeads, chains_under);
+}
+
+#[test]
+fn every_two_seeds_sharing_a_side_chain_in_a_type() {
+    keeps_its_side_under(Audit::ChainedTypes, chains_under);
 }
 
 /// The marker a context is read back around, by the type its hole takes. Each is a top-level name, so it stands as one free variable wherever the elaborator leaves it, whatever binders it sits under.
@@ -480,7 +584,7 @@ fn parents_of(term: &Term, marker: &Term, parents: &mut Vec<Term>) {
 }
 
 /// The terms `term` holds directly, as Core's own masking stands them down.
-fn children_of(term: &Term) -> Vec<Term> {
+pub fn children_of(term: &Term) -> Vec<Term> {
     let mut visit = Visit::masking(|_, _| None, Term::prop());
     let _ = (**term).traverse(&mut visit);
     visit.take_masked_children()

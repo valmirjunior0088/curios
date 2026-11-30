@@ -987,28 +987,18 @@ fn every_seed_keeps_its_side_reversed() {
 /// Every two held seeds of one type that share their right side, chained through it: `a = n` and `b = n` give `a = b`. That is two rules composed, and the step one checker takes through an annotation where the other compares the first type with the last.
 #[test]
 fn every_two_seeds_sharing_a_side_chain() {
-    let mut rows = Vec::new();
-    for seeds in SEEDS {
-        let held = seeds
-            .seeds
-            .iter()
-            .filter(|seed| seed.holds)
-            .collect::<Vec<_>>();
-        for (at, seed) in held.iter().enumerate() {
-            for other in &held[at + 1..] {
-                if seed.right == other.right {
-                    rows.push((
-                        format!("{} chained with {}", seed.rule, other.rule),
-                        (
-                            seeds.binders.to_owned(),
-                            claim(seeds.type_, seed.left, other.left),
-                        ),
-                        true,
-                    ));
-                }
-            }
-        }
-    }
+    let rows = SEEDS
+        .iter()
+        .flat_map(|seeds| {
+            seeds.chained().into_iter().map(|(name, left, right)| {
+                (
+                    name,
+                    (seeds.binders.to_owned(), claim(seeds.type_, left, right)),
+                    true,
+                )
+            })
+        })
+        .collect();
     seeds_keep_their_side(Audit::Chained, "seeds chained", rows);
 }
 

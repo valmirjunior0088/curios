@@ -14,7 +14,7 @@
 
 use {
     crate::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Plicity, Qualifier},
     curios_core::{Definition, Free, Global, Item, Subterm, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
@@ -26,9 +26,12 @@ use {
 mod audit;
 
 mod contexts;
+use contexts::*;
 
 mod generated;
 use generated::*;
+
+mod guarded;
 
 mod nested;
 
@@ -120,18 +123,26 @@ fn named(name: String) -> Global {
 
 /// Whether the elaborator holds each row when it alone is asked, in the rows' order: every row as an `Eq/refl()` proof, elaborated by [`typecheck_with_prelude`], which stops short of the certifier and reports every item it refuses rather than the first. A refusal that is no mismatch — a spent budget, a goal left undecided — is no answer, and fails the audit that asked.
 fn elaborator_alone(header: &str, name: &str, rows: &[(String, String)]) -> Vec<bool> {
-    let entrypoint = program(header, rows, "Eq/refl()")
-        .parse::<Entrypoint>()
-        .expect("the rows parse");
+    let claims = rows
+        .iter()
+        .map(|(_, claim)| claim.as_str())
+        .collect::<Vec<_>>();
+
+    elaborated(name, &program(header, rows, "Eq/refl()"), &claims)
+}
+
+/// Whether the elaborator takes each item `law{index}` of `program`, the one that proves the claim at its index in `claims`: what [`elaborator_alone`] reads off a program, whatever form its items state their claims in.
+fn elaborated(name: &str, program: &str, claims: &[&str]) -> Vec<bool> {
+    let entrypoint = program.parse::<Entrypoint>().expect("the rows parse");
     let refused = match typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none()) {
-        Ok(_) => return vec![true; rows.len()],
+        Ok(_) => return vec![true; claims.len()],
         Err(refused) => refused,
     };
     let Some(error) = refused.error.as_deref() else {
         panic!("{name}: the rows do not lower:\n{refused}");
     };
 
-    let mut holds = vec![true; rows.len()];
+    let mut holds = vec![true; claims.len()];
     for member in error.each() {
         // The declaration a refusal was raised in, and the refusal under the places it is wrapped in.
         let (mut owner, mut raised) = (None, member);
@@ -148,7 +159,7 @@ fn elaborator_alone(header: &str, name: &str, rows: &[(String, String)]) -> Vec<
                 _ => break,
             };
         }
-        let index = (0..rows.len())
+        let index = (0..claims.len())
             .find(|index| owner == Some(named(format!("law{index}"))))
             .unwrap_or_else(|| {
                 panic!("{name}: the elaborator refuses more than a row:\n{refused}")
@@ -156,7 +167,7 @@ fn elaborator_alone(header: &str, name: &str, rows: &[(String, String)]) -> Vec<
         assert!(
             matches!(raised, curios_elab::Error::TypeMismatch { .. }),
             "{name}: the elaborator, asked alone, refuses `{}` otherwise than as a mismatch:\n{refused}",
-            rows[index].1
+            claims[index]
         );
         holds[index] = false;
     }
@@ -182,33 +193,59 @@ fn claimed() -> String {
 ///
 /// Each row is stated as one call of [`claimed`], which elaborates whatever the row's side, since it asks only that the two sides have one type; [`typecheck_with_prelude`] stops short of the certifier. The claim the certifier then judges is that call's two halves under the statement's own binders: its [`CLAIM`] component is the claim's type and its [`PROOF`] component the claim's body. Every term in it is one the elaborator built, and the one comparison it leaves the certifier is the row's left side against its right, at their type.
 fn certifier_alone(header: &str, rows: &[(String, String)]) -> Vec<Option<curios_cert::Error>> {
-    let items = rows
+    let statements = rows
         .iter()
         .enumerate()
         .map(|(index, (binders, claim))| {
-            let (head, left, right) = sides(claim);
-            // The type the claim states for its sides, where it states one: `Eq`'s own hidden argument, handed on.
-            let stated = head
-                .strip_prefix("Eq(")
-                .and_then(|head| head.strip_suffix(')'))
-                .expect("a claim's head");
-            let arguments = match stated {
-                "" => format!("{left}, {right}"),
-                type_ => format!("{type_}, {left}, {right}"),
-            };
             // A top-level definition states its type, which here restates the call's; the claim is taken from the call.
-            format!("let stated{index}({binders}) -> {PACKED} => claimed({arguments});")
+            format!(
+                "let stated{index}({binders}) -> {PACKED} => {};",
+                stating(claim)
+            )
         })
-        .collect::<Vec<_>>()
-        .join("\n");
-    let entrypoint = format!("{header}\n{}\n{items}\nIo/pure(())", claimed())
-        .parse::<Entrypoint>()
-        .expect("the rows parse");
+        .collect::<Vec<_>>();
+
+    certified(header, &statements, |_, binders, call| {
+        (
+            Term::func_type_marked(binders.clone(), Term::proj(call.clone(), CLAIM)),
+            Term::func_marked(binders, Term::proj(call, PROOF)),
+        )
+    })
+}
+
+/// The call of [`claimed`] that states `claim`.
+fn stating(claim: &str) -> String {
+    let (head, left, right) = sides(claim);
+    // The type the claim states for its sides, where it states one: `Eq`'s own hidden argument, handed on.
+    let stated = head
+        .strip_prefix("Eq(")
+        .and_then(|head| head.strip_suffix(')'))
+        .expect("a claim's head");
+
+    match stated {
+        "" => format!("claimed({left}, {right})"),
+        type_ => format!("claimed({type_}, {left}, {right})"),
+    }
+}
+
+/// What the certifier says of what `taken` takes off each of `statements`, the items `stated{index}` that each answer at [`PACKED`]: `None` where it holds it, and its refusal where it does not. `taken` is handed a statement with its binders opened, and answers the type and the body of the definition the certifier judges in its place.
+fn certified(
+    header: &str,
+    statements: &[String],
+    taken: impl Fn(&Definition, Vec<(Plicity, Free, Term)>, Term) -> (Term, Term),
+) -> Vec<Option<curios_cert::Error>> {
+    let entrypoint = format!(
+        "{header}\n{}\n{}\nIo/pure(())",
+        claimed(),
+        statements.join("\n")
+    )
+    .parse::<Entrypoint>()
+    .expect("the rows parse");
     let mut program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
         .unwrap_or_else(|refused| panic!("a row's statement does not elaborate:\n{refused}"))
         .program;
 
-    let claims = (0..rows.len())
+    let claims = (0..statements.len())
         .map(|index| {
             let name = named(format!("stated{index}"));
             let stated = program
@@ -224,7 +261,7 @@ fn certifier_alone(header: &str, rows: &[(String, String)]) -> Vec<Option<curios
                 panic!("a row's statement is a function of its binders");
             };
 
-            // Open the statement's binders at locals carrying their own hints, and close each half of the call back over them.
+            // Open the statement's binders at locals carrying their own hints, which what is taken closes back over.
             let mut cursor = function.telescope.cursor();
             let mut binders = Vec::new();
             while let Some((hint, domain)) = cursor.entry() {
@@ -233,12 +270,13 @@ fn certifier_alone(header: &str, rows: &[(String, String)]) -> Vec<Option<curios
                 binders.push((function.plicities()[at], binder, domain));
                 cursor.advance(Term::free_var(&binder));
             }
-            let call = cursor.body().expect("a cursor past every entry");
+            let body = cursor.body().expect("a cursor past every entry");
+            let (type_, body) = taken(stated, binders, body);
 
             Definition {
                 name: named(format!("claim{index}")),
-                type_: Term::func_type_marked(binders.clone(), Term::proj(call.clone(), CLAIM)),
-                body: Term::func_marked(binders, Term::proj(call, PROOF)),
+                type_,
+                body,
                 ..Definition::clone(stated)
             }
         })
@@ -330,19 +368,37 @@ impl fmt::Display for Answers {
 
 /// What each checker says of each row when it alone is asked: the elaborator through [`elaborator_alone`], the certifier through [`certifier_alone`]. A refusal that is no mismatch is no answer from either, and fails the audit that asked.
 fn asked_alone(header: &str, name: &str, rows: &[(String, String)]) -> Vec<Answers> {
-    let holds = elaborator_alone(header, name, rows);
+    let claims = rows
+        .iter()
+        .map(|(_, claim)| claim.as_str())
+        .collect::<Vec<_>>();
 
-    certifier_alone(header, rows)
+    answered(
+        name,
+        &claims,
+        elaborator_alone(header, name, rows),
+        certifier_alone(header, rows),
+    )
+}
+
+/// What each checker says of each of `claims`: whether the elaborator took its proof, and how the certifier refused it, where it did. A refusal of the certifier's that is no mismatch is no answer, and fails the audit that asked.
+fn answered(
+    name: &str,
+    claims: &[&str],
+    elaborator: Vec<bool>,
+    certifier: Vec<Option<curios_cert::Error>>,
+) -> Vec<Answers> {
+    certifier
         .into_iter()
-        .zip(holds)
-        .zip(rows)
-        .map(|((refusal, elaborator), (_, row))| Answers {
+        .zip(elaborator)
+        .zip(claims)
+        .map(|((refusal, elaborator), claim)| Answers {
             elaborator,
             certifier: match refusal {
                 None => true,
                 Some(curios_cert::Error::Mismatch { .. }) => false,
                 Some(error) => panic!(
-                    "{name}: the certifier, asked alone, refuses `{row}` otherwise than as a mismatch: {error:?}"
+                    "{name}: the certifier, asked alone, refuses `{claim}` otherwise than as a mismatch: {error:?}"
                 ),
             },
         })

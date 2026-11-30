@@ -12,6 +12,7 @@ struct Record: pub Type { a: Nat, b: Nat }
 struct Empty: pub Type {}
 struct Unital: pub Type { unit: {}, proof: Holds(0 < 10) }
 struct Bounded: pub Type { n: Nat, ok: Holds(n < 10) }
+struct Flags: pub Type { x: Bool, y: Bool }
 struct Box(A: Type): pub Type { held: A }
 struct Holder: pub Type { member: Member, unit: {} }
 and Member: pub Type { unit: {}, holders: List(Holder) }
@@ -525,6 +526,150 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
+    // An operation at a type its operands state is a neutral of that type, as a variable is: a list's read and its fold. Each meets the literal, and two meet by nothing but the type.
+    Seeds {
+        type_: "{}",
+        binders: "xs: List({}), ys: List({}), ks: List(Nat), ls: List(Nat), i: Nat, p: Holds(i < List/length(xs)), q: Holds(i < List/length(ys))",
+        compound: None,
+        seeds: &[
+            held(
+                "unit eta at a list read, the literal",
+                "()",
+                "List/get(xs, i, @p)",
+            ),
+            held(
+                "unit eta at a list read, two reads",
+                "List/get(ys, i, @q)",
+                "List/get(xs, i, @p)",
+            ),
+            // Written as a call, a read is typed by its definition, and as what a redex reduces to it is the operation alone.
+            held(
+                "unit eta at a list read, two reads, one behind a redex",
+                "(() => List/get(ys, i, @q))()",
+                "List/get(xs, i, @p)",
+            ),
+            held(
+                "unit eta at a fold, the literal",
+                "()",
+                "List/fold(ks, (), (_: Nat, unit: {}) => unit)",
+            ),
+            held(
+                "unit eta at a fold, two folds",
+                "List/fold(ls, (), (_: Nat, unit: {}) => unit)",
+                "List/fold(ks, (), (_: Nat, unit: {}) => unit)",
+            ),
+        ],
+    },
+    // A read and a fold at a relevant type are told apart by their lists, and a read at an application's head types its spine as any head does.
+    Seeds {
+        type_: "Nat",
+        binders: "ks: List(Nat), ls: List(Nat), fs: List(({}) -> Nat), gs: List((Nat) -> Nat), xs: List({}), i: Nat, m: Nat, n: Nat, v: {}, p: Holds(i < List/length(ks)), q: Holds(i < List/length(ls)), r: Holds(i < List/length(fs)), s: Holds(i < List/length(gs)), t: Holds(i < List/length(xs))",
+        compound: None,
+        seeds: &[
+            miss(
+                "two list reads at a relevant type",
+                "List/get(ks, i, @p)",
+                "List/get(ls, i, @q)",
+            ),
+            miss(
+                "two folds at a relevant type",
+                "List/fold(ks, 0, (k: Nat, sum: Nat) => k + sum)",
+                "List/fold(ls, 0, (k: Nat, sum: Nat) => k + sum)",
+            ),
+            held(
+                "unit eta past a list read at a head",
+                "(List/get(fs, i, @r))(List/get(xs, i, @t))",
+                "(List/get(fs, i, @r))(v)",
+            ),
+            miss(
+                "relevance past a list read at a head",
+                "(List/get(gs, i, @s))(m)",
+                "(List/get(gs, i, @s))(n)",
+            ),
+        ],
+    },
+    // A local recursion's call stuck on a variable is a neutral too, which its group's tail types.
+    Seeds {
+        type_: "{Nat, Nat}",
+        binders: "n: Nat",
+        compound: None,
+        seeds: &[
+            held(
+                "record eta against a local recursion's stuck call",
+                "((() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().0, (() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().1)",
+                "(() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))()",
+            ),
+            miss(
+                "record eta against a local recursion's stuck call, its components swapped",
+                "((() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().1, (() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))().0)",
+                "(() => let f(k: Nat) -> {Nat, Nat} => match k | 0 => (0, 0) | j + 1 => f(j) end; f(n))()",
+            ),
+        ],
+    },
+    // Each side states its type, which a context that leaves it to inference would otherwise read off the first arm. Conversion assumes no case equation, so `x`, a unit in the `some` arm alone, is neither the literal nor `u` where the two matches are compared, though it is both inside the arm. A seed of these that held the literal and not `u` would be no transitive relation.
+    Seeds {
+        type_: "Sel({}, opt)",
+        binders: "opt: Option(Nat), x: Sel({}, opt), u: {}",
+        compound: None,
+        seeds: &[
+            miss(
+                "unit eta at a type only an arm's case reveals, the literal",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => x | none() => 0 end)",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => () | none() => 0 end)",
+            ),
+            held(
+                "unit eta in an arm whose case reveals its type, the literal",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => () | none() => 0 end)",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => u | none() => 0 end)",
+            ),
+            miss(
+                "unit eta at a type only an arm's case reveals, two neutrals",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => x | none() => 0 end)",
+                "((z: Sel({}, opt)) => z)(match opt | some(_) => u | none() => 0 end)",
+            ),
+        ],
+    },
+    // Two calls apart in a proof at a record only the arm's case reveals are one by their spines, whatever the record: projected at it, a field whose type is another field would be at a type no lookup reads outside the arm.
+    Seeds {
+        type_: "Sel({A: Type, held: A}, opt)",
+        binders: "opt: Option(Nat), f: (Holds(0 < 1)) -> Sel({A: Type, held: A}, opt), k: (Nat) -> Sel({A: Type, held: A}, opt), p: Holds(0 < 1), q: Holds(0 < 1), m: Nat, n: Nat",
+        compound: None,
+        seeds: &[
+            held(
+                "irrelevance at a record only an arm's case reveals",
+                "((z: Sel({A: Type, held: A}, opt)) => z)(match opt | some(_) => f(p) | none() => 0 end)",
+                "((z: Sel({A: Type, held: A}, opt)) => z)(match opt | some(_) => f(q) | none() => 0 end)",
+            ),
+            miss(
+                "relevance at a record only an arm's case reveals",
+                "((z: Sel({A: Type, held: A}, opt)) => z)(match opt | some(_) => k(m) | none() => 0 end)",
+                "((z: Sel({A: Type, held: A}, opt)) => z)(match opt | some(_) => k(n) | none() => 0 end)",
+            ),
+        ],
+    },
+    // `x` and `u` again, as an argument: the position has a type, which is stuck outside the arm.
+    Seeds {
+        type_: "Nat",
+        binders: "opt: Option(Nat), x: Sel({}, opt), u: {}, g: (Sel({}, opt)) -> Nat",
+        compound: None,
+        seeds: &[
+            miss(
+                "unit eta at an argument's type only an arm's case reveals, the literal",
+                "match opt | some(_) => g(x) | none() => 0 end",
+                "match opt | some(_) => g(()) | none() => 0 end",
+            ),
+            held(
+                "unit eta at an argument in an arm whose case reveals its type, the literal",
+                "match opt | some(_) => g(()) | none() => 0 end",
+                "match opt | some(_) => g(u) | none() => 0 end",
+            ),
+            miss(
+                "unit eta at an argument's type only an arm's case reveals, two neutrals",
+                "match opt | some(_) => g(x) | none() => 0 end",
+                "match opt | some(_) => g(u) | none() => 0 end",
+            ),
+        ],
+    },
     Seeds {
         type_: "Bounded",
         binders: "a: Nat, b: Nat, p1: Holds(a < 10), p2: Holds(a < 10), q: Holds(b < 10)",
@@ -556,6 +701,31 @@ impl Seeds {
     /// These seeds as rows.
     pub fn rows(&self) -> Vec<(String, String)> {
         self.seeds.iter().map(|seed| self.row(seed)).collect()
+    }
+
+    /// Every two of these seeds that hold and share their right side, chained through it: the chain's name and its two sides.
+    pub fn chained(&self) -> Vec<(String, &'static str, &'static str)> {
+        let held = self
+            .seeds
+            .iter()
+            .filter(|seed| seed.holds)
+            .collect::<Vec<_>>();
+
+        held.iter()
+            .enumerate()
+            .flat_map(|(at, seed)| {
+                held[at + 1..]
+                    .iter()
+                    .filter(|other| seed.right == other.right)
+                    .map(|other| {
+                        (
+                            format!("{} chained with {}", seed.rule, other.rule),
+                            seed.left,
+                            other.left,
+                        )
+                    })
+            })
+            .collect()
     }
 }
 
