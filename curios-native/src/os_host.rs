@@ -35,12 +35,13 @@ use {
         net::ToSocketAddrs,
         ops::{Deref, DerefMut},
         os::{
-            fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd},
+            fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd},
             unix::{
                 ffi::{OsStrExt, OsStringExt},
                 fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt},
             },
         },
+        slice,
         sync::{
             Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak,
             atomic::{AtomicBool, Ordering},
@@ -458,12 +459,7 @@ fn ready(
         .map(|watched| PollFd::from_borrowed_fd(watched.fd, watched.asked))
         .collect::<Vec<_>>();
 
-    retried(deadline, |timeout| poll(&mut polls, timeout).map(drop))?;
-
-    if polls
-        .iter()
-        .any(|poll| poll.revents().contains(PollFlags::NVAL))
-    {
+    if !polled_all(&mut polls, deadline)? {
         return selected(watched, deadline);
     }
 
@@ -473,6 +469,18 @@ fn ready(
         .filter(|(_, poll)| !poll.revents().is_empty())
         .map(|(place, _)| place)
         .collect())
+}
+
+/// Wait with `poll(2)` until one of `polls` is ready or `deadline` passes, and say whether the poll could watch them all: where it could not, what it answered says nothing.
+fn polled_all(
+    polls: &mut [PollFd<'_>],
+    deadline: Option<std::time::Instant>,
+) -> Result<bool, rustix::io::Errno> {
+    retried(deadline, |timeout| poll(&mut *polls, timeout).map(drop))?;
+
+    Ok(!polls
+        .iter()
+        .any(|poll| poll.revents().contains(PollFlags::NVAL)))
 }
 
 /// Run `wait` for what is left until `deadline`, and again after each interruption.
@@ -502,45 +510,93 @@ fn selected(
     watched: &[Watched<'_>],
     deadline: Option<std::time::Instant>,
 ) -> Result<Vec<usize>, rustix::io::Errno> {
-    let bound = watched
+    let length = fd_set_num_elements(watched.len(), bound(watched));
+    let mut readers = vec![FdSetElement::default(); length];
+    let mut writers = vec![FdSetElement::default(); length];
+    select_into(watched, &mut readers, &mut writers, deadline)?;
+
+    Ok(watched
+        .iter()
+        .enumerate()
+        .filter(|(_, watched)| is_selected(watched, &readers, &writers))
+        .map(|(place, _)| place)
+        .collect())
+}
+
+/// One past the greatest descriptor of `watched`: what a `select(2)` of them is told, and its sets hold.
+fn bound(watched: &[Watched<'_>]) -> RawFd {
+    watched
         .iter()
         .map(|watched| watched.fd.as_raw_fd() + 1)
         .max()
-        .unwrap_or(0);
-    let length = fd_set_num_elements(watched.len(), bound);
-    let mut readers = vec![FdSetElement::default(); length];
-    let mut writers = vec![FdSetElement::default(); length];
+        .unwrap_or(0)
+}
 
+/// Wait with `select(2)` until one of `watched` is ready or `deadline` passes, leaving in `readers` and `writers`, each long enough for [`bound`], the descriptors ready to read and to write.
+fn select_into(
+    watched: &[Watched<'_>],
+    readers: &mut [FdSetElement],
+    writers: &mut [FdSetElement],
+    deadline: Option<std::time::Instant>,
+) -> Result<(), rustix::io::Errno> {
     retried(deadline, |timeout| {
         readers.fill(FdSetElement::default());
         writers.fill(FdSetElement::default());
         for watched in watched {
             if watched.asked.contains(PollFlags::IN) {
-                fd_set_insert(&mut readers, watched.fd.as_raw_fd());
+                fd_set_insert(readers, watched.fd.as_raw_fd());
             }
             if watched.asked.contains(PollFlags::OUT) {
-                fd_set_insert(&mut writers, watched.fd.as_raw_fd());
+                fd_set_insert(writers, watched.fd.as_raw_fd());
             }
         }
 
         // SAFETY: every descriptor in the two sets is one of `watched`'s `BorrowedFd`s, each open for as long as `watched` is borrowed, which outlasts this call.
-        unsafe { select(bound, Some(&mut readers), Some(&mut writers), None, timeout) }.map(drop)
-    })?;
+        unsafe {
+            select(
+                bound(watched),
+                Some(&mut *readers),
+                Some(&mut *writers),
+                None,
+                timeout,
+            )
+        }
+        .map(drop)
+    })
+}
 
-    let readable = FdSetIter::new(&readers).collect::<Vec<_>>();
-    let writable = FdSetIter::new(&writers).collect::<Vec<_>>();
+/// Whether `watched` is ready for what it asks, by the descriptors [`select_into`] left in `readers` and `writers`.
+fn is_selected(watched: &Watched<'_>, readers: &[FdSetElement], writers: &[FdSetElement]) -> bool {
+    let holds = |set| FdSetIter::new(set).any(|fd| fd == watched.fd.as_raw_fd());
 
-    Ok(watched
-        .iter()
-        .enumerate()
-        .filter(|(_, watched)| {
-            let fd = watched.fd.as_raw_fd();
+    watched.asked.contains(PollFlags::IN) && holds(readers)
+        || watched.asked.contains(PollFlags::OUT) && holds(writers)
+}
 
-            watched.asked.contains(PollFlags::IN) && readable.contains(&fd)
-                || watched.asked.contains(PollFlags::OUT) && writable.contains(&fd)
-        })
-        .map(|(place, _)| place)
-        .collect())
+/// How many elements a set of every descriptor below 1024 takes: what [`ready_alone`] holds without a list.
+const ALONE: usize = 1024 / (8 * size_of::<FdSetElement>());
+
+/// Whether `watched` is ready now: [`ready`]'s wait on one descriptor, ended at once, in `ready`'s order and with no list. Only a `select(2)` of a descriptor past what [`ALONE`] holds makes one.
+fn ready_alone(watched: &Watched<'_>) -> Result<bool, rustix::io::Errno> {
+    let now = Some(std::time::Instant::now());
+
+    if !watched.fifo {
+        let mut polls = [PollFd::from_borrowed_fd(watched.fd, watched.asked)];
+        if polled_all(&mut polls, now)? {
+            return Ok(!polls[0].revents().is_empty());
+        }
+    }
+
+    let alone = slice::from_ref(watched);
+    if fd_set_num_elements(1, bound(alone)) > ALONE {
+        return Ok(!selected(alone, now)?.is_empty());
+    }
+
+    let mut readers = [FdSetElement::default(); ALONE];
+    let mut writers = [FdSetElement::default(); ALONE];
+    select_into(alone, &mut readers, &mut writers, now)?;
+
+    Ok(is_selected(watched, &readers, &writers))
 }
 
 /// What a wait on some handles holds out for: each watch's descriptor and what it asks of it, beside the watch's place among the handles, then the wake pipe where a reply to come is waited on, and the soonest of the deadlines. It holds what it polls, and no lock.
@@ -1792,13 +1848,12 @@ impl HostOps for OsHost {
 
 /// Whether `fd`, a FIFO or none as `fifo` says, would take a write now, as [`readable_now`] asks of a read; a wait the system refuses answers yes, so the write that follows says why.
 fn writable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
-    let watched = [Watched {
+    ready_alone(&Watched {
         fd,
         asked: PollFlags::OUT,
         fifo,
-    }];
-
-    ready(&watched, Some(std::time::Instant::now())).map_or(true, |ready| !ready.is_empty())
+    })
+    .unwrap_or(true)
 }
 
 /// Whether `fd` is a FIFO, named or a pipe: the descriptors [`ready`] waits on with `select(2)`. Asked once of a standard stream ([`OsHost::standard_fifo`]) and of no other descriptor, whose kind the host knows where it opens or makes one. One whose kind cannot be read is taken to be none, and is polled.
@@ -1820,13 +1875,12 @@ fn pipe_or_socket(fd: BorrowedFd<'_>) -> bool {
 
 /// Whether `fd` has input to read right now: a wait for `IN` that ends at once ([`ready`]), with a hang-up or an error counting as readable, since a read then answers at once with the end of the stream or the fault. A wait the system refuses answers `true`, so the read runs and reports the fault itself.
 fn readable_now(fd: BorrowedFd<'_>, fifo: bool) -> bool {
-    let watched = [Watched {
+    ready_alone(&Watched {
         fd,
         asked: PollFlags::IN,
         fifo,
-    }];
-
-    ready(&watched, Some(std::time::Instant::now())).map_or(true, |ready| !ready.is_empty())
+    })
+    .unwrap_or(true)
 }
 
 /// Whether `error` carries the OS errno `errno` — the read for the connect statuses that have no `ErrorKind`.

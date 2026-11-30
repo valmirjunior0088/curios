@@ -373,3 +373,66 @@ fn a_closed_handle_names_nothing() {
         assert!(watched(&host, &null, true, false));
     }
 }
+
+/// One descriptor asked of alone is as ready as it is in a list of one, by `poll` and by `select`, to read and to write, empty, filled and hung up, on either side of what a set holds without a list.
+#[test]
+fn a_descriptor_is_ready_alone_as_it_is_in_a_list() {
+    // Room for a descriptor past the sets on the stack, whatever the process was given.
+    let mut limit = rustix::process::getrlimit(rustix::process::Resource::Nofile);
+    limit.current = Some(limit.maximum.map_or(4096, |maximum| maximum.min(4096)));
+    rustix::process::setrlimit(rustix::process::Resource::Nofile, limit)
+        .expect("a process may raise its own limit");
+
+    for least in [3, 2048] {
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        let (near, mut far) = std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+        let null = std::fs::File::open("/dev/null").expect("the null device");
+        let raised = |fd: BorrowedFd<'_>| {
+            rustix::io::fcntl_dupfd_cloexec(fd, least).expect("a descriptor from there up")
+        };
+        let descriptors = [
+            (raised(reader.as_fd()), true),
+            (raised(writer.as_fd()), true),
+            (raised(near.as_fd()), false),
+            (raised(null.as_fd()), false),
+        ];
+        let agree = |expected: [[bool; 2]; 4], when: &str| {
+            for ((fd, fifo), expected) in descriptors.iter().zip(expected) {
+                assert!(fd.as_raw_fd() >= least);
+                for (asked, expected) in [PollFlags::IN, PollFlags::OUT].into_iter().zip(expected) {
+                    let watched = [Watched {
+                        fd: fd.as_fd(),
+                        asked,
+                        fifo: *fifo,
+                    }];
+                    let now = Some(std::time::Instant::now());
+                    let said = format!("{when}, {asked:?} of {}", fd.as_raw_fd());
+
+                    assert_eq!(ready_alone(&watched[0]), Ok(expected), "{said}");
+                    assert_eq!(
+                        ready(&watched, now).map(|at| !at.is_empty()),
+                        Ok(expected),
+                        "{said}"
+                    );
+                    assert_eq!(
+                        selected(&watched, now).map(|at| !at.is_empty()),
+                        Ok(expected),
+                        "{said}"
+                    );
+                }
+            }
+        };
+
+        // The pipe's reader, its writer, a socket and the null device, each asked to read and to write.
+        agree(
+            [[false, false], [false, true], [false, true], [true, true]],
+            "empty",
+        );
+        (&writer).write_all(b"x").expect("the pipe takes a byte");
+        far.write_all(b"x").expect("the socket takes a byte");
+        agree(
+            [[true, false], [false, true], [true, true], [true, true]],
+            "filled",
+        );
+    }
+}

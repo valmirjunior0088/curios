@@ -239,14 +239,14 @@ use /std/{Nat, Bytes, Str, Try, Io, Proc};
 use /std/time/{Duration};
 let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
 let entry() -> Io({}) =>
-    let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(Proc/stdout, grown(0x[0x61], 20))))!;
+    let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(Proc/stdout, grown(0x[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67], 17))))!;
     let said = match timed | none() => "cut\n" | some(_) => "all\n" end;
     let _ = Try/run(Io/write(Proc/stderr, Str/to_bytes(said)))!;
     Io/pure(());
 entry()
 "#;
 
-// A write to standard output a timeout cuts, the program's last, reaches its reader whole: the program's end hands on what the stream held. The reader reads only once the program has said on standard error, past the command's own progress lines, that the write was cut, so the pipe is full when it is; against an end that discarded what the stream held, it read the part the pipe took before the cut.
+// A write to standard output a timeout cuts, the program's last, reaches its reader whole and in order, its seven bytes over and over being a multiple of nothing a pipe takes at a time: the program's end hands on what the stream held. The reader reads only once the program has said on standard error, past the command's own progress lines, that the write was cut, so the pipe is full when it is; against an end that discarded what the stream held, it read the part the pipe took before the cut.
 #[test]
 fn a_cut_write_to_standard_output_reaches_its_reader_at_the_programs_end() {
     let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
@@ -277,6 +277,47 @@ fn a_cut_write_to_standard_output_reaches_its_reader_at_the_programs_end() {
     let status = child.wait().unwrap();
 
     assert_eq!(said.as_deref(), Some("cut"));
-    assert_eq!(written.len(), 1 << 20, "{status:?}");
+    assert_eq!(written.len(), 7 << 17, "{status:?}");
+    assert!(written == b"abcdefg".repeat(1 << 17), "out of order");
     assert!(status.success(), "{status:?}");
+}
+
+const FAILED_WRITE: &str = r#"
+use /std/{Show, Str, Try, Result, Io, Proc};
+let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
+let entry() -> Io({}) =>
+    let written = Try/run(Io/write(Proc/stdout, 0x[0x61]))!;
+    let flushed = Try/run(Io/flush(Proc/stdout))!;
+    let _ = Try/run(Io/write(Proc/stderr, Str/to_bytes(Str/flatten([said(written), " ", said(flushed), "\n"]))))!;
+    Io/pure(());
+entry()
+"#;
+
+// A write to standard output that fails, its reader gone, is answered by that write and by nothing after it: what was held is dropped with it, so a flush has nothing to hand on.
+#[test]
+fn a_write_to_standard_output_that_fails_is_answered_once() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut child = Command::new(env!("CARGO_BIN_EXE_curios"))
+        .env_remove(CABINET)
+        .args(["run", "-"])
+        .stdin(Stdio::piped())
+        .stdout(writer)
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(FAILED_WRITE.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+
+    assert!(
+        said.lines().any(|line| line == "broken_pipe ok"),
+        "{output:?}"
+    );
+    assert!(output.status.success(), "{output:?}");
 }
