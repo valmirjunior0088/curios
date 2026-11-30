@@ -91,6 +91,8 @@ pub fn identify_universe_levels(
 ///
 /// **A sort is part of the instance.** A stuck call reached through a definition that has closed holds every sort its instance states decided, while the key the arm records, written in the declaration still being checked, holds a metavariable for each sort nothing has yet decided: a proof written `Eq/refl()` at both is `Type` in the one and open in the other. Two spellings apart in that alone are one instance once it is solved, as two apart in an open level are, so the walk pairs sorts beside levels and the commitment solves them with the levels.
 ///
+/// **The sorts are held first, so that a clash of two leaves the solver as it was.** A level held equal to another can be solved to it, which rewrites each constraint that names it; undoing that restores the constraints and not how many times any was rewritten, which is what a reader compares to ask whether the solver moved. Held after the levels, two sorts that clash would leave a question in progress to answer no, as if it had committed something, and a spelling filed beside the solver's state to be settled again.
+///
 /// It reads no family's variance: the certifier's key is the scrutinee compared with every level, so a key let through on an irrelevant one would answer a term the certifier reduces before it answers. Past a key the guard is [`levels_clash_to_conversion`].
 ///
 /// This is the one write a reduction makes to the solver, so a hit that makes it is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. A question asked with nothing committed that meets one answers no, as it does wherever answering yes would commit (`same_uncommitted`).
@@ -112,15 +114,15 @@ pub fn hold_at_one_instance(
     // How many pairs a key's hit commits, per hit that commits any.
     curios_tracing::sample!("identify::key", compared.len() + sorts.len());
     let mark = context.solution_mark();
-    let held = compared.into_iter().all(|(this_level, that_level)| {
+    let held = sorts.into_iter().all(|(this_sort, that_sort)| {
+        context
+            .universes_mut()
+            .unify_qualities(this_sort, that_sort, None)
+    }) && compared.into_iter().all(|(this_level, that_level)| {
         context
             .universes_mut()
             .add_eq(this_level, that_level, UniverseConstraintOrigin::Converted)
             .is_ok()
-    }) && sorts.into_iter().all(|(this_sort, that_sort)| {
-        context
-            .universes_mut()
-            .unify_qualities(this_sort, that_sort, None)
     });
     if !held {
         context.rollback_solutions(mark);

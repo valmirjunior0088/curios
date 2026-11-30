@@ -6,9 +6,9 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Free, InductDecl, Intrinsic, Level, Telescope, Term,
+        Constructors, Free, InductDecl, Intrinsic, Level, Quality, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
-        Variance,
+        Universes, Variance,
     },
     curios_surface::Faithful,
 };
@@ -906,6 +906,148 @@ fn a_spelling_settled_across_a_declined_question_is_settled_again() {
             );
             levels.equate(context);
             assert_eq!(decided(context, &bound), Ok(Some(true)));
+        });
+    });
+}
+
+/// Two instances of one name that a hit cannot hold one: their sorts are `Prop` and `Type`. Their levels it could hold, by solving the second's to the first's, which would rewrite the constraint that names it.
+fn unheld(context: &mut Context) -> (Term, Term) {
+    let mut fresh = || {
+        Level::meta(
+            context
+                .universes_mut()
+                .fresh(UniverseRole::Generalizable, None),
+        )
+    };
+    let [kept, solved, above] = [fresh(), fresh(), fresh()];
+    context
+        .universes_mut()
+        .add_leq(solved.clone(), above, UniverseConstraintOrigin::Converted)
+        .expect("one fresh level may be below another");
+    let at = |level: Level, quality: Quality| {
+        Term::instance(
+            nominal("unheld"),
+            Universes {
+                levels: vec![level],
+                qualities: vec![quality],
+            },
+        )
+    };
+
+    (at(kept, Quality::Prop), at(solved, Quality::Type))
+}
+
+/// Two instances whose sorts clash are not held one, and the solver is as it was: a spelling filed beside its state still stands ([`unheld`]).
+///
+/// Mutation-checked: with the levels held before the sorts, the spelling is to be settled again.
+#[test]
+fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
+    let mut context = context();
+    let levels = AtTwoLevels::over(&mut context);
+    let (scrutinee, respelled) = (levels.scrutinee.clone(), levels.respelled.clone());
+    let c = Term::free_var(&levels.asked.c);
+    let guard = Term::intrinsic(Intrinsic::nat_lt(
+        Term::intrinsic(Intrinsic::nat_add(respelled, c.clone())),
+        nat(5),
+    ));
+    let bound = Term::intrinsic(Intrinsic::nat_lt(c, nat(5)));
+
+    let (this, that) = unheld(&mut context);
+
+    context.with_frame(|context| {
+        let key = shallow_scrutinee(context, &scrutinee);
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+
+        context.with_frame(|context| {
+            let key = shallow_scrutinee(context, &guard);
+            context.refine_scrutinee_spellings(
+                vec![(key.clone(), guard.clone(), false)],
+                &Term::intrinsic(Intrinsic::Bool(true)),
+            );
+            let frame = context
+                .visible_scrutinee_entries()
+                .find_map(|(frame, at, _)| (*at == key).then_some(frame))
+                .expect("the guard is registered");
+            reduce(context, bound.clone()).expect("reduces");
+            assert!(
+                context.settled_key(frame, &key).is_some(),
+                "the guard is settled across a declined question"
+            );
+
+            assert_eq!(hold_at_one_instance(context, &this, &that), Ok(false));
+            assert!(
+                context.settled_key(frame, &key).is_some(),
+                "and it stands after the clash"
+            );
+        });
+    });
+}
+
+/// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, b + a)` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way. `h` is an argument of a call, which the readers leave to conversion, and not a part of a number, which they match up to its instances.
+///
+/// Mutation-checked: with the levels held before the sorts, the probe stays stuck.
+#[test]
+fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
+    let mut context = context();
+    let levels = AtTwoLevels::over(&mut context);
+    let (scrutinee, respelled) = (levels.scrutinee.clone(), levels.respelled.clone());
+    let (probed, apart) = unheld(&mut context);
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let bool_type = Term::intrinsic(Intrinsic::BoolType);
+    let [e, x, g, y] = ["e", "x", "g", "y"].map(|hint| context.fresh(Some(hint)));
+    context.assume(
+        &e,
+        &Term::func_type(
+            [
+                (
+                    g,
+                    Term::func_type([(x, nat_type.clone())], nat_type.clone()),
+                ),
+                (y, nat_type),
+            ],
+            bool_type.clone(),
+        ),
+    );
+    let call = |head: &Term, left: &Free, right: &Free| {
+        let sum = Intrinsic::nat_add(Term::free_var(left), Term::free_var(right));
+        Term::apply(Term::free_var(&e), [head.clone(), Term::intrinsic(sum)])
+    };
+    let Asked { a, b, .. } = &levels.asked;
+    let [truth, falsity] = [true, false].map(|value| Term::intrinsic(Intrinsic::Bool(value)));
+    let older = call(&apart, a, b);
+    let newer = Term::bool_match(
+        Term::intrinsic(Intrinsic::nat_eql(
+            Term::intrinsic(Intrinsic::nat_mul(respelled, nat(0))),
+            nat(0),
+        )),
+        bool_type,
+        falsity.clone(),
+        call(&probed, b, a),
+    );
+
+    context.with_frame(|context| {
+        let key = shallow_scrutinee(context, &scrutinee);
+        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
+
+        context.with_frame(|context| {
+            for (guard, value) in [(&older, &falsity), (&newer, &truth)] {
+                let key = shallow_scrutinee(context, guard);
+                context.refine_scrutinee_spellings(vec![(key, guard.clone(), false)], value);
+            }
+            let (frame, ..) = context
+                .visible_scrutinee_entries()
+                .next()
+                .expect("the guards are registered");
+            reduce(context, call(&probed, a, a)).expect("reduces");
+            for guard in [&older, &newer] {
+                let key = shallow_scrutinee(context, guard);
+                assert!(
+                    context.settled_key(frame, &key).is_some(),
+                    "the form before the probe has both settled"
+                );
+            }
+
+            assert_eq!(reduce(context, call(&probed, a, b)), Ok(truth.clone()));
         });
     });
 }
