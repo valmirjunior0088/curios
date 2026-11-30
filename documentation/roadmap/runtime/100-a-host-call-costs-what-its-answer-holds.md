@@ -2,7 +2,7 @@
 
 A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 reads and a specification of its own decides.
 
-**Its next step is stage 8, a bounded investigation that ends with its reading filed.**
+**Its next step is stage 9, a ready delivery, taken before stage 8, whose prototype is built over it.**
 
 ## Known
 
@@ -24,7 +24,7 @@ A program that prints a line, reads a chunk or asks a clock crosses to its host.
 
 - **What a typed row changes.** Wasmtime's typed form states an array at the abstract type, and an import links only to a function of the type the module declares of it. A row with an array typed that way has the module declare its arrays abstract and cast each one answered, which changes what `curios-emit` declares and what the browser's host is handed. The unchecked form, `Linker::func_new_unchecked`, is `unsafe`.
 
-- **What a typed row makes impossible.** The untyped form hands each operand over as a `Val`, which an adapter reads back by its position, and checks every result against the row again as it returns (`store_untyped_results`, Wasmtime's `func.rs`), where [the decision](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) holds a reply to its row by construction and has nothing examine it again. The typed form states a number and an `anyref` exactly: there the closure's types are the import's, nothing is read by position and nothing is checked again. It states an array at the abstract type alone, less than the import says today, and the cast it asks of the guest is a check of a reply there, which the same decision leaves the guest without. A module's answer is linked untyped whatever the host's rows are, its signature being read at the link. Of the host's 42 rows, 25 take or answer an array.
+- **What a typed row makes impossible.** The untyped form hands each operand over as a `Val`, which an adapter reads back by its position, and checks every result against the row again as it returns (`store_untyped_results`, Wasmtime's `func.rs`), where [the decision](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) holds a reply to its row by construction and has nothing examine it again. The typed form states a number and an `anyref` exactly: there the closure's types are the import's, nothing is read by position and nothing is checked again. It states an array at the abstract type alone, less than the import says today, and the cast it asks of the guest is a check of a reply there, which the same decision leaves the guest without. A module's answer is linked untyped whatever the host's rows are, its signature being read at the link. Of the host's 42 rows, 25 declare an array. Every row that returns also carries the lane, whose token crosses as a list of one until stage 9 and as the handle itself after it: until then `proc_exit` alone crosses no array, and after it the 17 rows that declare none.
 
 - **Wasmtime has a bulk copy for arrays of bytes alone**, `new_from_i8_slice` and `copy_to_i8_slice`, so a list of numbers is made and read an element at a time.
 
@@ -41,6 +41,7 @@ A program that prints a line, reads a chunk or asks a clock crosses to its host.
 ## Stages
 
 8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by the `process` loops of `host_boundary_measurements` beside the tree as it then stands, the two interleaved. It ends with the reading filed in the specification *Open* names, `runtime/101`, whatever it reads.
+9. **An option of a reference crosses as that reference, or null**, and the lane's token with it; an option of a number or a boolean stays a list of one. A handle `some` holds is asserted not to be null as it leaves the program. Check: an option of a number, of bytes and of a handle, standard input among them, crosses both ways on both hosts; a call answered later is asked again and dropped on both; no `counted` figure of `host_boundary_measurements` rises.
 
 ## Verification and retirement
 
