@@ -1,6 +1,6 @@
 # Storing a member of its group is no loop
 
-[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 3.
+[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 4.
 
 ## What is wrong today
 
@@ -61,7 +61,6 @@
 
 ## Stages
 
-3. **A group's parts say what each field holds.** `group_parts` answers one structure, the parts beside what each field holds, and the certifier asks it what a field holds in place of reading the field again. It moves no verdict. Check: the suites that read a group's parts pass, and the images of `/sys` and `/std` are byte for byte what they were.
 4. **A field that names a member holds its parts**, in the shared walk and in the certifier, with the order, the bound and the recording stated above. Check: one test under one name in both checkers for each program above, the records, functions, functions of none, applied members and witness pairs accepted, in both spellings where there are two, and each loop refused; each of the twenty terms at `False` a held attack, refused; each piece of the rule mutation-checked, by the program it lets in; a sample of a member's parts over a chain of stored members growing no faster than its depth; and the images of `/sys` and `/std` byte for byte what they were, or each declaration that moves named and argued.
 
 ## Verification and retirement
