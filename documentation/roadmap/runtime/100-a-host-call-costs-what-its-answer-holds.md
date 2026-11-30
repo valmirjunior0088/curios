@@ -1,6 +1,6 @@
 # A host call costs what its answer holds
 
-A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 decides by a reading.
+A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 reads and a specification of its own decides.
 
 **Its next step is stage 1, a ready delivery.**
 
@@ -35,6 +35,8 @@ Counted at `eca9bb1ea`, over the real host, by the recorder's counters of bytes 
 
 - **What a typed row changes.** Wasmtime's typed form states an array at the abstract type, and an import links only to a function of the type the module declares of it. A row with an array typed that way has the module declare its arrays abstract and cast each one answered, which changes what `curios-emit` declares and what the browser's host is handed. The unchecked form, `Linker::func_new_unchecked`, is `unsafe`.
 
+- **What a typed row makes impossible.** The untyped form hands each operand over as a `Val`, which an adapter reads back by its position, and checks every result against the row again as it returns (`store_untyped_results`, Wasmtime's `func.rs`), where [the decision](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) holds a reply to its row by construction and has nothing examine it again. The typed form states a number and an `anyref` exactly: there the closure's types are the import's, nothing is read by position and nothing is checked again. It states an array at the abstract type alone, less than the import says today, and the cast it asks of the guest is a check of a reply there, which the same decision leaves the guest without. A module's answer is linked untyped whatever the host's rows are, its signature being read at the link. Of the host's 42 rows, 25 take or answer an array.
+
 - **An `anyref` holds an i31 or a host's reference, and a program's values are `anyref` already.** Wasmtime's host turns its reference into one and back (`AnyRef::convert_extern`, `ExternRef::convert_any`), and `ExternRef::data` answers nothing for an i31 or for an object of the guest's. The JavaScript API turns null, a `Number` in the i31's range and any other object into null, an i31 and a host's reference, and each back into itself ([`ToWebAssemblyValue`](https://webassembly.github.io/spec/js-api/)). Asked of Wasmtime 50.0.0: a reference kept in a guest's array across two collections comes back naming the same resource, an i31 and an array the guest makes open none, and the same resource wrapped again is read in a second store. Asked of V8 under Node 26.4.0: the same object comes back, closed where it was closed meanwhile, the `Number`s 0, 1 and 2 come back themselves, and an array the guest makes is none of the harness's objects, by a private field. No program compares a handle or opens one: `/sys/Handle` is three constants and no operation.
 
 - **What each form of a handle costs, in Wasmtime alone**, timed as above, untyped, 100,000 and 1,100,000 calls, with the lookup, the opening or the filing a host does behind it. Two runs' least times agree within 4%, the second on a busy machine; the first reads, in nanoseconds a call:
@@ -67,7 +69,7 @@ Counted at `eca9bb1ea`, over the real host, by the recorder's counters of bytes 
 
 ## Open
 
-- Whether a typed row pays, and by which design: stage 8.
+- How a row is linked. A typed row is weighed by what it makes impossible first and by its time second (decided by the user on 2026-11-30), in a specification of its own, which stage 8 files with its reading and with the three choices it leaves: an array declared abstract and cast, or its rows left untyped; whether two forms of linking stand side by side; and what the browser's host is handed, one module serving both targets.
 
 ## Stages
 
@@ -78,7 +80,7 @@ Counted at `eca9bb1ea`, over the real host, by the recorder's counters of bytes 
 5. **A handle is a reference.** `Handle` crosses as `anyref` at every stage that reads its wire type, the three streams as i31 constants, in the native host, the scripted host, the browser's harness and what its hooks are handed, and a resource is let go of with the last reference to it. The tokens, their mint, the tables they key and the harness's hex are deleted, with the decision that keyed them. Check: a `print`'s `host::lift` allocates for its text alone; on both hosts a handle kept by a program across collections names its resource, an object a program makes is refused, and a closed handle answers `not_found`; a handle let go of unclosed has its resource let go of at a collection natively, and a watch's target and a terminal taken raw are kept by what holds them; the most memory a loop of waits holds is read by `host_boundary_measurements`; each mutation-checked.
 6. **A write files only what is left.** A write with nothing held before it is handed on first, what is left of it held by its resource, and one descriptor's readiness is asked with no list, in the order *Known* states. Check: a `print`'s `host::answer` allocates nothing, to a file and to a pipe that takes it whole; a write taken in part is still handed on in order, and one that fails is still answered once, each mutation-checked; and the check workflow's macOS job passes, which runs `ready`'s order where it matters.
 7. **A reply is written as it is encoded**, with no list between. Check: a clock's reading allocates nothing.
-8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by stage 1's loops beside the tree as it then stands, the two interleaved. It ends with the design chosen, with the stages it takes, or with untyped rows kept and the reading as the reason.
+8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by stage 1's loops beside the tree as it then stands, the two interleaved. It ends with the reading filed in the specification *Open* names, `runtime/101`, whatever it reads.
 
 ## Verification and retirement
 
