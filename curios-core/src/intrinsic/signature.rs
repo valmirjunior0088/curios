@@ -69,14 +69,21 @@ impl Intrinsic {
 
     /// Whether what this intrinsic produces shows in its head: a sort, which makes it a type former or an operation over types, or an intrinsic carrier, which a literal value and an operation into one both inhabit. An operation at a type its operands state — a list's element, a fold's result — is a neutral of that type.
     pub fn shows_its_type(&self, syntax: &SyntaxRegistry) -> bool {
-        match self.signature(syntax).produced {
-            Produced::Sort => true,
-            Produced::Fixed(produced) => match &*produced {
-                Subterm::Sort(_) => true,
-                Subterm::Intrinsic(carrier) => carrier.is_type_former(syntax),
-                _ => false,
-            },
-        }
+        self.stated_type(syntax).is_none()
+    }
+
+    /// The type this operation produces where its operands state it, a list's element for a read and a fold's result, and `None` where its head shows it: a sort or an intrinsic carrier. It is read off [`signature`](Self::signature), as typing reads it, so a lookup that asks it types an operation stuck on its operands at what typing established.
+    pub fn stated_type(&self, syntax: &SyntaxRegistry) -> Option<Term> {
+        let Produced::Fixed(produced) = self.signature(syntax).produced else {
+            return None;
+        };
+        let shown = match &*produced {
+            Subterm::Sort(_) => true,
+            Subterm::Intrinsic(carrier) => carrier.is_type_former(syntax),
+            _ => false,
+        };
+
+        (!shown).then_some(produced)
     }
 
     /// The operand types and result of this operation, with operands in [`traverse`](Intrinsic::traverse) order.

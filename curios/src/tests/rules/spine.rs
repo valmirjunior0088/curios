@@ -39,6 +39,32 @@ fn a_relevant_argument_past_a_curried_head_stays_apart() {
     });
 }
 
+// **An operation at a type its operands state types its spine, as a variable does.** A read off a list of functions is a neutral of the element type, which neither checker's lookup read, so the elaborator compared the arguments it is applied to at no type and refused two that are one at theirs. The certifier held the pair as it is written, where the read is still a call of its definition. The refusal beside it is a relevant argument in the same position.
+#[test]
+fn a_spines_arguments_are_typed_under_a_list_read() {
+    control(
+        r#"
+        use /std/{Eq, List, Nat};
+        use /std/Bool/{Holds};
+
+        let spine(
+            fs : List(({}) -> Nat), xs : List({}), v : {}, i : Nat,
+            @p : Holds(i < List/length(fs)), @q : Holds(i < List/length(xs))
+        ) -> Eq()((List/get(fs, i))(List/get(xs, i)), (List/get(fs, i))(v)) => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[(
+        "fs : List(({}) -> Nat), xs : List({}), v : {}",
+        "fs : List((Nat) -> Nat), xs : List(Nat), v : Nat",
+    )])
+    .by_elaborator_in("/spine", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // **Two applications of one definition are decided by their spines before either is unfolded, in both checkers.** Forcing both sides first would land the proof they differ in in a stuck match's scrutinee, which is compared at `Type`, and refuse what comparing the spines of one global first accepts.
 #[test]
 fn a_definition_applied_to_two_proofs_converts_before_unfolding() {

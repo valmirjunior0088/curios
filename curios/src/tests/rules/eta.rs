@@ -294,6 +294,39 @@ fn a_record_holding_itself_through_a_functions_result_is_refused() {
     }
 }
 
+// **A local recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the group whole, its tail stuck, which is a neutral of its tail's type. The refusal beside it swaps the expansion's components.
+#[test]
+fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
+    control(
+        r#"
+        use /std/{Bool, Eq, Nat};
+
+        let expansion(c : Bool, n : Nat)
+            -> Eq(@({Nat, Nat}))(
+                match c
+                | true =>
+                    let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
+                    f(n)
+                | false => (0, 0)
+                end,
+                match c
+                | true =>
+                    let f(k : Nat) -> {Nat, Nat} => match k | 0 => (0, 1) | j + 1 => f(j) end;
+                    (f(n).0, f(n).1)
+                | false => (0, 0)
+                end)
+            => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("(f(n).0, f(n).1)", "(f(n).1, f(n).0)")])
+    .by_elaborator_in("/expansion", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
 // **Conversion is transitive at a struct whose fields guards fix.** Two neutrals at a struct the checker has judged are projected, as two at a record are, so where guards fix `a`'s and `b`'s fields at one value each meets the literal of that value and each meets the other. Compared by their heads, two neutrals at `P` met the literal and were apart, in both checkers; and `S`, which holds itself through an `Option`, was the same, as a guard drawn by whether a struct names itself would have kept it. Each refusal beside the control drops one guard, so that a field of `b` is no longer fixed and the two are apart.
 #[test]
 fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {

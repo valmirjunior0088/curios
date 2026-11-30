@@ -432,7 +432,7 @@ impl ByValue<'_, '_> {
 
     /// The type of a neutral spine, read off binders and declarations without checking anything.
     ///
-    /// A stuck elimination is a neutral too, and its type is the result it states. `None` where the spine is not one this can type — a shape whose type would need a judgment rather than a lookup. Callers turn that into a refusal; nothing here guesses.
+    /// A stuck elimination is a neutral too, and its type is the result it states, as an operation at a type its operands state is, and a local group by its tail. `None` where the spine is not one this can type — a shape whose type would need a judgment rather than a lookup. Callers turn that into a refusal; nothing here guesses.
     ///
     /// This must never reach [`convert`](super::convert()): it is what breaks the cycle between conversion and inference, and it stays broken only because every arm below is a lookup, a substitution, or a reduction.
     pub(crate) fn synth_neutral(&mut self, term: &Term) -> Result<Option<Term>, Error> {
@@ -513,6 +513,12 @@ impl ByValue<'_, '_> {
 
             // A stuck elimination's type is its goal as written. The elimination was checked against it where it was typed (`goal_sort`), so this reads what typing established, as a variable's type is read off its binder.
             Subterm::Match(Match { goal, .. }) => Ok(Some(goal.clone())),
+
+            // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
+            Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&self.syntax())),
+
+            // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members as [`Sort::of`] opens it.
+            Subterm::Rec(rec) => self.synth_neutral(&unfold_rec(rec.clone())),
 
             _ => Ok(None),
         }

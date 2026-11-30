@@ -29,56 +29,29 @@ const THROUGH_AN_ARM: &str = "Conversion is transitive through an arm compared w
 
 /// Every row listed.
 pub fn parted() -> Vec<Parted> {
-    let elaborator_refuses = Answers {
-        elaborator: false,
-        certifier: true,
-    };
     let mut parted = Vec::new();
     let mut list = |audit, row: String, answers| {
         parted.push((audit, row, answers, THROUGH_AN_ARM));
     };
 
-    // At every place a seed is put. The certifier holds the spine under a list read, its two calls compared as written, under a definition that types their head; the elaborator refuses it, the operation at the head having no lookup. A literal's eta is taken by its shape against a neutral of any type, in both.
-    for (seed, type_, answers) in [
-        (
-            "unit eta past a list read at a head",
-            "Nat",
-            elaborator_refuses,
-        ),
+    // At every place a seed is put. A literal's eta is taken by its shape against a neutral of any type, in both.
+    for (seed, type_) in [
         (
             "unit eta at a type only an arm's case reveals, the literal",
             "Sel({}, opt)",
-            Answers::both(true),
         ),
         (
             "unit eta at an argument's type only an arm's case reveals, the literal",
             "Nat",
-            Answers::both(true),
         ),
     ] {
+        let answers = Answers::both(true);
         list(Audit::Seeds, seed.to_owned(), answers);
         list(Audit::Reversed, format!("{seed}, reversed"), answers);
         for audit in [Audit::Typed, Audit::Arms, Audit::Heads, Audit::Types] {
             for context in names_under(audit, type_) {
                 list(audit, format!("{seed} under {context}"), answers);
             }
-        }
-    }
-
-    // Where no type reaches the pair. The certifier looks the pair up as posed and again once forced, so it types an operation written as its definition's call and not one a redex reduces to.
-    for (seed, answers) in [
-        ("unit eta at a list read, two reads", elaborator_refuses),
-        (
-            "unit eta at a list read, two reads, one behind a redex",
-            Answers::both(false),
-        ),
-        ("unit eta at a fold, two folds", elaborator_refuses),
-    ] {
-        for context in [
-            "an arm of a family's match at a type it computes",
-            "a component of an arm's tuple",
-        ] {
-            list(Audit::Arms, format!("{seed} under {context}"), answers);
         }
     }
 

@@ -542,7 +542,7 @@ pub const SEEDS: &[Seeds] = &[
                 "List/get(ys, i, @q)",
                 "List/get(xs, i, @p)",
             ),
-            // Written as a call, a read is typed by its definition, and as what a redex reduces to it is the operation alone.
+            // Written as a call, a read is typed by its definition, and as what a redex reduces to it is the operation alone. Mutation-checked: with no lookup of an operation, this row alone is the certifier's to refuse, and the elaborator refuses each two reads and two folds.
             held(
                 "unit eta at a list read, two reads, one behind a redex",
                 "(() => List/get(ys, i, @q))()",

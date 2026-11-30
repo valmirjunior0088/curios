@@ -1604,7 +1604,7 @@ fn compare_arguments(
 
 /// The function type a head was bound or declared at, opened for `arity` arguments — or `None` where the head names no type, or names one that is not a function of that arity.
 ///
-/// The heads that name one are a variable, a universe instance of one, a projection of a `rec` group, whose member type the group carries, and a stuck elimination, whose result states it, and an application or a record projection of such a head ([`names_a_type`]) — each read by [`ByValue::synth_neutral`], which is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
+/// The heads that name one are a variable, a universe instance of one, a projection of a `rec` group, whose member type the group carries, any other group, by its tail, a stuck elimination, whose result states it, and an operation, whose operands may, and an application or a record projection of such a head ([`names_a_type`]) — each read by [`ByValue::synth_neutral`], which is a lookup, a substitution and a reduction, and never reaches conversion. They are the heads the elaborator types a spine under, so `f(n)(p)` against `f(n)(q)` for two proofs meets irrelevance in both checkers or in neither.
 fn spine_telescope(
     certifier: &mut ByValue,
     head: &Term,
@@ -1629,14 +1629,14 @@ fn spine_telescope(
     }
 }
 
-/// Whether `head` is a spine [`ByValue::synth_neutral`] reads a type for: a variable, a universe instance of one, a projection of a `rec` group or a stuck elimination, under any run of applications and projections.
+/// Whether `head` is a spine [`ByValue::synth_neutral`] may read a type for: a variable, a universe instance of one, a `rec` group or a projection of one, a stuck elimination or an operation, under any run of applications and projections.
 fn names_a_type(head: &Term) -> bool {
     match &**head {
         Subterm::Var(var) => var.as_free().is_some(),
-        Subterm::Instance(_) | Subterm::Match(_) => true,
+        Subterm::Instance(_) | Subterm::Match(_) | Subterm::Rec(_) | Subterm::Intrinsic(_) => true,
         Subterm::Apply(apply) => names_a_type(&apply.head),
         Subterm::Proj(proj) => names_a_type(&proj.head),
-        _ => head.as_rec_proj().is_some(),
+        _ => false,
     }
 }
 

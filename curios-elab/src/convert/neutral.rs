@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    crate::{Context, EveryPosition, Structural, reduce},
+    crate::{Context, EveryPosition, Structural, reduce, unfold_rec},
     curios_analysis::held_pairs,
     curios_common::SyntaxRegistry,
     curios_core::{
@@ -383,7 +383,7 @@ impl Binders {
     }
 }
 
-/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, or a stuck elimination) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`.
+/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, a stuck elimination, an operation at a type its operands state, or a local group by its tail) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`.
 ///
 /// A variable is read off the binders a walk opened (`opened`), then the context, then the binders the problem in hand is posed under (`binders`).
 pub fn synth_neutral(
@@ -479,6 +479,13 @@ pub fn synth_neutral(
         Subterm::Match(Match { goal, .. }) => Ok(Some(goal.clone())),
         // A metavariable's type is the one it was born at, which no solution changes, so a neutral it heads is typed before it is solved: a method read off a witness resolution has not answered yet, whose bound is a proposition by the concept's word whichever witness arrives.
         Subterm::Metavar(metavar) => Ok(context.metavar_type_at(metavar)),
+        // An operation stuck on its operands is a neutral of the type they state, which is its signature's, as typing read it.
+        Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&context.syntax())),
+        // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members, as the certifier's lookup reads it.
+        Subterm::Rec(rec) => {
+            let tail = unfold_rec(context, rec.clone())?;
+            synth_neutral(context, binders, opened, &tail)
+        }
         _ => Ok(None),
     }
 }
