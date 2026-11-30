@@ -8,7 +8,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Nat, ReduceError,
-        Telescope, Term, UniverseContext,
+        StructDecl, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
     },
 };
 
@@ -97,6 +97,30 @@ pub fn register(
         .unwrap();
 
     nominal(path)
+}
+
+/// A struct type declared with `fields` and no parameter, for the goals that need a nominal type.
+pub fn declare_struct(context: &mut Context, path: &str, fields: Telescope<()>) -> Term {
+    context
+        .register_struct(
+            &nominal(path),
+            StructDecl {
+                universe_context: UniverseContext::empty(),
+                arity: Telescope::done(fields),
+                result_sort: Term::type_ground(),
+                module: Qualifier::empty(),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .unwrap();
+
+    Term::from(Subterm::StructType(StructType {
+        name: nominal(path),
+        universes: Universes::default(),
+        params: Vec::new(),
+    }))
 }
 
 /// A nominal family at `Prop` with no constructor, for the goals that need a base proposition.

@@ -33,7 +33,7 @@ fn a_function_type_is_not_aliased_across_a_mark() {
     );
 }
 
-// An equation between two functions apart in a mark cannot be stated, since `Eq`'s two sides share one type and no function type bears both marks: `(n) => n` against `(@n) => ((x) => x)(n)`, which a mark-blind η contraction would let `ground` hold. Under one mark, either one, the two are one function: η contracts the second only where its argument stands under its binder's mark, so under `@` it stays a function at its own type and its body reduces to the first's. The refusal is derived from the equation under the explicit mark.
+// An equation between two functions apart in a mark cannot be stated, since `Eq`'s two sides share one type and no function type bears both marks: `(n) => n` against `(@n) => ((x) => x)(n)`, which a mark-blind η contraction would let a comparison handed no type hold. Under one mark, either one, the two are one function: η contracts the second only where its argument stands under its binder's mark, so under `@` it stays a function at its own type and its body reduces to the first's. The refusal is derived from the equation under the explicit mark.
 #[test]
 fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
     let hidden = r#"

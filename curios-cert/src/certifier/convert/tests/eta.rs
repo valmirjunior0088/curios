@@ -42,9 +42,9 @@ fn eta_makes_a_pair_converge_with_its_projections() {
     );
 }
 
-/// Eta by the lambda, where no type directs it, as in a stuck elimination's arm: a lambda converges with the neutral it expands, the neutral applied to the lambda's own binder. The lambda is no forwarder, `(x) => f(x + 0)`, so `whnf` does not contract it and the rule is what decides. The near miss drops the binder and is refused: the rule compares the body.
+/// Eta by the lambda, where the position gives no type, as in a stuck elimination's arm: a lambda converges with the neutral it expands, both applied to one binder at the type a lookup gives the neutral. The lambda is no forwarder, `(x) => f(x + 0)`, so `whnf` does not contract it and the rule is what decides. The near miss drops the binder and is refused: the rule compares the body.
 ///
-/// Mutation-checked: without `function_eta`'s arms the first two are refused, and with its body comparison answered `true` the third is accepted.
+/// Mutation-checked: with no literal compared at a looked-up type the first two are refused.
 #[test]
 fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
     let mut certifier = certifier();
@@ -69,13 +69,17 @@ fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
     );
 }
 
-/// Eta by the literal at a record, where no type directs it: a tuple literal converges with the neutral it projects, field by field, and one with its components swapped does not.
+/// Eta by the literal at a record, where the position gives no type: a tuple literal converges with the variable it projects, at the type a lookup gives the variable, and one with its components swapped does not.
 ///
-/// Mutation-checked: without `tuple_eta`'s arms the first two are refused, and with its field comparison answered `true` the third is accepted.
+/// Mutation-checked: with no literal compared at a looked-up type the first two are refused.
 #[test]
 fn eta_by_the_literal_converges_a_pair_with_a_neutral_at_no_type() {
     let mut certifier = certifier();
-    let [neutral, expansion, swapped] = terms("(p, (p.0, p.1), (p.1, p.0))");
+    let [neutral, expansion, swapped] = under(
+        &mut certifier,
+        "p: {a: #NatType, b: #NatType}",
+        "p, (p.0, p.1), (p.1, p.0)",
+    );
     let untyped = By::Lookup;
 
     assert_eq!(
@@ -92,11 +96,13 @@ fn eta_by_the_literal_converges_a_pair_with_a_neutral_at_no_type() {
     );
 }
 
-/// The unit literal has no field to compare, so against a neutral its walk is empty and answers `true`: `{}` has one inhabitant, and a neutral of the literal's type is it.
+/// `{}` has one inhabitant, so the unit literal and a variable at it are one: at the goal's type, and where the position gives none, at the type a lookup gives the variable. A word nothing types is at no type there, and a literal with no field, whose walk would compare nothing, is not taken for it.
+///
+/// Mutation-checked: with no literal compared at a looked-up type the second is refused, and with a tuple literal's eta taken by its shape the last is accepted.
 #[test]
-fn the_unit_literal_converges_with_a_neutral() {
+fn the_unit_literal_converges_with_a_neutral_a_lookup_types() {
     let mut certifier = certifier();
-    let [neutral, unit] = terms("(u, ())");
+    let [neutral, unit, nothing_types] = under(&mut certifier, "u: {}", "u, (), w");
 
     assert_eq!(
         convert(&mut certifier, &term("{}"), &unit, &neutral),
@@ -105,6 +111,10 @@ fn the_unit_literal_converges_with_a_neutral() {
     assert_eq!(
         convert_by(&mut certifier, &By::Lookup, &neutral, &unit),
         Ok(true)
+    );
+    assert_eq!(
+        convert_by(&mut certifier, &By::Lookup, &nothing_types, &unit),
+        Ok(false)
     );
 }
 
@@ -287,17 +297,25 @@ fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
     );
 }
 
-/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and the neutral restriction alone would let a literal with no field — whose walk compares nothing — convert with any neutral: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, and that struct's literal at another struct, are refused. Each is still taken at the literal's own type, and where no type directs it. The elaborator's twin of this proposition shares the name.
+/// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, and that struct's literal at another struct, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side. The elaborator's twin of this proposition shares the name.
 ///
-/// Mutation-checked: without the refusal for a lambda and a tuple the first two goals are accepted, without the struct's the next two are, and with a sort counted a former the goals no type directs are refused.
+/// Mutation-checked: with a struct literal's eta taken whatever the goal's type the third and the fourth of the refused are accepted, and with no literal compared at a looked-up type the last three held are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut certifier = certifier();
     declared(&mut certifier, FIELD_LESS_AND_ONE_FIELD);
-    let [function, expansion, unit, empty, neutral] = under(
+    let [
+        function,
+        expansion,
+        unit,
+        empty,
+        number_at,
+        unit_at,
+        field_less_at,
+    ] = under(
         &mut certifier,
-        "f: (x: #NatType) -> #NatType",
-        "f, (x: #NatType) => f(#NatAdd(x, 0)), (), /U {}, n",
+        "f: (x: #NatType) -> #NatType, n: #NatType, u: {}, e: #{node = StructType} /U()",
+        "f, (x: #NatType) => f(#NatAdd(x, 0)), (), /U {}, n, u, e",
     );
     let (untyped, number) = (By::Lookup, By::Type(term("#NatType")));
     let (unit_type, field_less, one_field) = (
@@ -310,19 +328,19 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     assert_eq!(
         [
             at(&number, &expansion, &function),
-            at(&number, &unit, &neutral),
-            at(&number, &empty, &neutral),
-            at(&one_field, &neutral, &empty),
+            at(&number, &unit, &number_at),
+            at(&number, &empty, &number_at),
+            at(&one_field, &number_at, &empty),
         ],
         [Ok(false), Ok(false), Ok(false), Ok(false)]
     );
     assert_eq!(
         [
-            at(&unit_type, &unit, &neutral),
-            at(&field_less, &empty, &neutral),
+            at(&unit_type, &unit, &unit_at),
+            at(&field_less, &empty, &field_less_at),
             at(&untyped, &expansion, &function),
-            at(&untyped, &unit, &neutral),
-            at(&untyped, &neutral, &empty),
+            at(&untyped, &unit, &unit_at),
+            at(&untyped, &field_less_at, &empty),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true), Ok(true)]
     );
@@ -343,9 +361,9 @@ end
 /// `match c end` at an ambient goal `${goal}`: an elimination with no arm, stuck on a variable.
 const STUCK: &str = "#{goal = ${goal}} match c end";
 
-/// A literal's eta is taken against every neutral inhabitant, a term whose head does not show its type, and against no other. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where no type directs the rule and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. Against a head that shows another type — a number, a lambda, a constructor's value — the rule is not taken, and the unit literal's empty walk equates it with nothing. The elaborator's twin of this proposition shares the name.
+/// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The elaborator's twin of this proposition shares the name.
 ///
-/// Mutation-checked: with the set narrowed to a variable, a projection and an application the four held goals are refused, and with every head counted a neutral the unit literal converges with a number.
+/// Mutation-checked: with no literal compared at a looked-up type the first three held goals are refused, and with a tuple literal's eta taken by its shape the unit literal converges with a number.
 #[test]
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut certifier = certifier();
@@ -459,7 +477,7 @@ const REVEALED: &str = "#{goal = Type} match c | false => #NatType | true => {} 
 
 /// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The elaborator's twin of this proposition shares the name.
 ///
-/// Mutation-checked: with a stuck type taken as given the literal is held one with the variable at it, and with the literal's refusal dropped it is held one with that variable and with the number.
+/// Mutation-checked: with a stuck type taken as given the unit literal and the variable at the unit part at it, and with a tuple literal's eta taken by its shape the literal is held one with the variable at the stuck type and with the number.
 #[test]
 fn a_literal_is_no_value_at_a_type_a_case_decides() {
     let mut certifier = certifier();

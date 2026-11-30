@@ -49,7 +49,7 @@ fn an_expansion_that_swaps_its_components_is_not_eta() {
     });
 }
 
-// **Eta by a literal needs no type, so it holds where none directs it.** The elaborator fires eta by a side's shape at every goal, and the certifier by the goal's type, which a child it compares at `Type` does not have: a stuck elimination's arm, a projection's head, a lambda's body inside one, and — with no `match` written — the arms a definition unfolds to once a record's eta has projected its two calls. An expansion equal to its neutral at the goal was refused there, by the certifier alone, so conversion was no congruence in the trusted checker and the refusal reached the author as the certifier's. A lambda and a tuple literal against a neutral fire the rule by their own shape (`function_eta`, `tuple_eta`), as a struct literal always has.
+// **Eta by a literal holds where no position gives a type.** A stuck elimination's arm, a lambda's body inside one, and — with no `match` written — the arms a definition unfolds to once a record's eta has projected its two calls are compared with no type, so a lambda or a tuple literal there is compared with its neutral at the type a lookup gives the neutral. Without that an expansion equal to its neutral at a goal is refused where no type directs it, and conversion is no congruence.
 //
 // The two refusals beside it are the near misses of the first fixtures, in the same position: the rule compares what the literal holds, and does not give up on functions and records there.
 #[test]
@@ -101,7 +101,7 @@ fn an_expansion_that_swaps_its_components_is_not_eta_in_an_arm() {
     });
 }
 
-// **A literal's eta is taken against every neutral, one set in both checkers.** The certifier took it against a variable, a projection and a stuck application, and the elaborator against any term, so a literal against a stuck elimination elaborated and was refused by the certifier alone: a tuple literal and a lambda in a stuck elimination's arm, where no type directs the rule, a tuple literal there against a definition that unfolds to one, and a struct literal at the struct's own type. A neutral is every term whose head does not show its type, which is what a shape can tell where the goal states no type.
+// **A literal's eta is taken against every neutral, one set in both checkers.** A lookup types a stuck elimination as it types a variable, so a literal converges with the one it expands: a tuple literal and a lambda in a stuck elimination's arm, where no position gives a type, a tuple literal there against a definition that unfolds to one, and a struct literal at the struct's own type. Taken against a narrower set by one checker, a literal there elaborates and is refused by the certifier alone.
 //
 // The two refusals beside it are the near misses: the rule compares what the literal holds.
 #[test]
@@ -168,19 +168,15 @@ fn a_struct_that_swaps_a_stuck_eliminations_fields_is_not_its_eta() {
     });
 }
 
-// **What this pins is the vacuous walk, and the invariant that licenses it.** Every field of `Sealed` is a proposition, so `struct_eta`'s walk compares *nothing at all* and answers `true` on the strength of the neutral restriction alone. That is sound because `other` inhabits `Sealed` — conversion is only ever asked about two terms of one type — and because eta for a single-constructor record equates any inhabitant with the literal of its projections.
+// **What this pins is the walk that compares nothing, and the invariant that licenses it.** Every field of `Sealed` is a proposition, so eta at the struct compares *nothing at all* and answers `true`. That is sound because `b` inhabits `Sealed` — conversion is only ever asked about two terms of one type — and because eta for a single-constructor record equates any inhabitant with the literal of its projections.
 //
-// The restriction is a proxy for that invariant rather than a second guarantee: a `Var` is as arbitrary a term as any other, and the invariant is a property of the *callers* rather than of this function. `struct_eta` says so in its own documentation.
-//
-// Its comparison is `Sealed { one = p, two = q }` against `b` as arguments of `f`, and a spine's arguments take the telescope their head carries, so the position is typed: the fixture reaches `struct_eta` from a typed goal, and what it holds is the vacuous walk itself.
+// Its comparison is `Sealed { one = p, two = q }` against `b` as arguments of `f`, and a spine's arguments take the telescope their head carries, so the goal states the type, and the walk stands on it rather than on either side's shape.
 #[test]
 fn a_nominal_structs_eta_is_not_forfeited_there() {
     assert_eq!(run(A_NOMINAL_STRUCTS_ETA_IS_NOT_FORFEITED_THERE), b"1");
 }
 
-// **`/std`'s own laws need the rest of it.** `State`'s left identity sets `State/bind`'s literal against the neutral `f(a)`, and two things make it converge. The field compares at the function type the declaration gives it, where eta opens both sides at a fresh state, rather than at `Type`, where a lambda never meets a projection. And a stuck *application* counts as the neutral inhabitant it is, where a `struct_eta` taking only a variable or a projection would refuse the law not on its content but on the shape of the side it is stated against.
-//
-// A refusal there falls through to `unfolded_retry` — an application may have an unfolding left where a variable and a projection have none, so the eta attempt is tried first and a failure hands the pair on rather than deciding it.
+// **`/std`'s own laws need the rest of it.** `State`'s left identity sets `State/bind`'s literal against the neutral `f(a)`, and two things make it converge. The field compares at the function type the declaration gives it, where eta opens both sides at a fresh state, rather than with no type. And a stuck *application* is projected as a variable is, where an eta taking only a variable or a projection would refuse the law not on its content but on the shape of the side it is stated against.
 #[test]
 fn a_structs_function_field_meets_a_neutral_application() {
     assert_eq!(
@@ -189,7 +185,7 @@ fn a_structs_function_field_meets_a_neutral_application() {
     );
 }
 
-// The right identity is the same law with a variable on the neutral side, which `struct_eta` admits as a variable — so this one needs the typed field alone, and it is what separates the two halves.
+// The right identity is the same law with a variable on the neutral side — so this one needs the typed field alone, and it is what separates the two halves.
 #[test]
 fn a_structs_function_field_meets_a_neutral_variable() {
     assert_eq!(run(A_STRUCTS_FUNCTION_FIELD_MEETS_A_NEUTRAL_VARIABLE), b"1");
@@ -323,6 +319,44 @@ fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
     )
     .refused(&[("(f(n).0, f(n).1)", "(f(n).1, f(n).0)")])
     .by_elaborator_in("/expansion", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// **A local recursion's stuck call types the arms of its elimination.** `last(t, n)` unfolds to the group, its tail stuck, which is what the elimination is of. Its arm's binders are opened at the types the constructor gives them only where the group is typed by its tail, and two proofs they bind are one. The refusal beside it binds two numbers.
+#[test]
+fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
+    control(
+        r#"
+        use /std/{Eq, Nat};
+        use /std/Bool/{Holds};
+
+        induct Pair: Type
+        | two(a: Holds(0 < 1), b: Holds(0 < 1))
+        end
+
+        let last(t: Pair, n: Nat) -> Pair =>
+            let f(k: Nat) -> Pair => match k | 0 => t | j + 1 => f(j) end;
+            f(n);
+
+        let handed(t: Pair, n: Nat)
+            -> Eq(@({Holds(0 < 1), Nat}))(
+                match last(t, n) | two(a, b) => (a, 1) end,
+                match last(t, n) | two(a, b) => (b, 1) end)
+            => Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        (
+            "two(a: Holds(0 < 1), b: Holds(0 < 1))",
+            "two(a: Nat, b: Nat)",
+        ),
+        ("Eq(@({Holds(0 < 1), Nat}))", "Eq(@({Nat, Nat}))"),
+    ])
+    .by_elaborator_in("/handed", |error| {
         matches!(error, Error::TypeMismatch { .. })
     });
 }

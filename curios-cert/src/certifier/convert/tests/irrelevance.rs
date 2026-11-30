@@ -616,7 +616,7 @@ fn does_not_fire_at_a_computed_relevant_type() {
 ///
 /// The grid is two side-pairs against four assumed types, because a single pair cannot separate the two things being asked. Distinct sides expose which types *discharge* the goal without comparing — only `Prop` does — and convertible-but-not-identical sides expose which types get as far as comparing at all. The stand-in's row matches the relevant-sort row in both, which is the null: it decides every goal the way a real relevant type decides it.
 ///
-/// **One row is not a forfeiture, and it is the one to carry forward.** A binder whose real type is not a sort at all leaves `Sort::of` with nothing to decode, and the typed opening refuses the whole certification with `NotASort` — while the stand-in classifies it `Type 0` and goes on to accept. There the stand-in is strictly *more* permissive than the truth. Nothing in the stand-in fences that off; what does is a property of its callers, the same shape as the one `struct_eta`'s neutral restriction rests on. A match's goal is typed by `infer`'s `goal_sort` before any comparison reads it, so a goal using a `Bool`-typed binder as a type never reaches here. Under the typed opening the row does not arise: the binder carries its real type, and the goal is refused as the typed row is.
+/// **One row is not a forfeiture, and it is the one to carry forward.** A binder whose real type is not a sort at all leaves `Sort::of` with nothing to decode, and the typed opening refuses the whole certification with `NotASort` — while the stand-in classifies it `Type 0` and goes on to accept. There the stand-in is strictly *more* permissive than the truth. Nothing in the stand-in fences that off; what does is a property of its callers. A match's goal is typed by `infer`'s `goal_sort` before any comparison reads it, so a goal using a `Bool`-typed binder as a type never reaches here. Under the typed opening the row does not arise: the binder carries its real type, and the goal is refused as the typed row is.
 #[test]
 fn a_binders_stand_in_type_decides_a_goal_the_way_a_relevant_type_does() {
     // Two words nothing is assumed of, and two sides convertible without being syntactically equal, so the goal survives `compare`'s reflexivity fast path and has to be decided by a rule.
@@ -707,4 +707,41 @@ fn a_struct_parameter_at_a_proposition_is_not_read() {
         Ok(true),
         "two instances differing only in a proof parameter did not convert",
     );
+}
+
+/// A local group whose tail is stuck is typed by that tail, so an elimination of one opens its arm's binders at the types its constructor gives them. Two eliminations of one such call that hand on two proofs their arm binds are one term.
+///
+/// The control is the same pair over a relevant family, where the two binders stay apart.
+///
+/// Mutation-checked: with no type read off a group the held goal is refused.
+#[test]
+fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types() {
+    let judged = |sort: &str| {
+        let mut certifier = certifier();
+        let held = declare(&mut certifier, "F", sort);
+        declared(
+            &mut certifier,
+            &fill!(
+                "induct /Pair: pub Type\n| two(a: ${held}, b: ${held})\nend",
+                held
+            ),
+        );
+        // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; f(n)) | two(a, b) => (<chosen>, 1) end`.
+        let handing_on = |chosen: &str| {
+            fill!(
+                "#{goal = {x: ${held}, y: #NatType}} match (#{node = Rec} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
+                held,
+                chosen
+            )
+        };
+        let [first, second] = under(
+            &mut certifier,
+            "t: #{node = InductType} /Pair(), n: #NatType",
+            &[handing_on("a"), handing_on("b")].join(", "),
+        );
+
+        convert_by(&mut certifier, &By::Lookup, &first, &second)
+    };
+
+    assert_eq!([judged("Prop"), judged("Type")], [Ok(true), Ok(false)]);
 }

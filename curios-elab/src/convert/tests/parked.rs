@@ -270,7 +270,7 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
 
 /// A literal beside a side a lookup types at another type is apart from it, except where a metavariable holds that side stuck: it may yet reduce to the literal, so the pair waits. `match ?0 | 0 => () | pred + 1 => () end` at `match c | false => Nat | true => {} end`, a type that stays stuck, is `()` once `?0` is solved. The control is the same elimination on a variable, which is apart from the literal outright.
 ///
-/// Mutation-checked: without the wait the first pair is a mismatch.
+/// Mutation-checked: with no pair waiting on a metavariable that holds a side stuck the first pair is a mismatch.
 #[test]
 fn a_literal_waits_for_a_side_a_metavariable_holds_stuck() {
     let mut context = context();

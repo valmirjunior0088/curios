@@ -1705,6 +1705,25 @@ impl Convert {
         Ok(true)
     }
 
+    /// Whether `literal` is opened against `other`: at its own type, which the goal states, and where the goal's type still waits on an unsolved metavariable, the literal then being what may solve it. There nothing holds the two sides to one type yet, so `other` has to be a side a lookup types, which a term whose head says its type is not: a literal with no field would convert with anything.
+    ///
+    /// No other goal takes a literal's eta, as none does in the certifier, which reads no metavariable. A pair no type directs is compared at the one a lookup gives it ([`own_type`]). Nor does a literal that is not opened end its pair: a recursive member or a folded call beside it is unfolded before the two are apart.
+    fn opens(
+        &self,
+        context: &mut Context,
+        literal: &Subterm,
+        other: &Term,
+        by: &By,
+    ) -> Result<bool, ReduceError> {
+        let Some(at) = by.type_() else {
+            return Ok(false);
+        };
+
+        Ok(literal.is_literal_of(at)
+            || (blocked_on_unsolved_metavar(context, at)
+                && synth_neutral(context, &self.binders, &Opened::default(), other)?.is_some()))
+    }
+
     fn eta_expand_func(
         &mut self,
         context: &mut Context,
@@ -1712,33 +1731,18 @@ impl Convert {
         other: Term,
         by: By,
     ) -> Result<bool, ReduceError> {
-        let function = matches!(by.type_().map(|type_| &**type_), Some(Subterm::FuncType(_)));
-        if !neutral(context, &other) || (!function && another_former(context, &by)) {
-            return Ok(false);
-        }
-
         let (ys, body, output) = self.func_eta_args(context, &func.telescope, &by)?;
         self.enqueue(output, body, Term::apply(other, ys));
         Ok(true)
     }
 
-    fn eta_expand_tuple(
-        &mut self,
-        context: &mut Context,
-        tuple: Tuple,
-        other: Term,
-        by: By,
-    ) -> Result<bool, ReduceError> {
+    fn eta_expand_tuple(&mut self, tuple: Tuple, other: Term, by: By) -> Result<bool, ReduceError> {
         let n = tuple.fields.len();
-        if !neutral(context, &other) {
-            return Ok(false);
-        }
-
         let cur = match by.type_().map(|type_| &**type_) {
             Some(Subterm::TupleType(TupleType { telescope, .. })) if telescope.len() == n => {
                 Some(telescope.clone())
             }
-            _ if another_former(context, &by) => return Ok(false),
+            Some(Subterm::TupleType(_)) => return Ok(false),
             _ => None,
         };
 
@@ -1758,9 +1762,6 @@ impl Convert {
         by: By,
     ) -> Result<bool, ReduceError> {
         let n = struct_.fields.len();
-        if !neutral(context, &other) {
-            return Ok(false);
-        }
 
         // Recover the field types from the registry, exactly as `compare_struct` does — a `Struct` value carries no telescope of its own, unlike a `Tuple`'s inline `TupleType`.
         let cur = match by.type_().map(|type_| &**type_) {
@@ -1778,7 +1779,6 @@ impl Convert {
                 ),
                 None => None,
             },
-            _ if another_former(context, &by) => return Ok(false),
             _ => None,
         };
 
@@ -3082,23 +3082,9 @@ impl Convert {
                 By::Lookup => true,
                 By::Structure => false,
             };
-            if untyped {
-                match own_type(context, &posed, &posed_pairs, &this, &that)? {
-                    OwnType::At(type_) => {
-                        self.enqueue(By::Type(type_), this_raw, that_raw);
-                        continue;
-                    }
-                    // What a metavariable holds stuck may yet reduce to the literal.
-                    OwnType::Apart
-                        if blocked_on_unsolved_metavar(context, &this)
-                            || blocked_on_unsolved_metavar(context, &that) =>
-                    {
-                        self.blocked.push(raw_problem(&by));
-                        continue;
-                    }
-                    OwnType::Apart => return Ok(false),
-                    OwnType::Undirected => {}
-                }
+            if untyped && let Some(type_) = own_type(context, &posed, &posed_pairs, &this, &that)? {
+                self.enqueue(By::Type(type_), this_raw, that_raw);
+                continue;
             }
 
             let problem = Problem {
@@ -3177,6 +3163,13 @@ impl Convert {
                 continue;
             }
 
+            // Whether one side is a literal this pair opens ([`Convert::opens`]). Where it is not, the pair goes on to the arms that unfold a recursive member or a folded call, and is apart where the other side is neither, as it is in the certifier, which forces both sides before any rule reads a literal. Two heads come to it: one side unfolds to its literal while a metavariable holds the other, which may be solved as a member still folded.
+            let opens_literal = match (this.is_literal(), that.is_literal()) {
+                (true, false) => self.opens(context, &this, &that, &by)?,
+                (false, true) => self.opens(context, &that, &this, &by)?,
+                (true, true) | (false, false) => false,
+            };
+
             let ok = match (Term::unwrap_or_clone(this), Term::unwrap_or_clone(that)) {
                 (Subterm::Intrinsic(this), Subterm::Intrinsic(that)) => {
                     self.convert_intrinsic(context, this, that)?
@@ -3225,10 +3218,10 @@ impl Convert {
                 (Subterm::Func(this), Subterm::Func(that)) => {
                     self.compare_func(context, this, that, by.clone())?
                 }
-                (Subterm::Func(func), other) => {
+                (Subterm::Func(func), other) if opens_literal => {
                     self.eta_expand_func(context, func, other.into(), by.clone())?
                 }
-                (other, Subterm::Func(func)) => {
+                (other, Subterm::Func(func)) if opens_literal => {
                     self.eta_expand_func(context, func, other.into(), by.clone())?
                 }
                 // Both sides already reached `reduce`'s weak-head normal form before this dispatch (see `drain`), so a surviving `Apply` is stuck — same head or not, there is nothing further unfolding could reveal while what holds it stuck stands; `compare_apply` handles both uniformly (enqueuing the heads themselves when they differ, which recurs to a hard mismatch or resolves through whatever solves the head), at once where neither side waits on a metavariable and in a run of its own where one does ([`Self::compare_stuck_apply`]). Two folded calls are what the arm opens with, and unfolding does reveal more of them: a pair is unfolded against itself once ([`Pairs`]), and a comparison that grows past that spends the budget.
@@ -3391,11 +3384,11 @@ impl Convert {
                 (Subterm::Tuple(this), Subterm::Tuple(that)) => {
                     self.compare_tuple(context, this, that, by.clone())?
                 }
-                (Subterm::Tuple(tuple), other) => {
-                    self.eta_expand_tuple(context, tuple, other.into(), by.clone())?
+                (Subterm::Tuple(tuple), other) if opens_literal => {
+                    self.eta_expand_tuple(tuple, other.into(), by.clone())?
                 }
-                (other, Subterm::Tuple(tuple)) => {
-                    self.eta_expand_tuple(context, tuple, other.into(), by.clone())?
+                (other, Subterm::Tuple(tuple)) if opens_literal => {
+                    self.eta_expand_tuple(tuple, other.into(), by.clone())?
                 }
                 (Subterm::Proj(this), Subterm::Proj(that)) => self.compare_proj(this, that)?,
                 (Subterm::InductType(this), Subterm::InductType(that)) => {
@@ -3410,10 +3403,10 @@ impl Convert {
                 (Subterm::Struct(this), Subterm::Struct(that)) => {
                     self.compare_struct(context, this, that)?
                 }
-                (Subterm::Struct(struct_), other) => {
+                (Subterm::Struct(struct_), other) if opens_literal => {
                     self.eta_expand_struct(context, struct_, other.into(), by.clone())?
                 }
-                (other, Subterm::Struct(struct_)) => {
+                (other, Subterm::Struct(struct_)) if opens_literal => {
                     self.eta_expand_struct(context, struct_, other.into(), by.clone())?
                 }
                 (Subterm::Rec(this), Subterm::Rec(that)) => {
@@ -3603,17 +3596,6 @@ fn argument_by(types: Option<&[Term]>, index: usize) -> By {
     }
 }
 
-/// Whether the type a goal is compared at, in weak-head normal form, is a type former. A literal's eta is refused at one that is not the literal's own, which each caller tells apart first: the two sides are not of one type there, and a literal with no field would convert with anything. A sort, an unsolved metavariable and a neutral type say nothing of the literal's type and keep the expansion — a sort is what a child nothing types is compared at. The certifier refuses the same goals by the same classifier.
-fn another_former(context: &Context, by: &By) -> bool {
-    by.type_()
-        .is_some_and(|type_| type_.is_type_former(&context.syntax()))
-}
-
-/// Whether `term`, in weak-head normal form, is a neutral inhabitant, which is all a literal's eta is taken against: every term whose head does not show its type ([`Subterm::shows_its_type`], `curios-core`). The certifier takes the rule against the same set, by the same classifier, and says why it is the set.
-fn neutral(context: &Context, term: &Term) -> bool {
-    !term.shows_its_type(&context.syntax())
-}
-
 /// Whether a goal at `type_`, in weak-head normal form, is decided by the type: the empty Σ, where eta leaves nothing to compare, and a struct not yet judged that has one inhabitant by its shape, between two sides neither of which is its literal. A struct met inside its own declaration, which the formation rules have not read, has no eta by its type — a literal opens one, against a neutral and field by field against another — so two neutrals have none to open, and what eta would decide between them is read off the type. A function, a record type with fields and a judged struct are left to eta, which decides the same.
 fn decided_by_its_type(
     context: &mut Context,
@@ -3635,16 +3617,6 @@ fn decided_by_its_type(
     }
 }
 
-/// What a lookup says of a pair its position hands no type ([`own_type`]).
-enum OwnType {
-    /// The type the pair is compared at.
-    At(Term),
-    /// One side is a literal, and the other's type is not the literal's own.
-    Apart,
-    /// No type that directs a comparison, which leaves the pair to its structure.
-    Undirected,
-}
-
 /// The type a pair its position hands no type is compared at: the one a lookup gives both its sides, where it directs a comparison ([`directs`]), and the one a lookup gives one side where the other is a literal of it. `curios-cert`'s rule of the same name carries the argument, and why asking it of no head is what ends it.
 ///
 /// Each looked-up type is read through the solutions already committed, so the verdict does not follow whether an implicit was written or solved. One that still mentions an unsolved metavariable directs nothing yet, and the pair is left to the rules that may solve it. A side is typed by [`looked_up`], under the binders the problem is posed under.
@@ -3654,7 +3626,7 @@ fn own_type(
     pairs: &Pairs,
     this: &Term,
     that: &Term,
-) -> Result<OwnType, ReduceError> {
+) -> Result<Option<Term>, ReduceError> {
     let through = |context: &Context, term: Term| match term.has_metavar() {
         true => zonk_solved_term_metas(context, &term),
         false => term,
@@ -3666,35 +3638,33 @@ fn own_type(
         (Some(this_type), Some(that_type)) => {
             let this_type = through(context, this_type);
             if this_type.has_metavar() || !directs(context, binders, &this_type)? {
-                return Ok(OwnType::Undirected);
+                return Ok(None);
             }
             let that_type = through(context, that_type);
             if that_type.has_metavar() {
-                return Ok(OwnType::Undirected);
+                return Ok(None);
             }
-
-            return Ok(
-                match convert_under(context, binders, pairs, &By::sort(), &this_type, &that_type)? {
-                    Outcome::Converts => OwnType::At(this_type),
-                    Outcome::Mismatch(_) | Outcome::Blocked(_) => OwnType::Undirected,
-                },
+            let one = matches!(
+                convert_under(context, binders, pairs, &By::sort(), &this_type, &that_type)?,
+                Outcome::Converts
             );
+
+            return Ok(one.then_some(this_type));
         }
-        (Some(type_), None) if that.is_literal() => (type_, that),
-        (None, Some(type_)) if this.is_literal() => (type_, this),
-        (Some(_), None) | (None, Some(_)) | (None, None) => return Ok(OwnType::Undirected),
+        (Some(type_), None) => (type_, that),
+        (None, Some(type_)) => (type_, this),
+        (None, None) => return Ok(None),
     };
-
-    let type_ = through(context, type_);
-    if type_.has_metavar() {
-        return Ok(OwnType::Undirected);
+    if !literal.is_literal() {
+        return Ok(None);
     }
-    let at = reduce_forced(context, type_)?;
 
-    Ok(match literal.is_literal_of(&at) {
-        true => OwnType::At(at),
-        false => OwnType::Apart,
-    })
+    let at = through(context, type_);
+    let at = reduce_forced(context, at)?;
+    // A type a metavariable holds stuck is one the literal may solve, so the goal is posed at it, where the literal is opened ([`Convert::opens`]).
+    let posed = literal.is_literal_of(&at) || blocked_on_unsolved_metavar(context, &at);
+
+    Ok(posed.then_some(at))
 }
 
 /// Whether `type_` directs a comparison of two terms at it: it has eta ([`Subterm::has_eta`]), or it is a proposition. A type still stuck once forced is neither, so a pair is never compared at one twice over.

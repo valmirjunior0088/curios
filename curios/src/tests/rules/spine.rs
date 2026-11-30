@@ -2,15 +2,15 @@
 
 use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
-// **The position this row is about is typed.** `p` and `q` inhabit one proposition, so they are interchangeable at their own type — and as arguments of an opaque head they meet the head's telescope rather than `ground`, where the goal type is `Type`, irrelevance is never asked, and the certifier would refuse what the elaborator accepts.
+// **The position this row is about is typed.** `p` and `q` inhabit one proposition, so they are interchangeable at their own type — and as arguments of an opaque head they meet the head's telescope rather than a comparison handed no type, where irrelevance is asked only of a type a lookup gives.
 //
-// A variable head has a typed context after all: it was assumed or declared at a function type, and its telescope is what its arguments inhabit, exactly as a declaration's field telescope is what a field inhabits. Reading it is a lookup rather than an inference, so the spine costs nothing more and conversion consults nothing new. A universe instance of a variable and a `rec` member carry one the same way, and so does an application or a projection of such a head. What remains untyped is a head that names no type here — a stuck elimination — and a binder carrying `ground_scope`'s stand-in, which is not a function type and so hands back no telescope.
+// A variable head has a typed context after all: it was assumed or declared at a function type, and its telescope is what its arguments inhabit, exactly as a declaration's field telescope is what a field inhabits. Reading it is a lookup rather than an inference, so the spine costs nothing more and conversion consults nothing new. A universe instance of a variable and a `rec` member carry one the same way, and so does an application or a projection of such a head. A stuck elimination, an operation at a type its operands state and a local group carry one too. What hands back no telescope is a binder at the stand-in its arm opens it at where no lookup types the scrutinee, which no checked term reaches.
 #[test]
 fn a_spine_argument_compares_at_the_heads_domain() {
     assert_eq!(run(A_SPINE_ARGUMENT_COMPARES_AT_THE_HEADS_DOMAIN), b"1");
 }
 
-// **A spine's arguments are compared at the types its head assigns under every head a lookup types.** Past a curried head and past a projected one the certifier compared the arguments at `Type`, so two proofs of one proposition stayed apart there where the elaborator, which reads the head's type whatever the head is, had accepted them. The refusal beside it is a relevant argument in the same position.
+// **A spine's arguments are compared at the types its head assigns under every head a lookup types.** Past a curried head and past a projected one the certifier compared the arguments with no type, so two proofs of one proposition stayed apart there where the elaborator, which reads the head's type whatever the head is, had accepted them. The refusal beside it is a relevant argument in the same position.
 #[test]
 fn a_spines_arguments_are_typed_under_a_curried_and_a_projected_head() {
     assert_eq!(
@@ -65,7 +65,7 @@ fn a_spines_arguments_are_typed_under_a_list_read() {
     });
 }
 
-// **Two applications of one definition are decided by their spines before either is unfolded, in both checkers.** Forcing both sides first would land the proof they differ in in a stuck match's scrutinee, which is compared at `Type`, and refuse what comparing the spines of one global first accepts.
+// **Two applications of one definition are decided by their spines before either is unfolded, in both checkers.** Forcing both sides first would land the proof they differ in in a stuck match's scrutinee, which is compared with no type, and refuse what comparing the spines of one global first accepts.
 #[test]
 fn a_definition_applied_to_two_proofs_converts_before_unfolding() {
     assert_eq!(
@@ -110,7 +110,7 @@ fn two_calls_that_differ_in_a_relevant_argument_stay_apart() {
     });
 }
 
-// **Two calls of one definition converge wherever they sit, whichever rule reaches them.** The spine rules decide the pair only while it is still spelled as two calls. Under a lambda's body, a tuple's component, a `let`'s value, a list's element, a `match`'s scrutinee, an operation's operand and a projection's head, reduction reaches the call first and unfolds it, and the two proofs become a stuck elimination's scrutinees, which were compared at `Type` and held apart: by the certifier alone under the first two, by both checkers under the rest, and by the elaborator alone at a curried call read by reflexivity. A scrutinee is compared at the type a lookup gives it, where that is a proposition, so the unfolded forms converge and the verdict no longer follows which spelling survived. The last program is a proof past a stuck `match`'s head, an argument neither checker types, read the same way.
+// **Two calls of one definition converge wherever they sit, whichever rule reaches them.** The spine rules decide the pair only while it is still spelled as two calls. Under a lambda's body, a tuple's component, a `let`'s value, a list's element, a `match`'s scrutinee, an operation's operand and a projection's head, reduction reaches the call first and unfolds it, and the two proofs become a stuck elimination's scrutinees, which were compared with no type and held apart: by the certifier alone under the first two, by both checkers under the rest, and by the elaborator alone at a curried call read by reflexivity. A scrutinee is compared at the type a lookup gives it, where that is a proposition, so the unfolded forms converge and the verdict no longer follows which spelling survived. The last program is a proof past a stuck `match`'s head, an argument neither checker types, read the same way.
 //
 // The refusal beside it is two calls that differ in an argument that matters, under a `let`: the lookup types it at `Nat`, where nothing ends the comparison.
 #[test]
@@ -173,7 +173,7 @@ fn a_recursive_function_carrying_a_proof_converts_without_unfolding() {
     );
 }
 
-// The same function eliminating its proof in an arm, which unfolding first refuses outright: the two eliminations differ only in their scrutinees, and a scrutinee is compared at `Type`.
+// The same function eliminating its proof in an arm, which unfolding first refuses outright: the two eliminations differ only in their scrutinees, and a scrutinee is compared with no type.
 #[test]
 fn a_recursive_function_matching_its_proof_converts() {
     assert_eq!(run(A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS), b"1");

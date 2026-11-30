@@ -3,9 +3,10 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
+    curios_analysis::{By, test_support::*},
     curios_core::{
-        Exhaustion, Free, Intrinsic, Level, MetavarId, Subterm, Term, UniverseMetaId, UniverseRole,
+        Exhaustion, Free, Intrinsic, Level, MetavarId, Subterm, Telescope, Term, UniverseMetaId,
+        UniverseRole,
     },
 };
 
@@ -93,24 +94,73 @@ fn same_recursive_head_compares_spines() {
     assert_eq!(conv(&mut context, &this, &other), Ok(false));
 }
 
-/// `body` is built over the member's own parameter, which this helper mints — a caller that wants the identity function has to be handed that binder, not mint a like-named one of its own.
-fn structural_rec_proj(context: &mut Context, body: impl FnOnce(&Free) -> Term) -> Term {
+/// The one member of a group, of type `type_`, whose body `body` builds over the member.
+fn lone_member(context: &mut Context, type_: Term, body: impl FnOnce(&Free) -> Term) -> Term {
     let member = context.fresh(Some("f"));
-    let parameter = context.fresh(Some("x"));
-    let body = body(&parameter);
-    let nat_type = Term::intrinsic(Intrinsic::NatType);
-    let rec = Term::rec(
-        [(
-            member,
-            Term::func_type([(parameter, nat_type.clone())], nat_type),
-            Term::func([(parameter, Term::intrinsic(Intrinsic::NatType))], body),
-        )],
-        Term::free_var(&member),
-    );
+    let body = body(&member);
+    let rec = Term::rec([(member, type_, body)], Term::free_var(&member));
     let Subterm::Rec(rec) = Term::unwrap_or_clone(rec) else {
         unreachable!()
     };
     Term::rec_proj(rec.into_parts().0, 0)
+}
+
+/// `body` is built over the member's own parameter, which this helper mints — a caller that wants the identity function has to be handed that binder, not mint a like-named one of its own.
+fn structural_rec_proj(context: &mut Context, body: impl FnOnce(&Free) -> Term) -> Term {
+    let parameter = context.fresh(Some("x"));
+    let body = Term::func([(parameter, nat_type())], body(&parameter));
+    let type_ = Term::func_type([(parameter, nat_type())], nat_type());
+
+    lone_member(context, type_, |_| body)
+}
+
+/// Two heads are asked no type, so no literal is opened there, and a lambda, a tuple or a struct literal beside a recursive member, or beside a folded call, is compared with what the other side unfolds to. Each is one with the literal its side stands for and apart from another. The certifier's twin of this proposition shares the name.
+///
+/// Mutation-checked: with a literal that is not opened ending its pair, each side is refused beside its own literal.
+#[test]
+fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
+    let mut context = context();
+    let [a, x, k, pred] = ["a", "x", "k", "pred"].map(|name| context.fresh(Some(name)));
+    let function = Term::func_type([(x, nat_type())], nat_type());
+    let record = Term::tuple_type([(a, nat_type())]);
+    let struct_ = declare_struct(&mut context, "S", Telescope::build([(a, nat_type())], ()));
+
+    let lambdas = [0, 1].map(|n| func([&x], nat(n)));
+    let tuples = [0, 1].map(|n| Term::tuple([nat(n)]));
+    let structs = [0, 1].map(|n| Term::struct_(nominal("S"), Vec::<Term>::new(), [nat(n)]));
+
+    // `f(k) = match k | 0 => (x) => 0 | pred + 1 => f(pred) end`, called at `1`: folded until it is forced.
+    let choosing = lone_member(
+        &mut context,
+        Term::func_type([(k, nat_type())], function.clone()),
+        |f| {
+            Term::func(
+                [(k, nat_type())],
+                Term::nat_match(
+                    Term::free_var(&k),
+                    function.clone(),
+                    lambdas[0].clone(),
+                    &pred,
+                    Term::apply(Term::free_var(f), [Term::free_var(&pred)]),
+                ),
+            )
+        },
+    );
+    let member = |context: &mut Context, type_: &Term, literals: &[Term; 2]| {
+        lone_member(context, type_.clone(), |_| literals[0].clone())
+    };
+    let sides = [
+        (member(&mut context, &function, &lambdas), &lambdas),
+        (Term::apply(choosing, [nat(1)]), &lambdas),
+        (member(&mut context, &record, &tuples), &tuples),
+        (member(&mut context, &struct_, &structs), &structs),
+    ];
+
+    let verdicts = sides.map(|(side, [own, other])| {
+        [(&side, own), (own, &side), (&side, other), (other, &side)]
+            .map(|(this, that)| convert_by(&mut context, &By::Structure, this, that).unwrap())
+    });
+    assert_eq!(verdicts, [[true, true, false, false]; 4]);
 }
 
 #[test]

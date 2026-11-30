@@ -345,7 +345,7 @@ pub const SEEDS: &[Seeds] = &[
             held("unit eta at a function into a unit, two neutrals", "e", "f"),
         ],
     },
-    // A record whose fields each have one inhabitant has one too. The literal meets a neutral by its shape and two neutrals meet by nothing but the type, so a checker that takes the first and not the second holds `r` and `s` each equal to the literal and not to each other.
+    // A record whose fields each have one inhabitant has one too. The literal meets a neutral by the type's eta and two neutrals meet by it too, so a checker that takes the first and not the second holds `r` and `s` each equal to the literal and not to each other.
     Seeds {
         type_: "{{}, {}}",
         binders: "r: {{}, {}}, s: {{}, {}}",
@@ -376,7 +376,7 @@ pub const SEEDS: &[Seeds] = &[
             held("unit eta at a struct, two neutrals", "v", "u"),
         ],
     },
-    // A struct whose fields each have one inhabitant has one too: the literal meets a neutral by its shape, and two neutrals meet by eta at the struct, which projects both.
+    // A struct whose fields each have one inhabitant has one too: the literal meets a neutral, and two neutrals meet, by eta at the struct, which projects both sides.
     Seeds {
         type_: "Unital",
         binders: "u: Unital, v: Unital, f: (Nat) -> Unital, e: (Nat) -> Unital, n: Nat, p: Holds(0 < 10)",

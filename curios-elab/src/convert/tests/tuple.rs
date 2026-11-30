@@ -603,9 +603,9 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
     );
 }
 
-/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, that struct's literal at another struct, and the unit literal against `1`, are refused. Each is still taken at the literal's own type, and where no type directs it. The certifier's twin of this proposition shares the name.
+/// A literal's eta is taken at the literal's own type and at no other. At another former the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a variable at `Nat`, that struct's literal at another struct, and the unit literal against `1`, are refused. Each is taken at its own type, which is the goal's, or where the position gives none the one a lookup gives the other side. The certifier's twin of this proposition shares the name.
 ///
-/// Mutation-checked: without the refusal in `eta_expand_func` the first goal is accepted, without the one in `eta_expand_tuple` the second and the last of the refused are, without the one in `eta_expand_struct` the two between are, and with a sort counted a former the goals at `Type` are refused.
+/// Mutation-checked: with a literal opened whatever the goal's type every refused goal is accepted, and with no literal compared at a looked-up type the last three held are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut context = context();
@@ -630,38 +630,46 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     );
     let unit = Term::tuple(Vec::<Term>::new());
     let empty = Term::struct_(nominal("U"), Vec::<Term>::new(), Vec::<Term>::new());
-    let (function, neutral) = (
-        Term::free_var(&f),
-        Term::free_var(&context.fresh(Some("n"))),
-    );
+    let function = Term::free_var(&f);
+    let [number_at, unit_at, field_less_at] = [
+        ("n", nat_type()),
+        ("u", Term::tuple_type_unit()),
+        ("e", field_less.clone()),
+    ]
+    .map(|(name, type_)| {
+        let name = context.fresh(Some(name));
+        context.assume(&name, &type_);
+
+        Term::free_var(&name)
+    });
     let (untyped, number) = (By::Lookup, By::Type(nat_type()));
     let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut context, by, this, that);
 
     assert_eq!(
         [
             at(&number, &expansion, &function),
-            at(&number, &unit, &neutral),
-            at(&number, &empty, &neutral),
-            at(&By::Type(one_field), &neutral, &empty),
+            at(&number, &unit, &number_at),
+            at(&number, &empty, &number_at),
+            at(&By::Type(one_field), &number_at, &empty),
             at(&number, &unit, &nat(1)),
         ],
         [Ok(false), Ok(false), Ok(false), Ok(false), Ok(false)]
     );
     assert_eq!(
         [
-            at(&By::Type(Term::tuple_type_unit()), &unit, &neutral),
-            at(&By::Type(field_less), &empty, &neutral),
+            at(&By::Type(Term::tuple_type_unit()), &unit, &unit_at),
+            at(&By::Type(field_less), &empty, &field_less_at),
             at(&untyped, &expansion, &function),
-            at(&untyped, &unit, &neutral),
-            at(&untyped, &neutral, &empty),
+            at(&untyped, &unit, &unit_at),
+            at(&untyped, &field_less_at, &empty),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true), Ok(true)]
     );
 }
 
-/// A literal's eta is taken against every neutral inhabitant, a term whose head does not show its type, and against no other. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where no type directs the rule and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. Against a head that shows another type — a number, a lambda, a constructor's value — the rule is not taken, and the unit literal's empty walk equates it with nothing. The certifier's twin of this proposition shares the name.
+/// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The certifier's twin of this proposition shares the name.
 ///
-/// Mutation-checked: with the set narrowed to a variable, a projection and an application the four held goals are refused, and with the rule taken against any term the unit literal converges with a number.
+/// Mutation-checked: with no literal compared at a looked-up type the first three held goals are refused, and with a tuple literal's eta taken by its shape the unit literal converges with a number.
 #[test]
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut context = context();
@@ -752,33 +760,9 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     );
 }
 
-/// A struct type declared with `fields` and no parameter, for the goals that need a nominal type.
-fn declare_struct(context: &mut Context, path: &str, fields: Telescope<()>) -> Term {
-    context
-        .register_struct(
-            &nominal(path),
-            StructDecl {
-                universe_context: UniverseContext::empty(),
-                arity: Telescope::done(fields),
-                result_sort: Term::type_ground(),
-                module: Qualifier::empty(),
-                rep_public: true,
-                polarities: Vec::new(),
-                variances: Vec::new(),
-            },
-        )
-        .unwrap();
-
-    Term::from(Subterm::StructType(StructType {
-        name: nominal(path),
-        universes: Universes::default(),
-        params: Vec::new(),
-    }))
-}
-
 /// A type still stuck once forced gives a pair none, and a literal is compared with a side a lookup types at that side's type or not at all. So at such a type and where the position has none alike, the unit literal and a variable at the unit are one, and a variable at the stuck type is neither of them; nor is the literal a number. The certifier's twin of this proposition shares the name.
 ///
-/// Mutation-checked: with a stuck type taken as given the literal is held one with the variable at it, and with the literal's refusal dropped it is held one with that variable and with the number.
+/// Mutation-checked: with a stuck type taken as given the unit literal and the variable at the unit part at it, and with a tuple literal's eta taken by its shape the literal is held one with the variable at the stuck type and with the number.
 #[test]
 fn a_literal_is_no_value_at_a_type_a_case_decides() {
     let mut context = context();

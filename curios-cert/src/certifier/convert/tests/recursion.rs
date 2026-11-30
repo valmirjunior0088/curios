@@ -161,6 +161,50 @@ fn two_groups_whose_bodies_part_are_apart() {
     );
 }
 
+/// Two heads are asked no type, so no literal is opened there, and a lambda, a tuple or a struct literal beside a recursive member, or beside a folded call, is compared with what the other side unfolds to. Each is one with the literal its side stands for and apart from another. The elaborator's twin of this proposition shares the name.
+///
+/// Mutation-checked: with two heads neither forced nor unfolded by the retry, each side is refused beside its own literal.
+#[test]
+fn a_head_beside_a_literal_is_compared_with_what_it_unfolds_to() {
+    let mut certifier = certifier();
+    declared(&mut certifier, "struct /S: pub Type {\n    a: #NatType,\n}");
+    let function = "(x: #NatType) -> #NatType";
+    let lambdas = ["((x: #NatType) => 0)", "((x: #NatType) => 1)"];
+    let tuples = ["(0, 0)", "(1, 0)"];
+    let structs = ["/S { 0 }", "/S { 1 }"];
+
+    let member = |type_: &str, body: &str| {
+        fill!("#{node = Rec} (let f: ${type_} = ${body}; f)", type_, body)
+    };
+    // Called at `1`: folded until it is forced.
+    let choosing = member(
+        &fill!("(k: #NatType) -> ${function}", function),
+        &fill!(
+            "(k: #NatType) => #{goal = ${function}} match k | 0 => ${zero} | pred + 1 => f(pred) end",
+            function,
+            zero = lambdas[0]
+        ),
+    );
+    let sides = [
+        (member(function, lambdas[0]), lambdas),
+        (fill!("(${choosing})(1)", choosing), lambdas),
+        (member("{a: #NatType, b: #NatType}", tuples[0]), tuples),
+        (member("#{node = StructType} /S()", structs[0]), structs),
+    ];
+
+    let verdicts = sides.map(|(side, [own, other])| {
+        let [side, own, other] = terms(&fill!("(${side}, ${own}, ${other})", side, own, other));
+        [
+            (&side, &own),
+            (&own, &side),
+            (&side, &other),
+            (&other, &side),
+        ]
+        .map(|(this, that)| convert_by(&mut certifier, &By::Structure, this, that).unwrap())
+    });
+    assert_eq!(verdicts, [[true, true, false, false]; 4]);
+}
+
 /// `rec f : (n: Nat, x: Nat) -> Nat = (n, x) => match n | 0 => x | pred + 1 => f(pred, x); f`: a recursion on `n` that hands `x` back.
 const HANDING_BACK: &str = "#{node = Rec} (let f: (n: #NatType, x: #NatType) -> #NatType = (n: #NatType, x: #NatType) => #{goal = #NatType} match n | 0 => x | pred + 1 => f(pred, x) end; f)";
 

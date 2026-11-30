@@ -469,9 +469,9 @@ impl Subterm {
         }
     }
 
-    /// Whether this term, in weak-head normal form, is a type former: a function, record, struct or family type, or an intrinsic one ([`Intrinsic::is_type_former`]). A sort is none, being where types live and what each checker compares a child it has no type for at; neither is a neutral, which has not said what it is.
+    /// Whether this term, in weak-head normal form, is a type former: a function, record, struct or family type, or an intrinsic one ([`Intrinsic::is_type_former`]). A sort is none, being where types live; neither is a neutral, which has not said what it is.
     ///
-    /// Both checkers read it to refuse a literal's eta at a type that is not the literal's.
+    /// Both checkers read it, beside a sort, to tell a goal's type that says what its values are from one still stuck once forced.
     pub fn is_type_former(&self, syntax: &SyntaxRegistry) -> bool {
         match self {
             Subterm::FuncType(_)
@@ -560,35 +560,6 @@ impl Subterm {
             | Subterm::Var(_)
             | Subterm::Metavar(_)
             | Subterm::Transient(_) => false,
-        }
-    }
-
-    /// Whether this term, in weak-head normal form, shows its type in its head: a sort, a type former, a lambda, a tuple or struct literal, a constructor's value, a host call, or an intrinsic that produces a sort or a carrier ([`Intrinsic::shows_its_type`]). Every other is a neutral, whose shape says nothing of its type: a variable, an application, a projection, a stuck elimination, a `rec` block, a universe instance, an intrinsic operation at a type its operands state.
-    ///
-    /// Both checkers read it to say which terms a literal's eta is taken against.
-    pub fn shows_its_type(&self, syntax: &SyntaxRegistry) -> bool {
-        match self {
-            Subterm::Sort(_)
-            | Subterm::Foreign(_)
-            | Subterm::FuncType(_)
-            | Subterm::Func(_)
-            | Subterm::TupleType(_)
-            | Subterm::Tuple(_)
-            | Subterm::InductType(_)
-            | Subterm::Variant(_)
-            | Subterm::StructType(_)
-            | Subterm::Struct(_) => true,
-            Subterm::Intrinsic(intrinsic) => intrinsic.shows_its_type(syntax),
-            Subterm::Apply(_)
-            | Subterm::Match(_)
-            | Subterm::Proj(_)
-            | Subterm::Rec(_)
-            | Subterm::Instance(_)
-            | Subterm::Var(_) => false,
-            // Reduced away before a head is compared.
-            Subterm::Let(_) => false,
-            // Elaboration's own: the certifier refuses them, and the elaborator solves or parks them before it compares heads.
-            Subterm::Metavar(_) | Subterm::Transient(_) => false,
         }
     }
 

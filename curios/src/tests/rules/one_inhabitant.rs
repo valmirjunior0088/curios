@@ -199,7 +199,7 @@ fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
     });
 }
 
-// **Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both.** A tuple literal's component inside a stuck elimination's arm is such a child, and two variables there at a record of units, at a function into a unit or at a struct of a unit were refused by both checkers, which each equate them wherever a type reaches them. Neither side is expanded: eta between two neutrals decides nothing the type's shape does not, and the goal it would pose at a looked-up type is the one in hand, posed again without end. The last program is two proofs of a proposition whose implicit the elaborator solved, which it refused where the same proposition written out converged.
+// **Where a child is compared with no type, a pair is compared at the type a lookup gives both sides.** A tuple literal's component inside a stuck elimination's arm is such a child, and two variables there at a record of units, at a function into a unit or at a struct of a unit are one, as they are wherever a type reaches them. Their heads are asked no type, so the projections eta compares pose no goal it has posed before. The last program is two proofs of a proposition whose implicit the elaborator solved, which converge as they do where the same proposition is written out.
 //
 // The refusal beside it is the same pair at a record with a relevant field.
 #[test]
