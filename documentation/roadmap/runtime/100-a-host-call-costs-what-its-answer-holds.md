@@ -2,16 +2,15 @@
 
 A program that prints a line, reads a chunk or asks a clock crosses to its host. Adopted: a call takes the memory its operands and its reply hold, and nothing else that grows with either or is made again on every call, so a program made of small calls is not slower for where its host stands, and a large answer takes no multiple of its size. Each part below has one fix, taken in the order of the stages, save how a row is linked, which stage 8 reads and a specification of its own decides.
 
-**Its next step is stage 3, a ready delivery.**
+**Its next step is stage 4, a ready delivery.**
 
 ## What is wrong today
 
 Read from record `02` of `host_boundary_measurements`, taken at `0a21235b9` over the real host: its `counted` figures are what a thousand turns of a loop allocate in each part of a host call, by the recorder's counters at the two ends of each `host::` span of a program run under `curios --profile`, and every one is alike in each of its groups.
 
-- **A reply that holds an array makes the array's type and its allocator again.** `i8_array_type` is `ArrayType::new`, which registers the type again under the write lock of the engine's registry (`RegisteredType::new`, Wasmtime's `type_registry.rs`), and `ArrayRefPre::new` follows it. A read of eight bytes allocates five times in `host::lower` (`counted/read`): the list its reply is encoded to, and four that, read from that code and not profiled, are the type's registration.
 - **A handle is a number spelled in bytes, and names its resource through a table.** Its token crosses as an array. The host copies it, encodes the standard streams' to compare with it (`Handle::from_bytes`, `curios-abi/src/host/types.rs`) and copies it again for each lookup (`curios-native/src/table.rs`, `os_host.rs`), and the browser's host keys on its hex. One number has many spellings, so a rule of its own lets only the exact bytes name a handle ([A handle is keyed by its exact token](../../../curios-browser/README.md#a-handle-is-keyed-by-its-exact-token)). What a resource's writes still hold is filed beside the table, by the token again. A `print` allocates four times in `host::lift` (`counted/print_file`), the text being the only one it needs.
 - **A write is filed before it is handed on, and one descriptor is waited on as many are.** `handle_write` files its bytes in `outbound`, and `handed_on` takes them out and files them again where some are left. `writable_now` asks of one descriptor through `ready`, which makes the lists a wait on many needs (`os_host.rs`). `host::answer` allocates five times for a `print` to a file and seven to a pipe (`counted/print_file`, `counted/print_pipe`), more than its lift or its lowering.
-- **A reply is encoded to a list before it is written** (`curios-abi/src/host/crossing.rs`): the one allocation of a clock's reading, of 128 bytes (`counted/clock`).
+- **A reply is encoded to a list before it is written** (`curios-abi/src/host/crossing.rs`): the one allocation of a clock's reading, of 128 bytes (`counted/clock`), and both of an eight-byte read's in record `04`, taken at `a685bcff7`, of 128 bytes together (`counted/read`): the list is made with room for the status, 32 bytes, and its payload grows it by 96 (`with_payload`), read from that code and not profiled.
 
 ## Known
 
@@ -27,9 +26,9 @@ Read from record `02` of `host_boundary_measurements`, taken at `0a21235b9` over
   | --- | --- | --- |
   | A number answered | 35.9 | 4.4 |
   | A byte string taken, its length read | 115.7 | 22.3 |
-  | Eight bytes answered, the type and the allocator made each call, as today | 467.3 | |
+  | Eight bytes answered, the type and the allocator made each call | 467.3 | |
   | Eight bytes answered, the type kept | 255.8 | |
-  | Eight bytes answered, the type and the allocator kept | 197.6 | 70.3, the guest's cast included |
+  | Eight bytes answered, the type and the allocator kept, as today | 197.6 | 70.3, the guest's cast included |
 
   It times no lane, no copy of the bytes taken and none of the host's work, so no part of it is subtracted from a call's time above.
 
@@ -73,11 +72,10 @@ Read from record `02` of `host_boundary_measurements`, taken at `0a21235b9` over
 
 ## Stages
 
-3. **An array's type and its allocator are made once.** The types where the engine is, the allocators where the store is. Check: an eight-byte read's `host::lower` allocates once, for the list stage 7 removes.
 4. **A resource holds its own state.** Natively, and in the scripted host, the table keeps each resource behind a lock of its own with what its writes still hold, and no two are locked at once, the tokens still the wire's. Check: the hosts' suites pass unchanged; a wait on one handle listed twice, and on a watch beside its target, TLS streams among them, ends; each mutation-checked.
 5. **A handle is a reference.** `Handle` crosses as `anyref` at every stage that reads its wire type, the three streams as i31 constants, in the native host, the scripted host, the browser's harness and what its hooks are handed, and a resource is let go of with the last reference to it. The tokens, their mint, the tables they key and the harness's hex are deleted, with the decision that keyed them. Check: a `print`'s `host::lift` allocates for its text alone; on both hosts a handle kept by a program across collections names its resource, an object a program makes is refused, and a closed handle answers `not_found`; a handle let go of unclosed has its resource let go of at a collection natively, and a watch's target and a terminal taken raw are kept by what holds them; the most memory a loop of waits holds is read by `host_boundary_measurements`; each mutation-checked.
 6. **A write files only what is left.** A write with nothing held before it is handed on first, what is left of it held by its resource, and one descriptor's readiness is asked with no list, in the order *Known* states. Check: a `print`'s `host::answer` allocates nothing, to a file and to a pipe that takes it whole; a write taken in part is still handed on in order, and one that fails is still answered once, each mutation-checked; and the check workflow's macOS job passes, which runs `ready`'s order where it matters.
-7. **A reply is written as it is encoded**, with no list between. Check: a clock's reading allocates nothing.
+7. **A reply is written as it is encoded**, with no list between. Check: neither a clock's reading nor an eight-byte read allocates anything in `host::lower`.
 8. **Whether a row is typed.** A typed row prototyped in a scratch copy of the tree, by the cast, its time read by the `process` loops of `host_boundary_measurements` beside the tree as it then stands, the two interleaved. It ends with the reading filed in the specification *Open* names, `runtime/101`, whatever it reads.
 
 ## Verification and retirement
