@@ -1,5 +1,5 @@
 -- Waiting in `Io`: what a wait holds of the branch beside it, what a scope tells its releases, and what a fulfilment, a push, a selection, a notification and a cancellation wake.
-use /std/{Bool, Io, Nat, Option, Test, Channel};
+use /std/{Bool, Box, Io, Nat, Option, Test, Channel};
 use /std/Io/{Future, Latch};
 use /std/time/{Duration};
 
@@ -53,6 +53,40 @@ test a_scope_tells_its_release_a_body_was_dropped_while_it_waited =>
     let _ = Io/select([body, Io/pure(4)])!;
     let cancelled = heard(endings, false)!;
     Test/assert("the release was told the body was dropped", cancelled);
+
+-- A scope its own body answers has ended by the time anything holds it: a release deferred to it then is run by the deferring, where it was once filed for an end already past.
+test a_release_deferred_to_a_scope_that_has_ended_runs_at_once =>
+    let endings = Channel/new(@Io/Scope/Ended, 1)!;
+    let ended = Io/scope((scope) => Io/pure(scope))!;
+    let () = Io/Scope/defer(ended, (how) => told(endings, how))!;
+    let finished = heard(endings, true)!;
+    Test/assert("the release ran as it was deferred, told the scope had finished", finished);
+
+-- A scope dropped while its body waited has ended as one that answered has, and says which: a release deferred to it after is told it was cancelled.
+test a_release_deferred_to_a_scope_that_was_dropped_is_told_so =>
+    let endings = Channel/new(@Io/Scope/Ended, 1)!;
+    let kept = Box/new(@Option(Io/Scope), Option/none())!;
+    let never = Future/new(@{})!;
+    let body =
+        Io/scope((scope) => Io/bind(Box/set(kept, Option/some(scope)), (()) => Future/wait(never)));
+    let () = Io/select([body, Io/pure(())])!;
+    let held = Box/get(kept)!;
+    match held
+    | some(scope) =>
+        let () = Io/Scope/defer(scope, (how) => told(endings, how))!;
+        let cancelled = heard(endings, false)!;
+        Test/assert("the release ran as it was deferred, told the scope was dropped", cancelled)
+    | none() => Test/assert("the body kept its scope", false)
+    end;
+
+-- A release that defers another to its own scope does so while the scope's releases run: the one it defers runs there and then.
+test a_release_deferred_by_a_release_runs_at_once =>
+    let endings = Channel/new(@Io/Scope/Ended, 1)!;
+    let () =
+        Io/scope((scope) =>
+            Io/Scope/defer(scope, (_) => Io/Scope/defer(scope, (how) => told(endings, how))))!;
+    let finished = heard(endings, true)!;
+    Test/assert("the release a release deferred ran, told the scope had finished", finished);
 
 -- Two branches of a body each wait for the scope's children: the child's end wakes both, where a wake one of them took would leave the other waiting for good.
 test every_join_of_a_scope_answers_once_its_children_have_ended =>

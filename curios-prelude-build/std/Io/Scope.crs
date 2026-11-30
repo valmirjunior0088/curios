@@ -3,7 +3,7 @@ pub mod Task;
 
 use /std/{List, Option, Box, Io};
 use /std/Io/{Latch};
-use /std/Io/{let Scope, Live, Future};
+use /std/Io/{let Scope, Live, Releases, Future};
 use /std/internal/{Waiting, on_tripped, until};
 
 --- How a scope ended, as each release deferred to it is told.
@@ -78,6 +78,12 @@ pub let spawn(@A: Type, s: Scope, child: Io(A)) -> Io(Task(A)) =>
 pub let join_all(s: Scope) -> Io({}) =>
     until(none_left(s.live), idled(s.live));
 
---- `release` run when `s` ends, told how it ended: after its children are cancelled, and before every release deferred to it earlier. What a scope's resources are closed by, so nothing opened into a scope outlives it.
+--- `release` run when `s` ends, told how it ended: after its children are cancelled, and before every release deferred to it earlier. What a scope's resources are closed by, so nothing opened into a scope outlives it: deferred to a scope that has ended, or by one of its releases as they run, `release` runs at once, told how the scope ended.
 pub let defer(s: Scope, release: (Ended) -> Io({})) -> Io({}) =>
-    Box/update(s.releases, (earlier: List((Ended) -> Io({}))) => [release, ..earlier]);
+    let ended =
+        Box/change(s.releases, (releases: Releases) =>
+            match releases
+            | pending(earlier) => (Releases/pending([release, ..earlier]), Option/none())
+            | taken(how) => (releases, Option/some(how))
+            end)!;
+    match ended | some(how) => release(how) | none() => Io/pure(()) end;

@@ -93,6 +93,26 @@ fn a_file_opened_to_write_persists_through_its_scopes_close() {
     assert_eq!(io.file(b"out.txt"), Some(b"written".to_vec()));
 }
 
+// A scope its own body answers has ended, so a file opened into it is closed by the open's own release as it is deferred: the open still answers, and the host is left holding nothing, where an ended scope once filed a release nothing ran.
+#[test]
+fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
+    let source = r#"
+        use /std/{File, Path, Try, Io};
+        let entry() -> /std/Io({}) =>
+            let ended = Io/scope((s) => Io/pure(s))!;
+            match Try/run(File/open(ended, Path/of_str("out.txt"), File/Mode/write()))!
+            | success(_) => /std/print("opened")
+            | failure(_) => /std/print("error")
+            end;
+        entry()
+        "#;
+
+    let (system, io) = MockHost::builder().build();
+    run_text(source, system).expect("expected result");
+    assert_eq!(io.output(), b"opened");
+    assert_eq!(io.held(), Vec::<&str>::new());
+}
+
 // A read inside the scope is synchronous, a `Try` region over `Io` sequencing an `Io` action through the identity edge, and the scope closes the file after the body's answer.
 #[test]
 fn read_pulls_bytes_inside_the_scope() {
