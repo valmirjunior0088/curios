@@ -276,7 +276,7 @@ fn stuck_intrinsic_on_a_metavar_parks_instead_of_mismatching() {
     let stuck: Term = Subterm::Intrinsic(Intrinsic::NatSub(m.clone(), nat(1))).into();
 
     // `?0 - 1 ≈ 0` is undecided, not unequal: solving `?0` may fold the subtraction. (`NatAdd` escapes via successor peeling; the other operators rely on this parking.)
-    let outcome = convert_outcome(&mut context, &Term::type_ground(), &stuck, &nat(0));
+    let outcome = convert_outcome(&mut context, &nat_type(), &stuck, &nat(0));
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 

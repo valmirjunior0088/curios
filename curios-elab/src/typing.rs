@@ -18,8 +18,8 @@ use {
     },
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Extent, Field, Free, Func, FuncType,
-        Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Produced, Proj, Quality,
-        ReduceError, Sort, Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
+        Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Proj, Quality, ReduceError,
+        Sort, Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
     },
     std::{
         cell::RefCell,
@@ -1268,16 +1268,15 @@ fn retry_work(
             match problem_outcome(context, goal.clone(), origin.extent(), site.as_ref())? {
                 Outcome::Converts => Retry::Converts,
                 // Held here, standing on the problem's frames: the sides are read through whatever solutions have landed, so the report names the actual disagreement rather than the metavariables it arrived wrapped in, and it is built standing on these frames where it is reported. A stranded `!` reaches its report through this arm — the region's own type only settles after the sequencing has parked — so the origin is what decides which message it gets.
-                // What was compared is read off the type the problem is posed at: at a sort the two are types, one inferred and one expected, and anywhere else they are terms a type states at one position. A residual of the carriers' algebra is posed at `Type` for want of the type it stands at, and is told from two types by what it is: a value an intrinsic builds is no type.
-                Outcome::Mismatch(beside) => Retry::Mismatch(match &*goal.type_ {
-                    Subterm::Sort(_)
-                        if !(intrinsic_value(context, &goal.this)
-                            || intrinsic_value(context, &goal.that)) =>
-                    {
-                        mismatch(context, &origin, &goal.this, &goal.that, beside)
-                    }
-                    _ => terms_differ(context, &goal.this, &goal.that, beside),
-                }),
+                // What was compared is read off what the problem is compared by: at a sort the two are types, one inferred and one expected, and anywhere else they are terms of one type.
+                Outcome::Mismatch(beside) => {
+                    Retry::Mismatch(match goal.by.type_().map(|type_| &**type_) {
+                        Some(Subterm::Sort(_)) => {
+                            mismatch(context, &origin, &goal.this, &goal.that, beside)
+                        }
+                        _ => terms_differ(context, &goal.this, &goal.that, beside),
+                    })
+                }
                 Outcome::Blocked(goals) => Retry::Blocked(goals),
             },
         )
@@ -1307,15 +1306,6 @@ fn retry_work(
             Ok(())
         }
     }
-}
-
-/// Whether `term` is a value an intrinsic builds, a literal or an operation's result, and so no type.
-fn intrinsic_value(context: &Context, term: &Term) -> bool {
-    matches!(
-        &**term,
-        Subterm::Intrinsic(intrinsic)
-            if !matches!(intrinsic.signature(&context.syntax()).produced, Produced::Sort)
-    )
 }
 
 /// Retry a parked *checking problem*: standing on the frames it holds, the expected type either still reduces to a bare metavariable (re-park) or has gained structure — run the check for real and fill the placeholder with the rebuilt term. Errors propagate carrying the term's own extents.

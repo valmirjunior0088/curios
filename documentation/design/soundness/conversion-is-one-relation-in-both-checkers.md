@@ -18,6 +18,12 @@
 5. **A row a checker puts on the other side than derived is listed where the audit runs** (`parted`), with what each checker says and the finding or specification that holds why, held equal to what the run finds.
 6. **The positions are held by a lint.** Where each context's hole landed is read back from the term the elaborator built, against a `match` over Core's formers with no wildcard.
 
+**A pair is compared at one of three positions**, which each rule below reads and the operands the shared chain hands back state (`curios-analysis`'s `By`), no stand-in standing for two of them:
+
+- **At its type**, where its position gives one: a sort for two types, of which no lookup is asked.
+- **By a lookup**, where it is two values and its position gives no type: an arm's body, a body or a component of a pair compared at none, and the two terms a question reduction asks is about.
+- **By its structure**, where it is a head, what an application or a projection takes apart. No type is asked of a head, one that a metavariable keeps open included.
+
 **The rules have one statement and one order in both checkers:**
 
 - **Two calls of one definition, by their spines, first**: on the pair as posed, whatever spells its sides, through a curried spine and through a field read off a call. It keeps two calls folded; no verdict follows it.

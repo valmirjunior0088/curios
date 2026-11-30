@@ -3,6 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
+    curios_analysis::By,
     curios_common::Qualifier,
     curios_core::{
         Cases, Constructors, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
@@ -126,7 +127,7 @@ fn unit_typed_neutrals_in_a_type_argument_converge() {
     let r_binder = context.fresh(Some("r"));
     let s_binder = context.fresh(Some("s"));
 
-    // F : (()) -> Type ; r, s : ()   (all neutral assumptions). r ≡ s by η for the empty tuple (unit / proof irrelevance), so F r ≡ F s. `conv` compares at `Type`, exactly as the pipeline does via `expect`.
+    // F : (()) -> Type ; r, s : ()   (all neutral assumptions). r ≡ s by η for the empty tuple (unit / proof irrelevance), so F r ≡ F s. `conv` hands the pair no type, and the applications' arguments are compared at the one `F` declares.
     context.assume(
         &func,
         &Term::func_type([(wildcard, Term::tuple_type_unit())], Term::type_ground()),
@@ -146,9 +147,9 @@ fn unit_typed_neutrals_in_a_type_argument_converge() {
 
 /// Unit eta, by the goal's type: at the empty Σ and at a nominal struct that declares no field, any two terms converge whatever their shapes — two stuck applications of two heads, which the structural rule compares head against head and would refuse. It composes with the eta between two neutrals that reaches it: two variables at a record of units converge by their projections, each at its field's type, and two at a function into a unit by their applications. The certifier's twin of this proposition shares the name.
 ///
-/// The rule is the type's: at `Type` two variables stay apart, and so do two at a record or a struct that has a relevant field.
+/// The rule is the type's: with no type two variables stay apart, and so do two at a record or a struct that has a relevant field.
 ///
-/// Mutation-checked: without the check ahead of the structural dispatch the first goal is refused, with a tuple neutral's projections compared at `Type` the record of units' is, and with a struct's fields uncounted the last goal is accepted.
+/// Mutation-checked: without the check ahead of the structural dispatch the first goal is refused, with a tuple neutral's projections compared by their heads the record of units' is, and with a struct's fields uncounted the last goal is accepted.
 #[test]
 fn any_two_terms_converge_at_a_type_with_no_field() {
     let mut context = context();
@@ -180,10 +181,7 @@ fn any_two_terms_converge_at_a_type_with_no_field() {
     assert_eq!(convert(&mut context, &record_of_units, &u, &v), Ok(true));
     assert_eq!(convert(&mut context, &function_into_unit, &u, &v), Ok(true));
 
-    assert_eq!(
-        convert(&mut context, &Term::type_ground(), &u, &v),
-        Ok(false)
-    );
+    assert_eq!(conv(&mut context, &u, &v), Ok(false));
     assert_eq!(
         convert(&mut context, &record_of_a_number, &u, &v),
         Ok(false)
@@ -484,7 +482,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
     assert_eq!(judged(Term::type_ground()), [Ok(false), Ok(false)]);
 }
 
-/// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge at `Type`, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The certifier's twin of this proposition shares the name.
+/// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The certifier's twin of this proposition shares the name.
 ///
 /// Neither side is expanded, and the refusals say what that keeps apart: two variables at a record with a relevant field, two proofs of two propositions and two numbers.
 ///
@@ -566,20 +564,20 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
             },
         }))
     };
-    let (ground, number) = (Term::type_ground(), nat_type());
-    let mut at = |type_: &Term, this: &Term, that: &Term| convert(&mut context, type_, this, that);
+    let (untyped, number) = (By::Lookup, By::Type(nat_type()));
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut context, by, this, that);
 
     assert_eq!(
         [
-            at(&ground, &p, &q),
-            at(&ground, &solved_p, &solved_q),
-            at(&ground, &u, &v),
-            at(&ground, &s, &t),
-            at(&ground, &c, &d),
-            at(&ground, &f, &g),
-            at(&ground, &w, &e),
-            at(&ground, &h, &k),
-            at(&ground, &i, &j),
+            at(&untyped, &p, &q),
+            at(&untyped, &solved_p, &solved_q),
+            at(&untyped, &u, &v),
+            at(&untyped, &s, &t),
+            at(&untyped, &c, &d),
+            at(&untyped, &f, &g),
+            at(&untyped, &w, &e),
+            at(&untyped, &h, &k),
+            at(&untyped, &i, &j),
             at(&number, &eliminated(&p), &eliminated(&q)),
         ],
         [
@@ -597,15 +595,15 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
     );
     assert_eq!(
         [
-            at(&ground, &x, &y),
-            at(&ground, &p, &other),
-            at(&ground, &m, &n),
+            at(&untyped, &x, &y),
+            at(&untyped, &p, &other),
+            at(&untyped, &m, &n),
         ],
         [Ok(false), Ok(false), Ok(false)]
     );
 }
 
-/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, that struct's literal at another struct, and the unit literal against `1`, are refused. Each is still taken at the literal's own type, and at `Type`, which says nothing. The certifier's twin of this proposition shares the name.
+/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and a literal with no field — whose walk compares nothing — would convert with anything: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, that struct's literal at another struct, and the unit literal against `1`, are refused. Each is still taken at the literal's own type, and where no type directs it. The certifier's twin of this proposition shares the name.
 ///
 /// Mutation-checked: without the refusal in `eta_expand_func` the first goal is accepted, without the one in `eta_expand_tuple` the second and the last of the refused are, without the one in `eta_expand_struct` the two between are, and with a sort counted a former the goals at `Type` are refused.
 #[test]
@@ -636,26 +634,26 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
         Term::free_var(&f),
         Term::free_var(&context.fresh(Some("n"))),
     );
-    let (ground, number) = (Term::type_ground(), nat_type());
-    let mut at = |type_: &Term, this: &Term, that: &Term| convert(&mut context, type_, this, that);
+    let (untyped, number) = (By::Lookup, By::Type(nat_type()));
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut context, by, this, that);
 
     assert_eq!(
         [
             at(&number, &expansion, &function),
             at(&number, &unit, &neutral),
             at(&number, &empty, &neutral),
-            at(&one_field, &neutral, &empty),
+            at(&By::Type(one_field), &neutral, &empty),
             at(&number, &unit, &nat(1)),
         ],
         [Ok(false), Ok(false), Ok(false), Ok(false), Ok(false)]
     );
     assert_eq!(
         [
-            at(&Term::tuple_type_unit(), &unit, &neutral),
-            at(&field_less, &empty, &neutral),
-            at(&ground, &expansion, &function),
-            at(&ground, &unit, &neutral),
-            at(&ground, &neutral, &empty),
+            at(&By::Type(Term::tuple_type_unit()), &unit, &neutral),
+            at(&By::Type(field_less), &empty, &neutral),
+            at(&untyped, &expansion, &function),
+            at(&untyped, &unit, &neutral),
+            at(&untyped, &neutral, &empty),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true), Ok(true)]
     );
@@ -668,7 +666,7 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
 fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let mut context = context();
     let x = context.fresh(Some("x"));
-    let ground = Term::type_ground();
+    let untyped = By::Lookup;
     let empty = declare_family(&mut context, "E", Telescope::done(()), Term::type_ground());
     let c = context.fresh(Some("c"));
     context.assume(
@@ -717,38 +715,38 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
     let identity = Term::func([(x, nat_type())], Term::free_var(&x));
     let unit = Term::tuple(Vec::<Term>::new());
     let constructed = Term::variant(built, Vec::<Term>::new(), "mk", Vec::<Term>::new());
-    let mut at = |type_: &Term, this: &Term, that: &Term| convert(&mut context, type_, this, that);
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut context, by, this, that);
 
     assert_eq!(
         [
             at(
-                &ground,
+                &untyped,
                 &applied(Term::intrinsic(Intrinsic::nat_add(
                     Term::free_var(&x),
                     nat(0),
                 ))),
                 &function,
             ),
-            at(&ground, &projected(0, 1), &pair),
-            at(&ground, &literal(0, 1), &structure),
-            at(&record, &literal(0, 1), &structure),
+            at(&untyped, &projected(0, 1), &pair),
+            at(&untyped, &literal(0, 1), &structure),
+            at(&By::Type(record), &literal(0, 1), &structure),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true)]
     );
     assert_eq!(
         [
-            at(&ground, &applied(nat(0)), &function),
-            at(&ground, &projected(1, 0), &pair),
-            at(&ground, &literal(1, 0), &structure),
+            at(&untyped, &applied(nat(0)), &function),
+            at(&untyped, &projected(1, 0), &pair),
+            at(&untyped, &literal(1, 0), &structure),
         ],
         [Ok(false), Ok(false), Ok(false)]
     );
     assert_eq!(
         [
-            at(&ground, &identity, &nat(1)),
-            at(&ground, &unit, &nat(1)),
-            at(&ground, &unit, &identity),
-            at(&ground, &literal(0, 1), &constructed),
+            at(&untyped, &identity, &nat(1)),
+            at(&untyped, &unit, &nat(1)),
+            at(&untyped, &unit, &identity),
+            at(&untyped, &literal(0, 1), &constructed),
         ],
         [Ok(false), Ok(false), Ok(false), Ok(false)]
     );

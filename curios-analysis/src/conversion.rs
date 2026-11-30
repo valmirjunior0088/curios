@@ -20,7 +20,7 @@
 //! **Two applications of one operation are one value up to universe instances** (step 9), wherever what they produce is a carrier whose values hold no type. Such a value never depends on a level — Core offers no elimination from a type or a level into one — so `len(xs)` at two instances is one number whether it stands alone or inside a sum, as the cancellation already reads it inside one, and a float's square root of one call at two instances is one float. Left to the congruence, a bare pair would have its operands' levels compared and be refused where they differ.
 
 use {
-    crate::{Classes, atoms_of, classable, classed},
+    crate::{By, Classes, atoms_of, classable, classed},
     curios_algebra::{Carrier, Conclusion},
     curios_common::SyntaxRegistry,
     curios_core::{
@@ -55,7 +55,7 @@ pub enum Pass {
 pub enum Outcome {
     Equal,
     Unequal,
-    /// Two terms to compare at `Type`: a residual a peel left, or a pair a demand took out of intrinsic form.
+    /// Two terms to compare by a lookup ([`By::Lookup`]): a residual a peel left, or a pair a demand took out of intrinsic form, of the carrier the two sides were.
     Residual(Term, Term),
     /// The two sides as one operation: what is left is its congruence.
     Congruence(Congruence),
@@ -69,16 +69,25 @@ pub struct Congruence {
     pub operands: Option<Vec<Obligation>>,
 }
 
-/// One operand pair of a congruence, at the type its operation declares for it — `None` for a type operand or a function, which compare at `Type`: the first is compared *as* a type, and the second would need a binder minted to state its own.
+/// One operand pair of a congruence, and what to compare it by: the type its operation demands of it, a sort for a type operand, and a lookup for a function, whose type would need a binder minted to state it.
 ///
 /// A proof operand is therefore compared at its proposition, where proof irrelevance discharges it without reading either side, which is what lets two differently derived proofs of one bound convert. Nothing here is a rule about bounds: the demand comes off `Intrinsic::signature`.
 pub struct Obligation {
-    pub type_: Option<Term>,
+    pub by: By,
     pub this: Term,
     pub that: Term,
 }
 
-/// Two host calls as the congruence they are, for both checkers: `None` where they are not two calls one declaration states, which are apart whatever they are handed, and otherwise each operand pair at the type the row demands of it ([`foreign_operands`]), a type operand at `Type`. A call is a description of which its declaration and its operands are all, so nothing else holds two one, or two apart.
+/// What an operand pair is compared by, as `demand` says of it. An operand past the signature's has no demand, and its type is looked up.
+fn demanded(demand: Option<Operand>) -> By {
+    match demand {
+        Some(Operand::At(type_)) => By::Type(type_),
+        Some(Operand::IsType) => By::sort(),
+        Some(Operand::Function { .. }) | None => By::Lookup,
+    }
+}
+
+/// Two host calls as the congruence they are, for both checkers: `None` where they are not two calls one declaration states, which are apart whatever they are handed, and otherwise each operand pair at what the row demands of it ([`foreign_operands`]). A call is a description of which its declaration and its operands are all, so nothing else holds two one, or two apart.
 pub fn foreign_congruence(
     this: &Term,
     that: &Term,
@@ -109,10 +118,7 @@ pub fn foreign_congruence(
             .zip(that_operands)
             .zip(foreign_operands(function, syntax))
             .map(|((this, that), demand)| Obligation {
-                type_: match demand {
-                    Operand::At(type_) => Some(type_),
-                    _ => None,
-                },
+                by: demanded(Some(demand)),
                 this: this.clone(),
                 that: that.clone(),
             })
@@ -213,10 +219,7 @@ fn chain(
                     .zip(that_operands)
                     .enumerate()
                     .map(|(index, (this, that))| Obligation {
-                        type_: match signature.operands.get(index) {
-                            Some(Operand::At(type_)) => Some(type_.clone()),
-                            _ => None,
-                        },
+                        by: demanded(signature.operands.get(index).cloned()),
                         this,
                         that,
                     })
@@ -232,7 +235,7 @@ fn chain(
 enum Prepared {
     /// Each side as its driver reads it, a stuck product distributed where neither side is a literal.
     Pair(Box<(Intrinsic, Intrinsic)>),
-    /// A distribution took a side out of intrinsic form: the two terms, to compare at `Type`.
+    /// A distribution took a side out of intrinsic form: the two terms, to compare by a lookup.
     Residual(Term, Term),
 }
 
@@ -416,7 +419,7 @@ fn pair_fused(this: &Intrinsic, that: &Intrinsic) -> Option<Vec<Obligation>> {
             .into_iter()
             .filter(|(this, that)| !same(this, that))
             .map(|(this, that)| Obligation {
-                type_: None,
+                by: By::Type(Term::intrinsic(Intrinsic::FltType)),
                 this: this.clone(),
                 that: that.clone(),
             })

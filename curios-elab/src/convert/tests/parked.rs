@@ -3,6 +3,7 @@
 use {
     crate::convert::{convert_under, test_support::*},
     crate::*,
+    curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Atom, Constructors, InductDecl, Level, MetavarId, Telescope, Term, UniverseContext,
@@ -23,7 +24,7 @@ fn parked_goals_retry_under_their_frozen_refinements() {
         context.park(
             ParkedWork::Conversion {
                 problem: Problem {
-                    type_: Term::type_ground(),
+                    by: By::sort(),
                     this: Term::free_var(&b),
                     that: nat_type(),
                     binders: Binders::default(),
@@ -48,7 +49,7 @@ fn a_parked_goal_is_woken_by_its_types_solution() {
     context.park(
         ParkedWork::Conversion {
             problem: Problem {
-                type_: Term::hole(0),
+                by: By::Type(Term::hole(0)),
                 this: nat(1),
                 that: nat(1),
                 binders: Binders::default(),
@@ -77,7 +78,7 @@ fn parked_goals_without_their_refinement_mismatch() {
         context.park(
             ParkedWork::Conversion {
                 problem: Problem {
-                    type_: Term::type_ground(),
+                    by: By::sort(),
                     this: Term::free_var(&b),
                     that: nat_type(),
                     binders: Binders::default(),
@@ -170,9 +171,14 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
         handing_on(&mut context, false),
     );
 
-    let Ok(Outcome::Blocked(goals)) =
-        convert_outcome(&mut context, &Term::type_ground(), &this, &that)
-    else {
+    let Ok(Outcome::Blocked(goals)) = convert_under(
+        &mut context,
+        &Binders::default(),
+        &Pairs::default(),
+        &By::Lookup,
+        &this,
+        &that,
+    ) else {
         panic!("a pair stuck on an unsolved metavariable was decided");
     };
     let [goal] = &goals[..] else {
@@ -188,14 +194,21 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
             &mut context,
             &goal.binders,
             &goal.pairs,
-            &goal.type_,
+            &goal.by,
             &goal.this,
             &goal.that
         ),
         Ok(Outcome::Converts)
     ));
     assert!(matches!(
-        convert_outcome(&mut context, &goal.type_, &goal.this, &goal.that),
+        convert_under(
+            &mut context,
+            &Binders::default(),
+            &Pairs::default(),
+            &goal.by,
+            &goal.this,
+            &goal.that
+        ),
         Ok(Outcome::Mismatch(_))
     ));
 }
@@ -208,7 +221,7 @@ fn a_goal_parked_at_below_resumes_at_below() {
     context.park(
         ParkedWork::Conversion {
             problem: Problem {
-                type_: Term::type_ground(),
+                by: By::sort(),
                 this: Term::type_ground(),
                 that: Term::hole(0),
                 binders: Binders::default(),
@@ -232,7 +245,7 @@ fn a_goal_parked_at_equal_resumes_at_equal() {
     context.park(
         ParkedWork::Conversion {
             problem: Problem {
-                type_: Term::type_ground(),
+                by: By::sort(),
                 this: Term::type_ground(),
                 that: Term::hole(0),
                 binders: Binders::default(),

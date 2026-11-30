@@ -38,7 +38,7 @@ use {
         Declined, Error, Occurrence, Scoped, locals_outside_spines, metavar_origins,
         metavar_spines, named_members, read_outside_spines, zonk_solved_term_metas,
     },
-    curios_analysis::{Classes, foreign_congruence},
+    curios_analysis::{By, Classes, foreign_congruence},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, CalleeId, Carrier, Cases, Cost, Cursor,
@@ -118,7 +118,7 @@ pub fn convert(
     ))
 }
 
-/// Whether `this` and `that` convert at `Type` with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
+/// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
 pub fn same_uncommitted(
     context: &mut Context,
     this: &Term,
@@ -146,15 +146,8 @@ fn same_uncommitted_inside(
     let solutions = context.solutions_committed();
     let universes = context.universes().state_token();
     let outer = context.withhold(Some(false));
-    let converts = convert_under(
-        context,
-        &Binders::default(),
-        pairs,
-        &Term::type_ground(),
-        this,
-        that,
-    )
-    .map(|outcome| matches!(outcome, Outcome::Converts));
+    let converts = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that)
+        .map(|outcome| matches!(outcome, Outcome::Converts));
     let withheld = context.withhold(outer) == Some(true);
     let committed = context.solutions_committed() != solutions
         || !context
@@ -205,7 +198,7 @@ pub fn convert_outcome(
         context,
         &Binders::default(),
         &Pairs::default(),
-        type_,
+        &By::Type(type_.clone()),
         this,
         that,
     )
@@ -216,12 +209,12 @@ fn convert_under(
     context: &mut Context,
     binders: &Binders,
     pairs: &Pairs,
-    type_: &Term,
+    by: &By,
     this: &Term,
     that: &Term,
 ) -> Result<Outcome, ReduceError> {
     let problem = Problem {
-        type_: type_.clone(),
+        by: by.clone(),
         this: this.clone(),
         that: that.clone(),
         binders: binders.clone(),
@@ -241,7 +234,7 @@ pub fn subsume_outcome(
     site: Option<&ArgumentSite>,
 ) -> Result<Outcome, ReduceError> {
     let problem = Problem {
-        type_: Term::type_ground(),
+        by: By::sort(),
         this: lower.clone(),
         that: upper.clone(),
         binders: Binders::default(),
@@ -434,10 +427,10 @@ enum Standing {
     Over,
 }
 
-/// One conversion constraint, `this ≡ that : type_`, or `this ≤ that` between two types (comparison is type-directed: the type drives η-expansion and proof irrelevance). Public because a [`Outcome::Blocked`] verdict surrenders its still-blocked problems to the caller, which parks them on the [`Context`] (as `ParkedWork::Conversion`) for retry once a watched metavariable is solved.
+/// One conversion constraint, `this ≡ that` compared by `by`, or `this ≤ that` between two types (comparison is type-directed: the type both sides have drives η-expansion and proof irrelevance, and [`By`] says where it comes from). Public because a [`Outcome::Blocked`] verdict surrenders its still-blocked problems to the caller, which parks them on the [`Context`] (as `ParkedWork::Conversion`) for retry once a watched metavariable is solved.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Problem {
-    pub type_: Term,
+    pub by: By,
     pub this: Term,
     pub that: Term,
     /// The binders this problem is posed under, which a retry of it is posed under too.
@@ -448,10 +441,17 @@ pub struct Problem {
     pub relation: Relation,
 }
 
-/// A problem as a run remembers having posed it: its type, its two sides, the relation it is asked at and the unfoldings it stands inside. The binders it is posed under are no part of it: a label is minted once and at one type, so two problems equal in their terms stand under the same binders.
+impl Problem {
+    /// The terms this problem may wait on a metavariable of: its two sides, and the type they are compared at.
+    pub fn terms(&self) -> impl Iterator<Item = &Term> {
+        [&self.this, &self.that].into_iter().chain(self.by.type_())
+    }
+}
+
+/// A problem as a run remembers having posed it: what it is compared by, its two sides, the relation it is asked at and the unfoldings it stands inside. The binders it is posed under are no part of it: a label is minted once and at one type, so two problems equal in their terms stand under the same binders.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct Posed {
-    type_: Term,
+    by: By,
     this: Term,
     that: Term,
     relation: Relation,
@@ -568,7 +568,7 @@ impl Convert {
     fn new(problem: Problem, extent: Option<Extent>, site: Option<ArgumentSite>) -> Self {
         let mut run = Self::under(problem.binders.clone(), problem.pairs.clone(), extent, site);
         run.posed.insert(Keyed::new(Posed {
-            type_: problem.type_.clone(),
+            by: problem.by.clone(),
             this: problem.this.clone(),
             that: problem.that.clone(),
             relation: problem.relation,
@@ -638,27 +638,27 @@ impl Convert {
             .collect()
     }
 
-    pub fn enqueue(&mut self, type_: Term, this: Term, that: Term) {
-        self.enqueue_at(Relation::Equal, type_, this, that);
+    pub fn enqueue(&mut self, by: By, this: Term, that: Term) {
+        self.enqueue_at(Relation::Equal, by, this, that);
     }
 
-    /// Whether `this ≡ that` at `type_`, asked as a problem of its own under this run's binders and inside its unfoldings, in the strict reading: a pair not yet decidable is not equal.
+    /// Whether `this ≡ that` compared by `by`, asked as a problem of its own under this run's binders and inside its unfoldings, in the strict reading: a pair not yet decidable is not equal.
     pub fn converts(
         &self,
         context: &mut Context,
-        type_: &Term,
+        by: &By,
         this: &Term,
         that: &Term,
     ) -> Result<bool, ReduceError> {
-        let outcome = convert_under(context, &self.binders, &self.pairs, type_, this, that)?;
+        let outcome = convert_under(context, &self.binders, &self.pairs, by, this, that)?;
 
         Ok(matches!(outcome, Outcome::Converts))
     }
 
     /// [`Self::enqueue`] at `relation`.
-    fn enqueue_at(&mut self, relation: Relation, type_: Term, this: Term, that: Term) {
+    fn enqueue_at(&mut self, relation: Relation, by: By, this: Term, that: Term) {
         let posed = Keyed::new(Posed {
-            type_: type_.clone(),
+            by: by.clone(),
             this: this.clone(),
             that: that.clone(),
             relation,
@@ -669,7 +669,7 @@ impl Convert {
         }
 
         self.pending.push_back(Problem {
-            type_,
+            by,
             this,
             that,
             binders: self.binders.clone(),
@@ -697,7 +697,7 @@ impl Convert {
     ) {
         let o = self.cons_binders(context, domains);
         self.enqueue(
-            Term::type_ground(),
+            By::Lookup,
             this.open(&[&o[0], &o[1]]),
             that.open(&[&o[0], &o[1]]),
         );
@@ -727,11 +727,11 @@ impl Convert {
             match walk.step() {
                 Step::Entries { left, right, .. } => {
                     let domain = left.clone();
-                    self.enqueue(Term::type_ground(), left, right);
+                    self.enqueue(By::sort(), left, right);
                     walk.advance_fresh(|hint| self.opening(context, hint, Some(domain.clone())));
                 }
                 Step::Bodies(left, right) => {
-                    self.enqueue_at(codomain, Term::type_ground(), left, right);
+                    self.enqueue_at(codomain, By::sort(), left, right);
                     return Ok(true);
                 }
                 Step::Mismatch => return Ok(false),
@@ -739,21 +739,24 @@ impl Convert {
         }
     }
 
-    /// η-frame at a lambda: open its telescope at fresh argument variables (recorded openings — see [`Convert::opening`]), each at the domain the lambda annotates it with, and recover the codomain from `type_` after instantiating them, falling back to `Type` when `type_` does not reduce to a function type. Hands back the variables, the lambda's body at them, and that codomain.
+    /// η-frame at a lambda: open its telescope at fresh argument variables (recorded openings — see [`Convert::opening`]), each at the domain the lambda annotates it with, and recover the codomain after instantiating them where the goal is compared at a function type, and a lookup where it is not. Hands back the variables, the lambda's body at them, and what the body is compared by.
     fn func_eta_args(
         &mut self,
         context: &mut Context,
         telescope: &Telescope<Term>,
-        type_: Term,
-    ) -> Result<(Vec<Term>, Term, Term), ReduceError> {
+        by: &By,
+    ) -> Result<(Vec<Term>, Term, By), ReduceError> {
         let (ys, body) = self.open_telescope(context, telescope)?;
-        let output_type = match &*reduce(context, type_)? {
-            Subterm::FuncType(FuncType { telescope, .. }) => {
-                telescope.open(&ys.iter().collect::<Vec<_>>())
-            }
-            _ => Term::type_ground(),
+        let output = match by {
+            By::Type(type_) => match &*reduce(context, type_.clone())? {
+                Subterm::FuncType(FuncType { telescope, .. }) => {
+                    By::Type(telescope.open(&ys.iter().collect::<Vec<_>>()))
+                }
+                _ => By::Lookup,
+            },
+            By::Lookup | By::Structure => By::Lookup,
         };
-        Ok((ys, body, output_type))
+        Ok((ys, body, output))
     }
 
     fn compare_func(
@@ -761,15 +764,15 @@ impl Convert {
         context: &mut Context,
         this: Func,
         that: Func,
-        type_: Term,
+        by: By,
     ) -> Result<bool, ReduceError> {
         // Plicity is part of a function's canonical identity. Well-typed functions compared at the same function type necessarily agree, but the explicit check preserves the Core invariant and rejects malformed or pre-elaboration terms that reach conversion unexpectedly.
         if !this.telescope.same_marks(&that.telescope) {
             return Ok(false);
         }
-        let (ys, this_body, output_type) = self.func_eta_args(context, &this.telescope, type_)?;
+        let (ys, this_body, output) = self.func_eta_args(context, &this.telescope, &by)?;
         let y_refs = ys.iter().collect::<Vec<_>>();
-        self.enqueue(output_type, this_body, that.telescope.open(&y_refs));
+        self.enqueue(output, this_body, that.telescope.open(&y_refs));
 
         Ok(true)
     }
@@ -845,7 +848,7 @@ impl Convert {
             return Ok(false);
         }
 
-        self.enqueue(Term::type_ground(), this.head.clone(), that.head.clone());
+        self.enqueue(By::Structure, this.head.clone(), that.head.clone());
         self.compare_spines(context, this, that)?;
 
         Ok(true)
@@ -899,7 +902,7 @@ impl Convert {
         this: Apply,
         that: Apply,
     ) -> Result<(), ReduceError> {
-        // Recover the real argument types from the head's function type so η fires at the correct type (e.g. a unit-typed argument is compared at `()`, where proof irrelevance makes distinct neutrals equal). Falls back to `Term::type_ground()` when the head's type is unavailable.
+        // Recover the real argument types from the head's function type so η fires at the correct type (e.g. a unit-typed argument is compared at `()`, where proof irrelevance makes distinct neutrals equal). Where the head's type is unavailable, each is compared by a lookup ([`argument_by`]).
         let param_types = apply_param_types(context, &self.binders, &this.head, &this.arguments)?;
 
         for (i, (a, b)) in this
@@ -909,11 +912,7 @@ impl Convert {
             .zip(that.arguments.into_iter().map(|argument| argument.term))
             .enumerate()
         {
-            let type_ = param_types
-                .as_ref()
-                .and_then(|types| types.get(i).cloned())
-                .unwrap_or_else(Term::type_ground);
-            self.enqueue(type_, a, b);
+            self.enqueue(argument_by(param_types.as_deref(), i), a, b);
         }
 
         Ok(())
@@ -1019,12 +1018,9 @@ impl Convert {
                 passed_over = true;
                 continue;
             }
-            let param_type = param_types
-                .as_ref()
-                .and_then(|types| types.get(index).cloned())
-                .unwrap_or_else(Term::type_ground);
+            let by = argument_by(param_types.as_deref(), index);
             converts = matches!(
-                convert_under(context, binders, pairs, &param_type, &a.term, &b.term)?,
+                convert_under(context, binders, pairs, &by, &a.term, &b.term)?,
                 Outcome::Converts
             );
         }
@@ -1067,7 +1063,7 @@ impl Convert {
         context: &mut Context,
         this: Apply,
         that: Apply,
-        type_: Term,
+        by: By,
         relation: Relation,
     ) -> Result<Settled, ReduceError> {
         if this.arguments.len() != that.arguments.len() {
@@ -1082,11 +1078,8 @@ impl Convert {
         let committed = context.solutions_committed();
         let mut blocked = false;
         for (index, (a, b)) in this_params.iter().zip(&that_params).enumerate() {
-            let param_type = param_types
-                .as_ref()
-                .and_then(|types| types.get(index).cloned())
-                .unwrap_or_else(Term::type_ground);
-            match convert_under(context, &self.binders, &self.pairs, &param_type, a, b) {
+            let argument = argument_by(param_types.as_deref(), index);
+            match convert_under(context, &self.binders, &self.pairs, &argument, a, b) {
                 Ok(Outcome::Converts) => {}
                 Ok(Outcome::Blocked(_)) => blocked = true,
                 Ok(Outcome::Mismatch(_)) => {
@@ -1112,7 +1105,7 @@ impl Convert {
                                 context.note_apart();
                             } else {
                                 self.unfolded(Some(&this_head), Some(&that_head));
-                                self.enqueue(type_, this, that);
+                                self.enqueue(by, this, that);
                             }
                             !apart
                         }
@@ -1137,7 +1130,7 @@ impl Convert {
         }
         context.rollback_solutions(mark);
         context.end_solutions(mark);
-        self.open_rec_apply(context, this, that, type_, relation)
+        self.open_rec_apply(context, this, that, by, relation)
     }
 
     /// Two calls of one recursive member whose spines may yet agree, decided by their one symmetric delta step as a run of its own, as an open pair of a global definition's calls is decided by what it reduces to: what the step forces is solved, and where it leaves the pair undecided the pair waits whole, for the term that awaits it to hold its spines. Spines that agree by what a solution would give, or that wait on one, are equal at some solution, so where the step finds the two apart the refusal is reduction's, which reads a recursion stuck on `?a % 3` as no `1`, and the pair waits the same way; and so does a pair met again inside its own unfolding, which a metavariable keeps undecided where it would otherwise be apart.
@@ -1146,7 +1139,7 @@ impl Convert {
         context: &mut Context,
         this: Apply,
         that: Apply,
-        type_: Term,
+        by: By,
         relation: Relation,
     ) -> Result<Settled, ReduceError> {
         if self.pairs.hold(&this.head, &that.head) {
@@ -1163,7 +1156,7 @@ impl Convert {
         let mark = context.solution_mark();
         let committed = context.solutions_committed();
         let opened = Problem {
-            type_,
+            by,
             this,
             that,
             binders: self.binders.clone(),
@@ -1195,7 +1188,7 @@ impl Convert {
         let mut walk = Lockstep::new(&this.telescope, &that.telescope);
         while let Step::Entries { left, right, .. } = walk.step() {
             let field = left.clone();
-            self.enqueue(Term::type_ground(), left, right);
+            self.enqueue(By::sort(), left, right);
             walk.advance_fresh(|hint| self.opening(context, hint, Some(field.clone())));
         }
         Ok(true)
@@ -1206,18 +1199,21 @@ impl Convert {
         context: &mut Context,
         this: Tuple,
         that: Tuple,
-        type_: Term,
+        by: By,
     ) -> Result<bool, ReduceError> {
         let n = this.fields.len();
         if n != that.fields.len() {
             return Ok(false);
         }
 
-        let cur = match Term::unwrap_or_clone(reduce(context, type_)?) {
-            Subterm::TupleType(TupleType { telescope, .. }) if telescope.len() == n => {
-                Some(telescope)
-            }
-            _ => None,
+        let cur = match by {
+            By::Type(type_) => match Term::unwrap_or_clone(reduce(context, type_)?) {
+                Subterm::TupleType(TupleType { telescope, .. }) if telescope.len() == n => {
+                    Some(telescope)
+                }
+                _ => None,
+            },
+            By::Lookup | By::Structure => None,
         };
 
         self.enqueue_fields(this.fields, that.fields, cur);
@@ -1229,7 +1225,7 @@ impl Convert {
         if this.field != that.field {
             return Ok(false);
         }
-        self.enqueue(Term::type_ground(), this.head, that.head);
+        self.enqueue(By::Structure, this.head, that.head);
         Ok(true)
     }
 
@@ -1249,7 +1245,7 @@ impl Convert {
             return Ok(false);
         }
 
-        // Recover the declared types from the registry so each argument compares at its own type rather than a flat `Type`. When an index is a proof, that type is a proposition and irrelevance applies — two instances of a family indexed by a proof convert whatever the proofs. Falls back to `Type` if the inductive is somehow absent or arity-mismatched. The family's arity alone is read, at this side's universes.
+        // Recover the declared types from the registry so each argument compares at its own type rather than by a lookup alone. When an index is a proof, that type is a proposition and irrelevance applies — two instances of a family indexed by a proof convert whatever the proofs. Each is compared by a lookup if the inductive is somehow absent or arity-mismatched. The family's arity alone is read, at this side's universes.
         let arity = context
             .induct_facet(&this.name, &this.universes, |at| at.arity())
             .transpose()
@@ -1283,17 +1279,13 @@ impl Convert {
             .chain(this.indices)
             .zip(that.params.into_iter().chain(that.indices));
         for (i, (a, b)) in args.enumerate() {
-            let type_ = arg_types
-                .as_ref()
-                .and_then(|types| types.get(i).cloned())
-                .unwrap_or_else(Term::type_ground);
-            self.enqueue(type_, a, b);
+            self.enqueue(argument_by(arg_types.as_deref(), i), a, b);
         }
 
         Ok(true)
     }
 
-    /// Enqueue each `this`/`that` field pair at the type the telescope assigns it (each `rest` opened at the field value), defaulting to `Type` once the telescope is exhausted or absent. Shared by `compare_variant`, `compare_struct`, and `compare_tuple`: η and proof irrelevance must fire per field rather than at a flat `Type`.
+    /// Enqueue each `this`/`that` pair at the type the telescope assigns it (each `rest` opened at the left value), by a lookup once the telescope is exhausted or absent. What the fields of a constructor's value, a struct and a tuple are compared through, and a declaration's parameters: η and proof irrelevance fire at each one's own type.
     fn enqueue_fields<B: Bound>(
         &mut self,
         this: Vec<Term>,
@@ -1303,15 +1295,33 @@ impl Convert {
         let mut cursor = telescope.as_ref().map(Telescope::cursor);
         for (a, b) in this.into_iter().zip(that) {
             let entry = cursor.as_ref().and_then(Cursor::entry);
-            let type_ = match (entry, cursor.as_mut()) {
+            let by = match (entry, cursor.as_mut()) {
                 (Some((_, ty)), Some(cursor)) => {
                     cursor.advance(a.clone());
-                    ty
+                    By::Type(ty)
                 }
-                _ => Term::type_ground(),
+                _ => By::Lookup,
             };
-            self.enqueue(type_, a, b);
+            self.enqueue(by, a, b);
         }
+    }
+
+    /// Enqueue two nominal structs' parameters at the types their declaration assigns them, as the certifier compares them.
+    fn enqueue_struct_params(
+        &mut self,
+        context: &mut Context,
+        name: &Global,
+        universes: &Universes,
+        this: Vec<Term>,
+        that: Vec<Term>,
+    ) -> Result<(), ReduceError> {
+        let parameters = context
+            .struct_facet(name, universes, |at| at.parameters())
+            .transpose()
+            .map_err(ReduceError::Universe)?;
+        self.enqueue_fields(this, that, parameters);
+
+        Ok(())
     }
 
     fn compare_variant(
@@ -1331,7 +1341,7 @@ impl Convert {
             return Ok(false);
         }
 
-        // Recover the payload types from the constructor's registry telescope (instantiated at this side's parameters) so each payload field compares at its own type — η and proof irrelevance fire per field, instead of a structural compare at `Type`. Same recovery `erase` uses; falls back to `Type` if the inductive is somehow absent. That one constructor of the family is read, at this side's universes.
+        // Recover the payload types from the constructor's registry telescope (instantiated at this side's parameters) so each payload field compares at its own type — η and proof irrelevance fire per field. Same recovery `erase` uses; each is compared by a lookup if the inductive is somehow absent. That one constructor of the family is read, at this side's universes, and the family's arity for its parameters, as the certifier compares them.
         let telescope = context
             .induct_facet(&this.name, &this.universes, |at| {
                 at.payload(&this.tag, &this.params).transpose()
@@ -1339,11 +1349,12 @@ impl Convert {
             .transpose()
             .map_err(ReduceError::Universe)?
             .flatten();
+        let parameters = context
+            .induct_facet(&this.name, &this.universes, |at| at.arity())
+            .transpose()
+            .map_err(ReduceError::Universe)?;
 
-        for (a, b) in this.params.into_iter().zip(that.params) {
-            self.enqueue(Term::type_ground(), a, b);
-        }
-
+        self.enqueue_fields(this.params, that.params, parameters);
         self.enqueue_fields(this.payload, that.payload, telescope);
 
         Ok(true)
@@ -1362,9 +1373,13 @@ impl Convert {
             return Ok(false);
         }
 
-        for (a, b) in this.params.into_iter().zip(that.params) {
-            self.enqueue(Term::type_ground(), a, b);
-        }
+        self.enqueue_struct_params(
+            context,
+            &this.name,
+            &this.universes,
+            this.params,
+            that.params,
+        )?;
 
         Ok(true)
     }
@@ -1385,7 +1400,7 @@ impl Convert {
             return Ok(false);
         }
 
-        // Recover the field types from the registry (instantiated at this side's parameters) so each field compares at its own type — η and proof irrelevance fire per field, as `compare_tuple` does with the tuple type's telescope. Falls back to `Type` if the struct is somehow absent.
+        // Recover the field types from the registry (instantiated at this side's parameters) so each field compares at its own type — η and proof irrelevance fire per field, as `compare_tuple` does with the tuple type's telescope. Each is compared by a lookup if the struct is somehow absent.
         let telescope = match context.struct_decl(&this.name).cloned() {
             Some(struct_decl) => Some(
                 struct_decl
@@ -1397,9 +1412,13 @@ impl Convert {
             None => None,
         };
 
-        for (a, b) in this.params.into_iter().zip(that.params) {
-            self.enqueue(Term::type_ground(), a, b);
-        }
+        self.enqueue_struct_params(
+            context,
+            &this.name,
+            &this.universes,
+            this.params,
+            that.params,
+        )?;
 
         self.enqueue_fields(this.fields, that.fields, telescope);
 
@@ -1433,7 +1452,7 @@ impl Convert {
         })
     }
 
-    /// Two stuck eliminations, part by part. The arms' binders are opened at the types their position gives them, read off the left elimination's scrutinee, which the right one's is posed as equal to: a constructor's arm at its telescope over the scrutinee's parameters, and a cons arm at its carrier's domains ([`Convert::cons_binders`]). So a proof an arm binds is one where the arm's body is compared, as it is in the certifier. Where no lookup types the scrutinee, or its family states no constructor of the arm's arity, the binders carry no type. An arm's body is compared at `Type`: with its binders typed, a lookup reads what a type directs between two neutrals in it, a literal opens its own eta, and two literals are compared by their parts.
+    /// Two stuck eliminations, part by part. The arms' binders are opened at the types their position gives them, read off the left elimination's scrutinee, which the right one's is posed as equal to: a constructor's arm at its telescope over the scrutinee's parameters, and a cons arm at its carrier's domains ([`Convert::cons_binders`]). So a proof an arm binds is one where the arm's body is compared, as it is in the certifier. Where no lookup types the scrutinee, or its family states no constructor of the arm's arity, the binders carry no type. An arm's body is compared by a lookup: with its binders typed, a lookup reads what a type directs between two neutrals in it, a literal opens its own eta, and two literals are compared by their parts.
     fn compare_match(
         &mut self,
         context: &mut Context,
@@ -1444,8 +1463,8 @@ impl Convert {
         // Where the two matches state the instance they eliminate, the instances are posed as equal, the scrutinees at the instance, a typed position where two proofs are one unread, and the instance is the scrutinee's type with no lookup, as the certifier takes it. One that states an instance and one that states none are two terms.
         let scrutinee = match (this.cases.stated().cloned(), that.cases.stated().cloned()) {
             (Some(this_stated), Some(that_stated)) => {
-                self.enqueue(Term::type_ground(), this_stated.clone(), that_stated);
-                self.enqueue(this_stated.clone(), this.head, that.head);
+                self.enqueue(By::sort(), this_stated.clone(), that_stated);
+                self.enqueue(By::Type(this_stated.clone()), this.head, that.head);
 
                 Some(reduce_forced(context, this_stated)?)
             }
@@ -1454,14 +1473,14 @@ impl Convert {
                     Some(type_) => Some(reduce_forced(context, type_)?),
                     None => None,
                 };
-                self.enqueue(Term::type_ground(), this.head, that.head);
+                self.enqueue(By::Lookup, this.head, that.head);
 
                 scrutinee
             }
             _ => return Ok(false),
         };
 
-        self.enqueue(Term::type_ground(), this.goal, that.goal);
+        self.enqueue(By::sort(), this.goal, that.goal);
 
         match (this.cases, that.cases) {
             (
@@ -1474,8 +1493,8 @@ impl Convert {
                     true_case: that_true,
                 },
             ) => {
-                self.enqueue(Term::type_ground(), this_false, that_false);
-                self.enqueue(Term::type_ground(), this_true, that_true);
+                self.enqueue(By::Lookup, this_false, that_false);
+                self.enqueue(By::Lookup, this_true, that_true);
                 Ok(true)
             }
 
@@ -1496,7 +1515,7 @@ impl Convert {
                     return Ok(false);
                 };
                 for (this, that) in compared {
-                    self.enqueue(Term::type_ground(), this.clone(), that.clone());
+                    self.enqueue(By::Lookup, this.clone(), that.clone());
                 }
 
                 Ok(true)
@@ -1562,7 +1581,7 @@ impl Convert {
                         }
                         Paired::Defaults(this, that) => (this.clone(), that.clone()),
                     };
-                    self.enqueue(Term::type_ground(), this, that);
+                    self.enqueue(By::Lookup, this, that);
                 }
 
                 Ok(true)
@@ -1589,12 +1608,12 @@ impl Convert {
                             cons_case: that_cons,
                         },
                     ) => {
-                        self.enqueue(Term::type_ground(), this_empty, that_empty);
+                        self.enqueue(By::Lookup, this_empty, that_empty);
 
                         // The unary cons arm binds the predecessor alone; open both under a shared fresh binder and compare the bodies.
                         let o = self.cons_binders(context, domains);
                         self.enqueue(
-                            Term::type_ground(),
+                            By::Lookup,
                             this_cons.open(&[&o[0]]),
                             that_cons.open(&[&o[0]]),
                         );
@@ -1613,7 +1632,7 @@ impl Convert {
                             ..
                         },
                     ) => {
-                        self.enqueue(Term::type_ground(), this_empty, that_empty);
+                        self.enqueue(By::Lookup, this_empty, that_empty);
                         self.compare_cons_two(context, domains, this_cons, that_cons);
 
                         Ok(true)
@@ -1630,8 +1649,8 @@ impl Convert {
                             cons_case: that_cons,
                         },
                     ) => {
-                        self.enqueue(Term::type_ground(), this_elem, that_elem);
-                        self.enqueue(Term::type_ground(), this_empty, that_empty);
+                        self.enqueue(By::sort(), this_elem, that_elem);
+                        self.enqueue(By::Lookup, this_empty, that_empty);
                         self.compare_cons_two(context, domains, this_cons, that_cons);
 
                         Ok(true)
@@ -1669,20 +1688,16 @@ impl Convert {
         for (this_member, that_member) in this.group().iter().zip(that.group().iter()) {
             let (this_type, this_body) = (&this_member.type_, &this_member.body);
             let (that_type, that_body) = (&that_member.type_, &that_member.body);
+            self.enqueue(By::sort(), this_type.open(&labels), that_type.open(&labels));
             self.enqueue(
-                Term::type_ground(),
-                this_type.open(&labels),
-                that_type.open(&labels),
-            );
-            self.enqueue(
-                Term::type_ground(),
+                By::Type(this_type.open(&labels)),
                 this_body.open(&labels),
                 that_body.open(&labels),
             );
         }
 
         self.enqueue(
-            Term::type_ground(),
+            By::Lookup,
             this.tail().open(&labels),
             that.tail().open(&labels),
         );
@@ -1695,17 +1710,15 @@ impl Convert {
         context: &mut Context,
         func: Func,
         other: Term,
-        type_: Term,
+        by: By,
     ) -> Result<bool, ReduceError> {
-        let type_ = reduce(context, type_)?;
-        if !neutral(context, &other)
-            || (!matches!(&*type_, Subterm::FuncType(_)) && another_former(context, &type_))
-        {
+        let function = matches!(by.type_().map(|type_| &**type_), Some(Subterm::FuncType(_)));
+        if !neutral(context, &other) || (!function && another_former(context, &by)) {
             return Ok(false);
         }
 
-        let (ys, body, output_type) = self.func_eta_args(context, &func.telescope, type_)?;
-        self.enqueue(output_type, body, Term::apply(other, ys));
+        let (ys, body, output) = self.func_eta_args(context, &func.telescope, &by)?;
+        self.enqueue(output, body, Term::apply(other, ys));
         Ok(true)
     }
 
@@ -1714,19 +1727,18 @@ impl Convert {
         context: &mut Context,
         tuple: Tuple,
         other: Term,
-        type_: Term,
+        by: By,
     ) -> Result<bool, ReduceError> {
         let n = tuple.fields.len();
         if !neutral(context, &other) {
             return Ok(false);
         }
 
-        let type_ = reduce(context, type_)?;
-        let cur = match &*type_ {
-            Subterm::TupleType(TupleType { telescope, .. }) if telescope.len() == n => {
+        let cur = match by.type_().map(|type_| &**type_) {
+            Some(Subterm::TupleType(TupleType { telescope, .. })) if telescope.len() == n => {
                 Some(telescope.clone())
             }
-            _ if another_former(context, &type_) => return Ok(false),
+            _ if another_former(context, &by) => return Ok(false),
             _ => None,
         };
 
@@ -1743,7 +1755,7 @@ impl Convert {
         context: &mut Context,
         struct_: Struct,
         other: Term,
-        type_: Term,
+        by: By,
     ) -> Result<bool, ReduceError> {
         let n = struct_.fields.len();
         if !neutral(context, &other) {
@@ -1751,13 +1763,12 @@ impl Convert {
         }
 
         // Recover the field types from the registry, exactly as `compare_struct` does — a `Struct` value carries no telescope of its own, unlike a `Tuple`'s inline `TupleType`.
-        let type_ = reduce(context, type_)?;
-        let cur = match &*type_ {
-            Subterm::StructType(StructType {
+        let cur = match by.type_().map(|type_| &**type_) {
+            Some(Subterm::StructType(StructType {
                 name,
                 universes,
                 params,
-            }) if *name == struct_.name => match context.struct_decl(name).cloned() {
+            })) if *name == struct_.name => match context.struct_decl(name).cloned() {
                 Some(struct_decl) => Some(
                     struct_decl
                         .universe_context
@@ -1767,7 +1778,7 @@ impl Convert {
                 ),
                 None => None,
             },
-            _ if another_former(context, &type_) => return Ok(false),
+            _ if another_former(context, &by) => return Ok(false),
             _ => None,
         };
 
@@ -1784,19 +1795,22 @@ impl Convert {
         context: &mut Context,
         this: Term,
         that: Term,
-        type_: Term,
+        by: &By,
     ) -> Result<bool, ReduceError> {
-        match Term::unwrap_or_clone(reduce(context, type_)?) {
+        let Some(type_) = by.type_() else {
+            return Ok(false);
+        };
+        match Term::unwrap_or_clone(reduce(context, type_.clone())?) {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let (ys, output_type) = self.open_telescope(context, &telescope)?;
                 self.enqueue(
-                    output_type,
+                    By::Type(output_type),
                     Term::apply(this, ys.clone()),
                     Term::apply(that, ys),
                 );
                 Ok(true)
             }
-            // Each projection at the type its field has, opened at the left side's preceding projections, as the certifier's Σ eta compares them: a field at a proposition or at a type with no field is decided by that type, where at `Type` two neutrals' projections never meet.
+            // Each projection at the type its field has, opened at the left side's preceding projections, as the certifier's Σ eta compares them: a field at a proposition or at a type with no field is decided by that type, where their heads alone never meet.
             Subterm::TupleType(TupleType { telescope, .. }) => {
                 let n = telescope.len();
                 let projections = |term: &Term| {
@@ -2092,7 +2106,19 @@ impl Convert {
                 let binders = telescope.iter().map(|(name, _)| name).collect::<Vec<_>>();
                 let refs = entries.iter().collect::<Vec<_>>();
                 let resolved = inverted.capture(&binders).release(&refs);
-                if resolved != *t && !convert(context, &Term::type_ground(), &resolved, t)? {
+                let reproduced = resolved == *t
+                    || matches!(
+                        convert_under(
+                            context,
+                            &Binders::default(),
+                            &Pairs::default(),
+                            &By::Lookup,
+                            &resolved,
+                            t
+                        )?,
+                        Outcome::Converts
+                    );
+                if !reproduced {
                     curios_tracing::note!(
                         target: "curios_elab::solve",
                         meta = id.0,
@@ -2317,7 +2343,7 @@ impl Convert {
         problem: Problem,
     ) -> Result<bool, ReduceError> {
         let Some(metavar) = as_metavar(&flex.head).cloned() else {
-            return self.eta_expand_neutral(context, problem.this, problem.that, problem.type_);
+            return self.eta_expand_neutral(context, problem.this, problem.that, &problem.by);
         };
         // An imitation is one function among those the application may stand for, so it is no rule of conversion's: the pair waits as it is written for the term that awaits it, which imitates where it completes, as a `!` does for its region.
         if !context.imitates() {
@@ -2440,7 +2466,7 @@ impl Convert {
             .zip(rigid_suffix.iter().cloned())
             .zip(domains)
         {
-            self.enqueue(domain, flex_arg, rigid_arg);
+            self.enqueue(By::Type(domain), flex_arg, rigid_arg);
         }
 
         Ok(true)
@@ -2775,7 +2801,7 @@ impl Convert {
     fn drain(&mut self, context: &mut Context) -> Result<bool, ReduceError> {
         curios_tracing::profile!("convert::drain");
         while let Some(Problem {
-            type_,
+            by,
             this,
             that,
             binders: posed,
@@ -2823,10 +2849,11 @@ impl Convert {
             }
 
             // Definitional proof irrelevance before either side is reduced, where neither side is flexible — the certifier's order, for the certifier's reason: reducing a proof to discover it equals another proof is work whose answer was already known. Here the work could be unbounded, too: under an arm's case equation a proof can reduce forever, and comparing it with another proof would spend the budget on a goal irrelevance decides outright. A side mentioning a metavariable still goes through the dispatch below, so it is solved against the other side rather than left dangling, and the check after that dispatch covers it.
-            if !this.has_metavar()
+            if let By::Type(type_) = &by
+                && !this.has_metavar()
                 && !that.has_metavar()
                 && is_prop_to(
-                    &sort_of_under(context, &posed, &mut Opened::default(), &type_)?,
+                    &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
                     context,
                     "Convert::drain",
                 )
@@ -2855,15 +2882,18 @@ impl Convert {
             let this = reduce(context, this)?;
             let that = reduce(context, that)?;
             // Forced, as the certifier reads a goal's type: weak-head form leaves a member of a declaration group folded, and no rule keyed on the type's shape sees through it.
-            let type_ = reduce_forced(context, type_)?;
+            let by = match by {
+                By::Type(type_) => By::Type(reduce_forced(context, type_)?),
+                By::Lookup | By::Structure => by,
+            };
 
             if this == that {
                 continue;
             }
 
             // A problem that must park does so under its *raw* spelling. The reduced forms applied the live frame's counterfactual refinements and any already-solved goal, so parking them loses exactly what a retry needs: the watch set misses the metavariables only the raw spelling mentions (an unsolved goal heading the expected type), and the refinement-suppression analysis can no longer recover the solvable unrefined spelling — a candidate instantiated through an arm refinement is well-typed only under it, which re-validation rightly rejects forever. The retry re-reduces the raw problem under its restored frame, so nothing is lost by deferring the reduction.
-            let raw_problem = |type_: &Term| Problem {
-                type_: type_.clone(),
+            let raw_problem = |by: &By| Problem {
+                by: by.clone(),
                 this: this_raw.clone(),
                 that: that_raw.clone(),
                 binders: posed.clone(),
@@ -2889,7 +2919,7 @@ impl Convert {
                 let mark = context.solution_mark();
                 let committed = context.solutions_committed();
                 let reduced = Problem {
-                    type_: type_.clone(),
+                    by: by.clone(),
                     this,
                     that,
                     binders: posed.clone(),
@@ -2911,7 +2941,7 @@ impl Convert {
                 match outcome? {
                     Outcome::Converts => continue,
                     _ if waits => {
-                        self.blocked.push(raw_problem(&type_));
+                        self.blocked.push(raw_problem(&by));
                         continue;
                     }
                     Outcome::Mismatch(beside) => {
@@ -2940,14 +2970,7 @@ impl Convert {
                         let mut entrywise = true;
                         for (a, b) in this_m.spine.iter().zip(that_m.spine.iter()) {
                             if !matches!(
-                                convert_under(
-                                    context,
-                                    &posed,
-                                    &posed_pairs,
-                                    &Term::type_ground(),
-                                    a,
-                                    b
-                                )?,
+                                convert_under(context, &posed, &posed_pairs, &By::Lookup, a, b)?,
                                 Outcome::Converts
                             ) {
                                 entrywise = false;
@@ -2987,7 +3010,7 @@ impl Convert {
                         match solved {
                             Solved::Done => continue,
                             Solved::Postponed => {
-                                self.blocked.push(raw_problem(&type_));
+                                self.blocked.push(raw_problem(&by));
                                 continue;
                             }
                             Solved::Failed => return Ok(false),
@@ -2995,19 +3018,19 @@ impl Convert {
                     }
 
                     // Holes their owner fills, and distinct heads (or an undecided probe): flex–flex does no intersection — postpone.
-                    self.blocked.push(raw_problem(&type_));
+                    self.blocked.push(raw_problem(&by));
                     continue;
                 }
                 (Some(metavar), None) => {
                     if context.owner_fills(metavar.id) {
-                        self.blocked.push(raw_problem(&type_));
+                        self.blocked.push(raw_problem(&by));
                         continue;
                     }
                     let standing = (relation == Relation::Below).then_some(Standing::Under);
                     match self.solve_at_birth(context, &metavar, &that, &that_raw, standing)? {
                         Solved::Done => continue,
                         Solved::Postponed => {
-                            self.blocked.push(raw_problem(&type_));
+                            self.blocked.push(raw_problem(&by));
                             continue;
                         }
                         Solved::Failed => return Ok(false),
@@ -3015,14 +3038,14 @@ impl Convert {
                 }
                 (None, Some(metavar)) => {
                     if context.owner_fills(metavar.id) {
-                        self.blocked.push(raw_problem(&type_));
+                        self.blocked.push(raw_problem(&by));
                         continue;
                     }
                     let standing = (relation == Relation::Below).then_some(Standing::Over);
                     match self.solve_at_birth(context, &metavar, &this, &this_raw, standing)? {
                         Solved::Done => continue,
                         Solved::Postponed => {
-                            self.blocked.push(raw_problem(&type_));
+                            self.blocked.push(raw_problem(&by));
                             continue;
                         }
                         Solved::Failed => return Ok(false),
@@ -3032,28 +3055,30 @@ impl Convert {
             }
 
             // Definitional proof irrelevance: any two inhabitants of a strict proposition are convertible. Placed after the metavar dispatch so a flexible side is still solved against the other (a metavar is not left dangling merely because its type is a proposition); a pair with neither side flexible was decided before either was reduced, above.
-            if is_prop_to(
-                &sort_of_under(context, &posed, &mut Opened::default(), &type_)?,
-                context,
-                "Convert::drain",
-            ) {
-                continue;
-            }
-
-            // A goal its type decides ahead of every structural rule, as the certifier decides it: the empty Σ, where eta leaves nothing to compare, and two neutrals at a struct not yet judged with one inhabitant by its shape, which has no eta by its type inside its own declaration. Left to the dispatch, two sides of one shape — two stuck matches, two applications — would be compared structurally and refused, and conversion would not be transitive at the type. After the metavariable dispatch, as the check above is, so a flexible side is still solved.
-            if decided_by_its_type(context, &posed, &type_, &this, &that)? {
-                continue;
-            }
-
-            // Where the problem's type is a sort, nothing has typed this pair: it is two types, or a child whose type was not at hand — a stuck elimination's scrutinee, a projection's head. What a type directs between two neutrals is then asked of the type a lookup gives both sides, as the certifier asks it.
-            if matches!(&*type_, Subterm::Sort(_))
-                && by_their_own_type(context, &posed, &posed_pairs, &this, &that)?
+            if let By::Type(type_) = &by
+                && is_prop_to(
+                    &sort_of_under(context, &posed, &mut Opened::default(), type_)?,
+                    context,
+                    "Convert::drain",
+                )
             {
                 continue;
             }
 
+            // A goal its type decides ahead of every structural rule, as the certifier decides it: the empty Σ, where eta leaves nothing to compare, and two neutrals at a struct not yet judged with one inhabitant by its shape, which has no eta by its type inside its own declaration. Left to the dispatch, two sides of one shape — two stuck matches, two applications — would be compared structurally and refused, and conversion would not be transitive at the type. After the metavariable dispatch, as the check above is, so a flexible side is still solved.
+            if let By::Type(type_) = &by
+                && decided_by_its_type(context, &posed, type_, &this, &that)?
+            {
+                continue;
+            }
+
+            // Where nothing has typed this pair, what a type directs between two neutrals is asked of the type a lookup gives both sides, as the certifier asks it.
+            if by == By::Lookup && by_their_own_type(context, &posed, &posed_pairs, &this, &that)? {
+                continue;
+            }
+
             let problem = Problem {
-                type_: type_.clone(),
+                by: by.clone(),
                 this: this.clone(),
                 that: that.clone(),
                 binders: posed.clone(),
@@ -3061,20 +3086,24 @@ impl Convert {
                 relation,
             };
 
-            // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders, and at a record type and a struct the elaborator has judged both are projected, whatever their shapes. A lambda, a tuple literal and a struct literal are left to their own arms below, each the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, at `Type` — and held apart where each converts with the literal and the certifier, which projects them, accepts.
+            // Eta by the goal's type, ahead of every structural rule, as the certifier fires it: at a function type both sides are applied to fresh binders, and at a record type and a struct the elaborator has judged both are projected, whatever their shapes. A lambda, a tuple literal and a struct literal are left to their own arms below, each the same expansion with the literal opened in place. Left to the dispatch's last arm, two sides of one stuck shape would be compared structurally first — two stuck eliminations arm against arm, each by a lookup — and held apart where each converts with the literal and the certifier, which projects them, accepts.
             let literal = |term: &Term| {
                 matches!(
                     &**term,
                     Subterm::Func(_) | Subterm::Tuple(_) | Subterm::Struct(_)
                 )
             };
-            let judged_struct = |context: &Context, type_: &Term| matches!(&**type_, Subterm::StructType(StructType { name, .. }) if context.judged(name));
-            if (matches!(&*type_, Subterm::FuncType(_) | Subterm::TupleType(_))
-                || judged_struct(context, &type_))
+            let expands = |context: &Context, type_: &Term| match &**type_ {
+                Subterm::FuncType(_) | Subterm::TupleType(_) => true,
+                Subterm::StructType(StructType { name, .. }) => context.judged(name),
+                _ => false,
+            };
+            if let By::Type(type_) = &by
+                && expands(context, type_)
                 && !literal(&this)
                 && !literal(&that)
             {
-                let expanded = self.eta_expand_neutral(context, this, that, type_)?;
+                let expanded = self.eta_expand_neutral(context, this, that, &by)?;
                 assert!(
                     expanded,
                     "eta by a function, a record or a judged struct type enqueues its goals"
@@ -3110,7 +3139,7 @@ impl Convert {
             match abstracted {
                 Some(Solved::Done) => continue,
                 Some(Solved::Postponed) => {
-                    self.blocked.push(raw_problem(&problem.type_));
+                    self.blocked.push(raw_problem(&problem.by));
                     continue;
                 }
                 Some(Solved::Failed) | None => {}
@@ -3123,7 +3152,7 @@ impl Convert {
             );
             if this_unfolded.is_some() || that_unfolded.is_some() {
                 self.enqueue(
-                    type_,
+                    by,
                     this_unfolded.unwrap_or(this),
                     that_unfolded.unwrap_or(that),
                 );
@@ -3139,8 +3168,7 @@ impl Convert {
                     match foreign_congruence(&this.into(), &that.into(), &context.syntax()) {
                         Some(operands) => {
                             for operand in operands {
-                                let type_ = operand.type_.unwrap_or_else(Term::type_ground);
-                                self.enqueue(type_, operand.this, operand.that);
+                                self.enqueue(operand.by, operand.this, operand.that);
                             }
                             true
                         }
@@ -3177,20 +3205,20 @@ impl Convert {
                     self.compare_func_type(context, this, that, Relation::Equal)?
                 }
                 (Subterm::Func(this), Subterm::Func(that)) => {
-                    self.compare_func(context, this, that, type_.clone())?
+                    self.compare_func(context, this, that, by.clone())?
                 }
                 (Subterm::Func(func), other) => {
-                    self.eta_expand_func(context, func, other.into(), type_.clone())?
+                    self.eta_expand_func(context, func, other.into(), by.clone())?
                 }
                 (other, Subterm::Func(func)) => {
-                    self.eta_expand_func(context, func, other.into(), type_.clone())?
+                    self.eta_expand_func(context, func, other.into(), by.clone())?
                 }
                 // Both sides already reached `reduce`'s weak-head normal form before this dispatch (see `drain`), so a surviving `Apply` is stuck — same head or not, there is nothing further unfolding could reveal while what holds it stuck stands; `compare_apply` handles both uniformly (enqueuing the heads themselves when they differ, which recurs to a hard mismatch or resolves through whatever solves the head), at once where neither side waits on a metavariable and in a run of its own where one does ([`Self::compare_stuck_apply`]). Two folded calls are what the arm opens with, and unfolding does reveal more of them: a pair is unfolded against itself once ([`Pairs`]), and a comparison that grows past that spends the budget.
                 (Subterm::Apply(this_a), Subterm::Apply(that_a)) => {
                     // The pair as it waits where a metavariable holds a side stuck and its congruence does not hold ([`Self::compare_stuck_apply`]).
                     let waiting = (blocked_on_unsolved_metavar(context, &problem.this)
                         || blocked_on_unsolved_metavar(context, &problem.that))
-                    .then(|| raw_problem(&problem.type_));
+                    .then(|| raw_problem(&problem.by));
                     let this_head = this_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
                     let that_head = that_a.head.as_rec_proj().map(|(g, i)| (g.clone(), i));
                     // Two calls through paths whose roots are two members of one group, as two witnesses of one `and` group call each other's method, each a field of its member applied ([`curios_core::Subterm::inward`]): siblings, opened one step as two functions' calls are. A method's call met against any other application is compared as the application it is, since every operator is a method of a witness that reads its own entry, and a refusal is the common answer where conversion is the elaborator's search.
@@ -3204,7 +3232,7 @@ impl Convert {
                     // Whether a side is a folded member's call, or the two are siblings: what the symmetric delta step below is taken for.
                     let opened = this_head.is_some() || that_head.is_some() || siblings;
 
-                    // Two projections of one group at two universe instances are one head exactly when their levels are identified: the certifier decides the same pair by its levels under the item's hypotheses, and an elaborator that assumed it would hand the certifier a pair it refuses. Identified, the spines decide by congruence; two unequal ground levels are refused as the certifier refuses them; a pair that only an unsolved metavariable keeps from being a level question takes the delta step below, which is what solves the metavariable, *and* puts the two heads to the walk as a problem of their own, so the level question is decided once the metavariable is. They are posed at `Type`, where no eta opens them into the two calls again, so the problem parks where it is posed — the delta step alone could decide the pair structurally (a literal count reduces both matches to their zero arms) and accept it with the levels untouched, which is the pair the certifier refuses once the metavariable is zonked away; a pair the skeletons keep apart is two groups and takes the delta step alone.
+                    // Two projections of one group at two universe instances are one head exactly when their levels are identified: the certifier decides the same pair by its levels under the item's hypotheses, and an elaborator that assumed it would hand the certifier a pair it refuses. Identified, the spines decide by congruence; two unequal ground levels are refused as the certifier refuses them; a pair that only an unsolved metavariable keeps from being a level question takes the delta step below, which is what solves the metavariable, *and* puts the two heads to the walk as a problem of their own, so the level question is decided once the metavariable is. They are posed as heads, compared by their structure, where nothing opens them into the two calls again, so the problem parks where it is posed — the delta step alone could decide the pair structurally (a literal count reduces both matches to their zero arms) and accept it with the levels untouched, which is the pair the certifier refuses once the metavariable is zonked away; a pair the skeletons keep apart is two groups and takes the delta step alone.
                     let instances = match (&this_head, &that_head) {
                         (Some((this_group, index)), Some((that_group, that_index)))
                             if index == that_index && this_group != that_group =>
@@ -3218,11 +3246,7 @@ impl Convert {
                         _ => None,
                     };
                     if instances == Some(LevelQuestion::Blocked) {
-                        self.enqueue(
-                            Term::type_ground(),
-                            this_a.head.clone(),
-                            that_a.head.clone(),
-                        );
+                        self.enqueue(By::Structure, this_a.head.clone(), that_a.head.clone());
                     }
 
                     // The same member of two groups whose skeletons part is one member where the groups are one as binders, and its two calls are then their spines. Sufficient and never necessary: a pair the comparison does not hold goes on to the delta step below.
@@ -3257,12 +3281,12 @@ impl Convert {
                                 context,
                                 this_a,
                                 that_a,
-                                type_.clone(),
+                                by.clone(),
                                 relation,
                             )? {
                                 Settled::Decided(verdict) => verdict,
                                 Settled::Waits => {
-                                    self.blocked.push(raw_problem(&type_));
+                                    self.blocked.push(raw_problem(&by));
                                     true
                                 }
                             }
@@ -3299,7 +3323,7 @@ impl Convert {
                                         context.note_apart();
                                     }
                                     if nested && undecided {
-                                        self.blocked.push(raw_problem(&type_));
+                                        self.blocked.push(raw_problem(&by));
                                         continue;
                                     }
                                     if !nested {
@@ -3311,7 +3335,7 @@ impl Convert {
                                             .unwrap_or_else(|| Subterm::Apply(this_a).into());
                                         let that = that_unfolded
                                             .unwrap_or_else(|| Subterm::Apply(that_a).into());
-                                        self.enqueue(type_.clone(), this, that);
+                                        self.enqueue(by.clone(), this, that);
                                     }
                                     !nested
                                 }
@@ -3326,7 +3350,7 @@ impl Convert {
                     match Self::force_folded_call(context, apply)? {
                         Some(forced) => {
                             self.unfolded(Some(&head), None);
-                            self.enqueue(type_, forced, other.into());
+                            self.enqueue(by, forced, other.into());
                             true
                         }
                         None => false,
@@ -3337,7 +3361,7 @@ impl Convert {
                     match Self::force_folded_call(context, apply)? {
                         Some(forced) => {
                             self.unfolded(None, Some(&head));
-                            self.enqueue(type_, other.into(), forced);
+                            self.enqueue(by, other.into(), forced);
                             true
                         }
                         None => false,
@@ -3347,13 +3371,13 @@ impl Convert {
                     self.compare_tuple_type(context, this, that)?
                 }
                 (Subterm::Tuple(this), Subterm::Tuple(that)) => {
-                    self.compare_tuple(context, this, that, type_.clone())?
+                    self.compare_tuple(context, this, that, by.clone())?
                 }
                 (Subterm::Tuple(tuple), other) => {
-                    self.eta_expand_tuple(context, tuple, other.into(), type_.clone())?
+                    self.eta_expand_tuple(context, tuple, other.into(), by.clone())?
                 }
                 (other, Subterm::Tuple(tuple)) => {
-                    self.eta_expand_tuple(context, tuple, other.into(), type_.clone())?
+                    self.eta_expand_tuple(context, tuple, other.into(), by.clone())?
                 }
                 (Subterm::Proj(this), Subterm::Proj(that)) => self.compare_proj(this, that)?,
                 (Subterm::InductType(this), Subterm::InductType(that)) => {
@@ -3369,10 +3393,10 @@ impl Convert {
                     self.compare_struct(context, this, that)?
                 }
                 (Subterm::Struct(struct_), other) => {
-                    self.eta_expand_struct(context, struct_, other.into(), type_.clone())?
+                    self.eta_expand_struct(context, struct_, other.into(), by.clone())?
                 }
                 (other, Subterm::Struct(struct_)) => {
-                    self.eta_expand_struct(context, struct_, other.into(), type_.clone())?
+                    self.eta_expand_struct(context, struct_, other.into(), by.clone())?
                 }
                 (Subterm::Rec(this), Subterm::Rec(that)) => {
                     match (this.as_proj(), that.as_proj()) {
@@ -3389,7 +3413,7 @@ impl Convert {
                                         Some(false)
                                     }
                                     LevelQuestion::Blocked => {
-                                        self.blocked.push(raw_problem(&type_));
+                                        self.blocked.push(raw_problem(&by));
                                         continue;
                                     }
                                     LevelQuestion::Distinct => match Self::two_groups(
@@ -3416,7 +3440,7 @@ impl Convert {
                                 context.note_apart();
                             }
                             if nested && undecided {
-                                self.blocked.push(raw_problem(&type_));
+                                self.blocked.push(raw_problem(&by));
                                 continue;
                             }
                             match decided {
@@ -3425,7 +3449,7 @@ impl Convert {
                                 None => {
                                     self.unfolded(Some(&this_term), Some(&that_term));
                                     self.enqueue(
-                                        type_,
+                                        by,
                                         this.group().member_body(this_index),
                                         that.group().member_body(that_index),
                                     );
@@ -3444,7 +3468,7 @@ impl Convert {
                         None => unfold_rec(context, rec)?,
                     };
                     self.unfolded(Some(&head), None);
-                    self.enqueue(type_, stepped, other.into());
+                    self.enqueue(by, stepped, other.into());
                     true
                 }
                 (other, Subterm::Rec(rec)) => {
@@ -3454,7 +3478,7 @@ impl Convert {
                         None => unfold_rec(context, rec)?,
                     };
                     self.unfolded(None, Some(&head));
-                    self.enqueue(type_, other.into(), stepped);
+                    self.enqueue(by, other.into(), stepped);
                     true
                 }
                 // Flex-apply imitation: a stuck application against a nominal type constructor. The unsolved-metavariable-head guard (and the `eta_expand_neutral` fallthrough for every other `Apply`) lives inside `imitate_flex_apply`.
@@ -3465,7 +3489,7 @@ impl Convert {
                         apply,
                         rigid,
                         &that_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (Subterm::InductType(rigid), Subterm::Apply(apply)) => {
@@ -3475,7 +3499,7 @@ impl Convert {
                         apply,
                         rigid,
                         &this_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (Subterm::Apply(apply), Subterm::StructType(rigid)) => {
@@ -3485,7 +3509,7 @@ impl Convert {
                         apply,
                         rigid,
                         &that_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (Subterm::StructType(rigid), Subterm::Apply(apply)) => {
@@ -3495,7 +3519,7 @@ impl Convert {
                         apply,
                         rigid,
                         &this_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (
@@ -3512,7 +3536,7 @@ impl Convert {
                         apply,
                         rigid,
                         &that_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (
@@ -3529,11 +3553,11 @@ impl Convert {
                         apply,
                         rigid,
                         &this_raw,
-                        raw_problem(&problem.type_),
+                        raw_problem(&problem.by),
                     )?
                 }
                 (this_n, that_n) => {
-                    self.eta_expand_neutral(context, this_n.into(), that_n.into(), type_)?
+                    self.eta_expand_neutral(context, this_n.into(), that_n.into(), &by)?
                 }
             };
 
@@ -3542,7 +3566,7 @@ impl Convert {
                 if blocked_on_unsolved_metavar(context, &problem.this)
                     || blocked_on_unsolved_metavar(context, &problem.that)
                 {
-                    self.blocked.push(raw_problem(&problem.type_));
+                    self.blocked.push(raw_problem(&problem.by));
                     continue;
                 }
                 return Ok(false);
@@ -3553,9 +3577,18 @@ impl Convert {
     }
 }
 
-/// Whether `type_`, a goal's type in weak-head normal form, is a type former. A literal's eta is refused at one that is not the literal's own, which each caller tells apart first: the two sides are not of one type there, and a literal with no field would convert with anything. A sort, an unsolved metavariable and a neutral type say nothing of the literal's type and keep the expansion — a sort is what a child nothing types is compared at. The certifier refuses the same goals by the same classifier.
-fn another_former(context: &Context, type_: &Term) -> bool {
-    type_.is_type_former(&context.syntax())
+/// What a spine's argument at `index`, or an occurrence's, is compared by: the type `types` gives it, and a lookup where there is none.
+fn argument_by(types: Option<&[Term]>, index: usize) -> By {
+    match types.and_then(|types| types.get(index)) {
+        Some(type_) => By::Type(type_.clone()),
+        None => By::Lookup,
+    }
+}
+
+/// Whether the type a goal is compared at, in weak-head normal form, is a type former. A literal's eta is refused at one that is not the literal's own, which each caller tells apart first: the two sides are not of one type there, and a literal with no field would convert with anything. A sort, an unsolved metavariable and a neutral type say nothing of the literal's type and keep the expansion — a sort is what a child nothing types is compared at. The certifier refuses the same goals by the same classifier.
+fn another_former(context: &Context, by: &By) -> bool {
+    by.type_()
+        .is_some_and(|type_| type_.is_type_former(&context.syntax()))
 }
 
 /// Whether `term`, in weak-head normal form, is a neutral inhabitant, which is all a literal's eta is taken against: every term whose head does not show its type ([`Subterm::shows_its_type`], `curios-core`). The certifier takes the rule against the same set, by the same classifier, and says why it is the set.
@@ -3619,14 +3652,7 @@ fn by_their_own_type(
     }
 
     Ok(matches!(
-        convert_under(
-            context,
-            binders,
-            pairs,
-            &Term::type_ground(),
-            &this_type,
-            &that_type
-        )?,
+        convert_under(context, binders, pairs, &By::sort(), &this_type, &that_type)?,
         Outcome::Converts
     ))
 }

@@ -2,7 +2,7 @@
 
 use {
     crate::*,
-    curios_analysis::test_support::*,
+    curios_analysis::{By, test_support::*},
     curios_core::{
         CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
     },
@@ -233,7 +233,7 @@ fn a_parked_problem_states_the_choice_its_term_may_take() {
     assert_eq!(goal.choice(), Some(Choice::Witness));
     let pair = ParkedWork::Conversion {
         problem: Problem {
-            type_: Term::type_ground(),
+            by: By::sort(),
             this: Term::hole(0),
             that: Term::hole(1),
             binders: Binders::default(),

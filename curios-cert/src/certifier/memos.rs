@@ -20,7 +20,7 @@
 
 use {
     super::{Prefix, Sort},
-    curios_analysis::{Classification, Erased},
+    curios_analysis::{By, Classification, Erased},
     curios_common::Keyed,
     curios_core::{Bound, ClosedMemo, Sharing, Term},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
@@ -105,8 +105,8 @@ pub struct Aside {
 /// A term beside the type it was checked at, as the table of checks is keyed: told apart from another by its hash, so a probe compares no pair but the one it asks for.
 type Checked = Keyed<(Term, Term)>;
 
-/// A comparison as the table of verdicts is keyed, its type and then its two sides, told apart as a [`Checked`] is.
-type Compared = Keyed<(Term, Term, Term)>;
+/// A comparison as the table of verdicts is keyed, what it is compared by and then its two sides, told apart as a [`Checked`] is.
+type Compared = Keyed<(By, Term, Term)>;
 
 /// A comparison's remembered verdict, with the pairs of heads its derivation unfolded: a fact wherever none of them is being unfolded, since a derivation there unfolds each as this one did ([Conversion recurrence](../../../documentation/design/soundness/conversion-recurrence.md)).
 #[derive(Clone)]
@@ -309,34 +309,40 @@ impl Memos {
         }
     }
 
-    /// The remembered verdict of comparing `this` with `that` at `type_`, as [`Memos::infer`] hands back a type: the one plain reduction reached where `plain`, and a judgment's otherwise.
+    /// The remembered verdict of comparing `this` with `that` by `by`, as [`Memos::infer`] hands back a type: the one plain reduction reached where `plain`, and a judgment's otherwise.
     pub fn converted(
         &self,
-        type_: &Term,
+        by: &By,
         this: &Term,
         that: &Term,
         in_arm: bool,
         plain: bool,
     ) -> Option<(Option<Prefix>, Converted)> {
-        let life = self.judged(&[type_, this, that], in_arm)?;
+        let life = self.compared(by, this, that, in_arm)?;
 
-        self.converted[usize::from(plain)].get(
-            &Keyed::new((type_.clone(), this.clone(), that.clone())),
-            life,
-        )
+        self.converted[usize::from(plain)]
+            .get(&Keyed::new((by.clone(), this.clone(), that.clone())), life)
     }
 
-    /// Remember the verdict of the comparison `goal` — its type, then its two sides — for the reduction it was reached under.
+    /// Remember the verdict of the comparison `goal` — what it is compared by, then its two sides — for the reduction it was reached under.
     pub fn store_converted(
         &mut self,
-        goal: (Term, Term, Term),
+        goal: (By, Term, Term),
         in_arm: bool,
         plain: bool,
         prefix: Prefix,
         converted: Converted,
     ) {
-        if let Some(life) = self.judged(&[&goal.0, &goal.1, &goal.2], in_arm) {
+        if let Some(life) = self.compared(&goal.0, &goal.1, &goal.2, in_arm) {
             self.converted[usize::from(plain)].insert(Keyed::new(goal), life, prefix, converted);
+        }
+    }
+
+    /// The life of a comparison's verdict ([`Memos::judged`]), over its two sides and the type they are compared at, where there is one. What a lookup reads of the scope it reads of a local the sides name.
+    fn compared(&self, by: &By, this: &Term, that: &Term, in_arm: bool) -> Option<Life> {
+        match by {
+            By::Type(type_) => self.judged(&[type_, this, that], in_arm),
+            By::Lookup | By::Structure => self.judged(&[this, that], in_arm),
         }
     }
 

@@ -9,7 +9,7 @@ use {
     crate::{Context, Declined, zonk_solved_term_metas},
     curios_algebra::{Cut, split},
     curios_analysis::{
-        Agreement, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
+        Agreement, By, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
         connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
     },
     curios_common::SyntaxRegistry,
@@ -54,15 +54,15 @@ impl Convert {
                 Ok(converts)
             }
             Outcome::Residual(this, that) => {
-                self.enqueue(Term::type_ground(), this, that);
+                self.enqueue(By::Lookup, this, that);
                 Ok(true)
             }
             Outcome::Congruence(Congruence { operands }) => {
                 let Some(operands) = operands else {
                     return self.unsettled(context, this, that);
                 };
-                for Obligation { type_, this, that } in operands {
-                    self.enqueue(type_.unwrap_or_else(Term::type_ground), this, that);
+                for Obligation { by, this, that } in operands {
+                    self.enqueue(by, this, that);
                 }
                 Ok(true)
             }
@@ -82,16 +82,11 @@ impl Convert {
         self.progress = true;
 
         // Compared again as any pair is, and so read again: the two sides in hand were reduced ahead of the solution and still spell the metavariable, which the chain reads as an atom, of a product it cannot divide back out. `?n * 18` against `504` is solved at `28` and would be refused as `?n * 18` against `504`.
-        let type_ = match this.signature(&context.syntax()).produced {
-            Produced::Fixed(type_) => type_,
-            _ => Term::type_ground(),
+        let by = match this.signature(&context.syntax()).produced {
+            Produced::Fixed(type_) => By::Type(type_),
+            Produced::Sort => By::sort(),
         };
-        self.converts(
-            context,
-            &type_,
-            &Term::intrinsic(this),
-            &Term::intrinsic(that),
-        )
+        self.converts(context, &by, &Term::intrinsic(this), &Term::intrinsic(that))
     }
 }
 
@@ -224,16 +219,8 @@ fn split_against(cmp: &mut Convert, lit: &Binary, spine: &Intrinsic) -> Option<b
             if len == 0 {
                 return Some(false);
             }
-            cmp.enqueue(
-                Term::type_ground(),
-                base.clone(),
-                literal_slice(lit, 0, len - 1),
-            );
-            cmp.enqueue(
-                Term::type_ground(),
-                atom.clone(),
-                literal_atom(lit, len - 1),
-            );
+            cmp.enqueue(By::Lookup, base.clone(), literal_slice(lit, 0, len - 1));
+            cmp.enqueue(By::Lookup, atom.clone(), literal_atom(lit, len - 1));
             Some(true)
         }
         // `concat` splits at its segments' known lengths, consumed left to right, one trailing unknown-length segment taking the remainder — `curios-algebra`'s `split`. Each segment is related to its range of the literal as the split reaches it, so a split that clashes or abstains has already related the segments before where it stopped.
@@ -242,7 +229,7 @@ fn split_against(cmp: &mut Convert, lit: &Binary, spine: &Intrinsic) -> Option<b
             let split = split(&lengths, len);
             for (operand, range) in operands.iter().zip(split.ranges) {
                 cmp.enqueue(
-                    Term::type_ground(),
+                    By::Lookup,
                     operand.clone(),
                     literal_slice(lit, range.start, range.end),
                 );
@@ -338,9 +325,13 @@ fn list_view(cmp: &mut Convert, this: &Intrinsic, that: &Intrinsic) -> Option<bo
     }
 
     for (left, right) in this.leading.iter().zip(&that.leading) {
-        cmp.enqueue(this.element.clone(), left.clone(), right.clone());
+        cmp.enqueue(By::Type(this.element.clone()), left.clone(), right.clone());
     }
-    cmp.enqueue(this.type_(), this.remainder(paired), that.remainder(paired));
+    cmp.enqueue(
+        By::Type(this.type_()),
+        this.remainder(paired),
+        that.remainder(paired),
+    );
 
     Some(true)
 }

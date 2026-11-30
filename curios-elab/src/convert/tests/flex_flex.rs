@@ -3,6 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
+    curios_analysis::By,
     curios_core::{DefinitionKind, Intrinsic, MetavarId, MetavarOrigin, Subterm, Term, Universes},
 };
 
@@ -54,7 +55,7 @@ fn flex_flex_same_id_with_disagreeing_spines_stays_blocked() {
     let this = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![nat(1)]);
     let that = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![nat(2)]);
 
-    let outcome = convert_outcome(&mut context, &Term::type_ground(), &this, &that);
+    let outcome = convert_outcome(&mut context, &nat_type(), &this, &that);
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
 }
 
@@ -71,7 +72,7 @@ fn flex_flex_distinct_heads_with_a_common_solution_stays_blocked() {
     let this = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
     let that = Term::metavar_birthed(1, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
 
-    let outcome = convert_outcome(&mut context, &Term::type_ground(), &this, &that);
+    let outcome = convert_outcome(&mut context, &nat_type(), &this, &that);
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
     assert_eq!(context.metavar_solution(MetavarId(1)), None);
@@ -90,8 +91,8 @@ fn a_completing_term_solves_two_distinct_heads_the_younger_as_the_older() {
     let this = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
     let that = Term::metavar_birthed(1, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
 
-    let outcome = context
-        .holding_spines(|context| convert_outcome(context, &Term::type_ground(), &this, &that));
+    let outcome =
+        context.holding_spines(|context| convert_outcome(context, &nat_type(), &this, &that));
     assert!(matches!(outcome, Ok(Outcome::Converts)), "{outcome:?}");
     assert!(
         context.metavar_solution(MetavarId(1)).is_some(),
@@ -124,8 +125,8 @@ fn a_completing_term_solves_two_heads_sharing_some_variables_through_a_restricti
     );
     let that = Term::metavar_birthed(1, MetavarOrigin::Hole, vec![Term::free_var(&x)]);
 
-    let outcome = context
-        .holding_spines(|context| convert_outcome(context, &Term::type_ground(), &this, &that));
+    let outcome =
+        context.holding_spines(|context| convert_outcome(context, &nat_type(), &this, &that));
     assert!(matches!(outcome, Ok(Outcome::Converts)), "{outcome:?}");
     assert!(
         context.metavar_solution(MetavarId(0)).is_some(),
@@ -150,7 +151,7 @@ fn two_calls_of_a_definition_that_forgets_its_argument(context: &mut Context) ->
     context.birth_metavar(MetavarId(0), Vec::new(), nat_type());
 
     Problem {
-        type_: nat_type(),
+        by: By::Type(nat_type()),
         this: Term::apply(Term::instance(flat, Universes::default()), [Term::hole(0)]),
         that: Term::apply(Term::instance(flat, Universes::default()), [nat(1)]),
         binders: Binders::default(),
@@ -166,7 +167,7 @@ fn two_spines_offer_what_they_would_solve_and_hold_it_only_when_asked() {
     let problem = two_calls_of_a_definition_that_forgets_its_argument(&mut context);
 
     assert_eq!(
-        convert(&mut context, &problem.type_, &problem.this, &problem.that),
+        convert(&mut context, &nat_type(), &problem.this, &problem.that),
         Ok(true)
     );
     assert_eq!(context.metavar_solution(MetavarId(0)), None);

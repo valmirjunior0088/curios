@@ -3,6 +3,7 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
+    curios_analysis::By,
     curios_common::fill,
 };
 
@@ -165,7 +166,7 @@ fn a_nested_concatenation_converts_with_its_flat_spelling_past_unlike_heads() {
     );
 
     assert_eq!(
-        convert(&mut certifier, &term("Type"), &nested, &flat),
+        convert_by(&mut certifier, &By::Lookup, &nested, &flat),
         Ok(true)
     );
 }
@@ -190,11 +191,11 @@ fn plicity_distinguishes_two_function_types() {
 #[test]
 fn plicity_distinguishes_two_function_literals() {
     let mut certifier = certifier();
-    let untyped = term("Type");
+    let untyped = By::Lookup;
     let identity = term("(@n: #NatType) => n");
 
     assert_eq!(
-        convert(
+        convert_by(
             &mut certifier,
             &untyped,
             &identity,
@@ -203,7 +204,7 @@ fn plicity_distinguishes_two_function_literals() {
         Ok(true),
     );
     assert_eq!(
-        convert(
+        convert_by(
             &mut certifier,
             &untyped,
             &identity,
@@ -228,11 +229,11 @@ fn universes_convert_only_at_the_same_level() {
 #[test]
 fn a_metavariable_does_not_convert_with_anything_else() {
     let mut certifier = certifier();
-    let untyped = term("Type");
+    let untyped = By::Lookup;
     let left = term("#{id = 0, origin = Hole} ?");
 
     assert!(matches!(
-        convert(
+        convert_by(
             &mut certifier,
             &untyped,
             &left,
@@ -241,7 +242,7 @@ fn a_metavariable_does_not_convert_with_anything_else() {
         Err(Error::NotCore(_)),
     ));
     assert!(matches!(
-        convert(&mut certifier, &untyped, &left, &term("0")),
+        convert_by(&mut certifier, &untyped, &left, &term("0")),
         Err(Error::NotCore(_)),
     ));
 }

@@ -3,6 +3,7 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
+    curios_analysis::By,
     curios_common::fill,
     curios_core::Term,
 };
@@ -108,7 +109,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_at_any_type() {
 
 /// A spine's arguments are compared at the types its head assigns under every head a lookup types: past a curried head, `f(0)(p)`, and past a projected one, `r.0(p)`, as past a variable's own.
 ///
-/// The control is the same two spines over a relevant family. Two proofs of one proposition converge compared at `Type` too, by the type a lookup gives each, so this holds the verdict under each head, and the head's telescope is what reaches it without a lookup of every argument.
+/// The control is the same two spines over a relevant family. Two proofs of one proposition converge with no type given too, by the type a lookup gives each, so this holds the verdict under each head, and the head's telescope is what reaches it without a lookup of every argument.
 #[test]
 fn a_spines_arguments_are_typed_under_a_curried_and_a_projected_head() {
     let judged = |sort: &str| {
@@ -138,7 +139,7 @@ fn a_spines_arguments_are_typed_under_a_curried_and_a_projected_head() {
 /// `#{goal = #NatType} match ${scrutinee} end`, an elimination with no arm at `Nat`.
 const AT_A_NUMBER: &str = "#{goal = #NatType} match ${scrutinee} end";
 
-/// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge at `Type`, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The elaborator's twin of this proposition shares the name.
+/// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The elaborator's twin of this proposition shares the name.
 ///
 /// Neither side is expanded, and the refusals say what that keeps apart: two variables at a record with a relevant field, two proofs of two propositions and two numbers.
 ///
@@ -193,20 +194,19 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
             q = fill!(AT_A_NUMBER, scrutinee = "q")
         ),
     );
-    let (ground, number) = (term("Type"), term("#NatType"));
-    let mut at =
-        |type_: &Term, this: &Term, that: &Term| convert(&mut certifier, type_, this, that);
+    let (untyped, number) = (By::Lookup, By::Type(term("#NatType")));
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut certifier, by, this, that);
 
     assert_eq!(
         [
-            at(&ground, &p, &q),
-            at(&ground, &u, &v),
-            at(&ground, &s, &t),
-            at(&ground, &c, &d),
-            at(&ground, &f, &g),
-            at(&ground, &w, &z),
-            at(&ground, &h, &k),
-            at(&ground, &i, &j),
+            at(&untyped, &p, &q),
+            at(&untyped, &u, &v),
+            at(&untyped, &s, &t),
+            at(&untyped, &c, &d),
+            at(&untyped, &f, &g),
+            at(&untyped, &w, &z),
+            at(&untyped, &h, &k),
+            at(&untyped, &i, &j),
             at(&number, &eliminated_p, &eliminated_q),
         ],
         [
@@ -223,9 +223,9 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
     );
     assert_eq!(
         [
-            at(&ground, &x, &y),
-            at(&ground, &p, &other),
-            at(&ground, &a, &b),
+            at(&untyped, &x, &y),
+            at(&untyped, &p, &other),
+            at(&untyped, &a, &b),
         ],
         [Ok(false), Ok(false), Ok(false)]
     );
@@ -267,8 +267,8 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
         ]
         .join(", "),
     );
-    let ground = term("Type");
-    let mut at = |this: &Term, that: &Term| convert(&mut certifier, &ground, this, that);
+    let untyped = By::Lookup;
+    let mut at = |this: &Term, that: &Term| convert_by(&mut certifier, &untyped, this, that);
 
     assert_eq!(
         [at(&c_at_p, &p), at(&c_at_p, &d_at_p), at(&c_at_units, &r),],
@@ -356,8 +356,8 @@ fn a_constructors_value_is_typed_by_its_declaration() {
         "p: #{node = InductType} /Or(), t: #{node = InductType} /Two(), z: #{node = InductType} /Zero()(0), o: #{node = InductType} /Zero()(1)",
         "#{node = Variant} /Or/left(), #{node = Variant} /Or/right(), #{node = Variant} /Zero/zero(), #{node = Variant} /Two/left(), #{node = Variant} /Two/right(), p, t, z, o",
     );
-    let ground = term("Type");
-    let mut at = |this: &Term, that: &Term| convert(&mut certifier, &ground, this, that);
+    let untyped = By::Lookup;
+    let mut at = |this: &Term, that: &Term| convert_by(&mut certifier, &untyped, this, that);
 
     assert_eq!(
         [at(&left, &p), at(&left, &right), at(&zero, &at_zero)],
@@ -434,12 +434,12 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
             ]
             .join(", "),
         );
-        let ground = term("Type");
+        let untyped = By::Lookup;
 
         [
-            convert(&mut certifier, &ground, &typed_first, &typed_second),
-            convert(&mut certifier, &ground, &peeled, &in_scope),
-            convert(&mut certifier, &ground, &untyped_first, &untyped_second),
+            convert_by(&mut certifier, &untyped, &typed_first, &typed_second),
+            convert_by(&mut certifier, &untyped, &peeled, &in_scope),
+            convert_by(&mut certifier, &untyped, &untyped_first, &untyped_second),
         ]
     };
 
@@ -502,17 +502,17 @@ fn a_struct_field_at_a_proposition_is_not_read() {
         &fill!("p: ${proposition}, q: ${proposition}", proposition),
         "/Wrap { 1, p }, /Wrap { 1, q }, /Wrap { 2, p }",
     );
-    let ground = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(&mut certifier, &ground, &this, &that),
+        convert_by(&mut certifier, &untyped, &this, &that),
         Ok(true),
         "two literals differing only in a proof field did not convert",
     );
 
     // The control: a relevant field is still compared, so irrelevance did not leak past the proposition.
     assert_eq!(
-        convert(&mut certifier, &ground, &this, &other),
+        convert_by(&mut certifier, &untyped, &this, &other),
         Ok(false),
         "a relevant field stopped being compared",
     );
@@ -535,15 +535,15 @@ fn a_constructor_payload_at_a_proposition_is_not_read() {
         &fill!("p: ${proposition}, q: ${proposition}", proposition),
         "#{node = Variant} /Wrap/wrap(1, p), #{node = Variant} /Wrap/wrap(1, q), #{node = Variant} /Wrap/wrap(2, p)",
     );
-    let ground = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(&mut certifier, &ground, &this, &that),
+        convert_by(&mut certifier, &untyped, &this, &that),
         Ok(true),
         "two constructions differing only in a proof payload did not convert",
     );
     assert_eq!(
-        convert(&mut certifier, &ground, &this, &other),
+        convert_by(&mut certifier, &untyped, &this, &other),
         Ok(false),
         "a relevant payload stopped being compared",
     );
@@ -610,7 +610,7 @@ fn does_not_fire_at_a_computed_relevant_type() {
 
 /// **The stand-in a binder is opened at where no lookup types its elimination's scrutinee, held against the types such a binder could really carry.**
 ///
-/// An arm's binders are opened at the types their position gives them, read off the scrutinee's looked-up type. Where it has none, `ground_arm` opens them at one shared set of binders and assume every one of them at `Type`, whatever it really is. The recorded type is not inert: [`synth_neutral`](crate::certifier::sort::synth_neutral) reads the same recorded type through `Certifier::type_of`, so it reaches `Sort::of`, and `Sort::of` is what [`compare`] asks before *every* goal: the proof-irrelevance test at the top of the rule.
+/// An arm's binders are opened at the types their position gives them, read off the scrutinee's looked-up type. Where it has none, `compare_arm` opens them at one shared set of binders and assume every one of them at `Type`, whatever it really is. The recorded type is not inert: [`synth_neutral`](crate::certifier::sort::synth_neutral) reads the same recorded type through `Certifier::type_of`, so it reaches `Sort::of`, and `Sort::of` is what [`compare`] asks before *every* goal: the proof-irrelevance test at the top of the rule.
 ///
 /// What actually holds the stand-in up is narrower, and is about the value rather than about the readers: `Type` is the least informative answer `Sort::of` can return for a binder. Irrelevance fires on `Sort::Prop(_)` and on nothing else, and eta dispatches on the goal type's own *shape* rather than on the binder's, so a binder recorded at `Type` can only lose the accepting rules, never gain one. This walks one goal at each type the binder could really carry and records what each decides.
 ///

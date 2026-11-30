@@ -3,6 +3,7 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
+    curios_analysis::By,
     curios_common::{Qualifier, fill},
     curios_core::{Global, Polarity, Term},
 };
@@ -41,7 +42,7 @@ fn eta_makes_a_pair_converge_with_its_projections() {
     );
 }
 
-/// Eta by the lambda, where no type directs it. At `Type` — what a stuck elimination's arm and a projection's head are compared at — a lambda converges with the neutral it expands, the neutral applied to the lambda's own binder. The lambda is no forwarder, `(x) => f(x + 0)`, so `whnf` does not contract it and the rule is what decides. The near miss drops the binder and is refused: the rule compares the body.
+/// Eta by the lambda, where no type directs it, as in a stuck elimination's arm: a lambda converges with the neutral it expands, the neutral applied to the lambda's own binder. The lambda is no forwarder, `(x) => f(x + 0)`, so `whnf` does not contract it and the rule is what decides. The near miss drops the binder and is refused: the rule compares the body.
 ///
 /// Mutation-checked: without `function_eta`'s arms the first two are refused, and with its body comparison answered `true` the third is accepted.
 #[test]
@@ -52,18 +53,18 @@ fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
         "f: (x: #NatType) -> #NatType",
         "f, (x: #NatType) => f(#NatAdd(x, 0)), (x: #NatType) => f(0)",
     );
-    let ground = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(&mut certifier, &ground, &past_a_fold, &neutral),
+        convert_by(&mut certifier, &untyped, &past_a_fold, &neutral),
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &ground, &neutral, &past_a_fold),
+        convert_by(&mut certifier, &untyped, &neutral, &past_a_fold),
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &ground, &dropped, &neutral),
+        convert_by(&mut certifier, &untyped, &dropped, &neutral),
         Ok(false)
     );
 }
@@ -75,18 +76,18 @@ fn eta_by_the_lambda_converges_a_function_with_a_neutral_at_no_type() {
 fn eta_by_the_literal_converges_a_pair_with_a_neutral_at_no_type() {
     let mut certifier = certifier();
     let [neutral, expansion, swapped] = terms("(p, (p.0, p.1), (p.1, p.0))");
-    let ground = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(&mut certifier, &ground, &expansion, &neutral),
+        convert_by(&mut certifier, &untyped, &expansion, &neutral),
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &ground, &neutral, &expansion),
+        convert_by(&mut certifier, &untyped, &neutral, &expansion),
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &ground, &swapped, &neutral),
+        convert_by(&mut certifier, &untyped, &swapped, &neutral),
         Ok(false)
     );
 }
@@ -102,7 +103,7 @@ fn the_unit_literal_converges_with_a_neutral() {
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &term("Type"), &neutral, &unit),
+        convert_by(&mut certifier, &By::Lookup, &neutral, &unit),
         Ok(true)
     );
 }
@@ -117,7 +118,7 @@ struct /S: pub Type {
 
 /// Unit eta, by the goal's type: at the empty Σ and at a nominal struct that declares no field, any two terms converge without being read — two variables, and two stuck applications of two heads, which no structural rule equates. It composes with the eta that reaches it: two variables at a record of units converge by their projections, and two at a function into a unit by their applications.
 ///
-/// The rule is the type's. At `Type`, what a child with no typed context is compared at, two variables stay apart, and so do two at a record or a struct that has a relevant field.
+/// The rule is the type's. With no type, two variables nothing is assumed of stay apart, and so do two at a record or a struct that has a relevant field.
 ///
 /// Mutation-checked: with the empty Σ left to the structural rules the first goal is refused, without the struct's arm the field-less struct's is, and with that arm taken whatever the declaration's fields the last goal is accepted.
 #[test]
@@ -134,9 +135,9 @@ fn any_two_terms_converge_at_a_type_with_no_field() {
     assert_eq!(at("{a: {}, b: {}}", &u, &v), Ok(true));
     assert_eq!(at("(x: #NatType) -> {}", &u, &v), Ok(true));
 
-    assert_eq!(at("Type", &u, &v), Ok(false));
     assert_eq!(at("{a: #NatType}", &u, &v), Ok(false));
     assert_eq!(at("#{node = StructType} /S()", &u, &v), Ok(false));
+    assert_eq!(convert_by(&mut certifier, &By::Lookup, &u, &v), Ok(false));
 }
 
 /// The structures [`any_two_terms_converge_at_a_struct_with_one_inhabitant`] compares at: `W` of a unit, `Proved` of a proof of the proposition `P`, `N` nesting such fields, `V` and `M` with a number somewhere, `R` reaching itself, `Left` and `Right` reaching themselves through each other, and `Pair`, which names no struct.
@@ -286,9 +287,9 @@ fn eta_by_the_goals_type_is_fired_whatever_the_two_sides_shapes() {
     );
 }
 
-/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and the neutral restriction alone would let a literal with no field — whose walk compares nothing — convert with any neutral: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, and that struct's literal at another struct, are refused. Each is still taken at the literal's own type, and at `Type`, which says nothing. The elaborator's twin of this proposition shares the name.
+/// A literal's eta is the goal type's to refuse. At a type former that is not the literal's own the two sides are not of one type, and the neutral restriction alone would let a literal with no field — whose walk compares nothing — convert with any neutral: a lambda, the unit literal and a field-less struct's literal against a neutral at `Nat`, and that struct's literal at another struct, are refused. Each is still taken at the literal's own type, and where no type directs it. The elaborator's twin of this proposition shares the name.
 ///
-/// Mutation-checked: without the refusal for a lambda and a tuple the first two goals are accepted, without the struct's the next two are, and with a sort counted a former the goals at `Type` are refused.
+/// Mutation-checked: without the refusal for a lambda and a tuple the first two goals are accepted, without the struct's the next two are, and with a sort counted a former the goals no type directs are refused.
 #[test]
 fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
     let mut certifier = certifier();
@@ -298,14 +299,13 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
         "f: (x: #NatType) -> #NatType",
         "f, (x: #NatType) => f(#NatAdd(x, 0)), (), /U {}, n",
     );
-    let (ground, number) = (term("Type"), term("#NatType"));
+    let (untyped, number) = (By::Lookup, By::Type(term("#NatType")));
     let (unit_type, field_less, one_field) = (
-        term("{}"),
-        term("#{node = StructType} /U()"),
-        term("#{node = StructType} /S()"),
+        By::Type(term("{}")),
+        By::Type(term("#{node = StructType} /U()")),
+        By::Type(term("#{node = StructType} /S()")),
     );
-    let mut at =
-        |type_: &Term, this: &Term, that: &Term| convert(&mut certifier, type_, this, that);
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut certifier, by, this, that);
 
     assert_eq!(
         [
@@ -320,9 +320,9 @@ fn eta_by_a_literal_is_refused_at_a_type_former_that_is_not_its_own() {
         [
             at(&unit_type, &unit, &neutral),
             at(&field_less, &empty, &neutral),
-            at(&ground, &expansion, &function),
-            at(&ground, &unit, &neutral),
-            at(&ground, &neutral, &empty),
+            at(&untyped, &expansion, &function),
+            at(&untyped, &unit, &neutral),
+            at(&untyped, &neutral, &empty),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true), Ok(true)]
     );
@@ -396,33 +396,36 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
         "c: #{node = InductType} /E()",
         &terms.join(", "),
     );
-    let (ground, record, one) = (term("Type"), term("#{node = StructType} /S()"), term("1"));
-    let mut at =
-        |type_: &Term, this: &Term, that: &Term| convert(&mut certifier, type_, this, that);
+    let (untyped, record, one) = (
+        By::Lookup,
+        By::Type(term("#{node = StructType} /S()")),
+        term("1"),
+    );
+    let mut at = |by: &By, this: &Term, that: &Term| convert_by(&mut certifier, by, this, that);
 
     assert_eq!(
         [
-            at(&ground, &applied, &function),
-            at(&ground, &projected, &pair),
-            at(&ground, &literal, &structure),
+            at(&untyped, &applied, &function),
+            at(&untyped, &projected, &pair),
+            at(&untyped, &literal, &structure),
             at(&record, &literal, &structure),
         ],
         [Ok(true), Ok(true), Ok(true), Ok(true)]
     );
     assert_eq!(
         [
-            at(&ground, &dropped, &function),
-            at(&ground, &swapped, &pair),
-            at(&ground, &crossed, &structure),
+            at(&untyped, &dropped, &function),
+            at(&untyped, &swapped, &pair),
+            at(&untyped, &crossed, &structure),
         ],
         [Ok(false), Ok(false), Ok(false)]
     );
     assert_eq!(
         [
-            at(&ground, &identity, &one),
-            at(&ground, &unit, &one),
-            at(&ground, &unit, &identity),
-            at(&ground, &literal, &constructed),
+            at(&untyped, &identity, &one),
+            at(&untyped, &unit, &one),
+            at(&untyped, &unit, &identity),
+            at(&untyped, &literal, &constructed),
         ],
         [Ok(false), Ok(false), Ok(false), Ok(false)]
     );

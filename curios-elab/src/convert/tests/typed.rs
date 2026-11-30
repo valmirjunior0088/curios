@@ -3,6 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
+    curios_analysis::By,
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Atom, Cases, Constructors, Free, Global, InductDecl, Intrinsic, Level, Match, MetavarId,
@@ -57,8 +58,8 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
             cases: no_arm(),
         }))
     };
-    let ground = Term::type_ground();
-    let mut at = |this: &Term, that: &Term| convert(&mut context, &ground, this, that);
+    let untyped = By::Lookup;
+    let mut at = |this: &Term, that: &Term| convert_by(&mut context, &untyped, this, that);
 
     assert_eq!(
         [
@@ -183,8 +184,8 @@ fn a_constructors_value_is_typed_by_its_declaration() {
         &Term::induct_type(zero, Vec::<Term>::new(), [nat(1)]),
     );
 
-    let ground = Term::type_ground();
-    let mut at = |this: &Term, that: &Term| convert(&mut context, &ground, this, that);
+    let untyped = By::Lookup;
+    let mut at = |this: &Term, that: &Term| convert_by(&mut context, &untyped, this, that);
 
     assert_eq!(
         [
@@ -289,12 +290,12 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
             )
         };
         let folds = (folding(&mut context, true), folding(&mut context, false));
-        let ground = Term::type_ground();
+        let untyped = By::Lookup;
 
         [
-            convert(&mut context, &ground, &pairs[0].0, &pairs[0].1),
-            convert(&mut context, &ground, &folds.0, &folds.1),
-            convert(&mut context, &ground, &pairs[1].0, &pairs[1].1),
+            convert_by(&mut context, &untyped, &pairs[0].0, &pairs[0].1),
+            convert_by(&mut context, &untyped, &folds.0, &folds.1),
+            convert_by(&mut context, &untyped, &pairs[1].0, &pairs[1].1),
         ]
     };
 

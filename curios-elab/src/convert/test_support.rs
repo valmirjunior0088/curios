@@ -3,8 +3,8 @@
 //! `pub` in a private module: consumed by the sibling suites across `convert`, and nothing outside it.
 
 use {
-    crate::*,
-    curios_analysis::test_support::*,
+    crate::{convert::convert_under, *},
+    curios_analysis::{By, test_support::*},
     curios_common::Qualifier,
     curios_core::{
         Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Nat, ReduceError,
@@ -21,8 +21,24 @@ pub fn context() -> Context<'static> {
     Context::new(100_000, SYNTAX)
 }
 
+/// Whether `this` and `that` convert where nothing says what type they have: two types, or two terms a fixture types by its frame alone.
 pub fn conv(context: &mut Context, this: &Term, that: &Term) -> Result<bool, ReduceError> {
-    convert(context, &Term::type_ground(), this, that)
+    convert_by(context, &By::Lookup, this, that)
+}
+
+/// Whether `this` and `that` convert, compared by `by`.
+pub fn convert_by(
+    context: &mut Context,
+    by: &By,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    let (binders, pairs) = (Binders::default(), Pairs::default());
+
+    Ok(matches!(
+        convert_under(context, &binders, &pairs, by, this, that)?,
+        Outcome::Converts
+    ))
 }
 
 pub fn nat(n: usize) -> Term {

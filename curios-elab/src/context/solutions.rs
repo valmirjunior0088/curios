@@ -967,9 +967,7 @@ impl Solutions {
     pub fn park(&mut self, work: ParkedWork, origin: Term, frames: HeldFrames) {
         let watching = match &work {
             // Its type as well as its sides: a goal postponed because the type it is compared at is unsolved wakes when that type is.
-            ParkedWork::Conversion { problem: goal, .. } => {
-                self.unsolved_in([&goal.this, &goal.that, &goal.type_])
-            }
+            ParkedWork::Conversion { problem: goal, .. } => self.unsolved_in(goal.terms()),
             ParkedWork::Checking { expected, .. } => self.unsolved_in([&expected.type_]),
             // Its slot as well as its goal: unification may solve the slot, which ends the goal, and the slot is what a term awaits where the goal holds no metavariable.
             ParkedWork::Witness { slot, goal, .. } => {

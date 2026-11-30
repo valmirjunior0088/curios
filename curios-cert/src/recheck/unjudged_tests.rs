@@ -48,20 +48,27 @@ fn a_case_whose_target_names_a_definition_stored_after_the_match_is_owed_its_arm
     );
 }
 
-/// `E : (a: S, b: S, h: Holds(a.0 == 0)) -> Holds(b.0 == 0) = h`, stored before `struct S : Prop { n: Nat }` and closed with `E(S { 0 }, S { 1 }, qed)`, a proof of `Holds(1 == 0)`: `E` reads the sort `S` declares and holds any two of its values one by irrelevance, so a fact about one's field is a fact about the other's.
+/// `E : (f: (S) -> Nat, a: S, b: S, h: Holds(f(a) == 0)) -> Holds(f(b) == 0) = h`, stored before `struct S : Prop { n: Nat }` and closed with `E((s) => s.0, S { 0 }, S { 1 }, qed)`, a proof of `Holds(1 == 0)`: `E` reads the sort `S` declares and holds any two of its values one by irrelevance, as an argument is compared at the type its function declares, so a fact about a function of one is a fact about that function of the other.
 const IRRELEVANCE_BEFORE_A_PROP_RECORD: &str = r#"
 let /E : (
+    f: (s: #{node = StructType} /S()) -> #NatType,
     a: #{node = StructType} /S(),
     b: #{node = StructType} /S(),
-    h: /std/Bool/Holds(#NatEql(#{field = Struct(/S, 0)} a.0, 0))
-) -> /std/Bool/Holds(#NatEql(#{field = Struct(/S, 0)} b.0, 0)) =
+    h: /std/Bool/Holds(#NatEql(f(a), 0))
+) -> /std/Bool/Holds(#NatEql(f(b), 0)) =
     (
+        f: (s: #{node = StructType} /S()) -> #NatType,
         a: #{node = StructType} /S(),
         b: #{node = StructType} /S(),
-        h: /std/Bool/Holds(#NatEql(#{field = Struct(/S, 0)} a.0, 0))
+        h: /std/Bool/Holds(#NatEql(f(a), 0))
     ) => h;
 struct /S: pub Prop { n: #NatType }
-/E(/S() { 0 }, /S() { 1 }, #{node = Variant} /std/Bool/True/qed())
+/E(
+    (s: #{node = StructType} /S()) => #{field = Struct(/S, 0)} s.0,
+    /S() { 0 },
+    /S() { 1 },
+    #{node = Variant} /std/Bool/True/qed()
+)
 "#;
 
 // `E` is admitted on the sort `S` declares, and the closing term with it: what refuses the module is `S`'s own judgment, which holds a `Prop` record to fields that are proofs wherever the record is stored.

@@ -14,9 +14,9 @@
 
 use {
     super::{
-        Answer, Context, Entailed, Error, HeldFrames, Outcome, check, convert_outcome, entail,
-        facts_in_scope, is_prop, proved_there, reduce_with, subsume_outcome, trivially_inhabited,
-        zonk_solved_term_metas,
+        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, check, convert_outcome,
+        entail, facts_in_scope, is_prop, proved_there, reduce_with, subsume_outcome,
+        trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, case_target_indices, invert_indices},
     curios_common::Plicity,
@@ -440,7 +440,7 @@ fn apply_fit(
                 }
                 let blockers: BTreeSet<_> = goals
                     .iter()
-                    .flat_map(|goal| [&goal.this, &goal.that, &goal.type_])
+                    .flat_map(Problem::terms)
                     .flat_map(|term| zonk_solved_term_metas(context, term).metavars())
                     .filter(|id| context.metavar_solution(*id).is_none())
                     .collect();

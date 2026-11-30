@@ -3,7 +3,7 @@
 use {
     crate::certifier::convert::{Pairs, convert_intrinsic, test_support::*},
     crate::{test_support::*, *},
-    curios_analysis::test_support::*,
+    curios_analysis::{By, test_support::*},
     curios_common::fill,
     curios_core::{
         Free, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext, UniverseParam,
@@ -240,7 +240,7 @@ fn a_verdict_that_rested_on_a_pair_left_apart_is_not_remembered() {
     assert_eq!(convert(&mut certifier, &nat, &left, &right), Ok(false));
     assert_eq!(
         certifier
-            .reading(|certifier| certifier.convert_hit(&nat, &left, &right))
+            .reading(|certifier| certifier.convert_hit(&By::Type(nat.clone()), &left, &right))
             .map(|remembered| remembered.verdict),
         None
     );
@@ -250,7 +250,7 @@ fn a_verdict_that_rested_on_a_pair_left_apart_is_not_remembered() {
     assert_eq!(convert(&mut certifier, &ground, &redex, &nat), Ok(true));
     assert_eq!(
         certifier
-            .reading(|certifier| certifier.convert_hit(&ground, &redex, &nat))
+            .reading(|certifier| certifier.convert_hit(&By::Type(ground.clone()), &redex, &nat))
             .map(|remembered| remembered.verdict),
         Some(true)
     );
@@ -258,7 +258,7 @@ fn a_verdict_that_rested_on_a_pair_left_apart_is_not_remembered() {
     certifier.restore_budget();
     assert_eq!(
         certifier
-            .reading(|certifier| certifier.convert_hit(&ground, &redex, &nat))
+            .reading(|certifier| certifier.convert_hit(&By::Type(ground.clone()), &redex, &nat))
             .map(|remembered| remembered.verdict),
         None
     );
@@ -319,7 +319,7 @@ fn fold_call(level: &str, discarded: &str) -> String {
     )
 }
 
-/// Two instances of one recursive group are one term when the item's hypotheses force their levels equal: the group is decided by `rec_instances` — as an applied head, and bare at `Type` — with the equation every other level-bearing head already gets, rather than unfolded. The elaborator's twin of this proposition shares the name.
+/// Two instances of one recursive group are one term when the item's hypotheses force their levels equal: the group is decided by `rec_instances` — as an applied head, and bare — with the equation every other level-bearing head already gets, rather than unfolded. The elaborator's twin of this proposition shares the name.
 #[test]
 fn two_instances_of_one_recursive_group_convert_when_their_levels_are_equal_under_the_hypotheses() {
     let mut certifier = certifier();
@@ -344,9 +344,9 @@ fn two_instances_of_one_recursive_group_convert_when_their_levels_are_equal_unde
         "the same fold at two levels the hypotheses equate did not converge",
     );
     assert_eq!(
-        convert(
+        convert_by(
             &mut certifier,
-            &term("Type"),
+            &By::Lookup,
             &term(&fill!(POLYMORPHIC_FOLD, level = "u")),
             &term(&fill!(POLYMORPHIC_FOLD, level = "v")),
         ),

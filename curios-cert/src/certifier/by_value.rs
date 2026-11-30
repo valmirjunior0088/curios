@@ -17,7 +17,7 @@ use {
         proof_parts, resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{
-        Classification, Driver, Erased, ReadsProofs, Threshold, Thresholds, equation_threshold,
+        By, Classification, Driver, Erased, ReadsProofs, Threshold, Thresholds, equation_threshold,
     },
     curios_common::recurse,
     curios_core::{
@@ -474,10 +474,10 @@ impl ByValue<'_, '_> {
         ))
     }
 
-    /// The remembered verdict of comparing `this` with `that` at `type_` by this reading's reduction, under the lives a typing has, with the pairs of heads its derivation unfolded. Only a verdict reached with no pair of heads left apart is ever filed, so it is the verdict wherever none of those pairs is being unfolded.
-    pub(crate) fn convert_hit(&self, type_: &Term, this: &Term, that: &Term) -> Option<Converted> {
+    /// The remembered verdict of comparing `this` with `that` by `by`, by this reading's reduction, under the lives a typing has, with the pairs of heads its derivation unfolded. Only a verdict reached with no pair of heads left apart is ever filed, so it is the verdict wherever none of those pairs is being unfolded.
+    pub(crate) fn convert_hit(&self, by: &By, this: &Term, that: &Term) -> Option<Converted> {
         self.certifier.standing(self.certifier.memos.converted(
-            type_,
+            by,
             this,
             that,
             self.certifier.has_refinements(),
@@ -558,10 +558,10 @@ impl ByValue<'_, '_> {
         );
     }
 
-    /// Remember the verdict of comparing `this` with `that` at `type_`, with the pairs of heads its derivation unfolded.
+    /// Remember the verdict of comparing `this` with `that` by `by`, with the pairs of heads its derivation unfolded.
     pub(crate) fn convert_store(
         &mut self,
-        type_: &Term,
+        by: &By,
         this: &Term,
         that: &Term,
         converted: Converted,
@@ -569,7 +569,7 @@ impl ByValue<'_, '_> {
         let plain = self.plain;
         let certifier = &mut *self.certifier;
         certifier.memos.store_converted(
-            (type_.clone(), this.clone(), that.clone()),
+            (by.clone(), this.clone(), that.clone()),
             certifier.scope.has_refinements(),
             plain,
             certifier.scope.prefix(),

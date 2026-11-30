@@ -189,12 +189,7 @@ fn postpones_a_duplicated_renaming() {
         vec![Term::free_var(&y), Term::free_var(&y)],
     );
 
-    let outcome = convert_outcome(
-        &mut context,
-        &Term::type_ground(),
-        &occurrence,
-        &Term::free_var(&y),
-    );
+    let outcome = convert_outcome(&mut context, &nat_type(), &occurrence, &Term::free_var(&y));
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }
@@ -247,12 +242,7 @@ fn postpones_a_candidate_reaching_through_a_non_pattern_entry() {
         Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&y), compound]);
 
     // ?0[y, z+1] ≟ z — `z` is reachable only through the non-pattern slot (and is not an occurrence of the whole entry): undecided.
-    let outcome = convert_outcome(
-        &mut context,
-        &Term::type_ground(),
-        &occurrence,
-        &Term::free_var(&z),
-    );
+    let outcome = convert_outcome(&mut context, &nat_type(), &occurrence, &Term::free_var(&z));
     assert!(matches!(outcome, Ok(Outcome::Blocked(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }
@@ -267,12 +257,7 @@ fn rejects_an_out_of_image_variable() {
     let occurrence = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&y)]);
 
     // ?0[y] ≟ z — `z` corresponds to no birth binder and never can: a hard mismatch, not a postponement.
-    let outcome = convert_outcome(
-        &mut context,
-        &Term::type_ground(),
-        &occurrence,
-        &Term::free_var(&z),
-    );
+    let outcome = convert_outcome(&mut context, &nat_type(), &occurrence, &Term::free_var(&z));
     assert!(matches!(outcome, Ok(Outcome::Mismatch(_))));
     assert_eq!(context.metavar_solution(MetavarId(0)), None);
 }

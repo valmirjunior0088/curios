@@ -3,7 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_analysis::test_support::*,
+    curios_analysis::{By, test_support::*},
     curios_common::{Plicity, Qualifier},
     curios_core::{
         Atom, Constructors, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
@@ -300,20 +300,20 @@ fn a_definition_applied_in_full_is_joined_where_it_can_be_and_never_required() {
     }
 }
 
-// Unfolded, a definition passed bare is a lambda, and the level its instance held is the level its binder is annotated at. Two lambdas apart there are read as the two instances are, with nothing required, at their function type and where a position hands conversion none: a nominal type's parameter is posed at `Type`.
+// Unfolded, a definition passed bare is a lambda, and the level its instance held is the level its binder is annotated at. Two lambdas apart there are read as the two instances are, with nothing required, at their function type and where a position hands conversion none.
 #[test]
 fn two_lambdas_apart_in_a_binders_annotation_are_left_to_their_function_type() {
     let carrier = Free::local(7_100, Some("A"));
     let lambda = |level: Level| Term::func([(carrier, Term::type_at(level))], nat(3));
     let at = Term::func_type([(carrier, Term::type_ground())], nat_type());
 
-    for type_ in [at, Term::type_ground()] {
+    for by in [By::Type(at), By::Lookup] {
         let mut context = context();
         let bounded = bounded(&mut context);
         assert_eq!(
-            convert(
+            convert_by(
                 &mut context,
-                &type_,
+                &by,
                 &lambda(Level::meta(bounded)),
                 &lambda(Level::zero())
             ),
@@ -334,9 +334,9 @@ fn two_lambdas_apart_in_a_binders_annotation_are_left_to_their_function_type() {
         let this = open(&mut context);
         let that = open(&mut context);
         assert_eq!(
-            convert(
+            convert_by(
                 &mut context,
-                &type_,
+                &by,
                 &lambda(Level::meta(this)),
                 &lambda(Level::meta(that))
             ),

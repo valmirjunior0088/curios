@@ -3,7 +3,7 @@
 use {
     crate::certifier::convert::test_support::*,
     crate::{test_support::*, *},
-    curios_analysis::held_levels,
+    curios_analysis::{By, held_levels},
     curios_common::{Qualifier, fill},
     curios_core::{Global, LevelHead, Reducer, UniverseParam, Variance},
 };
@@ -79,18 +79,18 @@ fn a_value_compares_at_its_familys_variance() {
             level
         ))
     };
-    let untyped = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(&mut certifier, &untyped, &wrapped(0, 3), &wrapped(1, 3)),
+        convert_by(&mut certifier, &untyped, &wrapped(0, 3), &wrapped(1, 3)),
         Ok(true)
     );
     assert_eq!(
-        convert(&mut certifier, &untyped, &boxing(0), &boxing(1)),
+        convert_by(&mut certifier, &untyped, &boxing(0), &boxing(1)),
         Ok(false)
     );
     assert_eq!(
-        convert(&mut certifier, &untyped, &wrapped(0, 3), &wrapped(1, 4)),
+        convert_by(&mut certifier, &untyped, &wrapped(0, 3), &wrapped(1, 4)),
         Ok(false)
     );
 }
@@ -257,21 +257,21 @@ fn a_field_that_drops_a_level_is_one_term_at_two_instances() {
             level
         ))
     };
-    let ground = term("Type");
+    let untyped = By::Lookup;
 
     assert_eq!(
-        convert(
+        convert_by(
             &mut certifier,
-            &ground,
+            &untyped,
             &first("pair", 0),
             &first("pair", 1)
         ),
         Ok(true)
     );
     assert_eq!(
-        convert(
+        convert_by(
             &mut certifier,
-            &ground,
+            &untyped,
             &first("held", 0),
             &first("held", 1)
         ),

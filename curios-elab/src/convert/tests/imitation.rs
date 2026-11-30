@@ -3,6 +3,7 @@
 use {
     crate::convert::test_support::*,
     crate::*,
+    curios_analysis::By,
     curios_common::Qualifier,
     curios_core::{
         Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
@@ -116,7 +117,7 @@ fn imitated(context: &mut Context, this: &Term, that: &Term) -> Result<bool, Red
 /// `this ≟ that` at `Type`, as a completing term holds a conversion it awaits.
 fn awaited(this: &Term, that: &Term) -> Problem {
     Problem {
-        type_: Term::type_ground(),
+        by: By::sort(),
         this: this.clone(),
         that: that.clone(),
         binders: Binders::default(),

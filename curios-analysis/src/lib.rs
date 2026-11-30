@@ -8,6 +8,9 @@ mod judge;
 use judge::*;
 pub use judge::{Driver, Judge};
 
+mod by;
+pub use by::By;
+
 mod case_equation;
 pub use case_equation::{
     Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, ScrutineeRead, Threshold, Thresholds,
