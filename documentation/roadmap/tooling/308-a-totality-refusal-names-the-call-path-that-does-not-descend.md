@@ -20,6 +20,7 @@ The elaborator's refusal of a definition not known to terminate names the call p
 ## Open
 
 - How the path is kept: each composite carrying the generators it was made of, kept only on the refusal's path, or the closure run again there with provenance.
+- What the refusal says where `decide` answers `Unfounded` and no path is shown not to descend: where the closure outgrew its bound, so no path was found; and where a call from a member to itself has a matrix that is not square, so there is a call to show and nothing to compare its arguments by.
 - How a path through several members is worded, and how the refusal reads a matrix's row: which argument each call hands where a smaller one was wanted.
 
 ## Stages

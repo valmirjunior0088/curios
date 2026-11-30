@@ -2,9 +2,9 @@
 
 A program reads an element by a call: `List/get(xs, i)` and `Bytes/get(b, i)`, each under a bound `i < len` proved from the facts in scope, `Map/get(m, key)` under `Holds(Map/has(m, key))`, and `List/try_get` and `Bytes/try_get` answering an `Option` (`curios-prelude-build/std/List.crs`, `Bytes.crs`, `Map.crs`), where most languages write `xs[i]`. Counted on 2026-11-20 at `d8f7e584e`: `/std` holds 51 bounded reads, `List/get` 28 and `Bytes/get` 23, beside 16 optional ones, and the corpus under `programs/` holds 33 optional reads and no bounded one, so a program reaches for the call that states no bound.
 
-An operator is a call of its concept's method (`curios-prelude-build/std/ops.crs`), and `/` takes the implicit proof its concept's `Ok` declares, filled from the facts in scope ([A bound that follows from the facts in scope is proved by the elaborator](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md)). Calls, projections and postfix `!` chain after an atom (`documentation/language.md`), and a bracket glued to a name is free: the packed literal is `0x[…]` ([A literal is realized by its expected type](../../design/surface/a-literal-is-realized-by-its-expected-type.md)), so `x[foo]` parses as nothing yet.
+An operator is a call of its concept's method (`curios-prelude-build/std/ops.crs`), and `/` takes the implicit proof its concept's `Ok` declares, filled from the facts in scope ([A bound that follows from the facts in scope is proved by the elaborator](../../design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md)). Calls, projections and postfix `!` chain after an atom (`documentation/language.md`), and a bracket glued to a name is free: the packed literal is `0x[…]` ([A literal is realized by its expected type](../../design/surface/a-literal-is-realized-by-its-expected-type.md)), so `x[foo]` parses as nothing yet. A report writes an operator where its bound is proved again, and the call with its proof where it is not ([A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md)).
 
-The next step is the decision *Open* holds.
+Whether the operator is added at all is open (the user, 2026-11-29); what follows is the design it would take. The next step is that decision, and where the operator is added, the two *Open* holds.
 
 ## Decided
 
@@ -20,12 +20,11 @@ Settled by the user on 2026-11-20.
 
 - **The concept's shape.** Its name; whether the element's type is a parameter or a field its witness chooses, as `Div`'s `Ok` is a field; and its bound, `Ok` over the sequence and the index.
 - **Whether `Map` satisfies it.** `Map/get` asks `Holds(Map/has(m, key))` already, the bounded shape, so a witness is one declaration, and a guard on `Map/has` puts its fact in scope; against it, a read by a key that a reader takes for a position's.
-- **What a report prints.** The operator where its bound is proved again and the call with its proof where it is not, as [the tools findings](../tooling/000-findings.md)' entry on an operator form states of `/`.
 
 ## Stages
 
 1. **The concept and its witnesses**, as *Open* settles: in `/std/ops`, `List`'s and `Bytes`'s over their `get`.
-2. **The operator.** A bracket glued after an atom or a link of its chain, lowered to the concept's method as an infix operator is to its own; its bound refused as `/`'s is where nothing discharges it; its printing as *Open* settles; `documentation/language.md`'s operators.
+2. **The operator.** A bracket glued after an atom or a link of its chain, lowered to the concept's method as an infix operator is to its own; its bound refused as `/`'s is where nothing discharges it; its printing as any operator's; `documentation/language.md`'s operators.
 3. **`/std` reads by it.** The 51 bounded reads rewritten, and the corpus's where a bound is a fact in scope.
 
 ## Verification

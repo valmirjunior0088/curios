@@ -1276,7 +1276,7 @@ satisfy Show(Meters) {
 }
 ```
 
-A witness may take implicit parameters and require other witnesses, in a telescope separated from the concept application by `=>`. It takes no explicit parameter.
+A witness may take implicit parameters and require other witnesses, in a telescope separated from the concept application by `->`. It takes no explicit parameter.
 
 ```crs
 use /std/{List, Show, Str};

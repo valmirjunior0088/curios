@@ -13,7 +13,7 @@
 
 ## Settled
 
-- A witness's body stays the braces of the concept literal it is. Its premises are its signature's, `satisfy (@A: Type, use Ord(A)) -> Ord(Tree(A)) { .. }`, as the surface findings' entry giving bodies `=>` writes them, a fix of its own that lands before this.
+- A witness's body stays the braces of the concept literal it is. Its premises are its signature's, `satisfy (@A: Type, use Ord(A)) -> Ord(Tree(A)) { .. }`, as [A function's body follows its arrow](../../design/surface/a-functions-body-follows-its-arrow.md) states.
 - The spread is an update's: `..` first, then the written members.
 - A law is a field, so an override that breaks a law the members left from the base state is refused at that law, where the rejected pairing — a derived `neq` beside a written `eql` — would have read silently.
 

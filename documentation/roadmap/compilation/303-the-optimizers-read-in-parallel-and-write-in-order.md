@@ -1,6 +1,6 @@
 # The optimizers read in parallel and write in order
 
-**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and the lowering between them, on several workers, the stages [item tasks](301-item-tasks.md) leaves out. What it gathers is the state of the art and the shape that fits these stages; what it waits on is a reading of what share of a compile they take, below under *What it waits on*, and its refinement is the session that takes it.
+**Not refined yet.** This specification reserves running the ANF and CPS optimizers, and the lowering between them, on several workers, the stages [item tasks](200-item-tasks.md) leaves out. What it gathers is the state of the art and the shape that fits these stages; what it waits on is a reading of what share of a compile they take, below under *What it waits on*, and its refinement is the session that takes it.
 
 ## What is known
 
