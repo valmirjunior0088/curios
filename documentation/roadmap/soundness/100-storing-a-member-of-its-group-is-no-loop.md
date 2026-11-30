@@ -1,6 +1,6 @@
 # Storing a member of its group is no loop
 
-[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 2.
+[Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md) decides a group by the calls its members make, "a call is read off a path", and it unfolds in a type what it finds to terminate. A field that names a member of its group is read as making every call that member's parts make, though what a field holds is called only where it is read. So a group in which nothing calls itself is kept folded, where the same group with the field written out by eta is accepted. Two witnesses, one the other's superclass and read off it, are such a group, so a `Cmp` beneath its `Ord` has no law proved, and the second stage of [A concept holds its operations, and its laws are a concept over it](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) waits on this. Its design is drawn, and its next step is stage 3.
 
 ## What is wrong today
 
@@ -19,8 +19,6 @@
 - **Two witnesses are the same pair.** Where `Order` holds `Less` as a superclass, resolution fills that slot with the group's own member. `satisfy Less(T) { lt(a, b) => Ordering/is_lt(Order/ord(a, b)) } and Order(T) { .. }` is kept folded over a structure of one `Nat`, over a recursive type, over a container under a premise, and over a type nested through that container, whether the recursion goes through `ord` or through the superclass's own method.
 
 - **The verdict follows a spelling.** The pair is accepted with the slot written out as the record it is by eta, `less = Less { lt = (n) => less.lt(n) }`. A field that names a function of the group is the same: over `struct Fun: Type { go: (Nat) -> Nat, size: Nat }`, `fun` is kept folded with `go = go` and accepted with `go = (n) => go(n)`, where `go(_) => fun.size`; and so for a function of none, `go = go` and `go = () => go()`.
-
-- **A definition held at a field is copied once for each route to it.** A field holding a definition applied to all its leading lambdas take holds that definition's parts, its own held parts among them (`record`, `curios-analysis/src/totality/part.rs`). Over a chain in which each definition answers a record holding the next one at two fields, the source grows by two declarations a level and the parts double, against [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md): `curios check -` takes 1.0, 3.7 and 14.3 seconds at depths 10, 11 and 12 (one run of each, at `e335bfd14`, on a busy machine). A member read as its parts doubles alike.
 
 ## Known
 
@@ -44,7 +42,7 @@
 - **This accepts what the field written out by eta is accepted as, less what its answer adds.** The parts are those of the eta expansion and make the same calls, so a loop this admits is one its expansion admits today, and the one way a stored member runs that its expansion does not, as the record is answered, is a call of its own.
 - **An argument the field hands the member is handed on or read where the record is answered.** A parameter of the holder at its own place in the member is handed on by every part the field makes, and any other argument is read as it stands where the record is answered, as a held definition's is. A parameter of a stored part's own is handed on where it stands at the same place in the member, and is otherwise used otherwise.
 - **A holder's parts are made once those of the members its fields name are**, so one that names a member that names it back, by any field, is read as it is today. Nothing is lost by it: each of those fields calls the leading lambdas it names, so the circle is one of leading lambdas, which must descend on its own.
-- **A field holds at most 64 parts**, of a member or of a definition. Past it, what the field holds is read as any term, so the parts of a group grow with what is written and not with its routes.
+- **A field holds at most 64 parts of a member**, as it does of a definition. Past it, what the field holds is read as any term, so the parts of a group grow with what is written and not with its routes.
 - **A stored field's calls are recorded where its check ends, always.** The certifier's typing leaves out the call the field's own path would make and records its arguments' calls, and the check of the field then records what it stores. Where the typing does not recognize the field, it records today's escape as well, so a mark missed refuses more and never less.
 
 **Rejected.**
@@ -63,7 +61,6 @@
 
 ## Stages
 
-2. **What a field holds is bounded.** A definition of more than 64 parts is held as any term. Check: a sample of a definition's parts, over the chain above at depths 8, 16, 32 and 64, grows no faster than its depth, and the chain is accepted at each; and each declaration of `/std` keeps its verdict.
 3. **A group's parts say what each field holds.** `group_parts` answers one structure, the parts beside what each field holds, and the certifier asks it what a field holds in place of reading the field again. It moves no verdict. Check: the suites that read a group's parts pass, and the images of `/sys` and `/std` are byte for byte what they were.
 4. **A field that names a member holds its parts**, in the shared walk and in the certifier, with the order, the bound and the recording stated above. Check: one test under one name in both checkers for each program above, the records, functions, functions of none, applied members and witness pairs accepted, in both spellings where there are two, and each loop refused; each of the twenty terms at `False` a held attack, refused; each piece of the rule mutation-checked, by the program it lets in; a sample of a member's parts over a chain of stored members growing no faster than its depth; and the images of `/sys` and `/std` byte for byte what they were, or each declaration that moves named and argued.
 
