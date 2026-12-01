@@ -1,6 +1,7 @@
 //! A growth: an ordinary program written along one axis an author grows — longer, wider, deeper, under more binders, or holding a larger literal — which the growth suites compile and the bench's measurement of growth counts.
 
 use {
+    super::guard_chain,
     curios_common::fill,
     std::{fmt::Write, iter},
 };
@@ -84,11 +85,13 @@ pub enum Growth {
     WitnessChain,
     /// Recursive functions, each spelling a family that holds the one before it through `Spell/call` and calling the function before it by name, the last compared through a definition that spells as it does.
     FunctionChain,
+    /// A match of so many guards over one number, each arm discharging two bounds over it from its own guard ([`guard_chain`]): each stuck form is put to every guard above it.
+    GuardChain,
 }
 
 impl Growth {
     /// Every growth, in the order a table lists them.
-    pub const ALL: [Growth; 38] = [
+    pub const ALL: [Growth; 39] = [
         Growth::LetPlus,
         Growth::LetCall,
         Growth::Statements,
@@ -127,6 +130,7 @@ impl Growth {
         Growth::StringLiteral,
         Growth::WitnessChain,
         Growth::FunctionChain,
+        Growth::GuardChain,
     ];
 }
 
@@ -505,6 +509,7 @@ pub fn grown(growth: Growth, size: usize) -> String {
                 &format!("Str/length(shown(Nat/to_str, {}))", leaves(size)),
             )
         }
+        Growth::GuardChain => guard_chain(size),
     }
 }
 

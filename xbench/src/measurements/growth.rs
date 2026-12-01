@@ -118,6 +118,8 @@ fn base(growth: Growth) -> usize {
         Growth::List | Growth::Parentheses | Growth::Arrow => 1000,
         Growth::StringLiteral => 2000,
         Growth::WitnessChain | Growth::FunctionChain => 8,
+        // The elaborator's looks of it are quadratic still, and under the held slope only where the linear term is the larger, as it is here.
+        Growth::GuardChain => 40,
     }
 }
 
