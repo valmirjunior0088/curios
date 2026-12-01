@@ -1,6 +1,6 @@
 # Checking that two products commute costs near their size
 
-Each doubling of `ProductCommuted`, one of `growth_slopes`' growths, adds over three times the looks the doubling before it added, in both checkers, where [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) holds every growth under a slope of three. Without that, a claim about a long product is checked in time near its length. **Its next step is stage 1, a bounded investigation nothing holds back.** Once [`growth_slopes` counts both checkers](../tooling/100-growth-slopes-counts-a-programs-elaboration-and-certifying.md), it fails on this growth until its cost is gone, and files no new record unless that specification decides otherwise.
+Each doubling of `ProductCommuted`, one of `growth_slopes`' growths, adds over three times the looks the doubling before it added, in both checkers, where [Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) holds every growth under a slope of three. Without that, a claim about a long product is checked in time near its length. **Its next step is stage 1, a bounded investigation nothing holds back.** Once [`growth_slopes` counts both checkers](../tooling/100-growth-slopes-passes-no-stage-it-does-not-count.md), it fails on this growth until its cost is gone, and files no new record unless that specification decides otherwise.
 
 ## What is wrong today
 

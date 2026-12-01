@@ -62,9 +62,9 @@ Curios/Core: the term representation both checkers build on — what a term *is*
 
 ### Solving and satisfiability part company here
 
-**Decision.** A `UniverseContext` is data. Inferring the instance a program meant is the elaborator's universe solver's; deciding whether the resulting constraint set is satisfiable is each checker's own — the elaborator's by its solver, the certifier's by its own procedure in `curios-cert`.
+**Decision.** A `UniverseContext` is data. Inferring the instance a program meant is the elaborator's universe solver's; deciding whether the resulting constraint set is satisfiable is `curios-analysis`'s, by one procedure that both checkers call (`satisfiable`).
 
-**Rationale.** Inferring an instance is inference over that data, so it sits with the elaborator; deciding satisfiability admits a program, so each checker decides it for itself.
+**Rationale.** Inferring an instance is inference over that data, so it sits with the elaborator. Deciding satisfiability admits a program, and is a function of the constraint set with one answer, so it sits with the rules both checkers run, where [`curios-cert`'s README](../curios-cert/README.md#the-universe-decisions-are-the-shared-layers) argues it: the second opinion on levels stands in which constraints each checker collects.
 
 ### A group binds no universe
 

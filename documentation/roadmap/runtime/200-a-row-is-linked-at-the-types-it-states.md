@@ -6,7 +6,7 @@
 
 ## What is wrong today
 
-- **An operand is handed over untyped.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`), through closures whose types are erased (`Trampoline`, `Entered`). That a type is read and written as it states is [a specification of its own](101-a-type-that-crosses-states-how-it-crosses-once.md), which waits on no choice here.
+- **An operand is handed over untyped.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`), through closures whose types are erased (`Trampoline`, `Entered`). That a type is read and written as it states is [a finding](000-findings.md), which waits on no choice here.
 - **A result is checked again as it returns.** Wasmtime holds every result to the import's type (`store_untyped_results`, its `func.rs`, 50.0.0), after the adapter wrote it from a value of the row's type. It is how Wasmtime keeps an untyped function safe, and none of the checks the decision rejects, which would be Curios's own.
 
 ## Known

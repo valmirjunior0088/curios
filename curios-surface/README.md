@@ -34,7 +34,7 @@ Curios as a tree: the scannerless parser that reads a `.crs` file into it, the p
 
 **Rationale.** Every top-level form is led by one word from a disjoint set, so ordered choice encodes a dispatch as backtracking: all nine alternatives fail at one offset, the furthest-failure tie-break keeps the earliest and blames `mod` for every unrecognized head, and the recoverable failures leave a library reporting that the end of the file was expected at its first column. Reading the head once makes the arm that owns the error the arm that produced it. Commitment is stated at the dispatch, as `curios-parse`'s choice asks ([its decision](../curios-parse/README.md#choice-backtracks-until-an-alternative-commits)), because depth is the wrong selector.
 
-**Rejected.** Reserving `concept`, `satisfy` and `test`, which language.md keeps contextual and which `is_keyword`, owned by `curios-common`, would then refuse as a module or package name. An offset threshold, trusting the item error only past the first token, which leaves `satisfy` blaming `mod`. Committing on all nine in modules only, a flag threaded into nested bodies for a message the module's leftover-input path already gives.
+**Rejected.** Reserving `concept`, `satisfy` and `test`, which language.md keeps contextual and which `is_reserved`, owned by `curios-common`, would then refuse as a module or package name. An offset threshold, trusting the item error only past the first token, which leaves `satisfy` blaming `mod`. Committing on all nine in modules only, a flag threaded into nested bodies for a message the module's leftover-input path already gives.
 
 ### A broken item stays in the tree, and `str::parse` is whole or nothing
 

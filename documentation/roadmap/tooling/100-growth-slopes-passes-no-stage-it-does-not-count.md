@@ -1,12 +1,13 @@
-# `growth_slopes` counts a program's elaboration and certifying
+# `growth_slopes` passes no stage it does not count
 
-This is a bug: `growth_slopes` is to hold every growth's looks under a slope of three in every stage ([Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md)), and it passes a stage it has not counted. It counts neither of the two that check a program's declarations, so a growth whose checking is quadratic or worse passes. **Its next step is stage 1, a delivery nothing holds back.**
+This is a bug: `growth_slopes` is to hold every growth's looks under a slope of three in every stage ([Every stage but reduction costs the graph it is handed](../../design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md)), and it passes a stage it has not counted. It counts neither of the two that check a program's declarations, nor any work of seven others, so a growth that is quadratic or worse in one of the nine passes. **Its next step is stage 1, a delivery nothing holds back.**
 
 ## What is wrong today
 
 - **A stage not found is counted as no work.** `STAGES` (`xbench/src/measurements/growth.rs`) finds each stage by its span's name, written there again. `looks_by_stage` takes a span it does not find as nought (`map_or(0, …)`), and `steepest` leaves out a stage that does not grow. Elaborating is such a stage: `elaborate_and_zonk` is opened around no unit's declarations, and by nothing a growth's compile reaches.
 - **A span of the name asked for may be another's.** `recheck` is found, and is opened in `judged` (`curios-pipeline/src/compile.rs`) around the term that closes a program alone, and in `examine_entrypoint`, which no growth takes. The program's declarations are certified in `recheck_definitions` (`verdicts_within`, `curios-cert/src/recheck.rs`), the span opened around every walk of the certifier's. So certifying is found, never grows, and is left out.
 - **Every growth reads so.** No growth has an elaborate stage in the sitting `xbench/records/growth_slopes/02.toml` files, nor in a run of the 39 growths over `b80501448` with `GuardChain` among them, where the certify stage of each reads 375 looks at each of its three sizes. Nothing but `growth_slopes` reads `elaborate_and_zonk` or `recheck`.
+- **Seven stages have no work counted.** A look is a read of a Curios/Core term. In that record, which holds ten stages of 38 growths, looks grow in lowering for 36 growths and in erasure for 35, and in no other stage for any. Certifying is read off the span above. Parsing, the ANF optimizer, the CPS lowering, its optimizer, emission, Binaryen and Cranelift read nought looks in every growth at every size, so the slope holds none of them.
 
 ## Known
 
@@ -21,14 +22,16 @@ This is a bug: `growth_slopes` is to hold every growth's looks under a slope of 
 
 ## Open
 
+- What counts the work of parsing, the ANF optimizer, the CPS lowering, its optimizer and emission. The bytes and allocations of each are recorded, and move from run to run with the keys it draws, so neither carries a bound. Binaryen and Cranelift are held to none: no guarantee of the pipeline rests on either (`.claude/rules/runtime.md`).
 - Whether a growth known to be past the slope is stated, with its stage and the specification that holds its cost, and fails the measurement once it is no longer past it, so that the other growths' records are filed meanwhile.
 - Whether the name of a stage's span is stated once, by its owner, and read by the bench, or written in both and held by the failures below.
 
 ## Stages
 
-1. **A stage that is not counted fails the measurement.** Each stage is found in every growth that reaches it, and grows in each where its work does. The growths where a stage is not reached, or does not grow, are stated by name, and one stated that does is refused too. Check: with the measurement otherwise as it is, it fails at elaborating, naming it as not found, and at certifying, naming it as not growing; and a span renamed in a scratch build fails it by that stage's name.
+1. **A stage passes only where it is counted.** Each stage states what its work is counted by, and one with no count is stated as uncounted, which the measurement says of it and never passes. A stage counted by looks is found in every growth that reaches it, and grows in each where its work does. The growths where such a stage is not reached, or does not grow, are stated by name, and one stated that does is refused too. Check: with the measurement otherwise as it is, it fails at elaborating, naming it as not found, and at certifying, naming it as not growing; and a span renamed in a scratch build fails it by that stage's name.
 2. **Both stages are counted.** Elaborating is read off a span opened around `elaborating` on both paths, and certifying off `recheck_definitions`, or off a span opened for it where that one holds another's work. Check: `cargo xbench sit growth_slopes` finds and reads both stages of every growth, and fails on `ProductCommuted` at both and on nothing else.
+3. **The five stages of ours with no count.** Each is counted as *Open* settles, or stays stated as uncounted with the reason. Check: each count repeats from run to run, and a growth made quadratic in that stage in a scratch build fails the measurement.
 
 ## Verification and retirement
 
-Each stage's check holds. The specification is retired with the measurement's own documentation stating which spans its stages are read off, and that a stage it does not count fails it.
+Each stage's check holds. The specification is retired with the measurement's own documentation stating which spans its stages are read off and which stages have no count, and that one it is to count and does not find fails it.
