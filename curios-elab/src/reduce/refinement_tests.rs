@@ -437,6 +437,52 @@ fn an_equations_filter_reads_with_no_projections_equation_in_force() {
     });
 }
 
+/// A filter asked inside a settlement again reads with no equation in force, the one settled again included, though it stands beneath every other: the settlement withholds that equation alone, and shows the one inside it.
+///
+/// Mutation-checked: with the filter withholding the refinements of the frames from the outermost that registers an equation in view inwards, the equation settled again is in its view.
+#[test]
+fn a_filter_inside_a_settlement_again_reads_with_the_settled_equation_withheld() {
+    let mut context = context();
+    let n = natural(&mut context, "n");
+    let [f, g] = ["f", "g"].map(|hint| function(&mut context, hint));
+    let registering = |context: &mut Context| {
+        context
+            .visible_scrutinee_entries()
+            .map(|(frame, ..)| frame)
+            .collect::<Vec<_>>()
+    };
+
+    context.with_frame(|context| {
+        refine_head(context, &applied(&f, Term::free_var(&n)), &nat(0))
+            .expect("the outer equation registers");
+        let (outer, key) = context
+            .visible_scrutinee_entries()
+            .map(|(frame, key, _)| (frame, key.clone()))
+            .next()
+            .expect("the outer equation is in view");
+        context.with_frame(|context| {
+            refine_head(context, &applied(&g, Term::free_var(&n)), &nat(1))
+                .expect("the inner equation registers");
+            let height = context.scrutinee_height();
+            let (settling, filtering) = context.settling(outer, &key, height, |context| {
+                (
+                    registering(context),
+                    context.with_every_equation_withheld(registering),
+                )
+            });
+            assert_eq!(
+                settling,
+                [outer + 1],
+                "the settled equation alone is withheld"
+            );
+            assert!(
+                filtering.is_empty(),
+                "the filter's view shows {filtering:?}"
+            );
+        });
+    });
+}
+
 /// An equation on a projection that an arm's solution leaves naming no local is not in force, as none is: under `v.0` assumed `5`, an arm that refines `v` to `(3, 4)` reads `v.0` as `(3, 4).0`, which computes. The certifier's `whnf::equation_scope_tests` holds this proposition under this name, by substituting the solution.
 ///
 /// Mutation-checked: with the equation on `v.0` left in force under the arm, `v.0` is answered `5`.

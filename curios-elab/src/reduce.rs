@@ -1456,7 +1456,7 @@ pub fn answered_guard(
     Ok(answer.and_then(|answer| answer.as_bool()))
 }
 
-/// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), as their frames and keys, each asked once a probe by plain reduction: the scrutinee recorded as an entry's original and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
+/// The entries in view `probe` could be the term of (`curios_analysis::could_answer`), by their places in `in_view`, each asked once a probe by plain reduction: the scrutinee recorded as an entry's original and the probe both read as the certifier spells them ([`Context::certifier_spelling`]), as the certifier's own filter reads its own. A solved metavariable stands over a spine of every local in scope where it was born — a guard written through a concept holds its witness as one — so left standing it reads as naming them all, and the filter would pass what the certifier's does not. A local definition left named reads the other way, on either side: under `let n = m + 0`, a guard over `n` names no `m`, and a form over `m` would be put to no equation, and a form over `n` names no `m` where the guard is read over it, where the certifier, which holds both by value, answers each.
 fn admitted(
     context: &mut Context,
     probe: &Term,
@@ -1468,27 +1468,23 @@ fn admitted(
     admitted_among(context, probe, proofs, originals)
 }
 
-/// [`admitted`] among `entries` alone, each as the depth of the frame that registers it, its key and the scrutinee it was recorded on, read in the view [`admitted`] reads every entry in: every entry from the outermost frame in view that registers one withheld.
+/// [`admitted`] among the entries recorded on `originals` alone, by their places, read in the view [`admitted`] reads every entry in: every equation withheld, and each variable an arm in view refines as it refines it.
 fn admitted_among(
     context: &mut Context,
     probe: &Term,
     proofs: &[Free],
     originals: Vec<Term>,
 ) -> Result<Vec<usize>, ReduceError> {
-    let Some(outermost) = context
-        .visible_scrutinee_entries()
-        .map(|(frame, _, _)| frame)
-        .min()
-    else {
+    if context.visible_scrutinee_entries().next().is_none() {
         return Ok(Vec::new());
-    };
+    }
     let keys = originals
         .iter()
         .map(|original| context.certifier_spelled(original))
         .collect::<Vec<_>>();
     let candidate = context.certifier_spelled(probe);
-    // Read with every entry withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
-    context.with_refinements_withheld_from(outermost, |context| {
+    // Read with every equation withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
+    context.with_every_equation_withheld(|context| {
         context.plainly(|context| {
             let mut admitted = Vec::new();
             for (at, key) in keys.iter().enumerate() {

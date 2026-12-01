@@ -150,7 +150,7 @@ pub struct KeptWindow {
 }
 
 impl KeptWindow {
-    /// Whether the settlement still answers, the deepest frame it read standing where it was taken ([`Frames::take_settled_window`]): `stands` says whether the rest of what it rests on does.
+    /// Whether the settlement still answers, the deepest frame it read standing where it was taken ([`Frames::take_window`]): `stands` says whether the rest of what it rests on does.
     pub fn stands(&self, stands: impl FnOnce(&Footing) -> bool) -> bool {
         stands(&self.footing)
     }
@@ -163,6 +163,15 @@ impl KeptWindow {
     pub fn into_window(self) -> Window {
         self.window
     }
+}
+
+/// A view whose reading starts from what the last reading of it remembered, and what tells it apart from the others of its kind.
+#[derive(Debug, Clone, Copy)]
+pub enum KeptView {
+    /// A settlement's, of an entry registered in the frame at this depth: told apart by the nearest frame beneath that registers a refinement, whose refinements it reads innermost.
+    Settlement(usize),
+    /// The filter's, which withholds every equation: told apart by the innermost frame in view that refines a variable, whose variables it reads innermost.
+    Filter,
 }
 
 /// The frames through one that stands at one moment, as a later moment can ask whether they all still do: the stand they stand in, how many there are, and the number the last took.
@@ -489,6 +498,8 @@ pub struct Frame {
     entries_aside: Persistent<Term, usize>,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
+    /// The nearest frame beneath that refines a variable.
+    refining_beneath: Option<Rc<Frame>>,
     /// Every name the local frames through this one assume, at its innermost binding — or, for the base frame, the names it assumes itself.
     assumptions: Persistent<Free, Binding>,
     /// Every name the local frames through this one define, at its innermost definition — or the base frame's own.
@@ -534,6 +545,10 @@ pub struct Frame {
     ///
     /// **Shared by the frame's copies**, which the prefix tells apart where a stand holds one.
     settled_windows: Rc<RefCell<[Option<KeptWindow>; 2]>>,
+    /// What the filter's last reading remembered where this frame is the innermost in view that refines a variable, of each of the two reductions, or, kept by the base frame, where none does. The next reading there starts from it.
+    ///
+    /// **It rests on the variables refined, and not on the equations.** The filter reads with every equation withheld, so a frame inside that registers one alone changes nothing it reads, and the variables this frame and the frames beneath refine hold still until this one refines another, which forgets what is kept here. A frame inside that refines a variable is the innermost in its turn and keeps its own. Like a settlement's, it answers only while the deepest frame it read stands and its footing does, and the frame's copies share it.
+    filter_windows: Rc<RefCell<[Option<KeptWindow>; 2]>>,
     /// Why the innermost arm through this frame is never taken, where it is an arm its scrutinee's indices rule out. The reason is known where the arm opens, and an implicit bound nothing discharges under it is reported once the arm has closed, so it is kept here for the metavariable born there to read ([`HeldFrames::dead_arm`]).
     dead_arm: Option<Rc<DeadArm>>,
     /// The guard and the case of the arm the frame is, where it is an arm that refines its scrutinee to a case — `None` for every other frame. Whether a value reaches such an arm is found by reducing its guard, which nothing does where the arm opens: it is asked where an error leaves the arm, and where a bound nothing discharges under it is given up ([`HeldFrames::arms`]).
@@ -560,6 +575,7 @@ impl Frame {
                 scrutinees_beneath: 0,
                 entries_aside: Persistent::new(),
                 armed_beneath: None,
+                refining_beneath: None,
                 assumptions: Persistent::new(),
                 definitions: Recorded::new(),
                 defines: false,
@@ -576,6 +592,7 @@ impl Frame {
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
                 settled_windows: Default::default(),
+                filter_windows: Default::default(),
                 dead_arm: None,
                 arm: None,
                 body: false,
@@ -597,6 +614,10 @@ impl Frame {
                 true => Some(Rc::clone(beneath)),
                 false => beneath.armed_beneath.clone(),
             },
+            refining_beneath: match beneath.refinements.is_empty() {
+                true => beneath.refining_beneath.clone(),
+                false => Some(Rc::clone(beneath)),
+            },
             assumptions: beneath.assumptions.clone(),
             definitions: beneath.definitions.clone(),
             defines: false,
@@ -613,6 +634,7 @@ impl Frame {
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
             settled_windows: Default::default(),
+            filter_windows: Default::default(),
             dead_arm: beneath.dead_arm.clone(),
             arm: None,
             body: beneath.body,
@@ -622,6 +644,19 @@ impl Frame {
     /// The nearest frame beneath that registers a refinement of any kind, where one does.
     pub fn refined_beneath(&self) -> Option<&Rc<Frame>> {
         self.refined_beneath.as_ref()
+    }
+
+    /// This frame where it refines a variable, or the nearest beneath that does, where one does.
+    pub fn refining(&self) -> Option<&Frame> {
+        match self.refinements.is_empty() {
+            true => self.refining_beneath.as_deref(),
+            false => Some(self),
+        }
+    }
+
+    /// The windows kept on this frame: the settlements', then the filter's.
+    pub fn kept_windows(&self) -> [&RefCell<[Option<KeptWindow>; 2]>; 2] {
+        [&*self.settled_windows, &*self.filter_windows]
     }
 
     /// Whether the frame registers a refinement of any kind.
@@ -762,6 +797,7 @@ impl Drop for Frame {
         self.jump = None;
         self.refined_beneath = None;
         self.armed_beneath = None;
+        self.refining_beneath = None;
         let mut beneath = self.beneath.take();
         while let Some(frame) = beneath {
             let Ok(mut frame) = Rc::try_unwrap(frame) else {

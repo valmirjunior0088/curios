@@ -1,7 +1,7 @@
 //! The context's doors to the frames: binders entered and left, arms opened and ruled out, what is assumed and defined in scope, and the refinements an arm installs.
 
 use {
-    super::{Bracket, ByValue, DefEntry, Frames, Height, KeptWindow, Withheld},
+    super::{Bracket, ByValue, DefEntry, Frames, Height, KeptView, KeptWindow, Withheld},
     crate::DefinedGroup,
     crate::{
         Context, DeadArm, HeldFrames, KeyHead, Question, ScrutineeEntry, hold_at_one_instance,
@@ -640,17 +640,36 @@ impl<'s> Context<'s> {
         }
     }
 
-    /// Run `f` with the refinements of `frame` and every frame inside it withheld — the bracket a scrutinee entry's reduced spelling is settled under, so it rests only on the equations that outlive it. [`Frames::withhold_refinements_from`](super::Frames::withhold_refinements_from) carries the rule, and the caches set the live window's scoped answers aside for the bracket and hand them back where it ends ([`Caches::enter_window`](super::Caches::enter_window)). What the settlement remembers is kept under the refinements it read, for the next settlement made under them, for as long as the deepest frame it read stands ([`Frames::take_settled_window`](super::Frames::take_settled_window), [`Frames::begin_reads`](super::Frames::begin_reads)).
+    /// Run `f` with the refinements of `frame` and every frame inside it withheld — the bracket a scrutinee entry's reduced spelling is settled under, so it rests only on the equations that outlive it. [`Frames::withhold_refinements_from`](super::Frames::withhold_refinements_from) carries the rule, and the caches set the live window's scoped answers aside for the bracket and hand them back where it ends ([`Caches::enter_window`](super::Caches::enter_window)). What the settlement remembers is kept under the refinements it read, for the next settlement made under them, for as long as the deepest frame it read stands ([`Frames::take_window`](super::Frames::take_window), [`Frames::begin_reads`](super::Frames::begin_reads)).
     pub(crate) fn with_refinements_withheld_from<R>(
         &mut self,
         frame: usize,
+        f: impl FnOnce(&mut Self) -> R,
+    ) -> R {
+        self.in_kept_view(
+            KeptView::Settlement(frame),
+            |frames| frames.withhold_refinements_from(frame),
+            f,
+        )
+    }
+
+    /// Run `f` with every equation in view withheld and the variables its arms refine left in view: the bracket the filter in front of the entries reads in, as the certifier's reads ([`Frames::withhold_every_equation`](super::Frames::withhold_every_equation)). What it remembers is kept for the next reading under the same refined variables, as a settlement's is for the next under the same refinements.
+    pub(crate) fn with_every_equation_withheld<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.in_kept_view(KeptView::Filter, Frames::withhold_every_equation, f)
+    }
+
+    /// Run `f` in the view `withhold` sets on the frames, starting from what the last reading of `view` remembered and keeping what this one does, for as long as the deepest frame it read stands and its footing does. The live window's scoped answers are set aside for it ([`Caches::enter_window`](super::Caches::enter_window)).
+    fn in_kept_view<R>(
+        &mut self,
+        view: KeptView,
+        withhold: impl FnOnce(&mut Frames<'s>) -> Withheld,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         let plain = self.typing.asking.plain();
         let kept = self
             .typing
             .frames
-            .take_settled_window(frame, plain)
+            .take_window(view, plain)
             .filter(|kept| kept.stands(|footing| self.stands(footing)));
         self.typing
             .frames
@@ -659,7 +678,7 @@ impl<'s> Context<'s> {
             Bracket::Settlement { plain },
             kept.map(KeptWindow::into_window),
         );
-        let previous = self.typing.frames.withhold_refinements_from(frame);
+        let previous = withhold(&mut self.typing.frames);
         let result = f(self);
         self.typing.frames.restore_withheld_refinements(previous);
         let read = self.typing.frames.end_reads();
@@ -667,7 +686,7 @@ impl<'s> Context<'s> {
             let footing = self.footing(false, None, true, true);
             self.typing
                 .frames
-                .keep_settled_window(frame, plain, own, footing, read);
+                .keep_window(view, plain, own, footing, read);
         }
 
         result

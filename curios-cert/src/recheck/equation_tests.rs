@@ -791,3 +791,170 @@ fn an_integers_dispatch_types_each_arm_at_its_key_and_its_catch_all_past_them() 
         "{verdicts:?}"
     );
 }
+
+/// What the fixtures below are typed by: `F(n)` takes a proof second where `n` is `0` and a number where it is not, and a value of `Tag(n)` says which `n` is.
+const TYPED_BY_A_VARIABLE: &str = r#"
+induct /Tag: (n: #NatType) -> pub Type
+| zero(): (0)
+| succ(m: #NatType): (#NatAdd(m, 1))
+end
+let /F : (n: #NatType) -> Type =
+    (n: #NatType) =>
+        #{goal = Type} match n
+        | 0 => (x: #NatType, p: #{node = InductType} /std/Bool/True()) -> #BoolType
+        | m + 1 => (x: #NatType, p: #NatType) -> #BoolType
+        end;
+"#;
+
+/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it: its fact about `f(a, q)` answers `f(claimed, mk(z).1)`, another proof in the proof's place, where `claimed` is `a`.
+fn past_a_proof(of: &str, claimed: &str) -> String {
+    fill!(
+        r#"
+        let proved: (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> {#NatType, #{node = InductType} /std/Bool/True()}) -> #NatType =
+            (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> {#NatType, #{node = InductType} /std/Bool/True()}) =>
+                #{goal = #NatType} match f(a, q)
+                | false => 1
+                | true => let held: /std/Bool/Holds(f(${claimed}, mk(z).1)) = #{node = Variant} /std/Bool/True/qed(); 0
+                end;
+        proved(
+            (x: #NatType, p: #{node = InductType} /std/Bool/True()) => true,
+            1,
+            #{node = Variant} /std/Bool/True/qed(),
+            2,
+            (y: #NatType) => (y, #{node = Variant} /std/Bool/True/qed()))"#,
+        of,
+        claimed
+    )
+}
+
+/// A block under an arm where `n` is not `0`, whose fact about `f(a, q)` answers `f(a, claimed + 0 * z)`, another spelling of the number in the proof's place, where `claimed` is `q`.
+fn past_a_number(claimed: &str) -> String {
+    fill!(
+        r#"
+        let counted: (f: /F(n), a: #NatType, q: #NatType, z: #NatType) -> #NatType =
+            (f: /F(n), a: #NatType, q: #NatType, z: #NatType) =>
+                #{goal = #NatType} match f(a, q)
+                | false => 1
+                | true => let held: /std/Bool/Holds(f(a, #NatAdd(${claimed}, #NatMul(0, z)))) = #{node = Variant} /std/Bool/True/qed(); 0
+                end;
+        counted((x: #NatType, p: #NatType) => true, 1, 1, 2)"#,
+        claimed
+    )
+}
+
+/// What the certifier says of `/probe`, whose body is `body`, over the fixtures' types and the variables it matches on.
+fn typed_by_a_variable(body: &str) -> Vec<Refusal> {
+    core_text_refusals(&fill!(
+        r#"
+        ${PROPOSITIONS}
+        ${TYPED_BY_A_VARIABLE}
+        let /probe : (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) -> #NatType =
+            (n: #NatType, m: #NatType, u: (x: #NatType) -> #BoolType, t: (x: #NatType) -> #{node = InductType} /Tag()(n), c: #NatType) =>
+                ${body};
+        /std/Bool/True/qed()
+        "#,
+        PROPOSITIONS,
+        TYPED_BY_A_VARIABLE,
+        body
+    ))
+}
+
+/// Whether `verdicts` refuse nothing but the term the text closes with, which is put at `False`.
+fn accepted(verdicts: &[Refusal]) -> bool {
+    matches!(verdicts, [Refusal { name: None, .. }])
+}
+
+/// Whether `verdicts` refuse `/probe` for a proof at another type.
+fn refused_at_a_claim(verdicts: &[Refusal]) -> bool {
+    refuses(verdicts, Some("probe"), |error| {
+        matches!(error, Error::Mismatch { .. })
+    })
+}
+
+/// A fact answers a form whose proof's place only an arm's variable shows to be one: under `n` at `0`, a local bound at `F(n)` takes a proof second, so another proof there leaves the form the fact's. So it does under an arm on an unrelated expression around the case, and where one arm on an expression of `Tag(n)` solves `n` itself. The elaborator's `curios` `tests::matching::refinement` holds this proposition under this name.
+///
+/// Mutation-checked: with the certifier's filter taking no part of a form for a proof, the program with no arm around it is refused.
+#[test]
+fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
+    for (opens, closes) in [
+        ("#{goal = #NatType} match n | 0 => ", " | k + 1 => 2 end"),
+        (
+            "#{goal = #NatType} match u(c) | false => 3 | true => #{goal = #NatType} match n | 0 => ",
+            " | k + 1 => 2 end end",
+        ),
+        (
+            "#{goal = #NatType} match t(c) | zero() => ",
+            " | succ(k) => 2 end",
+        ),
+    ] {
+        let verdicts = |claimed: &str| {
+            let block = past_a_proof("n", claimed);
+            typed_by_a_variable(&fill!("${opens}${block}${closes}", opens, block, closes))
+        };
+
+        let held = verdicts("a");
+        assert!(accepted(&held), "{opens}: {held:?}");
+        let refused = verdicts("z");
+        assert!(refused_at_a_claim(&refused), "{opens}: {refused:?}");
+    }
+}
+
+/// Hold the module `verdicts` judges to its claims, each given as it holds and as it does not: it is accepted where every claim holds, and refused where one alone does not.
+fn judged_claim_by_claim(claims: &[(&str, &str)], verdicts: impl Fn(&[&str]) -> Vec<Refusal>) {
+    let held = claims.iter().map(|(held, _)| *held).collect::<Vec<_>>();
+    let holds = verdicts(&held);
+    assert!(accepted(&holds), "{holds:?}");
+
+    for (at, (_, refuted)) in claims.iter().enumerate() {
+        let mut claimed = held.clone();
+        claimed[at] = refuted;
+        let refused = verdicts(&claimed);
+        assert!(refused_at_a_claim(&refused), "claim {at}: {refused:?}");
+    }
+}
+
+/// A fact is read by the variables its own arm refines, whatever the filter read in another: in sibling arms where `F(n)`'s second argument is a proof in one and a number in the other, and before, inside and after an arm on `n` within one on `m`. Each claim is refused where it alone is false. Core lists a natural's cases in one order, so the siblings stand in that one. The elaborator's `curios` `tests::matching::refinement` holds this proposition under this name.
+///
+/// Mutation-checked: with the certifier's filter taking no part of a form for a proof, the first program is refused.
+#[test]
+fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
+    // Each claim as it holds and as it does not.
+    let (proof, number) = (("a", "z"), ("q", "#NatAdd(q, 1)"));
+    let under_a_guard = |body: String| {
+        typed_by_a_variable(&fill!(
+            "#{goal = #NatType} match u(c) | false => 3 | true => ${body} end",
+            body
+        ))
+    };
+    let siblings = |proved: &str, counted: &str| {
+        let (proved, counted) = (past_a_proof("n", proved), past_a_number(counted));
+        fill!(
+            "#{goal = #NatType} match n | 0 => ${proved} | k + 1 => ${counted} end",
+            proved,
+            counted
+        )
+    };
+
+    let two_arms = |claims: &[&str]| under_a_guard(siblings(claims[0], claims[1]));
+    let around_an_arm = |claims: &[&str]| {
+        let (before, after) = (past_a_proof("m", claims[0]), past_a_proof("m", claims[3]));
+        let inside = siblings(claims[1], claims[2]);
+        under_a_guard(fill!(
+            r#"
+            #{goal = #NatType} match m
+            | 0 =>
+                let before: (w: #NatType) -> #NatType = (w: #NatType) => ${before};
+                let inside: (w: #NatType) -> #NatType = (w: #NatType) => ${inside};
+                let after: (w: #NatType) -> #NatType = (w: #NatType) => ${after};
+                #NatAdd(#NatAdd(before(0), inside(0)), after(0))
+            | k + 1 => 2
+            end"#,
+            before,
+            inside,
+            after
+        ))
+    };
+
+    judged_claim_by_claim(&[proof, number], two_arms);
+    judged_claim_by_claim(&[proof, proof, number, proof], around_an_arm);
+}

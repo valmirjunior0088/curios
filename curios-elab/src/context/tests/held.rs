@@ -179,9 +179,9 @@ fn a_judgment_reads_the_definitions_of_the_frames_its_metavariable_was_born_unde
     assert_eq!(defined, Some(two));
 }
 
-/// A scope of any depth drops on a bounded stack. Each frame is an arm and refines a variable, so its links to the nearest frames beneath that register a refinement and are arms both name the one directly beneath, and one left standing would drop that frame inside the drop of the one above.
+/// A scope of any depth drops on a bounded stack. Each frame is an arm and refines a variable, so its links to the nearest frames beneath that register a refinement, are arms and refine a variable all name the one directly beneath, and one left standing would drop that frame inside the drop of the one above.
 ///
-/// Mutation-checked: with a frame's drop leaving either of those links standing, the test overflows its stack. Its jump left standing is not caught: it drops one frame inside another a jump at a time, and a logarithm of the depth reaches the base frame.
+/// Mutation-checked: with a frame's drop leaving any one of those three links standing, the test overflows its stack. Its jump left standing is not caught: it drops one frame inside another a jump at a time, and a logarithm of the depth reaches the base frame.
 #[test]
 fn a_deep_scope_drops_on_a_bounded_stack() {
     let mut context = context();
@@ -195,4 +195,30 @@ fn a_deep_scope_drops_on_a_bounded_stack() {
         frames.open_arm(Term::free_var(&n), nought.clone());
     }
     drop(context);
+}
+
+/// A judgment standing on held frames from within the filter's view reads the equations they register, and the view withholds each again once it ends.
+///
+/// Mutation-checked: with `Frames::install` leaving the equations withheld, the judgment reads none.
+#[test]
+fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view() {
+    let mut context = context();
+    let guard = guard(&mut context, 0);
+    let in_view = |context: &mut Context| context.visible_scrutinee_entries().count();
+
+    context.with_frame(|context| {
+        context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
+        let held = context.hold_frames();
+        assert_eq!(in_view(context), 1);
+
+        let seen = context.with_every_equation_withheld(|context| {
+            [
+                in_view(context),
+                context.standing_on(&held, in_view),
+                in_view(context),
+            ]
+        });
+        assert_eq!(seen, [0, 1, 0]);
+        assert_eq!(in_view(context), 1);
+    });
 }

@@ -494,3 +494,158 @@ fn an_arm_on_a_projection_a_solution_closes_proves_nothing() {
         );
     }
 }
+
+/// What the fixtures below are typed by: `F(n)` takes a proof second where `n` is `0` and a number where it is not, and a value of `Tag(n)` says which `n` is.
+const TYPED_BY_A_VARIABLE: &str = r#"
+use /std/{Nat, Bool};
+use /std/Bool/{True, Holds};
+
+induct Tag: (n: Nat) -> pub Type
+| zero(): (0)
+| succ(m: Nat): (m + 1)
+end
+
+let F(n: Nat) -> Type => match n | 0 => (Nat, True) -> Bool | _ + 1 => (Nat, Nat) -> Bool end;
+"#;
+
+/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it, where no arm re-types it: its fact about `f(a, q)` answers `f(claimed, mk(z).1)`, another proof in the proof's place, where `claimed` is `a`.
+fn past_a_proof(of: &str, claimed: &str) -> String {
+    fill!(
+        r#"
+        let proved(f: F(${of}), a: Nat, q: True, z: Nat, mk: (Nat) -> {Nat, True}) -> Nat =>
+            match f(a, q)
+            | true => let _: Holds(f(${claimed}, mk(z).1)) = True/qed(); 0
+            | false => 1
+            end;
+        proved((x, q) => true, 1, True/qed(), 2, (z) => (z, True/qed()))"#,
+        of,
+        claimed
+    )
+}
+
+/// A block under an arm where `n` is not `0`, whose fact about `f(a, q)` answers `f(a, claimed + 0 * z)`, another spelling of the number in the proof's place, where `claimed` is `q`.
+fn past_a_number(claimed: &str) -> String {
+    fill!(
+        r#"
+        let counted(f: F(n), a: Nat, q: Nat, z: Nat) -> Nat =>
+            match f(a, q)
+            | true => let _: Holds(f(a, ${claimed} + 0 * z)) = True/qed(); 0
+            | false => 1
+            end;
+        counted((x, q) => true, 1, 1, 2)"#,
+        claimed
+    )
+}
+
+/// A program that prints what `body` answers, over the fixtures' types and the variables it matches on.
+fn typed_by_a_variable(body: &str) -> String {
+    fill!(
+        r#"
+        ${TYPED_BY_A_VARIABLE}
+        let probe(n: Nat, m: Nat, u: (Nat) -> Bool, t: (Nat) -> Tag(n), c: Nat) -> Nat =>
+            ${body};
+
+        /std/print(Nat/to_str(probe(0, 0, (x) => true, (x) => Tag/zero(), 1)))
+        "#,
+        TYPED_BY_A_VARIABLE,
+        body
+    )
+}
+
+/// A fact answers a form whose proof's place only an arm's variable shows to be one: under `n` at `0`, a local bound at `F(n)` takes a proof second, so another proof there leaves the form the fact's. So it does under an arm on an unrelated expression around the case, and where one arm on an expression of `Tag(n)` solves `n` itself. The certifier's `recheck::equation_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the elaborator's filter withholding the refinements of the frames from the outermost that registers an equation inwards, the program under the unrelated arm is refused; with it withholding every frame's, the one with no arm around it is.
+#[test]
+fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
+    for (opens, closes) in [
+        ("match n | 0 => ", " | _ + 1 => 2 end"),
+        (
+            "match u(c) | true => match n | 0 => ",
+            " | _ + 1 => 2 end | false => 3 end",
+        ),
+        ("match t(c) | zero() => ", " | succ(_) => 2 end"),
+    ] {
+        let program = |claimed: &str| {
+            let block = past_a_proof("n", claimed);
+            typed_by_a_variable(&fill!("${opens}${block}${closes}", opens, block, closes))
+        };
+
+        assert_eq!(run(&program("a")), b"0", "{opens}");
+        let refused = error(&program("z"));
+        assert!(
+            refused.contains("Holds(f(z, mk(z).1))"),
+            "{opens}: {refused}"
+        );
+    }
+}
+
+/// Hold `program` to its claims, each given as it holds, as it does not, and as what the second is refused at: it runs where every claim holds, and is refused where one alone does not.
+fn judged_claim_by_claim(claims: &[(&str, &str, &str)], program: impl Fn(&[&str]) -> String) {
+    let held = claims.iter().map(|(held, ..)| *held).collect::<Vec<_>>();
+    let holds = program(&held);
+    assert_eq!(run(&holds), b"0", "{holds}");
+
+    for (at, (_, refuted, refused_at)) in claims.iter().enumerate() {
+        let mut claimed = held.clone();
+        claimed[at] = refuted;
+        let refused = error(&program(&claimed));
+        assert!(refused.contains(refused_at), "claim {at}: {refused}");
+    }
+}
+
+/// A fact is read by the variables its own arm refines, whatever the filter read in another: in sibling arms where `F(n)`'s second argument is a proof in one and a number in the other, in either order, and before, inside and after an arm on `n` within one on `m`. Each claim is refused where it alone is false. The certifier's `recheck::equation_tests` holds this proposition under this name.
+///
+/// Mutation-checked: with the elaborator's filter withholding the refinements of the frames from the outermost that registers an equation inwards, or every frame's, the first program is refused.
+#[test]
+fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
+    // Each claim as it holds, as it does not, and what the second is refused at.
+    let proof = ("a", "z", "Holds(f(z, mk(z).1))");
+    let number = ("q", "(q + 1)", "Holds(f(a, q + 1))");
+    let under_a_guard = |body: String| {
+        typed_by_a_variable(&fill!(
+            "match u(c) | true => ${body} | false => 3 end",
+            body
+        ))
+    };
+    let siblings = |proved: &str, counted: &str| {
+        let (proved, counted) = (past_a_proof("n", proved), past_a_number(counted));
+        fill!(
+            "match n | 0 => ${proved} | _ + 1 => ${counted} end",
+            proved,
+            counted
+        )
+    };
+
+    let proof_first = |claims: &[&str]| under_a_guard(siblings(claims[0], claims[1]));
+    let number_first = |claims: &[&str]| {
+        let (counted, proved) = (past_a_number(claims[0]), past_a_proof("n", claims[1]));
+        under_a_guard(fill!(
+            "match n | _ + 1 => ${counted} | 0 => ${proved} end",
+            counted,
+            proved
+        ))
+    };
+    let around_an_arm = |claims: &[&str]| {
+        let (before, after) = (past_a_proof("m", claims[0]), past_a_proof("m", claims[3]));
+        let inside = siblings(claims[1], claims[2]);
+        under_a_guard(fill!(
+            r#"
+            match m
+            | 0 =>
+                let before(_: Nat) -> Nat => ${before};
+                let inside(_: Nat) -> Nat => ${inside};
+                let after(_: Nat) -> Nat => ${after};
+                before(0) + inside(0) + after(0)
+            | _ + 1 => 2
+            end
+            "#,
+            before,
+            inside,
+            after
+        ))
+    };
+
+    judged_claim_by_claim(&[proof, number], proof_first);
+    judged_claim_by_claim(&[number, proof], number_first);
+    judged_claim_by_claim(&[proof, proof, number, proof], around_an_arm);
+}

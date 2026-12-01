@@ -4,17 +4,17 @@
 //!
 //! **A question costs what it asks, not the depth of the scope.** The innermost frame carries the scope through it ([`Frame`]), so a lookup asks it and the base frame; the gates the reducer puts at every step read counts and links the frames keep; what walks the refinements in view walks only the frames that register one, and reads whether an arm inside a frame set one of its entries aside off the keys the innermost frame carries; and holding the scope takes the innermost frame.
 //!
-//! One bracket narrows what a lookup reads: withholding hides a settlement's own frame and every frame inside it.
+//! Two brackets narrow what a lookup reads: a settlement's hides the refinements of its entry's own frame and of every frame inside it, and the filter's hides every equation and no variable an arm refines.
 //!
-//! **A settlement is kept for as long as what it read stands.** While one is under way, every lookup that answers from a frame counts that frame's depth ([`Frames::begin_reads`]): a binding and a definition the frame they were made in, a question put to the refinements in view the innermost frame in view that registers one, and a read of the whole scope the innermost frame. What it remembered is kept by the frame whose refinements it read under, the nearest one beneath its entry that registers any, or the base frame, for the next settlement made under the same refinements, wherever its entry stands; it answers while the deepest frame it read still stands, of the frames that stand where it ends: one it opened and left itself holds nothing it kept. A chain of matches, each on the `let` before it, is settled once a link that way, where kept by the entry's own frame it was settled again from its start at every link.
+//! **A settlement is kept for as long as what it read stands.** While one is under way, every lookup that answers from a frame counts that frame's depth ([`Frames::begin_reads`]): a binding and a definition the frame they were made in, a question put to the refinements in view the innermost frame in view that registers one, and a read of the whole scope the innermost frame. What it remembered is kept by the frame whose refinements it read under, the nearest one beneath its entry that registers any, or the base frame, for the next settlement made under the same refinements, wherever its entry stands; it answers while the deepest frame it read still stands, of the frames that stand where it ends: one it opened and left itself holds nothing it kept. A chain of matches, each on the `let` before it, is settled once a link that way, where kept by the entry's own frame it was settled again from its start at every link. What the filter in front of the entries remembers is kept the same way, by the innermost frame in view that refines a variable, since it reads with every equation withheld.
 //!
 //! **A frame is shared, and copied for a writer.** What waits takes the frames above the base as they stand ([`HeldFrames`]), a parked problem where it parks and a metavariable where it is born, and a write to a frame something holds copies the frame first, so a holder has what stood and nothing written since. A judgment made away from the live context stands on the frames held ([`Frames::stand_on`]), a retry on its problem's and what is judged of a metavariable on its birth's: the live ones above the base are set aside, the held ones stand in their place, and nothing is assumed, defined or registered again, so the frame an entry stands in is the frame it was registered in.
 
 use {
     super::{
-        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptWindow, KeyHead, Prefix,
-        Probes, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at, refined_through,
-        refinements_within, stand,
+        Binding, ByValue, DefEntry, EntryAt, Frame, HeldFrames, KeptView, KeptWindow, KeyHead,
+        Prefix, Probes, Recorded, ScrutineeEntry, Settled, SpelledAgain, Spelling, at,
+        refined_through, refinements_within, stand,
     },
     crate::DefinedGroup,
     crate::{
@@ -59,6 +59,8 @@ pub struct Frames<'s> {
     upto: Option<(usize, usize)>,
     /// The one equation withheld alone among those a settlement's view shows, as the depth of the frame that registers it and its number there ([`ScrutineeEntry::equation`]) — `None` outside the settlement of an entry's spelling again past its own height, and outside a question asked in that view ([`Frames::withhold_equation`]).
     masked: Option<(usize, usize)>,
+    /// Whether the view in force withholds every equation, and no variable an arm refines ([`Frames::withhold_every_equation`]).
+    equations_withheld: bool,
     /// How many frames have been entered: the number the next one takes ([`Frame::number`]).
     entered: u64,
     /// The deepest frame each settlement under way has read, the innermost settlement last ([`Frames::begin_reads`]).
@@ -136,6 +138,7 @@ impl<'s> Frames<'s> {
             withhold_refinements_from: None,
             upto: None,
             masked: None,
+            equations_withheld: false,
             entered: 0,
             reads: RefCell::new(Vec::new()),
             probing: Vec::new(),
@@ -747,6 +750,8 @@ impl<'s> Frames<'s> {
         let frame = self.innermost();
         frame.refinements.insert(*name, term.clone());
         forget_settled_windows(frame);
+        // What the filter remembered here was read without this variable refined. An equation registered changes nothing it reads, so this alone forgets it.
+        *frame.filter_windows.borrow_mut() = Default::default();
     }
 
     /// Register a counterfactual refinement of a scrutinee that is no variable (`refine_head`). `canonical` is the cheap key (as written, metas and universes normalized); `original` is the unerased spelling a settlement reduces; `value` is the arm's constructor. Sound for the same reason `refine` is — the arm is reached only when the scrutinee equals `value` — and non-cyclic because `value` is a constructor of the scrutinee's inductive, a normal form. The façade clears the caches first.
@@ -866,13 +871,9 @@ impl<'s> Frames<'s> {
                         .is_some_and(|settled| !settled.unerased.mentions_name(name))
                 });
             }
-            for kept in frame.settled_windows.borrow_mut().iter_mut().flatten() {
-                kept.window.retain_without(name);
-            }
+            forget_in_windows(frame, name);
         }
-        for kept in self.base.settled_windows.borrow_mut().iter_mut().flatten() {
-            kept.window.retain_without(name);
-        }
+        forget_in_windows(&self.base, name);
     }
 
     /// The frame whose refinements a settlement of an entry registered in the frame at depth `frame` reads innermost: the nearest frame beneath that registers one, or the base frame. Settlements under one such frame read the same refinements, wherever their entries stand.
@@ -886,18 +887,36 @@ impl<'s> Frames<'s> {
         )
     }
 
-    /// What the last settlement made under the refinements a settlement of an entry registered in the frame at depth `frame` reads remembered, under the reduction `plain` names, taken for this one to start from, where the deepest frame it read still stands ([`Frame::settled_windows`](super::Frame)): the context reads whether the rest of what it rests on does.
-    pub fn take_settled_window(&self, frame: usize, plain: bool) -> Option<KeptWindow> {
-        let kept =
-            self.settled_under(frame)?.settled_windows.borrow_mut()[usize::from(plain)].take()?;
+    /// The innermost frame in view that refines a variable, or the base frame where none does: what tells the filter's view apart, every equation being withheld in it.
+    ///
+    /// **Found past no other frame that registers a refinement.** The innermost frame in view is reached by its depth, whatever a settlement withholds inside it, and is linked to the nearest beneath that refines a variable. It says where what the filter remembers is kept and nothing the filter answers by, so it counts no read, as [`Frames::settled_under`] counts none: what the filter reads of the refinements is counted where it reads them.
+    fn refining_a_variable(&self) -> &Frame {
+        self.refinement_ceiling()
+            .checked_sub(1)
+            .and_then(|depth| self.frame_at(depth))
+            .and_then(Frame::refining)
+            .unwrap_or(&self.base)
+    }
+
+    /// The windows kept for `view`, one of each of the two reductions.
+    fn windows(&self, view: KeptView) -> Option<&RefCell<[Option<KeptWindow>; 2]>> {
+        match view {
+            KeptView::Settlement(frame) => Some(&*self.settled_under(frame)?.settled_windows),
+            KeptView::Filter => Some(&*self.refining_a_variable().filter_windows),
+        }
+    }
+
+    /// What the last reading of `view` remembered, under the reduction `plain` names, taken for this one to start from, where the deepest frame it read still stands ([`Frame::settled_windows`](super::Frame), [`Frame::filter_windows`](super::Frame)): the context reads whether the rest of what it rests on does.
+    pub fn take_window(&self, view: KeptView, plain: bool) -> Option<KeptWindow> {
+        let kept = self.windows(view)?.borrow_mut()[usize::from(plain)].take()?;
 
         self.still_stand(kept.stood).then_some(kept)
     }
 
-    /// File what a settlement of an entry registered in the frame at depth `frame` remembered under the reduction `plain` names, on what it rests on: `read`, the deepest frame it read ([`Frames::end_reads`]), and `footing`. Kept for the next settlement made under the same refinements.
-    pub fn keep_settled_window(
+    /// File what a reading of `view` remembered under the reduction `plain` names, on what it rests on: `read`, the deepest frame it read ([`Frames::end_reads`]), and `footing`. Kept for the next reading of the view.
+    pub fn keep_window(
         &self,
-        frame: usize,
+        view: KeptView,
         plain: bool,
         window: Window,
         footing: Footing,
@@ -908,8 +927,8 @@ impl<'s> Frames<'s> {
             depth: read + 1,
             innermost: self.frame_at(read).map_or(0, |frame| frame.number),
         };
-        if let Some(under) = self.settled_under(frame) {
-            under.settled_windows.borrow_mut()[usize::from(plain)] = Some(KeptWindow {
+        if let Some(windows) = self.windows(view) {
+            windows.borrow_mut()[usize::from(plain)] = Some(KeptWindow {
                 window,
                 stood,
                 footing,
@@ -1156,14 +1175,28 @@ impl<'s> Frames<'s> {
             from: mem::replace(&mut self.withhold_refinements_from, from),
             upto: mem::replace(&mut self.upto, upto),
             masked: mem::replace(&mut self.masked, masked),
+            equations_withheld: mem::replace(&mut self.equations_withheld, false),
         }
     }
 
-    /// Restore what [`withhold_refinements_from`](Self::withhold_refinements_from), [`withhold_from_equation`](Self::withhold_from_equation) or [`withhold_equation`](Self::withhold_equation) replaced.
+    /// Begin withholding every equation the view in force shows, and no variable its arms refine, returning what was withheld before: the bracket intrinsic for `Context::with_every_equation_withheld`, the view the filter reads in.
+    ///
+    /// The certifier's filter, which withholds its equations from position nought: a variable a case solves is bound to its solution there, as a `let` binds a local, and is no equation. Here both are a frame's refinements, so the two are told apart. The filter spells the form and its keys with refined variables substituted, and not the types it looks up, so a local bound in an arm at a type that names a variable the arm refines is typed only with that variable in view. A variable the view in force withholds, as a settlement's does, stays withheld.
+    pub fn withhold_every_equation(&mut self) -> Withheld {
+        Withheld {
+            from: self.withhold_refinements_from,
+            upto: self.upto,
+            masked: self.masked,
+            equations_withheld: mem::replace(&mut self.equations_withheld, true),
+        }
+    }
+
+    /// Restore what [`withhold_refinements_from`](Self::withhold_refinements_from), [`withhold_from_equation`](Self::withhold_from_equation), [`withhold_equation`](Self::withhold_equation) or [`withhold_every_equation`](Self::withhold_every_equation) replaced.
     pub fn restore_withheld_refinements(&mut self, previous: Withheld) {
         self.withhold_refinements_from = previous.from;
         self.upto = previous.upto;
         self.masked = previous.masked;
+        self.equations_withheld = previous.equations_withheld;
     }
 
     /// The height the view in force reads a reduced spelling at ([`Height`]): past every equation it shows. With one equation withheld alone, whose spelling is being settled again or asked about, it is read one equation short: the others answer as they did before the innermost of them was registered.
@@ -1238,10 +1271,15 @@ impl<'s> Frames<'s> {
                 .is_some_and(|(upto, below)| upto == frame && entry.equation >= below)
     }
 
-    /// The frames whose scrutinee entries the view in force reads, innermost first: those in view, and inside them the frame whose earlier equations alone it shows.
+    /// The frames whose scrutinee entries the view in force reads, innermost first: those in view, and inside them the frame whose earlier equations alone it shows. None where the view withholds every equation.
     fn scrutinee_frames_in_view(&self) -> impl Iterator<Item = &Frame> {
         let partly = self.upto.and_then(|(frame, _)| self.frame_at(frame));
-        partly.into_iter().chain(self.refined_in_view())
+        let shown = !self.equations_withheld;
+
+        partly
+            .into_iter()
+            .chain(self.refined_in_view())
+            .filter(move |_| shown)
     }
 
     /// Whether the frame at depth `frame` registered an equation in force before the one numbered `equation`: where it did, that equation's own spelling is settled with those in view ([`Frames::withhold_from_equation`]).
@@ -1310,18 +1348,28 @@ fn forget_settled_windows(frame: &Frame) {
     *frame.spellings_again.borrow_mut() = Default::default();
 }
 
+/// Forget what the windows kept on `frame` hold of the name `name`, which a fresh definition can unstick a reduct on.
+fn forget_in_windows(frame: &Frame, name: &Mention) {
+    for windows in frame.kept_windows() {
+        for kept in windows.borrow_mut().iter_mut().flatten() {
+            kept.window.retain_without(name);
+        }
+    }
+}
+
 /// What a judgment standing on held frames set aside beside the frames themselves ([`Frames::stand_on`]): the withholding in force among them.
 #[derive(Debug)]
 pub struct SetAside {
     withheld: Withheld,
 }
 
-/// What a settlement, or a question asked in a settlement's view, withholds of the refinement stack, as [`Frames::restore_withheld_refinements`] puts it back: the frame it withholds from, the equations it shows of that frame all the same, and the one equation it withholds alone.
+/// What a settlement, or a question asked in a settlement's view, withholds of the refinement stack, as [`Frames::restore_withheld_refinements`] puts it back: the frame it withholds from, the equations it shows of that frame all the same, the one equation it withholds alone, and whether it withholds every equation.
 #[derive(Debug, Clone, Copy)]
 pub struct Withheld {
     from: Option<usize>,
     upto: Option<(usize, usize)>,
     masked: Option<(usize, usize)>,
+    equations_withheld: bool,
 }
 
 /// A height: how much of the equations in force a view shows, as the certifier counts its equations, ordered frame first. It shows every frame before `frame` whole and, past them, the equations `frame` registers numbered below `below` ([`ScrutineeEntry::equation`]) and none of its refinements of variables; at `below` zero it shows nothing of `frame`.
