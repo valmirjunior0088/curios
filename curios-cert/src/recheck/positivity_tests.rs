@@ -1134,3 +1134,48 @@ fn a_block_whose_tail_calls_its_member_is_read_by_its_tail() {
         "{verdicts:?}"
     );
 }
+
+/// `Wit`, whose one case targets its parameter as its index, and `Dom`, whose case keeps a `Wit(${filled})(${index})` beside a function from the type `E` it stores.
+const A_PARAMETER_A_CASE_TARGETS: &str = r#"
+induct /Never: Type
+end
+
+#{universe_context = {parameter_count = 1}}
+induct /Wit(A: #{level = u} Type): (#{level = u} Type) -> #{level = u} Prop
+| wit(): (A)
+end
+
+#{universe_context = {parameter_count = 2, constraints = [u <= v, u + 1 <= v]}}
+induct /Dom: #{level = v} Type
+| abs(
+    E: #{level = u} Type,
+    e: #{node = InductType, universes = {levels = [v]}} /Wit(${filled})(${index}),
+    f: (E) -> #{node = InductType} /Never())
+end
+"#;
+
+// A parameter a case targets as an index is an index at every occurrence of the family, a match on a `Wit(D)(E)` holding `E` to be `D`: `Dom` filling it is `Dom` to the left of `abs`'s arrow under the name `E`, and is refused as `Dom` at the index itself is. A type that names no `Dom` there is admitted.
+//
+// Mutation-checked at `curios-analysis`'s positivity walk: with a target's indices unread in `sweep`, `Dom` filling the parameter is admitted.
+#[test]
+fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
+    let dom = "#{node = InductType, universes = {levels = [u, v]}} /Dom()";
+    for (filled, index, positive) in [
+        ("#NatType", "E", true),
+        (dom, "E", false),
+        ("E", dom, false),
+    ] {
+        let verdicts = text_refusals(&fill!(A_PARAMETER_A_CASE_TARGETS, filled, index));
+
+        match positive {
+            true => assert!(verdicts.is_empty(), "`{filled}` at `{index}`: {verdicts:?}"),
+            false => assert!(
+                matches!(
+                    &verdicts[..],
+                    [Refusal { name: Some(name), error: Error::NotPositive { .. } }] if *name == global("Dom")
+                ),
+                "`{filled}` at `{index}`: {verdicts:?}"
+            ),
+        }
+    }
+}

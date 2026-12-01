@@ -362,6 +362,8 @@ struct Split {
     /// Which of `params` is a type parameter ([`answers_a_type`]), which a datum carries none of.
     type_params: Vec<bool>,
     parts: Vec<Piece>,
+    /// Each index a constructor targets, beside the type its position states: read for the declaration's parameters alone, as an occurrence's index is read ([`sweep`]).
+    targets: Vec<(Term, Option<Term>)>,
 }
 
 /// A declaration opened for analysis: its parameter binders, and every piece of it the walk consumes.
@@ -382,6 +384,7 @@ impl Split {
             let type_params = type_parameters(driver, declaration.arity())?;
             let arguments = params.iter().map(Term::free_var).collect::<Vec<_>>();
             let mut parts = Vec::new();
+            let mut targets = Vec::new();
 
             // The index *binder types* are deliberately not walked. They describe the family's arity, not its carrier: they exist to typecheck the index arguments a constructor targets and store nothing, so what a declaration contains is witnessed entirely by its constructor payloads. `Eq(@A : Type) : (x : A, y : A)` is `Strict` in `A` because `refl(@z : A)` has an `A` payload, and walking `x : A` on top of that would only cost the vector its precision — enough to reject the sound `induct Wit | tied(a : Wit, b : Wit, p : Eq()(a, b)) end`.
             //
@@ -389,7 +392,7 @@ impl Split {
             //
             // Index *arguments* at an occurrence site are a different position that shares the word, and stay `Mixed` — see `walk`.
             for (tag, constructor) in declaration.constructors() {
-                // The terminal is the constructed type, not a payload: it is *always* a recursive occurrence and is skipped, which `labelled` does by ignoring the telescope's `Done`.
+                // The terminal is the constructed type, not a payload: the family there is *always* a recursive occurrence and is skipped, which `labelled` does by ignoring the telescope's `Done`.
                 let payload = constructor.open(&arguments);
                 for (member, type_) in labelled(driver, &payload) {
                     parts.push(Piece {
@@ -400,12 +403,23 @@ impl Split {
                         type_,
                     });
                 }
+                // The terminal's indices are kept for the parameters they name. A match on the family holds an occurrence's index to be this target, so `wit(): (A)` makes whatever fills `A` an index of every `Wit(…)(E)` matched on, and `abs(E: Type, e: Wit(Dom)(E), f: (E) -> False)` holds a function from `Dom` under a name that is never `Dom` as written.
+                // Only an index that names a parameter as written is kept: reduction adds no name to a term, so one that names none reads as naming none however it unfolds, and is never forced.
+                let indices = terminal(driver, &payload);
+                let types = along(&declaration.indices_at(&arguments), &indices);
+                targets.extend(indices.into_iter().zip(types).filter(|(index, _)| {
+                    let named = index.mentions();
+                    params
+                        .iter()
+                        .any(|param| named.locals().any(|local| local == param))
+                }));
             }
 
             return Ok(Self {
                 params,
                 type_params,
                 parts,
+                targets,
             });
         }
 
@@ -427,6 +441,7 @@ impl Split {
             params,
             type_params,
             parts,
+            targets: Vec::new(),
         })
     }
 }
@@ -461,6 +476,15 @@ pub fn labelled<D: Driver, B: Bound>(
     entries
 }
 
+/// What stands past a telescope's last entry, each entry opened at a fresh binder.
+fn terminal<D: Driver, B: Bound>(driver: &mut D, telescope: &Telescope<B>) -> B {
+    let mut cursor = telescope.cursor();
+    while !cursor.is_done() {
+        cursor.advance_fresh(|hint| driver.fresh(hint.filter(|hint| !hint.is_empty())));
+    }
+    cursor.body().expect("a cursor past every entry")
+}
+
 /// One declaration's occurrences under the current parameter estimates, and the first reduction the driver refused while finding them.
 fn sweep<D: Driver>(
     driver: &mut D,
@@ -478,6 +502,20 @@ fn sweep<D: Driver>(
                 .entry(target)
                 .and_modify(|entry: &mut Polarity| *entry = entry.join(polarity))
                 .or_insert(polarity);
+        }
+        refused = refused.or(walk.refused);
+    }
+    // A target's index is read as an occurrence's is, at `Mixed` and as a datum where its type is data, for the declaration's parameters alone: what fills one it names stands, at every occurrence, where a match equates it with that occurrence's index. A declaration it names is no occurrence, an index storing nothing, so a family named in its own target is still admitted.
+    for (index, type_) in &split.targets {
+        let mut walk = Walk::over(driver, data, vectors, split);
+        walk.value_at(index, type_.as_ref(), Polarity::Mixed);
+        for (target, polarity) in walk.found {
+            if matches!(target, Target::Param(_)) {
+                found
+                    .entry(target)
+                    .and_modify(|entry: &mut Polarity| *entry = entry.join(polarity))
+                    .or_insert(polarity);
+            }
         }
         refused = refused.or(walk.refused);
     }

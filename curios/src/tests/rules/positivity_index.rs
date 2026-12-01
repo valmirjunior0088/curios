@@ -2,7 +2,7 @@
 //!
 //! An inductive is not uniform in its indices, so nothing composes through one and the walk leaves them opaque. What these pin is the boundary that leaves: which index positions still admit a recursive occurrence, and which are not reachable at all.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curios_elab::Error};
 
 // A family that recurses at an index computed from its own payload. Indices are walked opaquely — an inductive is not uniform in them — so what has to survive is the *payload* occurrence, not the index.
 #[test]
@@ -138,11 +138,11 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
     }
 }
 
-// The other skipped index position, and the one that stays admitted: a constructor's index *targets*. `labelled` ignores the telescope's terminal, so the recursive occurrence in `c`'s target is never walked and `Bad`'s diagonal comes out `Unused`.
+// The other index position, and the occurrence there that stays admitted: a constructor's index *targets*. A target is read for the declaration's parameters alone (below), so the recursive occurrence in `c`'s target records nothing and `Bad`'s diagonal comes out `Unused`.
 //
 // That is sound for the same reason as the binder types, and it is worth stating because the declaration looks alarming: an index is not stored. `c()` carries nothing, and eliminating a `Bad(t)` refines the goal's `t` to the target — which makes `(Bad(Nat)) -> Bool` a *goal* the arm must discharge, never a value the match hands back. The declaration is consistent, and `Bad(Nat)` is simply an empty type, no constructor targeting that index.
 //
-// It is here as the counterweight to the two rejections above: the skip is not a hole to be plugged by walking index positions, and a change that started walking them would reject this.
+// It is here as the counterweight to the two rejections above: the family a target names is not a hole to be plugged by reading every index position as an occurrence, and a change that read a declaration there would reject this.
 #[test]
 fn a_recursive_occurrence_in_an_index_target_is_admitted() {
     let source = r#"
@@ -155,4 +155,58 @@ fn a_recursive_occurrence_in_an_index_target_is_admitted() {
         /std/print("indexed")
         "#;
     assert_eq!(run(source), b"indexed");
+}
+
+// A parameter a case targets as an index is an index at every occurrence of the family: a match on a `Wit(D)(E)` holds `E` to be `D`. So `abs`, keeping a `Wit(Dom)(E)` beside a function from `E`, keeps a function from `Dom` under a name that is never `Dom` as written, and `odd` does the same of `Odd(T)` through its own parameter. Read as unused, the parameter left that to the universe check alone, which refuses the value because `Dom` stores `E`. What fills it is read as the index it is, at `Mixed`, as `Dom` standing at the index itself always was.
+//
+// Mutation-checked: with a target's indices unread in `sweep` (`curios-analysis/src/positivity.rs`), `Dom` holding a `Wit(Dom)(E)` and `Odd` are admitted.
+#[test]
+fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
+    for (declared, name, edit) in [
+        (
+            "induct Dom : pub Type\n| abs(E : Type, e : Wit(Nat)(E), f : (E) -> Never)\nend",
+            "/Dom",
+            ("Wit(Nat)(E)", "Wit(Dom)(E)"),
+        ),
+        (
+            "induct Dom : pub Type\n| abs(E : Type, e : Wit(Nat)(E), f : (E) -> Never)\nend",
+            "/Dom",
+            ("Wit(Nat)(E)", "Wit(E)(Dom)"),
+        ),
+        (
+            "induct Odd(T : Type) : pub Type\n| odd(w : Wit(Nat)(T))\nend",
+            "/Odd",
+            ("Wit(Nat)(T)", "Wit((Odd(T)) -> Never)(T)"),
+        ),
+    ] {
+        control(
+            &format!(
+                r#"
+        use /std/{{Nat}};
+
+        induct Never : pub Type
+        end
+
+        induct Wit(A : Type) : (B : Type) -> pub Prop
+        | wit() : (A)
+        end
+
+        {declared}
+
+        /std/print("ok")
+        "#
+            ),
+            b"ok",
+        )
+        .refused(&[edit])
+        .by_elaborator_in(name, |error| {
+            matches!(
+                error,
+                Error::NotStrictlyPositive {
+                    polarity: Polarity::Mixed,
+                    ..
+                }
+            )
+        });
+    }
 }
