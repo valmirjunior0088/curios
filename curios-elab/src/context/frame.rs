@@ -332,7 +332,7 @@ pub struct Stuck {
 /// What a term is told apart by before it is keyed and looked up among the entries: its head key, or its slot where it is a projection, which has none. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
 ///
 /// The elaborator's own, since the certifier compares each term it asks about and gates none: [`Term::head_key`] says more than what a probe is gated on, the spelling a dispatch resolves to and the form a settled comparison takes being read off it in both checkers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyHead {
     Head(HeadTag),
     Slot(usize),
@@ -347,17 +347,6 @@ impl KeyHead {
         match &**term {
             Subterm::Proj(projection) => projection.field.slot().map(Self::Slot),
             _ => None,
-        }
-    }
-
-    /// Whether `key` is told apart as `self` is. Asked of each key in force, so a key is read for what `self` is and for nothing else: a guard written through a concept applies a projection and has no head key, and [`KeyHead::of`] would read it again to find it no projection.
-    pub fn tells(self, key: &Term) -> bool {
-        match self {
-            Self::Head(head) => key.head_key() == Some(head),
-            Self::Slot(slot) => matches!(
-                &**key,
-                Subterm::Proj(projection) if projection.field.slot() == Some(slot)
-            ),
         }
     }
 }
@@ -421,10 +410,6 @@ impl<K: Eq + Hash + Clone, V: Clone> Recorded<K, V> {
 
     pub fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
         self.entries.iter().map(|(_, (key, value))| (key, value))
-    }
-
-    pub fn keys(&self) -> impl Iterator<Item = &K> {
-        self.iter().map(|(key, _)| key)
     }
 
     /// Whether the two recorded the same entries in the same order.
@@ -496,6 +481,8 @@ pub struct Frame {
     scrutinees_beneath: usize,
     /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any. Where a frame that stands sets one aside, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
     entries_aside: Persistent<Term, usize>,
+    /// What each key this frame and the frames beneath it register is told apart by ([`KeyHead`]), or, for the base frame, each of its own: shared with the frame beneath as the scope is, so whether some key is told apart as a form is takes one lookup, and a frame that leaves takes its own with it.
+    heads: Persistent<KeyHead, ()>,
     /// The nearest frame beneath that is an arm refining its scrutinee to a case.
     armed_beneath: Option<Rc<Frame>>,
     /// The nearest frame beneath that refines a variable.
@@ -574,6 +561,7 @@ impl Frame {
                 refined_beneath: None,
                 scrutinees_beneath: 0,
                 entries_aside: Persistent::new(),
+                heads: Persistent::new(),
                 armed_beneath: None,
                 refining_beneath: None,
                 assumptions: Persistent::new(),
@@ -610,6 +598,7 @@ impl Frame {
             },
             scrutinees_beneath: beneath.scrutinees_through(),
             entries_aside: beneath.entries_aside.clone(),
+            heads: beneath.heads.clone(),
             armed_beneath: match beneath.arm.is_some() {
                 true => Some(Rc::clone(beneath)),
                 false => beneath.armed_beneath.clone(),

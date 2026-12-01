@@ -57,7 +57,7 @@ use {
 };
 
 /// The head identity a scrutinee-refinement key gates on: a named head, a declaration or a free variable, or the tag standing in for a comparison intrinsic whose normal form has no named head. Produced only by [`Term::head_key`], which documents the mechanism.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HeadTag {
     Name(Mention),
     Intrinsic(&'static str),

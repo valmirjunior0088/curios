@@ -5,7 +5,7 @@
 use {
     crate::*,
     curios_analysis::test_support::*,
-    curios_core::{Intrinsic, Nat, Term},
+    curios_core::{Intrinsic, Nat, Term, looks},
 };
 
 fn context() -> Context<'static> {
@@ -221,4 +221,68 @@ fn a_judgment_on_held_frames_reads_their_equations_from_within_the_filters_view(
         assert_eq!(seen, [0, 1, 0]);
         assert_eq!(in_view(context), 1);
     });
+}
+
+/// A key's head is refined where a frame that registers the key stands, in the frames inside it, and where a judgment standing on held frames has set it aside, and no longer once the frame has left; one the base frame registers is everywhere. A projection is told by its slot. A head of no key is refined nowhere.
+///
+/// Mutation-checked: with a key registered without its head, a frame carrying none of the heads beneath it, or the gate passing over the base frame or the frames set aside, a head of a key in force is not refined; with a head kept past its frame, one of no key is.
+#[test]
+fn a_head_is_refined_wherever_a_frame_that_registers_a_key_of_it_is_in_force() {
+    let mut context = context();
+    let based = guard(&mut context, 0);
+    let outer = guard(&mut context, 0);
+    let absent = guard(&mut context, 0);
+    let record = Term::free_var(&context.fresh(Some("r")));
+    let (first, second) = (Term::proj(record.clone(), 0), Term::proj(record, 1));
+    let register = |context: &mut Context, key: &Term| {
+        context.refine_scrutinee_spellings(vec![(key.clone(), key.clone(), false)], &truth());
+    };
+    let refined = |context: &mut Context| {
+        [&based, &outer, &first, &second, &absent].map(|key| {
+            context.scrutinee_head_refined(KeyHead::of(key).expect("a key is told apart"))
+        })
+    };
+    let none = context.hold_frames();
+
+    assert_eq!(refined(&mut context), [false; 5]);
+    register(&mut context, &based);
+    context.with_frame(|context| {
+        register(context, &outer);
+        context.with_frame(|context| {
+            register(context, &first);
+            let in_force = [true, true, true, false, false];
+            assert_eq!(refined(context), in_force, "in the frame inside");
+            let aside = context.standing_on(&none, refined);
+            assert_eq!(aside, in_force, "where both frames are set aside");
+        });
+        assert_eq!(refined(context), [true, true, false, false, false]);
+    });
+    assert_eq!(refined(&mut context), [true, false, false, false, false]);
+}
+
+/// The gate before a written lookup looks at no term, however many keys are in force.
+///
+/// Mutation-checked: with each key in force asked what it is told apart by, the gate looks at every one.
+#[test]
+fn the_gate_before_a_written_lookup_looks_at_no_key() {
+    let asked = |registered: usize| {
+        let mut context = context();
+        let absent = guard(&mut context, 0);
+        let keys = (0..registered)
+            .map(|n| guard(&mut context, n))
+            .collect::<Vec<_>>();
+
+        context.with_frame(|context| {
+            for key in keys {
+                context
+                    .refine_scrutinee_spellings(vec![(key.clone(), key.clone(), false)], &truth());
+            }
+            let head = KeyHead::of(&absent).expect("a guard is told apart");
+            let before = looks();
+            assert!(!context.scrutinee_head_refined(head));
+            looks() - before
+        })
+    };
+
+    assert_eq!([1, 50].map(asked), [0, 0]);
 }

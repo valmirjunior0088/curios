@@ -761,9 +761,7 @@ impl<'s> Frames<'s> {
         for spellings in frame.scrutinee_spellings.get_mut() {
             spellings.remove(&canonical);
         }
-        set_entry_aside(frame, &canonical, &entry);
-        frame.refinement_scrutinees.insert(canonical, entry);
-        forget_settled_windows(frame);
+        register(frame, canonical, entry);
     }
 
     /// Whether an entry in a frame that stands withholds or restates an equation registered outside it ([`Frame`]'s `entries_aside`): where one does, the entries in force at a height are not the ones they were where a spelling there was settled. The certifier's `Scope::sets_aside`, which counts every equation an arm's restatement set aside, whatever its instance came to.
@@ -958,13 +956,15 @@ impl<'s> Frames<'s> {
                 .any(|top| top.scrutinees_through() > 0)
     }
     /// Whether some registered scrutinee key is told apart as `head` is ([`KeyHead`]). The second gate: only a head that is actually refined justifies building the candidate's key.
+    ///
+    /// **Asked of no key.** Each frame carries what the keys registered through it are told apart by ([`Frame`]'s `heads`), so this is a lookup in the base frame, in the innermost that stands, and in the innermost of those each judgment standing on held frames set aside, however many keys are in force.
     pub fn scrutinee_head_refined(&self, head: KeyHead) -> bool {
-        self.refined_everywhere().any(|frame| {
-            frame
-                .refinement_scrutinees
-                .keys()
-                .any(|key| head.tells(key))
-        })
+        self.base.heads.get(&head).is_some()
+            || self
+                .top
+                .iter()
+                .chain(self.aside.iter().flatten())
+                .any(|top| top.heads.get(&head).is_some())
     }
 
     /// The entry registered under the key `canonical`, from the frames no settlement withholds — the innermost, so one an arm inside withholds is answered by the entry withholding it.
@@ -1059,9 +1059,7 @@ impl<'s> Frames<'s> {
             withheld: true,
             ..entry
         };
-        set_entry_aside(frame, &key, &entry);
-        frame.refinement_scrutinees.insert(key, entry);
-        forget_settled_windows(frame);
+        register(frame, key, entry);
     }
 
     /// Whether a frame that stands inside the one at depth `frame` withholds the equation `key` holds there, or holds an entry standing in for it.
@@ -1346,6 +1344,16 @@ fn forget_settled_windows(frame: &Frame) {
     *frame.settled_windows.borrow_mut() = Default::default();
     // A spelling settled again with this frame innermost in view read what the frame registered then.
     *frame.spellings_again.borrow_mut() = Default::default();
+}
+
+/// Register `entry` in `frame` under `key`, keeping what the frame carries of the keys registered through it: which are set aside, and what each is told apart by. What was settled under its refinements goes.
+fn register(frame: &mut Frame, key: Term, entry: ScrutineeEntry) {
+    set_entry_aside(frame, &key, &entry);
+    if let Some(head) = KeyHead::of(&key) {
+        frame.heads.insert(head, ());
+    }
+    frame.refinement_scrutinees.insert(key, entry);
+    forget_settled_windows(frame);
 }
 
 /// Forget what the windows kept on `frame` hold of the name `name`, which a fresh definition can unstick a reduct on.
