@@ -1,5 +1,5 @@
 title = "A member's call typed inside a projection's head takes what was handed to the path around it, and is recorded as a call of the parts that path applies alone"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "a member `m` called on its own call, a field of the outer call handed to `at`, where the inner call takes what `at` applies of the outer path and the field its record runs is never recorded"

@@ -45,8 +45,8 @@ pub struct Calls {
     parameters: bool,
     /// What the lambda or the record literal the next check opens is handed where its callee applies it ([`handed`]): taken by that check alone, as `parameters` is.
     assumed: Option<Handed>,
-    /// The member the next typing of a member local names, bare or applied to its own arguments, with what its callee hands it ([`handed`]): calls graded through each in place of ones claiming nothing. Keyed by the member, so no other local's typing takes it.
-    handed: Option<(Free, Handed)>,
+    /// The path rooted at a member local the next typing of that term is handed where its callee applies it — the member bare, applied to its own arguments, or a field projected after them — with what the callee hands it ([`handed`]): calls graded through each in place of ones claiming nothing. Keyed by the term, as `within` is, so no other typing takes it: a call of the same member among the path's own arguments is another term.
+    handed: Option<(Term, Handed)>,
     /// The application of a definition to its leading lambdas' arguments the next typing of that term is handed where its callee applies it ([`handed`]): what its own arguments are handed in turn ([`handed_within`]). Keyed by the term, so no other application's typing takes it.
     within: Option<(Term, Handed)>,
     /// What the record literal the next judgment types is handed, which its rule hands each field by its slot. Taken by that judgment alone, as `record` is.
@@ -230,10 +230,10 @@ impl Calls {
         self.assumed.take()
     }
 
-    /// The calls the typing of `member` about to run makes where its callee applies it, clearing them: `None` for any other local.
-    pub fn take_handed(&mut self, member: &Free) -> Option<Handed> {
+    /// The calls the typing of `term`, a path rooted at a member, makes where its callee applies it, clearing them: `None` for any other term.
+    pub fn take_handed(&mut self, term: &Term) -> Option<Handed> {
         match &self.handed {
-            Some((handed, _)) if handed == member => self.handed.take().map(|(_, handed)| handed),
+            Some((path, _)) if path == term => self.handed.take().map(|(_, handed)| handed),
             _ => None,
         }
     }
@@ -274,7 +274,7 @@ impl Calls {
                             .into_iter()
                             .map(|(frame, applied)| (frame, applied.under(&path)))
                             .collect();
-                        self.handed = var.as_free().map(|member| (*member, handed));
+                        self.handed = var.as_free().map(|_| (argument.clone(), handed));
                     }
                     (Subterm::Instance(_), [Segment::Arguments(_)], _) => {
                         self.within = Some((argument.clone(), handed));

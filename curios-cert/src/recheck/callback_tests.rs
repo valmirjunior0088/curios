@@ -417,3 +417,78 @@ fn an_application_whose_answer_is_applied_is_a_call_of_every_part() {
         );
     }
 }
+
+/// `m`, whose field `f` runs its record's `g`, and whose `g` hands `at` the field `f` of `m` called on its own call: `${parameters}` are `m`'s, and `${inner}` the arguments of the outer call.
+const A_MEMBER_CALLED_ON_ITS_OWN_CALL: &str = r#"
+struct /Two: pub Type {
+    f: (#NatType) -> #BoolType,
+    g: (#NatType) -> #BoolType,
+}
+
+let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
+    (h: (u: #NatType) -> #BoolType) => h(0);
+
+#{node = Rec}
+let /m: (${parameters}) -> /Two =
+    (${parameters}) =>
+        /Two {
+            (u: #NatType) => (#{field = Struct(/Two, 1)} x.1)(u),
+            (u: #NatType) => /at(#{field = Struct(/Two, 0)} /m(${inner}).0) };
+"#;
+
+// What a callee applies of a member's path is handed to that path and to no call inside it: `at` applies the field `f` of the outer call of `m`, and the inner call, an argument of that path's head, is a call of every part of `m`, since its record is handed on whole and its `g` runs. So the cycle through `g` is counted wherever the inner call stands among the arguments. The ticket is `xboard/tickets/totality/2026_12_01_a_members_call_typed_inside_a_projections_head_takes_what_was_handed_to_the_path_around_it_and_is_recorded_as_a_call_of_the_parts_that_path_applies_alone`.
+//
+// Mutation-checked: with `Calls::take_handed` (`curios-cert/src/certifier/calls.rs`) answering any path rooted at the member and the projection taking what it is handed once its head is typed, `m` with the inner call first is total. Either alone still refuses it: only the term handed takes what it is handed, and a path takes it before anything inside its head is typed.
+#[test]
+fn a_members_call_inside_a_path_handed_on_takes_none_of_what_the_path_is_handed() {
+    for (parameters, inner) in [
+        ("x: /Two, c: #BoolType", "/m(x, c), c"),
+        ("c: #BoolType, x: /Two", "c, /m(c, x)"),
+    ] {
+        let certified = text_certified(&fill!(A_MEMBER_CALLED_ON_ITS_OWN_CALL, parameters, inner));
+
+        assert_eq!(
+            certified.certification().totality(&global("m")),
+            Some(Totality::Unfounded),
+            "`{inner}`"
+        );
+    }
+}
+
+/// `m`, whose field `f` runs `at` on the field `f` of `m`'s own call beside `${handed}`, where `at` applies the first to the second.
+const A_MEMBERS_FIELD_HANDED_ON_PAST_ITS_ARGUMENTS: &str = r#"
+struct /One: pub Type {
+    f: (#NatType) -> #BoolType,
+}
+
+let /at: (h: (#NatType) -> #BoolType, v: #NatType) -> #BoolType =
+    (h: (#NatType) -> #BoolType, v: #NatType) => h(v);
+
+#{node = Rec}
+let /m: (c: #BoolType) -> /One =
+    (c: #BoolType) =>
+        /One {
+            (u: #NatType) =>
+                #{goal = #BoolType}
+                match u
+                | 0 => true
+                | k + 1 => /at(#{field = Struct(/One, 0)} /m(c).0, ${handed})
+                end };
+"#;
+
+// A member's field handed on is the member at that path, whatever arguments its head holds: `at` applies the field `f` of `m(c)` to what stands beside it, so the recursion descends where that is below `u`, and does not where it is `u` itself.
+//
+// Mutation-checked: with the projection taking what it is handed once its head is typed (`infer_within`, `curios-cert/src/certifier/infer.rs`), the head's argument has cleared it, and `m` handed `k` is unfounded.
+#[test]
+fn a_members_field_handed_on_is_graded_at_its_path_whatever_its_head_holds() {
+    for (handed, totality) in [("k", Totality::Total), ("u", Totality::Unfounded)] {
+        let certified =
+            text_certified(&fill!(A_MEMBERS_FIELD_HANDED_ON_PAST_ITS_ARGUMENTS, handed));
+
+        assert_eq!(
+            certified.certification().totality(&global("m")),
+            Some(totality),
+            "`{handed}`"
+        );
+    }
+}

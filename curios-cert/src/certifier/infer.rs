@@ -149,7 +149,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
             };
 
             if !spine_head && !certifier.calls.take_stored(term) {
-                match certifier.calls.take_handed(free) {
+                match certifier.calls.take_handed(term) {
                     Some(handed) => certifier.record_handed(free, None, &handed)?,
                     None => certifier.record_call(free, &[])?,
                 }
@@ -185,7 +185,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                         .all(|step| matches!(step, Segment::Arguments(_))) =>
                 {
                     let free = var.as_free()?;
-                    Some((*free, certifier.calls.take_handed(free)?))
+                    Some((*free, certifier.calls.take_handed(term)?))
                 }
                 _ => None,
             });
@@ -351,6 +351,10 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 steps.extend(later);
                 certifier.calls.set_later(steps);
             }
+            // A field of a member handed where its callee applies it takes what it is handed before its head is typed, as an application does before its arguments are, so nothing typed inside the head clears it.
+            let handed = (!spine_head && !stored)
+                .then(|| certifier.calls.take_handed(term))
+                .flatten();
             certifier.calls.set_spine_head();
             let head_type = infer(certifier, head);
             // A head answered from the memo takes none, so none outlives it.
@@ -362,7 +366,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                     && let Some(free) = var.as_free()
                 {
                     // A field of a member handed where its callee applies it is the member at that path, handed what the callee applies of it ([`Calls::hand`](super::Calls::hand)).
-                    match certifier.calls.take_handed(free) {
+                    match handed {
                         Some(handed) => {
                             let given = steps
                                 .iter()
