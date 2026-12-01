@@ -638,7 +638,7 @@ impl<D: Driver> Walk<'_, D> {
         self.walks(&rest)
     }
 
-    /// Walk an application of a definition to every argument its leading lambdas take, `given`, where it is handed to a definition that applies it as `applied` grades: each argument is handed what the part each application reaches applies of it ([`handed_within`]), beside what the application's own call hands it, and is walked as any term is where that claims nothing. An argument any other way is walked as it stands.
+    /// Walk an application of a definition to every argument its leading lambdas take, `given`, where it is handed to a definition that applies it as `applied` grades: each argument is handed what the part each application reaches applies of it ([`handed_within`]), beside what the application's own call hands it, and is walked as any term is where either claims nothing ([`Applied::by_both`]). An argument any other way is walked as it stands.
     fn walk_within(
         &mut self,
         argument: &Term,
@@ -670,7 +670,7 @@ impl<D: Driver> Walk<'_, D> {
             Answer::Held,
         )?;
         for ((argument, own), within) in given.iter().zip(own).zip(within) {
-            let handed = within.map(|within| within.beside(own.unwrap_or_default()));
+            let handed = Applied::by_both(own, within);
             // An application nests as deep as the type it is the witness of is written.
             recurse(|| self.walk_argument(argument, handed.as_ref()))?;
         }

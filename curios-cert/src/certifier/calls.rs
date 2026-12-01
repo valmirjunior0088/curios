@@ -611,7 +611,7 @@ impl Certifier<'_> {
         graded.map(|()| by_position)
     }
 
-    /// Hand each of `given`, the arguments `callee`'s leading lambdas are applied to, what the application is handed in turn where its own callee applies it as `within` grades ([`handed_within`]), for each member whose body holds it, beside what the call itself hands them, `handed`: where that speaks of the application for a member, an argument is handed both, and nothing where it claims nothing there, as the elaborator's walk hands them.
+    /// Hand each of `given`, the arguments `callee`'s leading lambdas are applied to, what the application is handed in turn where its own callee applies it as `within` grades ([`handed_within`]), for each member whose body holds it, beside what the call itself hands them, `handed`: where that speaks of the application for a member, an argument is handed both, and nothing where either claims nothing there ([`Applied::by_both`]), as the elaborator's walk hands them.
     pub(super) fn hand_within(
         &mut self,
         callee: &Global,
@@ -646,9 +646,7 @@ impl Certifier<'_> {
                             let at = held.iter().position(|(graded, _)| graded == frame)?;
                             Some(held.remove(at).1)
                         });
-                        let applied =
-                            through.map(|through| through.beside(own.unwrap_or_default()));
-                        if let Some(applied) = applied {
+                        if let Some(applied) = Applied::by_both(own, through) {
                             slot.get_or_insert_with(Vec::new).push((*frame, applied));
                         }
                     }

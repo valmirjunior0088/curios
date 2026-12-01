@@ -847,3 +847,119 @@ fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summ
         });
     }
 }
+
+/// What every program below shares: a proof that reaches `loops`, so `loops` has to be total, and the lemma pieces a proof of `False` is made of where it is taken for total while being its own negation.
+const READS_LOOPS: &str = "
+        let Proved(c: Bool) -> True =>
+            match loops(c) | true => True/qed() | false => True/qed() end;
+
+        print(\"ok\")";
+
+// An argument of an application that is handed on is handed what both routes state, and nothing where either states nothing. `make` calls `f` through `keep`, a use its summary states nothing of, and `read` reads a field of `make`'s record and applies nothing: the lambda still runs where `make` is called, so a recursion in it is a call `loops` makes, at an argument that does not descend. The same holds of `loops` handed bare. The ticket is `xboard/tickets/totality/2026_12_01_an_argument_of_an_application_handed_to_a_definition_that_applies_nothing_of_it_is_read_as_applied_nowhere_where_the_applications_own_callee_uses_it_otherwise`.
+//
+// Mutation-checked: with `Applied::by_both` (`curios-analysis/src/totality/grade.rs`) reading a route that states nothing as one that applies nothing, each refusal below is admitted.
+#[test]
+fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
+    let program = format!(
+        "use /std/{{Nat, Bool, print}};
+        use /std/Bool/{{True, xor}};
+
+        struct Held: Type {{ value: Bool }}
+
+        let keep(g: (Nat) -> Bool) -> (Nat) -> Bool => g;
+
+        let make(_: Nat, f: (Nat) -> Bool, k: Nat) -> Held => Held {{ value = keep(f)(k) }};
+
+        let read(e: Held) -> Bool => e.value;
+
+        let constant(_: Nat) -> Bool => true;
+
+        let loops(c: Bool) -> Bool =>
+            match c
+            | false => true
+            | true => xor(read(make(0, (_) => c, 0)), true)
+            end;
+        {READS_LOOPS}"
+    );
+    let held = control(&program, b"ok");
+    let partial = |refusals: Refusals| {
+        refusals
+            .by_elaborator_in("/Proved", |error| {
+                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+            })
+            .by_certifier_in("/Proved", |error| {
+                matches!(error, curios_cert::Error::NotTotal { .. })
+            });
+    };
+
+    // A recursion inside the lambda.
+    partial(held.refused(&[("(_) => c, 0", "(_) => loops(c), 0")]));
+    // The member itself, bare, in the lambda's place.
+    partial(held.refused(&[
+        ("let loops(c: Bool) -> Bool", "let loops(n: Nat) -> Bool"),
+        ("match c\n            | false => true\n            | true => xor(read(make(0, (_) => c, 0)), true)", "match n\n            | 0 => true\n            | _ + 1 => xor(read(make(0, loops, n)), true)"),
+        ("let Proved(c: Bool)", "let Proved(c: Nat)"),
+    ]));
+    // Where `make`'s summary does state its use of `f`, the recursion was always counted.
+    partial(held.refused(&[
+        ("keep(f)(k)", "f(k)"),
+        ("(_) => c, 0", "(_) => loops(c), 0"),
+    ]));
+}
+
+// The same where the definition the application is handed to does apply a field of it, one that uses the argument nowhere, and the application's own callee states nothing of the argument because its leading lambdas apply it at more argument lists than a summary keeps: sixty-five, where at sixty-four the summary states them and the recursion is counted by it.
+//
+// Mutation-checked: as the test above; at sixty-five alone the refusal is admitted.
+#[test]
+fn an_argument_its_own_call_applies_past_the_bound_is_walked_as_any_term() {
+    let applied = |count: usize| {
+        let lists = ["0", "d", "b", "a"];
+        let mut calls = vec!["f(b, a, a, a)".to_string()];
+        for x in lists {
+            for y in lists {
+                for z in lists {
+                    calls.push(format!("f(a, {x}, {y}, {z})"));
+                }
+            }
+        }
+        calls[calls.len() - count..]
+            .iter()
+            .rev()
+            .fold("true".to_string(), |chain, call| {
+                format!("xor({call}, {chain})")
+            })
+    };
+    let program = |count: usize| {
+        format!(
+            "use /std/{{Nat, Bool, print}};
+        use /std/Bool/{{True, xor}};
+
+        struct Runner: Type {{ all: Bool, one: Bool, go: (Nat) -> Bool }}
+
+        let run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
+            Runner {{ all = {}, one = f(a, b, d, a), go(_) => false }};
+
+        let drive(r: Runner) -> Bool =>
+            match r.go(0) | false => r.one | true => true end;
+
+        let loops(c: Bool) -> Bool =>
+            match c
+            | false => true
+            | true => xor(drive(run((_, _, _, _) => c, 0, 0, 0)), true)
+            end;
+        {READS_LOOPS}",
+            applied(count)
+        )
+    };
+
+    for count in [64, 65] {
+        control(&program(count), b"ok")
+            .refused(&[("(_, _, _, _) => c", "(_, _, _, _) => loops(c)")])
+            .by_elaborator_in("/Proved", |error| {
+                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+            })
+            .by_certifier_in("/Proved", |error| {
+                matches!(error, curios_cert::Error::NotTotal { .. })
+            });
+    }
+}

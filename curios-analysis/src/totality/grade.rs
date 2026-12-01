@@ -449,7 +449,12 @@ impl Applied {
         self.itself.is_empty() && self.fields.iter().all(|(_, applied)| applied.is_empty())
     }
 
-    /// `self` with every application `other` states beside its own: what an argument two routes reach is handed.
+    /// What an argument two routes reach is handed, `own` by the call it is an argument of and `within` by the definition that call's application is handed to in turn: every application either states, and nothing where either states nothing. A route that states nothing may run the argument in a way no summary holds, whatever the other states, so the argument is then walked as any term is, every call in it counted. The one statement of it, for both checkers.
+    pub fn by_both(own: Option<Applied>, within: Option<Applied>) -> Option<Applied> {
+        Some(within?.beside(own?))
+    }
+
+    /// `self` with every application `other` states beside its own.
     pub fn beside(mut self, other: Applied) -> Applied {
         self.itself.extend(other.itself);
         for (path, applied) in other.fields {
