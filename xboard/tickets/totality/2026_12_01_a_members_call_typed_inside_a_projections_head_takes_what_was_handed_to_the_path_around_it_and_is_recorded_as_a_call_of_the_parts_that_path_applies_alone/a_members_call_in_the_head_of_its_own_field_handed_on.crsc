@@ -1,0 +1,80 @@
+-- `/m(x, c).g(0)` is, at `c` true, the negation of `/m(/m(x, c), c).f(0)`, and the outer `f` runs its record's `g`, which is the same value again. The field `f` of the outer call is handed to `/at`, which applies it. The certifier keeps what a callee applies of a member's path by the member's name, for the next path rooted there, and types a projection's head before it takes that: so the inner call `/m(x, c)`, an argument of the head, takes it, and is recorded as a call of `/m`'s leading lambdas and of `f` alone, where its record escapes into the outer call and its `g` runs. The cycle through `g` is never recorded. `/case`, `/step` and `/no` are the proof of `False` that follows.
+struct /Two: pub Type {
+    f: (#NatType) -> #BoolType,
+    g: (#NatType) -> #BoolType,
+}
+
+let /at: (h: (u: #NatType) -> #BoolType) -> #BoolType =
+    (h: (u: #NatType) -> #BoolType) => h(0);
+
+let /base: /Two =
+    /Two { (u: #NatType) => true, (u: #NatType) => true };
+
+#{node = Rec}
+let /m: (x: /Two, c: #BoolType) -> /Two =
+    (x: /Two, c: #BoolType) =>
+        /Two {
+            (u: #NatType) => (#{field = Struct(/Two, 1)} x.1)(u),
+            (u: #NatType) =>
+                #{goal = #BoolType}
+                match c
+                | false => true
+                | true => #BoolXor(/at(#{field = Struct(/Two, 0)} /m(/m(x, c), c).0), true)
+                end };
+
+let /case: (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) ->
+    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+    /std/Eq/Eq(#BoolType)(
+        #{goal = #BoolType} match c | false => true | true => X(c) end,
+        X(c)) =
+    (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) =>
+        #{
+            goal =
+                #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                /std/Eq/Eq(#BoolType)(
+                    #{goal = #BoolType} match c | false => true | true => X(c) end,
+                    X(c))}
+        match c
+        | false =>
+            #{
+                goal =
+                    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                    /std/Eq/Eq(#BoolType)(true, X(false))}
+            match h end
+        | true =>
+            (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                @#BoolType,
+                @X(true))
+        end;
+
+let /step: (c: #BoolType, h: /sys/Bool/Holds(c)) ->
+    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+    /std/Eq/Eq(#BoolType)(
+        (#{field = Struct(/Two, 1)} /m(/base, c).1)(0),
+        #BoolXor((#{field = Struct(/Two, 1)} /m(/base, c).1)(0), true)) =
+    (c: #BoolType, h: /sys/Bool/Holds(c)) =>
+        /case(c, h, (y: #BoolType) =>
+            #BoolXor(/at(#{field = Struct(/Two, 0)} /m(/m(/base, y), y).0), true));
+
+let /no: (
+    b: #BoolType,
+    e:
+        #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+        /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) -> #{node = InductType} /sys/Bool/False() =
+    (
+        b: #BoolType,
+        e:
+            #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+            /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) =>
+        #{goal = #{node = InductType} /sys/Bool/False()}
+        match b
+        | false =>
+            #{goal = #{node = InductType} /sys/Bool/False()} match e end
+        | true => #{goal = #{node = InductType} /sys/Bool/False()} match e end
+        end;
+
+let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> #{node = InductType} /sys/Bool/False() =
+    (c: #BoolType, h: /sys/Bool/Holds(c)) =>
+        /no((#{field = Struct(/Two, 1)} /m(/base, c).1)(0), /step(c, h));
+
+/absurd(true, #{node = Variant} /sys/Bool/True/qed())
