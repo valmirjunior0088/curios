@@ -2,8 +2,6 @@
 //!
 //! Agreement is worth asserting precisely because the implementations are separate. If the certifier simply called this reducer the tests would be tautologies; because it does not, a divergence here is a real disagreement about what a term computes to, and one of the two is wrong.
 //!
-//! The known *deliberate* divergence is internal to reduction and invisible in the result: a match arm binds a projection of the scrutinee here and the payload itself there. Both land on the same weak-head normal form, which is exactly what these assertions pin.
-//!
 //! One case puts an arm's equation in, where the two sides meet it through different doors: the certifier through its arm rule, which is all its public surface offers, and the elaborator through the reducer under the equation registered as an arm registers it.
 
 use {

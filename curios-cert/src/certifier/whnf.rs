@@ -920,9 +920,7 @@ fn tested(certifier: &mut ByValue, stuck: &Term) -> Result<Option<Term>, ReduceE
 
 /// Iota: dispatch a `match` on the value `forced` its scrutinee reduced to.
 ///
-/// An arm binds that value's payload components directly. They are themselves unreduced — a `Variant` is a weak-head normal form whose sub-terms this strategy never entered — so binding them is call-by-name, not call-by-value.
-///
-/// The elaborator instead binds each arm to a *projection of the scrutinee as written*, because a reduced payload can carry annotation holes its zonker would then have to solve. The certifier has no zonker and no holes, so it takes the direct route.
+/// An arm binds that value's payload components directly, as the elaborator's does. They are themselves unreduced — a `Variant` is a weak-head normal form whose sub-terms this strategy never entered — so binding them is call-by-name, not call-by-value.
 fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
     match cases {
         Cases::Bool {
