@@ -251,7 +251,7 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
     );
 }
 
-// A block forcing keeps folded is read by its tail opened over its members. `S`'s field is a local group closed over `X` whose tail is a call of its own member, which forcing hands back as the block: read whole at `Mixed`, `G`, holding an `S` of itself, would be refused though the group puts `X` in a tuple alone, where the same group under a type former or written at the top level is read by its summary. The second program's tail is a `match` stuck on `n` whose arm calls the member, and the third is a definition returning its local helper's call.
+// A block is read by its tail: by the call forcing opens it to where its tail reaches one that sticks, and by that tail opened over its members where forcing keeps it whole. `S`'s field is a local group closed over `X` whose tail is a call of its own member, which forcing hands back as that call: read whole at `Mixed`, `G`, holding an `S` of itself, would be refused though the group puts `X` in a tuple alone, where the same group under a type former or written at the top level is read by its summary. The second program's tail is a `match` stuck on `n` whose arm calls the member, and the third is a definition returning its local helper's call.
 #[test]
 fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     let bare = r#"

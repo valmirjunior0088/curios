@@ -45,6 +45,8 @@ mod independence_tests;
 #[cfg(test)]
 mod intrinsic_tests;
 #[cfg(test)]
+mod kept_call_tests;
+#[cfg(test)]
 mod occurrence_tests;
 #[cfg(test)]
 mod paradox_tests;

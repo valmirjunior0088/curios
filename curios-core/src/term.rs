@@ -313,12 +313,24 @@ impl Term {
         .is_break()
     }
 
-    /// Whether this term mentions a member of `group` — anywhere, at any depth.
+    /// Whether this term mentions a member of `group` — anywhere, at any depth: [`Term::try_rec_members`] asked of one group.
+    pub fn mentions_rec_member(&self, group: &RecGroup) -> bool {
+        self.try_rec_members(|found| match found == group {
+            true => ControlFlow::Break(()),
+            false => ControlFlow::Continue(()),
+        })
+        .is_break()
+    }
+
+    /// Put to `visit` the group of each member this term mentions — anywhere, at any depth — until it breaks: one walk, however many groups are asked after. A group is put once for each node that selects a member of it.
     ///
     /// A member reference materializes as a `Rec` node carrying the whole group with a projecting tail, so this is a structural question about what a term *says*, not a judgment about what it means. That is why both reducers may share it while writing their own rules around it: like [`reduce_intrinsic`](crate::reduce_intrinsic), it cannot admit anything on its own — the rule that consults it decides, and there are deliberately two of those.
     ///
     /// Iterative and pointer-deduplicated, like [`Term::any_universe_meta`]: the terms this runs on are reducts, which may be data-shaped.
-    pub fn mentions_rec_member(&self, group: &RecGroup) -> bool {
+    pub fn try_rec_members<B>(
+        &self,
+        mut visit: impl FnMut(&RecGroup) -> ControlFlow<B>,
+    ) -> ControlFlow<B> {
         let mut seen: HashSet<*const Node> = HashSet::new();
         self.try_walk(
             &mut seen,
@@ -326,14 +338,13 @@ impl Term {
                 if !seen.insert(Rc::as_ptr(&term.inner)) {
                     return ControlFlow::Continue(Enter::Skip(()));
                 }
-                if term.as_rec_proj().is_some_and(|(found, _)| found == group) {
-                    return ControlFlow::Break(());
+                if let Some((found, _)) = term.as_rec_proj() {
+                    visit(found)?;
                 }
                 ControlFlow::Continue(Enter::Descend)
             },
             |_, _, _| (),
         )
-        .is_break()
     }
 
     /// Whether this term holds a `Rec` node at all — anywhere, at any depth. The cheap precheck before a display pass that would otherwise gather every recursive definition in scope to look for one.

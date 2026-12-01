@@ -373,6 +373,56 @@ fn the_closed_machine_folds_a_call_restuck_under_a_reached_head_as_the_strategy_
     }
 }
 
+/// The call the closed machine keeps is the strategy's, the last whose group the stuck form names: `member(3)`, which descends to zero and is stuck there on the opaque `g`, is `member(0)`, where the recursion answers its own call and where it hands its match to `pick`, another group's function, and is stuck in that function's answer.
+///
+/// No step leaves an argument to evaluate, which the machine does before the call and the strategy after it.
+///
+/// Mutation-checked: with a folded call answered by a guard as a stuck form is, the machine hands back `member(3)`.
+#[test]
+fn the_closed_machine_keeps_the_last_call_its_stuck_form_names_as_the_strategy_does() {
+    let declare = |certifier: &mut Certifier| {
+        declare_g(certifier);
+        declared(
+            certifier,
+            "#{node = Rec}\nlet /pick: (n: #NatType, value: #NatType) -> #NatType = (n: #NatType, value: #NatType) => #{goal = #NatType} match n | 0 => value | pred + 1 => /pick(pred, value) end;",
+        );
+    };
+    let straight = "#{goal = #NatType} match n | 0 => #{goal = #NatType} match /g(0) | 0 => 0 | pred + 1 => member(pred) end | pred + 1 => member(pred) end";
+
+    for (label, body) in [
+        ("its own answer", straight.to_string()),
+        (
+            "another function's answer",
+            fill!("/pick(0, ${straight})", straight),
+        ),
+    ] {
+        let member = fill!(
+            "#{node = Rec} (let member: (n: #NatType) -> #NatType = (n: #NatType) => ${body}; member)",
+            body,
+        );
+        let call = term(&fill!("(${member})(3)", member = member.as_str()));
+
+        let mut machined = certifier();
+        declare(&mut machined);
+        let mut strategy = strategy_certifier();
+        declare(&mut strategy);
+
+        let kept = machined
+            .reduce_forced(call.clone())
+            .expect("the machine reduces");
+        assert_eq!(
+            kept,
+            term(&fill!("(${member})(0)", member = member.as_str())),
+            "{label}"
+        );
+        assert_eq!(
+            Ok(kept),
+            strategy.reduce_forced(call),
+            "{label}: the machine and the strategy disagreed"
+        );
+    }
+}
+
 /// **A host call's operands stand as the strategy leaves them.**
 ///
 /// `whnf` leaves a `Foreign` node whole — it is one of the shapes its loop stops on without entering — and conversion reads it that way: "A host call is its declaration and its operands, and reduction leaves both as they were posed". The machine evaluates every operand before rebuilding the node, which the module documentation defends for *substituted* positions by confluence; a node reduction stands on is not one, and the two evaluators then spell one closed term two ways.

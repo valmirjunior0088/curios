@@ -202,9 +202,9 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
     ));
 }
 
-// Forcing a block whose tail reaches the call of another group's member keeps that call as it stands, in both reducers, where one unfolding of it re-sticks on its own group: unfolded, it would be its body at the call's argument, which a reader would read again on every path that reaches it. A block whose tail reaches its own sibling's re-stuck call is handed back whole, forcing keeping the forced term's group as it always has. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone. Mutation-checked: with the other group's call unfolded, as when the re-stick question was asked of the forced term's group alone, the first block forces to `countdown`'s body stuck on `x`; with a sibling's call kept as another group's is, the second forces to `countdown(x)`.
+// Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a block whose tail reaches another group's call forces to that call, and one whose tail reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone. Mutation-checked: with the earliest entry of a group kept over the last, the second block is handed back.
 #[test]
-fn forcing_keeps_another_groups_restuck_call_and_hands_back_its_own() {
+fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {
     let mut context = context();
     let n = context.fresh(Some("n"));
     let m = context.fresh(Some("m"));
@@ -251,18 +251,283 @@ fn forcing_keeps_another_groups_restuck_call_and_hands_back_its_own() {
         Ok(Term::apply(inner, [Term::free_var(&x)]))
     );
 
-    let siblings = Term::rec(
-        [
-            (first, caller, calling(Term::free_var(&countdown))),
-            (countdown, arrow, counting),
-        ],
+    let siblings = vec![
+        (first, caller, calling(Term::free_var(&countdown))),
+        (countdown, arrow, counting),
+    ];
+    let reaching = Term::rec(
+        siblings.clone(),
         Term::apply(Term::free_var(&first), [Term::free_var(&x), nat(0)]),
     );
-    agree(siblings.clone());
-    assert_eq!(certifier().reduce_forced(siblings.clone()), Ok(siblings));
+    agree(reaching.clone());
+    assert_eq!(
+        certifier().reduce_forced(reaching),
+        Ok(Term::apply(
+            Term::rec_proj(RecGroup::closing(siblings), 1),
+            [Term::free_var(&x)]
+        ))
+    );
 }
 
-// A member answering a record is called through its field, as a recursive witness's method is. The call computes to its literal, and on a variable stays the folded call in both reducers, forced or reached as an operand: the record the member answers is no progress past which the field's call may restick.
+// A call that takes its arms before it sticks is kept where they leave it, in both reducers, a function's and a method's alike: `moving(x + 2, y)` is `moving(x, y + 1 + 1)`, with the accumulator its arms wrote. Forcing the call kept hands it back. Mutation-checked: with the earliest call of a group kept over the last, the call begun with is handed back.
+#[test]
+fn a_call_that_takes_its_arms_is_kept_where_they_leave_it() {
+    let mut context = context();
+    let [n, acc, pred, moving, x, y] =
+        ["n", "acc", "pred", "moving", "x", "y"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let mover = nominal("Mover");
+    let more = |term: Term, by: usize| Term::intrinsic(Intrinsic::nat_add(term, nat(by)));
+    let moved = |callee: Term| {
+        Term::func(
+            [(n, nat_type.clone()), (acc, nat_type.clone())],
+            Term::nat_match(
+                Term::free_var(&n),
+                nat_type.clone(),
+                Term::free_var(&acc),
+                &pred,
+                Term::apply(
+                    callee,
+                    [Term::free_var(&pred), more(Term::free_var(&acc), 1)],
+                ),
+            ),
+        )
+    };
+
+    let function = Term::rec_proj(
+        RecGroup::closing(vec![(
+            moving,
+            Term::func_type(
+                [(n, nat_type.clone()), (acc, nat_type.clone())],
+                nat_type.clone(),
+            ),
+            moved(Term::free_var(&moving)),
+        )]),
+        0,
+    );
+    let method = Term::proj_struct(
+        Term::rec_proj(
+            RecGroup::closing(vec![(
+                moving,
+                Term::struct_type(mover, Vec::<Term>::new()),
+                Term::struct_(
+                    mover,
+                    Vec::<Term>::new(),
+                    [moved(Term::proj_struct(Term::free_var(&moving), mover, 0))],
+                ),
+            )]),
+            0,
+        ),
+        mover,
+        0,
+    );
+
+    for callee in [function, method] {
+        let call = |n: Term, acc: Term| Term::apply(callee.clone(), [n, acc]);
+        let begun = call(more(Term::free_var(&x), 2), Term::free_var(&y));
+        let left = call(Term::free_var(&x), more(more(Term::free_var(&y), 1), 1));
+
+        agree(begun.clone());
+        assert_eq!(certifier().reduce_forced(begun), Ok(left.clone()));
+        agree(left.clone());
+        assert_eq!(certifier().reduce_forced(left.clone()), Ok(left));
+    }
+}
+
+/// Force `term` both ways over `declared`, a global with its type and its value, and require the same answer, which forced again is itself.
+fn agreed_over((name, type_, value): (Global, Term, Term), term: Term) -> Term {
+    let mut context = context();
+    let mut certifier = certifier();
+    context.define_declaring(&name, &type_, &value, &DefinitionKind::Authored);
+    certifier
+        .define(&name, &type_, &value, &UniverseContext::default())
+        .expect("a name is declared once");
+
+    let kept = certifier.reduce_forced(term.clone()).expect("it forces");
+    assert_eq!(
+        super::reduce_forced(&mut context, term),
+        Ok(kept.clone()),
+        "the elaborator and the certifier disagree"
+    );
+    assert_eq!(
+        super::reduce_forced(&mut context, kept.clone()),
+        Ok(kept.clone())
+    );
+    assert_eq!(certifier.reduce_forced(kept.clone()), Ok(kept.clone()));
+
+    kept
+}
+
+// A recursion that hands its match to another group's function sticks in that function's answer, on its own recursion: both reducers keep its own last call, `through(x)` of `through(x + 2)`, and neither the stuck form nor the first. Mutation-checked: with only the last call unfolded asked after, the stuck form is handed back.
+#[test]
+fn a_recursion_stuck_in_another_groups_answer_keeps_its_own_last_call() {
+    let mut context = context();
+    let [n, value, pred, pick, through, x] =
+        ["n", "value", "pred", "pick", "through", "x"].map(|hint| context.fresh(Some(hint)));
+    let picking = Global::Authored(Qualifier::from(["pick"]));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let pick_type = Term::func_type(
+        [(n, nat_type.clone()), (value, nat_type.clone())],
+        nat_type.clone(),
+    );
+    let picks = Term::rec_proj(
+        RecGroup::closing(vec![(
+            pick,
+            pick_type.clone(),
+            Term::func(
+                [(n, nat_type.clone()), (value, nat_type.clone())],
+                Term::nat_match(
+                    Term::free_var(&n),
+                    nat_type.clone(),
+                    Term::free_var(&value),
+                    &pred,
+                    Term::apply(
+                        Term::free_var(&pick),
+                        [Term::free_var(&pred), Term::free_var(&value)],
+                    ),
+                ),
+            ),
+        )]),
+        0,
+    );
+    let recursion = Term::rec_proj(
+        RecGroup::closing(vec![(
+            through,
+            Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+            Term::func(
+                [(n, nat_type.clone())],
+                Term::apply(
+                    Term::instance(picking, Universes::default()),
+                    [
+                        nat(0),
+                        Term::nat_match(
+                            Term::free_var(&n),
+                            nat_type.clone(),
+                            nat(0),
+                            &pred,
+                            Term::apply(Term::free_var(&through), [Term::free_var(&pred)]),
+                        ),
+                    ],
+                ),
+            ),
+        )]),
+        0,
+    );
+
+    let call = |argument: Term| Term::apply(recursion.clone(), [argument]);
+    let begun = call(Term::intrinsic(Intrinsic::nat_add(
+        Term::free_var(&x),
+        nat(2),
+    )));
+    assert_eq!(
+        agreed_over((picking, pick_type, picks), begun),
+        call(Term::free_var(&x))
+    );
+}
+
+// Where the stuck form names several groups the chain entered, both reducers keep the last call unfolded among theirs: `both(x)`, which is `each(both, x)`, is stuck on a form that names the two, and is the call of `each`. Mutation-checked: with the earliest call among them kept, `both(x)` is handed back.
+#[test]
+fn of_several_groups_a_stuck_form_names_the_last_entered_keeps_its_call() {
+    let mut context = context();
+    let [f, n, pred, each, both, x] =
+        ["f", "n", "pred", "each", "both", "x"].map(|hint| context.fresh(Some(hint)));
+    let eaching = Global::Authored(Qualifier::from(["each"]));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
+    let each_type = Term::func_type(
+        [(f, arrow.clone()), (n, nat_type.clone())],
+        nat_type.clone(),
+    );
+    let eaches = Term::rec_proj(
+        RecGroup::closing(vec![(
+            each,
+            each_type.clone(),
+            Term::func(
+                [(f, arrow.clone()), (n, nat_type.clone())],
+                Term::nat_match(
+                    Term::free_var(&n),
+                    nat_type.clone(),
+                    nat(0),
+                    &pred,
+                    Term::intrinsic(Intrinsic::nat_add(
+                        Term::apply(Term::free_var(&f), [Term::free_var(&pred)]),
+                        Term::apply(
+                            Term::free_var(&each),
+                            [Term::free_var(&f), Term::free_var(&pred)],
+                        ),
+                    )),
+                ),
+            ),
+        )]),
+        0,
+    );
+    let recursion = Term::rec_proj(
+        RecGroup::closing(vec![(
+            both,
+            arrow,
+            Term::func(
+                [(n, nat_type)],
+                Term::apply(
+                    Term::instance(eaching, Universes::default()),
+                    [Term::free_var(&both), Term::free_var(&n)],
+                ),
+            ),
+        )]),
+        0,
+    );
+
+    let begun = Term::apply(recursion.clone(), [Term::free_var(&x)]);
+    assert_eq!(
+        agreed_over((eaching, each_type, eaches.clone()), begun),
+        Term::apply(eaches, [recursion, Term::free_var(&x)])
+    );
+}
+
+// A call nothing unfolds ends its chain and is kept by both reducers, though an earlier call of its group was unfolded: `down(1)` reaches `held(0)`, whose member is a function only where `x` is known. Mutation-checked: with the form the chain ends on asked after whether or not it is a call, `down(0)` is kept.
+#[test]
+fn a_call_nothing_unfolds_is_kept_over_the_one_that_reached_it() {
+    let mut context = context();
+    let [n, pred, down, held, x] =
+        ["n", "pred", "down", "held", "x"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let arrow = Term::func_type([(n, nat_type.clone())], nat_type.clone());
+    let group = RecGroup::closing(vec![
+        (
+            down,
+            arrow.clone(),
+            Term::func(
+                [(n, nat_type.clone())],
+                Term::nat_match(
+                    Term::free_var(&n),
+                    nat_type.clone(),
+                    Term::apply(Term::free_var(&held), [nat(0)]),
+                    &pred,
+                    Term::apply(Term::free_var(&down), [Term::free_var(&pred)]),
+                ),
+            ),
+        ),
+        (
+            held,
+            arrow.clone(),
+            Term::nat_match(
+                Term::free_var(&x),
+                arrow,
+                Term::func([(n, nat_type)], Term::free_var(&n)),
+                &pred,
+                Term::free_var(&down),
+            ),
+        ),
+    ]);
+
+    let begun = Term::apply(Term::rec_proj(group.clone(), 0), [nat(1)]);
+    let kept = Term::apply(Term::rec_proj(group, 1), [nat(0)]);
+    agree(begun.clone());
+    assert_eq!(certifier().reduce_forced(begun), Ok(kept.clone()));
+    agree(kept.clone());
+    assert_eq!(certifier().reduce_forced(kept.clone()), Ok(kept));
+}
+
+// A member answering a record is called through its field, as a recursive witness's method is. The call computes to its literal, and on a variable stays the folded call in both reducers, forced or reached as an operand: the record the member answers is no progress past which the field's call may restick. A block whose tail is the call forces to it.
 #[test]
 fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
     let mut context = context();
@@ -299,7 +564,17 @@ fn recursion_through_a_field_agrees_to_a_literal_and_stays_folded_otherwise() {
 
     let restuck = Term::rec(group.clone(), call(Term::free_var(&x)));
     agree(restuck.clone());
-    assert_eq!(certifier().reduce_forced(restuck.clone()), Ok(restuck));
+    assert_eq!(
+        certifier().reduce_forced(restuck),
+        Ok(Term::apply(
+            Term::proj_struct(
+                Term::rec_proj(RecGroup::closing(group.to_vec()), 0),
+                count,
+                0
+            ),
+            [Term::free_var(&x)]
+        ))
+    );
 
     let operand = Term::rec(
         group,

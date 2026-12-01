@@ -50,6 +50,7 @@ use {
     std::{
         cmp::Reverse,
         collections::{BTreeSet, HashMap},
+        ops::ControlFlow,
         rc::Rc,
     },
 };
@@ -537,13 +538,13 @@ fn unfold_rec_proj(context: &mut Context, proj: Proj) -> Result<Option<Term>, Re
 
 /// Force a `rec` group in WHNF position. The main loop treats a `Rec` node as a normal form, so an eliminator that demands its value unfolds it here and re-reduces, repeating if the opened tail is itself a `rec`. A non-productive group spins until the step budget runs out — exactly as a top-level `rec` does.
 ///
-/// The force either reaches a value some eliminator can absorb or returns the input unchanged. What it keeps is decided by whether the unfolding got anywhere, and there are two ways for it to have done so: a **head constructor** is progress by productivity, and a reduct **free of the group** is progress by termination. Only a reduct that is still neutral *and* still mentions the group is an unfolding that achieved nothing — the restuck case — and there the folded spelling stays the canonical normal form.
+/// The force either reaches a value some eliminator can absorb or keeps a call it unfolded. What it keeps is decided by whether an unfolding got anywhere, and there are three ways for it to have done so: a **head constructor** is progress by productivity, a reduct **free of the group** is progress by termination, and **another call** is progress by computation, its match taken apart. So of the calls it unfolds, the force keeps the last whose group the neutral form it ends on still names, and that form where it names none: what is discarded is the unfolding of the call kept, which is its body stuck at the call's arguments, and which a reader would read again on every path that reaches it where it reads the call once, by its group ([`Unfolded`]).
 ///
 /// Testing the head alone would conflate *neutral because stuck* with *neutral because that is the answer*: `go(0, acc)` reduces correctly to `acc`, and throwing that bare `Var` away would make the base case of any lemma about an accumulator unprovable in decided form. Testing occurrence alone would conflate *restuck* with *productive* and discard `cons(x, go(k, …))`. Each half is load-bearing over the fixed prelude, where thousands of decisions reach each arm.
 ///
-/// The group is `folded`'s own, deliberately: what this protects is the idempotence of forcing *this* term, so the cycle to rule out is the reduct re-mentioning the group whose call was demanded. All three outcomes are idempotent — `force(force(t)) = force(t)` — so what this clause decides is completeness, not whether the reducer stops; the budget spent per iteration already does that.
+/// **Every group is asked alike**, the forced term's own and each one the chain reaches. Asking only whether the forced term's own comes back hands back the call the chain began with, whatever arms it took on the way: `rank(next(r), next(s))` is `rank(r, s)`, and handed back it would convert with nothing it computes to. The call kept is the first a force of it would unfold, so the rule is idempotent — `force(force(t)) = force(t)` — and what it decides is completeness, not whether the reducer stops; the budget spent per iteration already does that. The certifier's `force` keeps the same, and so does the closed machine, by a guard a call.
 ///
-/// A member's call of another group the chain reaches is kept as it stands where one unfolding of it re-sticks on its own group ([`restuck`]): that recursion is stuck on what it is handed as `folded`'s would be, and its unfolding is its body at the call's arguments, which a reader would read again on every path that reaches it, where it reads the call once, by its group. Forcing the call kept hands it back, so the rule stays idempotent; within `folded`'s own group the chain runs on to the test above, so a member re-sticking in a sibling still hands back `folded`. The certifier's `force` keeps the same.
+/// A block is kept where its tail is itself the stuck form. Where its tail reaches a call that sticks, that call is kept as any other is.
 ///
 /// A call of a definition the main loop kept ([`kept_call`]) is its own forced form, neutral as the stuck `match` it unfolds to is: a folded call, as `documentation/design/soundness/conversion-recurrence.md` states one.
 fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
@@ -578,8 +579,7 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
         return force_rec(context, solved);
     }
 
-    let folded = term.clone();
-    let own = demanded_group(context, &folded)?;
+    let mut calls = Unfolded::forced(demanded_group(context, &term)?, &term);
     let mut term = term;
     loop {
         context.spend(Cost::STEP)?;
@@ -591,6 +591,8 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
             continue;
         }
 
+        // The term itself, for a call to be recorded or kept as: one built again from its parts is equal, and what is remembered of a term — its hash, what it mentions — is found again for it.
+        let call = term.clone();
         match Term::unwrap_or_clone(term) {
             Subterm::Rec(rec) => {
                 let tail = unfold_rec(context, rec)?;
@@ -598,38 +600,24 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
             }
             // A call of a definition reduction kept is neutral as the stuck `match` it unfolds to is: plain reduction has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
             Subterm::Apply(apply) if is_call(&Subterm::Apply(apply.clone()).into()) => {
-                return Ok(finished(own.as_ref(), folded, Subterm::Apply(apply).into()));
+                return Ok(calls.kept(Subterm::Apply(apply).into()));
             }
-            // An application no unfolding opens is neutral as a `match` on a variable is, and kept by the same test; a member's call of another group is kept where its own unfolding re-sticks.
-            Subterm::Apply(apply) => {
-                let reached = elsewhere(own.as_ref(), &apply.head);
-                match unfold_rec_apply(context, apply.clone())? {
-                    Some(unfolded) => {
-                        let reduct = reduce(context, unfolded)?;
-                        if reached.is_some_and(|group| stuck_naming(&reduct, &group)) {
-                            return Ok(Subterm::Apply(apply).into());
-                        }
-                        term = reduct;
-                    }
-                    None => {
-                        return Ok(finished(own.as_ref(), folded, Subterm::Apply(apply).into()));
-                    }
+            // An application no unfolding opens is neutral as a `match` on a variable is, and kept by the same test.
+            Subterm::Apply(apply) => match unfold_rec_apply(context, apply)? {
+                Some(unfolded) => {
+                    calls.record(context, call)?;
+                    term = reduce(context, unfolded)?;
                 }
-            }
+                None => return Ok(calls.kept(call)),
+            },
             // A projection of a folded call is that call's path, unfolded and kept by the same test; any other projection no unfolding opens is neutral.
-            Subterm::Proj(proj) => {
-                let reached = elsewhere(own.as_ref(), &proj.head);
-                match unfold_rec_proj(context, proj.clone())? {
-                    Some(unfolded) => {
-                        let reduct = reduce(context, unfolded)?;
-                        if reached.is_some_and(|group| stuck_naming(&reduct, &group)) {
-                            return Ok(Subterm::Proj(proj).into());
-                        }
-                        term = reduct;
-                    }
-                    None => return Ok(finished(own.as_ref(), folded, Subterm::Proj(proj).into())),
+            Subterm::Proj(proj) => match unfold_rec_proj(context, proj)? {
+                Some(unfolded) => {
+                    calls.record(context, call)?;
+                    term = reduce(context, unfolded)?;
                 }
-            }
+                None => return Ok(calls.kept(call)),
+            },
             other => {
                 let neutral = matches!(
                     other,
@@ -646,29 +634,72 @@ fn force_rec(context: &mut Context, term: Term) -> Result<Term, ReduceError> {
                     return Ok(reduct);
                 }
 
-                return Ok(finished(own.as_ref(), folded, reduct));
+                return Ok(calls.kept(reduct));
             }
         }
     }
 }
 
-/// What [`force_rec`] keeps of a neutral `reduct` of `folded`, a call on `own`: it, where `own` is gone from it, and the folded spelling otherwise.
-fn finished(own: Option<&RecGroup>, folded: Term, reduct: Term) -> Term {
-    match own {
-        Some(group) if reduct.mentions_rec_member(group) => folded,
-        _ => reduct,
+/// The calls [`force_rec`] has unfolded: the latest of each group, beside its place among them all.
+///
+/// **A step costs one lookup, and the end at most one walk, whatever the chain has passed through.** A recursive function local to another's body closes over what that body binds, so a chain may reach a new group at every step. Searched in turn, the groups would cost a step what the chain is long; asked after in turn, they would cost the end a walk of the form it reached for each. A group the chain had not reached is charged as the two handles its entry holds.
+struct Unfolded {
+    calls: HashMap<RecGroup, (usize, Term)>,
+    /// How many calls have been recorded: the place the next one takes.
+    recorded: usize,
+}
+
+impl Unfolded {
+    /// The term forced, where it is a call on `group` or its block.
+    fn forced(group: Option<RecGroup>, term: &Term) -> Self {
+        Self {
+            calls: group
+                .into_iter()
+                .map(|group| (group, (0, term.clone())))
+                .collect(),
+            recorded: 1,
+        }
+    }
+
+    /// Record that `call` was unfolded, the latest of its group.
+    fn record(&mut self, context: &Context, call: Term) -> Result<(), ReduceError> {
+        let Some((group, _)) = call.called_member() else {
+            return Ok(());
+        };
+        let group = group.clone();
+        if !self.calls.contains_key(&group) {
+            context.spend(Cost::buffer(2))?;
+        }
+        self.calls.insert(group, (self.recorded, call));
+        self.recorded += 1;
+
+        Ok(())
+    }
+
+    /// What is kept where the force ends on the neutral `reduct`: the last call recorded whose group `reduct` names, and `reduct` where it names none. A folded call no unfolding opens is kept as it stands, being the last there is. Where no call was recorded there is none to come back to, so `reduct` is kept unwalked: most forces end so, on a form no recursion led to.
+    fn kept(self, reduct: Term) -> Term {
+        if self.calls.is_empty() || reduct.is_folded() {
+            return reduct;
+        }
+
+        let mut earlier: Option<&(usize, Term)> = None;
+        let latest = reduct.try_rec_members(|group| match self.calls.get(group) {
+            Some(call) if call.0 + 1 == self.recorded => ControlFlow::Break(call),
+            Some(call) if earlier.is_none_or(|(place, _)| *place < call.0) => {
+                earlier = Some(call);
+                ControlFlow::Continue(())
+            }
+            _ => ControlFlow::Continue(()),
+        });
+
+        match latest.break_value().or(earlier) {
+            Some((_, call)) => call.clone(),
+            None => reduct,
+        }
     }
 }
 
-/// The group a call whose path's next step is `head` is a member's call on, where it is another than `own`: what [`force_rec`] keeps as it stands where one unfolding of it re-sticks.
-fn elsewhere(own: Option<&RecGroup>, head: &Term) -> Option<RecGroup> {
-    head.called_member()
-        .map(|(group, _)| group)
-        .filter(|group| own != Some(*group))
-        .cloned()
-}
-
-/// Whether one unfolding of the folded call `folded`, reduced to `reduct`, re-sticks: a neutral form, no folded call, that still mentions the group `folded` is a call on — the test [`force_rec`] keeps a restuck call folded by, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
+/// Whether one unfolding of the folded call `folded`, reduced to `reduct`, re-sticks: a neutral form, no folded call, that still mentions the group `folded` is a call on — what [`force_rec`] asks of where its chain ends, asked of one step. A head constructor, a reduct free of the group, or another folded call is an unfolding that took its match apart.
 pub fn restuck(context: &mut Context, folded: &Term, reduct: &Term) -> Result<bool, ReduceError> {
     Ok(demanded_group(context, folded)?.is_some_and(|group| stuck_naming(reduct, &group)))
 }
@@ -690,7 +721,7 @@ fn stuck_naming(reduct: &Term, group: &RecGroup) -> bool {
     neutral && reduct.mentions_rec_member(group)
 }
 
-/// The group whose call `folded` is, for [`force_rec`]'s occurrence test.
+/// The group whose call `folded` is, for [`force_rec`]'s first entry ([`Unfolded::forced`]) and for [`restuck`].
 ///
 /// A member selection and a bare `rec` value carry it directly; an application or a field's projection carries it at the root of its call's path, which is where `unfold_rec_apply` and `unfold_rec_proj` already looked — and looking again is a reduction-cache hit rather than a second traversal. `None` for a term that is not a recursive call at all, where nothing can restick and the reduct is kept.
 fn demanded_group(context: &mut Context, folded: &Term) -> Result<Option<RecGroup>, ReduceError> {
@@ -2135,7 +2166,7 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
     }
 }
 
-/// What reduction hands back for a `call` it unfolded to `reduct` since it last made progress: `call` itself where `reduct` is the stuck `match` its unfolding ends on, and `reduct` otherwise. A recursive member's call is kept folded where its unfolding sticks again ([`finished`]); this is that rule for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces, and a pair a stuck term is taken apart into holds the call the problem wrote. The call kept is the first one unfolded since the last arm, field or answer: one its unfolding makes on the way is a helper the problem never wrote. The certifier's `whnf` keeps one by the same test.
+/// What reduction hands back for a `call` it unfolded to `reduct` since it last made progress: `call` itself where `reduct` is the stuck `match` its unfolding ends on, and `reduct` otherwise. A recursive member's call is kept folded where its unfolding sticks again ([`Unfolded`]); this is that rule for every definition, so what reduction hands back of a call follows neither whether its definition names itself nor whether the call was reached at the root, past a field or an arm, or as an operand a fold forces, and a pair a stuck term is taken apart into holds the call the problem wrote. The call kept is the first one unfolded since the last arm, field or answer: one its unfolding makes on the way is a helper the problem never wrote. The certifier's `whnf` keeps one by the same test.
 ///
 /// A recursive item's member is defined as its group's projection, so a call of it steps to the member's call, a normal form here, and never to the `match` its body is stuck on: the member's rule keeps it ([`force_rec`]).
 fn kept_call(call: Option<&Term>, reduct: Term) -> Term {

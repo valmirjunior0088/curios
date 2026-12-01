@@ -1437,7 +1437,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             // A `match` the reduction left stuck, under no binder this walk has not opened, is read as the arms it reduces to at every instance.
             Subterm::Match(matched) if term.reach() == 0 => self.stuck(matched, polarity),
 
-            // A block forcing handed back whole, its tail re-stuck, is read by that tail opened over its members: a member's call there meets the member through its summary, where the block read whole would put every type its group computes at `Mixed`. A bare member is its own tail, and stays a form the walk cannot see through.
+            // A block forcing kept whole, its own tail the stuck form, is read by that tail opened over its members: a member's call there meets the member through its summary, where the block read whole would put every type its group computes at `Mixed`. A bare member is its own tail, and stays a form the walk cannot see through.
             Subterm::Rec(rec) if !refused && term.reach() == 0 && term.as_rec_proj().is_none() => {
                 self.walk(&opened_block(rec), polarity);
             }

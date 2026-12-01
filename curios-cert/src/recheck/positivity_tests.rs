@@ -1119,7 +1119,7 @@ end
 /std/Bool/True/qed()
 "#;
 
-// A block forcing keeps folded is read by its tail opened over its members, so the member call the tail is meets the member through its summary, and `/Good`, held strictly, stands: read whole at `Mixed`, as a form the walk cannot see through, it would be refused, where the same recursion written at the top level is admitted.
+// A block whose tail is a call that sticks forces to that call, which meets its member through its summary, and `/Good`, held strictly, stands: read whole at `Mixed`, as a form the walk cannot see through, it would be refused, where the same recursion written at the top level is admitted.
 #[test]
 fn a_block_whose_tail_calls_its_member_is_read_by_its_tail() {
     let verdicts = core_text_refusals(&fill!(

@@ -337,7 +337,7 @@ enum Frame {
         arguments: Vec<Argument>,
         demand: Demand,
     },
-    /// The restuck test of `force`: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group achieved nothing, and the folded spelling stays the canonical normal form.
+    /// The restuck test of `force`, one guard a call it unfolds: a reduct that is still neutral — a match, a variable, a metavariable, a projection, or an application no unfolding opens — and still mentions the group is answered with the guard's call. A later call's guard is met first and a folded call passes every guard as it stands, so what a chain of calls answers is the last whose group its reduct mentions, as both strategies keep it.
     RecGuard {
         folded: Term,
         group: RecGroup,
@@ -859,16 +859,17 @@ impl Machine {
             },
 
             Frame::RecGuard { folded, group } => {
-                // An application reaching here is one no unfolding opened, which `force` reads as stuck as it reads a match on a variable: `g(member(2))` under an opaque `g` is the folded `member(3)` under both.
-                let neutral = matches!(
-                    &*value,
-                    Subterm::Match(_)
-                        | Subterm::Var(_)
-                        | Subterm::Instance(_)
-                        | Subterm::Metavar(_)
-                        | Subterm::Proj(_)
-                        | Subterm::Apply(_)
-                );
+                // An application reaching here is one no unfolding opened, which `force` reads as stuck as it reads a match on a variable: `g(member(2))` under an opaque `g` is the folded `member(3)` under both. A folded call is what a later guard kept, or a call nothing unfolds: what this one unfolded to is past its match, so it is kept too.
+                let neutral = !value.is_folded()
+                    && matches!(
+                        &*value,
+                        Subterm::Match(_)
+                            | Subterm::Var(_)
+                            | Subterm::Instance(_)
+                            | Subterm::Metavar(_)
+                            | Subterm::Proj(_)
+                            | Subterm::Apply(_)
+                    );
 
                 match neutral && value.mentions_rec_member(&group) {
                     true => Ok(Step::Value(folded)),

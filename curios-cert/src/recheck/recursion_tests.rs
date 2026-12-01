@@ -1000,7 +1000,7 @@ let /same : (n: #NatType, x: (#{universes = {levels = [2, 0]}} /f)(n)) -> (#{uni
 /std/Bool/True/qed()
 "#;
 
-// A group forcing keeps folded where its tail re-sticks is classified by that tail, opened over its members: the call there is neutral as a projection's is, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, the block was refused as a type whose sort cannot be determined.
+// A group whose tail reaches a call that sticks forces to that call, and is classified as it is: the call is neutral as a projection's is, and its sort is read off the member's type, so `/same`, whose binder is typed by one, stands. Read by no rule, the block was refused as a type whose sort cannot be determined.
 #[test]
 fn a_binder_typed_by_a_group_applied_in_its_tail_is_classified() {
     let verdicts = core_text_refusals(&fill!(

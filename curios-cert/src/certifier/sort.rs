@@ -125,7 +125,7 @@ impl Sort {
         }
 
         let reduced = certifier.reduce_forced(type_.clone())?;
-        // A group forcing handed back whole, its tail re-stuck on what it is handed, is classified by that tail, opened over its members: a member's call there is neutral as a projection's is, and a stuck `match` states its sort in its goal.
+        // A group forcing kept whole, its own tail the stuck form, is classified by that tail, opened over its members, as any stuck form is: a `match` states its sort in its goal.
         let reduced = match &*reduced {
             Subterm::Rec(rec) if reduced.as_rec_proj().is_none() => unfold_rec(rec.clone()),
             _ => reduced,

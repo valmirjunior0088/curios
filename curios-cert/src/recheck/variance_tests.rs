@@ -514,6 +514,56 @@ fn a_level_a_group_in_a_payload_holds_is_invariant() {
     }
 }
 
+/// `Held.{u}(n : Nat) : ${sort}`, carrying `variances`, holds a local group whose own tail is a match stuck on `n`, its member stating `u` only in a parameter's type and its tail's successor arm being `arm`; and the identity from `Held.{0}(3)` to `Held.{1}(3)`.
+fn stuck_tail(variances: &[&str], sort: &str, arm: &str) -> String {
+    let carried = carried(variances);
+    fill!(
+        r#"
+#{universe_context = {parameter_count = 1}${carried}}
+induct /Held(n: #NatType): pub ${sort}
+| held(
+    x: #{node = Rec}
+        (let m: (B: #{level = u} Type, k: #NatType) -> Type =
+            (B: #{level = u} Type, k: #NatType) =>
+                #{goal = Type}
+                match k
+                | 0 =>
+                    #NatType
+                | j + 1 =>
+                    m(B, j)
+                end;
+        #{goal = ${sort}}
+        match n
+        | 0 =>
+            #NatType
+        | j + 1 =>
+            ${arm}
+        end))
+end
+"#,
+        carried,
+        sort,
+        arm,
+    ) + &coercion("InductType", "Held", "(3)", "0", "1")
+}
+
+// A block forcing keeps whole is read by its tail opened over its members, so a level only a member's parameter states, which no unfolding holds, is irrelevant, and the two instances are one type; one an arm of the tail holds is invariant. Mutation-checked: with the block read whole, every level it states is marked, and the first module is refused.
+#[test]
+fn a_level_a_block_whose_tail_is_stuck_does_not_hold_is_irrelevant() {
+    let unheld = stuck_tail(&["Irrelevant"], "Type", "{#NatType, m(#NatType, j)}");
+    assert_eq!(refusals(&unheld), Vec::new());
+
+    let held = |variances: &[&str]| {
+        refusals(&stuck_tail(
+            variances,
+            "#{level = u + 1} Type",
+            "#{level = u} Type",
+        ))
+    };
+    assert!(only_the_coercion_refused(&held(&["Invariant"])));
+    assert!(denied(&held(&["Irrelevant"]), global("Held"), 0));
+}
+
 /// `f.{u, v}(A : Type v, n : Nat) : Type (u + 1)` is a group's member applied, a recursion stuck on `n` whose zero arm answers `Type u` and which states `v` only in its parameter's type, which no unfolding holds; `same` checks a value of one instance at another apart in `v` alone, and `held` at one apart in `u`, at two ground levels.
 const A_GROUP_AT_TWO_INSTANCES: &str = r#"
 #{universe_context = {parameter_count = 2}}

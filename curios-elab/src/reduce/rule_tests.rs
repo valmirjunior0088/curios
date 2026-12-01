@@ -6,9 +6,9 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Apply, Atom, Bound, DefinitionKind, Exhaustion, Free, InductDecl, Intrinsic, Level,
-        MetavarId, MetavarOrigin, Nat, Subterm, Telescope, Term, UniverseContext, UniverseParam,
-        Universes,
+        Apply, Atom, Bound, Cost, DefinitionKind, Exhaustion, Free, Global, InductDecl, Intrinsic,
+        Level, MetavarId, MetavarOrigin, Nat, RecGroup, Subterm, Telescope, Term, UniverseContext,
+        UniverseParam, Universes, looks,
     },
 };
 
@@ -23,6 +23,187 @@ fn apply_beta_reduces() {
     );
 
     assert_eq!(reduce(&mut context, term.clone()), Ok(nat(1)));
+}
+
+/// A chain is charged the two handles of a group's entry where it first enters the group, and nothing where it calls in the group again, as the certifier charges it.
+///
+/// Mutation-checked: with the charge left out, the first call of a group costs what the next does.
+#[test]
+fn a_chain_is_charged_for_each_group_it_enters_once() {
+    let mut context = context();
+    let [n, one, other] = ["n", "one", "other"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let call = |member: Free, answered: usize, argument: usize| {
+        let group = RecGroup::closing(vec![(
+            member,
+            Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+            Term::func([(n, nat_type.clone())], nat(answered)),
+        )]);
+
+        Term::apply(Term::rec_proj(group, 0), [nat(argument)])
+    };
+
+    let mut calls = super::Unfolded::forced(None, &nat(0));
+    let [entered, stayed, left] =
+        [call(one, 1, 0), call(one, 1, 1), call(other, 2, 0)].map(|call| {
+            let before = context.consumed().units();
+            calls.record(&context, call).expect("the entry is afforded");
+
+            context.consumed().units() - before
+        });
+    assert_eq!([entered, stayed, left], [Cost::buffer(2).get(), 0, entered]);
+}
+
+/// A call nothing unfolds is handed back as the term forced, an application's and a projection's alike, and never as an equal term built again from its parts.
+///
+/// Mutation-checked: with either built again where nothing unfolds it, another allocation is handed back.
+#[test]
+fn a_call_nothing_unfolds_is_handed_back_as_the_term_forced() {
+    let mut context = context();
+    let [n, second, pred, held, pair, x] =
+        ["n", "second", "pred", "held", "pair", "x"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let member = |name: Free, type_: Term, known: Term| {
+        let body = Term::nat_match(
+            Term::free_var(&x),
+            type_.clone(),
+            known,
+            &pred,
+            Term::free_var(&name),
+        );
+
+        Term::rec_proj(RecGroup::closing(vec![(name, type_, body)]), 0)
+    };
+    let function = member(
+        held,
+        Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+        Term::func([(n, nat_type.clone())], Term::free_var(&n)),
+    );
+    let record = member(
+        pair,
+        Term::tuple_type([(n, nat_type.clone()), (second, nat_type)]),
+        Term::tuple([nat(0), nat(1)]),
+    );
+
+    for call in [Term::apply(function, [nat(0)]), Term::proj(record, 0)] {
+        let kept = super::force_rec(&mut context, call.clone()).expect("the call forces");
+        assert_eq!(kept.identity(), call.identity(), "{kept:?}");
+    }
+}
+
+/// A stuck form is kept unwalked where its chain recorded no call, and walked where it recorded one the form does not name.
+///
+/// Mutation-checked: with the form walked whatever was recorded, the first costs the looks the second does.
+#[test]
+fn a_stuck_form_no_call_led_to_is_not_walked() {
+    const SIZE: usize = 1_000;
+    let mut context = context();
+    let [n, pred, member, tip] =
+        ["n", "pred", "member", "tip"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let added = (0..SIZE).fold(Term::free_var(&tip), |sum, _| {
+        Term::intrinsic(Intrinsic::nat_add(sum, nat(1)))
+    });
+    let form = Term::nat_match(Term::free_var(&tip), nat_type.clone(), added, &pred, nat(0));
+    let group = RecGroup::closing(vec![(
+        member,
+        Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+        Term::func([(n, nat_type)], nat(0)),
+    )]);
+    let call = Term::apply(Term::rec_proj(group.clone(), 0), [nat(0)]);
+
+    let looked = |calls: super::Unfolded| {
+        let before = looks();
+        let kept = calls.kept(form.clone());
+        let looked = looks() - before;
+        assert_eq!(kept, form);
+
+        looked
+    };
+    let walked = looked(super::Unfolded::forced(Some(group), &call));
+    assert!(
+        walked >= SIZE as u64,
+        "the form is walked, and {walked} looks are too few for it"
+    );
+    assert_eq!(looked(super::Unfolded::forced(None, &form)), 0);
+}
+
+/// Asking which of the groups a chain entered its stuck form names is one walk of that form, however many they are: what more groups add to the looks is the same over a form of any size, where a walk for each would add the form's size each time. The chain is `count` functions, each a group that calls the next at zero and the last of which answers its second argument, a stuck form of `size` additions that names none of them.
+///
+/// Mutation-checked: with the form walked once for each group, what the groups add grows with the form.
+#[test]
+fn a_stuck_form_is_walked_once_however_many_groups_its_chain_entered() {
+    const SIZES: [usize; 2] = [1_000, 4_000];
+    let looked = |count: usize, size: usize| {
+        let mut context = context();
+        let [n, value, pred, member, tip] =
+            ["n", "value", "pred", "member", "tip"].map(|hint| context.fresh(Some(hint)));
+        let nat_type = Term::intrinsic(Intrinsic::NatType);
+        let type_ = Term::func_type(
+            [(n, nat_type.clone()), (value, nat_type.clone())],
+            nat_type.clone(),
+        );
+        let passing = |at: usize| Global::Authored(Qualifier::from([format!("pass{at}").as_str()]));
+        for at in 0..count {
+            let answered = match at + 1 == count {
+                true => Term::free_var(&value),
+                false => Term::apply(
+                    Term::instance(passing(at + 1), Universes::default()),
+                    [nat(0), Term::free_var(&value)],
+                ),
+            };
+            let body = Term::func(
+                [(n, nat_type.clone()), (value, nat_type.clone())],
+                Term::nat_match(
+                    Term::free_var(&n),
+                    nat_type.clone(),
+                    answered,
+                    &pred,
+                    Term::apply(
+                        Term::free_var(&member),
+                        [Term::free_var(&pred), Term::free_var(&value)],
+                    ),
+                ),
+            );
+            let group = RecGroup::closing(vec![(member, type_.clone(), body)]);
+            context.define_declaring(
+                &passing(at),
+                &type_,
+                &Term::rec_proj(group, 0),
+                &DefinitionKind::Authored,
+            );
+        }
+        context.assume(&tip, &nat_type);
+        let added = (0..size).fold(Term::free_var(&tip), |sum, _| {
+            Term::intrinsic(Intrinsic::nat_add(sum, nat(1)))
+        });
+        let form = Term::nat_match(Term::free_var(&tip), nat_type, added, &pred, nat(0));
+        let chain = Term::apply(
+            Term::instance(passing(0), Universes::default()),
+            [nat(0), form],
+        );
+
+        let before = looks();
+        let answer = reduce_forced(&mut context, chain).expect("the chain forces");
+        let looked = looks() - before;
+        assert!(
+            answer.called_member().is_none(),
+            "the chain ends on its answer"
+        );
+        assert!(
+            looked >= size as u64,
+            "the form is walked, and {looked} looks are too few for it"
+        );
+
+        looked
+    };
+
+    let [small, large] = SIZES.map(|size| looked(32, size) - looked(4, size));
+    let further = (SIZES[1] - SIZES[0]) as u64;
+    assert!(
+        large < small + further,
+        "28 groups more add {small} looks over the small form and {large} over the large one, where one walk more of what the large one adds is over {further}"
+    );
 }
 
 #[test]
