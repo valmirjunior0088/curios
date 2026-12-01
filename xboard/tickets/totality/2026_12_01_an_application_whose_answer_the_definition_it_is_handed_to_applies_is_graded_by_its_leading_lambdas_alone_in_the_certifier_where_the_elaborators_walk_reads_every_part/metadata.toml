@@ -1,0 +1,7 @@
+title = "An application whose answer the definition it is handed to applies is graded by its leading lambdas alone in the certifier, where the elaborator's walk reads every part"
+status = "open"
+
+[[witness]]
+what = "a recursion inside a lambda handed to `make`, whose field lambda runs it, where `outer` applies what `make` answers before it calls that field"
+source = "a_recursion_in_a_lambda_handed_to_a_maker_whose_answer_is_applied.crsc"
+refused = [{ by = "certifier", error = "NotTotal" }]
