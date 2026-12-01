@@ -1,0 +1,46 @@
+-- `loops(true)` is the negation of itself: it calls itself inside a lambda handed to `make`, which calls the lambda through `keep`, a use `make`'s summary states nothing of. `make`'s record is handed to `read`, which reads a field of it and applies nothing, and the lambda is then walked as applied nowhere, so the recursion in it is never counted and `loops` is taken as total. `case` rewrites `loops(c)` at a `c` that holds, `step` states `loops(c)` equal to its negation, and `no` refutes that.
+use /std/{Eq, Nat, Bool};
+use /std/Bool/{True, False, Holds, xor};
+
+struct Held: Type {
+    value: Bool,
+}
+
+let keep(g: (Nat) -> Bool) -> (Nat) -> Bool =>
+    g;
+
+let make(_: Nat, f: (Nat) -> Bool) -> Held =>
+    Held { value = keep(f)(0) };
+
+let read(e: Held) -> Bool =>
+    e.value;
+
+let loops(c: Bool) -> Bool =>
+    match c
+    | false => true
+    | true => xor(read(make(0, (_) => loops(c))), true)
+    end;
+
+let case(
+    c: Bool,
+    h: Holds(c),
+    x: (Bool) -> Bool,
+) -> Eq()(match c | false => true | true => x(c) end, x(c)) =>
+    match c
+    | false => match h end
+    | true => Eq/refl()
+    end;
+
+let step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
+    case(c, h, (y) => xor(read(make(0, (_) => loops(y))), true));
+
+let no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
+    match b
+    | false => match e end
+    | true => match e end
+    end;
+
+let absurd(c: Bool, h: Holds(c)) -> False =>
+    no(loops(c), step(c, h));
+
+absurd(true, True/qed())

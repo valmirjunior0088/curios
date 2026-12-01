@@ -1,0 +1,75 @@
+-- `/loops(true)` is the negation of itself: it calls itself inside a lambda handed to `/make`, which calls the lambda through `/keep`, a use `/make`'s summary states nothing of. `/make`'s record is handed to `/read`, which reads a field of it and applies nothing, and the lambda is then walked as applied nowhere, so the recursion in it is never counted and `/loops` is taken as total. `/case` rewrites `/loops(c)` at a `c` that holds, `/step` states `/loops(c)` equal to its negation, and `/no` refutes that.
+struct /Held: pub Type {
+    value: #BoolType,
+}
+
+let /keep: (g: (x: #NatType) -> #BoolType) -> (x: #NatType) -> #BoolType =
+    (g: (x: #NatType) -> #BoolType) => g;
+
+let /make: (unused: #NatType, f: (x: #NatType) -> #BoolType) -> /Held =
+    (unused: #NatType, f: (x: #NatType) -> #BoolType) => /Held { /keep(f)(0) };
+
+let /read: (e: /Held) -> #BoolType =
+    (e: /Held) => #{field = Struct(/Held, 0)} e.0;
+
+#{node = Rec}
+let /loops: (c: #BoolType) -> #BoolType =
+    (c: #BoolType) =>
+        #{goal = #BoolType}
+        match c
+        | false => true
+        | true => #BoolXor(/read(/make(0, (x: #NatType) => /loops(c))), true)
+        end;
+
+let /case: (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) ->
+    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+    /std/Eq/Eq(#BoolType)(
+        #{goal = #BoolType} match c | false => true | true => X(c) end,
+        X(c)) =
+    (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) =>
+        #{
+            goal =
+                #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                /std/Eq/Eq(#BoolType)(
+                    #{goal = #BoolType} match c | false => true | true => X(c) end,
+                    X(c))}
+        match c
+        | false =>
+            #{
+                goal =
+                    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+                    /std/Eq/Eq(#BoolType)(true, X(false))}
+            match h end
+        | true =>
+            (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
+                @#BoolType,
+                @X(true))
+        end;
+
+let /step: (c: #BoolType, h: /sys/Bool/Holds(c)) ->
+    #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+    /std/Eq/Eq(#BoolType)(/loops(c), #BoolXor(/loops(c), true)) =
+    (c: #BoolType, h: /sys/Bool/Holds(c)) =>
+        /case(c, h, (y: #BoolType) => #BoolXor(/read(/make(0, (x: #NatType) => /loops(y))), true));
+
+let /no: (
+    b: #BoolType,
+    e:
+        #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+        /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) -> #{node = InductType} /sys/Bool/False() =
+    (
+        b: #BoolType,
+        e:
+            #{node = InductType, universes = {levels = [0], qualities = [Type]}}
+            /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) =>
+        #{goal = #{node = InductType} /sys/Bool/False()}
+        match b
+        | false =>
+            #{goal = #{node = InductType} /sys/Bool/False()} match e end
+        | true => #{goal = #{node = InductType} /sys/Bool/False()} match e end
+        end;
+
+let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> #{node = InductType} /sys/Bool/False() =
+    (c: #BoolType, h: /sys/Bool/Holds(c)) => /no(/loops(c), /step(c, h));
+
+/absurd(true, #{node = Variant} /sys/Bool/True/qed())

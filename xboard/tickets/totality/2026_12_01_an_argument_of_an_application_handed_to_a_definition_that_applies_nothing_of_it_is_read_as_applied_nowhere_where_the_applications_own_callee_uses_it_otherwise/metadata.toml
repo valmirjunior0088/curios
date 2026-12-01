@@ -1,0 +1,31 @@
+title = "An argument of an application handed to a definition that applies nothing of it is read as applied nowhere, where the application's own callee uses it otherwise"
+status = "open"
+
+[[witness]]
+what = "a recursion inside a lambda handed to `make`, which calls it through `keep`, where `make`'s record is handed to `read`, which reads a field of it and applies nothing"
+source = "a_recursion_in_a_lambda_handed_to_a_maker_whose_record_is_only_read.crs"
+refused = [
+    { by = "elaborator", error = "TypeMismatch", within = "/step" },
+    { by = "certifier", error = "NotTotal" },
+]
+
+[[witness]]
+what = "the same recursion, as a term"
+source = "a_recursion_in_a_lambda_handed_to_a_maker_whose_record_is_only_read.crsc"
+refused = [{ by = "certifier", error = "NotTotal" }]
+
+[[witness]]
+what = "the same recursion with the member itself handed to `make`, bare"
+source = "a_recursive_member_handed_bare_to_a_maker_whose_record_is_only_read.crs"
+refused = [
+    { by = "elaborator", error = "TypeMismatch", within = "/step" },
+    { by = "certifier", error = "NotTotal" },
+]
+
+[[witness]]
+what = "the same recursion handed to `run`, whose leading lambdas apply it at more argument lists than a summary keeps, where `drive` applies a field of `run`'s record that uses it nowhere"
+source = "a_recursion_in_a_lambda_its_makers_leading_lambdas_apply_past_the_bound.crs"
+refused = [
+    { by = "elaborator", error = "TypeMismatch", within = "/step" },
+    { by = "certifier", error = "NotTotal" },
+]

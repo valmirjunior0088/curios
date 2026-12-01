@@ -1,0 +1,367 @@
+-- The same recursion where `drive` does apply a field of `run`'s record, `go`, which uses `f` nowhere. `run`'s leading lambdas apply `f` at sixty-five argument lists, past the bound a summary keeps, so their summary states nothing of `f`, and the lambda is walked by what the part at `go` states alone: applied nowhere. At sixty-four the recursion is counted.
+use /std/{Eq, Nat, Bool};
+use /std/Bool/{True, False, Holds, xor};
+
+struct Runner: Type {
+    all: Bool,
+    one: Bool,
+    go: (Nat) -> Bool,
+}
+
+let run(f: (Nat, Nat, Nat, Nat) -> Bool, a: Nat, b: Nat, d: Nat) -> Runner =>
+    Runner {
+        all =
+            xor(
+                f(b, a, a, a),
+                xor(
+                    f(a, 0, 0, 0),
+                    xor(
+                        f(a, 0, 0, d),
+                        xor(
+                            f(a, 0, 0, b),
+                            xor(
+                                f(a, 0, 0, a),
+                                xor(
+                                    f(a, 0, d, 0),
+                                    xor(
+                                        f(a, 0, d, d),
+                                        xor(
+                                            f(a, 0, d, b),
+                                            xor(
+                                                f(a, 0, d, a),
+                                                xor(
+                                                    f(a, 0, b, 0),
+                                                    xor(
+                                                        f(a, 0, b, d),
+                                                        xor(
+                                                            f(a, 0, b, b),
+                                                            xor(
+                                                                f(a, 0, b, a),
+                                                                xor(
+                                                                    f(a, 0, a, 0),
+                                                                    xor(
+                                                                        f(a, 0, a, d),
+                                                                        xor(
+                                                                            f(a, 0, a, b),
+                                                                            xor(
+                                                                                f(a, 0, a, a),
+                                                                                xor(
+                                                                                    f(a, d, 0, 0),
+                                                                                    xor(
+                                                                                        f(
+                                                                                            a,
+                                                                                            d,
+                                                                                            0,
+                                                                                            d),
+                                                                                        xor(
+                                                                                            f(
+                                                                                                a,
+                                                                                                d,
+                                                                                                0,
+                                                                                                b),
+                                                                                            xor(
+                                                                                                f(
+                                                                                                    a,
+                                                                                                    d,
+                                                                                                    0,
+                                                                                                    a),
+                                                                                                xor(
+                                                                                                    f(
+                                                                                                        a,
+                                                                                                        d,
+                                                                                                        d,
+                                                                                                        0),
+                                                                                                    xor(
+                                                                                                        f(
+                                                                                                            a,
+                                                                                                            d,
+                                                                                                            d,
+                                                                                                            d),
+                                                                                                        xor(
+                                                                                                            f(
+                                                                                                                a,
+                                                                                                                d,
+                                                                                                                d,
+                                                                                                                b),
+                                                                                                            xor(
+                                                                                                                f(
+                                                                                                                    a,
+                                                                                                                    d,
+                                                                                                                    d,
+                                                                                                                    a),
+                                                                                                                xor(
+                                                                                                                    f(
+                                                                                                                        a,
+                                                                                                                        d,
+                                                                                                                        b,
+                                                                                                                        0),
+                                                                                                                    xor(
+                                                                                                                        f(
+                                                                                                                            a,
+                                                                                                                            d,
+                                                                                                                            b,
+                                                                                                                            d),
+                                                                                                                        xor(
+                                                                                                                            f(
+                                                                                                                                a,
+                                                                                                                                d,
+                                                                                                                                b,
+                                                                                                                                b),
+                                                                                                                            xor(
+                                                                                                                                f(
+                                                                                                                                    a,
+                                                                                                                                    d,
+                                                                                                                                    b,
+                                                                                                                                    a),
+                                                                                                                                xor(
+                                                                                                                                    f(
+                                                                                                                                        a,
+                                                                                                                                        d,
+                                                                                                                                        a,
+                                                                                                                                        0),
+                                                                                                                                    xor(
+                                                                                                                                        f(
+                                                                                                                                            a,
+                                                                                                                                            d,
+                                                                                                                                            a,
+                                                                                                                                            d),
+                                                                                                                                        xor(
+                                                                                                                                            f(
+                                                                                                                                                a,
+                                                                                                                                                d,
+                                                                                                                                                a,
+                                                                                                                                                b),
+                                                                                                                                            xor(
+                                                                                                                                                f(
+                                                                                                                                                    a,
+                                                                                                                                                    d,
+                                                                                                                                                    a,
+                                                                                                                                                    a),
+                                                                                                                                                xor(
+                                                                                                                                                    f(
+                                                                                                                                                        a,
+                                                                                                                                                        b,
+                                                                                                                                                        0,
+                                                                                                                                                        0),
+                                                                                                                                                    xor(
+                                                                                                                                                        f(
+                                                                                                                                                            a,
+                                                                                                                                                            b,
+                                                                                                                                                            0,
+                                                                                                                                                            d),
+                                                                                                                                                        xor(
+                                                                                                                                                            f(
+                                                                                                                                                                a,
+                                                                                                                                                                b,
+                                                                                                                                                                0,
+                                                                                                                                                                b),
+                                                                                                                                                            xor(
+                                                                                                                                                                f(
+                                                                                                                                                                    a,
+                                                                                                                                                                    b,
+                                                                                                                                                                    0,
+                                                                                                                                                                    a),
+                                                                                                                                                                xor(
+                                                                                                                                                                    f(
+                                                                                                                                                                        a,
+                                                                                                                                                                        b,
+                                                                                                                                                                        d,
+                                                                                                                                                                        0),
+                                                                                                                                                                    xor(
+                                                                                                                                                                        f(
+                                                                                                                                                                            a,
+                                                                                                                                                                            b,
+                                                                                                                                                                            d,
+                                                                                                                                                                            d),
+                                                                                                                                                                        xor(
+                                                                                                                                                                            f(
+                                                                                                                                                                                a,
+                                                                                                                                                                                b,
+                                                                                                                                                                                d,
+                                                                                                                                                                                b),
+                                                                                                                                                                            xor(
+                                                                                                                                                                                f(
+                                                                                                                                                                                    a,
+                                                                                                                                                                                    b,
+                                                                                                                                                                                    d,
+                                                                                                                                                                                    a),
+                                                                                                                                                                                xor(
+                                                                                                                                                                                    f(
+                                                                                                                                                                                        a,
+                                                                                                                                                                                        b,
+                                                                                                                                                                                        b,
+                                                                                                                                                                                        0),
+                                                                                                                                                                                    xor(
+                                                                                                                                                                                        f(
+                                                                                                                                                                                            a,
+                                                                                                                                                                                            b,
+                                                                                                                                                                                            b,
+                                                                                                                                                                                            d),
+                                                                                                                                                                                        xor(
+                                                                                                                                                                                            f(
+                                                                                                                                                                                                a,
+                                                                                                                                                                                                b,
+                                                                                                                                                                                                b,
+                                                                                                                                                                                                b),
+                                                                                                                                                                                            xor(
+                                                                                                                                                                                                f(
+                                                                                                                                                                                                    a,
+                                                                                                                                                                                                    b,
+                                                                                                                                                                                                    b,
+                                                                                                                                                                                                    a),
+                                                                                                                                                                                                xor(
+                                                                                                                                                                                                    f(
+                                                                                                                                                                                                        a,
+                                                                                                                                                                                                        b,
+                                                                                                                                                                                                        a,
+                                                                                                                                                                                                        0),
+                                                                                                                                                                                                    xor(
+                                                                                                                                                                                                        f(
+                                                                                                                                                                                                            a,
+                                                                                                                                                                                                            b,
+                                                                                                                                                                                                            a,
+                                                                                                                                                                                                            d),
+                                                                                                                                                                                                        xor(
+                                                                                                                                                                                                            f(
+                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                b,
+                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                b),
+                                                                                                                                                                                                            xor(
+                                                                                                                                                                                                                f(
+                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                    b,
+                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                    a),
+                                                                                                                                                                                                                xor(
+                                                                                                                                                                                                                    f(
+                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                        0,
+                                                                                                                                                                                                                        0),
+                                                                                                                                                                                                                    xor(
+                                                                                                                                                                                                                        f(
+                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                            0,
+                                                                                                                                                                                                                            d),
+                                                                                                                                                                                                                        xor(
+                                                                                                                                                                                                                            f(
+                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                0,
+                                                                                                                                                                                                                                b),
+                                                                                                                                                                                                                            xor(
+                                                                                                                                                                                                                                f(
+                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                    0,
+                                                                                                                                                                                                                                    a),
+                                                                                                                                                                                                                                xor(
+                                                                                                                                                                                                                                    f(
+                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                        d,
+                                                                                                                                                                                                                                        0),
+                                                                                                                                                                                                                                    xor(
+                                                                                                                                                                                                                                        f(
+                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                            d,
+                                                                                                                                                                                                                                            d),
+                                                                                                                                                                                                                                        xor(
+                                                                                                                                                                                                                                            f(
+                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                d,
+                                                                                                                                                                                                                                                b),
+                                                                                                                                                                                                                                            xor(
+                                                                                                                                                                                                                                                f(
+                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                    d,
+                                                                                                                                                                                                                                                    a),
+                                                                                                                                                                                                                                                xor(
+                                                                                                                                                                                                                                                    f(
+                                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                                        b,
+                                                                                                                                                                                                                                                        0),
+                                                                                                                                                                                                                                                    xor(
+                                                                                                                                                                                                                                                        f(
+                                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                                            b,
+                                                                                                                                                                                                                                                            d),
+                                                                                                                                                                                                                                                        xor(
+                                                                                                                                                                                                                                                            f(
+                                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                                b,
+                                                                                                                                                                                                                                                                b),
+                                                                                                                                                                                                                                                            xor(
+                                                                                                                                                                                                                                                                f(
+                                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                                    b,
+                                                                                                                                                                                                                                                                    a),
+                                                                                                                                                                                                                                                                xor(
+                                                                                                                                                                                                                                                                    f(
+                                                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                                                        a,
+                                                                                                                                                                                                                                                                        0),
+                                                                                                                                                                                                                                                                    xor(
+                                                                                                                                                                                                                                                                        f(
+                                                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                                                            a,
+                                                                                                                                                                                                                                                                            d),
+                                                                                                                                                                                                                                                                        xor(
+                                                                                                                                                                                                                                                                            f(
+                                                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                                                a,
+                                                                                                                                                                                                                                                                                b),
+                                                                                                                                                                                                                                                                            xor(
+                                                                                                                                                                                                                                                                                f(
+                                                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                                                    a,
+                                                                                                                                                                                                                                                                                    a),
+                                                                                                                                                                                                                                                                                true))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))),
+        one = f(a, b, d, a),
+        go(_) => false };
+
+let drive(r: Runner) -> Bool =>
+    match r.go(0) | false => r.one | true => true end;
+
+let loops(c: Bool) -> Bool =>
+    match c
+    | false => true
+    | true => xor(drive(run((_, _, _, _) => loops(c), 0, 0, 0)), true)
+    end;
+
+let case(
+    c: Bool,
+    h: Holds(c),
+    x: (Bool) -> Bool,
+) -> Eq()(match c | false => true | true => x(c) end, x(c)) =>
+    match c
+    | false => match h end
+    | true => Eq/refl()
+    end;
+
+let step(c: Bool, h: Holds(c)) -> Eq()(loops(c), xor(loops(c), true)) =>
+    case(c, h, (y) => xor(drive(run((_, _, _, _) => loops(y), 0, 0, 0)), true));
+
+let no(b: Bool, e: Eq()(b, xor(b, true))) -> False =>
+    match b
+    | false => match e end
+    | true => match e end
+    end;
+
+let absurd(c: Bool, h: Holds(c)) -> False =>
+    no(loops(c), step(c, h));
+
+absurd(true, True/qed())
