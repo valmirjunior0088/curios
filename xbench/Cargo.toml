@@ -3,7 +3,7 @@ name = "xbench"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The benchmark bench: Curios and Rust on the measurement corpus, held to one answer and timed, as records of what each sitting was taken under"
+description = "The benchmark bench: every measurement of Curios, its timings against Rust among them, each sitting filed as a record of what it was taken under, and the report that says whether a figure moved"
 publish = false
 # `cargo xbench` runs the bench; `twin`, the runner `rust-wasm` runs under, is started by the cross-language measurement alone.
 default-run = "xbench"

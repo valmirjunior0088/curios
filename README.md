@@ -22,11 +22,11 @@ Here is the standard library's vector, which carries its own length around in it
 
 ```crs
 pub let Counted(@T: Type, l: List(T), n: Nat) -> Prop =>
-    Eq()(List/length(l), n);
+    Holds(List/length(l) == n);
 
 pub struct Vec(T: Type, n: Nat): pub Type {
     list: List(T),
-    counted: Counted(list, n),
+    @counted: Counted(list, n),
 }
 ```
 
@@ -62,7 +62,6 @@ type mismatch
 - Crashes become type errors — `/` wants a nonzero divisor, and the guard you would write is the proof
 - IO where non-blocking is not a suggestion — a wait suspends only the branch that waits
 - Proofs and erased arguments guide checking and then vanish, so they cost nothing at runtime
-- Dependent types and indexed families, with universe levels inferred rather than written by hand
 - One pipeline from source to WebAssembly, run natively, in a browser tab, or as one executable
 - A standard library for collections, IO, networking, time, randomness, JSON and TOML
 - Editor support over `curios wonder --server`, with a tree-sitter grammar and Zed and VS Code extensions
@@ -143,11 +142,11 @@ The resulting CLI is `target/release/curios`. The build has two stages — a sli
 ## Go deeper
 
 - [Language reference](documentation/language.md) — the whole of Curios, when you want to know what something means or how to spell it
-- [Usage reference](documentation/usage.md) — every subcommand, flag, and package concept the command line offers
-- [Design decisions](documentation/design) — one file per decision, in a directory per subject, when you want to know _why_ Curios is the way it is; a decision scoped to one crate lives in that crate's `README.md`
-- [Soundness board](xboard) — a ticket for every proof of `False` found in the checkers, filed by part of the judgment and run by `cargo xboard report`; [the claim it stands for](documentation/design/soundness/the-soundness-board.md), with the argument for each rule in a directory beside it
-- [Development roadmap](documentation/roadmap/) — pending work, maintained by its specifications; [how it is filed](documentation/design/pending-work-is-owned-by-its-specification.md)
-- [Benchmark bench](xbench/README.md) — Curios and Rust timed on the same workloads, for orientation rather than precision, each timing filed with what it was taken under
+- [Usage reference](documentation/usage.md) — every subcommand, flag, and package concept, when you want to know how to run, test, or ship something
+- [Design decisions](documentation/design) — one file per decision, when you want to know _why_ Curios is the way it is; a crate's own are in its `README.md`
+- [Soundness board](xboard) — a ticket for every proof of `False` found in the checkers, run again by `cargo xboard report`; [the claim it stands for](documentation/design/soundness/the-soundness-board.md)
+- [Development roadmap](documentation/roadmap/) — pending work by area, from small fixes to whole specifications, and [how it is filed](documentation/design/pending-work-is-owned-by-its-specification.md)
+- [Benchmark bench](xbench/README.md) — every measurement of Curios, timings against Rust among them, with `cargo xbench report` to say what moved
 
 ## Contributing
 
