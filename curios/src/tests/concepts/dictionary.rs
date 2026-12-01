@@ -34,11 +34,9 @@ fn a_witness_never_writes_its_superclass_slot() {
         use /std/ops/{Eql, Ord};
         induct Mine: pub Type | a() | b() end
         satisfy Eql(Mine) { .. }
+        satisfy Eql/Lawful(Mine) { .. }
         let other: Eql(Mine) =
-            Eql {
-                eql(x, y) => x == y,
-                eq(x, y, h) => Eql/eq(x, y, h),
-                refl(x) => Eql/refl(x) };
+            Eql { eql(x, y) => x == y };
         satisfy Ord(Mine) {
             use other,
             ord(x, y) => Ordering/eq(),
@@ -63,6 +61,7 @@ fn a_superclass_reads_alike_through_the_table_and_through_a_witness() {
         use /std/ops/{Eql, Ord};
         induct Mine: pub Type | a() | b() end
         satisfy Eql(Mine) { .. }
+        satisfy Eql/Lawful(Mine) { .. }
         satisfy Ord(Mine) { .. }
         let via_table(x: Mine, y: Mine) -> Bool => x == y;
         let via_super(@A: Type, use Ord(A), x: A, y: A) -> Bool => x == y;

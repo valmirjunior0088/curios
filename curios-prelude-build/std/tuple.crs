@@ -282,7 +282,7 @@ satisfy (
             Spell/spell(t.7)]),
 }
 
--- Two tuples whose fields are one by one equal are one tuple, for each number of fields: a congruence written over field variables and applied at the projections, where an equation between two projections solves nothing. A law is applied outside it, at the projections: a field is below its record, so a family nested through a tuple descends through the law as it does through the method. `Eql`'s law and `Ord`'s both read it, each from its own equations of the fields.
+-- Two tuples whose fields are one by one equal are one tuple, for each number of fields: a congruence written over field variables and applied at the projections, where an equation between two projections solves nothing. A law is applied outside it, at the projections: a field is below its record, so a family nested through a tuple descends through the law as it does through the method. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equations of the fields.
 let same1(@A: Type, x0: A, y0: A, e0: Eq()(x0, y0)) -> Eq()((x0,), (y0,)) =>
     let refl() = e0;
     Eq/refl();
@@ -492,31 +492,25 @@ let same8(
 
 satisfy Eql({}) {
     eql((), ()) => true,
+}
+
+satisfy Eql/Lawful({}) {
     -- The unit has one value, so any two are one.
     eq((), (), _) => Eq/refl(),
     refl(()) => True/qed(),
 }
 
-satisfy Eql/Lawful({}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
-}
-
 satisfy (@A: Type, use Eql(A)) -> Eql({A}) {
     eql(a, b) => a.0 == b.0,
-    eq(a, b, h) => same1(a.0, b.0, prove()),
-    refl(a) => Eql/refl(a.0),
 }
 
 satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful({A}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) => same1(a.0, b.0, prove()),
+    refl(a) => Eql/Lawful/refl(a.0),
 }
 
 satisfy (@A: Type, @B: Type, use Eql(A), use Eql(B)) -> Eql({A, B}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1,
-    eq(a, b, h) => same2(a.0, a.1, b.0, b.1, prove(), prove()),
-    refl(a) => Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
 }
 
 satisfy (
@@ -527,19 +521,12 @@ satisfy (
     use Eql(B),
     use Eql/Lawful(B),
 ) -> Eql/Lawful({A, B}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) => same2(a.0, a.1, b.0, b.1, prove(), prove()),
+    refl(a) => Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/Lawful/refl(a.0), Eql/Lawful/refl(a.1)),
 }
 
 satisfy (@A: Type, @B: Type, @C: Type, use Eql(A), use Eql(B), use Eql(C)) -> Eql({A, B, C}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2,
-    eq(a, b, h) => same3(a.0, a.1, a.2, b.0, b.1, b.2, prove(), prove(), prove()),
-    refl(a) =>
-        Bool/and/both(
-            a.0 == a.0 && a.1 == a.1,
-            a.2 == a.2,
-            Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-            Eql/refl(a.2)),
 }
 
 satisfy (
@@ -553,8 +540,13 @@ satisfy (
     use Eql(C),
     use Eql/Lawful(C),
 ) -> Eql/Lawful({A, B, C}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) => same3(a.0, a.1, a.2, b.0, b.1, b.2, prove(), prove(), prove()),
+    refl(a) =>
+        Bool/and/both(
+            a.0 == a.0 && a.1 == a.1,
+            a.2 == a.2,
+            Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/Lawful/refl(a.0), Eql/Lawful/refl(a.1)),
+            Eql/Lawful/refl(a.2)),
 }
 
 satisfy (
@@ -568,18 +560,6 @@ satisfy (
     use Eql(D),
 ) -> Eql({A, B, C, D}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3,
-    eq(a, b, h) =>
-        same4(a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, prove(), prove(), prove(), prove()),
-    refl(a) =>
-        Bool/and/both(
-            a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
-            a.3 == a.3,
-            Bool/and/both(
-                a.0 == a.0 && a.1 == a.1,
-                a.2 == a.2,
-                Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-                Eql/refl(a.2)),
-            Eql/refl(a.3)),
 }
 
 satisfy (
@@ -596,8 +576,18 @@ satisfy (
     use Eql(D),
     use Eql/Lawful(D),
 ) -> Eql/Lawful({A, B, C, D}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) =>
+        same4(a.0, a.1, a.2, a.3, b.0, b.1, b.2, b.3, prove(), prove(), prove(), prove()),
+    refl(a) =>
+        Bool/and/both(
+            a.0 == a.0 && a.1 == a.1 && a.2 == a.2,
+            a.3 == a.3,
+            Bool/and/both(
+                a.0 == a.0 && a.1 == a.1,
+                a.2 == a.2,
+                Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/Lawful/refl(a.0), Eql/Lawful/refl(a.1)),
+                Eql/Lawful/refl(a.2)),
+            Eql/Lawful/refl(a.3)),
 }
 
 satisfy (
@@ -613,6 +603,25 @@ satisfy (
     use Eql(E),
 ) -> Eql({A, B, C, D, E}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3 && a.4 == b.4,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    use Eql(B),
+    use Eql/Lawful(B),
+    use Eql(C),
+    use Eql/Lawful(C),
+    use Eql(D),
+    use Eql/Lawful(D),
+    use Eql(E),
+    use Eql/Lawful(E),
+) -> Eql/Lawful({A, B, C, D, E}) {
     eq(a, b, h) =>
         same5(
             a.0,
@@ -640,31 +649,14 @@ satisfy (
                 Bool/and/both(
                     a.0 == a.0 && a.1 == a.1,
                     a.2 == a.2,
-                    Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-                    Eql/refl(a.2)),
-                Eql/refl(a.3)),
-            Eql/refl(a.4)),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    use Eql(A),
-    use Eql/Lawful(A),
-    use Eql(B),
-    use Eql/Lawful(B),
-    use Eql(C),
-    use Eql/Lawful(C),
-    use Eql(D),
-    use Eql/Lawful(D),
-    use Eql(E),
-    use Eql/Lawful(E),
-) -> Eql/Lawful({A, B, C, D, E}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+                    Bool/and/both(
+                        a.0 == a.0,
+                        a.1 == a.1,
+                        Eql/Lawful/refl(a.0),
+                        Eql/Lawful/refl(a.1)),
+                    Eql/Lawful/refl(a.2)),
+                Eql/Lawful/refl(a.3)),
+            Eql/Lawful/refl(a.4)),
 }
 
 satisfy (
@@ -682,6 +674,28 @@ satisfy (
     use Eql(F),
 ) -> Eql({A, B, C, D, E, F}) {
     eql(a, b) => a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3 && a.4 == b.4 && a.5 == b.5,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    use Eql(B),
+    use Eql/Lawful(B),
+    use Eql(C),
+    use Eql/Lawful(C),
+    use Eql(D),
+    use Eql/Lawful(D),
+    use Eql(E),
+    use Eql/Lawful(E),
+    use Eql(F),
+    use Eql/Lawful(F),
+) -> Eql/Lawful({A, B, C, D, E, F}) {
     eq(a, b, h) =>
         same6(
             a.0,
@@ -715,35 +729,15 @@ satisfy (
                     Bool/and/both(
                         a.0 == a.0 && a.1 == a.1,
                         a.2 == a.2,
-                        Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-                        Eql/refl(a.2)),
-                    Eql/refl(a.3)),
-                Eql/refl(a.4)),
-            Eql/refl(a.5)),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    use Eql(A),
-    use Eql/Lawful(A),
-    use Eql(B),
-    use Eql/Lawful(B),
-    use Eql(C),
-    use Eql/Lawful(C),
-    use Eql(D),
-    use Eql/Lawful(D),
-    use Eql(E),
-    use Eql/Lawful(E),
-    use Eql(F),
-    use Eql/Lawful(F),
-) -> Eql/Lawful({A, B, C, D, E, F}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+                        Bool/and/both(
+                            a.0 == a.0,
+                            a.1 == a.1,
+                            Eql/Lawful/refl(a.0),
+                            Eql/Lawful/refl(a.1)),
+                        Eql/Lawful/refl(a.2)),
+                    Eql/Lawful/refl(a.3)),
+                Eql/Lawful/refl(a.4)),
+            Eql/Lawful/refl(a.5)),
 }
 
 satisfy (
@@ -765,6 +759,31 @@ satisfy (
     eql(a, b) =>
         a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3 && a.4 == b.4 && a.5 == b.5
             && a.6 == b.6,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    use Eql(B),
+    use Eql/Lawful(B),
+    use Eql(C),
+    use Eql/Lawful(C),
+    use Eql(D),
+    use Eql/Lawful(D),
+    use Eql(E),
+    use Eql/Lawful(E),
+    use Eql(F),
+    use Eql/Lawful(F),
+    use Eql(G),
+    use Eql/Lawful(G),
+) -> Eql/Lawful({A, B, C, D, E, F, G}) {
     eq(a, b, h) =>
         same7(
             a.0,
@@ -804,39 +823,16 @@ satisfy (
                         Bool/and/both(
                             a.0 == a.0 && a.1 == a.1,
                             a.2 == a.2,
-                            Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-                            Eql/refl(a.2)),
-                        Eql/refl(a.3)),
-                    Eql/refl(a.4)),
-                Eql/refl(a.5)),
-            Eql/refl(a.6)),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    @G: Type,
-    use Eql(A),
-    use Eql/Lawful(A),
-    use Eql(B),
-    use Eql/Lawful(B),
-    use Eql(C),
-    use Eql/Lawful(C),
-    use Eql(D),
-    use Eql/Lawful(D),
-    use Eql(E),
-    use Eql/Lawful(E),
-    use Eql(F),
-    use Eql/Lawful(F),
-    use Eql(G),
-    use Eql/Lawful(G),
-) -> Eql/Lawful({A, B, C, D, E, F, G}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+                            Bool/and/both(
+                                a.0 == a.0,
+                                a.1 == a.1,
+                                Eql/Lawful/refl(a.0),
+                                Eql/Lawful/refl(a.1)),
+                            Eql/Lawful/refl(a.2)),
+                        Eql/Lawful/refl(a.3)),
+                    Eql/Lawful/refl(a.4)),
+                Eql/Lawful/refl(a.5)),
+            Eql/Lawful/refl(a.6)),
 }
 
 satisfy (
@@ -861,6 +857,34 @@ satisfy (
         a.0 == b.0 && a.1 == b.1 && a.2 == b.2 && a.3 == b.3 && a.4 == b.4 && a.5 == b.5
             && a.6 == b.6
             && a.7 == b.7,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    @H: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    use Eql(B),
+    use Eql/Lawful(B),
+    use Eql(C),
+    use Eql/Lawful(C),
+    use Eql(D),
+    use Eql/Lawful(D),
+    use Eql(E),
+    use Eql/Lawful(E),
+    use Eql(F),
+    use Eql/Lawful(F),
+    use Eql(G),
+    use Eql/Lawful(G),
+    use Eql(H),
+    use Eql/Lawful(H),
+) -> Eql/Lawful({A, B, C, D, E, F, G, H}) {
     eq(a, b, h) =>
         same8(
             a.0,
@@ -907,43 +931,17 @@ satisfy (
                             Bool/and/both(
                                 a.0 == a.0 && a.1 == a.1,
                                 a.2 == a.2,
-                                Bool/and/both(a.0 == a.0, a.1 == a.1, Eql/refl(a.0), Eql/refl(a.1)),
-                                Eql/refl(a.2)),
-                            Eql/refl(a.3)),
-                        Eql/refl(a.4)),
-                    Eql/refl(a.5)),
-                Eql/refl(a.6)),
-            Eql/refl(a.7)),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    @G: Type,
-    @H: Type,
-    use Eql(A),
-    use Eql/Lawful(A),
-    use Eql(B),
-    use Eql/Lawful(B),
-    use Eql(C),
-    use Eql/Lawful(C),
-    use Eql(D),
-    use Eql/Lawful(D),
-    use Eql(E),
-    use Eql/Lawful(E),
-    use Eql(F),
-    use Eql/Lawful(F),
-    use Eql(G),
-    use Eql/Lawful(G),
-    use Eql(H),
-    use Eql/Lawful(H),
-) -> Eql/Lawful({A, B, C, D, E, F, G, H}) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+                                Bool/and/both(
+                                    a.0 == a.0,
+                                    a.1 == a.1,
+                                    Eql/Lawful/refl(a.0),
+                                    Eql/Lawful/refl(a.1)),
+                                Eql/Lawful/refl(a.2)),
+                            Eql/Lawful/refl(a.3)),
+                        Eql/Lawful/refl(a.4)),
+                    Eql/Lawful/refl(a.5)),
+                Eql/Lawful/refl(a.6)),
+            Eql/Lawful/refl(a.7)),
 }
 
 satisfy Ord({}) {

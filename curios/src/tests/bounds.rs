@@ -67,7 +67,7 @@ const ROWS: &[Row] = &[
         "match a.0 == b.0 && a.1 == b.1 | true => let _: Eq()(a.1, b.1) = prove(); () | false => () end",
     ),
     claim(
-        "@A: Type, use /std/ops/Eql(A), a: {A, A, A}, b: {A, A, A}, h: Holds(a.0 == b.0 && a.1 == b.1 && a.2 == b.2)",
+        "@A: Type, use /std/ops/Eql(A), use /std/ops/Eql/Lawful(A), a: {A, A, A}, b: {A, A, A}, h: Holds(a.0 == b.0 && a.1 == b.1 && a.2 == b.2)",
         "Eq()(a.1, b.1)",
     ),
     claim(
@@ -78,7 +78,7 @@ const ROWS: &[Row] = &[
         "f: /std/Flt, p: Holds(/std/Flt/is_signaling(f))",
         "Holds(/std/Flt/is_nan(f))",
     ),
-    // An equation at a type that decides its equality, proved as the decision is and crossed by `Eql`'s law: one reduction decides, one the facts' arithmetic proves at each carrier it reads, one an equation read the other way round gives as its two bounds, and one a fact states decided at a carrier whose equality is derived.
+    // An equation at a type that decides its equality, proved as the decision is and crossed by the laws of that equality: one reduction decides, one the facts' arithmetic proves at each carrier it reads, one an equation read the other way round gives as its two bounds, and one a fact states decided at a carrier whose equality is derived.
     claim("", "Eq()(List/length([1, 2, 3]), 3)"),
     claim(
         "a: Nat, b: Nat, p: Holds(a <= b), q: Holds(b <= a)",

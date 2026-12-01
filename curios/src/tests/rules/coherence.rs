@@ -97,6 +97,7 @@ fn orphan_witness_is_rejected() {
         use /std/ops/{Eql, Ord};
         induct Mine : pub Type | m() end
         satisfy Eql(Mine) { .. }
+        satisfy Eql/Lawful(Mine) { .. }
         satisfy Ord(Mine) { .. }
         let n : Bool = true;
         /std/print("ok")

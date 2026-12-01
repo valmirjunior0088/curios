@@ -593,7 +593,7 @@ fn a_field_read_is_solved_where_its_proof_is_a_call() {
         struct D: Type { nanos: Nat, other: Nat }
 
         let by_law(a: D, b: D, h: Holds(a.nanos == b.nanos)) -> Eq()(a.nanos, b.nanos) =>
-            match Eql/eq(a.nanos, b.nanos, h) | refl() => Eq/refl() end;
+            match Eql/Lawful/eq(a.nanos, b.nanos, h) | refl() => Eq/refl() end;
 
         let by_parameter(a: D, b: D, f: (a: D, b: D) -> Eq()(a.nanos, b.nanos)) -> Eq()(a.nanos, b.nanos) =>
             match f(a, b) | refl() => Eq/refl() end;
@@ -633,8 +633,8 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
             Eq/refl();
 
         let law(a: S, b: S, p: Holds(a.f0 == b.f0), q: Holds(a.f1 == b.f1)) -> Eq()(a, b) =>
-            let refl() = Eql/eq(a.f0, b.f0, p);
-            let refl() = Eql/eq(a.f1, b.f1, q);
+            let refl() = Eql/Lawful/eq(a.f0, b.f0, p);
+            let refl() = Eql/Lawful/eq(a.f1, b.f1, q);
             Eq/refl();
 
         /std/print("ok")
@@ -648,8 +648,8 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
             "/inferred",
         ),
         (
-            "let refl() = Eql/eq(a.f1, b.f1, q);",
-            "let _ = Eql/eq(a.f1, b.f1, q);",
+            "let refl() = Eql/Lawful/eq(a.f1, b.f1, q);",
+            "let _ = Eql/Lawful/eq(a.f1, b.f1, q);",
             "/law",
         ),
     ] {

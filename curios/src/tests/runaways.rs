@@ -138,7 +138,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
                 quotient = Nat/to_int(m / d),
                 remainder = m % d,
                 joined =
-                    Eql/eq(
+                    Eql/Lawful/eq(
                         Nat/to_int(m),
                         Nat/to_int(m / d) * Nat/to_int(d) + Nat/to_int(m % d),
                         prove()),
@@ -148,7 +148,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
                 quotient = -1 - Nat/to_int(m / d),
                 remainder = d - 1 - m % d,
                 joined =
-                    Eql/eq(
+                    Eql/Lawful/eq(
                         -1 - Nat/to_int(m),
                         (-1 - Nat/to_int(m / d)) * Nat/to_int(d) + Nat/to_int(d - 1 - m % d),
                         prove()),
@@ -168,7 +168,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
         let same: Bool/Holds(
             q * Nat/to_int(d) + Nat/to_int(r)
                 == split.quotient * Nat/to_int(d) + Nat/to_int(split.remainder)) = prove();
-        let quotient: Eq()(q, split.quotient) = Eql/eq(q, split.quotient, prove());
+        let quotient: Eq()(q, split.quotient) = Eql/Lawful/eq(q, split.quotient, prove());
         let rest: Bool/Holds(
             split.quotient * Nat/to_int(d) + Nat/to_int(r)
                 == split.quotient * Nat/to_int(d) + Nat/to_int(split.remainder)) =
@@ -179,7 +179,7 @@ const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
                             == split.quotient * Nat/to_int(d) + Nat/to_int(split.remainder)),
                 quotient,
                 same);
-        (quotient = quotient, remainder = Eql/eq(r, split.remainder, prove()));
+        (quotient = quotient, remainder = Eql/Lawful/eq(r, split.remainder, prove()));
 
     Io/pure(())
     "#;

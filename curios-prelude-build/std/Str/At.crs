@@ -330,7 +330,7 @@ pub let of_left(s: Str, t: Str, at: At(s)) -> At(Str/concat(s, t)) =>
 pub let of_right(s: Str, t: Str, at: At(t)) -> At(Str/concat(s, t)) =>
     At { offset = Bytes/length(s.bytes) + at.offset };
 
--- Two positions of one offset are one, their bound and their boundary being proofs. `Eql`'s law and `Ord`'s both read it, each from its own equation of the offsets.
+-- Two positions of one offset are one, their bound and their boundary being proofs. `Eql/Lawful`'s law and `Ord`'s both read it, each from its own equation of the offsets.
 let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) -> Eq()(a, b) =>
     let refl() = offset;
     Eq/refl();
@@ -338,13 +338,11 @@ let eq_of_offset(@s: Str, a: At(s), b: At(s), offset: Eq()(a.offset, b.offset)) 
 --- Two positions are equal when their offsets are.
 satisfy (@s: Str) -> Eql(At(s)) {
     eql(a, b) => a.offset == b.offset,
-    eq(a, b, h) => eq_of_offset(a, b, prove()),
-    refl(a) => Eql/refl(a.offset),
 }
 
 satisfy (@s: Str) -> Eql/Lawful(At(s)) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) => eq_of_offset(a, b, prove()),
+    refl(a) => Eql/Lawful/refl(a.offset),
 }
 
 --- Positions are ordered by their offsets, so a guard between two decides the bound [`Str/between`] takes.

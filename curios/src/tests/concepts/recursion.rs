@@ -351,6 +351,7 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
         use /std/ops/{Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
+        satisfy Eql/Lawful(Tree) { .. }
         satisfy Ord(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) {
@@ -401,6 +402,7 @@ fn a_witness_reads_its_own_method_through_its_entry_as_written() {
         use /std/ops/{Eql, Ord};
         induct Two: pub Type | low() | high() end
         satisfy Eql(Two) { .. }
+        satisfy Eql/Lawful(Two) { .. }
         let reversed(x: Two, y: Two) -> Ordering =>
             match x
             | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end

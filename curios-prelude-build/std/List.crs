@@ -83,11 +83,11 @@ pub let any(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
     | [h, ..t] => match pred(h) | true => true | false => any(t, pred) end
     end;
 
---- Whether `x` is an element.
+--- Whether an element is `==` to `x`.
 pub let contains(@T: Type, use Eql(T), l: List(T), x: T) -> Bool =>
     any(l, (y) => y == x);
 
---- The index of the first `x`, or `none`.
+--- The index of the first element `==` to `x`, or `none`.
 pub let index_of(@T: Type, use Eql(T), l: List(T), x: T) -> Option(Nat) =>
     find_index(l, (y) => y == x);
 
@@ -225,7 +225,7 @@ pub let balanced(
         end;
     go(0, n);
 
---- Whether the two hold equal elements in the same order.
+--- Whether the two are as long as each other and each element is `==` to the other's at its place.
 pub let eql(@A: Type, use Eql(A), a: List(A), b: List(A)) -> Bool =>
     match (a, b)
     | ([], []) => true
@@ -234,7 +234,14 @@ pub let eql(@A: Type, use Eql(A), a: List(A), b: List(A)) -> Bool =>
     end;
 
 -- By recursion on both lists: two conses `eql` holds equal have one head, by the elements' own law, and one tail.
-let eq_of_eql(@A: Type, use Eql(A), a: List(A), b: List(A), h: Holds(eql(a, b))) -> Eq()(a, b) =>
+let eq_of_eql(
+    @A: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    a: List(A),
+    b: List(A),
+    h: Holds(eql(a, b)),
+) -> Eq()(a, b) =>
     match a
     | [] =>
         match b
@@ -245,28 +252,26 @@ let eq_of_eql(@A: Type, use Eql(A), a: List(A), b: List(A), h: Holds(eql(a, b)))
         match b
         | [] => match h end
         | [y, ..ys] =>
-            let refl() = Eql/eq(x, y, Bool/and/first(x == y, eql(xs, ys), h));
+            let refl() = Eql/Lawful/eq(x, y, Bool/and/first(x == y, eql(xs, ys), h));
             let refl() = eq_of_eql(xs, ys, Bool/and/second(x == y, eql(xs, ys), h));
             Eq/refl()
         end
     end;
 
 -- By recursion: each element is equal to itself by its own law.
-let eql_refl(@A: Type, use Eql(A), a: List(A)) -> Holds(eql(a, a)) =>
+let eql_refl(@A: Type, use Eql(A), use Eql/Lawful(A), a: List(A)) -> Holds(eql(a, a)) =>
     match a
     | [] => True/qed()
-    | [x, ..xs] => Bool/and/both(x == x, eql(xs, xs), Eql/refl(x), eql_refl(xs))
+    | [x, ..xs] => Bool/and/both(x == x, eql(xs, xs), Eql/Lawful/refl(x), eql_refl(xs))
     end;
 
 satisfy (@A: Type, use Eql(A)) -> Eql(List(A)) {
     eql = eql,
-    eq = eq_of_eql,
-    refl = eql_refl,
 }
 
 satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(List(A)) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl = eql_refl,
 }
 
 satisfy (@A: Type, use Show(A)) -> Show(List(A)) {

@@ -13,7 +13,7 @@
 //! - Where the products leave one too, through the disequalities the scope states, each as the order comparison conversion holds it to be ([`disequalities`]): `total / (n + m)` under `Holds(n != 0)`. Asked last, so a bound the facts prove is proved as it was before a disequality was read at all.
 //! - An empty proposition the facts refute: a bound at `False`, which is what `prove(@False)` asks for and what closes a leaf of a match no arm reaches.
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
-//! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql`'s law over that proof ([`equated`]). A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
+//! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness and the laws of that equality resolve is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql/Lawful`'s law over that proof ([`equated`]). Where none resolve, the refusal names them. A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]).
 //!
 //! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
@@ -41,8 +41,9 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, elaborate, named_members, reduce_with, same_uncommitted,
-        trivially_inhabited, unfolded_with, zonk_solved_term_metas,
+        Context, Error, Expectation, Mode, Resolution, elaborate, named_members, reduce_with,
+        resolve_witness, same_uncommitted, trivially_inhabited, unfolded_with,
+        zonk_solved_term_metas,
     },
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
@@ -139,7 +140,7 @@ fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entai
     {
         return conjoined(context, bound, reduced, &first, &second);
     }
-    // An equation at a type that decides its equality is proved as the decision is, and crossed by the concept's law.
+    // An equation at a type that decides its equality is proved as the decision is, and crossed by the laws of that equality.
     if goal.is_none()
         && let Some(entailed) = equated(context, bound, reduced)?
     {
@@ -277,7 +278,7 @@ fn conjoined(
     Ok(Entailed::Proved(proof))
 }
 
-/// A bound that is an equation at a type that decides its equality, proved by a fact that states it or through the decision — the proof a reader writes, `Eql/eq(a, b, prove())`: `Holds(a == b)` is a bound of its own, asked of the fill and then of this procedure, and `Eql`'s law takes its proof to the equation. `None` where `reduced` is no equation, where the law is not in scope, and where `==` has no witness at the type, as at `Flt`: the equation is then read as any proposition the procedure reads nothing in.
+/// A bound that is an equation at a type that decides its equality, proved by a fact that states it or through the decision — the proof a reader writes, `Eql/Lawful/eq(a, b, prove())`: `Holds(a == b)` is a bound of its own, asked of the fill and then of this procedure, and the law of `Eql/Lawful` takes its proof to the equation. `None` where `reduced` is no equation, where the law is not in scope, and where `==` has no witness at the type, as at `Flt`: the equation is then read as any proposition the procedure reads nothing in.
 fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option<Entailed>, Error> {
     let Subterm::InductType(equation) = &**reduced else {
         return Ok(None);
@@ -303,6 +304,14 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     let Some(decided) = stated(context, &Term::apply(global(holds), [decision]))? else {
         return Ok(None);
     };
+    // Its laws, elaborated as a program writes them, so the dictionary they are of is the one `==` resolves. They are asked for before the decision is proved: without them a proof of it crosses to nothing, and the crossing written would be refused as the procedure's mistake.
+    let laws = global(context.syntax().eql.lawful.eq.concept);
+    let Some(laws) = stated(context, &Term::apply(laws, [carrier.clone()]))? else {
+        return Ok(None);
+    };
+    if !resolves(context, &laws, carrier)? {
+        return Ok(Some(Entailed::Refused(Refusal::lawless(laws))));
+    }
     let (reduct, inhabitant) = trivially_inhabited(context, &decided)?;
     let proof = match inhabitant {
         Some(inhabitant) => inhabitant,
@@ -321,10 +330,27 @@ fn equated(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Option
     }))
 }
 
-/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: `Eql`'s law applied as a program applies it, the one crossing the procedure writes, for an equation it proves ([`equated`]) and for a decided equality a fact states ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
+/// Whether a witness of `goal` resolves where the bound stands, with everything it rests on: asked as the proof's own check asks, where nothing waits, so the two answer alike.
+///
+/// **Undecided is not resolved.** A goal or a premise that would wait is refused there, and a witness found with a bound of its own that would is handed back with that bound open, so a question that declined to park anything has not been answered. What it waits on is the statement's or the scope's, and the bound refused for it is asked again once that is solved.
+///
+/// **A refused declaration's witness is not a missing one.** Where the witness, or one it rests on at whatever depth, was itself refused, the bound is that refusal's dependent and raises [`Error::Poisoned`], as a program that names the witness's method does.
+fn resolves(context: &mut Context, goal: &Term, origin: &Term) -> Result<bool, Error> {
+    context.asking(|context| {
+        let found = match resolve_witness(context, goal, origin) {
+            Ok(Resolution::Poisoned) => return Err(Error::Poisoned),
+            Err(error) if matches!(error.unwrapped(), Error::Poisoned) => return Err(error),
+            found => found.probed()?,
+        };
+
+        Ok(matches!(found, Some(Resolution::Solved(_))) && !context.declined_to_park())
+    })
+}
+
+/// The equation `left = right` at `carrier`, from `proof` that `left == right` holds: the law of `Eql/Lawful` applied as a program applies it, the one crossing the procedure writes, for an equation it proves ([`equated`]) and for a decided equality a fact states ([`Reader`]). The call names the type, so the law's witness slot is resolved where it is born: a candidate is checked where nothing waits, and a slot left to the first argument would. Where it may be written is [`crossing_in_scope`]'s.
 fn crossed(context: &Context, carrier: &Term, left: &Term, right: &Term, proof: Term) -> Term {
     Term::apply_marked(
-        Term::registered_method(context.syntax().eql.eq),
+        Term::registered_method(context.syntax().eql.lawful.eq),
         [
             (Plicity::Implicit, carrier.clone()),
             (Plicity::Explicit, left.clone()),
@@ -334,9 +360,9 @@ fn crossed(context: &Context, carrier: &Term, left: &Term, right: &Term, proof: 
     )
 }
 
-/// Whether [`crossed`] may be written: `Eql` is a declaration the proof may name.
+/// Whether [`crossed`] may be written: `Eql/Lawful` is a declaration the proof may name.
 fn crossing_in_scope(context: &Context) -> bool {
-    in_scope(context, &[context.syntax().eql.eq.concept])
+    in_scope(context, &[context.syntax().eql.lawful.eq.concept])
 }
 
 /// `written`, a proposition as a program writes it, elaborated as one under the refinements live now: `None` where it does not elaborate, an `==` at a type with no witness among them. What it solved is kept where it elaborates and undone where it does not, as [`check`] keeps a candidate's.

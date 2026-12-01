@@ -87,13 +87,11 @@ pub let NonZero(n: Nat) -> Prop =>
 
 satisfy Eql(Nat) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(_) => True/qed(),
 }
 
 satisfy Eql/Lawful(Nat) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(_) => True/qed(),
 }
 
 satisfy Add(Nat) {
@@ -192,7 +190,7 @@ pub let in_range(c: Nat, lo: Nat, hi: Nat) -> Bool =>
     match c >= lo | true => c <= hi | false => false end;
 
 -- Stated over `eql` by name, where `a == b` would read the witness that names this.
---- `Eql`'s law at `Nat`: a decided equality is an equation, by recursion on both sides, since `a + 1 == b + 1` is `a == b` after cancellation.
+--- `Eql/Lawful`'s law at `Nat`: a decided equality is an equation, by recursion on both sides, since `a + 1 == b + 1` is `a == b` after cancellation.
 let eq_of_eql(a: Nat, b: Nat, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match a
     | 0 =>

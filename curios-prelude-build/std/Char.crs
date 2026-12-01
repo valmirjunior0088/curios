@@ -296,13 +296,11 @@ let eq_of_eql(a: Char, b: Char, h: Holds(eql(a, b))) -> Eq()(a, b) =>
 
 satisfy Eql(Char) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(c) => Eql/refl(c.code),
 }
 
 satisfy Eql/Lawful(Char) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(c) => Eql/Lawful/refl(c.code),
 }
 
 satisfy Show(Char) {

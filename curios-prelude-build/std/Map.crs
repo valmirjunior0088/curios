@@ -213,11 +213,6 @@ pub let rekey(
 --- Entry by entry: a trie is a function of its entries, so two maps hold the same keys at equal values exactly where their tries are alike ([`try_get/inj`]).
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Eql(V)) -> Eql(Map(K, V)) {
     eql(a, b) => Node/same(a.root, b.root),
-    -- Once the roots are one, so are the two proofs that they are sound.
-    eq(a, b, h) =>
-        let refl() = Node/eq_of_same(a.root, b.root, h);
-        Eq/refl(),
-    refl(a) => Node/same_refl(a.root),
 }
 
 satisfy (
@@ -227,8 +222,11 @@ satisfy (
     use Eql(V),
     use Eql/Lawful(V),
 ) -> Eql/Lawful(Map(K, V)) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    -- Once the roots are one, so are the two proofs that they are sound.
+    eq(a, b, h) =>
+        let refl() = Node/eq_of_same(a.root, b.root, h);
+        Eq/refl(),
+    refl(a) => Node/same_refl(a.root),
 }
 
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Show(K), use Show(V)) -> Show(Map(K, V)) {

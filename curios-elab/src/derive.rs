@@ -10,9 +10,9 @@
 //!
 //! **The `Spell` body.** One match arm per constructor in declaration order, its goal a hole as a written match's is, and per arm a single renderer application over structured pieces: `Spell/call("Tree/node", [spell(l), …])` for a constructor, `Spell/record("Point", [("x", spell(x)), …])` for a struct, whose fields are projected. A value therefore spells as its type's name and constructor tag applied to its payloads, a hidden one under its mark (`Spell/hidden`), so the text re-parses wherever the type's name is visible unqualified; a struct spells labeled, or positionally where its field has no label; a proof payload spells as the written goal `"?"`.
 //!
-//! **The `Eql` body.** `eql` matches its two arguments in turn: an arm per constructor on the first, and inside it a one-arm match on the second at the same constructor — its payloads compared pairwise through `Eql/eql` under `&&`, `true` when there is nothing to compare — with a `| _ => false` default for every other constructor. A struct compares its projections the same way, with no match. Proofs do not take part. The two laws are proved of that comparison, each over the comparison built again, so each proof reads the method's own spelling by reduction: `eq` by an arm for every pair of constructors ([`equal_where_eql`]), and `refl` by an arm a constructor ([`eql_to_itself`]), each payload's part through the concept's own law at that payload, a witness goal of its own as the method's is.
+//! **The `Eql` body.** `eql` matches its two arguments in turn: an arm per constructor on the first, and inside it a one-arm match on the second at the same constructor — its payloads compared pairwise through `Eql/eql` under `&&`, `true` when there is nothing to compare — with a `| _ => false` default for every other constructor. A struct compares its projections the same way, with no match. Proofs do not take part.
 //!
-//! **The `Eql/Lawful` body.** The same two proofs, as a witness of the laws alone, each payload's part through the `Eql/Lawful` of its type. They are of the `Eql` the key resolves, which may be written by hand, so its `eql` is first held to the comparison a derived `Eql` writes, whatever wrote it, and one conversion is certain computes otherwise is refused by name ([`computes_otherwise`]).
+//! **The `Eql/Lawful` body.** The two laws of the `Eql` the key resolves, which may be written by hand, so its `eql` is first held to the comparison a derived `Eql` writes, whatever wrote it, and one conversion is certain computes otherwise is refused by name ([`computes_otherwise`]). Each is proved of that comparison built again, whose spelling the proof reads by reduction: `eq` by an arm for every pair of constructors ([`equal_where_eql`]), and `refl` by an arm a constructor ([`eql_to_itself`]), each payload's part through the `Eql/Lawful` of its type, a witness goal of its own as the method's is.
 //!
 //! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slot is left unfilled, so the key's `Eql` witness is resolved as it would be for a written literal that omitted it. `lt` and `le` are `Ordering/is_lt` and `is_le` of that comparison built again, so the two laws that say so are `Eq/refl()`. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
 
@@ -24,9 +24,9 @@ use {
     crate::{differ, is_prop_to, same_uncommitted, sort_of_in},
     curios_analysis::Invert,
     curios_common::{
-        ConceptField, Derivation, EqlLaws, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
-        SyntaxName, SyntaxRegistry,
+        ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation, OrdDerivation,
+        Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol, SyntaxName,
+        SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -1117,7 +1117,7 @@ fn computes_otherwise(
     })
 }
 
-/// The `Eql` witness record: `eql` over the derived comparison, and its two laws, each proved through its payloads' own.
+/// The `Eql` witness record: `eql` over the derived comparison.
 fn eql_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -1136,13 +1136,11 @@ fn eql_body(
         ],
         compared,
     );
-    let eq = equal_where_eql(context, site, subject, row)?;
-    let refl = eql_to_itself(context, site, subject, row)?;
 
-    Ok(site.at(dictionary(site, [eql, eq, refl])))
+    Ok(site.at(dictionary(site, [eql])))
 }
 
-/// The `Eql/Lawful` witness record: the two laws of the `Eql` the key resolves, which is the one the witness's type is at, each proved as a derived `Eql`'s is with the payloads' laws read through `Eql/Lawful`.
+/// The `Eql/Lawful` witness record: the two laws of the `Eql` the key resolves, which is the one the witness's type is at, each proved through its payloads' own ([`equal_where_eql`], [`eql_to_itself`]).
 ///
 /// **Of the `eql` a derivation writes, or refused.** The proofs follow that comparison, so where the one the key resolves certainly computes otherwise ([`computes_otherwise`]) none is written and the derivation is refused naming `Eql`.
 fn eql_lawful_body(
@@ -1172,8 +1170,6 @@ fn eql_lawful_body(
         }));
     }
 
-    let EqlLaws { eq, refl } = row.lawful;
-    let row = EqlSyntax { eq, refl, ..row };
     let eq = equal_where_eql(context, site, subject, row)?;
     let refl = eql_to_itself(context, site, subject, row)?;
 
@@ -1496,7 +1492,13 @@ fn equations(
                 }
             };
             let (this, that) = compared.pair(index);
-            compared.applied(context, site, row.eq, index, vec![this, that, evidence])
+            compared.applied(
+                context,
+                site,
+                row.lawful.eq,
+                index,
+                vec![this, that, evidence],
+            )
         })
         .collect();
 
@@ -1610,7 +1612,7 @@ fn held_of_itself(context: &mut Context, site: &Site<'_>, compared: &Compared<'_
 
     let own = |context: &mut Context, index: usize| {
         let (this, _) = compared.pair(index);
-        compared.applied(context, site, row.refl, index, vec![this])
+        compared.applied(context, site, row.lawful.refl, index, vec![this])
     };
     let mut proof = own(context, 0);
     for index in 1..count {

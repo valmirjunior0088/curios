@@ -3,14 +3,10 @@ use /std/Bool/{Holds};
 
 --- Equality as a decision, which `==` dispatches through, and `!=` as its negation.
 ---
---- `Eq` is the proposition that two values are one, and a witness here decides it: its two laws hold `eql` to `Eq`, so `a == b` holds exactly where `a` and `b` are one value. A type whose comparison is no equality, as `Flt`'s is none, has no witness and names its comparison.
+--- A witness states a comparison and proves nothing of it. Where it decides `Eq`, the proposition that two values are one, the type has a witness of [`Lawful`] as well, and what rests on that asks for the laws beside the comparison: `use Eql(A), use Eql/Lawful(A)`.
 pub concept Eql(A: Type): pub Type {
     --- Whether the two are equal.
     eql(A, A) -> Bool,
-    --- Two values `eql` holds equal are one: the bridge from a decided equality to an equation.
-    eq(a: A, b: A, h: Holds(eql(a, b))) -> Eq()(a, b),
-    --- A value is equal to itself.
-    refl(a: A) -> Holds(eql(a, a)),
 }
 
 pub use Eql/*;

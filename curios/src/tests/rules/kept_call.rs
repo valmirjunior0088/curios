@@ -42,6 +42,7 @@ induct Expr: pub Type
 | add(Expr, Expr)
 end
 satisfy Eql(Expr) { .. }
+satisfy Eql/Lawful(Expr) { .. }
 satisfy Ord(Expr) { .. }
 "#;
 
@@ -165,7 +166,7 @@ satisfy Lawful(Expr) {
     eq(a, b, h) =>
         match a
         | lit(n) =>
-            match b | lit(m) => Eq/cong(Expr/lit, Eql/eq(n, m, h)) | neg(_) => match h end end
+            match b | lit(m) => Eq/cong(Expr/lit, Eql/Lawful/eq(n, m, h)) | neg(_) => match h end end
         | neg(x) => match b | lit(_) => match h end | ${own} end
         end,
 }

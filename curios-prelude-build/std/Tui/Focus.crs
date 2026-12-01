@@ -20,7 +20,7 @@ pub let new(@P: Type, first: P, rest: List(P)) -> Focus(P) =>
 pub let current(@P: Type, f: Focus(P)) -> P =>
     List/get(f.labels, f.at);
 
---- Whether `p` holds the keys.
+--- Whether the label holding the keys is `==` to `p`.
 pub let holds(@P: Type, use Eql(P), f: Focus(P), p: P) -> Bool =>
     current(f) == p;
 

@@ -83,7 +83,7 @@ let absurd_succ(@P: Sort, x: Nat, h: Holds(eql(+0, Nat/to_int(x) + 1))) -> P =>
     match h end;
 
 -- Stated over `eql`, and decided through `lt` and `le`, each by name: an operator here would read the witness that names this.
---- `Eql`'s law at `Int`: a decided equality is an equation.
+--- `Eql/Lawful`'s law at `Int`: a decided equality is an equation.
 let eq_of_eql(a: Int, b: Int, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match lt(a, b)
     | true =>
@@ -136,13 +136,11 @@ pub let non_neg(n: Int) -> Option(NonNeg(n)) =>
 
 satisfy Eql(Int) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(_) => True/qed(),
 }
 
 satisfy Eql/Lawful(Int) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(_) => True/qed(),
 }
 
 satisfy Add(Int) {

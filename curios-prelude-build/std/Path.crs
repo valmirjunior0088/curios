@@ -96,15 +96,13 @@ pub let extension(p: Path) -> Option(Path) =>
 
 satisfy Eql(Path) {
     eql(a, b) => a.0 == b.0,
-    eq(a, b, h) =>
-        let refl() = prove(@Eq()(a.0, b.0));
-        Eq/refl(),
-    refl(a) => Eql/refl(a.0),
 }
 
 satisfy Eql/Lawful(Path) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) =>
+        let refl() = prove(@Eq()(a.0, b.0));
+        Eq/refl(),
+    refl(a) => Eql/Lawful/refl(a.0),
 }
 
 --- The text when the bytes are UTF-8, the bytes otherwise.

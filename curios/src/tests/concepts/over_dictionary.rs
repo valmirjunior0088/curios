@@ -20,8 +20,8 @@ fn a_concept_over_a_dictionary_states_what_holds_of_it() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h),
-            refl(a) => Eql/refl(a)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h),
+            refl(a) => Eql/Lawful/refl(a)
         }
         satisfy (@A: Type, use Same(A)) -> Same(Option(A)) {
             same(a, b) =>
@@ -84,7 +84,7 @@ fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         satisfy Order(Nat) {
             below(a, b) => a <= b
@@ -140,7 +140,7 @@ fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         satisfy Order(Nat) {
             below(a, b) => a <= b
@@ -209,7 +209,7 @@ fn a_law_does_not_cross_to_another_dictionary() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         let always: Same(Nat) = Same { same(a, b) => true };
         let forged: Eq()(0, 1) = Lawful/eq(@Nat, use always, 0, 1, True/qed());
@@ -230,7 +230,7 @@ fn a_law_does_not_cross_to_another_dictionary() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         let always: Same(Nat) = Same { same(a, b) => true };
         let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
@@ -271,10 +271,10 @@ fn a_hand_written_dictionary_takes_its_laws_as_a_value() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         let exact: Same(Nat) = Same { same(a, b) => a == b };
-        let exact_laws: Lawful(Nat, use exact) = Lawful { eq(a, b, h) => Eql/eq(a, b, h) };
+        let exact_laws: Lawful(Nat, use exact) = Lawful { eq(a, b, h) => Eql/Lawful/eq(a, b, h) };
         let crossed(@A: Type, use Same(A), use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
         let moved(a: Nat, b: Nat, h: Holds(a == b), F: (Nat) -> Type, x: F(a)) -> F(b) =>
@@ -302,10 +302,10 @@ fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         print("no")
         "#;
@@ -325,7 +325,7 @@ fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
         }
         let always: Same(Nat) = Same { same(a, b) => true };
         satisfy Lawful(Nat, use always) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         print("no")
         "#;
@@ -362,7 +362,7 @@ fn the_laws_alone_name_no_dictionary() {
             same(a, b) => a == b
         }
         satisfy Lawful(Nat) {
-            eq(a, b, h) => Eql/eq(a, b, h)
+            eq(a, b, h) => Eql/Lawful/eq(a, b, h)
         }
         let alone(@A: Type, use Lawful(A), a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b) =>
             Lawful/eq(a, b, h);
@@ -405,7 +405,7 @@ fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
         satisfy Reflexive(Tree) {
             refl(a) =>
                 match a
-                | leaf(x) => Eql/refl(x)
+                | leaf(x) => Eql/Lawful/refl(x)
                 | node(l, r) =>
                     Eq/subst(
                         (b: Bool) => Holds(match b | true => Same/same(r, r) | false => false end),
@@ -645,7 +645,7 @@ fn laws_at_prop_are_a_superclass_are_bundled_and_leave_nothing_at_run_time() {
             "use LawfulOrder(A),",
             r#"
             satisfy Lawful(Nat) {
-                eq(a, b, h) => Eql/eq(a, b, h)
+                eq(a, b, h) => Eql/Lawful/eq(a, b, h)
             }
             satisfy LawfulOrder(Nat) {
                 tie(a, b, h, k) => prove()

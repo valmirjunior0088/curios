@@ -13,6 +13,7 @@ fn a_colliding_key_witness_is_rejected() {
         | right()
         end
         satisfy Eql(Side) { .. }
+        satisfy Eql/Lawful(Side) { .. }
         satisfy Ord(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => 0x[],
@@ -46,6 +47,7 @@ fn a_key_witness_out_of_its_order_is_rejected() {
         | right()
         end
         satisfy Eql(Side) { .. }
+        satisfy Eql/Lawful(Side) { .. }
         satisfy Ord(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => match s | left() => 0x[0x1] | right() => 0x[0x0] end,

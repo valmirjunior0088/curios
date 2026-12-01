@@ -2188,7 +2188,7 @@ pub and fold_in(
     match l | [] => acc | [h, ..r] => fold_in(r, fold(h, acc, f), f) end;
 
 -- Keys are compared by their encodings, which `Hash/Key`'s law makes equality, so a map's own dictionary is all that equality of maps asks of its keys. A value is compared where the trie holds it, a leaf's own payload, so a family whose values are maps of itself descends through this as it does through a list's equality.
---- Whether two nodes are alike: one shape, each leaf's key encoded alike and its value equal. A trie is a function of its entries, so two sound nodes are alike exactly where they hold the same keys at equal values.
+--- Whether two nodes are alike: one shape, each leaf's key encoded alike and its value `==`. A trie is a function of its entries, so two sound nodes are alike exactly where they hold the same keys at values that are `==`.
 pub let same(
     @K: Type,
     use Hash/Key(K),
@@ -2231,6 +2231,7 @@ pub let eq_of_same(
     use Hash/Key(K),
     @V: Type,
     use Eql(V),
+    use Eql/Lawful(V),
     a: Node(K, V),
     b: Node(K, V),
     h: Holds(same(a, b)),
@@ -2248,7 +2249,7 @@ pub let eq_of_same(
             let refl() =
                 Hash/Key/same(k1, k2, Bool/and/first(Hash/hash(k1) == Hash/hash(k2), v1 == v2, h));
             let refl() =
-                Eql/eq(v1, v2, Bool/and/second(Hash/hash(k1) == Hash/hash(k2), v1 == v2, h));
+                Eql/Lawful/eq(v1, v2, Bool/and/second(Hash/hash(k1) == Hash/hash(k2), v1 == v2, h));
             Eq/refl()
         | branch(_, _) => match h end
         end
@@ -2256,7 +2257,8 @@ pub let eq_of_same(
         match b
         | empty() | leaf(_, _) => match h end
         | branch(at2, t2) =>
-            let refl() = Eql/eq(at1, at2, Bool/and/first(at1 == at2, same_in(t1.list, t2.list), h));
+            let refl() =
+                Eql/Lawful/eq(at1, at2, Bool/and/first(at1 == at2, same_in(t1.list, t2.list), h));
             let refl() =
                 Vec/eq_of_list(
                     t1,
@@ -2273,6 +2275,7 @@ pub and eq_of_same_in(
     use Hash/Key(K),
     @V: Type,
     use Eql(V),
+    use Eql/Lawful(V),
     a: List(Node(K, V)),
     b: List(Node(K, V)),
     h: Holds(same_in(a, b)),
@@ -2299,20 +2302,26 @@ pub let same_refl(
     use Hash/Key(K),
     @V: Type,
     use Eql(V),
+    use Eql/Lawful(V),
     a: Node(K, V),
 ) -> Holds(same(a, a)) =>
     match a
     | empty() => True/qed()
     | leaf(k, v) =>
-        Bool/and/both(Hash/hash(k) == Hash/hash(k), v == v, Eql/refl(Hash/hash(k)), Eql/refl(v))
+        Bool/and/both(
+            Hash/hash(k) == Hash/hash(k),
+            v == v,
+            Eql/Lawful/refl(Hash/hash(k)),
+            Eql/Lawful/refl(v))
     | branch(at, t) =>
-        Bool/and/both(at == at, same_in(t.list, t.list), Eql/refl(at), same_refl_in(t.list))
+        Bool/and/both(at == at, same_in(t.list, t.list), Eql/Lawful/refl(at), same_refl_in(t.list))
     end
 pub and same_refl_in(
     @K: Type,
     use Hash/Key(K),
     @V: Type,
     use Eql(V),
+    use Eql/Lawful(V),
     a: List(Node(K, V)),
 ) -> Holds(same_in(a, a)) =>
     match a

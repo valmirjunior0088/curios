@@ -84,13 +84,11 @@ pub let zip(@A: Type, @B: Type, @n: Nat, v: Vec(A, n), w: Vec(B, n)) -> Vec({A, 
 
 satisfy (@T: Type, @n: Nat, use Eql(T)) -> Eql(Vec(T, n)) {
     eql(v, w) => v.list == w.list,
-    eq(v, w, h) => eq_of_list(v, w, prove()),
-    refl(v) => Eql/refl(v.list),
 }
 
 satisfy (@T: Type, @n: Nat, use Eql(T), use Eql/Lawful(T)) -> Eql/Lawful(Vec(T, n)) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(v, w, h) => eq_of_list(v, w, prove()),
+    refl(v) => Eql/Lawful/refl(v.list),
 }
 
 satisfy (@T: Type, @n: Nat, use Show(T)) -> Show(Vec(T, n)) {

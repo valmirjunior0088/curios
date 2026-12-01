@@ -9,6 +9,7 @@ mod cli;
 mod codegen;
 mod concepts;
 mod core_text;
+mod crossing;
 mod derive;
 mod document;
 mod effects;

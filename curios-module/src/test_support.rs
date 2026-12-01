@@ -52,8 +52,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     },
     eql: EqlSyntax {
         eql: registry_field(&["std", "Equal", "Equal"], "eql"),
-        eq: registry_field(&["std", "Equal", "Equal"], "eq"),
-        refl: registry_field(&["std", "Equal", "Equal"], "refl"),
         lawful: EqlLaws {
             eq: registry_field(&["std", "Equal", "Lawful"], "eq"),
             refl: registry_field(&["std", "Equal", "Lawful"], "refl"),

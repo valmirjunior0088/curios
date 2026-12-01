@@ -75,6 +75,9 @@ satisfy Eql(Toml) {
         | arr(x) => match b | arr(y) => x == y | _ => false end
         | table(x) => match b | table(y) => x == y | _ => false end
         end,
+}
+
+satisfy Eql/Lawful(Toml) {
     -- A row for each case: at the same one the values are one by their own law, and at every other `eql` answered `false`, refuted together.
     eq(a, b, h) =>
         match a
@@ -239,14 +242,9 @@ satisfy Eql(Toml) {
         | local_date(x)
         | local_time(x)
         | arr(x)
-        | table(x) => Eql/refl(x)
-        | flt(x) => Eql/refl(Flt/to_le_bytes(x))
+        | table(x) => Eql/Lawful/refl(x)
+        | flt(x) => Eql/Lawful/refl(Flt/to_le_bytes(x))
         end,
-}
-
-satisfy Eql/Lawful(Toml) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
 }
 
 satisfy Spell(Toml) {

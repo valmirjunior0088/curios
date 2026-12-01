@@ -397,12 +397,20 @@ fn a_family_nested_through_a_recursive_family_derives_a_lawful_witness() {
             ..
         }
 
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Chain(A)) {
+            ..
+        }
+
         induct Forest: Type
         | none()
         | some(Chain(Forest))
         end
 
         satisfy Eql(Forest) {
+            ..
+        }
+
+        satisfy Eql/Lawful(Forest) {
             ..
         }
 

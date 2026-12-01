@@ -6,11 +6,12 @@ use /std/{List, Bool, Eq, Ordering};
 use /std/ops/{Eql};
 use /std/Bool/{True, Holds};
 
---- A total order: `ord` decides `lt`, `eq` or `gt`, and `Eql` is its superclass. `<` and `<=` dispatch through `lt` and `le`, and `>` and `>=` through them with their operands swapped.
+--- A total order: `ord` decides `lt`, `eq` or `gt`, and `Eql` and its laws are its superclasses. `<` and `<=` dispatch through `lt` and `le`, and `>` and `>=` through them with their operands swapped.
 ---
 --- A witness proves the order's laws beside its methods, so `<` is a total order wherever a type has one: `ord` flips with its operands, carries across a middle element, and answers `eq` only at one value, and `lt` and `le` are what `ord` answers. A type whose comparison is no total order, as `Flt`'s is none, has no witness and names its comparisons.
 pub concept Ord(A: Type): pub Type {
     use Eql(A),
+    use Eql/Lawful(A),
     ord(A, A) -> Ordering,
     --- Whether the first is below the second: a method of its own, so a carrier states the comparison its bounds are read in.
     lt(A, A) -> Bool,

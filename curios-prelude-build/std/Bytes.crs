@@ -96,7 +96,7 @@ pub let cons_inj_tail(
 ) -> Eq()(p1, p2) =>
     Eq/cong((halves: {Byte, Bytes}) => halves.1, Option/some_inj(Eq/cong(uncons, e)));
 
--- `Eql`'s law at `Bytes`, by recursion on both runs, since the comparison of two conses is their heads' and their tails', and of a cons and no bytes is `false`.
+-- `Eql/Lawful`'s law at `Bytes`, by recursion on both runs, since the comparison of two conses is their heads' and their tails', and of a cons and no bytes is `false`.
 let eq_of_eql(a: Bytes, b: Bytes, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     match a
     | 0x[] =>
@@ -306,13 +306,11 @@ pub let split(b: Bytes, sep: Byte) -> List(Bytes) =>
 
 satisfy Eql(Bytes) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(_) => True/qed(),
 }
 
 satisfy Eql/Lawful(Bytes) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(_) => True/qed(),
 }
 
 --- Hexadecimal, two digits per byte.

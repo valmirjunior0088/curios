@@ -56,8 +56,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
     },
     eql: EqlSyntax {
         eql: field(&[STD, "ops", "Eql", "Eql"], "eql"),
-        eq: field(&[STD, "ops", "Eql", "Eql"], "eq"),
-        refl: field(&[STD, "ops", "Eql", "Eql"], "refl"),
         lawful: EqlLaws {
             eq: field(&[STD, "ops", "Eql", "Lawful"], "eq"),
             refl: field(&[STD, "ops", "Eql", "Lawful"], "refl"),

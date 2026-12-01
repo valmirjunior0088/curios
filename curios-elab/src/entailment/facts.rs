@@ -2021,7 +2021,7 @@ pub fn disequalities(
 /// The goal negated, as the facts a refutation sums: each proved where a split on the goal's own decision came back `false`, which is where `qed` shows what the negation states.
 ///
 /// - `left < right` and `left <= right`: the other order, by `qed`, since conversion holds a comparison's negation one with its dual.
-/// - `left != right`, where conversion holds it to be no order: the equation, as its two bounds, by `Eql`'s law ([`crossed`]) — what `omega` introduces for a `≠` goal.
+/// - `left != right`, where conversion holds it to be no order: the equation, as its two bounds, by `Eql/Lawful`'s law ([`crossed`]) — what `omega` introduces for a `≠` goal.
 /// - `left == right`, where conversion holds it to be no order: the disequality, read as every disequality is ([`Reader::distinct`]): the strict bound reduction orders it to, or no fact at all and the split on `left <= right`, put before every other in `facts`.
 ///
 /// Nothing where the lemma a negation is proved by is not in scope.

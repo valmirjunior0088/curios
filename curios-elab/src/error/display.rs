@@ -286,9 +286,10 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
             }
             Conclusion::Exhausted(_) => "the facts in scope the search ran over:",
             Conclusion::Unwritten | Conclusion::Rejected => "it follows from the facts in scope:",
-            Conclusion::Unsearched | Conclusion::Counterexample(_) | Conclusion::Undecided => {
-                "it does not follow from the facts in scope:"
-            }
+            Conclusion::Unsearched
+            | Conclusion::Counterexample(_)
+            | Conclusion::Undecided
+            | Conclusion::Lawless(_) => "it does not follow from the facts in scope:",
         };
         // One fact: the heading, and each fact it heads on a line beneath it.
         facts_said(said, heading, refusal.considered(), spelling);
@@ -325,6 +326,12 @@ fn refused(said: &mut Said, refusal: &Refusal, spelling: &Rc<Spelling>) {
         Conclusion::Rejected => {
             said.stating("a proof was found and did not check");
             said.stating("that is the compiler's fault: please report it");
+        }
+        Conclusion::Lawless(wanted) => {
+            said.stating(
+                "`==` proves an equation only by its laws, and no witness of them resolves here",
+            );
+            said.stating(format_args!("wanted: `{}`", wanted.spelled(spelling)));
         }
         // A product of unknowns is an unknown of its own to the search, so it may find no proof and no values that break the bound: what it says is that it could not decide. A search that read no atom at all found nothing to say, and says nothing past the headline.
         Conclusion::Undecided if refusal.considered().is_empty() => {

@@ -508,7 +508,7 @@ Every infix operator needs whitespace on both sides, and associates to the left.
 
 An operator is a call of its concept's method, resolved as any witness is, intrinsic operands included. `/std` declares the witnesses for the intrinsic types and for some of its own, and a `satisfy` declares one for any other type. Both operands have one type. `+`, `-`, `*`, `/`, `%`, `&&` and `||` answer that type, and `==`, `!=`, `<`, `>`, `<=` and `>=` answer `Bool`.
 
-`==` is `Eql`'s method `eql`, and `a != b` is `Bool/not(a == b)`: a witness states equality once, so the two never disagree. Beside `eql` a witness proves the concept's two laws, `eq`, that two values it holds equal are one, and `refl`, that a value is equal to itself, so `==` decides equality wherever a type has it; a [derived witness](#derived-witnesses) has both written for it.
+`==` is `Eql`'s method `eql`, and `a != b` is `Bool/not(a == b)`: a witness states equality once, so the two never disagree. A witness of `Eql` proves nothing of its answer. That it is equality is a witness of `Eql/Lawful`, a concept over the `Eql` it is of with two laws: `eq`, that two values `==` holds equal are one, and `refl`, that a value is `==` to itself. A signature that rests on the laws takes both, `use Eql(A), use Eql/Lawful(A)`, and each has a [derived witness](#derived-witnesses).
 
 `<` and `<=` are `Ord`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`. Beside `ord`, `lt` and `le` a witness proves the order's five laws: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `lt` and `le` are what `ord` answers. So `<` is a total order wherever a type has it; a [derived witness](#derived-witnesses) has the five written for it.
 
@@ -1372,6 +1372,10 @@ satisfy (@A: Type, use Eql(A)) -> Eql(Tree(A)) {
     ..
 }
 
+satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Tree(A)) {
+    ..
+}
+
 satisfy (@A: Type, use Ord(A)) -> Ord(Tree(A)) {
     ..
 }
@@ -1384,7 +1388,7 @@ The key is a declared `induct` or `struct` whose representation is open where th
 A concept's superclasses are hidden members of a concept value. They take no position when it is read — a projection `.N` and a pattern's positional fields count the methods alone — and a literal's entries follow the declaration as a call's arguments follow a function's parameters: the fields in order, and before each, `use value` entries filling the superclass slots before it, from the first. A slot left out is resolved, and `use _` holds a slot's place to the same effect, so `Both { use _, use second, both = … }` supplies the second of two superclasses alone.
 
 ```text
-Ord { use custom_eql, ord = reversed, lt = below, le = at_most, flips = flips, trans = trans, eq = tied, is_lt = is_below, is_le = is_at_most }
+Ord { use custom_eql, use custom_laws, ord = reversed, lt = below, le = at_most, flips = flips, trans = trans, eq = tied, is_lt = is_below, is_le = is_at_most }
 ```
 
 A witness's body writes none: a `use` entry in a `satisfy` is refused by name, and resolution fills every superclass of a registered witness.
@@ -1451,7 +1455,7 @@ satisfy Same(Nat) {
 }
 
 satisfy Lawful(Nat) {
-    eq(a, b, h) => Eql/eq(a, b, h),
+    eq(a, b, h) => Eql/Lawful/eq(a, b, h),
 }
 
 pub let one(
@@ -1527,7 +1531,7 @@ pub let agree(f: (Nat) -> Nat, g: (Nat) -> Nat, same: Eq()(f, g), n: Nat) -> Eq(
     Eq/cong((h: (Nat) -> Nat) => h(n), same);
 ```
 
-Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing to different terms. Where a type has an `Eql` witness, its decision proves the equation too ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
+Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing to different terms. Where a type has witnesses of `Eql` and of `Eql/Lawful`, its decision proves the equation too ([Bounds from the facts in scope](#bounds-from-the-facts-in-scope)).
 
 ### Bounds from the facts in scope
 
@@ -1559,7 +1563,7 @@ pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
 ```
 
-An equation at a type whose equality is decided, one with an `Eql` witness, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses `Eql`'s law to the equation. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/eq` is written by name only where the decision lies beyond what the facts state, as a conjunct of a conjunction that only a match arm's reduct holds.
+An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as a conjunct of a conjunction that only a match arm's reduct holds.
 
 ```crs
 use /std/{Eq, Str, prove};

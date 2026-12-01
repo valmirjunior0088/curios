@@ -150,13 +150,11 @@ pub let eq_of_bytes(a: Uuid, b: Uuid, p: Eq()(a.bytes, b.bytes)) -> Eq()(a, b) =
 
 satisfy Eql(Uuid) {
     eql(a, b) => a.bytes == b.bytes,
-    eq(a, b, h) => eq_of_bytes(a, b, prove()),
-    refl(a) => Eql/refl(a.bytes),
 }
 
 satisfy Eql/Lawful(Uuid) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) => eq_of_bytes(a, b, prove()),
+    refl(a) => Eql/Lawful/refl(a.bytes),
 }
 
 --- The order of their bytes, which is the order a version 7's were made in.

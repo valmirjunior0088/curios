@@ -9,7 +9,7 @@ use /std/Bool/{True, Holds};
 pub let eql(a: Byte, b: Byte) -> Bool =>
     to_nat(a) == to_nat(b);
 
--- `Eql`'s law at `Byte`: the codes are equal by `Nat`'s, and a byte is the byte of its own code, since `to_byte(to_nat(b))` converts with `b`.
+-- `Eql/Lawful`'s law at `Byte`: the codes are equal by `Nat`'s, and a byte is the byte of its own code, since `to_byte(to_nat(b))` converts with `b`.
 let eq_of_eql(a: Byte, b: Byte, h: Holds(eql(a, b))) -> Eq()(a, b) =>
     Eq/cong((n) => Nat/to_byte(n % 256), prove(@Eq()(to_nat(a), to_nat(b))));
 
@@ -80,13 +80,11 @@ pub let ord(a: Byte, b: Byte) -> Ordering =>
 
 satisfy Eql(Byte) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(_) => True/qed(),
 }
 
 satisfy Eql/Lawful(Byte) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(_) => True/qed(),
 }
 
 satisfy And(Byte) {

@@ -48,6 +48,7 @@ fn a_derived_encoding_orders_as_the_derived_order_does() {
         use /std/ops/{Eql, Ord};
         struct Pair: pub Type { s: Str, n: Nat }
         satisfy Eql(Pair) { .. }
+        satisfy Eql/Lawful(Pair) { .. }
         satisfy Ord(Pair) { .. }
         satisfy Hash(Pair) { .. }
         let shown(o: Ordering) -> Str => match o | lt() => "lt" | eq() => "eq" | gt() => "gt" end;

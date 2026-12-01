@@ -1,0 +1,309 @@
+//! An equation proved from `==`: it is crossed by the laws of that equality, which are asked for by name where none resolve, are of one dictionary and no other, and are waited for where they are not yet known.
+
+use {crate::test_support::*, curios_common::fill};
+
+/// The names these programs use, and a type whose `==` reads one of its two fields, so two of its values may be `==` and not one.
+const NAMES: &str = r#"
+use /std/{Nat, Bool, Eq, Option, print, prove};
+use /std/Bool/{Holds, True};
+use /std/ops/{Eql};
+
+pub struct Task: pub Type { rank: Nat, id: Nat }
+satisfy Eql(Task) { eql(a, b) => a.rank == b.rank }
+"#;
+
+/// An equation crossed under a dictionary and its laws, whatever the type.
+const CROSSED: &str = "let crossed(@A: Type, use Eql(A), use Eql/Lawful(A), a: A, b: A, h: Holds(a == b)) -> Eq()(a, b) => prove();";
+
+/// A type with an equality and no laws answers `==`, and an equation at it is refused naming the laws it wants, with the equality known to hold or with nothing known: its own, those of a container of it, which rest on them, and those of a type variable under a premise on its equality alone. A type with no equality has no laws to name.
+///
+/// Mutation-checked: with no laws asked for, the equation at the type is reported as the compiler's fault, and with a missing premise of the laws overlooked, the one at the container is.
+#[test]
+fn an_equality_without_laws_answers_and_proves_no_equation() {
+    let compared = fill!(
+        r#"${NAMES}
+        print(Bool/to_str(Task { rank = 1, id = 1 } == Task { rank = 1, id = 2 }))
+        "#,
+        NAMES,
+    );
+    assert_eq!(run(&compared), b"true");
+
+    let refused = |binders: &str, at: &str, fact: &str| {
+        error(&fill!(
+            r#"${NAMES}
+            let _proved(${binders}a: ${at}, b: ${at}${fact}) -> Eq()(a, b) => prove();
+            print("unreachable")
+            "#,
+            NAMES,
+            binders,
+            at,
+            fact,
+        ))
+    };
+    for (binders, at) in [
+        ("", "Task"),
+        ("", "Option(Task)"),
+        ("@A: Type, use Eql(A), ", "A"),
+    ] {
+        for fact in [", h: Holds(a == b)", ""] {
+            let report = refused(binders, at, fact);
+            assert!(
+                report.contains(&fill!("nothing discharged `Eq(@${at})(a, b)`", at))
+                    && report.contains(&fill!("wanted: `Eql/Lawful(${at})`", at))
+                    && !report.contains("compiler's fault"),
+                "{report}"
+            );
+        }
+    }
+
+    let report = refused("@A: Type, ", "A", "");
+    assert!(
+        report.contains("nothing discharged `Eq(@A)(a, b)`") && !report.contains("Lawful"),
+        "{report}"
+    );
+}
+
+/// An equation is crossed by the laws of the equality it is proved through: a type's own, those of a premise beside its dictionary, and laws written of a dictionary and handed with it.
+#[test]
+fn an_equation_is_crossed_by_the_laws_beside_its_dictionary() {
+    let source = fill!(
+        r#"${NAMES}
+        ${CROSSED}
+        struct Point: pub Type { x: Nat, y: Nat }
+        satisfy Eql(Point) { .. }
+        satisfy Eql/Lawful(Point) { .. }
+
+        let copy: Eql(Nat) = Eql { eql(a, b) => a == b };
+        let copied: Eql/Lawful(Nat, use copy) =
+            Eql/Lawful { eq(a, b, h) => Eql/Lawful/eq(a, b, h), refl(a) => Eql/Lawful/refl(a) };
+
+        let _own(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => prove();
+        let _asked(a: Point, b: Point, h: Holds(a == b)) -> Eq()(a, b) => crossed(a, b, h);
+        let _handed(a: Nat, b: Nat, h: Holds(Eql/eql(@_, use copy, a, b))) -> Eq()(a, b) =>
+            crossed(@_, use copy, use copied, a, b, h);
+
+        print("ok")
+        "#,
+        NAMES,
+        CROSSED,
+    );
+
+    assert_eq!(run(&source), b"ok");
+}
+
+/// Laws are of one dictionary, so they prove nothing of another at its type. One that holds every two naturals equal has none to be found, whether a call leaves them out or asks for them by `use _`, so it makes `0` and `1` one by no route, and laws written of it do not check.
+#[test]
+fn the_laws_of_one_dictionary_prove_nothing_of_another() {
+    let wanted = "wanted: `Eql/Lawful(Nat, use Eql { (a, b) => true })`";
+    for (declared, expected) in [
+        (
+            "let _one: Eq()(0, 1) = crossed(@Nat, use loose, 0, 1, True/qed());",
+            wanted,
+        ),
+        (
+            "let _one: Eq()(0, 1) = crossed(@Nat, use loose, use _, 0, 1, True/qed());",
+            wanted,
+        ),
+        (
+            "let _laws: Eql/Lawful(Nat, use loose) = Eql/Lawful { eq(a, b, h) => Eq/refl(), refl(a) => True/qed() };",
+            "expected: `Eq(@Nat)(a, b)`",
+        ),
+    ] {
+        let report = error(&fill!(
+            r#"${NAMES}
+            ${CROSSED}
+            let loose: Eql(Nat) = Eql { eql(a, b) => true };
+            ${declared}
+            print("unreachable")
+            "#,
+            NAMES,
+            CROSSED,
+            declared,
+        ));
+        assert!(report.contains(expected), "{declared}\n{report}");
+    }
+}
+
+/// Where a type's laws are refused themselves, an equation that rests on them reports nothing of its own, at the type and at a container of it, as the law applied by hand does not: it is the refusal's dependent.
+///
+/// Mutation-checked: with refused laws taken as missing, where they are the type's own or where a container's rest on them, the equation is reported beside them.
+#[test]
+fn an_equation_over_refused_laws_leaves_the_report_to_them() {
+    for (at, proof) in [
+        ("Task", "prove()"),
+        ("Option(Task)", "prove()"),
+        ("Option(Task)", "Eql/Lawful/eq(a, b, h)"),
+    ] {
+        let report = error(&fill!(
+            r#"${NAMES}
+            satisfy Eql/Lawful(Task) { .. }
+            let _proved(a: ${at}, b: ${at}, h: Holds(a == b)) -> Eq()(a, b) => ${proof};
+            print("unreachable")
+            "#,
+            NAMES,
+            at,
+            proof,
+        ));
+        assert!(
+            report.contains("`Eql/Lawful` cannot be derived for Task")
+                && report.matches("[error]").count() == 1,
+            "{report}"
+        );
+    }
+}
+
+/// Laws that are not yet known are waited for: the premise holds the laws of `pick(b)`, which is the dictionary `==` reads where `b` is true and one that holds no two values equal where it is false. Whether `b` is solved before the proof or after it, the equation is crossed where it is true, at the type and at a container of it, and refused naming the laws where it is false.
+///
+/// Mutation-checked: with no laws asked for, the equation at the type is reported as the compiler's fault where `b` is false, and with a missing premise of the laws overlooked, the one at the container is.
+#[test]
+fn an_equation_is_crossed_alike_whenever_its_laws_are_known() {
+    let program = |at: &str, value: &str, before: bool| {
+        let solved = fill!("known: Eq()(b, ${value})", value);
+        let body = "body: (use Eql/Lawful(A, use pick(b))) -> Nat";
+        let proof = "(use _) => let _p: Eq()(x, y) = prove(); 1";
+        let (parameters, arguments) = match before {
+            true => (
+                fill!("${solved}, ${body}", solved, body),
+                fill!("Eq/refl(), ${proof}", proof),
+            ),
+            false => (
+                fill!("${body}, ${solved}", body, solved),
+                fill!("${proof}, Eq/refl()", proof),
+            ),
+        };
+
+        fill!(
+            r#"${NAMES}
+            let pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
+                match b
+                | true => Eql { eql(x, y) => x == y }
+                | false => Eql { eql(x, y) => false }
+                end;
+            let holding(@A: Type, use Eql(A), @b: Bool, ${parameters}) -> Nat => 0;
+            let _row(A: Type, use Eql(A), x: ${at}, y: ${at}, h: Holds(x == y)) -> Nat =>
+                holding(@A, ${arguments});
+            print("ok")
+            "#,
+            NAMES,
+            at,
+            parameters,
+            arguments,
+        )
+    };
+
+    for at in ["A", "Option(A)"] {
+        for before in [true, false] {
+            assert_eq!(run(&program(at, "true", before)), b"ok");
+
+            let report = error(&program(at, "false", before));
+            assert!(
+                report.contains(&fill!("wanted: `Eql/Lawful(${at})`", at))
+                    && !report.contains("compiler's fault"),
+                "{report}"
+            );
+        }
+    }
+}
+
+/// Laws found with a bound of their own still undecided are not known either. `Tag(k)`'s hold where `k < 10`, at a parameter `k`, so nothing in the equation waits, and the search is made while the one fact that can prove the bound, `k < n`, waits on `n`. Whether `n` is solved before the proof or after it, the equation is crossed where the fact gives the bound, and where it does not, the bound is what is reported.
+///
+/// Mutation-checked: with a lookup that declined to park taken as resolved, the equation the fact allows is refused for the laws' bound where `n` is solved after it.
+#[test]
+fn laws_found_with_a_bound_undecided_are_waited_for() {
+    let program = |value: &str, before: bool| {
+        let solved = fill!("known: Eq()(n, ${value})", value);
+        let body = "body: (h: {at: Nat, ok: Holds(k < n)}) -> Nat";
+        let proof = "(h) => let _p: Eq()(x, y) = prove(); 1";
+        let (parameters, arguments) = match before {
+            true => (
+                fill!("${solved}, ${body}", solved, body),
+                fill!("Eq/refl(), ${proof}", proof),
+            ),
+            false => (
+                fill!("${body}, ${solved}", body, solved),
+                fill!("${proof}, Eq/refl()", proof),
+            ),
+        };
+
+        fill!(
+            r#"${NAMES}
+            pub struct Tag(n: Nat): pub Type { mark: Nat }
+            satisfy (@n: Nat) -> Eql(Tag(n)) { eql(a, b) => a.mark == b.mark }
+            satisfy (@n: Nat, @ok: Holds(n < 10)) -> Eql/Lawful(Tag(n)) {
+                eq(a, b, h) =>
+                    let refl() = Eql/Lawful/eq(a.mark, b.mark, h);
+                    Eq/refl(),
+                refl(a) => Eql/Lawful/refl(a.mark),
+            }
+
+            let holding(@n: Nat, k: Nat, ${parameters}) -> Nat => 0;
+            let _row(k: Nat, x: Tag(k), y: Tag(k), same: Holds(x == y)) -> Nat =>
+                holding(k, ${arguments});
+            print("ok")
+            "#,
+            NAMES,
+            parameters,
+            arguments,
+        )
+    };
+
+    for before in [true, false] {
+        assert_eq!(run(&program("10", before)), b"ok");
+
+        let report = error(&program("20", before));
+        assert!(
+            report.contains("the bound `ok` of the witness of `Eql/Lawful` for head `Tag`")
+                && report.contains("nothing discharged `Holds(k < 10)`")
+                && report.contains("a proof field, `h.ok`: `k < 20`"),
+            "{report}"
+        );
+    }
+}
+
+/// A goal written on an equation shows what the search finds of it. The premise holds the laws of `pick(b)`: where they are those of the equality the goal is of, the goal is offered `prove()`, and where they are of another, or of one that a second goal leaves open for good, it names the laws it wants. Laws still undecided are no fault of the compiler's.
+///
+/// Mutation-checked: with the equation refused only where its laws are certainly missing, the goal whose laws another leaves open reports the compiler's fault.
+#[test]
+fn a_goal_on_an_equation_names_the_laws_it_wants() {
+    let shown = |value: &str, known: &str| {
+        let program = fill!(
+            r#"${NAMES}
+            let pick(@A: Type, use Eql(A), b: Bool) -> Eql(A) =>
+                match b
+                | true => Eql { eql(x, y) => x == y }
+                | false => Eql { eql(x, y) => false }
+                end;
+            let holding(
+                @A: Type,
+                use Eql(A),
+                @b: Bool,
+                body: (use Eql/Lawful(A, use pick(b))) -> Nat,
+                known: Eq()(b, ${value}),
+            ) -> Nat => 0;
+            let _row(A: Type, use Eql(A), x: A, y: A, h: Holds(x == y)) -> Nat =>
+                holding(@A, (use _) => let _p: Eq()(x, y) = ?; 1, ${known});
+            print("unreachable")
+            "#,
+            NAMES,
+            value,
+            known,
+        );
+
+        typecheck(&program).expect_err("a written goal never compiles")
+    };
+
+    let offered = shown("true", "Eq/refl()");
+    assert!(
+        offered.contains("\u{2248} prove()") && !offered.contains("wanted:"),
+        "{offered}"
+    );
+    for (value, known) in [("false", "Eq/refl()"), ("true", "?")] {
+        let report = shown(value, known);
+        assert!(
+            report.contains("wanted: `Eql/Lawful(A)`")
+                && !report.contains("\u{2248} prove()")
+                && !report.contains("compiler's fault"),
+            "{report}"
+        );
+    }
+}

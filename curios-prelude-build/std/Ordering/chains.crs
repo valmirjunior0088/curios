@@ -59,7 +59,7 @@ pub let then(
 -- The third part of what is asked is the answer equal to itself, which no reduction decides of an answer not yet known.
 --- An answer chains with itself after a tie: where the first answer is `eq`, the second and the third are one.
 pub let tied(answer: Ordering) -> Holds(chains(Ordering/eq(), answer, answer)) =>
-    Bool/or/of_second(Ordering/is_gt(answer), answer == answer, Eql/refl(answer));
+    Bool/or/of_second(Ordering/is_gt(answer), answer == answer, Eql/Lawful/refl(answer));
 
 --- The third of three answers that chain is `lt` or `eq` where the first two are: what makes an order transitive.
 pub let le(

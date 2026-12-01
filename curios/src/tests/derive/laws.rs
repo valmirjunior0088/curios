@@ -5,13 +5,13 @@ use {crate::test_support::*, curios_common::fill};
 /// The names these programs use.
 const NAMES: &str = r#"
 use /std/{Nat, Bool, Str, List, Eq, print};
-use /std/Bool/{Holds};
+use /std/Bool/{Holds, True};
 use /std/ops/{Eql};
 "#;
 
 // --- `Eql/Lawful`: the laws of an equality, in a witness of their own. ---
 
-/// Laws derive for a structure, a constructor of one payload, a family nested through a container, a family under a premise on its payload's type, a hidden proof and a mutual group, each read by a function that takes the dictionary and its laws.
+/// Laws derive for a structure, a constructor of one payload, a family nested through a container, a family under a premise on its payload's type, a constructor holding a proof, a hidden proof, a mutual group, and a struct of several fields, alone and twice beneath one constructor, where the second one's proof names what the first's arm solved. Each is read by a function that takes the dictionary and its laws, at variables, where only the proof answers, and one at two closed values, where the comparison reduces.
 ///
 /// `neg`'s law is asked of `neg(x) == neg(y)`, which is `x == y` only where forcing keeps the call its arms reach.
 #[test]
@@ -23,6 +23,9 @@ fn laws_derive_wherever_an_equality_does() {
         induct Doc: pub Type | num(Nat) | arr(List(Doc)) | obj(List({Str, Doc})) end
         induct Rose(A: Type): pub Type | rose(A, List(Rose(A))) end
         struct Small: pub Type { n: Nat, @below: Holds(n < 10) }
+        induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
+        struct Style: pub Type { name: Str, width: Nat, bold: Bool }
+        induct Tile: pub Type | tile(Style, Style) | gap() end
         induct Tree: pub Type | leaf(Nat) | node(Forest)
         and Forest: pub Type | nil() | cons(Tree, Forest)
         end
@@ -32,6 +35,9 @@ fn laws_derive_wherever_an_equality_does() {
         satisfy Eql(Doc) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Rose(A)) { .. }
         satisfy Eql(Small) { .. }
+        satisfy Eql(Certified) { .. }
+        satisfy Eql(Style) { .. }
+        satisfy Eql(Tile) { .. }
         satisfy Eql(Tree) { .. }
         and Eql(Forest) { .. }
 
@@ -40,6 +46,9 @@ fn laws_derive_wherever_an_equality_does() {
         satisfy Eql/Lawful(Doc) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Rose(A)) { .. }
         satisfy Eql/Lawful(Small) { .. }
+        satisfy Eql/Lawful(Certified) { .. }
+        satisfy Eql/Lawful(Style) { .. }
+        satisfy Eql/Lawful(Tile) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         and Eql/Lawful(Forest) { .. }
 
@@ -53,11 +62,21 @@ fn laws_derive_wherever_an_equality_does() {
         let _docs(a: Doc, b: Doc, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
         let _roses(a: Rose(Doc), b: Rose(Doc), h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
         let _small(a: Small, b: Small, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _certified(a: Certified, b: Certified, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _styles(a: Style, b: Style, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
+        let _tiles(a: Tile, b: Tile, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
         let _trees(a: Tree, b: Tree, h: Holds(a == b)) -> Eq()(a, b) => one(a, b, h);
 
         let _an_expr(a: Expr) -> Holds(a == a) => itself(a);
         let _a_rose(a: Rose(Doc)) -> Holds(a == a) => itself(a);
         let _a_forest(a: Forest) -> Holds(a == a) => itself(a);
+        let _a_small(a: Small) -> Holds(a == a) => itself(a);
+
+        let _closed: Eq()(Doc/obj([("a", Doc/arr([Doc/num(1)]))]), Doc/obj([("a", Doc/arr([Doc/num(1)]))])) =
+            Eql/Lawful/eq(
+                Doc/obj([("a", Doc/arr([Doc/num(1)]))]),
+                Doc/obj([("a", Doc/arr([Doc/num(1)]))]),
+                True/qed());
 
         print("ok")
         "#,
@@ -70,22 +89,12 @@ fn laws_derive_wherever_an_equality_does() {
 /// A pair compared field by field as a derivation compares it, or with the two comparisons swapped under `&&`, which is the same function: a law is of what `eql` computes and not of how it was declared, so both derive their laws.
 #[test]
 fn laws_derive_beside_a_written_equality_that_computes_what_a_derivation_writes() {
-    let program = |first: &str, second: &str, one: &str, other: &str| {
+    let program = |first: &str, second: &str| {
         fill!(
             r#"${NAMES}
             struct Pair: pub Type { one: Nat, other: Nat }
             satisfy Eql(Pair) {
                 eql(a, b) => a.${first} == b.${first} && a.${second} == b.${second},
-                eq(a, b, h) =>
-                    let refl() = Eql/eq(a.one, b.one, Bool/and/${one}(a.${first} == b.${first}, a.${second} == b.${second}, h));
-                    let refl() = Eql/eq(a.other, b.other, Bool/and/${other}(a.${first} == b.${first}, a.${second} == b.${second}, h));
-                    Eq/refl(),
-                refl(a) =>
-                    Bool/and/both(
-                        a.${first} == a.${first},
-                        a.${second} == a.${second},
-                        Eql/refl(a.${first}),
-                        Eql/refl(a.${second})),
             }
             satisfy Eql/Lawful(Pair) { .. }
             print("ok")
@@ -93,13 +102,11 @@ fn laws_derive_beside_a_written_equality_that_computes_what_a_derivation_writes(
             NAMES,
             first,
             second,
-            one,
-            other,
         )
     };
 
-    assert_eq!(run(&program("one", "other", "first", "second")), b"ok");
-    assert_eq!(run(&program("other", "one", "second", "first")), b"ok");
+    assert_eq!(run(&program("one", "other")), b"ok");
+    assert_eq!(run(&program("other", "one")), b"ok");
 }
 
 /// An equality decided by another computation, here of two constructors' codes, has laws, and none a derivation proves of it: the derivation is refused naming `Eql`, and the same laws written are accepted.
@@ -112,15 +119,7 @@ fn laws_beside_a_written_equality_that_computes_otherwise_are_refused_naming_it(
             r#"${NAMES}
             induct Hue: pub Type | red() | blue() end
             let code(h: Hue) -> Nat => match h | red() => 0 | blue() => 1 end;
-            satisfy Eql(Hue) {
-                eql(a, b) => code(a) == code(b),
-                eq(a, b, h) =>
-                    match a
-                    | red() => match b | red() => Eq/refl() | blue() => match h end end
-                    | blue() => match b | red() => match h end | blue() => Eq/refl() end
-                    end,
-                refl(a) => Eql/refl(code(a)),
-            }
+            satisfy Eql(Hue) { eql(a, b) => code(a) == code(b) }
             satisfy Eql/Lawful(Hue) { ${laws} }
             print("ok")
             "#,
@@ -131,7 +130,14 @@ fn laws_beside_a_written_equality_that_computes_otherwise_are_refused_naming_it(
 
     assert_eq!(
         run(&program(
-            "eq(a, b, h) => Eql/eq(a, b, h), refl(a) => Eql/refl(a)"
+            r#"
+                eq(a, b, h) =>
+                    match a
+                    | red() => match b | red() => Eq/refl() | blue() => match h end end
+                    | blue() => match b | red() => match h end | blue() => Eq/refl() end
+                    end,
+                refl(a) => Eql/Lawful/refl(code(a))
+            "#
         )),
         b"ok"
     );
@@ -205,6 +211,55 @@ fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
             && report.contains(
                 "field `data` of `Sized` has a type that reads field `len`, which two values need not share"
             ),
+        "{report}"
+    );
+}
+
+/// Laws are held to the equality they are of where they are declared: one that holds two constructors equal has no proof that they are one, and one that holds a value apart from itself has no proof that it is not. The equality alone is asked for no law, whatever it computes.
+#[test]
+fn laws_an_equality_breaks_are_refused_where_they_are_declared() {
+    let program = |eql: &str, laws: &str| {
+        fill!(
+            r#"${NAMES}
+            induct Side: Type | left() | right() end
+            satisfy Eql(Side) { eql(a, b) => ${eql} }
+            ${laws}
+            print(Bool/to_str(Side/left() == Side/right()))
+            "#,
+            NAMES,
+            eql,
+            laws,
+        )
+    };
+    let decided = r#"
+        match a
+        | left() => match b | left() => true | right() => false end
+        | right() => match b | left() => false | right() => true end
+        end"#;
+    let lawful = r#"
+        satisfy Eql/Lawful(Side) {
+            eq(a, b, h) =>
+                match a
+                | left() => match b | left() => Eq/refl() | right() => match h end end
+                | right() => match b | left() => match h end | right() => Eq/refl() end
+                end,
+            refl(a) => match a | left() => True/qed() | right() => True/qed() end,
+        }"#;
+    let conflating = "satisfy Eql/Lawful(Side) { eq(a, b, h) => Eq/refl(), refl(a) => True/qed() }";
+    let parting = "satisfy Eql/Lawful(Side) { eq(a, b, h) => match h end, refl(a) => True/qed() }";
+
+    assert_eq!(run(&program(decided, lawful)), b"false");
+    assert_eq!(run(&program("true", "")), b"true");
+    assert_eq!(run(&program("false", "")), b"false");
+
+    let report = error(&program("true", conflating));
+    assert!(
+        report.contains("type mismatch") && report.contains("expected: `Eq(@Side)(a, b)`"),
+        "{report}"
+    );
+    let report = error(&program("false", parting));
+    assert!(
+        report.contains("type mismatch") && report.contains("inferred: `True`"),
         "{report}"
     );
 }

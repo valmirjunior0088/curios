@@ -65,13 +65,11 @@ let eq_of_eql(a: Bool, b: Bool, h: Holds(eql(a, b))) -> Eq()(a, b) =>
 
 satisfy Eql(Bool) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(a) => match a | true | false => True/qed() end,
 }
 
 satisfy Eql/Lawful(Bool) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(a) => match a | true | false => True/qed() end,
 }
 
 satisfy Or(Bool) {

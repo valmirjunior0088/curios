@@ -11,6 +11,7 @@ fn derived_order_ranks_constructors_then_payloads() {
         use /std/ops/{Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
+        satisfy Eql/Lawful(Tree) { .. }
         satisfy Ord(Tree) { .. }
         let show(t: Tree, u: Tree) -> Str => Str/concat(Show/show(Ord/ord(t, u)), " ");
         let entry() -> /std/Io({}) =>
@@ -37,14 +38,17 @@ fn an_answer_past_the_first_difference_is_not_computed() {
 
         induct Tree: Type | leaf() | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
+        satisfy Eql/Lawful(Tree) { .. }
         satisfy Ord(Tree) { .. }
 
         struct Fields: Type { first: Nat, second: Tree }
         satisfy Eql(Fields) { .. }
+        satisfy Eql/Lawful(Fields) { .. }
         satisfy Ord(Fields) { .. }
 
         induct Payloads: Type | both(Nat, Tree) | neither() end
         satisfy Eql(Payloads) { .. }
+        satisfy Eql/Lawful(Payloads) { .. }
         satisfy Ord(Payloads) { .. }
 
         let tower(n: Nat) -> Tree =>
@@ -73,6 +77,7 @@ fn every_order_answers_the_comparison_operators() {
         use /std/ops/{Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
+        satisfy Eql/Lawful(Tree) { .. }
         satisfy Ord(Tree) { .. }
         let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
         let pair: {Nat, Nat} = (1, 2);
@@ -96,8 +101,10 @@ fn a_struct_and_a_parameterized_family_order_fieldwise() {
         struct Point: pub Type { x: Nat, y: Nat }
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy Eql(Point) { .. }
+        satisfy Eql/Lawful(Point) { .. }
         satisfy Ord(Point) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         let show(@A: Type, use Ord(A), a: A, b: A) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
@@ -119,6 +126,7 @@ fn a_parameterized_family_with_a_constructor_of_no_fields_derives_its_order() {
         use /std/ops/{Eql, Ord};
         induct T(A: Type): pub Type | a() | b(A) end
         satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
         let show(a: T(Nat), b: T(Nat)) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
@@ -140,8 +148,10 @@ fn a_family_nested_through_a_witness_over_its_order_alone_derives_its_order() {
         induct Box(A: Type): pub Type | boxed(A) end
         induct Forest: pub Type | none() | some(Box(Forest)) end
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         satisfy Eql(Forest) { .. }
+        satisfy Eql/Lawful(Forest) { .. }
         satisfy Ord(Forest) { .. }
         let show(a: Forest, b: Forest) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
@@ -161,6 +171,7 @@ fn proofs_and_implicit_payloads_take_no_part_in_ordering() {
         use /std/ops/{Eql, Ord};
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         satisfy Eql(Certified) { .. }
+        satisfy Eql/Lawful(Certified) { .. }
         satisfy Ord(Certified) { .. }
         let show(a: Certified, b: Certified) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
@@ -228,12 +239,19 @@ fn a_derived_witness_proves_the_orders_laws() {
         struct Span: Type { from: Nat, to: Nat, tag: Str }
 
         satisfy Eql(Tree) { .. }
+        satisfy Eql/Lawful(Tree) { .. }
         satisfy Eql(Doc) { .. }
+        satisfy Eql/Lawful(Doc) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Rose(A)) { .. }
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Rose(A)) { .. }
         satisfy Eql(Certified) { .. }
+        satisfy Eql/Lawful(Certified) { .. }
         satisfy Eql(Day) { .. }
+        satisfy Eql/Lawful(Day) { .. }
         satisfy Eql(Small) { .. }
+        satisfy Eql/Lawful(Small) { .. }
         satisfy Eql(Span) { .. }
+        satisfy Eql/Lawful(Span) { .. }
 
         satisfy Ord(Tree) { .. }
         satisfy Ord(Doc) { .. }
@@ -324,6 +342,7 @@ fn a_witness_whose_order_breaks_a_law_is_refused_where_it_is_declared() {
             use /std/ops/{Eql, Ord};
             induct Side: Type | left() | right() end
             satisfy Eql(Side) { .. }
+            satisfy Eql/Lawful(Side) { .. }
             let ord(a: Side, b: Side) -> Ordering =>
                 ${ord};
             satisfy Ord(Side) {
@@ -409,6 +428,7 @@ fn a_witness_whose_order_breaks_a_law_is_refused_where_it_is_declared() {
         use /std/ops/{Eql, Ord};
         induct Side: Type | left() | right() end
         satisfy Eql(Side) { .. }
+        satisfy Eql/Lawful(Side) { .. }
         satisfy Ord(Side) {
             ord(a, b) => Ordering/eq(),
             lt(a, b) => false,

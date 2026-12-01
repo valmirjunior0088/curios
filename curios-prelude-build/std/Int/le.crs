@@ -10,7 +10,7 @@ let floor(x: Nat, y: Nat) -> Holds(le(+0, Nat/to_int(x) + Nat/to_int(y))) =>
 let floor_mul(x: Nat, y: Nat) -> Holds(+0 <= Nat/to_int(x) * Nat/to_int(y)) =>
     True/qed();
 
--- Stated through `Int/lt` by name, as [`antisym`] is through `le`: `Eql(Int)`'s law reads both, and an operator here would read the order's witness, which reads that one.
+-- Stated through `Int/lt` by name, as [`antisym`] is through `le`: `Eql/Lawful(Int)`'s law reads both, and an operator here would read the order's witness, which reads that one.
 let positive(m: Nat, y: Nat) -> Holds(Int/lt(+0, Nat/to_int(m + 1) + Nat/to_int(y))) =>
     True/qed();
 

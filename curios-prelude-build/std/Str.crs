@@ -741,13 +741,11 @@ let eq_of_eql(a: Str, b: Str, h: Holds(eql(a, b))) -> Eq()(a, b) =>
 
 satisfy Eql(Str) {
     eql = eql,
-    eq = eq_of_eql,
-    refl(_) => True/qed(),
 }
 
 satisfy Eql/Lawful(Str) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq = eq_of_eql,
+    refl(_) => True/qed(),
 }
 
 satisfy Show(Str) {

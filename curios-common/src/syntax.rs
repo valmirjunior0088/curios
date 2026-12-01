@@ -296,11 +296,7 @@ impl OperatorSyntax {
 pub struct EqlSyntax {
     /// Whether the two are equal.
     pub eql: ConceptField,
-    /// The law that two values `eql` holds equal are one value.
-    pub eq: ConceptField,
-    /// The law that a value is `eql` to itself.
-    pub refl: ConceptField,
-    /// The two laws as `/std/ops/Eql/Lawful` holds them, of the dictionary it takes.
+    /// Its laws, which `/std/ops/Eql/Lawful` holds of the dictionary it takes.
     pub lawful: EqlLaws,
 }
 
@@ -319,14 +315,9 @@ impl EqlSyntax {
     }
 
     fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
-        let Self {
-            eql,
-            eq,
-            refl,
-            lawful,
-        } = self;
+        let Self { eql, lawful } = self;
 
-        [eql, eq, refl, lawful.eq, lawful.refl].into_iter()
+        [eql, lawful.eq, lawful.refl].into_iter()
     }
 }
 
@@ -466,7 +457,7 @@ pub struct EntailmentSyntax {
 }
 
 impl EntailmentSyntax {
-    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, and the procedure reads one the other way round for its second bound. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
+    /// Every lemma the procedure writes or reads: its vocabulary, which `Eql/Lawful`'s law it crosses to an equation by ([`SyntaxRegistry::eql`]) is no part of, a concept's method whose witness resolves where a proof names it. `equality` is [`SyntaxRegistry::equality`]: a hypothesis states an equation in the family, and the procedure reads one the other way round for its second bound. `conjunction` is [`SyntaxRegistry::conjunction`]: a conjunction's guard is read a conjunct at a time, where a split on the first conjunct would meet the guard's own key, and a bound that is a conjunction is proved conjunct by conjunct and joined.
     pub fn targets(
         self,
         equality: EqualitySyntax,
@@ -608,7 +599,7 @@ pub struct OrderSyntax {
     pub scale: SyntaxName,
     /// Two bounds multiplied, `a * d + b * c <= a * c + b * d` from `a <= b` and `c <= d`: a product of two facts, for a multiplier that is no literal.
     pub mul: SyntaxName,
-    /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql`'s law ([`SyntaxRegistry::eql`]) among them.
+    /// An equation's bound: `a = b` gives `a <= b`, the equation a decided equality is by `Eql/Lawful`'s law ([`SyntaxRegistry::eql`]) among them.
     pub of_eq: SyntaxName,
     /// `a < b` gives `a <= b`: a failed `<=` guard's bound loosened to what a lemma over `<=` takes.
     pub of_lt: SyntaxName,
@@ -850,12 +841,12 @@ impl Derivation<'_> {
     /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for `Eql` the two laws its body proves through each payload's own. A key's body projects `Ord`'s and `Hash`'s methods too, which their own rows hold.
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
-            Derivation::Eql(row) => vec![row.eql, row.eq, row.refl],
-            Derivation::EqlLawful(row) => vec![row.eql, row.lawful.eq, row.lawful.refl],
+            Derivation::EqlLawful(row) => row.concept_fields().collect(),
             Derivation::Ord(row) => vec![row.ord, row.laws.flips, row.laws.eq],
-            Derivation::Spell(_) | Derivation::Hash(_) | Derivation::Key(_) => {
-                vec![self.concept_field()]
-            }
+            Derivation::Spell(_)
+            | Derivation::Eql(_)
+            | Derivation::Hash(_)
+            | Derivation::Key(_) => vec![self.concept_field()],
         }
     }
 
@@ -863,7 +854,7 @@ impl Derivation<'_> {
     ///
     /// A [`Qualifier`] rather than a [`SyntaxName`], as the bodies' references are read.
     ///
-    /// `registry` is the registry this row is of, for the groups a body shares with other features and the body writer reads there too: [`SyntaxRegistry::string`], for the string literals only `Spell` emits; [`SyntaxRegistry::equality`], for the equations `Eql`'s laws and `Ord`'s conclude; [`SyntaxRegistry::conjunction`], for the conjunction `Eql`'s laws take apart and join; and [`SyntaxRegistry::proof`], for the inhabitant of `True` a string literal's certificate is and an `Eql` or `Ord` law closes on where a constructor holds nothing.
+    /// `registry` is the registry this row is of, for the groups a body shares with other features and the body writer reads there too: [`SyntaxRegistry::string`], for the string literals only `Spell` emits; [`SyntaxRegistry::equality`], for the equations `Eql/Lawful`'s laws and `Ord`'s conclude; [`SyntaxRegistry::conjunction`], for the conjunction `Eql/Lawful`'s laws take apart and join; and [`SyntaxRegistry::proof`], for the inhabitant of `True` a string literal's certificate is and an `Eql` or `Ord` law closes on where a constructor holds nothing.
     pub fn vocabulary(self, registry: &SyntaxRegistry) -> Vec<Qualifier> {
         let (string, equality, conjunction) =
             (registry.string, registry.equality, registry.conjunction);
@@ -886,18 +877,18 @@ impl Derivation<'_> {
                         .map(SyntaxName::qualifier),
                 )
                 .collect(),
+            // The body joins its comparisons by `&&`, which is dispatched and names no global.
+            Derivation::Eql(_) => vec![concept],
             // A law's body writes the comparison its `Eql` is held to, so it reads that concept as well.
-            Derivation::Eql(row) | Derivation::EqlLawful(row) => {
-                [concept, row.eql.concept.qualifier()]
-                    .into_iter()
-                    .chain(
-                        conjunction
-                            .targets()
-                            .chain([equality.family, equality.refl, qed])
-                            .map(SyntaxName::qualifier),
-                    )
-                    .collect()
-            }
+            Derivation::EqlLawful(row) => [concept, row.eql.concept.qualifier()]
+                .into_iter()
+                .chain(
+                    conjunction
+                        .targets()
+                        .chain([equality.family, equality.refl, qed])
+                        .map(SyntaxName::qualifier),
+                )
+                .collect(),
             Derivation::Ord(&OrdDerivation {
                 ord: _,
                 by_tag,

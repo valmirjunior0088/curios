@@ -45,6 +45,8 @@ pub enum Conclusion {
     Unwritten,
     /// A certificate was found and its proof did not check: the procedure's mistake, reported as the refusal it has to be.
     Rejected,
+    /// The bound is an equation at a type where no laws of its `==` resolve to prove it by: the laws it wants.
+    Lawless(Term),
 }
 
 /// How a search ended, before it is spelled for the report.
@@ -106,6 +108,14 @@ impl Refusal {
         }
     }
 
+    /// A refusal of an equation whose decision proves nothing, no witness resolving at `wanted`, the laws of its `==`.
+    pub(super) fn lawless(wanted: Term) -> Self {
+        Refusal {
+            conclusion: Conclusion::Lawless(wanted),
+            ..Refusal::default()
+        }
+    }
+
     /// This refusal, of the conjunct `conjunct`, as the refusal of a conjunction holding it: a conjunct it already names, nested deeper, is kept.
     pub(super) fn of_conjunct(mut self, conjunct: &Term) -> Self {
         self.conjunct.get_or_insert_with(|| conjunct.clone());
@@ -118,11 +128,16 @@ impl Refusal {
             Conclusion::Counterexample(assignment) => assignment.as_slice(),
             _ => &[],
         };
+        let wanted = match &self.conclusion {
+            Conclusion::Lawless(wanted) => Some(wanted),
+            _ => None,
+        };
         self.considered
             .iter()
             .chain(&self.unread)
             .flat_map(|(from, statement)| from.named().into_iter().chain([statement]))
             .chain(values.iter().map(|(atom, _)| atom))
+            .chain(wanted)
             .chain(&self.conjunct)
             .chain(&self.goal)
     }
@@ -137,15 +152,17 @@ impl Refusal {
             goal,
             ..
         } = self;
-        let values: &mut [(Term, String)] = match conclusion {
-            Conclusion::Counterexample(assignment) => assignment.as_mut_slice(),
-            _ => &mut [],
+        let (values, wanted): (&mut [(Term, String)], Option<&mut Term>) = match conclusion {
+            Conclusion::Counterexample(assignment) => (assignment.as_mut_slice(), None),
+            Conclusion::Lawless(wanted) => (&mut [], Some(wanted)),
+            _ => (&mut [], None),
         };
         considered
             .iter_mut()
             .chain(unread)
             .flat_map(|(from, statement)| from.named_mut().into_iter().chain([statement]))
             .chain(values.iter_mut().map(|(atom, _)| atom))
+            .chain(wanted)
             .chain(conjunct)
             .chain(goal)
     }

@@ -381,6 +381,7 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         let lt(a : Num, b : Num) -> Bool => a.n < b.n;
         let le(a : Num, b : Num) -> Bool => a.n <= b.n;
         satisfy Eql(Num) { .. }
+        satisfy Eql/Lawful(Num) { .. }
         let one(n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(Num { n = n }, Num { n = m }) =>
             let refl() = e;
             Eq/refl();

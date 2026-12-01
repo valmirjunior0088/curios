@@ -56,15 +56,13 @@ pub let difference(@K: Type, use Hash/Key(K), a: Set(K), b: Set(K)) -> Set(K) =>
 --- Two sets are equal where they hold the same elements, which is where their maps are equal.
 satisfy (@K: Type, use Hash/Key(K)) -> Eql(Set(K)) {
     eql(a, b) => a.map == b.map,
-    eq(a, b, h) =>
-        let refl() = prove(@Eq()(a.map, b.map));
-        Eq/refl(),
-    refl(a) => Eql/refl(a.map),
 }
 
 satisfy (@K: Type, use Hash/Key(K)) -> Eql/Lawful(Set(K)) {
-    eq(a, b, h) => Eql/eq(a, b, h),
-    refl(a) => Eql/refl(a),
+    eq(a, b, h) =>
+        let refl() = prove(@Eq()(a.map, b.map));
+        Eq/refl(),
+    refl(a) => Eql/Lawful/refl(a.map),
 }
 
 satisfy (@K: Type, use Hash/Key(K), use Show(K)) -> Show(Set(K)) {

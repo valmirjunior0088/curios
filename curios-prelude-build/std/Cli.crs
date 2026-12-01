@@ -113,7 +113,7 @@ pub let reader(@A: Type, metavar: Str, read: (Str) -> Result(Str, A), show: (A) 
         show = show,
         choices = [] };
 
---- One of a closed set of values, each read from its name: help lists the names, and shows a value by its own.
+--- One of a closed set of values, each read from its name: help lists the names, and shows a value by the name of the first one `==` to it.
 pub let one_of(@A: Type, use Eql(A), metavar: Str, named: List({Str, A})) -> Value =>
     let names = List/map(named, (entry: {Str, A}) => entry.0);
     Value {
