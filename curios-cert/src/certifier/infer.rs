@@ -29,7 +29,7 @@ use {
         Certifier, Counted, Error, Handed, Sort, as_sort, check_group, convert, field_handed,
         infer_sort, synth_neutral,
     },
-    curios_analysis::{Answer, Segment, call_path, catch_all_tests},
+    curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
     curios_core::{
         Bound, Carrier, Cases, Cost, Field, Foreign, Free, Func, FuncType, InductType, Intrinsic,
@@ -257,17 +257,11 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
                 Subterm::Instance(instance) => {
                     let mut steps = vec![Segment::Arguments(apply.params().cloned().collect())];
                     steps.extend(later.iter().cloned());
-                    // What the call answers is held where it is handed to a definition that states its uses, and escapes elsewhere.
-                    let answer = match within {
-                        Some(_) => Answer::Held,
-                        None => Answer::Escapes,
-                    };
-                    let mut handed = certifier.handed_to(&instance.name, &steps, answer)?;
+                    // What the call answers escapes, but for a member where the definition the application is handed to states which of its parts are called ([`Certifier::handed_to`]).
+                    let given = apply.params().cloned().collect::<Vec<_>>();
+                    let stated = within.as_ref().map(|within| (given.as_slice(), within));
+                    let mut handed = certifier.handed_to(&instance.name, &steps, stated)?;
                     let rest = handed.split_off(apply.arguments.len().min(handed.len()));
-                    if let Some(within) = &within {
-                        let given = apply.params().cloned().collect::<Vec<_>>();
-                        certifier.hand_within(&instance.name, &given, within, &mut handed)?;
-                    }
                     (handed, rest)
                 }
                 Subterm::Apply(_) | Subterm::Proj(_) => {

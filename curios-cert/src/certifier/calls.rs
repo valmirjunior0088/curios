@@ -21,7 +21,7 @@ use {
     curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
     std::{
         collections::{HashMap, HashSet},
-        mem,
+        iter, mem,
     },
 };
 
@@ -548,12 +548,14 @@ impl Certifier<'_> {
         Ok(())
     }
 
-    /// What a call of `callee` along `steps`, typed in a body being checked, hands each argument the steps apply, in order, at a parameter the part it reaches applies as its summary states ([`handed`]), graded against the parameters of each member whose body holds it: `None` at every position outside a body.
+    /// What a call of `callee` along `steps`, typed in a body being checked, hands each argument the steps apply, in order, for every member whose body holds it: what the parts the call runs apply of the argument as their summaries state, graded against that member's parameters ([`Certifier::handed_for`]). `None` at every position outside a body, and at a position where any of those members is handed nothing, so a slot speaks for every one of them or for none.
+    ///
+    /// `within` is the call's first list of arguments with what the definition the application is handed to applies of it, for each member, where it is handed to one ([`Calls::hand`]).
     pub(super) fn handed_to(
         &mut self,
         callee: &Global,
         steps: &[Segment],
-        answer: Answer,
+        within: Option<(&[Term], &Handed)>,
     ) -> Result<Vec<Option<Handed>>, Error> {
         let count = steps.iter().flat_map(Segment::arguments).count();
         let callers = self
@@ -587,17 +589,27 @@ impl Certifier<'_> {
                 Segment::Field(slot) => Segment::Field(*slot),
             })
             .collect::<Vec<_>>();
+        let within = within.map(|(given, handed)| {
+            let given = given
+                .iter()
+                .map(|argument| self.graded(argument))
+                .collect::<Vec<_>>();
+            (given, handed)
+        });
         let context = mem::take(&mut self.calls.context);
-        let mut by_position = vec![None; count];
+        let mut by_position = vec![Some(Handed::new()); count];
         let mut graded = Ok(());
         for (frame, params) in &callers {
-            match handed(self, &context, params, callee, &steps, answer) {
+            let stated = within.as_ref().and_then(|(given, handed)| {
+                let (_, applied) = handed.iter().find(|(graded, _)| graded == frame)?;
+                Some((given.as_slice(), applied))
+            });
+            match self.handed_for(&context, params, callee, &steps, stated) {
                 Ok(positions) => {
-                    for (position, applied) in positions.into_iter().enumerate() {
-                        if let Some(applied) = applied {
-                            by_position[position]
-                                .get_or_insert_with(Vec::new)
-                                .push((*frame, applied));
+                    for (slot, applied) in by_position.iter_mut().zip(positions) {
+                        match (slot.as_mut(), applied) {
+                            (Some(held), Some(applied)) => held.push((*frame, applied)),
+                            _ => *slot = None,
                         }
                     }
                 }
@@ -611,54 +623,31 @@ impl Certifier<'_> {
         graded.map(|()| by_position)
     }
 
-    /// Hand each of `given`, the arguments `callee`'s leading lambdas are applied to, what the application is handed in turn where its own callee applies it as `within` grades ([`handed_within`]), for each member whose body holds it, beside what the call itself hands them, `handed`: where that speaks of the application for a member, an argument is handed both, and nothing where either claims nothing there ([`Applied::by_both`]), as the elaborator's walk hands them.
-    pub(super) fn hand_within(
+    /// What a call of `callee` along `steps` hands each argument for the one member whose parameters are `params`.
+    ///
+    /// **What the call answers escapes, unless something states which of its parts are called.** `stated` is the call's first list of arguments with what the definition the application is handed to applies of it for this member. Where that states the parts the application reaches ([`handed_within`]), each of those arguments is handed the leading lambdas' own applications beside those parts' ([`Applied::by_both`]), and a later list's nothing. Anywhere else the call is read with its answer escaping, any part of it called at anything ([`Answer::Escapes`]), as the elaborator's walk reads an application nothing speaks of: where the application is handed to nothing, and where what it is handed to says nothing of its parts, as one that applies the answer itself does.
+    fn handed_for(
         &mut self,
+        context: &SizeContext,
+        params: &[Free],
         callee: &Global,
-        given: &[Term],
-        within: &Handed,
-        handed: &mut [Option<Handed>],
-    ) -> Result<(), Error> {
-        if self.positions.suppressed() {
-            return Ok(());
+        steps: &[Segment],
+        stated: Option<(&[Term], &Applied)>,
+    ) -> Result<Vec<Option<Applied>>, Error> {
+        if let Some((given, applied)) = stated
+            && let Some(through) = handed_within(self, context, params, callee, given, applied)?
+        {
+            let own = handed(self, context, params, callee, steps, Answer::Held)?;
+            let through = through.into_iter().map(Some).chain(iter::repeat(None));
+
+            return Ok(own
+                .into_iter()
+                .zip(through)
+                .map(|(own, through)| Applied::by_both(own, through?))
+                .collect());
         }
-        // Graded on what each argument passes, as a call is ([`Certifier::record_call`]).
-        let given = given
-            .iter()
-            .map(|argument| self.graded(argument))
-            .collect::<Vec<_>>();
-        let context = mem::take(&mut self.calls.context);
-        let mut graded = Ok(());
-        for (frame, applied) in within {
-            let Some((_, params)) = self
-                .calls
-                .frames
-                .get(*frame)
-                .and_then(|open| open.caller.clone())
-            else {
-                continue;
-            };
-            match handed_within(self, &context, &params, callee, &given, applied) {
-                Ok(None) => {}
-                Ok(Some(positions)) => {
-                    for (slot, through) in handed.iter_mut().zip(positions) {
-                        let own = slot.as_mut().and_then(|held| {
-                            let at = held.iter().position(|(graded, _)| graded == frame)?;
-                            Some(held.remove(at).1)
-                        });
-                        if let Some(applied) = Applied::by_both(own, through) {
-                            slot.get_or_insert_with(Vec::new).push((*frame, applied));
-                        }
-                    }
-                }
-                Err(error) => {
-                    graded = Err(error);
-                    break;
-                }
-            }
-        }
-        self.calls.context = context;
-        graded
+
+        handed(self, context, params, callee, steps, Answer::Escapes)
     }
 
     /// Within the current bracket, each of `binders`, a lambda's handed where its callee applies it as `handed` grades, stands to the parameters of each member whose body holds it as [`binder_bounds`] reads them, one standing naming them all.

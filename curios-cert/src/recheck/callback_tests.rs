@@ -1,6 +1,6 @@
 //! A call in a callback, graded where its callee applies it: modules built by hand and put to the certifier alone, each claim beside the program `curios`'s `tests::rules::totality_callback`, `totality_callback_binder` or `totality_nested` puts to both checkers.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::Totality};
 
 /// `h`, which applies `f` below `n` and hands it on in place, and `spin`, which recurs through the lambda it hands `h`: `${zero}` is `h`'s `0` arm.
 const THROUGH_A_CALLBACK: &str = r#"
@@ -378,6 +378,42 @@ fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_pa
                 Error::NotTotal { .. }
             )),
             "`{handed}`: the term at `False` was not refused as reaching a member not known to terminate: {verdicts:?}",
+        );
+    }
+}
+
+/// `make`, which answers a function of a record whose field lambda applies `f`, and `outer`, which applies what it is handed and then calls that field; `spin` recurs through the lambda it hands `make`, where what `make` answers is `${used}`.
+const A_MAKER_WHOSE_ANSWER_IS_APPLIED: &str = r#"
+struct /Runner: pub Type {
+    go: (#NatType) -> #BoolType,
+}
+
+let /make: (f: (x: #NatType) -> #BoolType) -> (u: #NatType) -> /Runner =
+    (f: (x: #NatType) -> #BoolType) => (u: #NatType) => /Runner { (x: #NatType) => f(x) };
+
+let /outer: (g: (u: #NatType) -> /Runner) -> #BoolType =
+    (g: (u: #NatType) -> /Runner) => (#{field = Struct(/Runner, 0)} g(0).0)(5);
+
+#{node = Rec}
+let /spin: (n: #NatType) -> #BoolType =
+    (n: #NatType) => ${used};
+"#;
+
+// An application handed to a definition that applies what it answers is one nothing states the parts of, so its answer escapes and every part of it counts: `make`'s field lambda runs the lambda `spin` hands it, a recursion at an argument that does not descend, as it is where the field is called in place. The ticket is `xboard/tickets/totality/2026_12_01_an_application_whose_answer_the_definition_it_is_handed_to_applies_is_graded_by_its_leading_lambdas_alone_in_the_certifier_where_the_elaborators_walk_reads_every_part`.
+//
+// Mutation-checked: with `Certifier::handed_for` (`curios-cert/src/certifier/calls.rs`) asking what the leading lambdas alone apply where nothing states the parts, `spin` handed through `outer` is total.
+#[test]
+fn an_application_whose_answer_is_applied_is_a_call_of_every_part() {
+    for used in [
+        "/outer(/make((x: #NatType) => /spin(x)))",
+        "(#{field = Struct(/Runner, 0)} /make((x: #NatType) => /spin(x))(0).0)(5)",
+    ] {
+        let certified = text_certified(&fill!(A_MAKER_WHOSE_ANSWER_IS_APPLIED, used));
+
+        assert_eq!(
+            certified.certification().totality(&global("spin")),
+            Some(Totality::Unfounded),
+            "`{used}`"
         );
     }
 }

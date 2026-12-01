@@ -1,5 +1,5 @@
 title = "An application whose answer the definition it is handed to applies is graded by its leading lambdas alone in the certifier, where the elaborator's walk reads every part"
-status = "open"
+status = "fixed"
 
 [[witness]]
 what = "a recursion inside a lambda handed to `make`, whose field lambda runs it, where `outer` applies what `make` answers before it calls that field"
