@@ -757,7 +757,7 @@ impl fmt::Debug for Frame {
 }
 
 impl Drop for Frame {
-    /// A frame nothing else holds drops the frame beneath it, and that one the next: each is taken apart here in turn rather than inside the drop of the one above, so a scope of any depth drops on a bounded stack. The links past the frame beneath name frames it holds, and only lower their counts.
+    /// A frame nothing else holds drops the frame beneath it, and that one the next: each is taken apart here in turn rather than inside the drop of the one above, so a scope of any depth drops on a bounded stack. The links past the frame beneath name frames it holds, and only lower their counts: a frame taken out of the chain lets its own go as it drops, at the end of its turn, so none of them holds the frame taken next.
     fn drop(&mut self) {
         self.jump = None;
         self.refined_beneath = None;
@@ -767,9 +767,6 @@ impl Drop for Frame {
             let Ok(mut frame) = Rc::try_unwrap(frame) else {
                 break;
             };
-            frame.jump = None;
-            frame.refined_beneath = None;
-            frame.armed_beneath = None;
             beneath = frame.beneath.take();
         }
     }

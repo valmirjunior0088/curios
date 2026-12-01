@@ -178,3 +178,21 @@ fn a_judgment_reads_the_definitions_of_the_frames_its_metavariable_was_born_unde
     let defined = context.at_birth(&born, |context| context.definition_body(&n).cloned());
     assert_eq!(defined, Some(two));
 }
+
+/// A scope of any depth drops on a bounded stack. Each frame is an arm and refines a variable, so its links to the nearest frames beneath that register a refinement and are arms both name the one directly beneath, and one left standing would drop that frame inside the drop of the one above.
+///
+/// Mutation-checked: with a frame's drop leaving either of those links standing, the test overflows its stack. Its jump left standing is not caught: it drops one frame inside another a jump at a time, and a logarithm of the depth reaches the base frame.
+#[test]
+fn a_deep_scope_drops_on_a_bounded_stack() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let nought = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+
+    for _ in 0..50_000 {
+        let frames = &mut context.typing.frames;
+        frames.enter();
+        frames.refine(&n, &nought);
+        frames.open_arm(Term::free_var(&n), nought.clone());
+    }
+    drop(context);
+}
