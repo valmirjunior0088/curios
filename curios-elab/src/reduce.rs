@@ -1485,16 +1485,7 @@ fn admitted_among(
     let candidate = context.certifier_spelled(probe);
     // Read with every equation withheld and asking nothing, as the certifier reads it: a part the filter reduces is a reduction no probe interrupts, so probes do not nest as deep as the form goes.
     context.with_every_equation_withheld(|context| {
-        context.plainly(|context| {
-            let mut admitted = Vec::new();
-            for (at, key) in keys.iter().enumerate() {
-                if could_answer(context, key, &candidate, proofs)? {
-                    admitted.push(at);
-                }
-            }
-
-            Ok(admitted)
-        })
+        context.plainly(|context| could_answer(context, &keys, &candidate, proofs))
     })
 }
 

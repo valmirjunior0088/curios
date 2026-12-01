@@ -1,9 +1,11 @@
-//! The recording rule on each kind of spelling it is asked about, and the arm a stuck dispatch takes by what its keys' tests are decided as.
+//! The recording rule on each kind of spelling it is asked about, how often the filter reads a form for its keys, and the arm a stuck dispatch takes by what its keys' tests are decided as.
 
 use {
     super::*,
     curios_common::Qualifier,
-    curios_core::{Free, Global, Intrinsic, Keyed, Keys, Nat, Term, Universes},
+    curios_core::{
+        Cost, Free, Global, Intrinsic, Keyed, Keys, Nat, ReduceError, Reducer, Term, Universes,
+    },
     std::convert::Infallible,
 };
 
@@ -72,4 +74,90 @@ fn a_top_level_name_carries_none() {
         Term::instance(flag, Universes::default()),
         0
     )));
+}
+
+/// A reducer that reads every part as `reduct` and counts the parts it reads, and to which no part is a proof.
+struct Counting {
+    reduct: Term,
+    read: usize,
+}
+
+impl Reducer for Counting {
+    fn reduce(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+
+    fn reduce_forced(&mut self, _: Term) -> Result<Term, ReduceError> {
+        self.read += 1;
+
+        Ok(self.reduct.clone())
+    }
+
+    fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {
+        Ok(term)
+    }
+
+    fn spend(&mut self, _: Cost) -> Result<(), ReduceError> {
+        Ok(())
+    }
+
+    fn fresh_binder(&mut self, _: Option<&str>) -> Free {
+        unreachable!("the filter opens no binder")
+    }
+}
+
+impl ReadsProofs for Counting {
+    fn proof_parts(&mut self, _: &Term) -> Result<Vec<usize>, ReduceError> {
+        Ok(Vec::new())
+    }
+}
+
+/// A form is read once for each set of locals its keys name, and admitted for the keys it would be admitted for one at a time, whichever set is read first. `f(b + 0 * c)`, whose argument reduces to `b`, is read once for the two keys that name `f` and `b`, which admit it, and once for the two that name `f` alone, which do not; the key that names `c` too admits it with nothing read.
+///
+/// Mutation-checked: with the form read for each key, four of its parts are read; with every key answered as the first one read, the keys that name `f` alone admit it, and where one of them is read first, those that name `b` do not.
+#[test]
+fn a_form_is_read_once_for_each_set_of_locals_its_keys_name() {
+    let [f, b, c] = [0, 1, 2].map(|index| Free::local(index, None));
+    let at = |argument: Term| Term::apply(Term::free_var(&f), [argument]);
+    let sum = |left: Term, right: Term| Term::intrinsic(Intrinsic::nat_add(left, right));
+    let dropped = Term::intrinsic(Intrinsic::nat_mul(nat(0), Term::free_var(&c)));
+    let form = at(sum(Term::free_var(&b), dropped));
+    let keys = [
+        at(Term::free_var(&b)),
+        at(nat(1)),
+        at(sum(Term::free_var(&b), Term::free_var(&c))),
+        at(sum(Term::free_var(&b), nat(1))),
+        at(nat(2)),
+    ];
+    let admits = [true, false, true, true, false];
+
+    for reversed in [false, true] {
+        let mut put = keys.iter().zip(admits).collect::<Vec<_>>();
+        if reversed {
+            put.reverse();
+        }
+        let admitting = put
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, admits))| *admits)
+            .map(|(at, _)| at)
+            .collect::<Vec<_>>();
+        let mut reducer = Counting {
+            reduct: Term::free_var(&b),
+            read: 0,
+        };
+
+        let together = could_answer(&mut reducer, put.iter().map(|(key, _)| *key), &form, &[]);
+        assert_eq!(together, Ok(admitting), "reversed: {reversed}");
+        assert_eq!(reducer.read, 2, "reversed: {reversed}");
+    }
+
+    for (key, admits) in keys.iter().zip(admits) {
+        let mut reducer = Counting {
+            reduct: Term::free_var(&b),
+            read: 0,
+        };
+        let alone = could_answer(&mut reducer, [key], &form, &[]);
+        assert_eq!(alone.map(|admitted| !admitted.is_empty()), Ok(admits));
+    }
 }

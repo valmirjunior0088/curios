@@ -216,11 +216,13 @@ pub fn read_scrutinee_classed(
     Ok(bool_value(reducer, &classed)?.map(|value| Term::intrinsic(Intrinsic::Bool(value))))
 }
 
-/// Whether an equation keyed on `key` could answer `candidate`: whether `candidate` could be a term conversion holds equal to a reduct of `key`, read as conversion reads it and reducing only what conversion would reduce to compare it. `proofs` is the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
+/// The places, among `keys`, of those an equation keyed on which could answer `candidate`: those a reduct of which `candidate` could be a term conversion holds equal to, read as conversion reads it and reducing only what conversion would reduce to compare it. `proofs` is the binders `candidate` names that are themselves proofs. The reduction is the caller's, and plain.
 ///
 /// Reduction substitutes only closed definition bodies and subterms of the term it is reducing, so it can introduce a *global* name and can drop a local, but can never introduce a local the term did not already mention. A reduct of the key names no binder the key does not.
 ///
 /// **A binder counts where conversion reads it.** Conversion compares two stuck forms part by part, reducing each part before it compares it, so a binder one names that its reduction erases is one it never reads — `f(b + 0 * c)` is `f(b)` to it, and so are `f(Pair { left = b, right = c }.left)` and `ft(Box(b + 0 * c))` — and it reads no proof: `w(a, p2) < 5` is the scrutinee `w(a, p1) < 5` under another proof of one bound. So a binder the key does not name ends the test where it stands as a variable in a part reduction has left — the candidate as reduction leaves a stuck form, and its head, a fold's operands, a projection's head and a match's scrutinee, each as reduction left it — and every other part that names one, an argument, a field, a type former's parameters and indices, a telescope's entries outside its binders, a match's goal, is reduced ([`Reducer::reduce_forced`]) and read in turn. A binder that is a proof is passed over, and so is an application of one, which is a proof too; and so is any part the checker's conversion compares at a proposition ([`ReadsProofs::proof_parts`]), asked only of a part that would otherwise end the test. Each checker says which are proofs.
+///
+/// **Read once for each set of locals the keys name.** A key is read for the locals it names and for nothing else, so two that name the same ones are answered alike. What reads the candidate may reduce its parts, so it is done once for each such set among `keys`, however many share it, as a chain of guards over one variable does; a key that names every local the candidate does but its proofs is admitted with nothing read.
 ///
 /// **What conversion compares only in step passes.** A part conversion meets only by opening a binder or entering an arm — a lambda's body, a stuck match's arms, a telescope's entries beneath its binders — it compares with the other side's, both reduced in step, and stops at the first difference. Reduced one side alone it has nothing to stop it: a stuck match's arm unfolds a recursive call into a match stuck again, as `/std/Nat/log2`'s does, without end. So the walk passes it, and the comparison an admitted form is put to reads it. So does a part eta never reads: a lambda's annotations, and a struct literal's parameters, each compared with a neutral through its type.
 ///
@@ -231,21 +233,42 @@ pub fn read_scrutinee_classed(
 /// Globals are deliberately not tested, and the asymmetry is the point: a reduct's globals are not bounded by the key's, so testing them would exclude exactly the unfoldings a settlement exists to perform.
 ///
 /// Admitting every form refuses nothing that holds, and costs what it puts to the equations: under a guard over a web of definitions, an arm whose stuck forms name other binders settles and classes each of them against the web, which `curios`' `tests::unfolding::a_guard_over_a_web_puts_forms_over_other_binders_to_no_equation` holds within the default budget. Tightening it does change verdicts, silently, by dropping refinements; `curios-cert`'s `whnf::equation_scope_tests::a_reduct_that_drops_a_local_is_still_reached` is the guard on that direction.
-pub fn could_answer(
+pub fn could_answer<'k>(
     reducer: &mut impl ReadsProofs,
-    key: &Term,
+    keys: impl IntoIterator<Item = &'k Term>,
     candidate: &Term,
     proofs: &[Free],
-) -> Result<bool, ReduceError> {
-    let named = key.mentions();
-    let foreign = |name: &Free| !named.contains(name) && !proofs.contains(name);
-    let mut walk = Walk {
-        foreign: &foreign,
-        proofs,
-        read: HashMap::new(),
-    };
+) -> Result<Vec<usize>, ReduceError> {
+    let mut asked = HashMap::<Vec<Free>, bool>::new();
+    let mut admitted = Vec::new();
+    for (at, key) in keys.into_iter().enumerate() {
+        let named = key.mentions();
+        let foreign = |name: &Free| !named.contains(name) && !proofs.contains(name);
+        // Told before the key's locals are gathered: most keys a form is put to name all it does.
+        if !candidate.mentions().locals().any(foreign) {
+            admitted.push(at);
+            continue;
+        }
+        let locals = named.locals().copied().collect::<Vec<_>>();
+        let could = match asked.get(&locals) {
+            Some(could) => *could,
+            None => {
+                let mut walk = Walk {
+                    foreign: &foreign,
+                    proofs,
+                    read: HashMap::new(),
+                };
+                let could = walk.reads(reducer, candidate, Stands::Left)?;
+                asked.insert(locals, could);
+                could
+            }
+        };
+        if could {
+            admitted.push(at);
+        }
+    }
 
-    walk.reads(reducer, candidate, Stands::Left)
+    Ok(admitted)
 }
 
 /// What [`could_answer`] asks its checker beyond reduction: which parts of a stuck form its conversion compares at a proposition, and so reads nowhere.

@@ -442,18 +442,18 @@ fn admitted(
     proofs: &[Free],
 ) -> Result<Vec<usize>, ReduceError> {
     let keys = certifier.keys_in_force();
-    certifier.withholding(0, |certifier| {
+    let admitted = certifier.withholding(0, |certifier| {
         certifier.plainly(|certifier| {
-            let mut admitted = Vec::new();
-            for (index, key) in keys {
-                if could_answer(certifier, &key, candidate, proofs)? {
-                    admitted.push(index);
-                }
-            }
-
-            Ok(admitted)
+            could_answer(
+                certifier,
+                keys.iter().map(|(_, key)| key),
+                candidate,
+                proofs,
+            )
         })
-    })
+    })?;
+
+    Ok(admitted.into_iter().map(|at| keys[at].0).collect())
 }
 
 /// The spelling of the equation at `index` at `height`, past its own, where it is its spelling one height down: kept, with nothing reduced. `None` where it is not, and where no probe has asked for the spelling one height down, which leaves it to be settled as before.
@@ -528,9 +528,9 @@ fn answers_a_probe(
         let canonical = &stuck.form;
         let proofs = certifier.proofs_named(canonical)?;
         let admitted = certifier.withholding(0, |certifier| {
-            certifier.plainly(|certifier| could_answer(certifier, &key, canonical, &proofs))
+            certifier.plainly(|certifier| could_answer(certifier, [&key], canonical, &proofs))
         })?;
-        if !admitted {
+        if admitted.is_empty() {
             continue;
         }
         if certifier
