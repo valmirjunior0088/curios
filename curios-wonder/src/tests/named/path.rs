@@ -215,6 +215,7 @@ fn a_re_exported_path_answers_the_declaration_behind_it() {
         keyed(&described),
         [
             "/std/ops/Eql",
+            "/std/ops/Eql/Lawful",
             "/std/Show",
             "/std/Spell",
             "/std/Monad",

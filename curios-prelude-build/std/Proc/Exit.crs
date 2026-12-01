@@ -15,6 +15,10 @@ satisfy Eql(Exit) {
     ..
 }
 
+satisfy Eql/Lawful(Exit) {
+    ..
+}
+
 satisfy Show(Exit) {
     show(e) =>
         match e

@@ -300,6 +300,11 @@ satisfy Eql(Char) {
     refl(c) => Eql/refl(c.code),
 }
 
+satisfy Eql/Lawful(Char) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Show(Char) {
     show(c) => Str/of_char(c),
 }

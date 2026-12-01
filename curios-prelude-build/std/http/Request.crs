@@ -16,6 +16,10 @@ satisfy Eql(Request) {
     ..
 }
 
+satisfy Eql/Lawful(Request) {
+    ..
+}
+
 satisfy Spell(Request) {
     ..
 }
@@ -97,6 +101,10 @@ pub struct Head: pub Type {
 }
 
 satisfy Eql(Head) {
+    ..
+}
+
+satisfy Eql/Lawful(Head) {
     ..
 }
 
@@ -189,6 +197,10 @@ pub induct Address: pub Type
 end
 
 satisfy Eql(Address) {
+    ..
+}
+
+satisfy Eql/Lawful(Address) {
     ..
 }
 

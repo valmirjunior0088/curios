@@ -17,6 +17,10 @@ satisfy Eql(Limits) {
     ..
 }
 
+satisfy Eql/Lawful(Limits) {
+    ..
+}
+
 satisfy Spell(Limits) {
     ..
 }

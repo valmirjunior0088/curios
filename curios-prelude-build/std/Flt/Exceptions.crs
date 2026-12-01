@@ -59,6 +59,10 @@ satisfy Eql(Exceptions) {
     ..
 }
 
+satisfy Eql/Lawful(Exceptions) {
+    ..
+}
+
 satisfy Spell(Exceptions) {
     ..
 }

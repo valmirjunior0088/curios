@@ -8,10 +8,10 @@ use {
     crate::*,
     curios_common::{
         CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax,
-        EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax,
-        MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws,
-        OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation,
-        StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+        EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation,
+        LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation,
+        OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+        SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
     curios_core::{Applications, Free, Global, InductDecl, Polarity, StructDecl, Term},
     std::{collections::BTreeMap, convert::Infallible},
@@ -60,6 +60,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         eql: field(&["std", "Equal", "Equal"], "eql"),
         eq: field(&["std", "Equal", "Equal"], "eq"),
         refl: field(&["std", "Equal", "Equal"], "refl"),
+        lawful: EqlLaws {
+            eq: field(&["std", "Equal", "Lawful"], "eq"),
+            refl: field(&["std", "Equal", "Lawful"], "refl"),
+        },
     },
     character: CharacterSyntax {
         character: name(&["std", "Char", "Char"]),

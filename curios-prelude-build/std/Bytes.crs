@@ -310,6 +310,11 @@ satisfy Eql(Bytes) {
     refl(_) => True/qed(),
 }
 
+satisfy Eql/Lawful(Bytes) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 --- Hexadecimal, two digits per byte.
 satisfy Show(Bytes) {
     show(b) =>

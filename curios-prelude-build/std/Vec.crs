@@ -88,6 +88,11 @@ satisfy (@T: Type, @n: Nat, use Eql(T)) -> Eql(Vec(T, n)) {
     refl(v) => Eql/refl(v.list),
 }
 
+satisfy (@T: Type, @n: Nat, use Eql(T), use Eql/Lawful(T)) -> Eql/Lawful(Vec(T, n)) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy (@T: Type, @n: Nat, use Show(T)) -> Show(Vec(T, n)) {
     show(v) => Show/show(v.list),
 }

@@ -45,6 +45,10 @@ satisfy Eql(Name) {
     ..
 }
 
+satisfy Eql/Lawful(Name) {
+    ..
+}
+
 satisfy Spell(Name) {
     ..
 }

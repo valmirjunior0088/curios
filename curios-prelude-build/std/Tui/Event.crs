@@ -16,6 +16,10 @@ satisfy (@E: Type, use Eql(E)) -> Eql(Event(E)) {
     ..
 }
 
+satisfy (@E: Type, use Eql(E), use Eql/Lawful(E)) -> Eql/Lawful(Event(E)) {
+    ..
+}
+
 satisfy (@E: Type, use Spell(E)) -> Spell(Event(E)) {
     ..
 }

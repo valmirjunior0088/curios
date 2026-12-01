@@ -12,6 +12,10 @@ satisfy Eql(DateTime) {
     ..
 }
 
+satisfy Eql/Lawful(DateTime) {
+    ..
+}
+
 satisfy Ord(DateTime) {
     ..
 }

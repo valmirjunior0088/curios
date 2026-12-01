@@ -53,6 +53,10 @@ satisfy Eql(Date) {
     ..
 }
 
+satisfy Eql/Lawful(Date) {
+    ..
+}
+
 satisfy Ord(Date) {
     ..
 }

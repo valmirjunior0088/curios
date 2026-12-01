@@ -14,6 +14,10 @@ satisfy Eql(Fed) {
     ..
 }
 
+satisfy Eql/Lawful(Fed) {
+    ..
+}
+
 satisfy Spell(Fed) {
     ..
 }

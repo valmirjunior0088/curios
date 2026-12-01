@@ -21,6 +21,10 @@ satisfy Eql(EastAsianWidth) {
     ..
 }
 
+satisfy Eql/Lawful(EastAsianWidth) {
+    ..
+}
+
 satisfy Spell(EastAsianWidth) {
     ..
 }

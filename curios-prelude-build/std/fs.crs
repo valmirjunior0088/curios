@@ -18,6 +18,10 @@ satisfy Eql(Kind) {
     ..
 }
 
+satisfy Eql/Lawful(Kind) {
+    ..
+}
+
 satisfy Show(Kind) {
     show(k) =>
         match k

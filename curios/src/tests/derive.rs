@@ -4,5 +4,6 @@ mod eql;
 mod form;
 mod hash;
 mod key;
+mod laws;
 mod ord;
 mod spell;

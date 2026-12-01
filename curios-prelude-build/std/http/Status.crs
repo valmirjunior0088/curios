@@ -26,6 +26,10 @@ satisfy Eql(Status) {
     ..
 }
 
+satisfy Eql/Lawful(Status) {
+    ..
+}
+
 satisfy Spell(Status) {
     ..
 }

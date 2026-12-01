@@ -1,12 +1,6 @@
 //! What erasure deletes — type- and proof-valued parameters, fields, payloads and indices — and the runtime arities both sides of the seam agree on once they are gone.
 
-use {
-    crate::test_support::*,
-    curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource,
-    curios_pipeline::{Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
-};
+use crate::test_support::*;
 
 #[test]
 fn let_bound_unit_effect_survives_erasure() {
@@ -75,17 +69,7 @@ fn char_and_str_certificates_erase_to_their_existing_carriers() {
         let certificates = (Char/to_nat('😀'), Str/to_bytes("é😀"));
         /std/Io/pure(())
         "#;
-    let entrypoint = source.parse::<Entrypoint>().expect("source parses");
-    let mut anf = None;
-
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::Anf(module) = stage {
-            anf = Some(format!("{module}"));
-        }
-    })
-    .expect("source compiles");
-
-    let anf = anf.expect("anf stage observed");
+    let anf = anf(source).to_string();
     assert!(
         anf.contains("$/std/Char/to_nat(128512)"),
         "Char literal did not collapse to its Nat carrier:\n{anf}"

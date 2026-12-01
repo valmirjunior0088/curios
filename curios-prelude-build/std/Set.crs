@@ -62,6 +62,11 @@ satisfy (@K: Type, use Hash/Key(K)) -> Eql(Set(K)) {
     refl(a) => Eql/refl(a.map),
 }
 
+satisfy (@K: Type, use Hash/Key(K)) -> Eql/Lawful(Set(K)) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy (@K: Type, use Hash/Key(K), use Show(K)) -> Show(Set(K)) {
     show(s) => Show/show(to_list(s)),
 }

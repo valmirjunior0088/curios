@@ -30,6 +30,10 @@ satisfy Eql(Code) {
     ..
 }
 
+satisfy Eql/Lawful(Code) {
+    ..
+}
+
 satisfy Spell(Code) {
     ..
 }

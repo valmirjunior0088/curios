@@ -23,6 +23,10 @@ satisfy Eql(Rounding) {
     ..
 }
 
+satisfy Eql/Lawful(Rounding) {
+    ..
+}
+
 satisfy Show(Rounding) {
     show(r) =>
         match r

@@ -78,6 +78,17 @@ satisfy (@A: Type, @E: Type, use Eql(A), use Eql(E)) -> Eql(Result(E, A)) {
     ..
 }
 
+satisfy (
+    @A: Type,
+    @E: Type,
+    use Eql(A),
+    use Eql/Lawful(A),
+    use Eql(E),
+    use Eql/Lawful(E),
+) -> Eql/Lawful(Result(E, A)) {
+    ..
+}
+
 satisfy (@A: Type, @E: Type, use Show(A), use Show(E)) -> Show(Result(E, A)) {
     show(r) =>
         match r

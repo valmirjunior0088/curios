@@ -11,6 +11,10 @@ satisfy Eql(Duration) {
     ..
 }
 
+satisfy Eql/Lawful(Duration) {
+    ..
+}
+
 satisfy Ord(Duration) {
     ..
 }

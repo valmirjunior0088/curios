@@ -24,6 +24,10 @@ satisfy Eql(Input) {
     ..
 }
 
+satisfy Eql/Lawful(Input) {
+    ..
+}
+
 satisfy Spell(Input) {
     ..
 }

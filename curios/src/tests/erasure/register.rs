@@ -1,11 +1,8 @@
 //! A binder whose producer names no carrier — a parameter, a call's result, a payload read — states the register carrier its type names, read at the type the binder is checked at, and a type naming none states nothing.
 
 use {
+    crate::test_support::*,
     curios_anf::{Module, RegisterShape},
-    curios_elab::DEFAULT_BUDGET,
-    curios_module::RootSource,
-    curios_pipeline::{Stage, compile_with_prelude},
-    curios_surface::Entrypoint,
 };
 
 const STATING: &str = r#"
@@ -25,18 +22,6 @@ const STATING: &str = r#"
     entry()
     "#;
 
-fn erased(source: &str) -> Module {
-    let entrypoint = source.parse::<Entrypoint>().expect("source parses");
-    let mut anf = None;
-    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        if let Stage::Anf(module) = stage {
-            anf = Some(module.clone());
-        }
-    })
-    .expect("source compiles");
-    anf.expect("anf stage observed")
-}
-
 /// What each binder named `name` states.
 fn stated(module: &Module, name: &str) -> Vec<Option<RegisterShape>> {
     module
@@ -50,7 +35,7 @@ fn stated(module: &Module, name: &str) -> Vec<Option<RegisterShape>> {
 
 #[test]
 fn a_binder_states_a_register_carrier_only_where_its_type_names_one() {
-    let module = erased(STATING);
+    let module = anf(STATING);
     for (name, register) in [
         ("stated_flt", Some(RegisterShape::Flt)),
         ("stated_flag", Some(RegisterShape::Immediate)),

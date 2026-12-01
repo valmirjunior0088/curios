@@ -18,6 +18,10 @@ satisfy Eql(Reply) {
     ..
 }
 
+satisfy Eql/Lawful(Reply) {
+    ..
+}
+
 satisfy Spell(Reply) {
     ..
 }

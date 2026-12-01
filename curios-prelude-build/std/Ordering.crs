@@ -76,6 +76,10 @@ satisfy Eql(Ordering) {
     ..
 }
 
+satisfy Eql/Lawful(Ordering) {
+    ..
+}
+
 satisfy Show(Ordering) {
     show(r) => match r | lt() => "lt" | eq() => "eq" | gt() => "gt" end,
 }

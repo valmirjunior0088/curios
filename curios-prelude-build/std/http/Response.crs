@@ -18,6 +18,10 @@ satisfy Eql(Response) {
     ..
 }
 
+satisfy Eql/Lawful(Response) {
+    ..
+}
+
 satisfy Spell(Response) {
     ..
 }
@@ -160,6 +164,10 @@ pub struct Head: pub Type {
 }
 
 satisfy Eql(Head) {
+    ..
+}
+
+satisfy Eql/Lawful(Head) {
     ..
 }
 

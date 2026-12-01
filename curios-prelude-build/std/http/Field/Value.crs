@@ -20,6 +20,10 @@ satisfy Eql(Value) {
     ..
 }
 
+satisfy Eql/Lawful(Value) {
+    ..
+}
+
 satisfy Spell(Value) {
     ..
 }

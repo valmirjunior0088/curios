@@ -18,6 +18,10 @@ satisfy Eql(Weekday) {
     ..
 }
 
+satisfy Eql/Lawful(Weekday) {
+    ..
+}
+
 satisfy Ord(Weekday) {
     ..
 }

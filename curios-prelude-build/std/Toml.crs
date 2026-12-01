@@ -244,6 +244,11 @@ satisfy Eql(Toml) {
         end,
 }
 
+satisfy Eql/Lawful(Toml) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Spell(Toml) {
     ..
 }

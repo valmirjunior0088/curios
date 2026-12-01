@@ -342,6 +342,11 @@ satisfy (@s: Str) -> Eql(At(s)) {
     refl(a) => Eql/refl(a.offset),
 }
 
+satisfy (@s: Str) -> Eql/Lawful(At(s)) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 --- Positions are ordered by their offsets, so a guard between two decides the bound [`Str/between`] takes.
 satisfy (@s: Str) -> Ord(At(s)) {
     ord(a, b) => Nat/ord(a.offset, b.offset),

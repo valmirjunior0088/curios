@@ -17,6 +17,10 @@ satisfy Eql(Offset) {
     ..
 }
 
+satisfy Eql/Lawful(Offset) {
+    ..
+}
+
 satisfy Ord(Offset) {
     ..
 }

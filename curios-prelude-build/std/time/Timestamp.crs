@@ -11,6 +11,10 @@ satisfy Eql(Timestamp) {
     ..
 }
 
+satisfy Eql/Lawful(Timestamp) {
+    ..
+}
+
 satisfy Ord(Timestamp) {
     ..
 }

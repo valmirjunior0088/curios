@@ -41,6 +41,10 @@ satisfy Eql(GraphemeBreak) {
     ..
 }
 
+satisfy Eql/Lawful(GraphemeBreak) {
+    ..
+}
+
 satisfy Spell(GraphemeBreak) {
     ..
 }

@@ -1,7 +1,7 @@
 //! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies, and by `/test`, the runner's half of a test program.
 
 use curios_common::{
-    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax,
+    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax, EqlLaws,
     EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax,
     MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax,
     ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
@@ -55,9 +55,13 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         or: field(&[STD, "ops", "Or"], "or"),
     },
     eql: EqlSyntax {
-        eql: field(&[STD, "ops", "Eql"], "eql"),
-        eq: field(&[STD, "ops", "Eql"], "eq"),
-        refl: field(&[STD, "ops", "Eql"], "refl"),
+        eql: field(&[STD, "ops", "Eql", "Eql"], "eql"),
+        eq: field(&[STD, "ops", "Eql", "Eql"], "eq"),
+        refl: field(&[STD, "ops", "Eql", "Eql"], "refl"),
+        lawful: EqlLaws {
+            eq: field(&[STD, "ops", "Eql", "Lawful"], "eq"),
+            refl: field(&[STD, "ops", "Eql", "Lawful"], "refl"),
+        },
     },
     character: CharacterSyntax {
         character: name(&[STD, "Char", "Char"]),

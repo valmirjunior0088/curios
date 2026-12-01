@@ -154,6 +154,11 @@ satisfy Eql(Uuid) {
     refl(a) => Eql/refl(a.bytes),
 }
 
+satisfy Eql/Lawful(Uuid) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 --- The order of their bytes, which is the order a version 7's were made in.
 satisfy Ord(Uuid) {
     ord(a, b) => Bytes/ord(a.bytes, b.bytes),

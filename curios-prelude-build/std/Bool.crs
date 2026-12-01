@@ -69,6 +69,11 @@ satisfy Eql(Bool) {
     refl(a) => match a | true | false => True/qed() end,
 }
 
+satisfy Eql/Lawful(Bool) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Or(Bool) {
     or = or,
 }

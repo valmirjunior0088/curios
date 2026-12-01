@@ -11,6 +11,10 @@ satisfy Eql(Size) {
     ..
 }
 
+satisfy Eql/Lawful(Size) {
+    ..
+}
+
 satisfy Spell(Size) {
     ..
 }

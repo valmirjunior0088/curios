@@ -220,6 +220,17 @@ satisfy (@K: Type, use Hash/Key(K), @V: Type, use Eql(V)) -> Eql(Map(K, V)) {
     refl(a) => Node/same_refl(a.root),
 }
 
+satisfy (
+    @K: Type,
+    use Hash/Key(K),
+    @V: Type,
+    use Eql(V),
+    use Eql/Lawful(V),
+) -> Eql/Lawful(Map(K, V)) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy (@K: Type, use Hash/Key(K), @V: Type, use Show(K), use Show(V)) -> Show(Map(K, V)) {
     show(m) =>
         Fmt/render("{%}")(

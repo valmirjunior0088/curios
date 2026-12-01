@@ -215,6 +215,21 @@ pub fn anf_optm_tests(source: &str) -> curios_anf::Module {
     captured.expect("the pipeline emits the optimized ANF stage")
 }
 
+/// Compile through production and hand back the ANF erasure makes, before anything optimizes it: what a claim that a thing erases is asked of, since an optimizer drops what erasure left unused.
+pub fn anf(source: &str) -> curios_anf::Module {
+    let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");
+
+    let mut captured = None;
+    compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
+        if let Stage::Anf(module) = stage {
+            captured = Some(module.clone());
+        }
+    })
+    .expect("fixture compiles");
+
+    captured.expect("the pipeline emits the ANF stage")
+}
+
 /// Compile through production and hand back the optimized ANF arena — the module the door's sequence-usage census judges.
 pub fn anf_optm(source: &str) -> curios_anf::Module {
     let entrypoint = source.parse::<Entrypoint>().expect("fixture parses");

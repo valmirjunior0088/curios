@@ -21,6 +21,10 @@ satisfy Eql(Url) {
     ..
 }
 
+satisfy Eql/Lawful(Url) {
+    ..
+}
+
 satisfy Spell(Url) {
     ..
 }

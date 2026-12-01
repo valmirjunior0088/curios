@@ -78,6 +78,10 @@ satisfy (@A: Type, use Eql(A)) -> Eql(Option(A)) {
     ..
 }
 
+satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Option(A)) {
+    ..
+}
+
 satisfy (@A: Type, use Show(A)) -> Show(Option(A)) {
     show(m) =>
         match m | some(x) => Fmt/render("some(%)")(x) | none() => "none()" end,

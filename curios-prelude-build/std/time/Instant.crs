@@ -11,6 +11,10 @@ satisfy Eql(Instant) {
     ..
 }
 
+satisfy Eql/Lawful(Instant) {
+    ..
+}
+
 satisfy Ord(Instant) {
     ..
 }

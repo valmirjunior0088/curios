@@ -11,6 +11,10 @@ satisfy Eql(Line) {
     ..
 }
 
+satisfy Eql/Lawful(Line) {
+    ..
+}
+
 satisfy Spell(Line) {
     ..
 }

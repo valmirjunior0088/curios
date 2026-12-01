@@ -33,6 +33,10 @@ satisfy Eql(Json) {
     ..
 }
 
+satisfy Eql/Lawful(Json) {
+    ..
+}
+
 satisfy Spell(Json) {
     ..
 }

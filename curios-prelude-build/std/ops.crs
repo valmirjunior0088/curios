@@ -2,20 +2,9 @@
 pub mod Ord;
 pub use Ord/{let Ord};
 
-use /std/{Bool, Eq};
-use /std/Bool/{Holds};
-
---- Equality as a decision, which `==` dispatches through, and `!=` as its negation.
----
---- `Eq` is the proposition that two values are one, and a witness here decides it: its two laws hold `eql` to `Eq`, so `a == b` holds exactly where `a` and `b` are one value. A type whose comparison is no equality, as `Flt`'s is none, has no witness and names its comparison.
-pub concept Eql(A: Type): pub Type {
-    --- Whether the two are equal.
-    eql(A, A) -> Bool,
-    --- Two values `eql` holds equal are one: the bridge from a decided equality to an equation.
-    eq(a: A, b: A, h: Holds(eql(a, b))) -> Eq()(a, b),
-    --- A value is equal to itself.
-    refl(a: A) -> Holds(eql(a, a)),
-}
+--- Equality as a decision, which `==` dispatches through, and the laws that hold one to `Eq`.
+pub mod Eql;
+pub use Eql/{let Eql};
 
 --- Addition, which `+` dispatches through.
 pub concept Add(A: Type): pub Type {

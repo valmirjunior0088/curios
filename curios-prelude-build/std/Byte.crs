@@ -84,6 +84,11 @@ satisfy Eql(Byte) {
     refl(_) => True/qed(),
 }
 
+satisfy Eql/Lawful(Byte) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy And(Byte) {
     and = and,
 }

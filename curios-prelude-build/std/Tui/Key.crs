@@ -18,6 +18,10 @@ satisfy Eql(Key) {
     ..
 }
 
+satisfy Eql/Lawful(Key) {
+    ..
+}
+
 satisfy Spell(Key) {
     ..
 }

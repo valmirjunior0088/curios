@@ -1,6 +1,6 @@
 //! A concept that takes the dictionary it speaks of: what it states of it, where its witness stands, and what a key reads.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // A concept may take the dictionary it speaks of, as a type does: `Lawful(A, use Same(A))` holds what is proved of `Same`'s method and no copy of it, so its laws are of the `Same` a signature names beside it. Its witness is declared at the dictionary resolution finds and keyed by the type alone, and a container's is found through the table two levels down, each premise named through the witness that builds the dictionary above it.
 #[test]
@@ -582,4 +582,80 @@ fn a_missing_witness_is_explained_past_a_dictionary() {
         message.contains("the 2nd argument of the witness wanted"),
         "got: {message}"
     );
+}
+
+// Laws are declared at `Prop`, where one concept's take another's as a superclass and a concept at `Type` bundles a dictionary with its laws: the bundle holds the laws in a slot, and the program erases to what it does with no laws declared. Declared at `Type`, the same laws are kept, so what is compared tells the two apart.
+#[test]
+fn laws_at_prop_are_a_superclass_are_bundled_and_leave_nothing_at_run_time() {
+    let program = |laws: &str, slot: &str, witnesses: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Bool, List, Proc, Eq, print, prove};
+            use /std/ops/{Eql};
+            use /std/Bool/{Holds};
+            pub concept Same(A: Type): pub Type {
+                same(A, A) -> Bool
+            }
+            pub concept Order(A: Type): pub Type {
+                use Same(A),
+                below(A, A) -> Bool
+            }
+            ${laws}
+            pub concept Keyed(A: Type): pub Type {
+                use Order(A),
+                ${slot}
+                code(A) -> Nat
+            }
+            satisfy Same(Nat) {
+                same(a, b) => a == b
+            }
+            satisfy Order(Nat) {
+                below(a, b) => a <= b
+            }
+            ${witnesses}
+            satisfy Keyed(Nat) {
+                code(n) => n + 1
+            }
+            let picked(@A: Type, use Keyed(A), a: A, b: A) -> Nat =>
+                match Order/below(a, b) | true => Keyed/code(a) | false => Keyed/code(b) end;
+            let entry() -> /std/Io({}) =>
+                let n: Nat = List/length(Proc/args()!);
+                print(Nat/to_str(picked(n, n + 1)));
+            entry()
+            "#,
+            laws,
+            slot,
+            witnesses,
+        )
+    };
+    let lawful = |sort: &str| {
+        program(
+            &fill!(
+                r#"
+                pub concept Lawful(A: Type, use Same(A)): pub ${sort} {
+                    eq(a: A, b: A, h: Holds(Same/same(a, b))) -> Eq()(a, b)
+                }
+                pub concept LawfulOrder(A: Type, use Order(A)): pub ${sort} {
+                    use Lawful(A),
+                    tie(a: A, b: A, h: Holds(Order/below(a, b)), k: Holds(Order/below(b, a))) -> Holds(Same/same(a, b))
+                }
+                "#,
+                sort,
+            ),
+            "use LawfulOrder(A),",
+            r#"
+            satisfy Lawful(Nat) {
+                eq(a, b, h) => Eql/eq(a, b, h)
+            }
+            satisfy LawfulOrder(Nat) {
+                tie(a, b, h, k) => prove()
+            }
+            "#,
+        )
+    };
+    let lawless = anf(&program("", "", "")).to_string();
+
+    assert_eq!(run(&lawful("Prop")), b"1");
+    assert_eq!(anf(&lawful("Prop")).to_string(), lawless);
+    assert_ne!(anf(&lawful("Type")).to_string(), lawless);
 }

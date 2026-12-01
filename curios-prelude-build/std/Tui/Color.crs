@@ -20,6 +20,10 @@ satisfy Eql(Color) {
     ..
 }
 
+satisfy Eql/Lawful(Color) {
+    ..
+}
+
 --- Palette colour 0.
 pub let black: Color =
     Color/ansi(0);

@@ -1,7 +1,7 @@
 //! The fixtures another crate's suites lower a source through: the registry of compiler-known names the lowering's suites declare as source, whose spellings are load-bearing where a suite writes the declarations they name — the lowering's `unused_declaration` among them.
 
 use curios_common::{
-    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax,
+    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax, EqlLaws,
     EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax,
     MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax,
     ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
@@ -54,6 +54,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         eql: registry_field(&["std", "Equal", "Equal"], "eql"),
         eq: registry_field(&["std", "Equal", "Equal"], "eq"),
         refl: registry_field(&["std", "Equal", "Equal"], "refl"),
+        lawful: EqlLaws {
+            eq: registry_field(&["std", "Equal", "Lawful"], "eq"),
+            refl: registry_field(&["std", "Equal", "Lawful"], "refl"),
+        },
     },
     character: CharacterSyntax {
         character: registry_name(&["std", "Char", "Char"]),

@@ -102,6 +102,11 @@ satisfy Eql(Path) {
     refl(a) => Eql/refl(a.0),
 }
 
+satisfy Eql/Lawful(Path) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 --- The text when the bytes are UTF-8, the bytes otherwise.
 satisfy Show(Path) {
     show(p) =>

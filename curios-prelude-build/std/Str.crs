@@ -745,6 +745,11 @@ satisfy Eql(Str) {
     refl(_) => True/qed(),
 }
 
+satisfy Eql/Lawful(Str) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Show(Str) {
     show(s) => s,
 }

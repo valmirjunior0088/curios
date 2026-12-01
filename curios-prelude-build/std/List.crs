@@ -264,6 +264,11 @@ satisfy (@A: Type, use Eql(A)) -> Eql(List(A)) {
     refl = eql_refl,
 }
 
+satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(List(A)) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy (@A: Type, use Show(A)) -> Show(List(A)) {
     show(l) => Fmt/render("[%]")(Str/join(", ", map(l, (x) => Show/show(x)))),
 }

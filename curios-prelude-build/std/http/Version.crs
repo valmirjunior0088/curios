@@ -13,6 +13,10 @@ satisfy Eql(Version) {
     ..
 }
 
+satisfy Eql/Lawful(Version) {
+    ..
+}
+
 satisfy Spell(Version) {
     ..
 }

@@ -91,6 +91,11 @@ satisfy Eql(Nat) {
     refl(_) => True/qed(),
 }
 
+satisfy Eql/Lawful(Nat) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Add(Nat) {
     add = add,
 }

@@ -18,6 +18,10 @@ satisfy Eql(Method) {
     ..
 }
 
+satisfy Eql/Lawful(Method) {
+    ..
+}
+
 satisfy Spell(Method) {
     ..
 }

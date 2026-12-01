@@ -21,6 +21,10 @@ satisfy Eql(Field) {
     ..
 }
 
+satisfy Eql/Lawful(Field) {
+    ..
+}
+
 satisfy Spell(Field) {
     ..
 }

@@ -35,11 +35,19 @@ satisfy Eql(Attr) {
     ..
 }
 
+satisfy Eql/Lawful(Attr) {
+    ..
+}
+
 satisfy Spell(Attr) {
     ..
 }
 
 satisfy Eql(Html) {
+    ..
+}
+
+satisfy Eql/Lawful(Html) {
     ..
 }
 

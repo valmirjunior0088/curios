@@ -21,6 +21,10 @@ satisfy Eql(Class) {
     ..
 }
 
+satisfy Eql/Lawful(Class) {
+    ..
+}
+
 satisfy Spell(Class) {
     ..
 }

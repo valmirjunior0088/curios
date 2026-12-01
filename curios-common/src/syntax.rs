@@ -181,7 +181,7 @@ impl SyntaxRegistry {
         })
     }
 
-    /// Every derivation's row, for the concept lookup and the references a derived witness makes: `Eql`'s is the concept's own group, [`SyntaxRegistry::eql`], and the others are [`DerivationSyntax`]'s. Destructures it, so a row added and not yielded here does not compile. Each row is borrowed, so the tag is a reference whatever its row's size.
+    /// Every derivation's row, for the concept lookup and the references a derived witness makes: `Eql`'s and its laws' are one group, [`SyntaxRegistry::eql`], and the others are [`DerivationSyntax`]'s. Destructures it, so a row added and not yielded here does not compile. Each row is borrowed, so the tag is a reference whatever its row's size.
     pub fn derivation_rows(&self) -> impl Iterator<Item = Derivation<'_>> {
         let DerivationSyntax {
             spell,
@@ -193,6 +193,7 @@ impl SyntaxRegistry {
         [
             Derivation::Spell(spell),
             Derivation::Eql(&self.eql),
+            Derivation::EqlLawful(&self.eql),
             Derivation::Ord(ord),
             Derivation::Hash(hash),
             Derivation::Key(key),
@@ -299,6 +300,17 @@ pub struct EqlSyntax {
     pub eq: ConceptField,
     /// The law that a value is `eql` to itself.
     pub refl: ConceptField,
+    /// The two laws as `/std/ops/Eql/Lawful` holds them, of the dictionary it takes.
+    pub lawful: EqlLaws,
+}
+
+/// The laws of `/std/ops/Eql/Lawful`, a proposition over an `Eql`: what holds that dictionary's `eql` to `Eq`.
+#[derive(Debug, Clone, Copy)]
+pub struct EqlLaws {
+    /// Two values `eql` holds equal are one value.
+    pub eq: ConceptField,
+    /// A value is `eql` to itself.
+    pub refl: ConceptField,
 }
 
 impl EqlSyntax {
@@ -307,9 +319,14 @@ impl EqlSyntax {
     }
 
     fn concept_fields(self) -> impl Iterator<Item = ConceptField> {
-        let Self { eql, eq, refl } = self;
+        let Self {
+            eql,
+            eq,
+            refl,
+            lawful,
+        } = self;
 
-        [eql, eq, refl].into_iter()
+        [eql, eq, refl, lawful.eq, lawful.refl].into_iter()
     }
 }
 
@@ -810,6 +827,8 @@ pub struct KeyDerivation {
 pub enum Derivation<'r> {
     Spell(&'r SpellDerivation),
     Eql(&'r EqlSyntax),
+    /// `Eql/Lawful`, read off the row of the `Eql` it is of.
+    EqlLawful(&'r EqlSyntax),
     Ord(&'r OrdDerivation),
     Hash(&'r HashDerivation),
     Key(&'r KeyDerivation),
@@ -821,6 +840,7 @@ impl Derivation<'_> {
         match self {
             Derivation::Spell(row) => row.spell,
             Derivation::Eql(row) => row.eql,
+            Derivation::EqlLawful(row) => row.lawful.eq,
             Derivation::Ord(row) => row.ord,
             Derivation::Hash(row) => row.hash,
             Derivation::Key(row) => row.mono,
@@ -830,7 +850,8 @@ impl Derivation<'_> {
     /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for `Eql` the two laws its body proves through each payload's own. A key's body projects `Ord`'s and `Hash`'s methods too, which their own rows hold.
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
-            Derivation::Eql(row) => row.concept_fields().collect(),
+            Derivation::Eql(row) => vec![row.eql, row.eq, row.refl],
+            Derivation::EqlLawful(row) => vec![row.eql, row.lawful.eq, row.lawful.refl],
             Derivation::Ord(row) => vec![row.ord, row.laws.flips, row.laws.eq],
             Derivation::Spell(_) | Derivation::Hash(_) | Derivation::Key(_) => {
                 vec![self.concept_field()]
@@ -865,15 +886,18 @@ impl Derivation<'_> {
                         .map(SyntaxName::qualifier),
                 )
                 .collect(),
-            Derivation::Eql(_) => [concept]
-                .into_iter()
-                .chain(
-                    conjunction
-                        .targets()
-                        .chain([equality.family, equality.refl, qed])
-                        .map(SyntaxName::qualifier),
-                )
-                .collect(),
+            // A law's body writes the comparison its `Eql` is held to, so it reads that concept as well.
+            Derivation::Eql(row) | Derivation::EqlLawful(row) => {
+                [concept, row.eql.concept.qualifier()]
+                    .into_iter()
+                    .chain(
+                        conjunction
+                            .targets()
+                            .chain([equality.family, equality.refl, qed])
+                            .map(SyntaxName::qualifier),
+                    )
+                    .collect()
+            }
             Derivation::Ord(&OrdDerivation {
                 ord: _,
                 by_tag,
@@ -947,7 +971,7 @@ impl Derivation<'_> {
                 record,
                 hidden,
             }) => vec![spell.concept, call, record, hidden],
-            Derivation::Eql(row) => row.targets().collect(),
+            Derivation::Eql(row) | Derivation::EqlLawful(row) => row.targets().collect(),
             Derivation::Ord(&OrdDerivation {
                 ord,
                 by_tag,

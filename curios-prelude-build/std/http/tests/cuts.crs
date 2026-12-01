@@ -15,6 +15,10 @@ satisfy (@A: Type, use Eql(A)) -> Eql(Fed(A)) {
     ..
 }
 
+satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Fed(A)) {
+    ..
+}
+
 satisfy (@A: Type, use Spell(A)) -> Spell(Fed(A)) {
     ..
 }

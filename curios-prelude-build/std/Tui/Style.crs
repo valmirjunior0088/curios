@@ -18,6 +18,10 @@ satisfy Eql(Style) {
     ..
 }
 
+satisfy Eql/Lawful(Style) {
+    ..
+}
+
 --- The terminal's default colours and no attribute.
 pub let plain: Style =
     Style {

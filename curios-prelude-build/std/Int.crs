@@ -140,6 +140,11 @@ satisfy Eql(Int) {
     refl(_) => True/qed(),
 }
 
+satisfy Eql/Lawful(Int) {
+    eq(a, b, h) => Eql/eq(a, b, h),
+    refl(a) => Eql/refl(a),
+}
+
 satisfy Add(Int) {
     add = add,
 }

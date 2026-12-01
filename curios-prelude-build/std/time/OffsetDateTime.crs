@@ -12,6 +12,10 @@ satisfy Eql(OffsetDateTime) {
     ..
 }
 
+satisfy Eql/Lawful(OffsetDateTime) {
+    ..
+}
+
 --- The moment's encoding, then the local date-time's, then the offset's: the order's own sequence, which its key's law reads.
 satisfy Hash(OffsetDateTime) {
     hash(odt) =>

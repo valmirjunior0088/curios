@@ -37,6 +37,10 @@ satisfy Eql(Rule) {
     ..
 }
 
+satisfy Eql/Lawful(Rule) {
+    ..
+}
+
 satisfy Spell(Rule) {
     ..
 }

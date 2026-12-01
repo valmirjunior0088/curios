@@ -20,6 +20,10 @@ satisfy Eql(Framing) {
     ..
 }
 
+satisfy Eql/Lawful(Framing) {
+    ..
+}
+
 satisfy Spell(Framing) {
     ..
 }

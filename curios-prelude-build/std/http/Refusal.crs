@@ -27,6 +27,10 @@ satisfy Eql(Refusal) {
     ..
 }
 
+satisfy Eql/Lawful(Refusal) {
+    ..
+}
+
 satisfy Spell(Refusal) {
     ..
 }
