@@ -118,6 +118,23 @@ pub fn convert(
     ))
 }
 
+/// Whether `this` and `that` are apart at `type_`, whatever is still open: compared as an ordinary check compares them, levels joined and unknown terms solved on the way, and everything that wrote undone. [`Outcome::Mismatch`] is the one answer that says so. Two that cannot yet be told apart are not apart.
+///
+/// **No answer of [`same_uncommitted`] is this one.** It asks whether two terms are one with nothing committed, so its no covers two that a level equation or a solution would make one, and tells no two apart.
+pub fn differ(
+    context: &mut Context,
+    type_: &Term,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    let mark = context.solution_mark();
+    let outcome = convert_outcome(context, type_, this, that);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+
+    Ok(matches!(outcome?, Outcome::Mismatch(_)))
+}
+
 /// Whether `this` and `that` convert, compared by a lookup, with no solution and no universe constraint committed: the comparison runs in the bracket a witness probe uses and is rolled back whatever it found, so a pair that would need a metavariable solved is not one, and asking commits nothing. Nor is a level equation tried: two levels the store does not already read as one are withheld ([`Context::withholds`]), so the step that would have joined them does not hold and the pair is read by its value, as the certifier reads two instances it finds apart, by unfolding. Two occurrences of one definition, each at an open level of its own that the value does not read, are one term here whatever the two levels close at. A weak equation the comparison recorded is no commitment: it requires nothing of its two levels, a nominal family being irrelevant in them, and it goes with the bracket. What a classing asks of two atoms (`intrinsic`'s `classes`), and what reduction asks of two stuck forms (`reduce`'s `asked_classes` and `asked_scrutinee`).
 pub fn same_uncommitted(
     context: &mut Context,
@@ -309,7 +326,7 @@ pub fn hold_spines(
     Ok(held)
 }
 
-/// Whether two answers offered for the metavariable `id` are apart: compared at the type it was born at, under the context and the refinements it was born under, as an oracle and with nothing committed. Two that cannot yet be told apart are not.
+/// Whether two answers offered for the metavariable `id` are apart: compared at the type it was born at, under the context and the refinements it was born under, as an oracle ([`differ`]).
 pub fn answers_differ(
     context: &mut Context,
     id: MetavarId,
@@ -324,18 +341,13 @@ pub fn answers_differ(
     let born = entry.frames().clone();
     let result = entry.result().clone();
 
-    let mark = context.solution_mark();
-    let outcome = context.at_birth(&born, |context| {
+    context.at_birth(&born, |context| {
         context.with_frame(|context| {
             context.assume_birth_scope(&telescope, scoped, &born);
 
-            context.with_oracle(|context| convert_outcome(context, &result, one, another))
+            context.with_oracle(|context| differ(context, &result, one, another))
         })
-    });
-    context.rollback_solutions(mark);
-    context.end_solutions(mark);
-
-    Ok(matches!(outcome?, Outcome::Mismatch(_)))
+    })
 }
 
 /// `candidate` with every `let`'s local that the occurrence `metavar` does not name read as its value, the solutions a value holds materialized as the candidate's are.

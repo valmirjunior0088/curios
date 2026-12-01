@@ -19,7 +19,7 @@ use {
         Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with,
         solve_case_indices,
     },
-    crate::{is_prop_to, same_uncommitted, sort_of_in},
+    crate::{differ, is_prop_to, same_uncommitted, sort_of_in},
     curios_analysis::Invert,
     curios_common::{
         ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation, OrdDerivation,
@@ -924,7 +924,7 @@ fn paired(
     )))
 }
 
-/// The superclass of a key that computes otherwise than a derivation writes it, if one does: the `Ord` the key resolves against the comparison [`order`] writes, then its `Hash` against the encoding [`encoding`] writes, each pair elaborated as functions of fresh values and compared committing nothing ([`same_uncommitted`]). The question is what each computes and not how it was declared, so a written witness that computes what a derivation writes agrees.
+/// The superclass of a key that computes otherwise than a derivation writes it, if one does: the `Ord` the key resolves against the comparison [`order`] writes, then its `Hash` against the encoding [`encoding`] writes, each pair elaborated as functions of fresh values ([`operation`]) and compared ([`computes_otherwise`]). The question is what each computes and not how it was declared, so a written witness that computes what a derivation writes agrees.
 fn departing(
     context: &mut Context,
     site: &Site<'_>,
@@ -935,41 +935,29 @@ fn departing(
     let left = context.fresh(None);
     let right = context.fresh(None);
     let value = context.fresh(None);
-    let over = |context: &mut Context, binders: &[Free], body: Term| -> Result<Term, Error> {
-        let function = Term::func(
-            binders.iter().map(|binder| (*binder, site.key.clone())),
-            body,
-        );
-        Ok(elaborate(context, &function, Mode::Infer)?.0)
-    };
-    let agree = |context: &mut Context, this: &Term, that: &Term| -> Result<bool, Error> {
-        same_uncommitted(context, this, that).map_err(|error| {
-            Error::from_reduce(error, |refusal| {
-                Error::reduce_exhausted(this.clone(), refusal)
-            })
-        })
-    };
 
     let operands = [Term::free_var(&left), Term::free_var(&right)];
-    let resolved = over(
+    let resolved = operation(
         context,
+        site,
         &[left, right],
         Term::apply(Term::registered_method(ord.ord), operands),
     )?;
     let written = order(context, site, subject, ord, &left, &right)?;
-    let written = over(context, &[left, right], written)?;
-    if !agree(context, &resolved, &written)? {
+    let written = operation(context, site, &[left, right], written)?;
+    if computes_otherwise(context, &resolved, &written)? {
         return Ok(Some(Global::Authored(ord.ord.concept.qualifier())));
     }
 
-    let resolved = over(
+    let resolved = operation(
         context,
+        site,
         &[value],
         Term::apply(Term::registered_method(hash.hash), [Term::free_var(&value)]),
     )?;
     let written = encoding(context, site, subject, hash, &value)?;
-    let written = over(context, &[value], written)?;
-    if !agree(context, &resolved, &written)? {
+    let written = operation(context, site, &[value], written)?;
+    if computes_otherwise(context, &resolved, &written)? {
         return Ok(Some(Global::Authored(hash.hash.concept.qualifier())));
     }
 
@@ -1082,6 +1070,43 @@ fn read_alike<B: Bound>(
             }
         }
         Ok(())
+    })
+}
+
+/// An operation over values of the key, elaborated as a function of them, at its type.
+struct Operation {
+    function: Term,
+    type_: Term,
+}
+
+/// `body` elaborated as a function of `binders`, each a value of the key.
+fn operation(
+    context: &mut Context,
+    site: &Site<'_>,
+    binders: &[Free],
+    body: Term,
+) -> Result<Operation, Error> {
+    let function = Term::func(
+        binders.iter().map(|binder| (*binder, site.key.clone())),
+        body,
+    );
+    let (function, type_) = elaborate(context, &function, Mode::Infer)?;
+
+    Ok(Operation { function, type_ })
+}
+
+/// Whether two operations compute otherwise: conversion tells them apart at their type, whatever is still open ([`differ`]). How either was declared is no part of the question.
+///
+/// **Only a difference conversion is certain of counts.** The two are elaborated apart, each at levels of its own that the witness's signature has yet to fix, and over a family that holds itself under a premise both name one witness at two instances, which are one only once those levels are. Read as a difference, an answer short of certain refuses a law over operations that were all derived, and says they were not. What is not told apart has its proof written: it is checked as any proof is, and what it is missing is reported by its own goal.
+fn computes_otherwise(
+    context: &mut Context,
+    this: &Operation,
+    that: &Operation,
+) -> Result<bool, Error> {
+    differ(context, &this.type_, &this.function, &that.function).map_err(|error| {
+        Error::from_reduce(error, |refusal| {
+            Error::reduce_exhausted(this.function.clone(), refusal)
+        })
     })
 }
 

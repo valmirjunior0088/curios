@@ -2,6 +2,7 @@
 
 mod alpha;
 mod cumulativity;
+mod differ;
 mod flex_flex;
 mod flex_rigid;
 mod imitation;

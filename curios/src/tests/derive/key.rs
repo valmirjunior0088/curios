@@ -1,6 +1,6 @@
 //! Derived `Hash/Key`: a key's law proved of the derived order and the derived encoding, a struct's, an inductive's and a key's under a premise, a payload's own key, a family's that holds itself, a mutual group's, and the refusal of a key whose order or encoding is not the one a derivation writes.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // --- What a derived key proves: that the derived order of two values is the order of their derived encodings. ---
 
@@ -237,6 +237,82 @@ fn a_key_over_a_written_encoding_is_refused_naming_the_encoding() {
     assert!(
         report.contains("its `Hash` is not the one a derivation writes")
             && report.contains("derive its `Hash` with `{ .. }`, or write the body"),
+        "{report}"
+    );
+}
+
+/// A family that holds itself under a premise derives its key, directly or through a list, an option or a tuple, and a map walks its values in their order. There the order the key resolves and the order its derivation writes name one witness at two instances, whose levels nothing has fixed, so the two are one order only with those levels joined.
+///
+/// Mutation-checked: with the two compared joining no levels, each is refused for an `Ord` that was derived.
+#[test]
+fn a_family_that_holds_itself_under_a_premise_derives_its_key() {
+    let program = |declared: &str, tail: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, List, Option, Hash, Map, print};
+            use /std/ops/{Eql, Ord};
+            induct T(A: Type): pub Type ${declared} end
+            satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
+            satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+            satisfy (@A: Type, use Hash(A)) -> Hash(T(A)) { .. }
+            satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(T(A)) { .. }
+            ${tail}
+            "#,
+            declared,
+            tail,
+        )
+    };
+
+    let walked = program(
+        "| stop(A) | next(T(A))",
+        r#"
+        let m = Map/of_list([(T/next(T/stop(0)), "2"), (T/stop(5), "1")]);
+        print(Str/join(" ", Map/values(m)))
+        "#,
+    );
+    assert_eq!(run(&walked), b"1 2");
+
+    for declared in [
+        "| rose(A, List(T(A)))",
+        "| link(A, Option(T(A)))",
+        "| last() | pair({A, T(A)})",
+    ] {
+        typecheck(&program(declared, "print(\"ok\")"))
+            .unwrap_or_else(|report| panic!("{declared}: {report}"));
+    }
+}
+
+/// Joining the levels of two operations holds no other two one: over a family that holds itself under a premise, an encoding written otherwise is refused, naming the encoding, beside the one a derivation writes, whose key is accepted.
+#[test]
+fn a_key_over_another_encoding_of_a_family_that_holds_itself_is_refused_naming_it() {
+    let program = |stop: &str, next: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Hash, print};
+            use /std/ops/{Eql, Ord};
+            induct T(A: Type): pub Type | stop(A) | next(T(A)) end
+            satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
+            satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+            satisfy (@A: Type, use Hash(A)) -> Hash(T(A)) {
+                hash(x) =>
+                    match x
+                    | stop(a) => 0x[..Nat/hash(${stop}), ..Hash/hash(a)]
+                    | next(r) => 0x[..Nat/hash(${next}), ..Hash/hash(r)]
+                    end,
+            }
+            satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(T(A)) { .. }
+            print("ok")
+            "#,
+            stop,
+            next,
+        )
+    };
+
+    assert_eq!(run(&program("0", "1")), b"ok");
+    let report = error(&program("1", "0"));
+    assert!(
+        report.contains("`Hash/Key` cannot be derived for T(A)")
+            && report.contains("its `Hash` is not the one a derivation writes"),
         "{report}"
     );
 }
