@@ -1,17 +1,19 @@
 # A row is linked at the types it states
 
-**Not refined yet.** [A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) holds a reply to its row by construction: "Types the adapter enforces by construction are a structural guarantee; a contract re-examined on arrival says the types guarantee nothing". It rejects a reply held to its row in the adapter, and it has the guest check none: "The guest therefore checks no reply". Every row is linked in a form that hands its operands over untyped and has its results checked as they return. Whether a row is linked typed is weighed by what that makes impossible first and by its time second (decided by the user on 2026-11-30).
+**Not refined yet.** A row linked typed reaches its host in less time than one linked untyped, as every row is, and where it crosses no array, a value of another Wasm type than its import's does not compile or does not link. Whether a row is linked typed is weighed by what that makes impossible first and by its time second (decided by the user on 2026-11-30). Every row is linked by the one form that states an array exactly ([`curios-native`'s README](../../../curios-native/README.md#a-host-call-takes-the-memory-its-operands-and-its-reply-hold)), and [A host operation is a foreign declaration whose types are its whole contract](../../design/runtime/a-host-operation-is-a-foreign-declaration-whose-types-are-its-whole-contract.md) rejects a reply held to its row in the adapter and has the guest check none: "The guest therefore checks no reply".
 
 **Its next step is a bounded decision of the user's: which rows are linked typed, if any, among the choices below. It ends with the choice stated here and the stages it leaves.**
 
 ## What is wrong today
 
-- **An operand is read back by its position.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`). That those places hold what the adapter's types say rests on two statements of its shape being compared with the row where the program is linked (`answering`).
-- **A result is checked again as it returns.** Wasmtime holds every result to the import's type (`store_untyped_results`, its `func.rs`, 50.0.0), after the adapter wrote it from a value of the row's type.
+- **An operand is handed over untyped.** Every import is defined by `Linker::func_new` (`link`, `curios-native/src/engine.rs`), which hands each operand over as a `Val`, and an adapter reads each back by its place (`Lift`, `curios-native/src/lift.rs`), through closures whose types are erased (`Trampoline`, `Entered`). That a type is read and written as it states is [a specification of its own](101-a-type-that-crosses-states-how-it-crosses-once.md), which waits on no choice here.
+- **A result is checked again as it returns.** Wasmtime holds every result to the import's type (`store_untyped_results`, its `func.rs`, 50.0.0), after the adapter wrote it from a value of the row's type. It is how Wasmtime keeps an untyped function safe, and none of the checks the decision rejects, which would be Curios's own.
 
 ## Known
 
 - **What the typed form states.** `Linker::func_wrap` reads the import's type off the closure's own. A number and an `anyref` are stated exactly: the closure's types are the import's, nothing is read by position and nothing is checked again. An array is stated at the abstract type alone, less than the import says today, and an import links only to a function of the type the module declares of it, so the module declares that array abstract. One the guest hands over needs no cast there. One it is answered does, and that cast is a check of a reply, which the decision leaves the guest without. The unchecked form, `Linker::func_new_unchecked`, is `unsafe`.
+
+- **What the typed form does not tell apart.** An import states a carrier, so a `Nat` and an `Int` are one type to it, as a `Bool` and a `Byte` are, and an array stated at the abstract type does not say which array it is.
 
 - **Which rows those are.** Of the host's 42 rows, 17 cross no array, the lane every row that returns carries among what they cross, since its token is a handle or null ([`curios-abi`'s README](../../../curios-abi/README.md)). 16 take an array and answer none, and 9 answer one, 4 of them taking one too. A row of the 17 has its import declared today at the types the typed form would state, as the clock's is, `(func (param (ref null any) i32) (result i64 i64 (ref null any)))`, so typing it changes neither what `curios-emit` declares nor what a page's host is handed.
 
@@ -40,6 +42,8 @@
   | Writes no bytes | 393.4 [386.8, 412.7] | 199.3 [195.0, 215.9] | 194.0 [172.7, 208.9] |
   | Prints `line\n` | 1,695.8 [1,679.0, 1,734.3] | 1,474.3 [1,425.5, 1,534.4] | 232.1 [188.7, 268.9] |
   | Reads eight bytes | 1,785.5 [1,740.2, 1,835.3] | 1,424.1 [1,405.7, 1,506.7] | 363.6 [296.4, 411.2] |
+
+  What is saved is about half of a clock reading's turn and of an empty write's, 14% of a printed line's and 20% of an eight-byte read's.
 
   The prototype's three rows are written by hand and reach the host with neither of the type-erased closures an untyped call goes through (`Trampoline`, `Entered`), so what it saves is that whole path's and not the typed form's alone. It was read on the native host alone.
 
