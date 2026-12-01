@@ -156,6 +156,8 @@ pub fn insert_auto_argument(
 ) -> Result<Term, Error> {
     match plicity {
         // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
+        //
+        // A proof stands however a metavariable is solved, and a refusal does not: the procedure read the scope as well as the bound, so one refused under a scope that still holds an unsolved metavariable is parked too, and asked again as each is solved.
         Plicity::Implicit => {
             let provenance = ArgumentSite {
                 callee: func.clone(),
@@ -172,6 +174,7 @@ pub fn insert_auto_argument(
             // Whether the slot is a bound or a value is decided here, where the sort can still be asked, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name.
             let proposition = is_prop(context, type_).probed()?.unwrap_or(false);
             let waiting = proposition && waits_on_metavariable(context, &reduced);
+            let mut scope_waits = false;
             let mut refusal = None;
             if proposition && !waits_past_its_group(context, &reduced) {
                 match entail(context, type_, &reduced)
@@ -180,7 +183,10 @@ pub fn insert_auto_argument(
                     Entailed::Proved(proof) => return Ok(proof),
                     Entailed::Refused(refused) => refusal = Some(refused),
                 }
+                let frames = context.hold_frames();
+                scope_waits = context.any_unsolved(frames.terms());
                 if !waiting
+                    && !scope_waits
                     && let Some(refused) =
                         bound_over_a_loop(context, &reduced, bound_site(context, &provenance))
                 {
@@ -198,12 +204,12 @@ pub fn insert_auto_argument(
             );
             if let Some(refusal) = refusal {
                 context.note_refusal(slot, refusal);
-                // Given up where it stands: its subject waits on nothing, so no retry comes.
+                // Its subject waits on nothing, so the refusal is reported as it stands unless the scope brings a retry.
                 if !waiting {
                     note_dead_guard(context, slot);
                 }
             }
-            if waiting && context.may_park() {
+            if (waiting || scope_waits) && context.may_park() {
                 context.park(
                     ParkedWork::Discharge {
                         slot,
@@ -251,7 +257,7 @@ pub fn insert_witness_argument(
     Ok(metavar)
 }
 
-/// Try a bound standing as the hole `slot` once more: fill the hole if the bound has come to truth, record what it reduced to if it came to anything else, and answer whether it still waits on a metavariable.
+/// Try a bound standing as the hole `slot` once more: fill the hole if the bound has come to truth, record what it reduced to if it came to anything else, and answer whether it still waits on a metavariable: one its reduct holds, or, where the procedure refused it, one its scope does.
 ///
 /// The fill is a metavariable solution, so the bound is reduced as re-validation judges one: where the slot was born, under its guards and no others ([`Context::at_birth`]). A bound true under the guard of the arm the call sits in is filled on retry as it would have been at insertion, and the fill cannot leave that arm: a solution for a metavariable born outside it that mentions the unfilled slot is not contained in that metavariable's birth context and waits, and once the slot is filled it is re-validated without the guard. A bound true only under a guard the slot was not born under stays unfilled and is reported. A bound that follows from the facts in scope under those refinements is proved there as well ([`crate::entail`]).
 pub fn attempt_discharge(
@@ -291,14 +297,17 @@ pub fn attempt_discharge(
     if waits_on_metavariable(context, &reduced) {
         return Ok(true);
     }
-    if let Some(refused) = bound_over_a_loop(context, &reduced, bound_site(context, provenance)) {
+    let scope_waits = context.any_unsolved(birth.terms());
+    if !scope_waits
+        && let Some(refused) = bound_over_a_loop(context, &reduced, bound_site(context, provenance))
+    {
         return Err(refused);
     }
     note_dead_guard(context, slot);
     if matches!(&*reduced, Subterm::InductType(_)) {
         context.note_reduct(slot, reduced);
     }
-    Ok(false)
+    Ok(scope_waits)
 }
 
 /// Record on `slot`, a bound given up, why the arm it was born in is never taken, where a guard says so: each arm around the call is asked what an error leaving it is asked ([`dead_guard`]), innermost first, its guard read under the frames that stood as far as its own. The bound is reported once its arm has closed, by a walk that cannot reduce a guard, so the reason is found here and kept ([`MetaEntry::dead_arm`](crate::MetaEntry)). An arm its scrutinee's indices rule out says so already, by the frames the slot was born under.
@@ -347,12 +356,9 @@ pub fn retry_discharge(
     Ok(())
 }
 
-/// Whether a bound's reduct still waits on an unsolved metavariable, so that a later solution may yet bring it to truth. A reduct that waits on none has said all it will.
+/// Whether a bound's reduct still waits on an unsolved metavariable, so that a later solution may yet bring it to truth: one it mentions, or one a solution of those comes down to, since reduction leaves the argument of a stuck call as it stands. A reduct that waits on none has said all it will, and what is left is what the scope says.
 fn waits_on_metavariable(context: &Context, reduct: &Term) -> bool {
-    reduct
-        .metavars()
-        .iter()
-        .any(|id| context.metavar_solution(*id).is_none())
+    context.any_unsolved([reduct])
 }
 
 /// Whether a bound's reduct waits on an unsolved metavariable other than the slot of a `rec` group's member — what a signature reads a member through while the group is checked, a body reading it by its name alone. A bound waiting on such slots alone is still asked of the procedure that proves a bound from the facts in scope ([`crate::entail`]): a slot may be filled with the very body the bound sits in, and a proof from the facts is written over the spellings in scope, which name the member rather than its slot.

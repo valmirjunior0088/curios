@@ -1095,7 +1095,7 @@ fn instantiate(
     }
     // A bound in the telescope is decided by the parameters the goal just pinned, so it is tried only now; one still waiting on a metavariable is parked like a premise on a flex key.
     for (slot, bound, provenance) in bounds {
-        if attempt_discharge(context, slot, &bound, &provenance)? && !context.parking_suppressed() {
+        if attempt_discharge(context, slot, &bound, &provenance)? && context.may_park() {
             context.park(
                 ParkedWork::Discharge {
                     slot,

@@ -180,6 +180,16 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.park(work, origin, frames);
     }
 
+    /// Whether any metavariable `terms` wait on is unsolved ([`Solutions::unsolved_in`](super::Solutions::unsolved_in)): one they mention, or one the solution of one they mention comes down to.
+    pub(crate) fn any_unsolved<'a>(&self, terms: impl IntoIterator<Item = &'a Term>) -> bool {
+        !self
+            .underway
+            .attempt
+            .solutions
+            .unsolved_in(terms)
+            .is_empty()
+    }
+
     /// Mint the placeholder metavariable for a parked checking problem: birthed like any hole — frozen Γ, identity spine — with no insertion provenance, and of its own kind, since its check is what fills it ([`MetaKind::Placeholder`]). If it survives unsolved, the item drain reports the parked problem at its origin before zonk could ever meet the placeholder.
     pub(crate) fn fresh_placeholder(
         &mut self,

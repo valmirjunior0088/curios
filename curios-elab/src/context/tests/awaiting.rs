@@ -1,6 +1,7 @@
 //! Which term awaits a metavariable: where the relation is written, where it moves, and that it ends with the term.
 
 use {
+    crate::context::test_support::park_bound,
     crate::*,
     curios_analysis::{By, test_support::*},
     curios_core::{
@@ -362,4 +363,28 @@ fn a_term_that_adopts_a_hole_awaits_what_is_linked_to_it() {
         .unwrap();
 
     assert!(!awaited(&context, 1));
+}
+
+// A discharge fills its own hole alone, so no solution for one metavariable of a bound's scope comes by another through it. Held together, as a problem's own are, what no term awaits would wait for the whole of a term that awaits another, and so would every choice made where it completes.
+//
+// Mutation-checked: with what the scope holds linked, the metavariable no term awaits is awaited.
+#[test]
+fn a_refused_bound_links_nothing_its_scope_holds() {
+    let mut context = context();
+    birth(&mut context, 0);
+
+    context
+        .awaiting(|context| {
+            birth(context, 1);
+            let binders = [0, 1].map(|id| (context.fresh(None), id));
+            context.with_frame(|context| {
+                for (name, id) in &binders {
+                    context.assume(name, &Term::hole(*id));
+                }
+                park_bound(context, true);
+            });
+            assert!(!awaited(context, 0));
+            Ok(())
+        })
+        .unwrap();
 }

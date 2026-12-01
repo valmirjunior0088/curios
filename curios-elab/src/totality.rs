@@ -151,7 +151,7 @@ pub fn exhausted_bound(
 
 /// A bound no proof discharged, refused by the definition not known to terminate that its reduct `reduced` still names, where it names one.
 ///
-/// No checker unfolds a definition whose recursion does not descend, so a bound over one is decided by none, whether or not the definition would have returned at that input, and any proof of it would reach the definition, which proof totality refuses. A bound whose reduction carried it past every such definition is reported as the undischarged bound it is.
+/// No checker unfolds a definition whose recursion does not descend, so a bound over one is decided by none, whether or not the definition would have returned at that input, and what proves it is a fact in scope that states it. It is refused so once the search has refused it and neither it nor its scope waits on a metavariable, which a fact may be stated of. A bound whose reduction carried it past every such definition is reported as the undischarged bound it is.
 pub fn bound_over_a_loop(context: &Context, reduced: &Term, site: ErasedSite) -> Option<Error> {
     partial_offender(context, reduced)
         .map(|offender| reaching(context, Erased::Proof, site, offender))

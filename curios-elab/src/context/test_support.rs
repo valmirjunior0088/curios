@@ -6,11 +6,12 @@ use {super::*, curios_common::SyntaxRegistry, curios_core::Consumption};
 
 #[cfg(test)]
 use {
+    crate::Refusal,
     curios_analysis::test_support::*,
-    curios_common::Qualifier,
+    curios_common::{Plicity, Qualifier},
     curios_core::{
-        Declarations, Definition, DefinitionKind, Definitions, Global, HeadKey, Intrinsic, Item,
-        Term, UniverseContext, WitnessKey,
+        ArgumentSite, CalleeId, Declarations, Definition, DefinitionKind, Definitions, Global,
+        HeadKey, Intrinsic, Item, Term, UniverseContext, WitnessKey,
     },
     std::collections::BTreeSet,
 };
@@ -92,4 +93,27 @@ pub fn declare(context: &mut Context, path: &str, position: usize) -> Global {
 #[cfg(test)]
 pub fn nat() -> Term {
     Term::intrinsic(Intrinsic::NatType)
+}
+
+/// Park a bound whose statement holds no metavariable where the context stands: one the search refused where `refused`, and one it was never asked for where not.
+#[cfg(test)]
+pub fn park_bound(context: &mut Context, refused: bool) {
+    let provenance = ArgumentSite {
+        callee: CalleeId::Anonymous,
+        parameter: None,
+        plicity: Plicity::Implicit,
+        position: 0,
+    };
+    let (slot, hole) = context.fresh_metavar(nat(), None, provenance.clone(), true, None);
+    if refused {
+        context.note_refusal(slot, Refusal::default());
+    }
+    context.park(
+        ParkedWork::Discharge {
+            slot,
+            bound: nat(),
+            provenance,
+        },
+        hole,
+    );
 }

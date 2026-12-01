@@ -2,7 +2,7 @@
 //!
 //! **It writes a proof and elaborates it as written code is.** Both checkers recheck what it wrote, so a wrong proof is a term that does not check and the procedure's mistakes are refusals: nothing it adds is trusted. It changes no conversion rule, no refinement and no solving choice, and assigns only the hole it was asked about, with a term whose type is the hole's.
 //!
-//! **It runs only where the elaborator would otherwise report the bound, or the case a match leaves to no arm**: at a leaf no arm reaches, with its case's refinements live, as the matrix compiler enters it; at insertion, with the arm's refinements live, and at a parked bound's retry once the bound waits on nothing, under the refinements its slot was born under — which is what re-validation judges a solution by, so a guard is a fact for a bound born in its arm and not for one born outside it. A bound waiting only on the slot a `rec` group's member is known by while the group is checked is asked at both, and stays parked if refused: the slot's solution is the body the bound sits in, and a proof from the facts is written over the member's name rather than its slot. It does not run after an item closes, which would lose the guards, since a guard here is a refinement and not a binder.
+//! **It runs only where the elaborator would otherwise report the bound, or the case a match leaves to no arm**: at a leaf no arm reaches, with its case's refinements live, as the matrix compiler enters it; at insertion, with the arm's refinements live, and at a parked bound's retry once its statement waits on nothing, and again as what its scope holds is solved, under the refinements its slot was born under — which is what re-validation judges a solution by, so a guard is a fact for a bound born in its arm and not for one born outside it. A bound waiting only on the slot a `rec` group's member is known by while the group is checked is asked at both, and stays parked if refused: the slot's solution is the body the bound sits in, and a proof from the facts is written over the member's name rather than its slot. It does not run after an item closes, which would lose the guards, since a guard here is a refinement and not a binder.
 //!
 //! **What it proves.**
 //!
@@ -15,6 +15,8 @@
 //! - A conjunction of any of these, conjunct by conjunct, the proofs joined by `and/both` ([`conjoined`]).
 //! - An equation at a type that decides its equality, through the decision: `Eq()(a, b)` where `a == b` has a witness is asked as `Holds(a == b)`, a bound of its own proved as any of these is, and answered by `Eql`'s law over that proof ([`equated`]). A type with no witness, as `Flt`, states no decision, and its equation is read as any proposition the procedure reads nothing in.
 //! - A disjunction of comparisons, refuted whole: every side but the last read as failing and the last the goal, the proof split on each side in turn ([`disjoined`]).
+//!
+//! **A proof stands however a metavariable is solved, and a refusal does not.** The search reads the bound's statement and everything its scope holds, so a bound it refused is asked again while any of them holds a metavariable not yet solved ([`HeldFrames::terms`](crate::HeldFrames::terms)).
 //!
 //! **What failure is.** The bound's refusal, as the fill leaves it, naming the facts the procedure considered, those it could not read, and — where the search produced one — an assignment of the atoms that satisfies the facts and falsifies the goal ([`Refusal`]).
 //!
@@ -102,8 +104,26 @@ fn decision_of(context: &mut Context, reduced: &Term) -> Result<Option<Term>, Er
 /// A proof of `bound`, whose reduct `reduced` the fill found no inhabitant in, from the facts in scope — under whatever refinements are live, which the caller has made the ones a solution for the bound's slot is judged under.
 ///
 /// An exhausted budget propagates: running out is not evidence the bound is false, and collapsing it into a refusal would report the author's fault at the argument for what is the resource limit.
+///
+/// **A refused search leaves nothing behind.** The statements it elaborates solve metavariables of their own, which a proof is written over and a refusal is not. Kept, they would say that something moved each time a refused bound is asked again, and the drain, which asks until nothing does, would not end. What the refusal shows of them is materialized before they are undone.
 pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
     curios_tracing::profile!("entailment::entail");
+    let mark = context.solution_mark();
+    let mut entailed = searched(context, bound, reduced);
+    if let Ok(Entailed::Refused(refusal)) = &mut entailed {
+        // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
+        for term in refusal.terms_mut() {
+            *term = zonk_solved_term_metas(context, term);
+        }
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+
+    entailed
+}
+
+/// The search [`entail`] makes, with what it elaborated on the way left in place.
+fn searched(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Entailed, Error> {
     if context.entailing() {
         return Ok(Entailed::Refused(Refusal::default()));
     }
@@ -149,17 +169,8 @@ pub fn entail(context: &mut Context, bound: &Term, reduced: &Term) -> Result<Ent
     if let Entailed::Proved(proof) = &entailed {
         context.credit(proof);
     }
-    Ok(match entailed {
-        Entailed::Refused(refusal) => {
-            // A fact and an atom are written as the statement they were read from states them, where a metavariable elaboration has since solved may still stand — an operator's witness in a local definition's annotation among them: substituted, as it is in the bound the report names above it.
-            let mut refusal = refusal;
-            for term in refusal.terms_mut() {
-                *term = zonk_solved_term_metas(context, term);
-            }
-            Entailed::Refused(refusal)
-        }
-        entailed => entailed,
-    })
+
+    Ok(entailed)
 }
 
 /// The facts in scope a report names beside a bound that holds, each with where it came from: what the procedure reads of the hypotheses, their proof fields and the live guards, as a refusal names the facts it considered ([`considered`]).

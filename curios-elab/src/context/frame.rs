@@ -1015,6 +1015,27 @@ impl HeldFrames {
             .flat_map(|frame| frame.locals.iter().map(|(_, (name, _))| name))
     }
 
+    /// The terms a judgment standing on these frames reads of its scope: the type of each binder, a `use` premise among them, what each local definition and each refined variable stands for, and each guard with the case it was taken at.
+    pub fn terms(&self) -> impl Iterator<Item = &Term> {
+        let bound = self.0.iter().flat_map(|frame| {
+            let types = frame.telescope.iter().map(|(_, type_)| type_);
+            let definitions = frame.definitions.iter().map(|(_, entry)| entry.body());
+
+            types.chain(definitions)
+        });
+        let refined = refined_through(self.0.as_ref()).flat_map(|frame| {
+            let variables = frame.refinements.iter().map(|(_, value)| value);
+            let guards = frame
+                .refinement_scrutinees
+                .iter()
+                .flat_map(|(_, entry)| [&entry.original, &entry.value]);
+
+            variables.chain(guards)
+        });
+
+        bound.chain(refined)
+    }
+
     /// Why the innermost arm among the frames is never taken, where its scrutinee's indices rule one out: an implicit born there and never solved is reported with it once the arm has closed.
     pub fn dead_arm(&self) -> Option<&Rc<DeadArm>> {
         self.0.as_ref()?.dead_arm.as_ref()

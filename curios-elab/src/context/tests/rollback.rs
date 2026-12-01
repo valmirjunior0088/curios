@@ -3,11 +3,11 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_common::Qualifier,
+    curios_common::{Plicity, Qualifier},
     curios_core::{
-        CalleeId, DefinitionKind, Free, Global, Intrinsic, Level, MetavarId, Minted, Mints, Nat,
-        One, Scope, Term, UniverseConstraintOrigin, UniverseMetaId, UniverseRole, Universes,
-        WitnessOrigin,
+        CalleeId, ConceptDecl, DefinitionKind, Free, Global, HeadKey, Intrinsic, Level, MetavarId,
+        Minted, Mints, Nat, One, Scope, StructDecl, Telescope, Term, UniverseConstraintOrigin,
+        UniverseContext, UniverseMetaId, UniverseRole, Universes, WitnessKey, WitnessOrigin,
     },
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -207,6 +207,73 @@ fn a_witness_goal_on_a_flexible_key_is_refused_inside_an_oracle_and_parks_outsid
     assert_eq!(inside, (true, true));
     assert_eq!(context.parked_len(), 0);
     pose(&mut context).expect("a goal on a flexible key parks outside an oracle");
+    assert_eq!(context.parked_len(), 1);
+}
+
+/// A witness found with a bound of its own that still waits leaves an answer not yet known, as a goal on a flexible key does: `Show(List(t))` stands under `P(t)`, and is asked for at a list of lists, whose element is a metavariable. Inside an oracle the bound is not parked and the oracle records that it declined to, and outside one it parks.
+///
+/// Mutation-checked: where the oracle is not asked whether the bound may park, and where no solution of its statement is read through, nothing is recorded as declined.
+#[test]
+fn a_witness_whose_bound_waits_is_declined_inside_an_oracle_and_parks_outside_it() {
+    let mut context = context();
+    let concept = named("Show");
+    let [element, proof, parameter, decided] =
+        ["t", "ok", "A", "P"].map(|name| context.fresh(Some(name)));
+    let list = |of: Term| Term::intrinsic(Intrinsic::list_type(of));
+    let shown = |of: Term| Term::struct_type(concept, [list(of)]);
+    context
+        .register_struct(
+            &concept,
+            StructDecl {
+                universe_context: UniverseContext::default(),
+                arity: Telescope::build([(parameter, Term::type_ground())], Telescope::done(())),
+                result_sort: Term::type_ground(),
+                module: Qualifier::default(),
+                rep_public: true,
+                polarities: Vec::new(),
+                variances: Vec::new(),
+            },
+        )
+        .expect("a name is registered once");
+    context
+        .register_concept(&concept, ConceptDecl { supers: Vec::new() })
+        .expect("a name is registered once");
+    let bound = Term::apply(Term::free_var(&decided), [Term::free_var(&element)]);
+    let signature = Term::func_type_marked(
+        [
+            (Plicity::Implicit, element, Term::type_ground()),
+            (Plicity::Implicit, proof, bound),
+        ],
+        shown(Term::free_var(&element)),
+    );
+    let witness = Witness {
+        name: named("show"),
+        module: Qualifier::empty(),
+        universe_context: UniverseContext::empty(),
+        signature,
+    };
+    assert!(
+        context
+            .insert_witness(concept, WitnessKey::from([HeadKey::List]), witness)
+            .is_none()
+    );
+    let family = Term::func_type([(context.fresh(None), Term::type_ground())], Term::prop());
+    context.assume(&decided, &family);
+    let blank = MetavarId(0);
+    context.birth_metavar(blank, Vec::<(Free, Term)>::new(), Term::type_ground());
+    let goal = shown(list(Term::hole(blank)));
+    let found = |context: &mut Context| {
+        matches!(
+            resolve_witness(context, &goal, &goal),
+            Ok(Resolution::Solved(_))
+        )
+    };
+
+    let inside = context.asking(|context| (found(context), context.declined_to_park()));
+
+    assert_eq!(inside, (true, true));
+    assert_eq!(context.parked_len(), 0);
+    assert!(found(&mut context));
     assert_eq!(context.parked_len(), 1);
 }
 

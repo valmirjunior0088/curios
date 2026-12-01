@@ -167,7 +167,7 @@ pub enum ParkedWork {
         goal: Term,
         provenance: WitnessOrigin,
     },
-    /// A decided bound nothing discharged when it was inserted, because its subject still waited on a metavariable — one a later argument or the expectation pins. `slot` is the hole standing in the bound's place, `bound` its type. Woken when a watched metavariable solves; the bound is reduced again and the hole filled if it came to truth.
+    /// A decided bound nothing discharged when it was inserted, because its subject still waited on a metavariable — one a later argument or the expectation pins — or because the procedure that proves a bound refused it under a scope that still held one. `slot` is the hole standing in the bound's place, `bound` its type. Woken when a watched metavariable solves; the bound is reduced again and the hole filled if it came to truth.
     Discharge {
         slot: MetavarId,
         bound: Term,
@@ -964,8 +964,10 @@ impl Solutions {
     }
 
     /// Park work with the frames it holds, recomputing the watch set from the work's currently unsolved metavariables.
+    ///
+    /// **A refused bound watches its scope as well.** The search that refused it read the scope its hole was born in, so a metavariable solved there may let the next search prove it. Those are watched and not held together: a discharge fills its own hole alone, so no solution comes through it, and held together they would be awaited by whatever awaits any of them.
     pub fn park(&mut self, work: ParkedWork, origin: Term, frames: HeldFrames) {
-        let watching = match &work {
+        let mut watching = match &work {
             // Its type as well as its sides: a goal postponed because the type it is compared at is unsolved wakes when that type is.
             ParkedWork::Conversion { problem: goal, .. } => self.unsolved_in(goal.terms()),
             ParkedWork::Checking { expected, .. } => self.unsolved_in([&expected.type_]),
@@ -983,6 +985,13 @@ impl Solutions {
         // A parked problem holds together what it watches: a solution for one may come by another.
         self.link(watching.iter().copied());
 
+        if let ParkedWork::Discharge { slot, .. } = &work
+            && let Some(entry) = self.entry(*slot)
+            && entry.refusal.is_some()
+        {
+            watching.extend(self.unsolved_in(entry.frames().terms()));
+        }
+
         self.parked.park(ParkedProblem {
             work,
             origin,
@@ -992,7 +1001,10 @@ impl Solutions {
     }
 
     /// The unsolved metavariables `terms` wait on: the ones they mention, and the ones the solutions of the solved ones they mention come down to. A problem parked again keeps the spelling it was first parked under, and a metavariable of that spelling may since have been solved to another, re-expressed in a context that contains its solver's; read by mention alone, such a problem would watch nothing, and nothing would wake it or await it.
-    fn unsolved_in<'a>(&self, terms: impl IntoIterator<Item = &'a Term>) -> BTreeSet<MetavarId> {
+    pub fn unsolved_in<'a>(
+        &self,
+        terms: impl IntoIterator<Item = &'a Term>,
+    ) -> BTreeSet<MetavarId> {
         let mut unsolved = BTreeSet::new();
         let mut seen = BTreeSet::new();
         let mut pending = terms

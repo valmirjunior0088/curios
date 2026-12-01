@@ -3,7 +3,7 @@
 use {
     crate::context::test_support::*,
     crate::*,
-    curios_core::{Intrinsic, Nat, Term},
+    curios_core::{Free, Intrinsic, MetavarId, Nat, Term},
 };
 
 fn bool_type() -> Term {
@@ -451,4 +451,82 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
             });
         });
     });
+}
+
+/// A bound the search refused is woken by a metavariable its scope holds, wherever the scope holds it, since the refusal read all of it: in the type of a binder or of a `use` premise, in what a local definition or a refined variable stands for, and in a guard or the case it was taken at. One the search was never asked for waits on its statement alone.
+///
+/// Mutation-checked: with the binders' types, the definitions, the refined variables, the guards or their cases left out of what the scope holds, that part's bound is not woken; and with every parked bound watching its scope, the one never refused is.
+#[test]
+fn a_refused_bound_is_woken_by_what_its_scope_holds() {
+    type Holding = fn(&mut Context, &Free, Term);
+    let scopes: [(&str, Holding); 6] = [
+        ("a binder", |context, name, blank| {
+            context.assume(name, &blank)
+        }),
+        ("a premise", |context, name, blank| {
+            context.assume_witness(name, &blank)
+        }),
+        ("a definition", |context, name, blank| {
+            context.define(name, &blank, None)
+        }),
+        ("a refined variable", |context, name, blank| {
+            context.refine(name, &blank)
+        }),
+        ("a guard", |context, name, blank| {
+            let guard = Term::apply(Term::free_var(name), [blank]);
+            let truth = Term::intrinsic(Intrinsic::Bool(true));
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard, false)], &truth);
+        }),
+        ("a guard's case", |context, name, blank| {
+            let guard = Term::apply(Term::free_var(name), [nat()]);
+            context.refine_scrutinee_spellings(vec![(guard.clone(), guard, false)], &blank);
+        }),
+    ];
+
+    for (part, holding) in scopes {
+        for refused in [true, false] {
+            let mut context = context();
+            let name = context.fresh(Some("x"));
+            let blank = MetavarId(0);
+            context.birth_metavar(blank, Vec::new(), nat());
+            context.with_frame(|context| {
+                holding(context, &name, Term::hole(blank));
+                park_bound(context, refused);
+            });
+            assert!(context.wake_parked().is_empty(), "{part}");
+
+            context.solve_metavar(blank, Term::intrinsic(Intrinsic::Nat(Nat::new(0_usize))));
+
+            let woken = context.wake_parked().len();
+            assert_eq!(woken, usize::from(refused), "{part}, refused: {refused}");
+        }
+    }
+}
+
+/// What the scope holds may be solved to a term that holds another metavariable, and the bound waits on that one then.
+///
+/// Mutation-checked: with no solution read through, the scope waits on nothing.
+#[test]
+fn a_refused_bound_waits_on_what_its_scopes_metavariables_were_solved_to() {
+    let mut context = context();
+    let name = context.fresh(Some("x"));
+    let [solved, inner] = [MetavarId(0), MetavarId(1)];
+    for id in [solved, inner] {
+        context.birth_metavar(id, Vec::new(), nat());
+    }
+    context.solve_metavar(solved, Term::hole(inner));
+    context.wake_parked();
+
+    let scope = context.with_frame(|context| {
+        context.assume(&name, &Term::hole(solved));
+        park_bound(context, true);
+
+        context.hold_frames()
+    });
+    assert!(context.any_unsolved(scope.terms()));
+
+    context.solve_metavar(inner, Term::intrinsic(Intrinsic::Nat(Nat::new(0_usize))));
+
+    assert!(!context.any_unsolved(scope.terms()));
+    assert_eq!(context.wake_parked().len(), 1);
 }
