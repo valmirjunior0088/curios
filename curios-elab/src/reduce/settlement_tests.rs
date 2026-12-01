@@ -222,6 +222,36 @@ fn a_form_naming_a_local_only_in_an_unsolved_metavariable_is_put_to_no_equation(
     });
 }
 
+/// A form naming a local only inside a solved metavariable's spine names none once the solution is read, and is put to no equation, as the certifier puts none that names none. So `g(?m)` over a `g` with no definition, its `?m` born under the guard's local and solved to `2`, settles nothing, though the filter in front of every entry reads no binder of it the key does not. A stuck form over the local itself settles the entry after it.
+///
+/// Mutation-checked: with the probe at a stuck reduct refusing such a form only where it still holds a metavariable, reducing `g(?m)` settles the entry.
+#[test]
+fn a_form_naming_a_local_only_in_a_solved_metavariable_is_put_to_no_equation() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    context.birth_metavar(MetavarId(0), vec![(n, nat_type.clone())], nat_type);
+    let solved_to_two = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![Term::free_var(&n)]);
+    let form = Term::apply(Term::instance(nominal("g"), Vec::new()), [solved_to_two]);
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+    context.solve_metavar(MetavarId(0), nat(2));
+
+    context.with_frame(|context| {
+        refine_head(context, &guard, &truth()).expect("the arm's equation registers");
+        let at = entry(context);
+
+        assert!(form.has_local_free(), "the spine names the guard's local");
+        super::reduce(context, form).expect("reduces");
+        assert!(!settled(context, &at), "the form settled the entry");
+
+        super::reduce(context, carrier(Term::free_var(&n))).expect("reduces");
+        assert!(settled(context, &at), "the stuck form settled it");
+    });
+}
+
 /// A spelling settled while its key held an unsolved metavariable is asked for again once a solution has landed, since the solution may be what its key was stuck on; one that held none is not.
 ///
 /// Mutation-checked: with the solutions committed since left unread, the spelling over the metavariable stays settled after the solve.

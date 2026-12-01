@@ -192,6 +192,37 @@ fn a_match_settles_each_fact_above_its_arms_once() {
     assert_eq!(elaborates_within(&guard_chain(40), 200_000), Ok(()));
 }
 
+/// `class(code)`, a classifier of `size` ranges with a gap between each two, each guard a range check and no arm discharging a bound.
+fn range_guards(size: usize) -> String {
+    let arms = (0..size)
+        .map(|k| {
+            let (low, high) = (10 * k, 10 * k + 8);
+            fill!(
+                "    | ${low} <= code && code <= ${high} => ${k}\n",
+                low,
+                high,
+                k
+            )
+        })
+        .collect::<String>();
+    program(
+        &fill!(
+            "let class(code: Nat) -> Nat =>\n    match\n${arms}    | _ => ${size}\n    end;\n",
+            arms,
+            size,
+        ),
+        "class(a)",
+    )
+}
+
+/// A guard's operators put nothing to the guards above it: a classifier of a hundred and sixty ranges, whose arms claim nothing, elaborates within a hundred thousand units. Each `<=` and `&&` resolves its witness at a goal that names no local once its metavariable is read, which no guard's equation says anything of.
+///
+/// Mutation-checked: with the probe at a stuck reduct refusing a form that names no local so read only where it still holds a metavariable, each guard settles every one above it at every goal, and the classifier runs out of its budget.
+#[test]
+fn a_guards_operators_put_nothing_to_the_guards_above_it() {
+    assert_eq!(elaborates_within(&range_guards(160), 100_000), Ok(()));
+}
+
 /// Ten thousand one hundred `+` in one function are emitted as a module the engine validates, written in one expression and as a `let` chain: each operator's value dies where the next is written, so the emitter folds their locals by liveness onto a few, where a local apiece would pass the engine's fifty thousand.
 #[test]
 fn ten_thousand_operators_in_one_function_fit_the_engine_s_locals() {
