@@ -772,9 +772,7 @@ impl Shared {
         removed: &[Qualifier],
     ) {
         let mut minted = self.minted.borrow_mut();
-        for (then, now) in renamed {
-            minted.rename(then, *now);
-        }
+        minted.rename(&renamed.iter().copied().collect());
         let mut imports = self.imports.borrow_mut();
         let mut anchors = self.anchoring.anchors.borrow_mut();
         for name in dropped {

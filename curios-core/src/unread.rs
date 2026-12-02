@@ -7,6 +7,7 @@
 use {
     crate::{Extent, Global},
     curios_common::Class,
+    std::collections::BTreeMap,
 };
 
 /// One written site no written name reads, with where it stands among its unit's texts: `None` for one written nowhere, as a name the compiler spelled is.
@@ -50,8 +51,8 @@ impl Unread {
         }
     }
 
-    /// The site with every binder of the definition `name` re-keyed to `renamed`, as a witness is named anew by every lowering.
-    pub fn renamed(&self, name: &Global, renamed: Global) -> Self {
+    /// The site with every binder of a definition `names` maps re-keyed to the name it maps it to, as witnesses are named anew by every lowering.
+    pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
         let mut site = self.clone();
         let binders = match &mut site {
             Unread::Binder { binder, .. } | Unread::Wildcard { binder, .. } => {
@@ -60,9 +61,7 @@ impl Unread {
             Unread::Let { binders, .. } => binders.as_mut_slice(),
         };
         for binder in binders {
-            if binder.declaration.as_ref() == Some(name) {
-                binder.declaration = Some(renamed);
-            }
+            *binder = binder.renamed(names);
         }
         site
     }
@@ -114,14 +113,13 @@ impl Binds {
 }
 
 impl WrittenBinder {
-    /// This binder re-keyed to `renamed` where it is written in the definition `name`: a witness's, whose name is given anew by every lowering.
-    pub fn renamed(&self, name: &Global, renamed: Global) -> Self {
-        match self.declaration.as_ref() == Some(name) {
-            true => Self {
-                declaration: Some(renamed),
-                ..*self
-            },
-            false => *self,
+    /// This binder re-keyed to the name `names` maps the definition it is written in to, where it maps it: a witness's, whose name is given anew by every lowering.
+    pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
+        Self {
+            declaration: self
+                .declaration
+                .map(|declaration| names.get(&declaration).copied().unwrap_or(declaration)),
+            ..*self
         }
     }
 }

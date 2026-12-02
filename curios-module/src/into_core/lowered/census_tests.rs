@@ -7,7 +7,7 @@ use {
     std::fs,
 };
 
-/// A library under a directory of its own: a concept and its witness, readers of its method through a `use`, through a module re-exporting it by a glob and by its absolute path, and a bare name of a reader's own module.
+/// A library under a directory of its own: a concept and its witness, two witnesses declared as one group, readers of its method through a `use`, through a module re-exporting it by a glob and by its absolute path, and a bare name of a reader's own module.
 fn library(name: &str) -> (Temporary, PreparedText) {
     let root = Temporary::new("census", name);
     fs::create_dir_all(&*root).unwrap();
@@ -18,7 +18,7 @@ fn library(name: &str) -> (Temporary, PreparedText) {
         ),
         (
             "m.crs",
-            "pub concept C(A: Type): pub Type {\n    meth: A,\n}\n\nsatisfy C(Type) {\n    meth = Type,\n}\n",
+            "pub concept C(A: Type): pub Type {\n    meth: A,\n}\n\nsatisfy C(Type) {\n    meth = Type,\n}\n\npub concept D(A: Type): pub Type {\n    first: A,\n}\n\npub concept E(A: Type): pub Type {\n    second: A,\n}\n\nsatisfy D(Type) {\n    first = Type,\n}\nand E(Type) {\n    second = Type,\n}\n",
         ),
         (
             "n.crs",

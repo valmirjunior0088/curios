@@ -15,7 +15,6 @@ use {
     std::{
         cell::RefCell,
         collections::{BTreeMap, HashSet},
-        rc::Rc,
     },
 };
 
@@ -187,27 +186,19 @@ pub fn rename_witnesses(
     for let_ in named.items.iter_mut().flat_map(FlatItem::lets_mut) {
         let_.name = renamed(let_.name);
     }
-    // One witness may take the name another held, its place among its module's moved: every entry is taken under the name it was held by before any is placed under the one it takes.
+    // The names of one declaration share its minted entry, so they are renamed together (`Minted::rename`). One witness may take the name another held, its place among its module's moved, so every scope is taken under the name it was held by before any is placed under the one it takes.
+    named.minted.rename(names);
     let held = names
         .keys()
         .map(|name| {
-            let mints = named.minted.shared(name).cloned();
             let in_scope = named.imports.scoped(name);
-            named.minted.forget(name);
             named.imports.forget(name);
-            (*name, mints, in_scope)
+            (*name, in_scope)
         })
         .collect::<Vec<_>>();
-    for (name, mints, in_scope) in held {
-        let taken = renamed(name);
-        // A witness declares one name, so its entry is its own, and its unread sites are re-keyed with it.
-        if let Some(mints) = mints {
-            named
-                .minted
-                .declare(&Rc::new(mints.renamed(&name, taken)), [taken]);
-        }
+    for (name, in_scope) in held {
         if let Some(in_scope) = in_scope {
-            named.imports.scope(taken, in_scope);
+            named.imports.scope(renamed(name), in_scope);
         }
     }
 }

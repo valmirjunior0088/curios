@@ -204,28 +204,24 @@ pub struct Mints {
 }
 
 impl Mints {
-    /// These mints with every written site of the definition `name` re-keyed to `renamed`: a witness's, whose name is given anew by every lowering.
-    pub fn renamed(&self, name: &Global, renamed: Global) -> Self {
+    /// These mints with every written site of a definition `names` maps re-keyed to the name it maps it to: a witness's, whose name is given anew by every lowering.
+    pub fn renamed(&self, names: &BTreeMap<Global, Global>) -> Self {
         Self {
-            unread: self
-                .unread
-                .iter()
-                .map(|site| site.renamed(name, renamed))
-                .collect(),
+            unread: self.unread.iter().map(|site| site.renamed(names)).collect(),
             written: self
                 .written
                 .iter()
-                .map(|(binder, at, binds)| (binder.renamed(name, renamed), *at, *binds))
+                .map(|(binder, at, binds)| (binder.renamed(names), *at, *binds))
                 .collect(),
             untyped: self
                 .untyped
                 .iter()
-                .map(|binder| binder.renamed(name, renamed))
+                .map(|binder| binder.renamed(names))
                 .collect(),
             named: self
                 .named
                 .iter()
-                .map(|(at, named)| (*at, if named == name { renamed } else { *named }))
+                .map(|(at, named)| (*at, names.get(named).copied().unwrap_or(*named)))
                 .collect(),
             ..self.clone()
         }
@@ -293,11 +289,37 @@ impl Minted {
         }
     }
 
-    /// Record what `name` was lowered from under `renamed` instead, its unread sites re-keyed with it.
-    pub fn rename(&mut self, name: &Global, renamed: Global) {
-        if let Some(mints) = self.from.remove(name) {
-            self.from
-                .insert(renamed, Rc::new(mints.renamed(name, renamed)));
+    /// Record what each name `names` maps was lowered from under the name it maps it to instead, every written site re-keyed through the whole map.
+    ///
+    /// **The names of one declaration share its entry, so they are renamed together**: two witnesses declared as one group each hold the other's sites, and an entry re-keyed for one name at a time would leave the other under the name it no longer has. Each entry is re-keyed once, and every name holding it, renamed or not, holds the result. Every renamed name is taken out before any is placed, since a witness may take the name another held.
+    pub fn rename(&mut self, names: &BTreeMap<Global, Global>) {
+        let held = names
+            .keys()
+            .filter_map(|name| self.from.remove(name).map(|mints| (*name, mints)))
+            .collect::<Vec<_>>();
+        let mut entries: Vec<(Rc<Mints>, Rc<Mints>)> = Vec::new();
+        for (_, mints) in &held {
+            if !entries.iter().any(|(was, _)| Rc::ptr_eq(was, mints)) {
+                entries.push((Rc::clone(mints), Rc::new(mints.renamed(names))));
+            }
+        }
+        let now = |mints: &Rc<Mints>| {
+            entries
+                .iter()
+                .find(|(was, _)| Rc::ptr_eq(was, mints))
+                .map(|(_, now)| Rc::clone(now))
+        };
+        let kept = self
+            .from
+            .iter()
+            .filter_map(|(name, mints)| now(mints).map(|now| (*name, now)))
+            .collect::<Vec<_>>();
+        for (name, now) in kept {
+            self.from.insert(name, now);
+        }
+        for (name, mints) in held {
+            let entry = now(&mints).expect("every held entry is re-keyed");
+            self.from.insert(names[&name], entry);
         }
     }
 
