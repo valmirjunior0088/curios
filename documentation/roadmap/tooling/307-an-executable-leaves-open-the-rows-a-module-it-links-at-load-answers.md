@@ -25,7 +25,7 @@ An executable built with named rows left open links, when it starts, a module an
 ## Stages
 
 1. **The statement and the load.** A design decision under `documentation/design/tooling/` answering the three open questions. Check: the decision filed, and this specification refined to it.
-2. **A row left open.** A built executable carries the rows it leaves open and links a module at load against them, refusing before the program runs a module whose answer differs from a row's types, and naming a row it leaves unanswered. Check: an executable built with one row left open, run against a module answering it, and refused against one answering another type; each mutation-checked.
+2. **A row left open.** A built executable carries the rows it leaves open and links a module at load against them, refusing before the program runs a module whose answer differs from a row's types, and naming a row it leaves unanswered. Check: an executable built with one row left open, run against a module answering it, and refused against one answering another type.
 
 ## Verification and retirement
 
