@@ -512,7 +512,7 @@ An operator is a call of its concept's method, resolved as any witness is, intri
 
 `<` and `<=` are `Cmp`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`. `Ord` holds `ord` beside an `Eql` and a `Cmp` as its superclasses, and none of the three proves anything of what it computes. That an order is a total one is a witness of `Ord/Lawful`, a concept over the `Ord` it is of, which holds the laws of that order's `Eql` and five of its own: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `<` and `<=` are what `ord` answers. A signature that rests on the laws takes both, `use Ord(A), use Ord/Lawful(A)`, as `List/sort` does, and each has a [derived witness](#derived-witnesses).
 
-`Flt` answers none of `==`, `!=`, `<`, `<=`, `>` and `>=`: IEEE's comparisons are no equality and no total order, false between a NaN and itself and true both ways between `+0.0` and `-0.0`, so a float is compared by name, `Flt/eql`, `Flt/lt`, `Flt/le`, `Flt/gt` and `Flt/ge`, or by its bit pattern, `Flt/identical`.
+`Flt`'s `==`, `!=`, `<`, `<=`, `>` and `>=` are IEEE's: a NaN fails all but `!=`, itself included, and `+0.0` and `-0.0` are `==`. They are no equality and no total order, so `Flt` has `Eql` and `Cmp` and neither their laws nor an `Ord`: a sort of floats names its order, `List/sort_by(xs, Flt/ord)`, and a float's bit pattern is compared by `Flt/identical`.
 
 `&&` and `||` are calls of `And/and` and `Or/or`, as `+` is of `Add/add`, and not conditionals: neither operand is a fact in the other. So `x != 0 && 10 / x > 1` is refused, and `match | x != 0, 10 / x > 1 => true | _ => false end` is how a guard reaches the division.
 
@@ -729,7 +729,7 @@ pub let command(name: Str) -> Nat =>
 
 A character matches by its code point and a string by its bytes, a one-line and a block string alike, so a string pattern stands wherever a pattern does: `| some("--help") =>`, `| ["run", ..rest] =>`. A `Char` takes no numeral, and a `Str` no packed run.
 
-A floating-point literal is no pattern: a pattern tests a value's identity, which tells `+0.0` from `-0.0` and one NaN from another, and `Flt` has no `==`, so a [guard](#guards) tests a float by the comparison meant: IEEE equality, `| x, Flt/eql(x, 1.5) =>`, or the same bit pattern, `Flt/identical`.
+A floating-point literal is no pattern: a pattern tests a value's identity, which tells `+0.0` from `-0.0` and one NaN from another, and IEEE's `==` tells neither, so a [guard](#guards) tests a float by the comparison meant: IEEE equality, `| x, x == 1.5 =>`, or the same bit pattern, `Flt/identical`.
 
 ### List case split
 

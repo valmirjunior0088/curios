@@ -18,7 +18,7 @@ let from_exact(r: Rounding, e: Dyadic, sticky: Bool, result: Flt) -> Exceptions 
     let inexact =
         sticky || overflow
             || match Dyadic/try_of(result)
-            | some(d) => Bool/not(Dyadic/eql(d, e))
+            | some(d) => d != e
             | none() => true
             end;
     Exceptions {
@@ -112,7 +112,7 @@ pub let sqrt(r: Rounding, a: Flt) -> Exceptions =>
     | Flt/lt(a, +0.0) => invalid
     | Flt/is_zero(a) => Exceptions/none
     | (some(root), some(x)) = (Dyadic/try_of(rounded/sqrt(r, a)), Dyadic/try_of(a)) =>
-        Exceptions { ..Exceptions/none, inexact = Bool/not(Dyadic/eql(root * root, x)) }
+        Exceptions { ..Exceptions/none, inexact = root * root != x }
     -- `+inf`, its own root.
     | _ => Exceptions/none
     end;
@@ -137,7 +137,7 @@ pub let to_integral_exact(r: Rounding, a: Flt) -> Exceptions =>
     match
     | Flt/is_signaling(a) => invalid
     | Flt/is_nan(a) => Exceptions/none
-    | _ => Exceptions { ..Exceptions/none, inexact = Flt/neq(rounded/to_integral(r, a), a) }
+    | _ => Exceptions { ..Exceptions/none, inexact = rounded/to_integral(r, a) != a }
     end;
 
 --- What `rounded/scale(r, f, n)` raises: invalid for a signaling NaN, nothing for a NaN, an infinity or a zero, and otherwise what rounding the exact `f · 2^n` raises.
@@ -251,7 +251,7 @@ let augmented(v: Dyadic) -> Exceptions =>
         let lost = v - h;
         let inexact =
             match Dyadic/try_of(exact/ties_toward_zero(lost.mantissa, lost.exponent))
-            | some(kept) => Bool/not(Dyadic/eql(kept, lost))
+            | some(kept) => kept != lost
             | none() => true
             end;
         Exceptions { ..Exceptions/none, underflow = inexact, inexact = inexact }

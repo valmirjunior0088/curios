@@ -797,7 +797,7 @@ const CONTROLS: &[Row] = &[
         "{}",
         "match x < w && y < h | true => () | false => let _: Holds(w <= x) = prove(); () end",
     ),
-    // An equation no fact states; one only symmetry would reach, at a type that decides nothing; and one at `Flt`, whose comparison is no equality and has no witness, so the fact that it holds states no decision the law crosses.
+    // An equation no fact states; one only symmetry would reach, at a type that decides nothing; and one at `Flt`, whose comparison is no equality and has no laws, so the fact that it holds states no decision the law crosses.
     claim("a: Nat, b: Nat", "Eq()(a, b)"),
     claim("T: Type, a: T, b: T, p: Eq()(b, a)", "Eq()(a, b)"),
     claim(

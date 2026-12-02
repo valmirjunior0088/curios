@@ -1,7 +1,7 @@
 mod tests;
 
 pub use /sys/{let Flt};
-pub use /sys/Flt/{add, sub, mul, div, fma, rem, min, max, eql, neq, lt, gt, le, ge, neg, abs, sqrt,
+pub use /sys/Flt/{add, sub, mul, div, fma, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt,
     round, floor, ceil, trunc, nearest, copysign, to_nat, to_int, mantissa, exponent, to_le_bytes,
     of_le_bytes};
 
@@ -47,7 +47,7 @@ use grammar/{of_decimal_in, of_str_in, of_hex_str_in};
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
     Vec, Eq, prove};
-use /std/ops/{Add, Sub, Mul, Div, Rem};
+use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp};
 use /std/Bool/{True, Holds};
 
 --- That `b` is eight bytes long, decided.
@@ -392,7 +392,7 @@ pub let try_to_int(f: Flt) -> Option(Int) =>
 
 --- The two in IEEE 754's total order, which tells every `Flt` apart: the negative NaNs, then `-inf` up through `-0`, then `+0` up through `+inf`, then the positive NaNs. NaNs order by their bits outward from the infinity of their sign, so a signaling NaN sits nearer it than a quiet one, as §5.10 orders them.
 ---
---- [`eql`] and [`lt`] stay IEEE's comparisons, which call the two zeros equal and leave a NaN unordered. This is the order a sort of floats names, `List/sort_by(xs, Flt/ord)`, since `Flt` has no `==` and so no `Ord`, and the identity `Hash` already reads. It is also how this library spells IEEE's `totalOrder(x, y)`, as `ord(x, y) != gt`, and `totalOrderMag(x, y)`, as `ord(abs(x), abs(y)) != gt`.
+--- [`eql`] and [`lt`] stay IEEE's comparisons, which call the two zeros equal and leave a NaN unordered. This is the order a sort of floats names, `List/sort_by(xs, Flt/ord)`, since IEEE's `==` and `<` are no order and so `Flt` has no `Ord`, and the identity `Hash` already reads. It is also how this library spells IEEE's `totalOrder(x, y)`, as `ord(x, y) != gt`, and `totalOrderMag(x, y)`, as `ord(abs(x), abs(y)) != gt`.
 ---
 --- It compares [`total_key`]s, an injective encoding ([`total_key_inj`]), so the order is total and answers `eq` exactly at equality, by `Nat/ord`'s laws. That `ord` agrees with that order at every pair, including the comparisons it starts with, is not proved: no law ties [`lt`] to the bits.
 pub let ord(x: Flt, y: Flt) -> Ordering =>
@@ -558,6 +558,17 @@ pub let to_str_significant(f: Flt, n: Nat, @ok: Holds(0 < n)) -> Str =>
     | 0 => match ok end
     | k + 1 => to_str_significant_in(Rounding/ties_to_even(), f, k + 1)
     end;
+
+--- IEEE 754's equality: the two zeros are equal, and a NaN is equal to nothing, itself included. It is no equality of values, so `Flt` has no `Eql/Lawful`, and a float is no pattern.
+satisfy Eql(Flt) {
+    eql = eql,
+}
+
+--- IEEE 754's comparisons: a NaN is below nothing and above nothing, so they are no order, and `Flt` has no `Ord`. A sort of floats names its order, [`ord`] or another.
+satisfy Cmp(Flt) {
+    lt = lt,
+    le = le,
+}
 
 satisfy Add(Flt) {
     add = add,

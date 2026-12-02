@@ -8,7 +8,7 @@ use /std/Bool/{True, Holds};
 
 --- An order: `ord` decides `lt`, `eq` or `gt`, and its superclasses are `Eql` and `Cmp`, so a premise of `Ord` gives every comparison.
 ---
---- A witness proves nothing of `ord`. That it is a total order, and that `<` and `<=` are what it answers, is a witness of [`Lawful`], which a signature asks for beside the order where its answer rests on them, as [`List/sort`] does. A type whose comparison is no total order, as `Flt`'s is none, has no witness and names its comparisons.
+--- A witness proves nothing of `ord`. That it is a total order, and that `<` and `<=` are what it answers, is a witness of [`Lawful`], which a signature asks for beside the order where its answer rests on them, as [`List/sort`] does. A type whose comparison is no total order, as `Flt`'s is none, has its `Cmp` and no `Ord`, and a sort of it names its order.
 pub concept Ord(A: Type): pub Type {
     use Eql(A),
     use Cmp(A),

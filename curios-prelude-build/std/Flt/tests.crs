@@ -290,6 +290,35 @@ let _an_inexact_quotient_raises_inexact: Eq()(
     Exceptions { ..Exceptions/none, inexact = true }) =
     Eq/refl();
 
+-- A result is inexact where it differs from the exact value as a dyadic number, beside a sticky remainder: a sum and a root that round raise it, and ones that do not raise nothing; an augmented product whose error is below the least subnormal loses it, and so underflows.
+let _an_inexact_sum_raises_inexact: Eq()(
+    Flt/signals/add(Rounding/ties_to_even(), +1.0, Flt/scale(+1.0, -60)),
+    Exceptions { ..Exceptions/none, inexact = true }) =
+    Eq/refl();
+
+let _an_exact_sum_raises_nothing: Eq()(
+    Flt/signals/add(Rounding/ties_to_even(), +1.0, +2.0),
+    Exceptions/none) =
+    Eq/refl();
+
+let _an_inexact_root_raises_inexact: Eq()(
+    Flt/signals/sqrt(Rounding/ties_to_even(), +2.0),
+    Exceptions { ..Exceptions/none, inexact = true }) =
+    Eq/refl();
+
+let _an_exact_root_raises_nothing: Eq()(
+    Flt/signals/sqrt(Rounding/ties_to_even(), +4.0),
+    Exceptions/none) =
+    Eq/refl();
+
+let _a_lost_error_underflows: Eq()(
+    Flt/signals/augmented_mul(Flt/scale(+1.0, -540), Flt/scale(+1.0, -541)),
+    Exceptions { ..Exceptions/none, underflow = true, inexact = true }) =
+    Eq/refl();
+
+let _a_kept_error_raises_nothing: Eq()(Flt/signals/augmented_mul(+3.0, +5.0), Exceptions/none) =
+    Eq/refl();
+
 let show(f: Flt) -> Str =>
     Flt/to_str(f);
 

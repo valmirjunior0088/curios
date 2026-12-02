@@ -310,7 +310,7 @@ fn folded_and_executed_float_laws_hold_where_they_are_most_fragile() {
                 "match Flt/eql({signaling}, {one}) == Flt/eql({one}, {signaling}) | true => \"true\" | false => \"false\" end"
             ),
             format!(
-                "match Flt/neq({quiet}, {one}) == Flt/neq({one}, {quiet}) | true => \"true\" | false => \"false\" end"
+                "match ({quiet} != {one}) == ({one} != {quiet}) | true => \"true\" | false => \"false\" end"
             ),
         ])
         .collect::<Vec<_>>();

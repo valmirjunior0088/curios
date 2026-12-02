@@ -135,29 +135,6 @@ fn infix_add_on_a_user_record_resolves_its_witness() {
     );
 }
 
-// `Flt` answers no comparison operator: IEEE's `<` is no total order, false between a NaN and anything, so `<` between two floats is refused for want of a witness, as `==` between them is, and the control compares them by name. Mutation-checked: with `Flt`'s witness of the comparisons put back, the refusal is gone.
-#[test]
-fn a_comparison_of_two_floats_is_refused_as_their_equality_is() {
-    let refusal = error(
-        r#"
-        use /std/{Flt, Bool};
-        let below(a: Flt, b: Flt) -> Bool => a < b;
-        /std/print("")
-        "#,
-    );
-    assert!(
-        refusal.contains("no witness") && refusal.contains("(Flt)"),
-        "{refusal}"
-    );
-    assert_eq!(
-        run(r#"
-            use /std/{Flt, Bool, print};
-            print(Bool/to_str(Flt/lt(1.0, 2.0)))
-        "#),
-        b"true"
-    );
-}
-
 // `a > b` is `lt(b, a)`, read once the lowering has hoisted each operand's `!` in the order written, so the effects run as the program writes them, `f` before `g`, whatever order the operator reads its operands in.
 #[test]
 fn a_swapped_comparison_runs_its_operands_in_written_order() {

@@ -56,7 +56,7 @@ end
 
 pub use Toml/*;
 
---- Whether two values are one: the same case holding the same value, an array's elements in order and a table's entries alike, and a float the same bit pattern, so a `nan` a document holds equals itself and `+0.0` stands apart from `-0.0`, as a document's values are told apart, where IEEE's equality is a float's.
+--- Whether two values are one: the same case holding the same value, an array's elements in order and a table's entries alike, and a float the same bit pattern, so a `nan` a document holds equals itself and `+0.0` stands apart from `-0.0`, as a document's values are told apart: a float's `==` is IEEE's, which has no laws.
 ---
 --- Written in the witness, which may read its own methods: an array and a table are compared by `==`, which asks this witness of `List`'s and of `Map`'s, each applying it below what it holds.
 satisfy Eql(Toml) {

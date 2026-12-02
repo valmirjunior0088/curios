@@ -1,6 +1,6 @@
 //! The `Flt` codec against Rust's own encoding: the little-endian round trip byte-for-byte, and the decimal round trip over runtime-tainted values so the pair runs in emitted Wasm rather than folding; and the literals of the values no decimal spells. The narrowings that answer partiality with an `Option` are `/std/Flt`'s own tests'.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 /// The codec round-trips at runtime: `to_str` prints the shortest decimal that reads back as its input, and `of_str` reads it back exactly. Every value is scaled by a runtime-tainted `1.0` so the whole pair runs in emitted Wasm rather than folding at compile time; a closed program would only exercise the partial evaluator.
 #[test]
@@ -69,16 +69,62 @@ fn the_non_finite_literals_are_the_values_flt_computes() {
     assert_eq!(run(source), b"unequal");
 }
 
-/// Two floats have no `==`: IEEE's equality calls the two zeros equal and a NaN unequal to itself, so it decides no `Eq`, and `Flt` satisfies no `Eql`. A program names the comparison it means, `Flt/eql` or `Flt/identical`.
+/// `Flt`'s six operators are IEEE's comparisons: a NaN is unequal to everything and ordered at nothing, on either side and against itself, and the two zeros are `==` and neither is below the other. That is no equality and no order, so a struct holding a float derives its `==` and not its laws, for want of `Eql/Lawful(Flt)`, and a sort of floats, or a comparison of two lists of them, is refused for want of `Ord(Flt)`.
+///
+/// Mutation-checked: with `Cmp(Flt)`'s `lt` and `le` swapped, or `Eql(Flt)`'s `eql` the bit pattern's, the answers are others.
 #[test]
-fn two_floats_have_no_equality_operator() {
-    let report = error(
-        r#"
-        use /std/{Flt, print};
-        let _same: /std/Bool = +1.5 == +1.5;
-        print("")
-        "#,
-    );
+fn floats_compare_as_ieee_with_no_laws_and_no_order() {
+    let program = |last: &str| {
+        fill!(
+            r#"
+            use /std/{Flt, Bool, Str, List, print};
+            use /std/ops/{Eql};
+            struct Reading: pub Type { at: Flt }
+            satisfy Eql(Reading) { .. }
+            let all(a: Flt, b: Flt) -> Str =>
+                Str/join(" ", [
+                    Bool/to_str(a == b),
+                    Bool/to_str(a != b),
+                    Bool/to_str(a < b),
+                    Bool/to_str(a <= b),
+                    Bool/to_str(a > b),
+                    Bool/to_str(a >= b),
+                ]);
+            ${last}
+            "#,
+            last
+        )
+    };
 
-    assert!(report.contains("wanted: `/std/ops/Eql(Flt)`"), "{report}");
+    assert_eq!(
+        run(&program(
+            r#"print(Str/join(", ", [
+                all(+nan.0, 1.0),
+                all(1.0, +nan.0),
+                all(+nan.0, +nan.0),
+                all(+0.0, -0.0),
+                all(1.0, 2.0),
+                Bool/to_str(Reading { at = -0.0 } == Reading { at = +0.0 }),
+                Bool/to_str(Reading { at = +nan.0 } == Reading { at = +nan.0 }),
+            ]))"#
+        )),
+        b"false true false false false false, false true false false false false, false true false false false false, true false false true false true, false true true true false false, true, false"
+    );
+    for (last, wanted) in [
+        (
+            "satisfy Eql/Lawful(Reading) { .. }\nprint(\"\")",
+            "wanted: `Eql/Lawful(Flt)`",
+        ),
+        (
+            "print(Str/join(\" \", List/map(List/sort([2.0, 1.0]), Flt/to_str)))",
+            "wanted: `/std/ops/Ord(Flt)`",
+        ),
+        (
+            "print(Bool/to_str([1.0] < [2.0]))",
+            "wanted: `/std/ops/Ord(Flt)`",
+        ),
+    ] {
+        let report = error(&program(last));
+        assert!(report.contains(wanted), "{last}\n{report}");
+    }
 }
