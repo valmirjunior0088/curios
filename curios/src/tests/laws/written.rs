@@ -650,7 +650,7 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "Int against Nat",
-        binders: "m: Nat, n: Nat, i: Int, p: Int/NonNeg(Nat/to_int(n)), q: Int/NonNeg(i), r: Int/NonNeg(Nat/to_int(m) + Nat/to_int(n))",
+        binders: "m: Nat, n: Nat, i: Int, p: Int/NonNeg(Nat/to_int(n)), q: Int/NonNeg(i), r: Int/NonNeg(Nat/to_int(m) + Nat/to_int(n)), s: Int/NonNeg(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)))",
         held: &[
             // The transparency pair, as `Byte against Nat` states its own: `Int/to_nat` states `0 <= int`, so each conversion reduces back through the other, and a widened natural narrows back whatever proof it was handed.
             "Eq()(Int/to_nat(Nat/to_int(n), @p), n)",
@@ -660,6 +660,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/to_int(m * n), Nat/to_int(m) * Nat/to_int(n))",
             "Eq()(Nat/to_int(m + 3), Nat/to_int(m) + 3)",
             "Eq()(Int/to_nat(Nat/to_int(m) + Nat/to_int(n), @r), m + n)",
+            // And a literal over a product of two widened sums narrows to the natural the same product folds to, its floor with it: written as the fold writes one, where a literal left over the distributed sum would be that number under a spelling conversion does not hold to it.
+            "Eq()(Int/to_nat(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)), @s), 2 * ((m + 1) * (n + 1)))",
+            "Eq()(Int/to_nat(+2 * ((Nat/to_int(m) + +1) * (Nat/to_int(n) + +1)), @s), 2 * (m * n) + 2 * m + 2 * n + 2)",
             "Eq()(Nat/to_int(n) >= +0, true)",
             "Eq()(Nat/to_int(m) + Nat/to_int(n) + 1 > +0, true)",
             "Eq()(Nat/to_int(m) <= Nat/to_int(m * n + m), true)",

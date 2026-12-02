@@ -469,7 +469,7 @@ fn int_of_factors(reducer: &mut impl Reducer, product: &Term) -> Result<Term, Re
 
 /// The natural a reduced `Int` is the image of when it is one by construction: a non-negative constant over monomials with positive coefficients whose every factor is a widened natural, or a sum that is one in turn. `None` for anything else — a negative coefficient, or a factor that is not widened, can make the value negative, and this reads no bound.
 ///
-/// The inverse of [`int_of_nat`] on its image, rebuilt in `Nat`'s normal form. Two readers: `Int/to_nat`, whose inversion arm is the one-atom case of this, and the comparison, which decides a pair of such terms by comparing their preimages — ℕ → ℤ preserves and reflects order.
+/// The inverse of [`int_of_nat`] on its image, rebuilt in `Nat`'s normal form as the fold writes it: each monomial's factors multiplied as the fold multiplies two naturals (`Nat::product`), its coefficient a literal over their product, which the fold distributes into a sum, and what came out a sum merged into the whole, its floor into the floor. A literal written over a sum, or a sum standing as one summand, is a form no fold leaves, and a natural in one would be one number under two spellings conversion does not hold alike. Two readers: `Int/to_nat`, whose inversion arm is the one-atom case of this, and the comparison, which decides a pair of such terms by comparing their preimages — ℕ → ℤ preserves and reflects order.
 ///
 /// **A factor that is a sum is read by its own preimage.** A product of two symbolic sums is its own weak-head form at both carriers, so widening one leaves a product of two widened sums, each a factor no widening heads; read through, the widened product's preimage is the product it was widened from, as it stands.
 pub fn int_preimage(term: &Term) -> Option<Term> {
@@ -478,6 +478,7 @@ pub fn int_preimage(term: &Term) -> Option<Term> {
         let (constant, summands) = int_terms(term);
         let natural = int_combination(&mut atoms, constant, &summands).natural();
         natural.and_then(|natural| {
+            let mut floor = natural.constant;
             let mut preimages = Vec::with_capacity(natural.summands.len());
             for summand in natural.summands {
                 let naturals = summand
@@ -490,9 +491,13 @@ pub fn int_preimage(term: &Term) -> Option<Term> {
                         _ => None,
                     })
                     .collect::<Option<Vec<_>>>()?;
-                preimages.push(Nat::scaled(summand.coefficient, Nat::product_of(&naturals)));
+                let coefficient = Term::intrinsic(Intrinsic::Nat(Nat::new(summand.coefficient)));
+                let (within, inner) =
+                    Nat::decompose(&Nat::product(&coefficient, &Nat::product_of(&naturals)));
+                floor += within;
+                preimages.extend(Nat::summands(&inner));
             }
-            Some(Nat::sum_over_floor(preimages, natural.constant))
+            Some(Nat::sum_over_floor(preimages, floor))
         })
     })
 }

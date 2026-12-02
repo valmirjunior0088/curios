@@ -305,6 +305,14 @@ impl Nat {
         symbolic(left) <= 1 || symbolic(right) <= 1
     }
 
+    /// The product of two reduced `Nat`s as the fold takes it: distributed where [`Nat::distributes`] says, and left the stuck product of the two otherwise.
+    pub(crate) fn product(left: &Term, right: &Term) -> Term {
+        match Self::distributes(left, right) {
+            true => Self::multiply(left, right),
+            false => Term::intrinsic(Intrinsic::nat_mul(left.clone(), right.clone())),
+        }
+    }
+
     /// Whether a reduced `Nat` is the one product the fold leaves stuck: a product of two symbolic sums ([`Nat::distributes`]).
     pub fn stuck_product(term: &Term) -> bool {
         matches!(
@@ -330,7 +338,7 @@ impl Nat {
         }
     }
 
-    /// The product of reduced `Nat`s in normal form, as [`Nat::multiply`] builds it a factor at a time: the monomial over them written once where each is an atom of the form, and a factor at a time where one is a literal, a sum or a product, whose summands have to meet the others'.
+    /// The product of reduced `Nat`s in normal form, as the fold builds it a factor at a time ([`Nat::product`]): the monomial over them written once where each is an atom of the form, and a factor at a time where one is a literal, a sum or a product, whose summands meet the others' where the fold distributes and which stands a stuck product where it does not.
     pub(crate) fn product_of(factors: &[Term]) -> Term {
         let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
         let atomic = |factor: &Term| {
@@ -344,7 +352,7 @@ impl Nat {
         if !factors.iter().all(atomic) {
             return factors
                 .iter()
-                .fold(one(), |product, factor| Self::multiply(&product, factor));
+                .fold(one(), |product, factor| Self::product(&product, factor));
         }
 
         let mut atoms = Atoms::default();

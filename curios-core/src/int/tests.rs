@@ -1,6 +1,6 @@
 //! The signed sum normal form: what folds to one term, what cancels, and what stays where it was written.
 
-use {super::*, curios_common::Qualifier};
+use {super::*, curios_common::Qualifier, curios_num::Natural};
 
 fn sym(index: u32, hint: &'static str) -> Term {
     Term::free_var(&crate::Free::local(u64::from(index), Some(hint)))
@@ -234,4 +234,51 @@ fn a_widened_product_of_sums_is_the_preimage_of_the_product_of_theirs() {
         None
     );
     assert_eq!(int_preimage(&mul(sum(&a, &w), i)), None);
+}
+
+// A preimage is written as the fold writes the natural. A literal over a product of two widened sums of one symbol each is distributed, as `2 * ((x + 1) * (y + 1))` is at `Nat`: its floor is the sum's, which a successor's elimination reads, and each summand a monomial over no sum. A literal over a product of two sums of two symbols each stands over the product the fold leaves stuck, as `2 * ((a + b) * (x + y))` does at `Nat`. A literal written over the first sum, or the second product distributed, is one number under a spelling the fold never leaves.
+//
+// Mutation-checked: with a monomial's coefficient written over its factors' product and the product kept as one summand, the first preimage is not the natural the fold writes, `Nat::same` holding the two apart; with the factors multiplied by distribution in full, the second is a sum under no literal.
+#[test]
+fn a_preimage_is_written_as_the_fold_writes_the_natural() {
+    let (x, y, a, b) = (sym(0, "x"), sym(1, "y"), sym(2, "a"), sym(3, "b"));
+    let widened = |term: &Term| Term::intrinsic(Intrinsic::NatToInt(term.clone()));
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let sum_held = |factor: &Term| {
+        matches!(
+            &**factor,
+            Subterm::Intrinsic(Intrinsic::Nat(_) | Intrinsic::NatAdd(..))
+        )
+    };
+
+    let narrowed = int_preimage(&int_product(
+        &int(2),
+        &int_product(&add(widened(&x), int(1)), &add(widened(&y), int(1))),
+    ))
+    .expect("a combination of widened naturals");
+    let folded = Nat::product(
+        &nat(2),
+        &Nat::product(&Nat::sum(&x, &nat(1)), &Nat::sum(&y, &nat(1))),
+    );
+    let (floor, inner) = Nat::decompose(&narrowed);
+    assert!(Nat::same(&narrowed, &folded));
+    assert_eq!(floor, Natural::from(2u32));
+    assert_eq!(Nat::summands(&inner).len(), 3);
+    assert!(
+        Nat::summands(&inner)
+            .iter()
+            .all(|summand| !Nat::monomial(summand).1.iter().any(sum_held))
+    );
+
+    let narrowed = int_preimage(&int_product(
+        &int(2),
+        &int_product(
+            &add(widened(&a), widened(&b)),
+            &add(widened(&x), widened(&y)),
+        ),
+    ))
+    .expect("a combination of widened naturals");
+    let (coefficient, factor) = Nat::literal_factor(&narrowed);
+    assert_eq!(coefficient, Natural::from(2u32));
+    assert!(Nat::stuck_product(&factor));
 }
