@@ -161,7 +161,7 @@ pub struct Published {
     pub shape: Shape,
 }
 
-/// A directory of data a step or a build reads, `{.data.json}`, kept beside what reads it, checked by the digest of its files, the same on every host: fetched before a run's first step where a step of the run names it, and before any run's where a crate's build reads it.
+/// A directory of data a step or a build reads, `{.data.json}`, kept beside what reads it, checked by the digest of its files, the same on every host: fetched before a run's first step where a step of the run names it, and before any run's where a build reads it.
 #[derive(Debug)]
 pub struct Data {
     /// The version the data is pinned at: a commit, where a forge generates its archive.
@@ -170,7 +170,7 @@ pub struct Data {
     pub url: Word,
     /// How it is published and what of it is kept.
     pub form: Form,
-    /// The digest of the files the kept directory holds, as [`tree_sha256_hex`](crate::tree_sha256_hex) writes it.
+    /// The digest of the files the kept directory holds, as `tree_sha256_hex` writes it.
     pub sha256: String,
     /// The directory whose build reads it, from the root: the data is kept beside it, in its directory of kept things, `<directory>/<kept>/<name>-<version>`, where its build finds it as it finds everything it keeps. `None` where a step's command reads it, and it is kept with the runner's own, under `data`.
     pub beside: Option<String>,
@@ -185,7 +185,7 @@ pub enum Form {
     Files(Vec<String>),
 }
 
-/// The keys data holds, of which an archive may state the `path` it keeps and data that is no archive states its `files`, and `beside` where a crate's build reads it.
+/// The keys data holds, of which an archive may state the `path` it keeps and data that is no archive states its `files`, and `beside` where a build reads it.
 const DATA_KEYS: [&str; 6] = ["version", "url", "path", "files", "sha256", "beside"];
 
 /// How a download is kept, read off the end of its URL: a gzipped tarball, `.tar.gz`, is unpacked into a directory; a gzipped file, `.gz`, is decoded into the executable; anything else is the executable as it was downloaded.
@@ -213,7 +213,7 @@ const SHIPPED_KEYS: [&str; 2] = ["archive", "path"];
 /// A named value of a file, the same for the whole run.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Variable {
-    /// Words as written, each of which may hold a value the runner fills ([`runner_word`]): a string is one, a list each of its items.
+    /// Words as written, each of which may hold a value the runner fills (`runner_word`): a string is one, a list each of its items.
     Words(Vec<Word>),
     /// What a command prints, a word to a line, asked once a run and only where a step that uses it runs.
     Output(Vec<String>),
@@ -943,7 +943,7 @@ fn resolved(text: &str) -> Option<Name> {
 /// What refuses a name written without its leading `.`.
 fn unrooted(text: &str) -> String {
     format!(
-        "`{text}` is no path: a name is written from the top with a leading `.`, as `.compiler.edition`"
+        "`{text}` is no path: a name is written from the top with a leading `.`, as `.group.value`"
     )
 }
 
@@ -985,7 +985,7 @@ fn valued(item: &Item) -> bool {
     }
 }
 
-/// Whether `item`, at a file's top, is a table of values: a table that is no value and holds no key of a task's, `what` among them, each of whose entries is a value or a table of values in turn, named by its path, `.zed.scripts.pins`. A table holding a task's key is a task, refused where it states no `what`.
+/// Whether `item`, at a file's top, is a table of values: a table that is no value and holds no key of a task's, `what` among them, each of whose entries is a value or a table of values in turn, named by its path, `.app.scripts.check`. A table holding a task's key is a task, refused where it states no `what`.
 fn of_values(item: &Item) -> bool {
     item.as_table_like().is_some_and(|table| {
         !table.is_empty()
@@ -1323,7 +1323,7 @@ fn data_of(
     if let Some((other, _)) = table.iter().find(|(key, _)| !DATA_KEYS.contains(key)) {
         return Err(file.refuse(
             table.key(other).and_then(|key| key.span()),
-            format!("`{other}` is no key of data `{key}`, which holds `version`, `url`, `sha256`, `path` or `files`, and `beside` where a crate's build reads it"),
+            format!("`{other}` is no key of data `{key}`, which holds `version`, `url`, `sha256`, `path` or `files`, and `beside` where a build reads it"),
         ));
     }
     let stated = |name: &str| {

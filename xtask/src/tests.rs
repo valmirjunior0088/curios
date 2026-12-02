@@ -1,6 +1,10 @@
 //! What the repository's own task files hold of the rules `README.md` states, and what the workflows hold of them.
 
-use {crate::*, std::collections::BTreeSet};
+use {
+    crate::*,
+    std::collections::BTreeSet,
+    xtask::{GivenValues, Instruction, Name, Piece, Step, Tool, dotted, schedule, spelled},
+};
 
 /// The check workflow, whose jobs are the machines the steps run on.
 const CHECK_WORKFLOW: &str = include_str!("../../.github/workflows/check.yml");

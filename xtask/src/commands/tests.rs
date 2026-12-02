@@ -1,6 +1,6 @@
 //! What a question gets back, and what either kind of spawn does with a command that fails or is not there.
 //!
-//! The subjects are `echo` and `false`, which every platform this crate builds for has, so what is under test is this module rather than a tool.
+//! The subjects are `echo` and `false`, which every platform the runner builds for has, so what is under test is this module rather than a tool.
 
 use {super::*, crate::test_support::*, crate::*};
 

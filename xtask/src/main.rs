@@ -1,56 +1,21 @@
-//! The repository's steps, as `cargo xtask <task>`: a runner of the task files `xtask/tasks.toml` and `xtask/tasks/*.toml`.
+//! The repository's steps, as `cargo xtask <task>`: the runner of [the library](xtask) over the task files `xtask/tasks.toml` and `xtask/tasks/*.toml`.
 //!
-//! **The files are the plan, and this crate holds the rules any repository's runner would.** Every fact about what the repository runs — each step's commands, what it requires and consumes, the files it produces, the values its commands share, the tools they run and where each is fetched from — is written in the task files, and [`tree`] reads them, refusing before anything runs whatever is out of place or names nothing. What is left here holds for any such tree: [`schedule()`] takes what was asked and everything it runs after, in the order the files write them, [`runner`] performs the steps and reports each, [`values`] fills a command's braces, [`launch`](mod@launch) says what a command's words launch, [`tools`] keeps the tools the steps name, and [`cli`] reads the command line off the tree. Why the steps are data and the runner is rules is `README.md`'s.
-//!
-//! **What the runner knows of this repository is this file's.** The runner is handed a [`Setting`]: the root, where the task files are and the name the downloads are kept under, the command's name and version, the values it fills, the host, and the program `cargo` is. This file states each and reads the task files as it runs, so an edit to them needs no build.
+//! **What the runner knows of this repository is this file's.** The library is handed a [`Setting`]: the root, where the task files are and the name the downloads are kept under, the command's name and version, the values it fills, the host, and the program `cargo` is. This file states each and reads the task files as it runs, so an edit to them needs no build; why the steps are data and the runner is rules is `README.md`'s.
 //!
 //! **A job of the repository's own is a script a step runs.** What no single command states — the release, a pin held to its grammar, the agent files' citations — is a script beside the task file of its step, reached as any program is ([`xtask`'s README](../README.md#a-job-of-this-repositorys-own-is-a-script-a-step-runs)).
 //!
 //! **A dependency of nothing, beside the compiler.** This crate is reached only through the `xtask` alias in `.cargo/config.toml`, and no crate may depend on it: its dependency tree exists to run the workspace's steps, not to be part of the compiler, so it is a crate of the jig the compiler's checks leave out of their selection, as they leave out the bench and the board. Why is the README's decision.
 
-mod setting;
-use setting::*;
-
-mod commands;
-use commands::*;
-
-mod launch;
-use launch::*;
-
-mod refusal;
-use refusal::*;
-
-mod download;
-use download::*;
-
-mod tree;
-use tree::*;
-
-mod values;
-use values::*;
-
-mod tools;
-use tools::*;
-
-mod schedule;
-use schedule::*;
-
-mod runner;
-use runner::*;
-
-mod cli;
-use cli::*;
-
-use std::{
-    collections::BTreeMap,
-    env, fs,
-    io::{self, IsTerminal},
-    path::{Path, PathBuf},
-    process::{Command, ExitCode},
+use {
+    std::{
+        collections::BTreeMap,
+        env, fs,
+        io::{self, IsTerminal},
+        path::{Path, PathBuf},
+        process::{Command, ExitCode},
+    },
+    xtask::{Asked, Refusal, Setting, Tree, ask, asked, command, perform},
 };
-
-#[cfg(test)]
-mod test_support;
 
 #[cfg(test)]
 mod tests;

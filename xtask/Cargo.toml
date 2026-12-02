@@ -3,7 +3,7 @@ name = "xtask"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The runner of the repository's task files as a cargo subcommand: every build, check and test step the task files state, the installer script a release attaches, and the release itself"
+description = "A runner of task files any repository could use, and the repository's steps through it as a cargo subcommand: every build, check and test step the task files state, the installer script a release attaches, and the release itself"
 publish = false
 
 [lints]

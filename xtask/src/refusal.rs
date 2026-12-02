@@ -1,6 +1,6 @@
 //! Why the task files cannot be run: what is wrong, and where it is written.
 //!
-//! **This crate draws its own refusals.** It fetches and builds everything else, so it links no crate of the compiler's ([`README.md`](../README.md)): a refusal is the message, the line it is about with a caret under what is refused, and the file with the line and the column, each counted in characters from one.
+//! **The runner draws its own refusals.** It runs before anything of a repository is built, so it links nothing a repository's build makes ([`README.md`](../README.md)): a refusal is the message, the line it is about with a caret under what is refused, and the file with the line and the column, each counted in characters from one.
 
 use std::{fmt::Write, ops::Range, path::PathBuf};
 
@@ -12,7 +12,7 @@ mod tests;
 pub struct Refusal {
     /// What is wrong.
     pub headline: String,
-    /// The file that says so, from the repository's root.
+    /// The file that says so, as the runner was handed it.
     pub path: PathBuf,
     /// Where in the file, where the refusal is about one place of it.
     pub place: Option<Place>,

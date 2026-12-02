@@ -1,4 +1,4 @@
-//! What a run reports, from task files of the test's own whose commands are `true` and `false`, which every platform this crate builds for has, each run in a setting of the test's own.
+//! What a run reports, from task files of the test's own whose commands are `true` and `false`, which every platform the runner builds for has, each run in a setting of the test's own.
 
 use {
     super::*, crate::test_support::*, crate::tree::test_support::*, crate::*, curios_common::fill,

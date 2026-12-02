@@ -67,7 +67,7 @@ fn a_flag_is_its_flag_and_value_where_given_and_nothing_where_not() {
     );
 }
 
-/// A flag given more than once is handed on each time, in the order given, so a command that takes several, as nextest takes several packages, is handed every one: whether it takes more than one is the command's to say.
+/// A flag given more than once is handed on each time, in the order given, so a command that takes several, as a test runner takes several packages, is handed every one: whether it takes more than one is the command's to say.
 #[test]
 fn a_flag_given_twice_is_handed_on_twice() {
     let tree = step(
@@ -177,31 +177,31 @@ fn manifest(test: &str, contents: &str) -> std::path::PathBuf {
 
 #[test]
 fn a_key_of_a_file_stands_for_the_string_it_holds() {
-    let path = manifest("read", "[workspace.package]\nedition = \"2024\"\n");
+    let path = manifest("read", "[release]\nedition = \"2024\"\n");
     let tree = step(
         &format!(
-            "edition = {{ read = \"{}\", key = \"workspace.package.edition\" }}",
+            "edition = {{ read = \"{}\", key = \"release.edition\" }}",
             path.display()
         ),
-        "[\"rustfmt\", \"--edition={.a.edition}\"]",
+        "[\"format\", \"--edition={.a.edition}\"]",
     );
 
     let read = words(&tree, &[]);
     let _ = std::fs::remove_dir_all(path.parent().expect("the file is in a directory"));
-    assert_eq!(read.unwrap(), ["rustfmt", "--edition=2024"]);
+    assert_eq!(read.unwrap(), ["format", "--edition=2024"]);
 }
 
 /// A key the file does not hold, or holds as something other than a string, is refused, naming the variable, the file and the key.
 #[test]
 fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
-    let path = manifest("unread", "[workspace.package]\nedition = 2024\n");
+    let path = manifest("unread", "[release]\nedition = 2024\n");
     let refusal = |key: &str| {
         let tree = step(
             &format!(
                 "edition = {{ read = \"{}\", key = \"{key}\" }}",
                 path.display()
             ),
-            "[\"rustfmt\", \"{.a.edition}\"]",
+            "[\"format\", \"{.a.edition}\"]",
         );
         let Instruction::Command { words: command, .. } = &tree.steps[0].run[0] else {
             panic!("the step runs a command");
@@ -212,7 +212,7 @@ fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
             .unwrap_err()
     };
 
-    let keys = ["workspace.package.edition", "workspace.edition"];
+    let keys = ["release.edition", "edition"];
     let refused = keys.map(refusal);
     let _ = std::fs::remove_dir_all(path.parent().expect("the file is in a directory"));
     for (refusal, key) in refused.iter().zip(keys) {
