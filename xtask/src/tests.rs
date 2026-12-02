@@ -2,7 +2,10 @@
 
 use {
     crate::*,
-    std::collections::BTreeSet,
+    std::{
+        collections::{BTreeMap, BTreeSet},
+        fs,
+    },
     xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
 };
 
@@ -11,6 +14,9 @@ const CHECK_WORKFLOW: &str = include_str!("../../.github/workflows/check.yml");
 
 /// The release workflow, whose jobs build what a release publishes and publish it.
 const RELEASE_WORKFLOW: &str = include_str!("../../.github/workflows/release.yml");
+
+/// The root manifest, whose members the compiler's steps and the jig's divide between them.
+const MANIFEST: &str = include_str!("../../Cargo.toml");
 
 /// The lock file, which says what version of `wasm-bindgen` the bundle builds against.
 const LOCK: &str = include_str!("../../Cargo.lock");
@@ -97,6 +103,79 @@ fn scheduled(tree: &Tree, words: &str) -> Vec<usize> {
     let Asked { name, .. } = asked(&matches);
 
     schedule(tree, &name)
+}
+
+/// Whether `pattern`, as cargo reads a `--package`, names `package`: a prefix where it ends with `*`, and the name itself otherwise.
+fn names(pattern: &str, package: &str) -> bool {
+    assert!(
+        !pattern.trim_end_matches('*').contains(['*', '?', '[']),
+        "`{pattern}` is a pattern this test cannot read"
+    );
+    match pattern.strip_suffix('*') {
+        Some(prefix) => package.starts_with(prefix),
+        None => package == pattern,
+    }
+}
+
+/// Every member of the workspace is taken either by the compiler's lint and tests, through the patterns `package` stands for where none is given, or by each of the jig's steps that names its crates, through the patterns its commands name, and never by both: a crate added under either prefix is checked with no list to edit, one under neither is named here, and the jig's crates never join the compiler's selection, where cargo would unify their features into it. Mutation-checked: with `package`'s `else` written `curios-*` or `*`, with Clippy reading no `package`, and with the jig's tests narrowed to `xt*`, a member is named.
+#[test]
+fn every_member_is_taken_by_the_compiler_s_steps_or_the_jig_s_alone() {
+    let tree = tree();
+    let package = vec!["compiler".to_string(), "package".to_string()];
+    for step in ["compiler lint clippy", "compiler test"] {
+        let index = tree
+            .steps
+            .iter()
+            .position(|read| spelled(&read.name) == step)
+            .unwrap_or_else(|| panic!("`{step}` is a step"));
+        assert!(
+            tree.given_to(index).contains(&package),
+            "`{step}` takes its crates from `.compiler.package`"
+        );
+    }
+    let compiler = tree.given[&package]
+        .else_
+        .iter()
+        .flatten()
+        .map(shown)
+        .collect::<Vec<_>>();
+    let mut jig = BTreeMap::<String, Vec<String>>::new();
+    for (step, strings) in commands_of(&tree, "jig") {
+        for pair in strings.windows(2).filter(|pair| pair[0] == "--package") {
+            jig.entry(spelled(&step.name))
+                .or_default()
+                .push(pair[1].clone());
+        }
+    }
+    assert!(!compiler.is_empty() && jig.len() == 2, "{jig:?}");
+
+    let manifest = MANIFEST.parse::<toml_edit::DocumentMut>().unwrap();
+    let root = checkout().unwrap().root;
+    for member in manifest["workspace"]["members"].as_array().unwrap() {
+        let member = member.as_str().unwrap();
+        let own = fs::read_to_string(root.join(member).join("Cargo.toml"))
+            .unwrap()
+            .parse::<toml_edit::DocumentMut>()
+            .unwrap();
+        let name = own["package"]["name"].as_str().unwrap();
+        let by_compiler = compiler.iter().any(|pattern| names(pattern, name));
+        let by_jig = jig
+            .iter()
+            .map(|(step, patterns)| {
+                (
+                    step.as_str(),
+                    patterns.iter().any(|pattern| names(pattern, name)),
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            match by_compiler {
+                true => by_jig.iter().all(|(_, taken)| !taken),
+                false => by_jig.iter().all(|(_, taken)| *taken),
+            },
+            "`{name}` is taken by the compiler's steps: {by_compiler}, and by the jig's: {by_jig:?}"
+        );
+    }
 }
 
 /// Every line of the check workflow that runs this program is a command the parser reads, and together they run every step the handoff runs: a step added to a subject and to no job fails here, and so does a job left spelling a task that is gone.

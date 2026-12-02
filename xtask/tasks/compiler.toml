@@ -8,8 +8,8 @@ loose.run = ["git", "ls-files", "--", "programs/*.rs"]
 sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archive/**"]
 # The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
-package.flag = "The packages whose tests are built and run, one flag each; every shipped member's when omitted"
-package.else = []
+package.flag = "The packages linted or tested, one flag each; every member named `curios…` when omitted, the jig's crates left to the jig's steps"
+package.else = ["curios*"]
 filterset.flag = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
 filterset.else = []
 
@@ -54,7 +54,7 @@ run = [
 what = "Lint every target of the compiler's crates as they ship, which elaborates, erases and certifies the whole standard library; alone refuses a loop over a hash's order"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "clippy", "--all-targets", "--keep-going"],
+    ["cargo", "clippy", ["--package", "{.compiler.package[]}"], "--all-targets", "--keep-going"],
 ]
 
 [test]
