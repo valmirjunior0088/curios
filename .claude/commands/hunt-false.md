@@ -100,7 +100,7 @@ Three kinds of unit, each the moment it is shown:
 
 - **A candidate for `False`**, `false: <its title>`, carries what the board puts: the files it was probed as, each whole — a program, Curios/Core, or a ticket's `metadata.toml` and the texts beside it — with the probe's command and its output showing it admitted and exiting 0; with the part it is filed under, the rules and the premise it went through, which checker admitted it, and a title in the sentence style of the board's tickets. A program the probe refused is no candidate, whatever stands behind it.
 - **A finding**, `finding: <the finding>`, carries its entry as [Pending work is owned by its specification](../../documentation/design/pending-work-is-owned-by-its-specification.md) forms one — the finding in bold, where, what is wrong, the fix, its check and its size in commits — with its kind under `.claude/rules/findings.md`, the findings file it belongs to, and, where it meets an entry or a specification, which one and what it adds. One seen and not yet shown says so, with what would settle it, and is filed uncertain.
-- **A held bundle**, `held: Soundness hunt: <the theme, in a sentence>`, sent once every premise the charter names has given a proof of `False` or held, carries each premise that held, by the rule it is a premise of, and each route chased past the charter that held, with the attack that came nearest, the checker that refused it and the error the probe named; the test of each, with a sentence for its name, written whole as **An attack that held** writes one; any mutation check a test's comment claims, named for the gatherer to make; and the checks by name.
+- **A held bundle**, `held: Soundness hunt: <the theme, in a sentence>`, sent once every premise the charter names has given a proof of `False` or held, carries each premise that held, by the rule it is a premise of, and each route chased past the charter that held, with the attack that came nearest, the checker that refused it and the error the probe named; the test of each, with a sentence for its name, written whole as **An attack that held** writes one; and the checks by name.
 
 ## Part III — Gathering
 
@@ -138,7 +138,7 @@ Nothing a unit carries is filed on the hunter's word. Show it again by the comma
 
 - **A candidate for `False`** is probed with the main checkout's board, `cargo xboard probe <file>`. One whose probe exits 0 is a ticket filed open, alone, ahead of everything else waiting, as **Recording a proof of `False`** records one, and every hunter whose charter the ticket names is told: its snapshot still holds the commit the fix changes.
 - **A finding** is filed where it follows, or held where it sets, as **Authority** draws the line.
-- **A held bundle** lands its tests in one commit, once they run in the main checkout, with each mutation check its tests' comments claim made first.
+- **A held bundle** lands its tests in one commit, once they run in the main checkout.
 
 Or send it back with what it lacks, or answer it as already held, naming what holds it, and write nothing. Each write lands as its cause closes, since no hunter builds; its checks wait for the sweep of step 6. Where a cause needs its extent swept or its probe narrowed, send that to the hunter that found it, by `SendMessage`: it has the context, and it resumes. Otherwise answer a hunter only where a unit of its meets something filed or sent back, or where a ticket filed names its charter: what one hunter hands another is the tree as committed, and nothing else.
 

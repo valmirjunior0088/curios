@@ -50,7 +50,7 @@ On the user's agreement, bring the specification up to speed — rewritten or re
 
 Run the stages back to back, committing each as it lands, and stop only where something turns out ambiguous or unpredictable — a fork nobody settled, a behaviour outside what was agreed, two oracles disagreeing. A decision that arises is asked then.
 
-- **Each stage's checks**, the last's included, are what CLAUDE.md names between steps for what it touched, with its own tests, each test's claim mutation-checked. While a check runs, draft the next stage in a scratchpad mirror, never in the tree.
+- **Each stage's checks**, the last's included, are what CLAUDE.md names between steps for what it touched, with its own tests. While a check runs, draft the next stage in a scratchpad mirror, never in the tree.
 - **Land what is consumed.** What the branch's code uses, and the members of the rule set the change already states, land; the unconsumed rest is written into the roadmap as a finding or a specification of its own.
 - **A retired mechanism may be the only thing accepting a program no test holds.** Before retiring a lookup, a fallback or a rule, run the programs the documents and comments name through `run -`, and keep the one that breaks as a test.
 - **A landed stage is dropped from the specification**, the stages left keeping their numbers and restated only where the landing moved them, as the pending-work decision keeps one up to date.
