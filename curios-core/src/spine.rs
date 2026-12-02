@@ -28,8 +28,11 @@ pub fn peel_intrinsic(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     }
 }
 
-/// The peels at [`Deduction`]'s strength, in the order they are asked: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` the free monoids on their bytes and elements, `&&` and `||` the semilattices on their leaves, a symmetric operation's two orders, two reads of one position, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the nine are one set of alternatives.
-const PEELS: [fn(&Intrinsic, &Intrinsic) -> Option<Verdict>; 9] = [
+/// One of the peels at [`Deduction`]'s strength: what it concludes of a pair, or `None` for a pair that is not its shape.
+type Peel = fn(&Intrinsic, &Intrinsic) -> Option<Verdict>;
+
+/// The peels at [`Deduction`]'s strength: `Nat` the free commutative monoid on its summands, `Int` the group, `Bytes` and `List` the free monoids on their bytes and elements, `&&` and `||` the semilattices on their leaves, a symmetric operation's two orders, two reads of one position, and a widened natural's division against the natural's own. Each answers `None` for a pair that is not its shape, so the nine are one set of alternatives.
+const PEELS: [Peel; 9] = [
     peel_nat_pair,
     peel_int_pair,
     peel_bytes,
@@ -41,38 +44,41 @@ const PEELS: [fn(&Intrinsic, &Intrinsic) -> Option<Verdict>; 9] = [
     peel_widened_division,
 ];
 
-/// What the first of `PEELS` to answer concludes of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which inversion reads through [`peel_intrinsic`] and conversion between its own sufficient pairings.
+/// What `PEELS` conclude of a pair, or `None` where the pair is no peel's shape: the one statement of the list, which inversion reads through [`peel_intrinsic`] and conversion between its own sufficient pairings.
 ///
-/// **The order decides what an answer costs, never what it is.** Every peel here is exact, so two that answer one pair cannot honestly part. One concluding the pair equal where another concludes it impossible is a peel that is wrong; and one concluding more than the peel asked before it is a peel shadowed by its place — a pair left undecided, or handed on as a residual, by where a rule stands in a list. A debug build asks every peel of every pair and holds the first answer to the rest, so the suite and both halves of the prelude's build put the question to every pair conversion and inversion meet. A release build stops at the first.
+/// **A peel's place in the list decides no verdict.** Every peel is asked of every pair, in every build, and the pair is answered as the strongest concludes (`strongest`), so a pair one peel decides is never left undecided, or handed on as a residual, by where another stands.
 pub fn peel_spine(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
-    let first = PEELS.iter().find_map(|peel| peel(left, right));
-
-    debug_assert!(
-        PEELS
-            .iter()
-            .filter_map(|peel| peel(left, right))
-            .all(|answer| stands_behind(first.as_ref(), &answer)),
-        "two peels part over `{left:?}` and `{right:?}`",
-    );
-
-    first
+    strongest(&PEELS, left, right)
 }
 
-/// Whether `answer` may stand behind `first` in the list: it neither contradicts it nor concludes more.
-fn stands_behind(first: Option<&Verdict>, answer: &Verdict) -> bool {
+/// The strongest of what `peels` conclude of a pair: a decision before a residual, a residual before a pair left undecided, and the earlier of two alike. `None` where none answers.
+///
+/// Every peel is exact, so two that answer one pair cannot honestly part: one concluding the pair equal where another concludes it impossible is a peel that is wrong, and the pair is refused with a panic in every build, where an answer either way would be a verdict resting on which was asked first.
+fn strongest(peels: &[Peel], left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
     let strength = |verdict: &Verdict| match verdict {
         Deduction::Equal | Deduction::Impossible => 2,
         Deduction::Equivalent(_) => 1,
         Deduction::Undecided => 0,
     };
 
-    match (first, answer) {
-        (Some(Deduction::Equal), Deduction::Impossible)
-        | (Some(Deduction::Impossible), Deduction::Equal) => false,
-        (Some(first), answer) => strength(answer) <= strength(first),
-        // An answer exists only where a first one does.
-        (None, _) => false,
-    }
+    peels
+        .iter()
+        .filter_map(|peel| peel(left, right))
+        .reduce(|strongest, answer| {
+            assert!(
+                !matches!(
+                    (&strongest, &answer),
+                    (Deduction::Equal, Deduction::Impossible)
+                        | (Deduction::Impossible, Deduction::Equal)
+                ),
+                "two peels part over one pair: one concludes it equal and one impossible",
+            );
+
+            match strength(&answer) > strength(&strongest) {
+                true => answer,
+                false => strongest,
+            }
+        })
 }
 
 /// The `Int` peel: ℤ under `+` is a group, so two reduced sums are one value exactly when their difference is zero, and `curios-algebra`'s cancellation moves that difference to the two sides by sign. Two constant residuals decide `Equal` or `Impossible`; a pair the cancellation changed carries on as `Equivalent` over its residuals, so `i + a ~ i + b` becomes `a ~ b` for the caller; and a pair it left untouched is `Undecided`, the stability [`peel_nat_pair`] rests on for the same reason. `None` when neither side is a literal, a sum spine or a product, so the caller keeps its own handling.

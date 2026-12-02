@@ -3,6 +3,7 @@
 use {
     super::{test_support::*, *},
     curios_num::Rounding,
+    std::panic::{AssertUnwindSafe, catch_unwind},
 };
 
 fn and(left: Term, right: Term) -> Intrinsic {
@@ -242,9 +243,9 @@ fn peel_commutative_declines_where_no_operand_is_paired_or_the_operation_does_no
     assert!(peel_commutative(&and(x.clone(), y), &Intrinsic::BoolOr(x, z)).is_none());
 }
 
-// The one pair two peels of the list both read: a commuted, reassociated conjunction is one set of leaves to `peel_bool` and two operands out of order to `peel_symmetric`. The list answers as the stronger of the two does, and a debug build holds the weaker behind it. Mutation-checked against the list's order: `peel_symmetric` asked before `peel_bool` fails the list's assertion here.
+// The one pair two peels of the list both read: a commuted, reassociated conjunction is one set of leaves to `peel_bool` and two operands out of order to `peel_symmetric`. The pair is answered as the stronger of the two concludes whichever is asked first, and so by the list. Mutation-checked with `strongest` answering as the first asked does: `peel_symmetric` before `peel_bool` leaves the pair undecided.
 #[test]
-fn the_list_answers_a_pair_two_peels_read_as_the_stronger_does() {
+fn a_pair_two_peels_read_is_answered_as_the_stronger_does_whichever_is_asked_first() {
     let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
 
     let nested = and(Term::intrinsic(and(x.clone(), y.clone())), z.clone());
@@ -257,9 +258,55 @@ fn the_list_answers_a_pair_two_peels_read_as_the_stronger_does() {
         "two operands that are not one pair swapped"
     );
     assert!(
-        matches!(peel_spine(&nested, &commuted), Some(Deduction::Equal)),
+        matches!(peel_bool(&nested, &commuted), Some(Deduction::Equal)),
         "and one set of leaves"
     );
+    for peels in [
+        [peel_bool as Peel, peel_symmetric],
+        [peel_symmetric, peel_bool],
+    ] {
+        assert!(matches!(
+            strongest(&peels, &nested, &commuted),
+            Some(Deduction::Equal)
+        ));
+    }
+    assert!(matches!(
+        peel_spine(&nested, &commuted),
+        Some(Deduction::Equal)
+    ));
+}
+
+// Two peels that part over one pair, one concluding it equal and one impossible, are refused whichever is asked first, and with a residual between them: no honest peel is either of these two, so they are written here. Mutation-checked with the assertion out: the pair is answered as the first asked concludes.
+#[test]
+fn two_peels_that_part_over_a_pair_are_refused_whichever_is_asked_first() {
+    fn equal(_: &Intrinsic, _: &Intrinsic) -> Option<Verdict> {
+        Some(Deduction::Equal)
+    }
+    fn impossible(_: &Intrinsic, _: &Intrinsic) -> Option<Verdict> {
+        Some(Deduction::Impossible)
+    }
+    fn residual(left: &Intrinsic, right: &Intrinsic) -> Option<Verdict> {
+        Some(Deduction::Equivalent((
+            Term::intrinsic(left.clone()),
+            Term::intrinsic(right.clone()),
+        )))
+    }
+    let (x, y) = (sym(0, "x"), sym(1, "y"));
+    let (this, that) = (and(x.clone(), y.clone()), and(y, x));
+
+    for peels in [
+        [equal as Peel, residual, impossible],
+        [impossible, residual, equal],
+        [residual, equal, impossible],
+    ] {
+        let parted = catch_unwind(AssertUnwindSafe(|| strongest(&peels, &this, &that)));
+
+        assert!(parted.is_err());
+    }
+    assert!(matches!(
+        strongest(&[residual as Peel, equal, equal], &this, &that),
+        Some(Deduction::Equal)
+    ));
 }
 
 // Why conversion asks its two sufficient pairings before the list: the list answers the pairs they take apart, undecided, and an answer ends the asking. A comparison's sides out of order are `peel_symmetric`'s to decline, and an `Int` product is one summand to `peel_int_pair`.
