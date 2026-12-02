@@ -17,7 +17,7 @@ fn traps_and_effects_classify_by_operation() {
     assert!(!Semantics::operation(Operation::NatRem).is_observable());
     assert!(!Semantics::operation(Operation::IntRem).is_observable());
     assert!(!Semantics::operation(Operation::NatAdd).is_observable());
-    assert!(!Semantics::operation(Operation::BoolNeq).is_observable());
+    assert!(!Semantics::operation(Operation::BoolXor).is_observable());
     assert!(Semantics::sequence(SequenceOp::ListGet).observable.may_trap);
     assert!(!Semantics::sequence(SequenceOp::ListLen).is_observable());
     assert!(
@@ -116,7 +116,6 @@ fn every_operation() -> Vec<Operation> {
         BoolOr => BoolOr,
         BoolXor => BoolXor,
         BoolEql => BoolEql,
-        BoolNeq => BoolNeq,
         NatEql => NatEql,
         NatNeq => NatNeq,
         NatAdd => NatAdd,

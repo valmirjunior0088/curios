@@ -816,12 +816,12 @@ fn solves(row: &Row) -> bool {
         (Carrier::Boolean, _, Family::Distribution(_))
             | (
                 Carrier::Boolean,
-                Operation::Xor | Operation::Equal | Operation::Unequal,
+                Operation::Xor | Operation::Equal,
                 Family::Associativity
             )
             | (
                 Carrier::Boolean,
-                Operation::Equal | Operation::Unequal,
+                Operation::Equal,
                 Family::NestedCancellation
             )
             | (_, _, Family::Exponent(_))

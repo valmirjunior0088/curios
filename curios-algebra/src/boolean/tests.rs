@@ -5,7 +5,7 @@ fn apply(operation: Operation, left: bool, right: bool) -> bool {
     match operation {
         Operation::And => left && right,
         Operation::Or => left || right,
-        Operation::Xor | Operation::Unequal => left != right,
+        Operation::Xor => left != right,
         Operation::Equal => left == right,
         _ => unreachable!("a connective"),
     }
@@ -19,7 +19,6 @@ fn every_boolean_identity_holds_at_every_value() {
         Operation::Or,
         Operation::Xor,
         Operation::Equal,
-        Operation::Unequal,
     ];
     for operation in connectives {
         for symbol in [false, true] {

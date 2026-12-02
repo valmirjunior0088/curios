@@ -1409,7 +1409,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             explicits: vec![l, r],
         },
         Intrinsic::BoolEql(l, r) => IntrinsicForm::Infix(operator("=="), l, r),
-        Intrinsic::BoolNeq(l, r) => IntrinsicForm::Infix(operator("!="), l, r),
         Intrinsic::NatType => IntrinsicForm::Named("Nat"),
         Intrinsic::Nat(Nat::Zero) => IntrinsicForm::Nat(Natural::zero()),
         // A successor over `0` is a plain numeral; over a symbolic tail it is that tail plus its literal floor.

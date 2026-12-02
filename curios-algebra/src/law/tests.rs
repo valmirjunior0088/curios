@@ -95,12 +95,11 @@ fn every_family_states_at_least_one_law() {
 }
 
 /// The connectives of `Bool`, every one of which the table declares.
-const CONNECTIVES: [Operation; 5] = [
+const CONNECTIVES: [Operation; 4] = [
     Operation::And,
     Operation::Or,
     Operation::Xor,
     Operation::Equal,
-    Operation::Unequal,
 ];
 
 /// Every family a `Bool` connective could be declared with, one side at a time, at `Bool`'s constants and over its connectives.
@@ -166,7 +165,7 @@ fn evaluated(expr: &Expr, assignment: u32) -> bool {
             match operation {
                 Operation::And => left && right,
                 Operation::Or => left || right,
-                Operation::Xor | Operation::Unequal => left != right,
+                Operation::Xor => left != right,
                 Operation::Equal => left == right,
                 _ => unreachable!("a connective of `Bool`"),
             }

@@ -12,7 +12,6 @@ pub enum Operation {
     BoolOr,
     BoolXor,
     BoolEql,
-    BoolNeq,
     NatEql,
     NatNeq,
     NatAdd,
@@ -105,7 +104,6 @@ impl Operation {
             | Self::BoolOr
             | Self::BoolXor
             | Self::BoolEql
-            | Self::BoolNeq
             | Self::NatEql
             | Self::NatNeq
             | Self::NatAdd

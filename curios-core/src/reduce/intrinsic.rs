@@ -435,17 +435,6 @@ pub fn reduce_intrinsic(
             )?,
             |l, r| bool_laws(l, r, intrinsic),
         )),
-        Intrinsic::BoolNeq(left, right) => Ok(then_laws(
-            reduce_bool_binary(
-                reducer,
-                left,
-                right,
-                Right::Reduced,
-                |l, r| l != r,
-                Intrinsic::BoolNeq,
-            )?,
-            |l, r| bool_laws(l, r, intrinsic),
-        )),
         Intrinsic::NatType => Ok(Subterm::Intrinsic(Intrinsic::NatType)),
         Intrinsic::Nat(Nat::Zero) => Ok(Subterm::Intrinsic(Intrinsic::Nat(Nat::Zero))),
         Intrinsic::Nat(Nat::Succ(spine, inner)) => {

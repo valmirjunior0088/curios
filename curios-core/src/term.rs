@@ -585,7 +585,6 @@ impl Term {
                 Intrinsic::BoolOr(..) => Some(HeadTag::Intrinsic("intrinsic:BoolOr")),
                 Intrinsic::BoolXor(..) => Some(HeadTag::Intrinsic("intrinsic:BoolXor")),
                 Intrinsic::BoolEql(..) => Some(HeadTag::Intrinsic("intrinsic:BoolEql")),
-                Intrinsic::BoolNeq(..) => Some(HeadTag::Intrinsic("intrinsic:BoolNeq")),
                 Intrinsic::NatEql(..) => Some(HeadTag::Intrinsic("intrinsic:NatEql")),
                 Intrinsic::NatNeq(..) => Some(HeadTag::Intrinsic("intrinsic:NatNeq")),
                 Intrinsic::NatLt(..) => Some(HeadTag::Intrinsic("intrinsic:NatLt")),

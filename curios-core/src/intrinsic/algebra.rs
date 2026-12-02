@@ -68,11 +68,6 @@ impl Intrinsic {
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
-            Intrinsic::BoolNeq(left, right) => declared(
-                Carrier::Boolean,
-                Operation::Unequal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::NatAdd(left, right) => declared(
                 Carrier::Natural,
                 Operation::Sum,
@@ -478,7 +473,7 @@ impl Intrinsic {
         }
     }
 
-    /// The comparison of `carrier` that `operation` names, over `left` and `right` — the way back from a declaration to the intrinsic it declares, for the comparisons the algebra hands back by operation: `<`, `<=`, `==` and `!=` over `Nat` and `Int`, and `==`, `!=` and `xor` over `Bool`. `None` for any other pair.
+    /// The comparison of `carrier` that `operation` names, over `left` and `right` — the way back from a declaration to the intrinsic it declares, for the comparisons the algebra hands back by operation: `<`, `<=`, `==` and `!=` over `Nat` and `Int`, and `==` and `xor` over `Bool`. `None` for any other pair.
     pub fn comparison(
         carrier: Carrier,
         operation: Operation,
@@ -495,7 +490,6 @@ impl Intrinsic {
             (Carrier::Integer, Operation::Equal) => Intrinsic::IntEql(left, right),
             (Carrier::Integer, Operation::Unequal) => Intrinsic::IntNeq(left, right),
             (Carrier::Boolean, Operation::Equal) => Intrinsic::BoolEql(left, right),
-            (Carrier::Boolean, Operation::Unequal) => Intrinsic::BoolNeq(left, right),
             (Carrier::Boolean, Operation::Xor) => Intrinsic::BoolXor(left, right),
             _ => return None,
         })

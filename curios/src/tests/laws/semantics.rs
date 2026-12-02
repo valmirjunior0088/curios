@@ -221,7 +221,7 @@ fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<V
             Value::Boolean(match operation {
                 Operation::And => *a && *b,
                 Operation::Or => *a || *b,
-                Operation::Xor | Operation::Unequal => a != b,
+                Operation::Xor => a != b,
                 Operation::Equal => a == b,
                 _ => return None,
             })

@@ -1085,7 +1085,6 @@ fn operation_name(operation: Operation) -> String {
         Operation::BoolOr => "Bool/or",
         Operation::BoolXor => "Bool/xor",
         Operation::BoolEql => "Bool/eql",
-        Operation::BoolNeq => "Bool/neq",
         Operation::NatEql => "Nat/eql",
         Operation::NatNeq => "Nat/neq",
         Operation::NatAdd => "Nat/add",

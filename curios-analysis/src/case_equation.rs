@@ -672,8 +672,7 @@ fn comparisons(term: &Term, found: &mut Vec<Threshold>) -> bool {
             Intrinsic::BoolAnd(left, right)
             | Intrinsic::BoolOr(left, right)
             | Intrinsic::BoolXor(left, right)
-            | Intrinsic::BoolEql(left, right)
-            | Intrinsic::BoolNeq(left, right),
+            | Intrinsic::BoolEql(left, right),
         ) => {
             let left = comparisons(left, found);
             comparisons(right, found) && left

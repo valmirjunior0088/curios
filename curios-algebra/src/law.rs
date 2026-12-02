@@ -413,7 +413,6 @@ pub const TABLE: &[Declared] = &[
             Family::Complement(Constant::False),
             Family::Distribution(Operation::Or),
             Family::Distribution(Operation::Xor),
-            Family::Distribution(Operation::Unequal),
         ],
     },
     Declared {
@@ -453,21 +452,7 @@ pub const TABLE: &[Declared] = &[
             Family::Associativity,
             Family::Complement(Constant::False),
             Family::NestedCancellation,
-            Family::Dual(Operation::Unequal, false),
             Family::Dual(Operation::Xor, false),
-        ],
-    },
-    Declared {
-        carrier: Carrier::Boolean,
-        operation: Operation::Unequal,
-        families: &[
-            Family::Unit(Position::Both, Constant::False),
-            Family::SelfCancellation(Constant::False),
-            Family::Commutativity,
-            Family::Associativity,
-            Family::Complement(Constant::True),
-            Family::NestedCancellation,
-            Family::Dual(Operation::Equal, false),
         ],
     },
     Declared {

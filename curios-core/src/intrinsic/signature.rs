@@ -170,7 +170,7 @@ impl Intrinsic {
             Self::Handle(_) => nullary(handle_type()),
 
             // Comparisons: same-typed operands in, a boolean out.
-            Self::BoolEql(..) | Self::BoolNeq(..) => bytes_op(bool_type(), bool_type()),
+            Self::BoolEql(..) => bytes_op(bool_type(), bool_type()),
             Self::NatEql(..) | Self::NatNeq(..) | Self::NatLt(..) | Self::NatLe(..) => {
                 bytes_op(nat_type(), bool_type())
             }

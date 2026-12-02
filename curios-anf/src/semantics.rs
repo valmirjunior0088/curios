@@ -258,7 +258,6 @@ impl Semantics {
             | Operation::BoolOr
             | Operation::BoolXor
             | Operation::BoolEql
-            | Operation::BoolNeq
             | Operation::NatEql
             | Operation::NatNeq
             | Operation::NatAdd
@@ -457,7 +456,6 @@ impl Semantics {
                 Operation::BoolOr => Constant::Bool(bool_(0)? | bool_(1)?),
                 Operation::BoolXor => Constant::Bool(bool_(0)? ^ bool_(1)?),
                 Operation::BoolEql => Constant::Bool(bool_(0)? == bool_(1)?),
-                Operation::BoolNeq => Constant::Bool(bool_(0)? != bool_(1)?),
 
                 Operation::NatAdd => Constant::Nat(nat(0)? + nat(1)?),
                 Operation::NatSub => Constant::Nat(nat(0)?.monus(nat(1)?)),
@@ -680,9 +678,7 @@ impl Semantics {
     pub fn monoid_identity(operation: Operation) -> Option<Constant> {
         match operation {
             Operation::BoolAnd | Operation::BoolEql => Some(Constant::Bool(true)),
-            Operation::BoolOr | Operation::BoolXor | Operation::BoolNeq => {
-                Some(Constant::Bool(false))
-            }
+            Operation::BoolOr | Operation::BoolXor => Some(Constant::Bool(false)),
             Operation::NatAdd | Operation::NatOr | Operation::NatXor | Operation::NatMax => {
                 Some(Constant::Nat(Natural::zero()))
             }

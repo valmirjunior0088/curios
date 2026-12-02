@@ -233,9 +233,7 @@ impl Operation {
                 Some((Operation::Equal, false))
             }
             (Carrier::Boolean, Operation::Equal) => Some((Operation::Xor, false)),
-            (Carrier::Boolean, Operation::Unequal | Operation::Xor) => {
-                Some((Operation::Equal, false))
-            }
+            (Carrier::Boolean, Operation::Xor) => Some((Operation::Equal, false)),
             _ => None,
         }
     }

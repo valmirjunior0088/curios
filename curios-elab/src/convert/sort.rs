@@ -159,7 +159,6 @@ fn classify_under(
             | Intrinsic::Bool(..)
             | Intrinsic::BoolAnd(..)
             | Intrinsic::BoolEql(..)
-            | Intrinsic::BoolNeq(..)
             | Intrinsic::BoolOr(..)
             | Intrinsic::BoolXor(..)
             | Intrinsic::Byte(..)

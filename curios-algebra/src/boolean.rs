@@ -380,7 +380,7 @@ pub enum Connected {
 }
 
 impl Operation {
-    /// The identities of the Boolean connectives, which read no atom's value: `&&` with `true` as unit and `||` with `false` — the other literal absorbing, a repeated operand itself, an operand beside its negation the absorber, which is the complement law and holds by cases; `xor` with `false` as unit, a repeated operand `false`, and a shared operand cancelling through one nesting, which takes `not(not(b))` back to `b`; `==` and `!=` with identical operands decided, complementary ones decided the other way, and a literal equal to the relation's own truth giving the other operand and the opposite literal negating it. `None` where no identity applies, or for any other operation.
+    /// The identities of the Boolean connectives, which read no atom's value: `&&` with `true` as unit and `||` with `false` — the other literal absorbing, a repeated operand itself, an operand beside its negation the absorber, which is the complement law and holds by cases; `xor` with `false` as unit, a repeated operand `false`, and a shared operand cancelling through one nesting, which takes `not(not(b))` back to `b`; `==` with identical operands `true`, complementary ones `false`, the literal `true` giving the other operand and `false` negating it. `None` where no identity applies, or for any other operation.
     pub fn boolean_identity(self, operands: BooleanPair) -> Option<Connected> {
         let lattice = |unit: bool| match operands {
             BooleanPair {
@@ -404,33 +404,31 @@ impl Operation {
             } => Some(Connected::Literal(!unit)),
             _ => None,
         };
-        let equality = |same: bool| match operands {
-            BooleanPair { same: true, .. } => Some(Connected::Literal(same)),
-            BooleanPair {
-                complementary: true,
-                ..
-            } => Some(Connected::Literal(!same)),
-            BooleanPair {
-                left: Some(literal),
-                ..
-            } => Some(match literal == same {
-                true => Connected::Right,
-                false => Connected::NegatedRight,
-            }),
-            BooleanPair {
-                right: Some(literal),
-                ..
-            } => Some(match literal == same {
-                true => Connected::Left,
-                false => Connected::NegatedLeft,
-            }),
-            _ => None,
-        };
         match self {
             Operation::And => lattice(true),
             Operation::Or => lattice(false),
-            Operation::Equal => equality(true),
-            Operation::Unequal => equality(false),
+            Operation::Equal => match operands {
+                BooleanPair { same: true, .. } => Some(Connected::Literal(true)),
+                BooleanPair {
+                    complementary: true,
+                    ..
+                } => Some(Connected::Literal(false)),
+                BooleanPair {
+                    left: Some(literal),
+                    ..
+                } => Some(match literal {
+                    true => Connected::Right,
+                    false => Connected::NegatedRight,
+                }),
+                BooleanPair {
+                    right: Some(literal),
+                    ..
+                } => Some(match literal {
+                    true => Connected::Left,
+                    false => Connected::NegatedLeft,
+                }),
+                _ => None,
+            },
             Operation::Xor => match operands {
                 BooleanPair {
                     left: Some(false), ..

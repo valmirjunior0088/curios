@@ -55,8 +55,7 @@ impl Table {
                     connective @ (Intrinsic::BoolAnd(left, right)
                     | Intrinsic::BoolOr(left, right)
                     | Intrinsic::BoolXor(left, right)
-                    | Intrinsic::BoolEql(left, right)
-                    | Intrinsic::BoolNeq(left, right)),
+                    | Intrinsic::BoolEql(left, right)),
                 ) => {
                     let left = self.read(reducer, left.clone())?;
                     let right = self.read(reducer, right.clone())?;
@@ -98,7 +97,6 @@ pub fn is_bool_connective(term: &Term) -> bool {
                 | Intrinsic::BoolOr(..)
                 | Intrinsic::BoolXor(..)
                 | Intrinsic::BoolEql(..)
-                | Intrinsic::BoolNeq(..)
         )
     )
 }

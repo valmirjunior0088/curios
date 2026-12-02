@@ -47,10 +47,6 @@ pub fn intrinsic_written<D: Rendered>(intrinsic: Intrinsic, frame: Frame<'_, D>)
             "BoolEql",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::BoolNeq(operand0, operand1) => called(
-            "BoolNeq",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::NatType => called("NatType", Vec::new()),
         Intrinsic::NatEql(operand0, operand1) => called(
             "NatEql",
@@ -738,10 +734,6 @@ pub fn intrinsic_read(
         "BoolEql" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::BoolEql(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "BoolNeq" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::BoolNeq(term(operand0, reader)?, term(operand1, reader)?)
         }
         "NatType" => {
             operands::<0>(intrinsic, span)?;

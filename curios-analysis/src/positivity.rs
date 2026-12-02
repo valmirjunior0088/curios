@@ -1502,7 +1502,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::BoolOr(..)
             | Intrinsic::BoolXor(..)
             | Intrinsic::BoolEql(..)
-            | Intrinsic::BoolNeq(..)
             | Intrinsic::Nat(_)
             | Intrinsic::NatEql(..)
             | Intrinsic::NatNeq(..)

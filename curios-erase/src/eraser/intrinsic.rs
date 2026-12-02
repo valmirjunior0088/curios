@@ -212,7 +212,6 @@ impl Eraser<'_> {
             curios_core::Intrinsic::BoolOr(..) => op!(curios_anf::Operation::BoolOr),
             curios_core::Intrinsic::BoolXor(..) => op!(curios_anf::Operation::BoolXor),
             curios_core::Intrinsic::BoolEql(..) => op!(curios_anf::Operation::BoolEql),
-            curios_core::Intrinsic::BoolNeq(..) => op!(curios_anf::Operation::BoolNeq),
 
             &curios_core::Intrinsic::Byte(value) => {
                 Ok(self.constant_outcome(curios_anf::Constant::Byte(value)))

@@ -79,7 +79,6 @@ fn inside() -> Vec<Term> {
         "#BoolOr(true, false)".to_string(),
         "#BoolXor(true, false)".to_string(),
         "#BoolEql(true, false)".to_string(),
-        "#BoolNeq(true, false)".to_string(),
         "#NatMin(7, 2)".to_string(),
         "#NatMax(7, 2)".to_string(),
         "#NatEql(7, 2)".to_string(),
@@ -360,7 +359,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 57);
+    assert_eq!(declared, 56);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

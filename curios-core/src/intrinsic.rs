@@ -143,7 +143,6 @@ pub enum Intrinsic<T = Term> {
     BoolOr(T, T),
     BoolXor(T, T),
     BoolEql(T, T),
-    BoolNeq(T, T),
     NatType,
     Nat(Nat<T>),
     NatEql(T, T),
@@ -945,7 +944,6 @@ impl Intrinsic {
             | Intrinsic::BoolOr(a, b)
             | Intrinsic::BoolXor(a, b)
             | Intrinsic::BoolEql(a, b)
-            | Intrinsic::BoolNeq(a, b)
             | Intrinsic::IntEql(a, b)
             | Intrinsic::IntNeq(a, b)
             | Intrinsic::IntAdd(a, b)
@@ -1280,7 +1278,6 @@ impl Intrinsic {
             Intrinsic::BoolOr(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolOr),
             Intrinsic::BoolXor(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolXor),
             Intrinsic::BoolEql(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolEql),
-            Intrinsic::BoolNeq(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolNeq),
             Intrinsic::IntType => Intrinsic::IntType,
             Intrinsic::Int(value) => Intrinsic::Int(value.clone()),
             Intrinsic::IntEql(l, r) => traverse_binary(l, r, visit, Intrinsic::IntEql),
@@ -1677,7 +1674,6 @@ impl<T> Intrinsic<T> {
             Intrinsic::BoolOr(l, r) => try_binary(l, r, operand, Intrinsic::BoolOr)?,
             Intrinsic::BoolXor(l, r) => try_binary(l, r, operand, Intrinsic::BoolXor)?,
             Intrinsic::BoolEql(l, r) => try_binary(l, r, operand, Intrinsic::BoolEql)?,
-            Intrinsic::BoolNeq(l, r) => try_binary(l, r, operand, Intrinsic::BoolNeq)?,
             Intrinsic::IntType => Intrinsic::IntType,
             Intrinsic::Int(value) => Intrinsic::Int(value.clone()),
             Intrinsic::IntEql(l, r) => try_binary(l, r, operand, Intrinsic::IntEql)?,
