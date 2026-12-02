@@ -1179,3 +1179,89 @@ fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
         }
     }
 }
+
+/// `/S`, whose field is a call of `/Wind` stuck on `/S`'s parameter and handed `/S` itself, where `/Wind` recurs down to `${answer}`.
+const HELD_THROUGH_A_RECURSIVE_FUNCTION: &str = r#"
+#{node = Rec, universe_context = {parameter_count = 1}}
+let /Wind: (n: #NatType, X: #{level = u} Type) -> #{level = u} Type =
+    (n: #NatType, X: #{level = u} Type) =>
+        #{goal = #{level = u} Type}
+        match n
+        | 0 => ${answer}
+        | k + 1 => (#{universes = {levels = [u]}} /Wind)(k, X)
+        end;
+
+#{universe_context = {parameter_count = 1}}
+struct /S(n: #NatType): pub #{level = u} Type {
+    next: (#{universes = {levels = [u]}} /Wind)(
+        n,
+        #{node = StructType, universes = {levels = [u]}} /S(n)),
+}
+"#;
+
+// A recursive call reduction leaves folded answers what its body answers at some instance, so a record handed to one that answers its argument, bare or as a component of a tuple, holds itself there, and is refused as one that names itself in its field is. One that answers a family of its argument, or nothing of it, holds nothing.
+//
+// Mutation-checked at `curios-analysis`'s walk for what a structure holds: with a recursive call left folded ending the path, `/S` is admitted where `/Wind` answers its argument.
+#[test]
+fn a_record_held_through_a_recursive_function_of_types_is_refused() {
+    for (answer, holds) in [
+        ("X", true),
+        ("{X, #NatType}", true),
+        ("#ListType(X)", false),
+        ("#NatType", false),
+    ] {
+        let verdicts = text_refusals(&fill!(HELD_THROUGH_A_RECURSIVE_FUNCTION, answer));
+
+        match holds {
+            true => assert!(
+                matches!(
+                    &verdicts[..],
+                    [Refusal { name: Some(name), error: Error::HoldsItself { .. } }] if *name == global("S")
+                ),
+                "`{answer}`: {verdicts:?}"
+            ),
+            false => assert!(verdicts.is_empty(), "`{answer}`: {verdicts:?}"),
+        }
+    }
+}
+
+/// `/S`, whose field is a call of `/Turn` stuck on `/S`'s parameter and handed a list of `/S` second and `/S` itself third, where `/Turn` answers its second argument at nought and hands `${passed}` on to its own call.
+const HELD_THROUGH_A_MEMBERS_OWN_CALL: &str = r#"
+#{node = Rec, universe_context = {parameter_count = 1}}
+let /Turn: (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) -> #{level = u} Type =
+    (n: #NatType, X: #{level = u} Type, Y: #{level = u} Type) =>
+        #{goal = #{level = u} Type}
+        match n
+        | 0 => X
+        | k + 1 => (#{universes = {levels = [u]}} /Turn)(k, ${passed})
+        end;
+
+#{universe_context = {parameter_count = 1}}
+struct /S(n: #NatType): pub #{level = u} Type {
+    next: (#{universes = {levels = [u]}} /Turn)(
+        n,
+        #ListType(#{node = StructType, universes = {levels = [u]}} /S(n)),
+        #{node = StructType, universes = {levels = [u]}} /S(n)),
+}
+"#;
+
+// What a member's body holds of a parameter is found over its unfolding, as a group's polarities are: `/Turn` answers its second argument at nought, and at one what its own call was handed second. Where that call exchanges the two, `/Turn(1, …)` answers its third argument, the record itself, which is refused; where it hands each on in its place the third is never answered, and the record holds nothing.
+//
+// Mutation-checked at `curios-analysis`'s walk for what a structure holds: with a member's own call read as holding nothing while its group is summarized, the exchange is admitted.
+#[test]
+fn a_record_held_through_a_members_own_call_is_refused() {
+    for (passed, holds) in [("Y, X", true), ("X, Y", false)] {
+        let verdicts = text_refusals(&fill!(HELD_THROUGH_A_MEMBERS_OWN_CALL, passed));
+
+        match holds {
+            true => assert!(
+                matches!(
+                    &verdicts[..],
+                    [Refusal { name: Some(name), error: Error::HoldsItself { .. } }] if *name == global("S")
+                ),
+                "`{passed}`: {verdicts:?}"
+            ),
+            false => assert!(verdicts.is_empty(), "`{passed}`: {verdicts:?}"),
+        }
+    }
+}

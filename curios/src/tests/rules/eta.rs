@@ -290,6 +290,52 @@ fn a_record_holding_itself_through_a_functions_result_is_refused() {
     }
 }
 
+// **A record that holds itself through a recursive function of types is refused where it is declared.** `Wind(n, S(n))` is stuck on `n`, and at nought it answers what its first arm does: `S(0)` itself where that arm answers its argument, so `S(0)`'s field is an `S(0)`, a record no finite value has. The walk reads the stuck call by what the function's body holds of its parameters, found over its unfolding: an argument it answers at a field-only position continues the path, and one it wraps in a family does not.
+//
+// Mutation-checked: with a recursive call left folded ending the path in `Holding::position_within` (`curios-analysis/src/positivity.rs`), `S` answered at nought is admitted.
+#[test]
+fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
+    // A function that answers none of its arguments holds nothing, whatever it builds of itself: a `Tup(n)` holds a number and a shorter `Tup`, and no `Vect`.
+    control(
+        r#"
+        use /std/{Nat};
+
+        let Tup(n: Nat) -> Type =>
+            match n
+            | 0 => {}
+            | k + 1 => {Nat, Tup(k)}
+            end;
+
+        struct Vect: Type { n: Nat, items: Tup(n) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+
+    let control = control(
+        r#"
+        use /std/{Nat, List};
+
+        let Wind(n: Nat, X: Type) -> Type =>
+            match n
+            | 0 => List(X)
+            | k + 1 => Wind(k, X)
+            end;
+
+        struct S(n: Nat): Type { next: Wind(n, S(n)) }
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for answered in ["X", "{X, Nat}"] {
+        control
+            .refused(&[("| 0 => List(X)", &format!("| 0 => {answered}"))])
+            .by_elaborator_in("/S", |error| matches!(error, Error::HoldsItself { .. }));
+    }
+}
+
 // **A local recursion's call stuck on a variable is its expansion in an arm.** The arm hands on the group whole, its tail stuck, which is a neutral of its tail's type. The refusal beside it swaps the expansion's components.
 #[test]
 fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
