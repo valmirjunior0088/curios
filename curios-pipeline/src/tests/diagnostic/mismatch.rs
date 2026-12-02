@@ -393,6 +393,25 @@ fn a_float_comparison_is_written_by_its_operator() {
     assert!(otherwise.is_empty(), "{}", otherwise.join("\n"));
 }
 
+// A law is called by its path as a program calls it, the dictionary its concept is about left to resolution as the law's own is: `Eql/Lawful` takes the `Eql` it is about as a `use` parameter, so `Eql/Lawful/eq(n, 4, h)` is written so, where a report wrote the witness standing for that parameter by its name, no form a program writes, and printed the term as the compiler holds it.
+#[test]
+fn a_laws_call_leaves_the_dictionary_its_concept_is_about_to_resolution() {
+    let source = r#"
+        use /std/{Nat, Eq};
+        use /std/ops/{Eql};
+        use /std/Bool/{Holds};
+        let g(n: Nat, h: Holds(n == 4)) -> Eq()(Eql/Lawful/eq(n, 4, h), Eql/Lawful/eq(n, 4, h)) => ?;
+        /std/Io/pure(())
+    "#;
+
+    let error = compile(source).map(|_| ()).unwrap_err();
+
+    assert!(
+        error.contains("Eql/Lawful/eq(n, 4, h)") && !error.contains("as the compiler holds it"),
+        "{error}"
+    );
+}
+
 #[test]
 fn a_wide_goal_type_breaks_across_lines_in_the_report() {
     // The report renders terms within a fixed width, so a function type too wide for one line breaks one binder per line, while short goal types (every other goal test) stay on one.

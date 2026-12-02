@@ -421,6 +421,8 @@ impl Writing {
         if fields.get(index) != Some(&Plicity::Explicit) {
             return None;
         }
+        // Each concept parameter at the mark its concept declares it with: a law's concept takes the dictionary it is about as a `use` parameter, `Eql/Lawful(A: Type, use Eql(A))`.
+        let marks = record.arity.marks();
         let restored = self.restored(context, dictionary);
 
         // An operator takes no written argument, so it stands only where resolution would put the dictionary back.
@@ -475,15 +477,18 @@ impl Writing {
             .iter()
             .map(|parameter| self.closed_over(parameter))
             .collect::<Vec<_>>();
-        let parameters = parameters
-            .iter()
-            .map(|parameter| self.term(context, parameter))
-            .collect::<Vec<_>>();
         let leading = parameters
             .into_iter()
-            .map(|term| Argument {
-                term,
-                plicity: Plicity::Implicit,
+            .zip(&marks)
+            .map(|(term, mark)| match mark {
+                Plicity::Witness => Argument {
+                    term: self.witness(context, &term, callee.clone()),
+                    plicity: Plicity::Witness,
+                },
+                _ => Argument {
+                    term: self.term(context, &term),
+                    plicity: Plicity::Implicit,
+                },
             })
             .chain(std::iter::once(Argument {
                 term: witness,
@@ -495,7 +500,11 @@ impl Writing {
             (true, Some(arguments)) => {
                 let members = params
                     .iter()
-                    .map(|parameter| (Plicity::Implicit, parameter))
+                    .zip(&marks)
+                    .map(|(parameter, mark)| match mark {
+                        Plicity::Witness => (Plicity::Witness, parameter),
+                        _ => (Plicity::Implicit, parameter),
+                    })
                     .chain(std::iter::once((Plicity::Witness, dictionary)))
                     .chain(
                         arguments
