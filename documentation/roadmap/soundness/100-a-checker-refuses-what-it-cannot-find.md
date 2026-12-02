@@ -22,7 +22,7 @@ This is a wart on a critical path: at five places of the trusted base, a lookup 
 
 - **A miss is made unrepresentable where an owner already answers, and loud where a lookup stays.** An answer computed where its question is settled is handed on as a value, and not stored and asked back by name, and a lookup that stays refuses the declaration under judgment. No lookup answers a miss with a verdict it made up, in either direction.
 - **`suggest.rs` assumes its binders' types**, as a written arm does, and then a variable with none fits nothing, as a field does.
-- **`locate` takes each part with its length** from the walk that measures the whole (`FreeMonoid::segments`), so no part is measured apart from it.
+- **`locate`'s concrete strategy runs over its parts' own measures, all of them or none** (the user, 2026-12-02). Each part `FreeMonoid::concatenated` hands back is measured, and the strategy runs only where every one measures, so a part of unknown length declines it and is never counted as empty. `FreeMonoid::segments` is not the walk to take them from: `Bytes` measures `Flt/to_le_bytes` as eight bytes, which `segments` must not hold, and a value holding one would decline where it is decided today.
 - **`instantiate_universes` refuses a parameter its instance has no argument for**, a level as `Level::instantiate` does and a sort likewise.
 - **A walk's record of a name is built where its reads are taken**, at the end of the item that settled it, so no record is assembled by looking its reads up afterwards.
 - **A proof mark a budget did not answer stays no mark** (the user, 2026-12-02). [The closed machine binds a proof unreduced](../../design/compilation/the-closed-machine-binds-a-proof-unreduced.md) decides it, "a mark is a cost and never a verdict", and its reasons were weighed again and hold: an unmarked binder costs a reduction, and an unmarked `rec` member unfolds where the walk found it total. `bears_proof(…).unwrap_or(false)`, at its four places in `curios-cert/src/certifier/module.rs` and `stating.rs`, stays.
@@ -34,7 +34,7 @@ This is a wart on a critical path: at five places of the trusted base, a lookup 
 Each begins by attacking its place, with a module in Curios/Core or a fold put to the checkers that read it, built to meet the miss. One admitted at `False` is filed as a ticket before its fix, and otherwise the attack that came nearest lands as a test. The fix lands whatever the attack finds. Each stage's check is that the miss is refused, by a test made to meet it, or can no longer be written, and that no verdict of `/std` moves.
 
 2. **A variable with no type.** `suggest.rs` assumes its binders' types, and `fits_its_variable` answers that nothing fits a variable with none.
-3. **The folds' two.** `offset_by` takes a `Natural` at `Nat`, and `locate` the parts `segments` measures.
+3. **The folds' two.** `Extremum`'s offsets are held at the carrier's own type, and `locate` runs its concrete strategy only where every part measures.
 4. **A parameter with no argument.** `instantiate_universes` refuses a level or a sort parameter its instance has no argument for.
 5. **A judgment with no reads.** A record is built at the end of the item whose reads it holds.
 
