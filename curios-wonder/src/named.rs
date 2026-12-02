@@ -16,8 +16,8 @@
 
 use {
     crate::{
-        Diagnosed, Diagnosis, Origin, Overlaid, Severity, Subject, checked, of_error, open,
-        overlaid, tested_last,
+        Answered, Diagnosed, Diagnosis, Ended, Origin, Overlaid, Severity, Subject, checked,
+        of_error, open, overlaid, tested_last,
     },
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
@@ -550,7 +550,7 @@ impl Placed {
     }
 }
 
-/// What stands at `line` and `column` of `file`: a name and the declaration it names, as [`described`] answers one, or the narrowest term written there, read off the check of the subject as the server's is (`checked`), so a file that does not check answers as one that does, and a declaration of its own that elaborated answers its type. `None` where nothing stands there, and where the subject is not written in `file`. `overlay` and `cache` behave as they do for `diagnostics`.
+/// What stands at `line` and `column` of `file`: a name and the declaration it names, as [`described`] answers one, or the narrowest term written there, read off the check of the subject as the server's is (`checked`), so a file that does not check answers as one that does, and a declaration of its own that elaborated answers its type. `None` where nothing stands there, and where the subject is not written in `file`. The answer comes with how that check ended ([`Answered`]), which it does not say for itself. `overlay` and `cache` behave as they do for `diagnostics`.
 ///
 /// The refusal is a subject that has nothing to read: one that does not parse or lower, or whose scope could not be compiled.
 pub fn placed(
@@ -561,7 +561,7 @@ pub fn placed(
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<Option<Answer>, Vec<Diagnosis>> {
+) -> Result<Answered<Option<Answer>>, Vec<Diagnosis>> {
     if let Subject::CoreText { .. } = subject {
         return Err(unlowered());
     }
@@ -578,7 +578,10 @@ pub fn placed(
         .first()
         .and_then(|written| written.text.source.offset_of(line, column));
 
-    Ok(offset.and_then(|offset| placed.at(offset)))
+    Ok(Answered {
+        answer: offset.and_then(|offset| placed.at(offset)),
+        ended: Ended::of(&diagnostics),
+    })
 }
 
 /// The refusal of a question answered off a lowering, asked of Curios/Core, which is lowered by nothing.

@@ -25,7 +25,8 @@ fn classes(program: &str) -> Result<Vec<Row>, Vec<Diagnosis>> {
         &Overlay::default(),
         None,
         &mut |_| {},
-    )?;
+    )?
+    .answer;
 
     Ok(classed
         .into_iter()

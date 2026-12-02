@@ -46,7 +46,7 @@ use falsified::*;
 mod ask;
 use ask::*;
 pub use ask::{
-    Ended, Place, Scope, Staged, Telling, answer, file_subject, not_a_program, wonder_at,
+    Answered, Ended, Place, Scope, Staged, Telling, answer, file_subject, not_a_program, wonder_at,
     wonder_classes, wonder_false, wonder_footprint, wonder_name, wonder_named_stage, wonder_stage,
     wonder_tests, wonder_witnesses,
 };

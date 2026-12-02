@@ -165,3 +165,41 @@ fn a_module_file_whose_stem_is_no_name_is_refused_for_it() {
     let named = stdout(&curios(&root, &["check", "myfile.crs"], ""));
     assert_eq!(named, "");
 }
+
+/// A question about a place narrates how the check of its file ended, as a question about a name does. The lowering answers a place whatever elaboration said after it, so a file one declaration of which is refused answers the place and closes as refused, beside the line a clean file gets; a file's classes are asked the same way.
+#[test]
+fn a_question_about_a_place_narrates_how_its_files_check_ended() {
+    let root = temporary("refused-place");
+    write(
+        &root,
+        "broke.crs",
+        "pub let fine : /std/Nat = 1;\n\npub let wrong : /std/Str = 1;\n",
+    );
+    write(&root, "clean.crs", "pub let fine : /std/Nat = 1;\n");
+
+    for question in [
+        ["wonder", "--at", "broke.crs:1:9"],
+        ["wonder", "--classes", "broke.crs"],
+    ] {
+        let asked = curios(&root, &question, "");
+        let narrated = String::from_utf8_lossy(&asked.stderr);
+        assert!(
+            asked.status.success(),
+            "{question:?} is answered: {narrated}"
+        );
+        assert!(
+            narrated
+                .starts_with("Checking `/broke` · tests\nChecked `/broke` · tests: refused in "),
+            "{question:?}: {narrated}"
+        );
+    }
+    let answered = stdout(&curios(&root, &["wonder", "--at", "broke.crs:1:9"], ""));
+    assert!(answered.starts_with("/broke/fine\n"), "{answered}");
+
+    let clean = curios(&root, &["wonder", "--at", "clean.crs:1:9"], "");
+    let narrated = String::from_utf8_lossy(&clean.stderr);
+    assert!(
+        narrated.starts_with("Checking `/clean` · tests\nChecked `/clean` · tests in "),
+        "{narrated}"
+    );
+}

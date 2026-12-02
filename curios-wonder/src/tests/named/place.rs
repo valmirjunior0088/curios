@@ -403,6 +403,7 @@ fn a_place_answers_the_declaration_its_name_names() {
         &mut |_| {},
     )
     .expect("the program lowers")
+    .answer
     .expect("a name stands there");
     let Stands::Declaration { described, .. } = answer.stands else {
         panic!("a name stands there");

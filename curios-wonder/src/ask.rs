@@ -130,6 +130,13 @@ impl Ended {
     }
 }
 
+/// What a question asked of a file's text came to: its answer, and how the check that read the file ended. The lowering answers a place whatever elaboration said after it, so an answer alone does not say whether its unit was taken.
+#[derive(Debug)]
+pub struct Answered<T> {
+    pub answer: T,
+    pub ended: Ended,
+}
+
 /// One thing a question can be about, resolved: the subject, what a report names it with the manifest that declares it, and the cabinet it reads and files into.
 pub struct Asked {
     pub subject: Subject,
@@ -415,10 +422,10 @@ impl Asked {
         );
         telling.ended(match &placed {
             Err(diagnostics) => Ended::of(diagnostics),
-            Ok(_) => Ended::Done,
+            Ok(placed) => placed.ended,
         });
 
-        placed
+        placed.map(|placed| placed.answer)
     }
 
     /// Every span of `file` of the subject the compiler classes ([`classed`]).
@@ -436,10 +443,10 @@ impl Asked {
         });
         telling.ended(match &classed {
             Err(diagnostics) => Ended::of(diagnostics),
-            Ok(_) => Ended::Done,
+            Ok(classed) => classed.ended,
         });
 
-        classed
+        classed.map(|classed| classed.answer)
     }
 
     /// What `path` names in the subject's scope ([`described`]).

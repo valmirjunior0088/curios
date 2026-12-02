@@ -3,7 +3,7 @@
 //! **A span is classed as what stands there.** Each record of a text proposes the span it would be painted over — a name its path's last segment, since each segment before it is answered on its own — and the span is classed by what [`Placed::answer`] answers at it, so a span and the hover over it never disagree, two records proposing one span are one row, and no two rows overlap. A contextual word where it opened a member is the keyword, which no answer speaks of. What no record answers is left to the grammar.
 
 use {
-    crate::{Diagnosed, Diagnosis, Placed, Stands, Subject, checked, unlowered},
+    crate::{Answered, Diagnosed, Diagnosis, Ended, Placed, Stands, Subject, checked, unlowered},
     curios_common::{Class, Span},
     curios_core::Global,
     curios_module::Overlay,
@@ -100,7 +100,7 @@ fn last_segment(span: &Span) -> Span {
     Span::new(span.source.clone(), start, span.end)
 }
 
-/// Every span of `file` the check of `subject` classes ([`Placed::classes`]), read off that check as [`placed`](crate::placed) reads a place: a file that does not elaborate classes what its lowering answers, as one that does. `overlay` and `cache` behave as they do for `diagnostics`.
+/// Every span of `file` the check of `subject` classes ([`Placed::classes`]), read off that check as [`placed`](crate::placed) reads a place: a file that does not elaborate classes what its lowering answers, as one that does, so the spans come with how that check ended ([`Answered`]). `overlay` and `cache` behave as they do for `diagnostics`.
 ///
 /// The refusal is a subject that has nothing to read: one that does not parse or lower, Curios/Core among them, or whose scope could not be compiled.
 pub fn classed(
@@ -110,7 +110,7 @@ pub fn classed(
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<Vec<Classed>, Vec<Diagnosis>> {
+) -> Result<Answered<Vec<Classed>>, Vec<Diagnosis>> {
     if let Subject::CoreText { .. } = subject {
         return Err(unlowered());
     }
@@ -119,6 +119,12 @@ pub fn classed(
         placed,
         ..
     } = checked(budget, subject, overlay, cache, file, progress);
+    let Some(placed) = placed else {
+        return Err(diagnostics);
+    };
 
-    placed.map(|placed| placed.classes()).ok_or(diagnostics)
+    Ok(Answered {
+        answer: placed.classes(),
+        ended: Ended::of(&diagnostics),
+    })
 }

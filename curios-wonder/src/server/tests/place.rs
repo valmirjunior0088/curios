@@ -84,7 +84,8 @@ fn a_place_answers_alike_through_both_transports() {
                 None,
                 &mut |_| {},
             )
-            .expect("the program lowers");
+            .expect("the program lowers")
+            .answer;
 
             // Each answer as a hover renders it over the range it covers: the two checks read two allocations of the one text, which spans tell apart.
             let rendered = |answer: &Answer| (answer.range.start, answer.range.end, markup(answer));
@@ -145,7 +146,8 @@ print(\"\")
             None,
             &mut |_| {},
         )
-        .expect("the program lowers");
+        .expect("the program lowers")
+        .answer;
         let rendered = |answer: &Answer| (answer.range.start, answer.range.end, markup(answer));
 
         assert!(asked.is_some(), "nothing stands at `{written}`");
@@ -194,7 +196,8 @@ let picked: Colour = Colour/red();
             None,
             &mut |_| {},
         )
-        .expect("the program lowers");
+        .expect("the program lowers")
+        .answer;
         let rendered = |answer: &Answer| (answer.range.start, answer.range.end, markup(answer));
 
         assert!(asked.is_some(), "nothing stands at `{written}`");
