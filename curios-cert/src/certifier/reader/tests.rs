@@ -104,22 +104,33 @@ fn a_reader_records_no_position() {
     assert!(certifier.take_checked().0.is_empty());
 }
 
-/// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Type = f(n)` yields a sort and does not descend, and a reader types it recording no call, so the walk that types it afterwards types it again, grades the call and refuses it, with the memos on as with them off.
+/// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. What its typed calls close to is a descent after the reader and none after the walk, which alone counts the group among those that do not descend, with the memos on as with them off.
 ///
-/// Mutation-checked: with the read's typings kept past it, the walk answers from the reader's and the group stands `Total`.
+/// Mutation-checked: with the read's typings kept past it, the walk answers from the reader's, the typed calls stand closed to a descent and no group is counted.
 #[test]
 fn a_walk_types_again_what_a_reader_typed() {
-    let group = term("#{node = Rec} (let f: (n: #NatType) -> Type = (n: #NatType) => f(n); f)");
+    let group = term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => f(n); f)");
     let Subterm::Rec(rec) = &*group else {
         panic!("a group is stated: {group:?}");
     };
 
     for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
         assert!(certifier.read(|reader| reader.infer(&group)).is_ok());
-        assert!(matches!(
-            infer(&mut certifier, &group),
-            Err(Error::NotDescending { .. })
-        ));
+        assert_eq!(
+            (
+                certifier.typed_calls_closed(rec.group()),
+                certifier.partial_groups()
+            ),
+            (Some(Totality::Total), 0)
+        );
+        assert!(infer(&mut certifier, &group).is_ok());
+        assert_eq!(
+            (
+                certifier.typed_calls_closed(rec.group()),
+                certifier.partial_groups()
+            ),
+            (Some(Totality::Unfounded), 1)
+        );
         assert_eq!(
             certifier.group_verdict(rec.group()),
             Some(Totality::Unfounded)

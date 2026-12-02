@@ -5,12 +5,13 @@
 //! `pub(super)` rather than private: consumed by the sibling suites across `recheck`, and nothing outside it.
 
 use {
+    super::refusals_from,
     crate::{test_support::*, *},
     curios_analysis::test_support::SYNTAX,
     curios_common::{Candidates, Qualifier, SyntaxRegistry, fill},
     curios_core::{
         Certification, Certified, Definitions, Entrypoint, Global, Item, Places, Program, Reads,
-        Term,
+        Term, Totality,
     },
     std::collections::BTreeSet,
 };
@@ -211,6 +212,27 @@ pub fn text_certified_over(text: &str, globals: &Globals) -> Rechecked<Definitio
         ..put()
     }
     .module(&definitions, entry.as_ref())
+}
+
+/// What the typed calls of the recursive item declaring `name` at the root closed to, in the walk of the module `text` writes ([`Certifier::typed_calls_closed`]): the call recorder's own answer, where the item's verdict is the worse of it and what its turns found. `None` where the walk checked no such item.
+pub fn text_typed_calls(text: &str, name: &str) -> Option<Totality> {
+    let (definitions, entry) = core_text_read(text);
+    let globals = Globals::default();
+    let mut certifier = Certifier::new(BUDGET, SYNTAX);
+    refusals_from(&mut certifier, &definitions, entry.as_ref(), &globals, None);
+    let group = definitions.items.iter().find_map(|item| match item {
+        Item::Rec(rec)
+            if rec
+                .exports()
+                .iter()
+                .any(|export| export.name == global(name)) =>
+        {
+            Some(rec.group().clone())
+        }
+        _ => None,
+    })?;
+
+    certifier.typed_calls_closed(&group)
 }
 
 /// The verdicts of [`text_certified`].

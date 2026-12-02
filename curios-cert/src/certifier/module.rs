@@ -195,7 +195,7 @@ pub fn define_as_stated(
 ///
 /// Member *signatures* are checked at that opaque spelling too, and bodies at the folded one. See the note in the body for what each phase needs and what goes wrong when either takes the other's.
 ///
-/// The group's calls are the ones this check types in its bodies, recorded and graded as they are typed and closed to a verdict once every body is checked (see `certifier::calls`) — which is the verdict type totality and proof totality read for the group afterwards. It is not a demand: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* decided here is the local gate: a member that erasure deletes must descend, or assuming it at its declared type certifies `rec f : False = f`.
+/// The group's calls are the ones this check types in its bodies, recorded and graded as they are typed and closed once every body is checked (see `certifier::calls`), and the group is total only where they close to a descent and no turn withheld a member — which is the verdict type totality and proof totality read for the group afterwards. It is not a demand: `rec` is general recursion by design, and the obligation that keeps it sound is positional and whole-module — see `documentation/design/soundness/totality-of-the-erased-program.md`. What *is* decided here is the local gate: a member that erasure deletes must descend, or assuming it at its declared type certifies `rec f : False = f`.
 pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
@@ -244,7 +244,7 @@ pub fn check_group<R>(
             proofs.push(sort.is_prop());
         }
 
-        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict is still the one its typed calls close to.
+        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict takes both, total only where the typed calls close to a descent and no member is withheld (`Certifier::group_verdict`).
         certifier.open_group(group, &names);
         let mut known = vec![false; group.length()];
         for index in 0..group.length() {
@@ -293,7 +293,7 @@ pub fn check_group<R>(
             }
         }
 
-        // Such a group is accepted only where every member descends, which its typed calls decide. With a member withheld it may not, and a body may be refused for reading around that member, so each body's refusal is held back until the calls have closed to a verdict that names the group where it does not descend; a withheld member unfolds nowhere, so no body runs the budget out on it.
+        // Such a group is accepted only where every member descends, which its typed calls and its turns decide. With a member withheld it does not, and a body may be refused for reading around that member, so each body's refusal is held back until the group has closed to the verdict that names it; a withheld member unfolds nowhere, so no body runs the budget out on it.
         let held_back = erased_member.is_some() && !withheld.is_empty();
         let mut refused = None;
         for (index, (body, type_)) in bodies.iter().zip(&types).enumerate() {
@@ -309,7 +309,7 @@ pub fn check_group<R>(
             }
             enclosing[index] |= certifier.partial_groups() > before;
         }
-        let totality = certifier.close_group(group, enclosing);
+        let totality = certifier.close_group(group, enclosing, withheld.is_empty());
         // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group once the group is known not to descend: an item's member by its declaration, which a proof reaches only where its reduct still names it, and a member of a group in a term as that group closed, which the position encloses.
         if totality != Totality::Total {
             certifier.close_over_group(since, &names, outside);

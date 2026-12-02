@@ -304,34 +304,37 @@ fn a_projections_steps_reach_no_application_typed_inside_its_head() {
     );
 }
 
-/// `/spin`, a recursion handing back both its arguments, whose type takes them at once and whose body binds them by `${lambdas}`.
+/// `/spin`, a recursion handing back both its arguments, whose type takes them at once and answers `${answers}`, and whose body binds them by `${lambdas}`.
 const A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES: &str = r#"
 #{node = Rec}
-let /spin: (n: #NatType, m: #NatType) -> #{node = InductType} /std/Bool/False() =
+let /spin: (n: #NatType, m: #NatType) -> ${answers} =
     ${lambdas} => /spin(n, m);
 "#;
 
-// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. The control binds both as the type states, and its call does not descend.
+// A member's leading lambdas are its parameters to the call recorder only where the λ rule reads them against its type's telescope, and a body whose lambdas are not that telescope is refused before any call of it is graded: written with a mark the type does not state, or curried where the type takes both at once, the λ rule would be passed by, no parameter bound, and `/spin(n, m)` graded on no row against two columns, which composes with nothing and is no idempotent, so a recursion handing back everything it was handed would descend. Answering a natural, which owes no descent, the body's refusal is the item's, a mismatch. Answering `False`, which owes one, the item is named as not descending before the body's refusal is told, its turn having withheld `/spin`; nothing of the body was graded, so its typed calls close as those of no call do. The control binds both as the type states, and its typed call does not descend.
 #[test]
 fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_calls_are_graded() {
-    let verdicts = |lambdas: &str| {
-        let module = fill!(A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES, lambdas);
-        text_refusals(&fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module))
+    const FALSE: &str = "#{node = InductType} /std/Bool/False()";
+    let module = |lambdas: &str, answers: &str| {
+        let module = fill!(A_MEMBER_WHOSE_LAMBDAS_ARE_NOT_ITS_TYPES, lambdas, answers);
+        fill!("${PROPOSITIONS}\n${module}", PROPOSITIONS, module)
     };
+    let not_descending = |error: &Error| matches!(error, Error::NotDescending { .. });
 
-    let control = verdicts("(n: #NatType, m: #NatType)");
+    let control = module("(n: #NatType, m: #NatType)", FALSE);
     assert!(
-        refuses(&control, Some("spin"), |error| matches!(
-            error,
-            Error::NotDescending { .. }
-        )),
-        "a recursion handing back both its arguments descended: {control:?}",
+        refuses(&text_refusals(&control), Some("spin"), not_descending),
+        "a recursion handing back both its arguments descended",
+    );
+    assert_eq!(
+        text_typed_calls(&control, "spin"),
+        Some(Totality::Unfounded)
     );
     for lambdas in [
         "(@n: #NatType, m: #NatType)",
         "(n: #NatType) => (m: #NatType)",
     ] {
-        let refused = verdicts(lambdas);
+        let refused = text_refusals(&module(lambdas, "#NatType"));
         assert!(
             refuses(&refused, Some("spin"), |error| matches!(
                 error,
@@ -339,6 +342,13 @@ fn a_member_whose_lambdas_are_not_its_types_telescope_is_refused_before_its_call
             )),
             "`{lambdas}`: a member whose lambdas are not its type's telescope was not refused as a mismatch: {refused:?}",
         );
+
+        let owing = module(lambdas, FALSE);
+        assert!(
+            refuses(&text_refusals(&owing), Some("spin"), not_descending),
+            "`{lambdas}`: a member that owes descent and whose turn withheld it was not named",
+        );
+        assert_eq!(text_typed_calls(&owing, "spin"), Some(Totality::Total));
     }
 }
 
@@ -401,19 +411,27 @@ let /spin: (n: #NatType) -> #BoolType =
 
 // An application handed to a definition that applies what it answers is one nothing states the parts of, so its answer escapes and every part of it counts: `make`'s field lambda runs the lambda `spin` hands it, a recursion at an argument that does not descend, as it is where the field is called in place. The ticket is `xboard/tickets/totality/2026_12_01_an_application_whose_answer_the_definition_it_is_handed_to_applies_is_graded_by_its_leading_lambdas_alone_in_the_certifier_where_the_elaborators_walk_reads_every_part`.
 //
-// Mutation-checked: with `Certifier::handed_for` (`curios-cert/src/certifier/calls.rs`) asking what the leading lambdas alone apply where nothing states the parts, `spin` handed through `outer` is total.
+// Held twice, a group being total only where its typed calls and its turns both say so (`Certifier::group_verdict`), and each read here: `spin` is unfounded, and its typed calls alone close to no descent.
+//
+// Mutation-checked: with `Certifier::handed_for` (`curios-cert/src/certifier/calls.rs`) asking what the leading lambdas alone apply where nothing states the parts, the typed calls of `spin` handed through `outer` close to a descent, and `spin` is unfounded still, its turn withholding it; with the turns' answer left out of the verdict as well (`Calls::verdict`), it is total.
 #[test]
 fn an_application_whose_answer_is_applied_is_a_call_of_every_part() {
     for used in [
         "/outer(/make((x: #NatType) => /spin(x)))",
         "(#{field = Struct(/Runner, 0)} /make((x: #NatType) => /spin(x))(0).0)(5)",
     ] {
-        let certified = text_certified(&fill!(A_MAKER_WHOSE_ANSWER_IS_APPLIED, used));
+        let module = fill!(A_MAKER_WHOSE_ANSWER_IS_APPLIED, used);
+        let certified = text_certified(&module);
 
         assert_eq!(
             certified.certification().totality(&global("spin")),
             Some(Totality::Unfounded),
             "`{used}`"
+        );
+        assert_eq!(
+            text_typed_calls(&module, "spin"),
+            Some(Totality::Unfounded),
+            "the typed calls of `{used}`"
         );
     }
 }
@@ -438,19 +456,27 @@ let /m: (${parameters}) -> /Two =
 
 // What a callee applies of a member's path is handed to that path and to no call inside it: `at` applies the field `f` of the outer call of `m`, and the inner call, an argument of that path's head, is a call of every part of `m`, since its record is handed on whole and its `g` runs. So the cycle through `g` is counted wherever the inner call stands among the arguments. The ticket is `xboard/tickets/totality/2026_12_01_a_members_call_typed_inside_a_projections_head_takes_what_was_handed_to_the_path_around_it_and_is_recorded_as_a_call_of_the_parts_that_path_applies_alone`.
 //
-// Mutation-checked: with `Calls::take_handed` (`curios-cert/src/certifier/calls.rs`) answering any path rooted at the member and the projection taking what it is handed once its head is typed, `m` with the inner call first is total. Either alone still refuses it: only the term handed takes what it is handed, and a path takes it before anything inside its head is typed.
+// Held twice, as the ticket above is: `m` is unfounded, and its typed calls alone close to no descent.
+//
+// Mutation-checked: with `Calls::take_handed` (`curios-cert/src/certifier/calls.rs`) answering any path rooted at the member and the projection taking what it is handed once its head is typed, the typed calls of `m` with the inner call first close to a descent, and `m` is unfounded still, its turn withholding it; with the turns' answer left out of the verdict as well (`Calls::verdict`), it is total. Either half alone leaves the typed calls closing to no descent: only the term handed takes what it is handed, and a path takes it before anything inside its head is typed.
 #[test]
 fn a_members_call_inside_a_path_handed_on_takes_none_of_what_the_path_is_handed() {
     for (parameters, inner) in [
         ("x: /Two, c: #BoolType", "/m(x, c), c"),
         ("c: #BoolType, x: /Two", "c, /m(c, x)"),
     ] {
-        let certified = text_certified(&fill!(A_MEMBER_CALLED_ON_ITS_OWN_CALL, parameters, inner));
+        let module = fill!(A_MEMBER_CALLED_ON_ITS_OWN_CALL, parameters, inner);
+        let certified = text_certified(&module);
 
         assert_eq!(
             certified.certification().totality(&global("m")),
             Some(Totality::Unfounded),
             "`{inner}`"
+        );
+        assert_eq!(
+            text_typed_calls(&module, "m"),
+            Some(Totality::Unfounded),
+            "the typed calls of `{inner}`"
         );
     }
 }
