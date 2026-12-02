@@ -38,7 +38,7 @@ impl Asking {
         self.questions
     }
 
-    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint. The answer can change once the solver moves, so no reduct taken across it is remembered.
+    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint, or a form was answered by no spelling in view while one rests on what a solution could move. The answer can change once the solver moves, so no reduct taken across it is remembered.
     pub fn note_declined(&mut self) {
         self.declined += 1;
     }

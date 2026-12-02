@@ -1376,6 +1376,13 @@ fn put_to_spellings(
         }
     }
 
+    // A spelling in view that a solution could move may answer the form once one lands, so the stuck reduct taken across it is one a later solution can change, as one taken across a declined question is.
+    if in_view
+        .iter()
+        .any(|entry| context.settled_key_moves(&entry.name))
+    {
+        context.note_declined();
+    }
     // What a lookup that asked conversion would have been put to: the entries this stuck form could be the term of, each settled and none answering.
     if let asked @ 1.. = admitted.len() {
         curios_tracing::sample!("reduce::missed_lookup", asked);

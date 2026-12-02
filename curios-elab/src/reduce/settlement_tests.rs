@@ -90,6 +90,40 @@ fn settle(context: &mut Context, guard: &Term, probed: Term) -> EntryName {
     at
 }
 
+/// A stuck form read against a spelling settled over an unsolved metavariable is reduced again once a solution lands, since the spelling settled again may answer it. Under the guard `small(n + ?0)`, `n < 10` is no spelling of it while `?0` is open, and is the guard's once `?0` is `0`. The form holds no metavariable of its own, so a stuck reduct remembered from the first reading would hide the answer.
+#[test]
+fn a_form_read_against_a_spelling_over_an_unsolved_metavariable_is_reduced_again_after_a_solution()
+{
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    context.birth_metavar(
+        MetavarId(0),
+        Vec::new(),
+        Term::intrinsic(Intrinsic::NatType),
+    );
+    let open = Term::intrinsic(Intrinsic::nat_add(Term::free_var(&n), Term::hole(0)));
+    let below = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(10)));
+
+    context.with_frame(|context| {
+        settle(
+            context,
+            &Term::apply(Term::free_var(&small), [open.clone()]),
+            carrier(open),
+        );
+        assert_eq!(
+            super::reduce(context, below.clone()),
+            Ok(below.clone()),
+            "no spelling of the guard while the hole is open"
+        );
+
+        context.solve_metavar(MetavarId(0), nat(0));
+        assert_eq!(super::reduce(context, below), Ok(truth()));
+    });
+}
+
 /// A settled spelling is left alone by what cannot change what its key reduces to: a refinement registered in a frame inside its entry's, that frame's exit, a judgment standing on its frame, and a rewrite of levels where it holds no universe metavariable, since reduction reads no level. The first three cleared every spelling while they were kept in a table beside the reducts, and settling again after them was most of what the probe at a stuck reduct cost.
 ///
 /// Mutation-checked: with a rewrite of levels forgetting every spelling, its row fails.

@@ -1,7 +1,10 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Stuck},
+    super::{
+        ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Spelling,
+        Stuck,
+    },
     crate::{AskedAt, Context, ScrutineeEntry, Settled, UniverseStateToken},
     curios_analysis::Classification,
     curios_core::{Bound, ClosedMemo, Free, Level, ReduceError, Sort, Term},
@@ -131,13 +134,27 @@ impl<'s> Context<'s> {
         entry: &EntryName,
         height: Height,
     ) -> Option<Option<Settled>> {
-        if height <= self.own_bound(entry) {
-            return self.settled_own_key(entry);
-        }
-        self.spelled_again(entry, height)?
-            .spelling()
-            .clone()
+        self.spelling_at(entry, height)?
             .settled_while(|footing| self.stands(footing))
+    }
+
+    /// Whether the spelling of `entry` a probe at the height in view reads rests on what a solution could move ([`Footing::moves_with_a_solution`]): a form it answers none of now it may answer once one lands.
+    pub(crate) fn settled_key_moves(&self, entry: &EntryName) -> bool {
+        self.spelling_at(entry, self.scrutinee_height())
+            .is_some_and(|spelling| spelling.footing().moves_with_a_solution())
+    }
+
+    /// The spelling of `entry` a probe at `height` reads, standing or not: its own up to its own bound ([`Context::own_bound`]), and past it the spelling settled again there.
+    fn spelling_at(&self, entry: &EntryName, height: Height) -> Option<Spelling> {
+        match height <= self.own_bound(entry) {
+            true => self
+                .typing
+                .frames
+                .spelling(entry, self.typing.asking.plain()),
+            false => self
+                .spelled_again(entry, height)
+                .map(|again| again.spelling().clone()),
+        }
     }
 
     /// The spelling the scrutinee entry `entry` was settled to again, or kept at, at `height` past its own, where a probe has asked for it there and it still stands: while the own spelling it was reduced on from is the entry's own, and what it rests on stands.
@@ -420,7 +437,7 @@ impl<'s> Context<'s> {
         self.typing.asking.note_question();
     }
 
-    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint. The answer can change once the solver moves, so no reduct taken across it is remembered (`reduce`'s `remember`).
+    /// A question asked with nothing committed was answered no because answering yes would have committed a solution or a level constraint, or a form was answered by no spelling in view while one rests on what a solution could move ([`Context::settled_key_moves`]). The answer can change once the solver moves, so no reduct taken across it is remembered (`reduce`'s `remember`).
     pub(crate) fn note_declined(&mut self) {
         self.typing.asking.note_declined();
     }

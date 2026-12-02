@@ -83,6 +83,11 @@ pub struct Footing {
 }
 
 impl Footing {
+    /// Whether a solution committed since moves it: what it was taken of held an unsolved metavariable, or a question was declined on the way.
+    pub fn moves_with_a_solution(&self) -> bool {
+        self.exact
+    }
+
     /// Whether everything it rests on still stands: every solution it read is committed as it was, and none since where it was taken of an unsolved metavariable; the universe solver stands where it was where a question was declined; and no rewrite, withdrawal or redefinition it reads has landed since.
     pub fn stands(
         &self,
