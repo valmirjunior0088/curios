@@ -265,3 +265,22 @@ fn peel_bytes_declines_a_fill_whose_count_is_not_a_successor() {
         "a fill that might be empty exposes no generator to clash on"
     );
 }
+
+// The same law at nought: a fill of one is its byte alone, whatever the byte, since a rest of nought is read as no chunk. An empty fill beside the byte would be a chunk that may be empty, and the pair left undecided, where the law at a variable count is decided.
+//
+// Mutation-checked: with the rest read as a chunk whatever it is, the pair is undecided.
+#[test]
+fn peel_bytes_decides_a_fill_of_one_against_its_byte() {
+    let atom = sym(0, "a");
+    let one = Intrinsic::BytesReplicate {
+        count: Term::intrinsic(Intrinsic::Nat(Nat::new(1usize))),
+        atom: atom.clone(),
+    };
+    let Subterm::Intrinsic(byte) =
+        &*Term::intrinsic(Intrinsic::bytes_append(bytes(Vec::new()), atom))
+    else {
+        unreachable!("an append is an intrinsic");
+    };
+
+    assert!(matches!(peel_bytes(&one, byte), Some(Deduction::Equal)));
+}

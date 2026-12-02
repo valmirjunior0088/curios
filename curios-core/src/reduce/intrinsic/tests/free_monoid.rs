@@ -619,3 +619,23 @@ fn a_length_passes_through_an_update() {
 
     assert_eq!(fold(len(updated)), fold(len(xs)));
 }
+
+// A fill of nought is the empty word whatever its byte, and so no operand of a concatenation: the law of a successor count at nought, where a fill left standing for want of a literal byte would be an operand the concatenation keeps.
+//
+// Mutation-checked: with a fill folding only where its byte is a literal, the fill of `b` stands and `bs ++ replicate(0, b)` is not `bs`.
+#[test]
+fn a_fill_of_nought_is_the_empty_word_whatever_its_byte() {
+    let byte = Term::free_var(&Free::local(0, Some("b")));
+    let bytes = Term::free_var(&Free::local(1, Some("bs")));
+    let empty: Term = Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())).into();
+    let fill = Intrinsic::bytes_replicate(Term::intrinsic(Intrinsic::Nat(Nat::Zero)), byte);
+
+    let folded = reduce_intrinsic(&mut Folding, &fill).expect("a fill reduces");
+    assert_eq!(Term::from(folded), empty);
+
+    let beside = Intrinsic::BytesConcat {
+        operands: vec![bytes.clone(), Term::intrinsic(fill)],
+    };
+    let folded = reduce_intrinsic(&mut Folding, &beside).expect("a concatenation reduces");
+    assert_eq!(Term::from(folded), bytes);
+}

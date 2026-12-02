@@ -1113,6 +1113,11 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Bytes/replicate(l + 1, k), 0x[k, ..Bytes/replicate(l, k)])",
             "Eq()(Bytes/length(Bytes/replicate(l, k)), l)",
             "Eq()(Bytes/replicate(l + 1, k) == 0x[], false)",
+            // The same law at a literal count of a byte that is none: a fill of one is its byte, a fill of two that byte twice, and a fill of nought the empty run, which is no part of the run it stands beside.
+            "Eq()(Bytes/replicate(1, k), 0x[k])",
+            "Eq()(Bytes/replicate(2, k), 0x[k, k])",
+            "Eq()(Bytes/replicate(0, k), 0x[])",
+            "Eq()(0x[..bs, ..Bytes/replicate(0, k)], bs)",
         ],
         refused: &[
             // Controls, and neither is a law: a count carrying no floor may be zero, where the fill is empty. The first is the peel's side of that line and the second the equality fold's.

@@ -1520,6 +1520,10 @@ pub fn reduce_intrinsic(
             let count = reducer.reduce_forced(count.clone())?;
             let atom = reducer.reduce_forced(atom.clone())?;
 
+            // A fill of nought is the empty word whatever its byte, which nothing of it reads: the law of a successor count, `replicate(n + 1, a) = [a] ++ replicate(n, a)`, then holds at nought as at a variable, and an empty fill is no operand a concatenation keeps.
+            if Nat::is_zero(&count) {
+                return Ok(Subterm::Intrinsic(Intrinsic::Bytes(Binary::empty())));
+            }
             if let Some(n) = as_index(&count)
                 && let Some(generator) = Generator::read(&atom)
             {

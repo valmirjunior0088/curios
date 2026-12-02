@@ -193,14 +193,16 @@ impl Sequence for Bytes {
                         length: length.clone(),
                         proof: within.clone(),
                     })),
-                    // `replicate(n + 1, a) = [a] ++ replicate(n, a)`: the leading generator, and the shorter fill as one chunk, which is all conversion needs — the other side's own residual fill is that same chunk, so the two meet without either being unrolled. A count of zero contributes nothing, and a count of unknown size stays opaque, since a fill that might be empty exposes no generator.
+                    // `replicate(n + 1, a) = [a] ++ replicate(n, a)`: the leading generator, and the shorter fill as one chunk, which is all conversion needs — the other side's own residual fill is that same chunk, so the two meet without either being unrolled. A count of zero contributes nothing, and neither does a rest of zero, a fill of one being its byte alone: an empty fill read as a chunk is a chunk that may be empty, and the word is then answered undecided. A count of unknown size stays opaque, since a fill that might be empty exposes no generator.
                     Intrinsic::BytesReplicate { count, atom } => match Nat::peel_succ(count) {
                         Some(rest) => {
                             push(generator(atom));
-                            push(Segment::Chunk(Term::intrinsic(Intrinsic::BytesReplicate {
-                                count: rest,
-                                atom: atom.clone(),
-                            })));
+                            if !Nat::is_zero(&rest) {
+                                push(Segment::Chunk(Term::intrinsic(Intrinsic::BytesReplicate {
+                                    count: rest,
+                                    atom: atom.clone(),
+                                })));
+                            }
                         }
                         None => {
                             if !Nat::is_zero(count) {
