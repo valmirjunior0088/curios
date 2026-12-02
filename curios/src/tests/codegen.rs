@@ -17,6 +17,7 @@ mod ladder;
 mod leaves;
 mod rebuild;
 mod reconstruction;
+mod rounds;
 mod specialize;
 mod sweeps;
 

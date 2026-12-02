@@ -107,9 +107,9 @@ fn resumed_key(module: &Module, call: NodeId) -> Key {
 }
 
 /// Remove every computation whose key already has a binding in scope: an intrinsic's binding goes, its uses rewritten to the dominating result, and a call becomes a jump to its resume with the results of the call that dominates it. One walk collects every duplicate — a duplicate of a duplicate resolves to the first binder because only the first occupies the table — and the rewrites apply as a batch afterwards.
+///
+/// The scope-is-dominance argument requires the node graph to be a tree: every node a function's body reaches is reached once. No pass creates sharing, and the structure each round closes on holds it, its ownership clause ([`Module::verify_structure`]), as the optimizer's rounds are tested to.
 pub fn dedupe_computations(module: &mut Module) -> bool {
-    debug_assert_single_owner(module);
-
     let resumed = resumed_calls(module);
     let mut substitutions = BTreeMap::new();
     let mut duplicates = Vec::new();
@@ -233,15 +233,6 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
             .expect("a merged call names a live node") = Node::ApplyCont(edge);
     }
     true
-}
-
-/// The scope-is-dominance argument requires the node graph to be a tree: every node a function's body reaches is reached once. No pass creates sharing and [`Module::verify`] refuses a node reached twice; this holds the module to the verifier's own statement of the rule ([`Module::node_owners`]) where this pass relies on it, which is mid-round, between verifications.
-fn debug_assert_single_owner(module: &Module) {
-    if cfg!(debug_assertions)
-        && let Err(error) = module.node_owners()
-    {
-        panic!("scoped CSE reads a node graph that is no tree: {error}");
-    }
 }
 
 #[cfg(test)]

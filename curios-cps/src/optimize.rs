@@ -92,46 +92,84 @@ pub const ENTRY_CLONE_LIMIT: usize = 64;
 /// A limit in the tens would stop real programs for nothing anything depends on, so the value is set far above any round count the corpus reaches: a backstop that a real program can reach is indistinguishable from a budget nobody documented.
 pub const ROUND_LIMIT: usize = 1024;
 
-/// Run the verifier-delimited, FIFO simplifier of Curios/CPS. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
+/// Run the verifier-delimited, FIFO simplifier of Curios/CPS: its [`Rounds`] until one settles, between a verification at entry and one at exit. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
 pub fn optimize(module: &mut Module) {
     curios_tracing::profile!("cps_optimize");
     module
         .verify()
         .expect("invalid high CPS before optimization");
 
-    let mut scc_clone_budget = CopyBudget::new(SCC_COPY_WEIGHT_LIMIT);
-    let mut known_function_budget = CopyBudget::new(KNOWN_FUNCTION_COPY_WEIGHT_LIMIT);
-    let mut branch_clone_budget = CopyBudget::new(BRANCH_COPY_WEIGHT_LIMIT);
-    let mut jump_clone_budget = CopyBudget::new(JUMP_COPY_WEIGHT_LIMIT);
-    let mut entry_clone_budget = ENTRY_CLONE_LIMIT;
-    // Name and time one pass, and record whether it fired. The two together are what separate the fixpoint's hypotheses: a pass that admits one candidate per call fires on as many rounds as it has candidates, while a pair undoing each other's work fires in lockstep for rounds neither needed.
-    macro_rules! pass {
-        ($name:literal, $pass:expr) => {{
-            let changed = curios_tracing::profile!($name => $pass);
-            curios_tracing::sample!($name, changed as u64);
-            // The growth ledger beside the fired ledger: what each pass left standing, so a size regression names its pass the way a time regression names its span.
-            curios_tracing::sample!(
-                concat!($name, "::nodes"),
-                module.live_nodes().count()
-            );
-            curios_tracing::sample!(
-                concat!($name, "::conts"),
-                module.live_continuations().count()
-            );
-            curios_tracing::sample!(concat!($name, "::cap"), module.nodes().len());
-            curios_tracing::sample!(concat!($name, "::values"), module.value_ids().count());
-            changed
-        }};
-    }
+    let mut rounds = Rounds::default();
+    // A broken invariant like any other, as `ROUND_LIMIT` states: two passes undoing each other's work, whatever the program's size.
+    let settled = (1..=ROUND_LIMIT)
+        .find(|_| rounds.run(module))
+        .unwrap_or_else(|| {
+            panic!("the continuation optimizer did not settle within {ROUND_LIMIT} rounds")
+        });
+    curios_tracing::sample!("cps_optimize::rounds", settled);
 
-    // The round on which the sequence settled, or `None` if it never did.
-    let mut converged = None;
-    // A value from outside stands for a loop's parameter only once the rounds have settled without it, and the rounds run on until they settle again: before that, it would take the rope a window splits, `split_windows` running only once everything else has settled, and the loop would slice the rope on every round where the window allocated nothing (`walk_mirror_family_isolates_each_obligation`).
-    let mut values_taken = false;
-    for round in 1..=ROUND_LIMIT {
+    // Once the fixpoint has settled, each class of equal continuations is kept once: before it, a body the inliner would copy into each of its callers is merged first and copied again.
+    curios_tracing::profile!(
+        "cps::merge_equal_continuations" => merge_equal_continuations(module)
+    );
+
+    module
+        .verify()
+        .expect("invalid high CPS after optimization");
+}
+
+/// The fixpoint's rounds, run one at a time: the copy budgets every round spends from, and whether a value from outside may stand for a loop's parameter yet. [`optimize`] runs them until one settles.
+///
+/// A round's close, behind its prune, leaves the module structurally canonical ([`Module::verify_structure`]), where the states between its passes are transiently unscoped by design; the row-vocabulary clause holds of the settled module alone, as `verify_structure` states.
+pub struct Rounds {
+    scc_clone_budget: CopyBudget,
+    known_function_budget: CopyBudget,
+    branch_clone_budget: CopyBudget,
+    jump_clone_budget: CopyBudget,
+    entry_clone_budget: usize,
+    /// A value from outside stands for a loop's parameter only once the rounds have settled without it, and the rounds run on until they settle again: before that, it would take the rope a window splits, `split_windows` running only once everything else has settled, and the loop would slice the rope on every round where the window allocated nothing (`walk_mirror_family_isolates_each_obligation`).
+    values_taken: bool,
+}
+
+impl Default for Rounds {
+    fn default() -> Self {
+        Self {
+            scc_clone_budget: CopyBudget::new(SCC_COPY_WEIGHT_LIMIT),
+            known_function_budget: CopyBudget::new(KNOWN_FUNCTION_COPY_WEIGHT_LIMIT),
+            branch_clone_budget: CopyBudget::new(BRANCH_COPY_WEIGHT_LIMIT),
+            jump_clone_budget: CopyBudget::new(JUMP_COPY_WEIGHT_LIMIT),
+            entry_clone_budget: ENTRY_CLONE_LIMIT,
+            values_taken: false,
+        }
+    }
+}
+
+impl Rounds {
+    /// Run one round over `module`, answering whether the sequence has settled: whether the round changed nothing once values from outside are taken.
+    pub fn run(&mut self, module: &mut Module) -> bool {
+        // Name and time one pass, and record whether it fired. The two together are what separate the fixpoint's hypotheses: a pass that admits one candidate per call fires on as many rounds as it has candidates, while a pair undoing each other's work fires in lockstep for rounds neither needed.
+        macro_rules! pass {
+            ($name:literal, $pass:expr) => {{
+                let changed = curios_tracing::profile!($name => $pass);
+                curios_tracing::sample!($name, changed as u64);
+                // The growth ledger beside the fired ledger: what each pass left standing, so a size regression names its pass the way a time regression names its span.
+                curios_tracing::sample!(
+                    concat!($name, "::nodes"),
+                    module.live_nodes().count()
+                );
+                curios_tracing::sample!(
+                    concat!($name, "::conts"),
+                    module.live_continuations().count()
+                );
+                curios_tracing::sample!(concat!($name, "::cap"), module.nodes().len());
+                curios_tracing::sample!(concat!($name, "::values"), module.value_ids().count());
+                changed
+            }};
+        }
+
         let mut substitutions =
             curios_tracing::profile!("cps::known_values" => known_values(module));
-        if !values_taken {
+        if !self.values_taken {
             substitutions.retain(|_, atom| !matches!(atom, Atom::Value(_)));
         }
         let changed = pass!("cps::rewrite_atoms", rewrite_atoms(module, &substitutions))
@@ -155,7 +193,7 @@ pub fn optimize(module: &mut Module) {
             | pass!("cps::eliminate_dead_loops", eliminate_dead_loops(module));
         let inlined = pass!(
             "cps::inline_known_calls",
-            inline_known_calls(module, &mut known_function_budget)
+            inline_known_calls(module, &mut self.known_function_budget)
         );
         // Placement runs between inlining, which hands it the operation an inlined wrapper computed, and contification, which would turn a call it could move into a loop it cannot; and it reads what inlining left once the jumps inlining leaves into each call's resume are put in place, which the next round's shrink would do only after contification.
         let placed = (inlined && pass!("cps::shrink_inlined", shrink(module)))
@@ -166,20 +204,20 @@ pub fn optimize(module: &mut Module) {
             | pass!("cps::contify_calls", contify_calls(module))
             | pass!(
                 "cps::specialize_scc_calls",
-                specialize_scc_calls(module, &mut scc_clone_budget)
+                specialize_scc_calls(module, &mut self.scc_clone_budget)
             )
             // After the specializer, which copies a loop for a caller whose arguments it can then fold: what that leaves with several callers is copied for contification alone.
             | pass!(
                 "cps::separate_loop_entries",
-                separate_loop_entries(module, &mut entry_clone_budget)
+                separate_loop_entries(module, &mut self.entry_clone_budget)
             )
             | pass!(
                 "cps::specialize_call_patterns",
-                specialize_call_patterns(module, &mut branch_clone_budget)
+                specialize_call_patterns(module, &mut self.branch_clone_budget)
             )
             | pass!(
                 "cps::specialize_jump_patterns",
-                specialize_jump_patterns(module, &mut jump_clone_budget)
+                specialize_jump_patterns(module, &mut self.jump_clone_budget)
             )
             | pass!("cps::split_returns", split_returns(module))
             | pass!("cps::split_parameters", split_parameters(module))
@@ -189,33 +227,14 @@ pub fn optimize(module: &mut Module) {
             | pass!("cps::prune_unreachable", prune_unreachable(module));
         // Windows are virtualized only once everything else has settled, because a window split is irrevocable in a way no other rewrite here is: it records a group over every position the region spans, and a later region that transfers into one of those positions is declined whole. A region's extent is a fact of the *converged* graph — the continuations inlining, contification and specialization mint do not exist in the round that split a region they will turn out to flow into — so deciding it earlier measures something transient and then freezes it. `programs/walk_mirror_held_scan.crs` is the case: its walk's continuation is minted a round after the sub-region below it would be split, which would leave the walk slicing a fresh rope per character.
         let changed = changed || pass!("cps::split_windows", split_windows(module));
-        // Debug builds verify at each round boundary, so an invalid rewrite is named within one round of its pass instead of surfacing at the exit gate arbitrarily later. The boundary is the round and not the pass on purpose: mid-round states are transiently unscoped by design, and only the round's close, behind its prune, promises a structurally canonical module. The row-vocabulary clause is deliberately not part of that promise — `verify_structure` states why — so it is checked at the entry and exit gates alone.
-        #[cfg(debug_assertions)]
-        if let Err(error) = module.verify_structure() {
-            panic!("invalid high CPS at the close of round {round}: {error:?}");
+        if changed {
+            return false;
         }
-        if !changed {
-            if values_taken {
-                converged = Some(round);
-                break;
-            }
-            values_taken = true;
-        }
+        let settled = self.values_taken;
+        self.values_taken = true;
+
+        settled
     }
-    // A broken invariant like any other, as `ROUND_LIMIT` states: two passes undoing each other's work, whatever the program's size.
-    let rounds = converged.unwrap_or_else(|| {
-        panic!("the continuation optimizer did not settle within {ROUND_LIMIT} rounds")
-    });
-    curios_tracing::sample!("cps_optimize::rounds", rounds);
-
-    // Once the fixpoint has settled, each class of equal continuations is kept once: before it, a body the inliner would copy into each of its callers is merged first and copied again.
-    curios_tracing::profile!(
-        "cps::merge_equal_continuations" => merge_equal_continuations(module)
-    );
-
-    module
-        .verify()
-        .expect("invalid high CPS after optimization");
 }
 
 #[cfg(test)]

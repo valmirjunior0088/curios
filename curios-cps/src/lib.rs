@@ -34,8 +34,8 @@ pub use node::{
 };
 
 mod optimize;
-pub use optimize::optimize;
 use optimize::*;
+pub use optimize::{ROUND_LIMIT, Rounds, optimize};
 
 mod origin;
 use origin::*;
