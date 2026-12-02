@@ -36,7 +36,7 @@ use {
 pub struct DefEntry {
     term: Term,
     kind: Option<DefinitionKind>,
-    /// Whether the name is withheld: a proof its item published ([`curios_core::Definition::proof`]), or a name of an item whose recursion does not descend ([`curios_core::Totality::Unfounded`]). It stays bound to `term`, which is what says which group it is a member of, and unfolds to nothing.
+    /// Whether the name is withheld: a proof its item published ([`curios_core::Definition::proof`]), a name of an item whose recursion does not descend ([`curios_core::Totality::Unfounded`]), or a member its local group's turns withheld, in the group's tail ([`DefEntry::withheld`]). It stays bound to `term`, which is what says which group it is a member of, and unfolds to nothing.
     withheld: bool,
     /// The depth of the frame that defines the name: what a settlement reading the definition rests on ([`Frames::begin_reads`](super::Frames::begin_reads)). No part of what the definition is, so two definitions alike in all else are one.
     depth: usize,
@@ -77,6 +77,17 @@ impl DefEntry {
             term,
             kind,
             withheld,
+            depth: 0,
+        }
+    }
+
+    /// The entry of a member its local group's turns withheld, in the group's tail: bound to `term`, its projection out of the group, it unfolds to nothing and is read by value as its name, as it stands in the group's bodies.
+    pub fn withheld(term: Term) -> Self {
+        Self {
+            by_value: None,
+            term,
+            kind: None,
+            withheld: true,
             depth: 0,
         }
     }

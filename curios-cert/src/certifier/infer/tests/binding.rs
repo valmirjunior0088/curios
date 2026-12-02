@@ -189,14 +189,14 @@ fn a_recorded_position_is_stated_by_value() {
     }
 }
 
-/// The positions `term` records that reach a group, typed in `certifier`: each, with whether it reaches one that does not descend.
+/// The positions `term` records over a group, typed in `certifier`: each that holds one, or names a local, which in these fixtures is a member standing for nothing in its group's tail, with whether it reaches a group that does not descend.
 fn over_a_group(certifier: &mut Certifier, term: &Term) -> Vec<bool> {
     infer(certifier, term).expect("the term is typed");
     let (positions, _) = certifier.take_checked();
 
     positions
         .iter()
-        .filter(|position| position.term.has_group())
+        .filter(|position| position.term.has_group() || position.term.has_local_free())
         .map(|position| position.encloses_partial)
         .collect()
 }
@@ -305,9 +305,7 @@ fn a_member_not_known_to_terminate_stands_for_nothing_in_its_bodies() {
     );
 }
 
-/// A position in a group's tail that reaches the group says whether the group descends, as one over a `let`-bound group does: the type stated over `stuck` holds the group once it is read by value.
-///
-/// Mutation-checked: with a member bound as enclosing no such group, the type over `stuck` is recorded as reaching none.
+/// A position in a group's tail over a member of a group that does not descend says so, as one over a `let`-bound group does: `stuck`'s turn withholds it, so the type stated over it names a member that stands for nothing there and bears the group's mark.
 #[test]
 fn a_position_over_a_member_of_a_partial_group_says_so() {
     let mut certifier = certifier();

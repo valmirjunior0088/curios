@@ -324,11 +324,10 @@ impl<'s> Context<'s> {
         restated
     }
 
-    /// Record what each of `labels`, the bindings of a block that is ending, stands for, read by value while the block stands: a term recorded in the block names a binding by its label, and the erasure obligations read it as that value ([`Context::checked_labels`]).
-    pub(crate) fn record_labels(&mut self, labels: &[Free]) {
-        for label in labels {
-            let value = self.by_value(&Term::free_var(label));
-            self.underway.checked.record_label(*label, value);
+    /// Record what each of `labels`, the bindings of a block that is ending, stands for, each paired with that, by value: a term recorded in the block names a binding by its label, and the erasure obligations read it as that value ([`Context::checked_labels`]).
+    pub(crate) fn record_labels(&mut self, labels: &[(Free, Term)]) {
+        for (label, value) in labels {
+            self.underway.checked.record_label(*label, value.clone());
         }
     }
 

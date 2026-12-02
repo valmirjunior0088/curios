@@ -572,6 +572,71 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
     );
 }
 
+/// `b` calls itself at `n`, which `b(1)` reaches, and the group's tail states `Holds(b(1))`.
+const A_MEMBER_WITHHELD_IN_THE_TAIL: &str = r#"
+let /withheld : #BoolType =
+    #{node = Rec}
+    (let b: (n: #NatType) -> #BoolType =
+        (n: #NatType) =>
+            #{goal = #BoolType}
+            match n
+            | 0 =>
+                true
+            | k + 1 =>
+                b(n)
+            end;
+    let p: /std/Bool/Holds(b(1)) =
+        #{node = Variant}
+        /std/Bool/True/qed();
+    false);
+/std/Bool/False
+"#;
+
+// The tail reads a member as the group's bodies read it: `b`'s turn withholds it, so `Holds(b(1))` reads a `b` that stands for nothing and is no `True` for `qed` to inhabit, where `b` bound to its folded selection was unfolded at `b(1)` until the budget was spent. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_MEMBER_WITHHELD_IN_THE_TAIL}",
+        PROPOSITIONS,
+        A_MEMBER_WITHHELD_IN_THE_TAIL
+    ));
+
+    assert!(
+        verdicts
+            .iter()
+            .any(|verdict| verdict.name == Some(global("withheld"))
+                && matches!(verdict.error, Error::Mismatch { .. })),
+        "{verdicts:?}"
+    );
+}
+
+/// `g` calls `h`, which calls itself at `k`, and the group's tail matches on `g(n)`.
+const A_CALL_OF_A_MEMBER_WITHHELD: &str = r#"
+let /f: (n: #NatType) -> #NatType =
+    (n: #NatType) =>
+        #{node = Rec}
+        (let g: (k: #NatType) -> #NatType = (k: #NatType) => h(k)
+        and h: (k: #NatType) -> #NatType = (k: #NatType) => h(k);
+        #{goal = #NatType} match g(n) | 0 => 0 | _ + 1 => 1 end);
+/std/Bool/True/qed()
+"#;
+
+// A call of a member known that calls one withheld is a neutral in the tail: `g` is bound to its selection out of the members known to terminate, which names `h` by its local, standing for nothing. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\n${A_CALL_OF_A_MEMBER_WITHHELD}",
+        PROPOSITIONS,
+        A_CALL_OF_A_MEMBER_WITHHELD
+    ));
+
+    // The closing term proves `True` and not `False`, so it is all that is refused.
+    assert!(
+        verdicts.iter().all(|verdict| verdict.name.is_none()),
+        "{verdicts:?}"
+    );
+}
+
 /// `b` is a list of itself, and `c` a value of `b`.
 const A_GROUP_LISTING_ITSELF: &str = r#"
 let /listing : #NatType =

@@ -1025,16 +1025,25 @@ impl<'s> Certifier<'s> {
     ///
     /// **Nothing the certifier mints afterwards can be `name`.** A local a caller hands in was minted by a counter the certifier never saw, so the certifier's own is raised past it here, where it enters the context, rather than to a floor the caller computes. A binder the certifier minted itself is already below its counter, so raising it for one changes nothing. A local that is never assumed is refused before any judgment meets it (`curios_core::free_locals_of`).
     pub fn assume(&mut self, name: &Free, type_: &Term) {
+        self.assume_as(name, type_, false);
+    }
+
+    /// [`Certifier::assume`] for a member its group's turns withheld, in the group's tail: it stands for nothing there, as it does in the group's bodies, and what names it encloses a group that does not descend, which a position recorded of a term naming it bears ([`Certifier::record_checked`]).
+    pub(crate) fn assume_partial(&mut self, name: &Free, type_: &Term) {
+        self.assume_as(name, type_, true);
+    }
+
+    fn assume_as(&mut self, name: &Free, type_: &Term, partial: bool) {
         self.spend.reserve(name.index());
         // A re-typed local is what a remembered sort of a type naming it was read off, and what a comparison that looked its type up was decided by.
-        if self.scope.assume(name, type_) {
+        if self.scope.assume(name, type_, partial) {
             self.memos.begin_equations();
         }
     }
 
     /// Open a `let`'s binder: [`Certifier::assume`] for a local that stands for `value`, which the caller has checked at `type_` — `encloses_partial` saying that check enclosed a group that does not descend.
     ///
-    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and a recursive group's tail binds each member its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
+    /// **Binding over a local that stood for nothing reads it again wherever the scope named it.** An arm binds each variable its case solves over the binder that opened it, and a recursive group's tail binds each member its turns found known to terminate over the local its bodies were checked over; what the scope already holds of other locals — a type, a `let`'s value — was taken while the local stood for nothing, and may name it. Every local whose type names it is assumed again at that type with the value substituted, and every `let` whose value names it bound again ([`Certifier::read_again`]), here rather than by a caller, so no binding leaves the scope holding a term that hands reduction a `let`-bound name, which reduction refuses to meet.
     ///
     /// **A `let` is bound for typing and read by value by everything else.** The tail is typed over the binder, so a value named twice is typed once; a variable is typed by the binder's type. Whatever reads a term for more than its type is handed the term with the name unfolded ([`Certifier::by_value`]), which is the term a substituted `let` leaves, so reduction's tables, an arm's equations, the recorded positions and the graded calls are keyed and read as they are where a `let` is substituted. The local stands for one value for as long as its opening does, so what the typing tables remember of a term naming it stays true while its binder stands — the life they have.
     pub(crate) fn bind(&mut self, name: &Free, type_: &Term, value: &Term, encloses_partial: bool) {
@@ -1304,7 +1313,7 @@ impl<'s> Certifier<'s> {
 
         let classified = erased_half(self, type_);
         let erased = self.positions.settle(classified)?;
-        // A position is read for what its term reaches, and a `let`-bound local's name says nothing of what it stands for: the term is recorded by value, with whether a value it names enclosed a group that does not descend — the group was typed where the `let` binds it, not inside this term.
+        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term.
         let filed = self.by_value(term);
         let position = self.positions.push(&filed, erased);
         if self.scope.names_partial(term) {

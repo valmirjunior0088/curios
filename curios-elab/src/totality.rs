@@ -576,12 +576,12 @@ impl Turns {
         self.refuse_where_owed(context, &|_| false, site)
     }
 
-    /// Once every turn is taken and what the bodies parked is retried. Every turn is taken again over the bodies as they stand now: a solution found since a member's turn may have given its body a call, so the members withheld are the ones the certifier withholds over the terms this group closes to. With one withheld, the group owes descent where a member's type yields a sort, or waits on a member withheld, which may be a sort once that member's value is and never will be read.
+    /// Once every turn is taken and what the bodies parked is retried, answering which members are known to terminate. Every turn is taken again over the bodies as they stand now: a solution found since a member's turn may have given its body a call, so the members withheld are the ones the certifier withholds over the terms this group closes to. With one withheld, the group owes descent where a member's type yields a sort, or waits on a member withheld, which may be a sort once that member's value is and never will be read.
     pub fn close(
         &self,
         context: &mut Context,
         site: &dyn Fn(&[usize]) -> ErasedSite,
-    ) -> Result<(), Error> {
+    ) -> Result<Vec<bool>, Error> {
         let bodies = self
             .bodies
             .iter()
@@ -599,7 +599,7 @@ impl Turns {
             .map(|member| (self.names[member], self.slots[member]))
             .collect::<Vec<_>>();
         if withheld.is_empty() {
-            return Ok(());
+            return Ok(known);
         }
 
         let names_withheld = |reduced: Option<&Term>| {
@@ -612,7 +612,9 @@ impl Turns {
                 })
             })
         };
-        self.refuse_where_owed(context, &names_withheld, site)
+        self.refuse_where_owed(context, &names_withheld, site)?;
+
+        Ok(known)
     }
 
     /// Whether member `index` is known to terminate at its turn, over `bodies` with `known` the members known before it.

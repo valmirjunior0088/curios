@@ -13,8 +13,8 @@ use {
     curios_core::{
         Advance, ArgumentSite, Bang, Bound, CalleeId, Extent, Field, Free, Func, Global, HeadKey,
         Infix, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, NumLit, Numeral, Probe,
-        Proj, Rec, Subterm, Telescope, Term, Transient, WitnessKey, WitnessOrigin, WitnessRole,
-        method_labels,
+        Proj, Rec, RecGroup, Subterm, Telescope, Term, Transient, WitnessKey, WitnessOrigin,
+        WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
     std::collections::BTreeMap,
@@ -77,8 +77,12 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
             .map(|(label, _, value)| (*label, value.clone()))
             .collect::<Vec<_>>();
         let tail_type = leaving(context, tail_type, &values);
-        // What the block recorded names a binding by its label, which says nothing of what it stands for: the obligations read it as its value.
-        context.record_labels(&triples.iter().map(|(label, ..)| *label).collect::<Vec<_>>());
+        // What the block recorded names a binding by its label, which says nothing of what it stands for: the obligations read it as its value, by value while the block stands.
+        let read = triples
+            .iter()
+            .map(|(label, ..)| (*label, context.by_value(&Term::free_var(label))))
+            .collect::<Vec<_>>();
+        context.record_labels(&read);
 
         // Materialized before the block closes, as a group is: a committed solution substituted here is captured in its own size, where its occurrence would have the capture walk a spine as long as the scope it was born in. Tolerant, so what is not yet committed waits for the final zonk.
         let triples = triples
@@ -179,7 +183,7 @@ pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Te
         }
         context.retry_parked()?;
         // Before the members are defined and the tail elaborated: a local `let Bad: Type = (Bad) -> False;` unfolds without end at its first use, which is in that tail.
-        turns.close(context, &site)?;
+        let known = turns.close(context, &site)?;
 
         // Materialize before the group closes, as `elaborate_module_rec` does for the same reason: `Term::rec` captures the member names, so anything a committed solution still spells as a slot must become that name *here*, while the capture below can still bind it. Substituting afterwards would insert a name whose binder the capture had already consumed and whose frame has popped. Tolerant on purpose — it fixes only what is committed and leaves the rest for the final zonk, so materializing early can lose nothing.
         let types_elaborated = types_elaborated
@@ -206,23 +210,44 @@ pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Te
             Subterm::Rec(rec) => rec.into_parts().0,
             _ => unreachable!("let constructs a recursive block"),
         };
+        // A member is read in the tail as the group's bodies read it, as the certifier reads it (`curios-cert`'s `infer`, its `Rec` arm): one known to terminate as its selection out of the members known to terminate, which of a group that descends is its projection out of the group, and one withheld as nothing, as an item's member filed `Unfounded` is past its item. Read as its projection, a member withheld unfolds a loop wherever the tail reduces a call of it, or of a member known that calls it. The withheld are defined first, since a selection names them and is read by value where it is defined.
         for (index, (label, type_)) in labels.iter().zip(&types_elaborated).enumerate() {
             context.reassume(label, type_);
-            context.define(label, &Term::rec_proj(group.clone(), index), None);
+            if !known[index] {
+                context.define_withheld(label, &Term::rec_proj(group.clone(), index));
+            }
+        }
+        let known_group = RecGroup::closing(
+            triples
+                .iter()
+                .zip(&known)
+                .filter(|(_, known)| **known)
+                .map(|(triple, _)| triple.clone())
+                .collect(),
+        );
+        let selections = known_group.members();
+        for (label, selection) in labels
+            .iter()
+            .zip(&known)
+            .filter(|(_, known)| **known)
+            .map(|(label, _)| label)
+            .zip(&selections)
+        {
+            context.define(label, selection, None);
         }
 
         let tail = rec.tail().open(&label_refs);
         let (tail_elaborated, tail_type) = elaborate(context, &tail, mode)?;
         let tail_type = reduce_with(context, &tail_type)?;
-        // A member is read as its projection out of the group, which is what its label is defined as.
+        // A member leaves the block as its projection out of the group, which needs nothing in scope.
         let values = labels
             .iter()
             .enumerate()
             .map(|(index, label)| (*label, Term::rec_proj(group.clone(), index)))
             .collect::<Vec<_>>();
         let tail_type = leaving(context, tail_type, &values);
-        // What the tail recorded names a member by its label, a local that holds no group: the obligations read it as the member's projection out of the group.
-        context.record_labels(&labels);
+        // What the tail recorded names a member by its label, a local that holds no group: the obligations read it as the member's projection out of the group, which encloses the group whether or not the member is withheld.
+        context.record_labels(&values);
 
         Ok((Term::rec(triples, tail_elaborated), tail_type))
     })

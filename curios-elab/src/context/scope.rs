@@ -295,6 +295,14 @@ impl<'s> Context<'s> {
         self.define_entry(*name, DefEntry::new(term.clone(), kind.cloned()));
     }
 
+    /// Define the local `name` as a member its group's turns withheld, in the group's tail ([`DefEntry::withheld`]): `term` is its projection out of the group, which reduction never unfolds it to.
+    pub(crate) fn define_withheld(&mut self, name: &Free, term: &Term) {
+        self.fresh_or_redefined(self.typing.frames.is_defined(name), Mention::Local(*name));
+        self.typing
+            .frames
+            .define(*name, DefEntry::withheld(term.clone()));
+    }
+
     /// Define `name` as a published item binds it: [`Context::define`], under the kind it is written as, which a name its item makes rather than holds has none of, and where `withheld`, to a term no reduction unfolds it to — a proof's ([`curios_core::Definition::proof`]), or an `Unfounded` item's name's ([`Context::withhold_unfounded`]). Until its item is published a proof unfolds as any definition does, which is what its own check reads it by.
     pub(super) fn define_published(
         &mut self,

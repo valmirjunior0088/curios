@@ -1,4 +1,4 @@
-//! A recursive group's members as its signatures and bodies read them: each by value once its turn finds it known to terminate, and standing for nothing until then, both checkers alike.
+//! A recursive group's members as its signatures, bodies and tail read them: each by value once its turn finds it known to terminate, and standing for nothing until then, both checkers alike.
 //!
 //! The rule is `curios-cert`'s README, *A member is read by value once it is known to terminate*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
@@ -81,6 +81,56 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
     .by_elaborator_in("/outer", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(b(0))")
     });
+}
+
+// The tail reads a member as the group's bodies read it: `b(n)` calls itself at `n`, so its turn withholds it, and the tail's `Holds(b(1))` reads a `b` that stands for nothing, where by its projection out of the group it would unfold `b(1)` without end. The control's `b` descends, so its turn finds it known and the tail reads `b(1)` as the `true` it is.
+#[test]
+fn a_member_withheld_stands_for_nothing_in_its_groups_tail() {
+    control(
+        r#"
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
+
+        pub let outer(_: Nat) -> Bool =>
+            let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end;
+            let _: Holds(b(1)) = True/qed();
+            false;
+
+        print("")
+        "#,
+        b"",
+    )
+    .refused(&[("| k + 1 => b(k) end", "| _ + 1 => b(n) end")])
+    .by_elaborator_in("/outer", |error| {
+        matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "/sys/Bool/True" && pinned(expected) == "/sys/Bool/Holds(b(1))")
+    });
+}
+
+// A call of a member withheld is a neutral in the tail, a scrutinee included, and so is a call of a member known that calls one: `g`'s turn finds it known, its body calling an `h` that stands for nothing, and `h`'s withholds it. Read by its projection out of the group, either call was unfolded until the declaration's budget was spent.
+#[test]
+fn a_call_of_a_member_withheld_is_no_redex_in_its_groups_tail() {
+    let alone = r#"
+        use /std/{Nat, print}
+
+        pub let f(n: Nat) -> Nat =>
+            let g(k: Nat) -> Nat => g(k);
+            match g(n) | 0 => 0 | _ + 1 => 1 end;
+
+        print("ok")
+        "#;
+    assert_eq!(run(alone), b"ok");
+
+    let beside_one_known = r#"
+        use /std/{Nat, print}
+
+        pub let f(n: Nat) -> Nat =>
+            let g(k: Nat) -> Nat => h(k)
+            and h(k: Nat) -> Nat => h(k);
+            match g(n) | 0 => 0 | _ + 1 => 1 end;
+
+        print("ok")
+        "#;
+    assert_eq!(run(beside_one_known), b"ok");
 }
 
 // `b` calls itself with nothing below, so its turn withholds it and nothing unfolds it: the group, whose `b` is a type, is named for not descending before `c`'s body would unfold `b` into a list of itself without end. The control declares `b` apart, a list of `Nat`.

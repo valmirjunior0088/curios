@@ -189,7 +189,7 @@ pub fn define_as_stated(
     }
 }
 
-/// Check every member of `group` against its declared type, then run `within` with the members in scope. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
+/// Check every member of `group` against its declared type, then run `within` with the members in scope, beside what each is read as in the group's bodies: its selection out of the members known to terminate, or `None` for one withheld, which stands for nothing. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
 ///
 /// Each member is assumed under a *fresh binder identity* rather than opened over the group's own folded spelling. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked, and what stops checking a body from re-entering the check it is already inside. `within` runs within that scope, because a `rec` tail sees the members too; the names retract on every path out, so what the caller returns must not mention them.
 ///
@@ -200,7 +200,7 @@ pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
     outside: Option<&[Term]>,
-    within: impl FnOnce(&mut Certifier, &[Free]) -> Result<R, Error>,
+    within: impl FnOnce(&mut Certifier, &[Free], &[Option<Term>]) -> Result<R, Error>,
 ) -> Result<R, Error> {
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
@@ -261,15 +261,14 @@ pub fn check_group<R>(
                 .collect(),
         );
         let mut selections = known_group.members().into_iter();
-        certifier.read_known(
-            known
-                .iter()
-                .map(|known| match known {
-                    true => selections.next(),
-                    false => None,
-                })
-                .collect(),
-        );
+        let readings = known
+            .iter()
+            .map(|known| match known {
+                true => selections.next(),
+                false => None,
+            })
+            .collect::<Vec<_>>();
+        certifier.read_known(readings.clone());
 
         // A group owes descent where a member is a proof or its type yields a sort, read as the bodies read it. A type stuck on a member withheld may be a sort once that member's value is, which nothing will read, so it owes descent as well.
         let withheld = names
@@ -326,7 +325,7 @@ pub fn check_group<R>(
             return Err(error);
         }
 
-        within(certifier, &names)
+        within(certifier, &names, &readings)
     })
 }
 
@@ -364,7 +363,7 @@ pub fn check_rec_group(
             .iter()
             .map(|(name, _)| Term::instance(*name, universes.identity_instance()))
             .collect::<Vec<_>>();
-        check_group(certifier, group, Some(&declared), |_, _| Ok(()))?;
+        check_group(certifier, group, Some(&declared), |_, _, _| Ok(()))?;
 
         for (index, proof) in proofs.iter_mut().enumerate() {
             *proof = *proof && bears_proof(certifier, &group.member_type(index)).unwrap_or(false);
