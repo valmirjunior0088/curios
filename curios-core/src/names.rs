@@ -372,7 +372,7 @@ pub struct Free(Mint);
 impl Free {
     /// A local binder with identity `index`, rendering as `hint`.
     ///
-    /// An index means something within the declaration that minted it and nowhere else: the lowering and the elaborator share one space per declaration, the elaborator's counter starting above the lowering's count ([`Mints::binders`]), and no stored term carries one.
+    /// An index means something within the declaration that minted it and nowhere else: the lowering and the elaborator share one space per declaration, the elaborator's counter starting above the lowering's count ([`Mints::binders`]). Of the terms that are stored, the types a declaration's record keeps of its written places and its written binders alone carry one. There it is the local's place in the order the type's locals first appear in it, which tells two of one hint apart within that type and means nothing outside it.
     pub fn local(index: u64, hint: Option<&str>) -> Self {
         Free(Mint::new(index, hint))
     }
@@ -392,6 +392,11 @@ impl Free {
             hint,
             written: None,
         })
+    }
+
+    /// This local under the identity `index`, its hint and its written place kept.
+    pub fn numbered(&self, index: u64) -> Self {
+        Free(Mint { index, ..self.0 })
     }
 
     /// The raw counter behind the binder's identity.

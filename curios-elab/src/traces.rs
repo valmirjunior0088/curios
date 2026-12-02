@@ -17,8 +17,8 @@ use {
     crate::{Answered, Question},
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted, candidate_name},
     curios_core::{
-        Applications, Extent, Global, Lint, Order, ParameterField, Sharing, Term, Totality, Trace,
-        Variance, WitnessKey, WrittenBinder,
+        Applications, Bound, Extent, Free, Global, Lint, Order, ParameterField, Sharing, Subterm,
+        Term, Totality, Trace, Var, Variance, Visit, WitnessKey, WrittenBinder,
     },
     std::{
         cell::OnceCell,
@@ -51,12 +51,31 @@ pub struct Concluded {
     pub classified: Vec<(Global, Classified)>,
     /// The binder lints of its written sites, decided as it is filed ([`binder_lints`](crate::binder_lints)): each site the lowering found no written name reads, less every binder a proof it wrote read, worded by what each site binds. Placed by the extents of its text, which a record is reused only beside, since a lowered item's digest holds them and a declaration lowered again is elaborated again.
     pub lints: Vec<Lint>,
-    /// The type each written place of its text settled at, one a place, with the written binder a local there reads ([`SettledPlace`]): what a question about a place answers a term with. Placed as `lints` are.
+    /// The type each written place of its text settled at, one a place, with the written binder a local there reads ([`SettledPlace`]): what a question about a place answers a term with, as `recorded` writes it. Placed as `lints` are.
     pub settled: Vec<SettledPlace>,
-    /// The type each written binder of its text was opened at: what a local answers where it is bound.
+    /// The type each written binder of its text was opened at, as `recorded` writes it: what a local answers where it is bound.
     pub binders: Vec<(WrittenBinder, Term)>,
     /// What each word of its text elaboration resolved names, where it is written, one a place ([`Resolved`]): a pattern's constructor, a field's label. What a question about a place answers such a word with. Placed as `lints` are.
     pub resolved: Vec<(Extent, Resolved)>,
+}
+
+/// `type_` as a declaration's record keeps it ([`Concluded::settled`], [`Concluded::binders`]): its locals numbered in the order they first appear in it, each under its hint. A local's number is how many its declaration had minted before it, so the same type read off two elaborations that minted differently is two terms, where a record kept for what it says is one.
+pub fn recorded(type_: &Term) -> Term {
+    let mut numbered = HashMap::<Free, Free>::new();
+    // A variable in a metavariable's spine is asked of this hook alone, so each is numbered here. Memoized on node identity: the first visit numbers a node's locals, and every later one would answer the same.
+    let mut visit = Visit::rewriting_shared(
+        move |_, var| {
+            let local = var.as_free()?;
+            let next = numbered.len() as u64;
+            let local = *numbered
+                .entry(*local)
+                .or_insert_with(|| local.numbered(next));
+            Some(Subterm::Var(Var::free(local)))
+        },
+        Box::new(|_, term: &Term| (!term.has_local_free()).then(|| term.clone())),
+    );
+
+    type_.traverse(&mut visit)
 }
 
 /// What a word a declaration writes names, where elaboration resolved it rather than the lowering ([`Concluded::resolved`]): a declaration — the constructor a pattern's tag names, the method a concept's field label names — or a structure's field, by its label, which no declaration is.

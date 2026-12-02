@@ -1,6 +1,6 @@
 //! Who asked what, read backwards off a unit's traces.
 
-use {super::*, curios_common::Qualifier};
+use {super::*, curios_common::Qualifier, curios_core::MetavarOrigin};
 
 fn named(segments: &[&str]) -> Global {
     Global::Authored(Qualifier::from(segments.iter().copied()))
@@ -94,4 +94,26 @@ fn parts_meet_where_they_share_one() {
     assert!(!read.meets(Parts::KIND));
     assert!(read.meets(Parts::ALL));
     assert_eq!(Parts::of(&Question::Lemmas), None);
+}
+
+/// A recorded type numbers its locals in the order they first appear in it, whatever their own numbers were, each keeping its hint: two of one hint stay two, and one that only a metavariable's spine names is numbered with the rest.
+///
+/// Mutation-checked: with `recorded`'s term hook handing a metavariable back whole, the locals in its spine keep their own numbers.
+#[test]
+fn a_recorded_type_numbers_its_locals_by_first_appearance() {
+    let [early, late, spined] = [(3, "n"), (8, "n"), (40, "m")]
+        .map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
+    let hole = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![early.clone(), spined]);
+    let read = recorded(&Term::apply(late.clone(), [early, hole, late]));
+
+    let [first, second, third] = [(0, "n"), (1, "n"), (2, "m")]
+        .map(|(index, hint)| Term::free_var(&Free::local(index, Some(hint))));
+    let hole = Term::metavar_birthed(0, MetavarOrigin::Hole, vec![second.clone(), third]);
+    assert_eq!(read, Term::apply(first.clone(), [second, hole, first]));
+    let hints = read
+        .mentions()
+        .locals()
+        .map(|local| local.hint().map(str::to_string))
+        .collect::<Vec<_>>();
+    assert_eq!(hints, ["n", "n", "m"].map(|hint| Some(hint.to_string())));
 }

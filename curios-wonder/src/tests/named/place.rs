@@ -55,6 +55,8 @@ const LOCAL: &str = "let twice(n: /std/Nat) -> /std/Nat => n + n;\nlet four: /st
 
 const NAMED: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let inner(taken: /std/Nat) -> /std/Nat => taken;\n    inner(given);\n/std/print(\"\")";
 
+const TWO_OF_ONE_NAME: &str = "let outer(n: /std/Nat, v: /std/Vec(/std/Nat, n)) -> /std/Nat =>\n    let inner(n: /std/Nat, w: /std/Vec(/std/Nat, n)) -> /std/Nat =>\n        let both = (v, w);\n        n;\n    inner(n, v);\n/std/print(\"\")";
+
 const GROUP: &str = "let outer(given: /std/Nat) -> /std/Nat =>\n    let left(k: /std/Nat) -> /std/Nat => right(k)\n    and right(m: /std/Nat) -> /std/Nat => m;\n    left(given);\n/std/print(\"\")";
 
 const TELESCOPE: &str = "induct Shape(A: Type): Type\n| circle(radius: A)\nend\nlet apply(f: (x: /std/Nat) -> /std/Nat) -> /std/Nat => f(1);\n/std/print(\"\")";
@@ -178,6 +180,22 @@ fn a_locals_type_is_spelled_with_its_own_binders_names() {
     };
 
     assert_eq!(read, Some("(taken: /std/Nat) -> /std/Nat".to_string()));
+}
+
+/// A type that names two locals of one name spells them apart, though each declaration's record numbers a type's locals anew: the numbers are what tells the two apart.
+///
+/// Mutation-checked: with `recorded` (`curios-elab/src/traces.rs`) numbering every local nought, both are spelled `n`.
+#[test]
+fn a_type_that_names_two_locals_of_one_name_spells_them_apart() {
+    let both = match at(TWO_OF_ONE_NAME, "both", 0, 0).map(|answer| answer.stands) {
+        Some(Stands::Local { type_, .. }) => type_,
+        stands => panic!("no local stands there: {stands:?}"),
+    };
+
+    assert_eq!(
+        both,
+        Some("{/std/Vec(/std/Nat, n), /std/Vec(/std/Nat, n2)}".to_string())
+    );
 }
 
 /// A local group's member answers as a `let`'s binder does: where the group declares it, where a sibling reads it and where the block's tail reads it, each with where it is bound and the type it was opened at.

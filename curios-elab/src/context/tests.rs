@@ -4,6 +4,7 @@ mod awaiting;
 mod held;
 mod need;
 mod publishing;
+mod recording;
 mod restriction;
 mod retry;
 mod rollback;

@@ -8,7 +8,7 @@ use {
     super::Spend,
     crate::{
         Context, HeldFrames, LINT_ALLOWANCE, Mode, Resolved, SettledPlace, SiteClass, Traces,
-        binder_lints, elaborate, reduce_with, zonk_solved_term_metas,
+        binder_lints, elaborate, recorded, reduce_with, zonk_solved_term_metas,
     },
     curios_core::{
         Definitions, Extent, FieldLabel, Global, HeadKey, Lint, Subterm, Term, WitnessKey,
@@ -232,7 +232,7 @@ impl Context<'_> {
         for (binder, type_) in opened {
             if !binders.iter().any(|(written, _)| *written == binder) {
                 let type_ = zonk_solved_term_metas(self, &type_);
-                binders.push((binder, type_));
+                binders.push((binder, recorded(&type_)));
             }
         }
 
@@ -241,6 +241,10 @@ impl Context<'_> {
 
     /// Keep `settled`, what the item published now settled at its written places, for the record of the declaration it belongs to.
     pub(crate) fn keep_settled(&mut self, settled: impl IntoIterator<Item = SettledPlace>) {
+        let settled = settled.into_iter().map(|settled| SettledPlace {
+            type_: recorded(&settled.type_),
+            ..settled
+        });
         self.underway.settled.extend(settled);
     }
 
