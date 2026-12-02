@@ -350,9 +350,9 @@ let passing(
         cut =
             Eq/subst(
                 (b: Bytes) =>
-                    (q: Holds(Bytes/length(passed) <= Bytes/length(b))) -> Eq()(
-                        Bytes/drop(b, Bytes/length(passed), @q),
-                        t),
+                    (
+                        q: Holds(Bytes/length(passed) <= Bytes/length(b)),
+                    ) -> Eq()(Bytes/drop(b, Bytes/length(passed), @q), t),
                 Eq/sym(e),
                 (_) => Eq/refl())(
                 room));

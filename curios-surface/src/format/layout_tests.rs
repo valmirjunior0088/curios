@@ -14,6 +14,46 @@ fn canonical_within_width(source: &str) -> String {
     output
 }
 
+/// A concept method, a function type and a lambda past the width break their parameters as a `let`'s do: a trailing comma, the closer on a line of its own and the arrow after it, so a parameter added later is one line and the arrow never hugs a closer four lines down.
+#[test]
+fn a_method_a_function_type_and_a_lambda_break_their_parameters_as_a_let_does() {
+    let source = "pub concept Laws(A: Type): pub Prop {\n    trans(a: A, b: A, c: A, Holds(Ordering/is_le(ord(a, b))), Holds(Ordering/is_le(ord(b, c)))) -> Holds(Ordering/is_le(ord(a, c))),\n}\nlet step(f: (first: Nat, second: Nat, third: Holds(first < second), fourth: Holds(second < third)) -> Holds(first < third)) -> Nat => 0;\nlet f = (first_argument: Nat, second_argument: Nat, third_argument: Nat, fourth_argument: Nat, fifth_argument: Nat) => first_argument + second_argument;\n()\n";
+    assert_eq!(
+        canonical_within_width(source),
+        concat!(
+            "pub concept Laws(A: Type): pub Prop {\n",
+            "    trans(\n",
+            "        a: A,\n",
+            "        b: A,\n",
+            "        c: A,\n",
+            "        Holds(Ordering/is_le(ord(a, b))),\n",
+            "        Holds(Ordering/is_le(ord(b, c))),\n",
+            "    ) -> Holds(Ordering/is_le(ord(a, c))),\n",
+            "}\n",
+            "\n",
+            "let step(\n",
+            "    f: (\n",
+            "        first: Nat,\n",
+            "        second: Nat,\n",
+            "        third: Holds(first < second),\n",
+            "        fourth: Holds(second < third),\n",
+            "    ) -> Holds(first < third),\n",
+            ") -> Nat =>\n",
+            "    0;\n",
+            "\n",
+            "let f =\n",
+            "    (\n",
+            "        first_argument: Nat,\n",
+            "        second_argument: Nat,\n",
+            "        third_argument: Nat,\n",
+            "        fourth_argument: Nat,\n",
+            "        fifth_argument: Nat,\n",
+            "    ) => first_argument + second_argument;\n",
+            "()\n",
+        )
+    );
+}
+
 #[test]
 fn a_wire_literal_packs_byte_runs_and_separates_every_spread() {
     let source = "let wire = 0x[0x00, 0x55, 0xFD, 0xFE, 0x02, 0xFD, 0x55, 0xFE, 0xFD, 0x01, 0x55, 0xFE, ..Bytes/replicate(36, 0), 0x55, 0xFE, 0x03, ..Bytes/drop(fixture, 2), 0xFE, 0x02, ..fixture];\n()\n";

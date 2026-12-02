@@ -30,7 +30,8 @@ pub concept Lawful(A: Type, use Ord(A)): pub Prop {
         b: A,
         c: A,
         Holds(Ordering/is_le(ord(a, b))),
-        Holds(Ordering/is_le(ord(b, c)))) -> Holds(Ordering/is_le(ord(a, c))),
+        Holds(Ordering/is_le(ord(b, c))),
+    ) -> Holds(Ordering/is_le(ord(a, c))),
     --- Two values `ord` answers `eq` at are one.
     eq(a: A, b: A, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b),
     --- `<` is `ord` answering `lt`.

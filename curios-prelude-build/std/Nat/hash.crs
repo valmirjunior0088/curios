@@ -53,9 +53,9 @@ let from_count(
     Nat/descend(
         (m: Nat) => m,
         (m) =>
-            (l: Nat) -> Eq()(
-                from(m, l),
-                0x[..first(l + rank(m), top(m), @top_below(m)), ..rest(m)]),
+            (
+                l: Nat,
+            ) -> Eq()(from(m, l), 0x[..first(l + rank(m), top(m), @top_below(m)), ..rest(m)]),
         (m, ih) =>
             (l) =>
                 match m < 16
@@ -97,8 +97,11 @@ let top_mono(
     Nat/descend(
         (m: Nat) => m,
         (m) =>
-            (b: Nat, le: Holds(m <= b), ranks: Holds(rank(m) == rank(b))) -> Holds(
-                top(m) <= top(b)),
+            (
+                b: Nat,
+                le: Holds(m <= b),
+                ranks: Holds(rank(m) == rank(b)),
+            ) -> Holds(top(m) <= top(b)),
         (m, ih) =>
             (b, le, ranks) =>
                 match m < 16
@@ -132,8 +135,10 @@ let first_ranks(
     Nat/descend(
         (m: Nat) => m,
         (l) =>
-            (lb: Nat, under: Holds(l < lb)) -> Holds(
-                Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
+            (
+                lb: Nat,
+                under: Holds(l < lb),
+            ) -> Holds(Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
         (l, ih) =>
             (lb, under) =>
                 match l < 7
@@ -177,8 +182,10 @@ let first_tops(
     Nat/descend(
         (m: Nat) => m,
         (l) =>
-            (lb: Nat, ranks: Holds(l == lb)) -> Holds(
-                Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
+            (
+                lb: Nat,
+                ranks: Holds(l == lb),
+            ) -> Holds(Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
         (l, ih) =>
             (lb, ranks) =>
                 match l < 7
@@ -224,8 +231,10 @@ let first_same(
     Nat/descend(
         (m: Nat) => m,
         (l) =>
-            (lb: Nat, ranks: Holds(l == lb)) -> Holds(
-                Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
+            (
+                lb: Nat,
+                ranks: Holds(l == lb),
+            ) -> Holds(Bytes/ord/below(0x[..first(l, ta), ..s], 0x[..first(lb, tb), ..u])),
         (l, ih) =>
             (lb, ranks) =>
                 match l < 7
@@ -281,7 +290,8 @@ let tails(
                 b: Nat,
                 under: Holds(m < b),
                 ranks: Holds(rank(m) == rank(b)),
-                tops: Holds(top(m) == top(b))) -> Holds(Bytes/ord/below(rest(m), rest(b))),
+                tops: Holds(top(m) == top(b)),
+            ) -> Holds(Bytes/ord/below(rest(m), rest(b))),
         (m, ih) =>
             (b, under, ranks, tops) =>
                 match m < 16

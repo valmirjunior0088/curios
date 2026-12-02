@@ -12,24 +12,28 @@ let /m: (
     p:
         #{node = InductType, universes = {levels = [v]}}
         /TEq()(#{level = u} Type, #{level = u} Type),
-    n: #NatType) -> #{level = v} Type =
+    n: #NatType,
+) -> #{level = v} Type =
     (
         p:
             #{node = InductType, universes = {levels = [v]}}
             /TEq()(#{level = u} Type, #{level = u} Type),
-        n: #NatType) =>
+        n: #NatType,
+    ) =>
         (
             #{node = Rec}
             (let g: (
                 q:
                     #{node = InductType, universes = {levels = [v]}}
                     /TEq()(#{level = u} Type, #{level = u} Type),
-                k: #NatType) -> #{level = v} Type =
+                k: #NatType,
+            ) -> #{level = v} Type =
                 (
                     q:
                         #{node = InductType, universes = {levels = [v]}}
                         /TEq()(#{level = u} Type, #{level = u} Type),
-                    k: #NatType) =>
+                    k: #NatType,
+                ) =>
                     #{goal = #{level = v} Type}
                     match k
                     | 0 => #{goal = #{level = v} Type} match q | trefl(@C) => C end
@@ -41,14 +45,16 @@ let /lowered: (
     n: #NatType,
     x: (#{universes = {levels = [1, 2]}} /m)(
         (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type),
-        n)) -> (#{universes = {levels = [0, 2]}} /m)(
+        n),
+) -> (#{universes = {levels = [0, 2]}} /m)(
     (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type),
     n) =
     (
         n: #NatType,
         x: (#{universes = {levels = [1, 2]}} /m)(
             (#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type),
-            n)) => x;
+            n),
+    ) => x;
 
 let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
     (A: #{level = 1} Type) => /lowered(0, A);
@@ -81,12 +87,14 @@ let /tr: (
     x: #{node = InductType} /Fam(),
     y: #{node = InductType} /Fam(),
     e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
-    h: /NotSelf(x)) -> /NotSelf(y) =
+    h: /NotSelf(x),
+) -> /NotSelf(y) =
     (
         x: #{node = InductType} /Fam(),
         y: #{node = InductType} /Fam(),
         e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
-        h: /NotSelf(x)) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
+        h: /NotSelf(x),
+    ) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
 
 let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
     (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);

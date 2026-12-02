@@ -26,16 +26,16 @@ let /open: (
         /D(
             #{node = InductType} /E(),
             #{node = InductType} /E(),
-            /TEq/trefl(@#{node = InductType} /E()))) -> (x: #{node = InductType} /E()) ->
-    #{node = InductType}
-    /Void() =
+            /TEq/trefl(@#{node = InductType} /E())),
+) -> (x: #{node = InductType} /E()) -> #{node = InductType} /Void() =
     (
         d:
             #{node = InductType}
             /D(
                 #{node = InductType} /E(),
                 #{node = InductType} /E(),
-                /TEq/trefl(@#{node = InductType} /E()))) =>
+                /TEq/trefl(@#{node = InductType} /E())),
+    ) =>
         #{goal = (x: #{node = InductType} /E()) -> #{node = InductType} /Void()}
         match d | c(f) => f end;
 

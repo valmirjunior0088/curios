@@ -18,7 +18,11 @@ let /loops: (c: #BoolType) -> #BoolType =
         | true => #BoolXor(/outer(/make((x: #NatType) => /loops(c))), true)
         end;
 
-let /case: (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType) ->
+let /case: (
+    c: #BoolType,
+    h: /sys/Bool/Holds(c),
+    X: (y: #BoolType) -> #BoolType,
+) ->
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
     /std/Eq/Eq(#BoolType)(
         #{goal = #BoolType} match c | false => true | true => X(c) end,
@@ -43,7 +47,10 @@ let /case: (c: #BoolType, h: /sys/Bool/Holds(c), X: (y: #BoolType) -> #BoolType)
                 @X(true))
         end;
 
-let /step: (c: #BoolType, h: /sys/Bool/Holds(c)) ->
+let /step: (
+    c: #BoolType,
+    h: /sys/Bool/Holds(c),
+) ->
     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
     /std/Eq/Eq(#BoolType)(/loops(c), #BoolXor(/loops(c), true)) =
     (c: #BoolType, h: /sys/Bool/Holds(c)) =>
@@ -53,12 +60,14 @@ let /no: (
     b: #BoolType,
     e:
         #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-        /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) -> #{node = InductType} /sys/Bool/False() =
+        /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true)),
+) -> #{node = InductType} /sys/Bool/False() =
     (
         b: #BoolType,
         e:
             #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-            /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true))) =>
+            /std/Eq/Eq(#BoolType)(b, #BoolXor(b, true)),
+    ) =>
         #{goal = #{node = InductType} /sys/Bool/False()}
         match b
         | false =>

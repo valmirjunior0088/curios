@@ -73,8 +73,9 @@ pub let to_after(
         @boundary =
             Eq/subst(
                 (n: Nat) =>
-                    (within: Holds(n <= Bytes/length(s.bytes))) -> Holds(
-                        starts(Bytes/drop(s.bytes, n, @within))),
+                    (
+                        within: Holds(n <= Bytes/length(s.bytes)),
+                    ) -> Holds(starts(Bytes/drop(s.bytes, n, @within))),
                 back,
                 (_) => p.boundary)(
                 prove()) };
@@ -220,9 +221,11 @@ pub let next_grapheme(
     let opening = GraphemeBreak/of_char(first.char);
     forward(
         (p: At(s)) =>
-            (before: GraphemeBreak, run: grapheme/Run, @beyond: Holds(at.offset < p.offset)) -> {
-                past: At(s),
-                progress: Holds(at.offset < past.offset)},
+            (
+                before: GraphemeBreak,
+                run: grapheme/Run,
+                @beyond: Holds(at.offset < p.offset),
+            ) -> {past: At(s), progress: Holds(at.offset < past.offset)},
         (p, again) =>
             (before, run, @beyond) =>
                 match try_next(s, p)

@@ -1209,30 +1209,29 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Derive => pure("derive"),
             Subterm::ProofLiteral(ProofLiteral::Char(character)) => print_char_literal(character),
             Subterm::ProofLiteral(ProofLiteral::Str(literal)) => print_string_literal(&literal),
-            Subterm::FuncType(FuncType { params, output }) => flat([
-                listed(
-                    "(",
-                    params
-                        .into_iter()
-                        .map(|param| self.func_type_param(param))
-                        .collect(),
-                    ")",
-                ),
-                pure(" -> "),
-                self.term(output),
-            ]),
-            // A lambda's body rides its arrow: inline when it fits, on the next line one level deeper when it does not — the corpus writes `(x, acc) => f(x)` inline.
-            Subterm::Func(Func { params, body }) => flat([
-                listed(
-                    "(",
-                    params
-                        .into_iter()
-                        .map(|param| self.func_pattern_param(param))
-                        .collect(),
-                    ")",
-                ),
-                self.attached_body(" =>", body),
-            ]),
+            // A function type's parameters break as a `let`'s, its `-> output` measured with them ([`TreePrinter::signature`]).
+            Subterm::FuncType(FuncType { params, output }) => {
+                let items = params
+                    .into_iter()
+                    .map(|param| self.func_type_param(param))
+                    .collect::<Vec<_>>();
+                match items.is_empty() {
+                    true => flat([pure("()"), pure(" -> "), self.term(output)]),
+                    false => group(flat([telescope(items), pure(" -> "), self.term(output)])),
+                }
+            }
+            // A lambda's parameters break as a `let`'s, and its body rides its arrow: inline when it fits, on the next line one level deeper when it does not — the corpus writes `(x, acc) => f(x)` inline.
+            Subterm::Func(Func { params, body }) => {
+                let items = params
+                    .into_iter()
+                    .map(|param| self.func_pattern_param(param))
+                    .collect::<Vec<_>>();
+                let params = match items.is_empty() {
+                    true => pure("()"),
+                    false => group(telescope(items)),
+                };
+                flat([params, self.attached_body(" =>", body)])
+            }
             Subterm::Apply(Apply { head, arguments }) => {
                 return self.riding_call(head, arguments, suffix);
             }
@@ -1762,19 +1761,20 @@ impl<D: Layout> TreePrinter<D> {
             return flat([lead(&[Keyword::Use]), word, pure(": "), self.term(type_)]);
         }
         match func_params {
-            Some(params) => flat([
-                word,
-                listed(
-                    "(",
-                    params
-                        .into_iter()
-                        .map(|param| self.func_type_param(param))
-                        .collect(),
-                    ")",
-                ),
-                pure(" -> "),
-                self.term(type_),
-            ]),
+            // A method's parameters break as a `let`'s, its `-> type` measured with them ([`TreePrinter::signature`]).
+            Some(params) => {
+                let items = params
+                    .into_iter()
+                    .map(|param| self.func_type_param(param))
+                    .collect::<Vec<_>>();
+                match items.is_empty() {
+                    true => flat([word, pure("()"), pure(" -> "), self.term(type_)]),
+                    false => flat([
+                        word,
+                        group(flat([telescope(items), pure(" -> "), self.term(type_)])),
+                    ]),
+                }
+            }
             None => flat([word, pure(": "), self.term(type_)]),
         }
     }

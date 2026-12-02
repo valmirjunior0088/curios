@@ -19,13 +19,15 @@ end
 let /coerce: (
     x:
         #{node = InductType, universes = {levels = [1, 2]}}
-        /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) ->
+        /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type)),
+) ->
     #{node = InductType, universes = {levels = [0, 2]}}
     /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 0} Type)) =
     (
         x:
             #{node = InductType, universes = {levels = [1, 2]}}
-            /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type))) => x;
+            /Kd3((#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type)),
+    ) => x;
 
 let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
     (A: #{level = 1} Type) =>
@@ -64,12 +66,14 @@ let /tr: (
     x: #{node = InductType} /Fam(),
     y: #{node = InductType} /Fam(),
     e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
-    h: /NotSelf(x)) -> /NotSelf(y) =
+    h: /NotSelf(x),
+) -> /NotSelf(y) =
     (
         x: #{node = InductType} /Fam(),
         y: #{node = InductType} /Fam(),
         e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
-        h: /NotSelf(x)) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
+        h: /NotSelf(x),
+    ) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
 
 let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
     (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);

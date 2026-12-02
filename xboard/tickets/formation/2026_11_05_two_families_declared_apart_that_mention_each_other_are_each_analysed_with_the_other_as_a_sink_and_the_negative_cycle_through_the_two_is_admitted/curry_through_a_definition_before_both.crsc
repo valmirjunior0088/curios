@@ -16,7 +16,8 @@ end
 ((sa: (x: #{node = InductType} /B()) -> #{node = InductType} /E()) =>
     #{goal = /sys/Bool/False}
     match sa(#{node = Variant} /B/b(#{node = Variant} /A/a(sa))) end)((
-    x2: #{node = InductType} /B()) =>
+    x2: #{node = InductType} /B(),
+) =>
     #{goal = #{node = InductType} /E()}
     match x2
     | b(y) =>

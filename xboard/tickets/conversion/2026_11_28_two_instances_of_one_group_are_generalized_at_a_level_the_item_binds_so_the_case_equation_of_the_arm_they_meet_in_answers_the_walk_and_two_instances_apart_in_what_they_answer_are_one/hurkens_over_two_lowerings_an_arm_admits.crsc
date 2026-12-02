@@ -20,14 +20,17 @@ let /g: (b: #BoolType) -> #{node = InductType, universes = {levels = [5]}} /Wrap
         end;
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
-let /attack0: (x: #BoolType) -> (
+let /attack0: (
+    x: #BoolType,
+) -> (
     y: (
         #{node = Rec}
         (let m: (k: #NatType) -> #{level = 5} Type =
             (k: #NatType) =>
                 #{goal = #{level = 5} Type}
                 match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
-        m))(0)) -> (
+        m))(0),
+) -> (
     #{node = Rec}
     (let m: (k: #NatType) -> #{level = 5} Type =
         (k: #NatType) =>
@@ -43,7 +46,8 @@ let /attack0: (x: #BoolType) -> (
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type}
                             match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
-                    m))(0)) -> (
+                    m))(0),
+            ) -> (
                 #{node = Rec}
                 (let m: (k: #NatType) -> #{level = 5} Type =
                     (k: #NatType) =>
@@ -59,18 +63,22 @@ let /attack0: (x: #BoolType) -> (
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type}
                             match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
-                    m))(0)) => y
+                    m))(0),
+            ) => y
         end;
 
 #{universe_context = {parameter_count = 1, constraints = [u + 1 <= 5]}}
-let /attack1: (x: #BoolType) -> (
+let /attack1: (
+    x: #BoolType,
+) -> (
     y: (
         #{node = Rec}
         (let m: (k: #NatType) -> #{level = 5} Type =
             (k: #NatType) =>
                 #{goal = #{level = 5} Type}
                 match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
-        m))(0)) -> (
+        m))(0),
+) -> (
     #{node = Rec}
     (let m: (k: #NatType) -> #{level = 5} Type =
         (k: #NatType) =>
@@ -86,7 +94,8 @@ let /attack1: (x: #BoolType) -> (
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type}
                             match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
-                    m))(0)) -> (
+                    m))(0),
+            ) -> (
                 #{node = Rec}
                 (let m: (k: #NatType) -> #{level = 5} Type =
                     (k: #NatType) =>
@@ -102,7 +111,8 @@ let /attack1: (x: #BoolType) -> (
                         (k: #NatType) =>
                             #{goal = #{level = 5} Type}
                             match (#{universes = {levels = [2]}} /g)(x) | wrap(S) => S end;
-                    m))(0)) => y
+                    m))(0),
+            ) => y
         end;
 
 let /lo0: (A: #{level = 1} Type) -> #{level = 0} Type =

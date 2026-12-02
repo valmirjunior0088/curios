@@ -56,7 +56,8 @@ pub let scale_down(
                 k: Int,
                 @above: Holds(0 < mp),
                 @below: Holds(0 < mm),
-                @within: Holds(s - (r + mp) <= gap)) -> Lowered,
+                @within: Holds(s - (r + mp) <= gap),
+            ) -> Lowered,
         (gap, ih) =>
             (r, mp, mm, k, @above, @below, @within) =>
                 match (r + mp) * 10 <= s
@@ -97,7 +98,8 @@ pub let generate(
                 mp: Nat,
                 mm: Nat,
                 @below: Holds(0 < mm),
-                @within: Holds(s - mm <= gap)) -> List(Nat),
+                @within: Holds(s - mm <= gap),
+            ) -> List(Nat),
         (gap, ih) =>
             (r, mp, mm, @below, @within) =>
                 let mp10 = mp * 10;

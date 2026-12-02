@@ -340,10 +340,11 @@ pub let before(
             let same: Eq()(h, k) = joined(h, k, apart.below(1, prove()), apart.below(2, prove()));
             Eq/subst(
                 (y: Byte) =>
-                    (apart: Apart(0x[h, ..t], 0x[y, ..r], c)) -> (
-                        less: Holds(digit(0x[h, ..t], c) < digit(0x[y, ..r], c))) -> Eq()(
-                        Bytes/ord(0x[h, ..t], 0x[y, ..r]),
-                        Ordering/lt()),
+                    (
+                        apart: Apart(0x[h, ..t], 0x[y, ..r], c),
+                    ) -> (
+                        less: Holds(digit(0x[h, ..t], c) < digit(0x[y, ..r], c)),
+                    ) -> Eq()(Bytes/ord(0x[h, ..t], 0x[y, ..r]), Ordering/lt()),
                 same,
                 (apart) =>
                     (less) =>

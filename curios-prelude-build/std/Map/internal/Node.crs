@@ -1684,7 +1684,9 @@ pub let insert(
 
 --- That nothing is left of `t` once the key encoding to `k` goes: `t` answers nothing at any other encoding.
 pub let Gone(@K: Type, use Hash/Key(K), @V: Type, t: Node(K, V), k: Bytes) -> Prop =>
-    (j: Bytes) -> Eq()(
+    (
+        j: Bytes,
+    ) -> Eq()(
         match k == j | true => Option/none() | false => find(t, j) end,
         Option/none());
 
@@ -3357,7 +3359,8 @@ pub let two_keys(
         y: K,
         i: Member()(x, keys_in(l)),
         j: Member()(y, keys_in(l)),
-        apart: Holds(digit(Hash/hash(x), at) != digit(Hash/hash(y), at))) -> P,
+        apart: Holds(digit(Hash/hash(x), at) != digit(Hash/hash(y), at)),
+    ) -> P,
 ) -> P =>
     match l
     | [] => match many end
@@ -3489,9 +3492,9 @@ let leaf_against(
     sound: Sound(Node/branch(at, tw)),
     k: K,
     v: V,
-    alike: (x: K) -> Eq()(
-        find(Node/branch(at, tw), Hash/hash(x)),
-        find(Node/leaf(k, v), Hash/hash(x))),
+    alike: (
+        x: K,
+    ) -> Eq()(find(Node/branch(at, tw), Hash/hash(x)), find(Node/leaf(k, v), Hash/hash(x))),
 ) -> False =>
     two_keys(
         tw.list,
@@ -3680,7 +3683,10 @@ pub and canonical_in(
     twigs1: Twigs(l1, at, d, a1),
     twigs2: Twigs(l2, at, d, a2),
     long: Eq()(List/length(l1), List/length(l2)),
-    alike: (x: K, from: Holds(d <= digit(Hash/hash(x), at))) -> Eq()(
+    alike: (
+        x: K,
+        from: Holds(d <= digit(Hash/hash(x), at)),
+    ) -> Eq()(
         find(pick(l1, digit(Hash/hash(x), at) - d), Hash/hash(x)),
         find(pick(l2, digit(Hash/hash(x), at) - d), Hash/hash(x))),
 ) -> Eq()(l1, l2) =>

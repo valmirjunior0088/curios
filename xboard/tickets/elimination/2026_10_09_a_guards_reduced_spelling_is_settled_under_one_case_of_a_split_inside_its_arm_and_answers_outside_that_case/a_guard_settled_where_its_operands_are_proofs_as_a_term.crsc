@@ -10,7 +10,8 @@ end
     h: (
         x:
             #{goal = Type}
-            match c | false => #NatType | true => #{node = InductType} /Two() end) -> #NatType,
+            match c | false => #NatType | true => #{node = InductType} /Two() end,
+    ) -> #NatType,
     k: (n: #NatType) -> #BoolType,
     p:
         #{goal = Type}
@@ -20,7 +21,8 @@ end
         match c | false => #NatType | true => #{node = InductType} /Two() end,
     guard: /sys/Bool/Holds(
         #{goal = #BoolType}
-        match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end)) =>
+        match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end),
+) =>
     #{goal = /sys/Bool/Holds(k(0))}
     match
         #{goal = #BoolType}

@@ -11,7 +11,8 @@ end
     guard: /sys/Bool/Holds(
         #{goal = #BoolType, cases = {stated = #{node = InductType} /Read()(b)}}
         match p | mk(x) => g(x) end),
-    chosen: /sys/Bool/Holds(b)) =>
+    chosen: /sys/Bool/Holds(b),
+) =>
     #{goal = /sys/Bool/Holds(g(false))}
     match
         #{goal = #BoolType, cases = {stated = #{node = InductType} /Read()(b)}}
