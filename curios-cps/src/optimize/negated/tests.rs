@@ -50,7 +50,7 @@ fn one() -> Literal {
     Literal::Nat(Natural::from(1u32))
 }
 
-/// Each comparison on a total order folds with its negation into the comparison true where it is false: an equality into its disequality over the operands as they were, an order into the other strictness over them swapped.
+/// Each comparison on a total order, and each equality of `Flt`, folds with its negation into the comparison true where it is false: an equality into its disequality over the operands as they were, an order into the other strictness over them swapped.
 #[test]
 fn a_negated_comparison_is_the_comparison_that_negates_it() {
     for (op, folded, swapped) in [
@@ -62,6 +62,8 @@ fn a_negated_comparison_is_the_comparison_that_negates_it() {
         (Intrinsic::IntNeq, Intrinsic::IntEql, false),
         (Intrinsic::IntLt, Intrinsic::IntLe, true),
         (Intrinsic::IntLe, Intrinsic::IntLt, true),
+        (Intrinsic::FltEql, Intrinsic::FltNeq, false),
+        (Intrinsic::FltNeq, Intrinsic::FltEql, false),
     ] {
         let (mut module, negation, x, y) = negated(op, one());
         assert!(fold_negated_comparisons(&mut module), "{op:?}");
@@ -81,11 +83,12 @@ fn a_negated_comparison_is_the_comparison_that_negates_it() {
     }
 }
 
-/// What is no negation of a comparison on a total order stands: a `Flt` comparison, which against a NaN is false both ways round, an `xor` with zero, and the negation of an answer no comparison gave.
+/// What is no negation of a comparison on a total order stands: an order's comparison of `Flt`, which against a NaN is false both ways round, an `xor` with zero, and the negation of an answer no comparison gave.
 #[test]
 fn what_negates_no_comparison_on_a_total_order_stands() {
     for (op, operand) in [
         (Intrinsic::FltLt, one()),
+        (Intrinsic::FltLe, one()),
         (Intrinsic::NatEql, Literal::Nat(Natural::from(0u32))),
         (Intrinsic::NatAdd, one()),
     ] {

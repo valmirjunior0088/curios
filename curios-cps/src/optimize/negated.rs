@@ -1,6 +1,6 @@
 //! A comparison's negation folded into the comparison that is true exactly where it is false.
 //!
-//! `a != b` elaborates to the negation of `a == b`, `xor(a == b, true)`, as `Bool/not` of any comparison does, and reaches here as the comparison's `0`/`1` word handed to `NatXor` beside `1`. On a total order the negation of a comparison is a comparison of its own — `==`'s is `!=`, and `a < b`'s is `b <= a` — so the two intrinsics are one, which the host computes in one instruction. A `Flt` comparison is left as it is: against a NaN, `a < b` and `b <= a` are both false.
+//! `a != b` elaborates to the negation of `a == b`, `xor(a == b, true)`, as `Bool/not` of any comparison does, and reaches here as the comparison's `0`/`1` word handed to `NatXor` beside `1`. On a total order the negation of a comparison is a comparison of its own — `==`'s is `!=`, and `a < b`'s is `b <= a` — so the two intrinsics are one, which the host computes in one instruction. An order's comparison of `Flt` is left as it is: against a NaN, `a < b` and `b <= a` are both false. Its equality's negation is exact at every pair, a NaN among them, and folds as an equality on a total order does, which is the one place `FltNeq` is made: Curios/Core writes a disequality as the negation it is.
 //!
 //! The comparison's operands are in scope wherever its answer is: a binding's lexical scope is its dominance region, the premise [`dedupe_computations`](super::dedupe_computations) rests on, and the answer is read only below it. So the folded comparison reads at the negation what the comparison read where it stood, and the comparison is left for the passes that drop what nothing reads.
 
@@ -13,7 +13,7 @@ use {
     std::collections::BTreeMap,
 };
 
-/// Fold every negation of a comparison on a total order into the comparison that negates it, answering whether any was folded.
+/// Fold every negation of a comparison on a total order, and of an equality of `Flt`, into the comparison that negates it, answering whether any was folded.
 pub fn fold_negated_comparisons(module: &mut Module) -> bool {
     let negations = module
         .live_nodes()
@@ -61,7 +61,7 @@ pub fn fold_negated_comparisons(module: &mut Module) -> bool {
     folded
 }
 
-/// The comparison true exactly where `op` over `args` is false, with the operands it reads: `None` for an intrinsic that is no comparison on a total order.
+/// The comparison true exactly where `op` over `args` is false, with the operands it reads: `None` for an intrinsic that is neither a comparison on a total order nor an equality of `Flt`.
 fn negation(op: Intrinsic, args: &[Atom]) -> Option<(Intrinsic, Vec<Atom>)> {
     let [left, right] = args else {
         return None;
@@ -75,6 +75,9 @@ fn negation(op: Intrinsic, args: &[Atom]) -> Option<(Intrinsic, Vec<Atom>)> {
         Intrinsic::IntNeq => (Intrinsic::IntEql, false),
         Intrinsic::IntLt => (Intrinsic::IntLe, true),
         Intrinsic::IntLe => (Intrinsic::IntLt, true),
+        // An equality's negation is exact at every pair of floats, a NaN among them, where an order's is not: `a < b` false does not make `b <= a` true beside a NaN.
+        Intrinsic::FltEql => (Intrinsic::FltNeq, false),
+        Intrinsic::FltNeq => (Intrinsic::FltEql, false),
         _ => return None,
     };
     Some(match swapped {
