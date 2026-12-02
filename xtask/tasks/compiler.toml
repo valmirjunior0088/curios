@@ -8,12 +8,10 @@ loose.run = ["git", "ls-files", "--", "programs/*.rs"]
 sources.run = ["git", "ls-files", "--", "*.crs", ":!editors/**", ":!xboard/archive/**"]
 # The programs the tree ships, each loose, compiled against `/std` alone: the measurement corpus and the conformance programs.
 programs.run = ["git", "ls-files", "--", "programs/*.crs", "xtask/tasks/conformance/*.crs"]
-package.flag = ["-p", "--package"]
-package.help = "The packages whose tests are built and run, one flag each; every shipped member's when omitted"
+package.flag = "The packages whose tests are built and run, one flag each; every shipped member's when omitted"
 package.else = []
-expression.flag = ["-E", "--filterset"]
-expression.help = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
-expression.else = []
+filterset.flag = "Which of the built tests run, one expression over every package named, as `test(~name)`, several joined by `|`; every one when omitted"
+filterset.else = []
 
 [launcher]
 what = "Build the slim launcher in a cargo invocation of its own and file it where the compiler embeds it: the one build of the launcher's crate as it ships, handing rustc the target directory, Cargo's home and the toolchain's root remapped, so no directory of the machine it is built on is in an executable it is part of"
@@ -63,7 +61,7 @@ run = [
 what = "Run the compiler's tests as they ship, the one compilation of the suite; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.expression[]}"]],
+    ["{.tools.cargo-nextest}", "nextest", "run", ["--package", "{.compiler.package[]}"], "--all-targets", "--no-fail-fast", "--no-tests=warn", ["--filterset", "{.compiler.filterset[]}"]],
 ]
 
 # A group apart from the suite: the prelude's step elaborates the library again after any edit to a crate it links, which nearly every change to the compiler is.

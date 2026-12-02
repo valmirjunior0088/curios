@@ -9,7 +9,7 @@ Nothing here is a test fixture. Fixtures are written inline in the probes that a
 - `curios/src/tests/codegen/` — `ladder.rs` and `structural.rs` name individual programs, and `churn.rs` and `alternation.rs` hold what the collector does over three of them and the rope's three.
 - [`xbench/src/measurements/`](../xbench/src/measurements.rs) — `census.rs` surveys thirteen of the Curios-only programs and four of the workloads — every one but `lcg`, `big_lcg` and `walk` —, `ladder.rs` and `structural.rs` read individual programs, `churn.rs` measures three under the collector, `alternation.rs` the rope's three, `map_insert.rs` `spines`' inserts and `shapes.rs` the corpus's field shapes. Figures are a record's, never here.
 - [`xbench/`](../xbench/README.md) — the bench times the seven workloads against Rust, compiled natively and to WebAssembly. That README owns the timings, how a figure is read from them, and when a comparison is refused.
-- `cargo xtask profile debug programs/<file>.crs` — one run under a recorder, folded into its summaries; `profile release` asks for the shipped compiler. What a recorder measures and where it files it is [`curios-profile`](../curios-profile/README.md)'s.
+- `cargo xtask profile debug --program programs/<file>.crs` — one run under a recorder, folded into its summaries; `profile release` asks for the shipped compiler. What a recorder measures and where it files it is [`curios-profile`](../curios-profile/README.md)'s.
 
 Run one directly:
 

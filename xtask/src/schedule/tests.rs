@@ -16,14 +16,10 @@ run = [["true"]]
 );
 
 /// The steps a run of `asked` over `tree` performs, by their command-line spelling, in order.
-fn scheduled(tree: &Tree, asked: &str, given: &[(&str, &str)]) -> Vec<String> {
-    let given = given
-        .iter()
-        .map(|(given, value)| (name(given), vec![value.to_string()]))
-        .collect::<GivenValues>();
+fn scheduled(tree: &Tree, asked: &str) -> Vec<String> {
     let asked = asked.split(' ').map(str::to_string).collect::<Name>();
 
-    schedule(tree, &asked, &given)
+    schedule(tree, &asked)
         .into_iter()
         .map(|step| spelled(&tree.steps[step].name))
         .collect()
@@ -63,7 +59,7 @@ run = [["true"]]
     ])
     .unwrap();
 
-    assert_eq!(scheduled(&tree, "c", &[]), ["l build", "c build", "c test"]);
+    assert_eq!(scheduled(&tree, "c"), ["l build", "c build", "c test"]);
 }
 
 #[test]
@@ -96,7 +92,7 @@ run = [["true"]]
     .unwrap();
 
     assert_eq!(
-        scheduled(&tree, "w lint", &[]),
+        scheduled(&tree, "w lint"),
         ["w lint first", "l build", "w lint second", "w lint third"]
     );
 }
@@ -122,7 +118,7 @@ run = [["true"]]
     ])
     .unwrap();
 
-    assert_eq!(scheduled(&tree, "n", &[]), ["n lint", "n test"]);
+    assert_eq!(scheduled(&tree, "n"), ["n lint", "n test"]);
 }
 
 #[test]
@@ -144,7 +140,7 @@ run = [["true"]]
     )])
     .unwrap();
 
-    assert_eq!(scheduled(&tree, "t test", &[]), ["t install", "t test"]);
+    assert_eq!(scheduled(&tree, "t test"), ["t install", "t test"]);
 }
 
 #[test]
@@ -184,41 +180,9 @@ run = [["true"]]
     .unwrap();
 
     assert_eq!(
-        scheduled(&tree, "z check", &[]),
+        scheduled(&tree, "z check"),
         ["g build core", "g build base", "z check"]
     );
-}
-
-/// A variable given narrows what was asked to the steps whose commands use it, and leaves the rest of the subject, which asks other questions.
-#[test]
-fn a_variable_given_runs_only_the_steps_that_use_it() {
-    let tree = tree(&[
-        PRODUCER,
-        (
-            "w",
-            r#"
-what = "W"
-expression.flag = ["-E", "--filterset"]
-
-[lint]
-what = "Lint"
-consumes = [".l.build.produces.binary"]
-run = [["true"]]
-
-[test]
-what = "Test"
-consumes = [".l.build.produces.binary"]
-run = [["true", "{.w.expression}"]]
-"#,
-        ),
-    ])
-    .unwrap();
-
-    assert_eq!(
-        scheduled(&tree, "w", &[("w.expression", "test(~cli)")]),
-        ["l build", "w test"]
-    );
-    assert_eq!(scheduled(&tree, "w", &[]), ["l build", "w lint", "w test"]);
 }
 
 #[test]
@@ -263,7 +227,7 @@ requires = [".b", ".a"]
     .unwrap();
 
     assert_eq!(
-        scheduled(&tree, "h all", &[]),
+        scheduled(&tree, "h all"),
         ["b test", "a lint", "a test", "h all"]
     );
 }

@@ -3,7 +3,7 @@
 #
 # Invoking it is the intent to publish: `.github/workflows/release.yml` fires on a `release/*` tag and creates the public release, so once every refusal below has passed the dance runs to its end without asking again. Nothing here builds and nothing here undoes: the check workflow has already had its say on the commits being released, and where a step fails its message says what would undo what was done.
 #
-# Arguments, as `cargo xtask release` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and the standard library's, whose `compiler` follows that version.
+# Arguments, as `cargo xtask release --bump <bump>` hands them over: the bump — `patch`, `minor`, `major` or a version — then the manifests it moves, the workspace's, whose `[workspace.package]` version every crate inherits and whose lock stands beside it, and the standard library's, whose `compiler` follows that version.
 set -eu
 
 cd "$(git rev-parse --show-toplevel)"

@@ -150,7 +150,7 @@ jobs:
       - name: Prepare installer
         run: |
           (cd .artifacts && sha256sum curios-linux-x86_64 curios-linux-aarch64 curios-macos-aarch64 > checksums.txt)
-          cargo xtask installer "${GITHUB_REF_NAME#release/}"
+          cargo xtask installer --version "${GITHUB_REF_NAME#release/}"
 
       - name: Create release
         env:

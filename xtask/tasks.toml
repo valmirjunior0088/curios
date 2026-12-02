@@ -3,10 +3,8 @@ what = "The repository's tasks: a group of steps for each file under `tasks/`, a
 # The script the release is, and the manifests it moves: the workspace's, whose version every crate inherits, and the standard library's, whose compiler follows it.
 scripts.release = "xtask/tasks/release.sh"
 manifests = ["Cargo.toml", "curios-prelude-build/std/curios.toml"]
-bump.argument = "BUMP"
-bump.help = "The release to cut: `patch`, `minor` or `major`, or the version itself"
-version.argument = "VERSION"
-version.help = "The version the release's tag names after `release/`"
+bump.flag = "The release to cut: `patch`, `minor` or `major`, or the version itself"
+version.flag = "The version the release's tag names after `release/`"
 # Where a release is published, as the workspace's manifest states it.
 repository.read = "Cargo.toml"
 repository.key = "workspace.package.repository"
@@ -159,7 +157,7 @@ requires = [
 
 # Cutting a release publishes it, so no requirement reaches this step: it runs where it is asked for by its path alone.
 [release]
-what = "Cut a release: the workspace's version and the standard library's compiler moved to the one the argument names, the lock updated, then one commit, one tag and the push that publishes them"
+what = "Cut a release: the workspace's version and the standard library's compiler moved to the one `--bump` names, the lock updated, then one commit, one tag and the push that publishes them"
 run = [
     ["sh", "{.scripts.release}", "{.bump}", ["{.manifests[]}"]],
 ]

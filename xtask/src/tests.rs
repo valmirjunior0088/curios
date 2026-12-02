@@ -3,9 +3,7 @@
 use {
     crate::*,
     std::collections::BTreeSet,
-    xtask::{
-        GivenValues, Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled,
-    },
+    xtask::{Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled},
 };
 
 /// The check workflow, whose jobs are the machines the steps run on.
@@ -96,9 +94,9 @@ fn scheduled(tree: &Tree, words: &str) -> Vec<usize> {
     let matches = command(&checkout().unwrap(), tree)
         .try_get_matches_from(["cargo xtask"].into_iter().chain(words.split(' ')))
         .unwrap_or_else(|error| panic!("cargo xtask {words}\n{error}"));
-    let Asked { name, given } = asked(&matches);
+    let Asked { name, .. } = asked(&matches);
 
-    schedule(tree, &name, &given)
+    schedule(tree, &name)
 }
 
 /// Every line of the check workflow that runs this program is a command the parser reads, and together they run every step the handoff runs: a step added to a subject and to no job fails here, and so does a job left spelling a task that is gone.
@@ -112,7 +110,7 @@ fn every_step_the_handoff_runs_has_a_job() {
     }
 
     let handoff = vec!["handoff".to_string()];
-    for step in schedule(&tree, &handoff, &GivenValues::new()) {
+    for step in schedule(&tree, &handoff) {
         if tree.steps[step].name != handoff {
             assert!(run.contains(&step), "{}", spelled(&tree.steps[step].name));
         }

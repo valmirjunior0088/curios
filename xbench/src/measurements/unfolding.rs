@@ -24,7 +24,7 @@ use {
 /// Write `grammar(16, Inner::InBlock)` and `grammar(16, Inner::Hoisted)` to files and take each under the profiler:
 ///
 /// ```sh
-/// cargo xtask profile release <file>
+/// cargo xtask profile release --program <file>
 /// ```
 ///
 /// Read `cps_optimize`'s allocations beside its time: where the two spellings' counts agree, the fixpoint does the same work on either spelling's module, which says more than the wall clocks. `evaluate_closed_terms`, the pass this measurement is about, is never the cost; what it *produces* can be, because the fixpoint below it prices the module it is handed — `fixpoint_pass_measurements` carries that measurement.

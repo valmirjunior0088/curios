@@ -66,7 +66,7 @@ fn a_list_names_its_value_again_and_others_beside_it() {
 #[test]
 fn a_join_is_every_word_of_its_value_with_the_text_between() {
     let tree = step(
-        "only = { flag = \"-E\", else = [] }",
+        "only = { flag = \"Only\", else = [] }",
         "[\"echo\", \"--all={.a.only[, ]}.\"]",
     );
 
@@ -81,7 +81,7 @@ fn a_join_is_every_word_of_its_value_with_the_text_between() {
 #[test]
 fn a_value_with_a_space_stays_one_word() {
     let tree = step(
-        "only = { flag = \"-E\", else = [] }",
+        "only = { flag = \"Only\", else = [] }",
         "[\"echo\", [\"-E\", \"{.a.only[]}\"], \"{.a.only}\"]",
     );
 
@@ -95,7 +95,7 @@ fn a_value_with_a_space_stays_one_word() {
 #[test]
 fn a_string_s_value_that_comes_to_other_than_one_word_fails_its_step() {
     let tree = step(
-        "only = { flag = \"-E\", else = [] }",
+        "only = { flag = \"Only\", else = [] }",
         "[\"echo\", \"--only={.a.only}\"]",
     );
 
@@ -135,7 +135,7 @@ fn a_variables_word_holds_what_the_runner_fills() {
 #[test]
 fn a_flag_is_the_values_given_and_its_else_where_none_is() {
     let tree = step(
-        "only = { flag = [\"-E\", \"--filterset\"], else = [\"all()\"] }",
+        "only = { flag = \"Only\", else = [\"all()\"] }",
         "[\"echo\", [\"-E\", \"{.a.only[]}\"]]",
     );
 
@@ -150,7 +150,7 @@ fn a_flag_is_the_values_given_and_its_else_where_none_is() {
 #[test]
 fn a_flag_given_twice_is_handed_on_twice() {
     let tree = step(
-        "package = { flag = [\"-p\", \"--package\"], else = [] }",
+        "package = { flag = \"Packages\", else = [] }",
         "[\"echo\", [\"--package\", \"{.a.package[]}\"]]",
     );
 
@@ -165,27 +165,13 @@ fn a_flag_given_twice_is_handed_on_twice() {
 #[test]
 fn a_flag_not_given_with_no_else_fails_its_step() {
     let tree = step(
-        "only = { flag = \"-E\" }",
+        "only = { flag = \"Only\" }",
         "[\"echo\", [\"-E\", \"{.a.only[]}\"]]",
     );
 
     assert_eq!(
         words(&tree, &[]),
         Err("`.a.only` was not given, and it states no `else`".to_string())
-    );
-}
-
-#[test]
-fn an_argument_is_its_default_where_none_is_given() {
-    let tree = step(
-        "file = { argument = \"PATH\", else = \"default.crs\" }",
-        "[\"echo\", \"{.a.file}\"]",
-    );
-
-    assert_eq!(words(&tree, &[]).unwrap(), ["echo", "default.crs"]);
-    assert_eq!(
-        words(&tree, &[("a.file", "other.crs")]).unwrap(),
-        ["echo", "other.crs"]
     );
 }
 

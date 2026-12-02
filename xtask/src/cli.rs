@@ -1,11 +1,12 @@
-//! The command line, read off the tree: a subcommand for each group and step by its path, and the flags and arguments the variables of its steps take.
+//! The command line, read off the tree: a subcommand for each group and step by its path, and the flags its steps read.
 //!
-//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step described by its `description` and each group inside a file by its steps'. A variable given on the command line is a flag or an argument of every subcommand whose steps use it.
+//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step described by its `description` and each group inside a file by its steps'.
+//!
+//! **The path chooses the steps, and a flag never does.** A step's subcommand takes the flags its commands read, each `--` and the last key of its name, any number of times, and required where it states no `else`; a group's takes none. So a flag the step asked for does not read is the parser's own error, and none reaches the steps a run takes after it.
 
 use {
     crate::{Given, GivenValues, Name, Setting, Tree, dotted},
     clap::{Arg, ArgAction, ArgMatches, Command, parser::ValueSource},
-    std::collections::BTreeSet,
 };
 
 #[cfg(test)]
@@ -56,54 +57,29 @@ fn task(tree: &Tree, name: &Name) -> Command {
             command = command.subcommand(task(tree, child));
         }
     }
-    // A group takes the flags its steps do; a positional argument is a step's alone, since on a group it would read as a word naming what the group holds.
-    let is_group = tree.groups.contains_key(name);
-    let given = tree
-        .steps_of(name)
-        .into_iter()
-        .flat_map(|step| tree.given_to(step))
-        .filter(|given| !is_group || matches!(tree.given[given], Given::Flag { .. }))
-        .collect::<BTreeSet<_>>();
-    for given in given {
-        command = command.arg(argument(tree, &given));
+    // A step takes the flags its commands read, and a group none, so the path alone chooses the steps.
+    if !tree.groups.contains_key(name) {
+        for step in tree.steps_of(name) {
+            for given in tree.given_to(step) {
+                command = command.arg(flag(tree, &given));
+            }
+        }
     }
 
     command
 }
 
-/// How the command line gives the value `name`.
-fn argument(tree: &Tree, name: &Name) -> Arg {
-    let id = dotted(name);
-    match &tree.given[name] {
-        Given::Flag { flags, help, .. } => {
-            let value = name
-                .last()
-                .expect("a given value has a name")
-                .to_uppercase();
-            flags.iter().fold(
-                Arg::new(id)
-                    .value_name(value)
-                    .help(help.clone())
-                    .action(ArgAction::Append),
-                |argument, flag| match flag.strip_prefix("--") {
-                    Some(long) => argument.long(long.to_string()),
-                    None => argument.short(
-                        flag.chars()
-                            .nth(1)
-                            .expect("the reader takes a short flag as a dash and one character"),
-                    ),
-                },
-            )
-        }
-        Given::Argument {
-            placeholder,
-            else_,
-            help,
-        } => Arg::new(id)
-            .value_name(placeholder.clone())
-            .required(else_.is_none())
-            .help(help.clone()),
-    }
+/// The flag `name`: spelled `--` and its name's last key, given any number of times, and required where it states no `else`.
+fn flag(tree: &Tree, name: &Name) -> Arg {
+    let Given { help, else_ } = &tree.given[name];
+    let long = name.last().expect("a flag is named");
+
+    Arg::new(dotted(name))
+        .long(long.clone())
+        .value_name(long.to_uppercase())
+        .help(help.clone())
+        .required(else_.is_none())
+        .action(ArgAction::Append)
 }
 
 /// What `matches` asked for.

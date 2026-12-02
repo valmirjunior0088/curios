@@ -3,13 +3,20 @@
 //! **A variable is a constant of the run.** Each has one value for the whole run: what its file writes, what the command line gave, what a command printed, or what a key of another file holds, the last two asked once and only where a step that runs uses them. A value the runner fills, written after a `!`, is what the [`Setting`] states for it, computed before the run by whoever hands the setting over; a tool stands for its executable's path, kept for the host the run is on, and data for its kept directory; and a produced file stands for its path, from the root wherever a step runs.
 //!
 //! **A value is a list of words, and none fails the step that reads it unless it states an `else`.** A command's output that printed nothing, or a flag the command line did not give, stands for the words of its `else`, `else = []` saying that none is fine; with no `else` the step fails, so a pattern that matches no file never turns the check of those files into a pass. Where a string writes `{.x}`, `x` is exactly one word, and the step fails otherwise.
+//!
+//! **What the command line gave is held to the steps that read it before the first runs.** A flag a scheduled step reads, whether the step was asked for or a step asked for runs after it, is given or states an `else`, and where a string stands for one word of it, it comes to one; a run that breaks either runs nothing ([`Values::hold_flags`]).
 
 use {
     crate::{
-        Fill, Given, Item, Name, Piece, Setting, Tree, Variable, Word, ask_launched, data_kept,
-        executable, from_top, launch, not_one_word,
+        Fill, Instruction, Item, Name, Piece, Setting, Tree, Variable, Word, ask_launched,
+        data_kept, executable, from_top, launch, not_one_word, spelled,
     },
-    std::{cell::RefCell, collections::BTreeMap, fs, path::PathBuf},
+    std::{
+        cell::RefCell,
+        collections::{BTreeMap, BTreeSet},
+        fs,
+        path::PathBuf,
+    },
     toml_edit::DocumentMut,
 };
 
@@ -18,20 +25,6 @@ mod tests;
 
 /// What the command line gave, by the name of the variable it fills.
 pub type GivenValues = BTreeMap<Name, Vec<String>>;
-
-/// The argument `name` stands for: the last value the command line gave, or its `else` where it gave none; a required one the command line refuses missing before anything runs.
-fn argued(given: Option<&Vec<String>>, else_: Option<&String>, name: &Name) -> String {
-    given
-        .and_then(|values| values.last())
-        .or(else_)
-        .unwrap_or_else(|| {
-            panic!(
-                "the command line refuses `{}` missing, for it states no `else`",
-                from_top(name)
-            )
-        })
-        .clone()
-}
 
 /// The values one run fills braces with.
 pub struct Values<'a> {
@@ -104,23 +97,16 @@ impl<'a> Values<'a> {
                 }
                 Variable::Read { path, key } => Ok(vec![self.read(name, path, key)?]),
             },
-            Fill::Given(name) => match &self.tree.given[name] {
-                Given::Flag { else_, .. } => {
-                    match (
-                        self.given.get(name).filter(|given| !given.is_empty()),
-                        else_,
-                    ) {
-                        (Some(given), _) => Ok(given.clone()),
-                        (None, Some(else_)) => self.texts(else_),
-                        (None, None) => Err(format!(
-                            "`{}` was not given, and it states no `else`",
-                            from_top(name)
-                        )),
-                    }
-                }
-                Given::Argument { else_, .. } => {
-                    Ok(vec![argued(self.given.get(name), else_.as_ref(), name)])
-                }
+            Fill::Given(name) => match (
+                self.given.get(name).filter(|given| !given.is_empty()),
+                &self.tree.given[name].else_,
+            ) {
+                (Some(given), _) => Ok(given.clone()),
+                (None, Some(else_)) => self.texts(else_),
+                (None, None) => Err(format!(
+                    "`{}` was not given, and it states no `else`",
+                    from_top(name)
+                )),
             },
             Fill::Filled(name) => Ok(vec![self.setting.filled[name].clone()]),
             Fill::Produced(name) => Ok(vec![self.path(name)?.to_string_lossy().into_owned()]),
@@ -134,6 +120,39 @@ impl<'a> Values<'a> {
                     .to_string_lossy()
                     .into_owned(),
             ]),
+        }
+    }
+
+    /// Hold what the command line gave to the steps `scheduled`, before the first runs: each flag one of them reads is given or states an `else`, and one a string stands for one word of, `{.x}`, comes to exactly one. Every refusal is said, each after the step it holds back.
+    pub fn hold_flags(&self, scheduled: &[usize]) -> Result<(), String> {
+        let mut refused = Vec::new();
+        for &step in scheduled {
+            let held = &self.tree.steps[step];
+            let single = held
+                .run
+                .iter()
+                .flat_map(Instruction::words)
+                .flat_map(Word::single)
+                .filter_map(|fill| match fill {
+                    Fill::Given(name) => Some(name),
+                    _ => None,
+                })
+                .collect::<BTreeSet<_>>();
+            for name in self.tree.given_to(step) {
+                let one = single.contains(&name);
+                let fill = Fill::Given(name);
+                let refusal = match self.words(&fill) {
+                    Err(refusal) => refusal,
+                    Ok(words) if one && words.len() != 1 => not_one_word(&fill, words.len()),
+                    Ok(_) => continue,
+                };
+                refused.push(format!("`{}`: {refusal}", spelled(&held.name)));
+            }
+        }
+
+        match refused.is_empty() {
+            true => Ok(()),
+            false => Err(refused.join("\n")),
         }
     }
 

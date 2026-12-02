@@ -8,7 +8,7 @@
 
 set -eu
 
-# The release this script installs and where it is published, written in when a release renders it (`cargo xtask installer <version>`, a write of this file as its template).
+# The release this script installs and where it is published, written in when a release renders it (`cargo xtask installer --version <version>`, a write of this file as its template).
 VERSION="{.version}"
 REPO="{.repository}"
 BIN_DIR="$HOME/.local/bin"

@@ -4,20 +4,20 @@ Programmatic profiling for the workspace: the recorder of what [`curios-tracing`
 
 ## Taking a profile
 
-Every build carries the instrumentation, and `--profile <PATH>` is what makes something listen. `cargo xtask profile debug <PATH>` runs `<PATH>` under the compiler with a destination and folds what the run filed, in debug, the build iterating already has, and `cargo xtask profile release <PATH>` measures the shipped compiler:
+Every build carries the instrumentation, and `--profile <PATH>` is what makes something listen. `cargo xtask profile debug --program <PATH>` runs `<PATH>` under the compiler with a destination and folds what the run filed, in debug, the build iterating already has, and `cargo xtask profile release --program <PATH>` measures the shipped compiler:
 
 ```sh
-cargo xtask profile debug programs/hello_world.crs
+cargo xtask profile debug --program programs/hello_world.crs
 ```
 
 The flag is not a mode, so it measures whatever the invocation does anyway — `run`, `test`, `document`, a package build — and it takes its destination rather than defaulting to one, so no path lives in the compiler. A stream is one file, whole: it grows for as long as its run records. A run nobody asked records nothing, which keeps every compiler a test spawns from filing anything; instrumentation nobody listens to costs one relaxed atomic load per span.
 
 Nothing waits for the end: each packet is on disk before the step after it runs, so a compilation that hangs, overflows its stack or aborts loses nothing a buffer held, and the first write that fails ends the stream, so a disk that fills leaves a file read the same way. Ask `curios profile` of a killed run's file and its summary states the spans still open: the stack each thread was inside when the run stopped.
 
-A question the summary does not answer is asked of the file by Perfetto's own reader. [Perfetto's UI](https://ui.perfetto.dev) opens it as a timeline, a track a thread, and answers SQL on its query page. `cargo xtask profile query [SQL] [STREAM]` asks `trace_processor_shell`, the same reader on the command line, a question in the same SQL, by default where the time went in the stream `profile debug` files:
+A question the summary does not answer is asked of the file by Perfetto's own reader. [Perfetto's UI](https://ui.perfetto.dev) opens it as a timeline, a track a thread, and answers SQL on its query page. `cargo xtask profile query [--sql <SQL>] [--stream <STREAM>]` asks `trace_processor_shell`, the same reader on the command line, a question in the same SQL, by default where the time went in the stream `profile debug` files:
 
 ```sh
-cargo xtask profile query "select count(*) as calls from slice where name = 'reduce::settle'"
+cargo xtask profile query --sql "select count(*) as calls from slice where name = 'reduce::settle'"
 ```
 
 The task files fetch `trace_processor_shell` at Perfetto's v58.2, the release whose schema the recorder's messages are generated from, which a test holds it to. It reads a stream cut inside a packet as `curios profile` does, up to its last whole packet, the cut one dropped without a word, and a span the dropped packet would have ended left unfinished.

@@ -154,23 +154,72 @@ fn a_write_of_a_value_the_files_say_is_not_one_word_is_refused() {
     }
 }
 
-/// A flag is a short spelling, a long one, or one of each: two of a kind, a word with no dash, a dash with no name and a list of none are refused where they are written.
+/// A flag is declared by its help, `flag`, and what it stands for where none is given, `else`, and spelled as its name: no key states its spelling.
 #[test]
-fn a_flag_that_is_no_short_or_long_spelling_is_refused() {
-    for flag in [
-        "\"E\"",
-        "\"---\"",
-        "[]",
-        "[\"-E\", \"-F\"]",
-        "[\"--one\", \"--other\"]",
-    ] {
-        let variables = ["only.flag = ", flag, "\n"].concat();
+fn a_flag_is_its_help_and_its_else() {
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\nonly = { flag = \"Run only these\", else = [\"all()\"] }\n[s]\nwhat = \"S\"\nrun = [[\"echo\", [\"{.a.only[]}\"]]]\n",
+    )])
+    .unwrap();
 
-        assert!(
-            run_refused(&variables, "[\"echo\", \"{.a.only}\"]").contains("a flag is one spelling"),
-            "{flag}"
-        );
+    let Given { help, else_ } = &tree.given[&name("a.only")];
+    assert_eq!(help, "Run only these");
+    assert_eq!(
+        else_
+            .iter()
+            .flatten()
+            .map(Word::written)
+            .collect::<Vec<_>>(),
+        ["all()"]
+    );
+}
+
+/// A flag holds its help and its `else`, and another key of a value's is refused where it is written, as a help that is no string is.
+#[test]
+fn a_flag_holding_another_key_or_a_help_that_is_no_string_is_refused() {
+    for (flag, reason) in [
+        (
+            "{ flag = \"Only\", run = [\"ls\"] }",
+            "and `run` is neither",
+        ),
+        ("{ flag = [\"-E\"] }", "`flag` is a string"),
+    ] {
+        let refusal = run_refused(&format!("only = {flag}\n"), "[[\"echo\", \"{.a.only}\"]]");
+        assert!(refusal.contains(reason), "{flag}: {refusal}");
     }
+}
+
+/// A flag is spelled as its name, so one named `help`, which the command line's own `--help` is, is refused where it is declared. Mutation-checked: with the name taken, the run is read.
+#[test]
+fn a_flag_named_help_is_refused() {
+    assert!(
+        run_refused(
+            "help = { flag = \"Help\" }\n",
+            "[[\"echo\", \"{.a.help}\"]]"
+        )
+        .contains("`--help` is the command line's own")
+    );
+}
+
+/// Two flags of one name in two files are two flags, each declared where it is read; a step reading both could not tell them apart on its command line, so it is refused as the files are read. Mutation-checked: with the spellings a step reads left unchecked, the tree is read.
+#[test]
+fn a_step_reading_two_flags_of_one_spelling_is_refused() {
+    let refusal = refused(&[
+        (
+            "a",
+            "what = \"A\"\npackage = { flag = \"P\", else = [] }\n[s]\nwhat = \"S\"\nrun = [[\"echo\", [\"{.a.package[]}\"], [\"{.b.package[]}\"]]]\n",
+        ),
+        (
+            "b",
+            "what = \"B\"\npackage = { flag = \"P\", else = [] }\n[t]\nwhat = \"T\"\nrun = [[\"echo\", [\"{.b.package[]}\"]]]\n",
+        ),
+    ]);
+
+    assert!(
+        refusal.contains("`.a.package` and `.b.package` are both `--package`"),
+        "{refusal}"
+    );
 }
 
 #[test]

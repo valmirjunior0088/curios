@@ -146,6 +146,68 @@ fn a_command_s_environment_is_set_for_it_alone() {
     assert_eq!(performed, Ok(true));
 }
 
+/// The path chooses the steps and a flag never does: a flag given keeps in the run every step it would hold without it, those that do not read it among them. Mutation-checked: with the run kept to the steps that read every flag given, the step that reads none does not run.
+#[test]
+fn a_flag_given_moves_no_step_out_of_the_run() {
+    let setting = scratch("unchosen");
+    let tree = tree(
+        &setting,
+        "only = { flag = \"Only\", else = [] }\n[reads]\nwhat = \"R\"\nrun = [[\"echo\", [\"{.a.only[]}\"]]]\n[apart]\nwhat = \"A\"\nrun = [{ write = \"apart\", contents = \"ran\" }]\n",
+    );
+    let given = GivenValues::from([(name("a.only"), vec!["x".to_string()])]);
+
+    let performed = perform(&setting, &tree, &group(), &given);
+    let apart_ran = setting.root.join("apart").exists();
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(performed, Ok(true));
+    assert!(apart_ran, "a flag given moved a step out of the run");
+}
+
+/// A flag a scheduled step reads, the run reaching it through a requirement, that nothing gives and that states no `else` refuses the run before its first step, naming the step: nothing runs. Mutation-checked: with the run not held to its flags first, the step before it runs and the run fails at the step instead.
+#[test]
+fn a_flag_a_scheduled_step_needs_and_nothing_gives_is_refused_before_the_first_step() {
+    let setting = scratch("ungiven");
+    let tree = tree(
+        &setting,
+        "needed = { flag = \"Needed\" }\n[first]\nwhat = \"F\"\nrun = [{ write = \"first\", contents = \"ran\" }]\n[reads]\nwhat = \"R\"\nrun = [[\"echo\", \"{.a.needed}\"]]\n[asked]\nwhat = \"A\"\nrequires = [\".a.first\", \".a.reads\"]\nrun = [[\"true\"]]\n",
+    );
+
+    let performed = perform(&setting, &tree, &name("a.asked"), &GivenValues::new());
+    let first_ran = setting.root.join("first").exists();
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(
+        performed,
+        Err("`a reads`: `.a.needed` was not given, and it states no `else`".to_string())
+    );
+    assert!(!first_ran, "a step ran before the run was refused");
+}
+
+/// A flag given twice where a scheduled step's string stands for one word of it refuses the run before its first step, where a list of it takes both. Mutation-checked: with the count left to the step, the run is not refused and fails at the step instead.
+#[test]
+fn a_flag_given_twice_where_a_string_stands_for_one_word_is_refused_before_the_first_step() {
+    let setting = scratch("doubled");
+    let tree = tree(
+        &setting,
+        "only = { flag = \"Only\", else = [] }\n[first]\nwhat = \"F\"\nrun = [{ write = \"first\", contents = \"ran\" }]\n[listed]\nwhat = \"L\"\nrequires = [\".a.first\"]\nrun = [[\"echo\", [\"{.a.only[]}\"]]]\n[single]\nwhat = \"S\"\nrequires = [\".a.first\"]\nrun = [[\"echo\", \"{.a.only}\"]]\n",
+    );
+    let given = GivenValues::from([(name("a.only"), vec!["x".to_string(), "y".to_string()])]);
+
+    let listed = perform(&setting, &tree, &name("a.listed"), &given);
+    let single = perform(&setting, &tree, &name("a.single"), &given);
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(listed, Ok(true));
+    assert_eq!(
+        single,
+        Err(format!(
+            "`a single`: {}",
+            not_one_word(&Fill::Given(name("a.only")), 2)
+        ))
+    );
+}
+
 /// A step reading a command's output that printed nothing fails where the output states no `else`, rather than leaving its command out and passing, so the check of files a pattern no longer matches never passes. Mutation-checked: with a command whose words cannot be had skipped, the step passes.
 #[test]
 fn a_step_reading_an_output_that_printed_nothing_fails() {

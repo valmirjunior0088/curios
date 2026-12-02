@@ -133,7 +133,7 @@ fn a_value_the_files_say_is_not_one_word_is_refused_in_a_string() {
 #[test]
 fn a_value_the_files_do_not_count_stands_in_a_string() {
     let items = items_of(
-        "files = { run = [\"ls\"] }\nonly = { flag = \"-E\" }",
+        "files = { run = [\"ls\"] }\nonly = { flag = \"Only\" }",
         "[\"echo\", \"--files={.a.files}\", \"{.a.only}\"]",
     );
 
@@ -163,7 +163,7 @@ fn a_variable_of_no_words_is_refused() {
 fn an_else_is_words_of_an_output_or_a_flag() {
     for values in [
         "files = { run = [\"ls\"], else = 1 }",
-        "only = { flag = \"-E\", else = { x = \"y\" } }",
+        "only = { flag = \"Only\", else = { x = \"y\" } }",
     ] {
         let refusal = command_refused(values, "[\"echo\"]");
         assert!(

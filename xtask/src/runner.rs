@@ -15,7 +15,7 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// Run `asked` of `tree`, read in `setting`, and what it runs after, as `given` narrows it, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal where a tool the steps name could not be had and nothing ran.
+/// Run `asked` of `tree`, read in `setting`, and what it runs after, with the flags `given` gave, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal where a tool the steps name could not be had and nothing ran.
 pub fn perform(
     setting: &Setting,
     tree: &Tree,
@@ -23,7 +23,8 @@ pub fn perform(
     given: &GivenValues,
 ) -> Result<bool, String> {
     let values = Values::new(setting, tree, given);
-    let scheduled = schedule(tree, asked, given);
+    let scheduled = schedule(tree, asked);
+    values.hold_flags(&scheduled)?;
     fetch(setting, tree, &values, &scheduled)?;
     let mut failed = Vec::new();
     let mut unrun = Vec::new();
