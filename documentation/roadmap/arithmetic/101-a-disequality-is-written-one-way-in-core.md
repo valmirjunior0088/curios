@@ -6,7 +6,7 @@ This breaks today: `Flt/neq(x, y)` and `Bool/not(Flt/eql(x, y))` are one at ever
 
 ## What is wrong today
 
-Each answer below was taken at `de57b319a`, beside controls that answered as they should, and the first two again at `f402fea78`.
+Each answer below was taken at `de57b319a`, beside controls that answered as they should, and the first two again at `25dc60b49`.
 
 - **A true statement has no form a program writes.** `FltNeq` and the negation of `FltEql` are two intrinsics conversion does not hold one, though `Flt`'s model answers `neq` as the negation of `eql` (`curios-num/src/floating.rs`), a NaN included. No program reaches the first: `Flt/neq` is `unknown name` in `/std`, and `/sys/Flt/neq` is `internal name`, "`sys` is internal to the standard library".
 - **`FltNeq` is a row of `/sys` nothing calls.** `/sys/Flt/neq` (`curios-prelude-build/src/sys_module.rs`) is no longer re-exported by `/std`, whose four calls of it, twice in `Flt/Env.crs` and once each in `Flt/rounded.crs` and `Flt/signals.crs`, write `!=`, which is `FltEql` negated.
