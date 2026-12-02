@@ -375,7 +375,7 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         run(r#"
         use /std/{Str, Nat, Bool, Eq, Ordering};
         use /std/Bool/{Holds};
-        use /std/ops/{Eql, Rem, Ord};
+        use /std/ops/{Cmp, Eql, Rem, Ord};
         struct Num: Type { n : Nat }
         let ord(a : Num, b : Num) -> Ordering => Nat/ord(a.n, b.n);
         let lt(a : Num, b : Num) -> Bool => a.n < b.n;
@@ -385,10 +385,9 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         let one(n : Nat, m : Nat, e : Eq()(n, m)) -> Eq()(Num { n = n }, Num { n = m }) =>
             let refl() = e;
             Eq/refl();
+        satisfy Cmp(Num) { lt = lt, le = le }
         satisfy Ord(Num) {
             ord = ord,
-            lt = lt,
-            le = le,
             flips(a, b) => Ord/flips(a.n, b.n),
             trans(a, b, c, p, q) => Ord/trans(a.n, b.n, c.n, p, q),
             eq(a, b, h) => one(a.n, b.n, Ord/eq(a.n, b.n, h)),

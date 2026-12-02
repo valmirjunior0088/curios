@@ -348,11 +348,12 @@ fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member()
 fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
     let source = r#"
         use /std/{Nat, Str, Hash, Map, Ordering, Eq, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        satisfy Ord(Tree) { .. }
+        satisfy Cmp(Tree) { .. }
+        and Ord(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) {
             mono(a, b) =>
@@ -394,47 +395,28 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
     assert_eq!(run(source), b"1 2 3");
 }
 
-// A method that names no member of its witness reads through the entry as it is written: `lt` and `le` read `Ord/ord` through the entry, which is `reversed` there, so the laws that tie them to it close by reduction.
+// A method that names no member of its witness reads through the entry as it is written: `lt` reads `Order/ord` through the entry, which is `reversed` there, so the law that ties it to `ord` closes by reduction.
 #[test]
 fn a_witness_reads_its_own_method_through_its_entry_as_written() {
     let source = r#"
-        use /std/{Ordering, Eq, print};
-        use /std/ops/{Eql, Ord};
+        use /std/{Bool, Ordering, Eq, print};
         induct Two: pub Type | low() | high() end
-        satisfy Eql(Two) { .. }
-        satisfy Eql/Lawful(Two) { .. }
+        concept Order(A: Type): pub Type {
+            ord(A, A) -> Ordering,
+            lt(A, A) -> Bool,
+            is_lt(a: A, b: A) -> Eq()(lt(a, b), Ordering/is_lt(ord(a, b))),
+        }
         let reversed(x: Two, y: Two) -> Ordering =>
             match x
             | low() => match y | low() => Ordering/eq() | high() => Ordering/gt() end
             | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
             end;
-        satisfy Ord(Two) {
+        satisfy Order(Two) {
             ord = reversed,
-            lt(x, y) => Ordering/is_lt(Ord/ord(x, y)),
-            le(x, y) => Ordering/is_le(Ord/ord(x, y)),
-            flips(x, y) =>
-                match x
-                | low() => match y | low() => Eq/refl() | high() => Eq/refl() end
-                | high() => match y | low() => Eq/refl() | high() => Eq/refl() end
-                end,
-            trans(x, y, z, p, q) =>
-                match x
-                | high() => match z | low() => /std/Bool/True/qed() | high() => /std/Bool/True/qed() end
-                | low() =>
-                    match z
-                    | low() => /std/Bool/True/qed()
-                    | high() => match y | low() => match q end | high() => match p end end
-                    end
-                end,
-            eq(x, y, h) =>
-                match x
-                | low() => match y | low() => Eq/refl() | high() => match h end end
-                | high() => match y | low() => match h end | high() => Eq/refl() end
-                end,
+            lt(x, y) => Ordering/is_lt(Order/ord(x, y)),
             is_lt(_, _) => Eq/refl(),
-            is_le(_, _) => Eq/refl(),
         }
-        print(match Ord/lt(Two/high(), Two/low()) | true => "reversed" | false => "declared" end)
+        print(match Order/lt(Two/high(), Two/low()) | true => "reversed" | false => "declared" end)
         "#;
 
     assert_eq!(run(source), b"reversed");

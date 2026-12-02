@@ -88,31 +88,29 @@ fn a_duplicate_across_two_modules_names_both() {
     });
 }
 
-// The orphan rule: a witness may be declared only where the concept it witnesses, or a type in its key, is already declared. `Ord` and `Bool` are both `/std`/`/sys`-owned and the entry program owns neither, so `Ord(Bool)` (not already witnessed anywhere in the standard library) is rejected. The control keys the same witness on a type the entry program owns.
+// The orphan rule: a witness may be declared only where the concept it witnesses, or a type in its key, is already declared. `Add` and `Bool` are both `/std`/`/sys`-owned and the entry program owns neither, so `Add(Bool)` (not already witnessed anywhere in the standard library) is rejected. The control keys the same witness on a type the entry program owns.
 #[test]
 fn orphan_witness_is_rejected() {
     control(
         r#"
-        use /std/{Bool, Ordering};
-        use /std/ops/{Eql, Ord};
+        use /std/{Bool};
+        use /std/ops/{Add};
         induct Mine : pub Type | m() end
-        satisfy Eql(Mine) { .. }
-        satisfy Eql/Lawful(Mine) { .. }
-        satisfy Ord(Mine) { .. }
+        satisfy Add(Mine) { add(a, b) => a }
         let n : Bool = true;
         /std/print("ok")
         "#,
         b"ok",
     )
     .refused(&[
-        ("satisfy Ord(Mine)", "satisfy Ord(Bool)"),
+        ("satisfy Add(Mine)", "satisfy Add(Bool)"),
     ])
-    .by_elaborator_in("/witness~/std/ops/Ord/Ord(Bool)", |error| {
-        matches!(error, Error::OrphanWitness { concept, key, witness } if *concept == global("/std/ops/Ord/Ord") && pinned_key(key) == "Bool" && *witness == Qualifier::empty())
+    .by_elaborator_in("/witness~/std/ops/Add(Bool)", |error| {
+        matches!(error, Error::OrphanWitness { concept, key, witness } if *concept == global("/std/ops/Add") && pinned_key(key) == "Bool" && *witness == Qualifier::empty())
     });
 }
 
-// The user's most natural attempt at incoherence, and the one the fixtures above leave out. `orphan_witness_is_rejected` deliberately picks `Ord(Bool)`, a pair the standard library does *not* witness, which leaves out an entry program re-declaring a witness the prelude already holds. `/std/Bool` witnesses `Show(Bool)`, and the answer must be a refusal — otherwise a program could silently replace a standard-library instance at every site that resolves it, which is exactly the incoherence "one witness per key, program-wide" exists to exclude.
+// The user's most natural attempt at incoherence, and the one the fixtures above leave out. `orphan_witness_is_rejected` deliberately picks `Add(Bool)`, a pair the standard library does *not* witness, which leaves out an entry program re-declaring a witness the prelude already holds. `/std/Bool` witnesses `Show(Bool)`, and the answer must be a refusal — otherwise a program could silently replace a standard-library instance at every site that resolves it, which is exactly the incoherence "one witness per key, program-wide" exists to exclude.
 //
 // The orphan rule is what refuses it, and the ordering is deliberate: `register_witness` checks orphanhood before the duplicate-key insert, because "not allowed to declare this at all" is the more fundamental violation than "and it also collides". Coherence is not resting on that ordering, though, and this is the part worth recording. The replay path re-registers *every* prefix witness through the same `register_witness` — orphan check and duplicate insert alike — rather than trusting the archive, so the prelude's keys are already in the map a user's declaration is inserted into. Both barriers are live and each would refuse this alone; the fixture pins the one a user actually reaches. The control keys the same witness on a type the entry program owns.
 #[test]

@@ -1,6 +1,6 @@
 //! The ordering witnesses beyond the numerics: `Ord` and its comparisons on strings, bytes, booleans, lists, options and results, and `Eql`/`Show` on maps.
 
-use crate::test_support::*;
+use {crate::test_support::*, curios_common::fill};
 
 // UTF-8 bytewise order is scalar-value order, so `Ord(Str)` compares code points without decoding: `é` (U+00E9) sorts after `z`, a prefix sorts before its extension, and the empty string before everything.
 #[test]
@@ -19,6 +19,48 @@ fn strings_compare_by_code_point_and_bytes_and_booleans_bytewise() {
         run(source),
         b"true,false,true,true,true,false,true,true,true,false"
     );
+}
+
+// `<`, `<=`, `>` and `>=` ask for `Cmp` alone, so a type compared by one field has the four with no order: two tasks of one rank are neither below the other and each at most the other, which no order says of two different values. `Ord/ord` is refused there for want of the `Ord`.
+#[test]
+fn a_type_compares_without_an_order() {
+    let program = |last: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Bool, print};
+            use /std/ops/{Cmp, Ord};
+            struct Task: Type { rank: Nat, id: Nat }
+            satisfy Cmp(Task) {
+                lt(a, b) => a.rank < b.rank,
+                le(a, b) => a.rank <= b.rank,
+            }
+            let all(a: Task, b: Task) -> Str =>
+                Str/join(" ", [
+                    Bool/to_str(a < b),
+                    Bool/to_str(a <= b),
+                    Bool/to_str(a > b),
+                    Bool/to_str(a >= b),
+                ]);
+            let first = Task { rank = 1, id = 9 };
+            let tied = Task { rank = 1, id = 0 };
+            let second = Task { rank = 2, id = 0 };
+            ${last}
+            "#,
+            last
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            r#"print(Str/join(", ", [all(first, second), all(second, first), all(first, tied)]))"#
+        )),
+        b"true true false false, false false true true, false true false true"
+    );
+
+    let report = error(&program(
+        r#"print(match Ord/ord(first, second) | lt() => "lt" | eq() => "eq" | gt() => "gt" end)"#,
+    ));
+    assert!(report.contains("wanted: `Ord(Task)`"), "{report}");
 }
 
 // `List` is lexicographic with the shorter prefix first, `none` sits below `some`, and `failure` below `success`; each is stated once in its module and read here through `Ord/ord`.

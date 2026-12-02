@@ -7,10 +7,10 @@
 use {
     crate::*,
     curios_common::{
-        CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax,
-        EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation,
-        LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation,
-        OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+        CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+        EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
+        KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
+        OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
         SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
     curios_core::{Applications, Free, Global, InductDecl, Polarity, StructDecl, Term},
@@ -106,14 +106,17 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             record: name(&["std", "Spell", "record"]),
             hidden: name(&["std", "Spell", "hidden"]),
         },
+        cmp: CmpDerivation {
+            lt: field(&["std", "ops", "Cmp"], "lt"),
+            is_lt: name(&["std", "Ordering", "is_lt"]),
+            is_le: name(&["std", "Ordering", "is_le"]),
+        },
         ord: OrdDerivation {
             ord: field(&["std", "ops", "Ord", "Ord"], "ord"),
             by_tag: name(&["std", "ops", "Ord", "by_tag", "by_tag"]),
             lt: name(&["std", "Ordering", "Ordering", "lt"]),
             eq: name(&["std", "Ordering", "Ordering", "eq"]),
             gt: name(&["std", "Ordering", "Ordering", "gt"]),
-            is_lt: name(&["std", "Ordering", "is_lt"]),
-            is_le: name(&["std", "Ordering", "is_le"]),
             laws: OrdLaws {
                 flips: field(&["std", "ops", "Ord", "Ord"], "flips"),
                 eq: field(&["std", "ops", "Ord", "Ord"], "eq"),

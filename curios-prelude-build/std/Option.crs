@@ -2,7 +2,7 @@ pub use /sys/{let Option};
 pub use /sys/Option/{none, some};
 
 use /std/{Bool, Eq, Show, Spell, Fmt, Monad, Result, Hash};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{True, False};
 
 --- `f` on the value, or `none`.
@@ -97,7 +97,10 @@ satisfy Monad(Option) {
 }
 
 --- `none` below `some`, and two values by `A`'s order.
-satisfy (@A: Type, use Ord(A)) -> Ord(Option(A)) {
+satisfy (@A: Type, use Ord(A)) -> Cmp(Option(A)) {
+    ..
+}
+and (@A: Type, use Ord(A)) -> Ord(Option(A)) {
     ..
 }
 

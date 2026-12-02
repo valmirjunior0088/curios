@@ -2,7 +2,7 @@ pub use /sys/{let Byte};
 pub use /sys/Byte/{to_nat};
 
 use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove};
-use /std/ops/{Ord, Eql, And, Or};
+use /std/ops/{Cmp, Ord, Eql, And, Or};
 use /std/Bool/{True, Holds};
 
 --- Whether the two are equal.
@@ -103,11 +103,14 @@ satisfy Spell(Byte) {
     spell(b) => Nat/to_str(to_nat(b)),
 }
 
+satisfy Cmp(Byte) {
+    lt = lt,
+    le = le,
+}
+
 -- Each law is `Nat`'s at the two values: `ord`, `lt` and `le` read a byte through `to_nat` alone.
 satisfy Ord(Byte) {
     ord = ord,
-    lt = lt,
-    le = le,
     flips(a, b) => Ord/flips(to_nat(a), to_nat(b)),
     trans(a, b, c, p, q) => Ord/trans(to_nat(a), to_nat(b), to_nat(c), p, q),
     eq(a, b, h) => Eq/cong((n) => Nat/to_byte(n % 256), Ord/eq(to_nat(a), to_nat(b), h)),

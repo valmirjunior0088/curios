@@ -1,10 +1,22 @@
---- A total order, over an `Eql` and its laws: what sorting and ordered collections ask for, the three-way answer it gives, and the laws a theorem may ask of a comparator, each named once.
+--- A total order, over an `Eql` and its laws and a `Cmp`: what sorting and ordered collections ask for, the three-way answer it gives, and the laws a theorem may ask of a comparator, each named once.
 pub mod Ord;
 pub use Ord/{let Ord};
 
 --- Equality as a decision, which `==` dispatches through, and the laws that hold one to `Eq`.
 pub mod Eql;
 pub use Eql/{let Eql};
+
+use /std/{Bool};
+
+--- The comparisons `<` and `<=` dispatch through, and `>` and `>=` through them with their operands swapped.
+---
+--- A witness states two comparisons and proves nothing of them. That they are an order's is what that type's [`Ord`] says, which holds this as its superclass.
+pub concept Cmp(A: Type): pub Type {
+    --- Whether the first is below the second: a method of its own, so a carrier states the comparison its bounds are read in.
+    lt(A, A) -> Bool,
+    --- Whether the first is below the second or equal to it.
+    le(A, A) -> Bool,
+}
 
 --- Addition, which `+` dispatches through.
 pub concept Add(A: Type): pub Type {

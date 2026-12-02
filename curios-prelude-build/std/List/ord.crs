@@ -1,5 +1,5 @@
 use /std/{List, Bytes, Eq, Hash, Ordering};
-use /std/ops/{Ord};
+use /std/ops/{Cmp, Ord};
 use /std/Bool/{True, Holds};
 
 --- Lexicographic, a proper prefix first.
@@ -95,10 +95,13 @@ let eq(
         end
     end;
 
-satisfy (@T: Type, use Ord(T)) -> Ord(List(T)) {
-    ord = ord,
+satisfy (@T: Type, use Ord(T)) -> Cmp(List(T)) {
     lt(a, b) => Ordering/is_lt(ord(a, b)),
     le(a, b) => Ordering/is_le(ord(a, b)),
+}
+
+satisfy (@T: Type, use Ord(T)) -> Ord(List(T)) {
+    ord = ord,
     flips = flips,
     trans = trans,
     eq = eq,

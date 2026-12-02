@@ -143,7 +143,7 @@ fn the_standard_library_documents_from_the_archive() {
     assert_eq!(map.kind, Kind::Structure);
     assert!(map.opaque && map.members.is_empty(), "{map:?}");
 
-    // A concept's superclass edge is an anonymous field in the language and an anonymous member in the record, each of `Ord`'s two in its written place among the methods.
+    // A concept's superclass edge is an anonymous field in the language and an anonymous member in the record, each of `Ord`'s three in its written place among the methods.
     let ordered = documentation
         .modules
         .iter()
@@ -161,9 +161,7 @@ fn the_standard_library_documents_from_the_archive() {
             .iter()
             .map(|member| member.name.as_str())
             .collect::<Vec<_>>(),
-        [
-            "", "", "ord", "lt", "le", "flips", "trans", "eq", "is_lt", "is_le"
-        ],
+        ["", "", "", "ord", "flips", "trans", "eq", "is_lt", "is_le"],
         "{:?}",
         ordered.members
     );

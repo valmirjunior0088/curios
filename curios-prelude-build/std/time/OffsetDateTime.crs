@@ -1,5 +1,5 @@
 use /std/{Nat, Int, Eq, Ordering, Hash, Spell, Str, Option, Show};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/time/{Date, Time, DateTime, Offset, Timestamp, iso8601};
 
 --- A date and a time of day at an offset from UTC: RFC 3339's `date-time`, a moment that keeps the offset it was written with.
@@ -36,12 +36,15 @@ let ord(a: OffsetDateTime, b: OffsetDateTime) -> Ordering =>
         Ord/ord(a.date_time, b.date_time),
         Ord/ord(a.offset, b.offset)]);
 
+satisfy Cmp(OffsetDateTime) {
+    lt(a, b) => Ordering/is_lt(ord(a, b)),
+    le(a, b) => Ordering/is_le(ord(a, b)),
+}
+
 -- The laws are the step's ([`Ordering/then`]), a piece at a time, each piece's part by its own type's law. Two that compare `eq` are one by their last two pieces, which are the two fields, each matched to `refl()` in turn.
 --- By the moment first, as java.time compares, then the local date-time, then the offset, `unknown()` first: two compare equal exactly where they are one value.
 satisfy Ord(OffsetDateTime) {
     ord = ord,
-    lt(a, b) => Ordering/is_lt(ord(a, b)),
-    le(a, b) => Ordering/is_le(ord(a, b)),
     flips(a, b) =>
         Ordering/then/flips(
             Ordering/then/flips(

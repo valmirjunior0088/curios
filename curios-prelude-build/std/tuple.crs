@@ -1,5 +1,5 @@
 use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, Io, Program, prove};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{True};
 
 --- A program that closes with `()` has done what it does by its last `!`.
@@ -944,10 +944,13 @@ satisfy (
             Eql/Lawful/refl(a.7)),
 }
 
-satisfy Ord({}) {
-    ord((), ()) => Ordering/eq(),
+satisfy Cmp({}) {
     lt((), ()) => false,
     le((), ()) => true,
+}
+
+satisfy Ord({}) {
+    ord((), ()) => Ordering/eq(),
     flips((), ()) => Eq/refl(),
     trans((), (), (), _, _) => True/qed(),
     -- The unit has one value, so any two are one.
@@ -956,10 +959,13 @@ satisfy Ord({}) {
     is_le((), ()) => Eq/refl(),
 }
 
-satisfy (@A: Type, use Ord(A)) -> Ord({A}) {
-    ord(a, b) => Ord/ord(a.0, b.0),
+satisfy (@A: Type, use Ord(A)) -> Cmp({A}) {
     lt(a, b) => Ordering/is_lt(Ord/ord(a.0, b.0)),
     le(a, b) => Ordering/is_le(Ord/ord(a.0, b.0)),
+}
+
+satisfy (@A: Type, use Ord(A)) -> Ord({A}) {
+    ord(a, b) => Ord/ord(a.0, b.0),
     flips(a, b) => Ord/flips(a.0, b.0),
     trans(a, b, c, p, q) => Ord/trans(a.0, b.0, c.0, p, q),
     eq(a, b, h) => same1(a.0, b.0, Ord/eq(a.0, b.0, h)),
@@ -971,10 +977,13 @@ satisfy (@A: Type, use Ord(A)) -> Ord({A}) {
 let ord2(@A: Type, @B: Type, use Ord(A), use Ord(B), a: {A, B}, b: {A, B}) -> Ordering =>
     then(Ord/ord(a.0, b.0), (()) => Ord/ord(a.1, b.1));
 
-satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Ord({A, B}) {
-    ord = ord2,
+satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Cmp({A, B}) {
     lt(a, b) => Ordering/is_lt(ord2(a, b)),
     le(a, b) => Ordering/is_le(ord2(a, b)),
+}
+
+satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Ord({A, B}) {
+    ord = ord2,
     flips(a, b) => Ordering/then/flips(Ord/flips(a.0, b.0), (_) => Ord/flips(a.1, b.1)),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
@@ -1009,10 +1018,13 @@ let ord3(
 ) -> Ordering =>
     then(Ord/ord(a.0, b.0), (()) => then(Ord/ord(a.1, b.1), (()) => Ord/ord(a.2, b.2)));
 
-satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Ord({A, B, C}) {
-    ord = ord3,
+satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Cmp({A, B, C}) {
     lt(a, b) => Ordering/is_lt(ord3(a, b)),
     le(a, b) => Ordering/is_le(ord3(a, b)),
+}
+
+satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Ord({A, B, C}) {
+    ord = ord3,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),
@@ -1083,10 +1095,22 @@ satisfy (
     use Ord(B),
     use Ord(C),
     use Ord(D),
-) -> Ord({A, B, C, D}) {
-    ord = ord4,
+) -> Cmp({A, B, C, D}) {
     lt(a, b) => Ordering/is_lt(ord4(a, b)),
     le(a, b) => Ordering/is_le(ord4(a, b)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    use Ord(A),
+    use Ord(B),
+    use Ord(C),
+    use Ord(D),
+) -> Ord({A, B, C, D}) {
+    ord = ord4,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),
@@ -1190,10 +1214,24 @@ satisfy (
     use Ord(C),
     use Ord(D),
     use Ord(E),
-) -> Ord({A, B, C, D, E}) {
-    ord = ord5,
+) -> Cmp({A, B, C, D, E}) {
     lt(a, b) => Ordering/is_lt(ord5(a, b)),
     le(a, b) => Ordering/is_le(ord5(a, b)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    use Ord(A),
+    use Ord(B),
+    use Ord(C),
+    use Ord(D),
+    use Ord(E),
+) -> Ord({A, B, C, D, E}) {
+    ord = ord5,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),
@@ -1335,10 +1373,26 @@ satisfy (
     use Ord(D),
     use Ord(E),
     use Ord(F),
-) -> Ord({A, B, C, D, E, F}) {
-    ord = ord6,
+) -> Cmp({A, B, C, D, E, F}) {
     lt(a, b) => Ordering/is_lt(ord6(a, b)),
     le(a, b) => Ordering/is_le(ord6(a, b)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    use Ord(A),
+    use Ord(B),
+    use Ord(C),
+    use Ord(D),
+    use Ord(E),
+    use Ord(F),
+) -> Ord({A, B, C, D, E, F}) {
+    ord = ord6,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),
@@ -1520,10 +1574,28 @@ satisfy (
     use Ord(E),
     use Ord(F),
     use Ord(G),
-) -> Ord({A, B, C, D, E, F, G}) {
-    ord = ord7,
+) -> Cmp({A, B, C, D, E, F, G}) {
     lt(a, b) => Ordering/is_lt(ord7(a, b)),
     le(a, b) => Ordering/is_le(ord7(a, b)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    use Ord(A),
+    use Ord(B),
+    use Ord(C),
+    use Ord(D),
+    use Ord(E),
+    use Ord(F),
+    use Ord(G),
+) -> Ord({A, B, C, D, E, F, G}) {
+    ord = ord7,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),
@@ -1750,10 +1822,30 @@ satisfy (
     use Ord(F),
     use Ord(G),
     use Ord(H),
-) -> Ord({A, B, C, D, E, F, G, H}) {
-    ord = ord8,
+) -> Cmp({A, B, C, D, E, F, G, H}) {
     lt(a, b) => Ordering/is_lt(ord8(a, b)),
     le(a, b) => Ordering/is_le(ord8(a, b)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    @H: Type,
+    use Ord(A),
+    use Ord(B),
+    use Ord(C),
+    use Ord(D),
+    use Ord(E),
+    use Ord(F),
+    use Ord(G),
+    use Ord(H),
+) -> Ord({A, B, C, D, E, F, G, H}) {
+    ord = ord8,
     flips(a, b) =>
         Ordering/then/flips(
             Ord/flips(a.0, b.0),

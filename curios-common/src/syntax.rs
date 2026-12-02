@@ -185,6 +185,7 @@ impl SyntaxRegistry {
     pub fn derivation_rows(&self) -> impl Iterator<Item = Derivation<'_>> {
         let DerivationSyntax {
             spell,
+            cmp,
             ord,
             hash,
             key,
@@ -194,6 +195,7 @@ impl SyntaxRegistry {
             Derivation::Spell(spell),
             Derivation::Eql(&self.eql),
             Derivation::EqlLawful(&self.eql),
+            Derivation::Cmp(cmp),
             Derivation::Ord(ord),
             Derivation::Hash(hash),
             Derivation::Key(key),
@@ -255,7 +257,7 @@ impl LiftSyntax {
 
 /// The operator→concept table backing `elaborate_infix`: one slot per method the fixed infix operators dispatch through, but `Eql`'s `eql`, which [`SyntaxRegistry::eql`] holds beside the concept's laws; [`SyntaxRegistry::operator_method`] reads both.
 ///
-/// One slot per *method* rather than per concept, because that is the granularity the elaborator asks at — `Ord`'s `lt` and `le` answer four operators, `>` and `>=` reading them swapped, and `Eql` answers two, and a per-concept grouping would have to reintroduce the method as a positional index into a field list. Every operator, `&&`/`||` included, resolves through a witness projection of its concept; there is no carved-out exception, so there is no operator without a slot.
+/// One slot per *method* rather than per concept, because that is the granularity the elaborator asks at — `Cmp`'s `lt` and `le` answer four operators, `>` and `>=` reading them swapped, and `Eql` answers two, and a per-concept grouping would have to reintroduce the method as a positional index into a field list. Every operator, `&&`/`||` included, resolves through a witness projection of its concept; there is no carved-out exception, so there is no operator without a slot.
 #[derive(Debug, Clone, Copy)]
 pub struct OperatorSyntax {
     pub add: ConceptField,
@@ -698,6 +700,7 @@ impl TestSyntax {
 #[derive(Debug, Clone, Copy)]
 pub struct DerivationSyntax {
     pub spell: SpellDerivation,
+    pub cmp: CmpDerivation,
     pub ord: OrdDerivation,
     pub hash: HashDerivation,
     pub key: KeyDerivation,
@@ -715,7 +718,15 @@ pub struct SpellDerivation {
     pub hidden: SyntaxName,
 }
 
-/// The names a derived `Ord` witness body is written with: its own method, applied to each payload pair; the names its laws' proofs apply ([`OrdLaws`]); and what the body takes their answers in turn through — a match on `Ordering`'s three answers within one constructor, `/std/ops/Ord/by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed — and `Ordering/is_lt` and `is_le`, which read `lt` and `le` off the same comparison.
+/// The names a derived `Cmp` witness body is written with, beside the method of the `Ord` it reads ([`OrdDerivation::ord`]): `Ordering/is_lt` and `is_le`, which read `lt` and `le` off its answer. The row is keyed by `lt`, the concept's first method.
+#[derive(Debug, Clone, Copy)]
+pub struct CmpDerivation {
+    pub lt: ConceptField,
+    pub is_lt: SyntaxName,
+    pub is_le: SyntaxName,
+}
+
+/// The names a derived `Ord` witness body is written with: its own method, applied to each payload pair; the names its laws' proofs apply ([`OrdLaws`]); and what the body takes their answers in turn through — a match on `Ordering`'s three answers within one constructor, `/std/ops/Ord/by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed.
 ///
 /// No string machinery, and deliberately: the match takes the payload answers alone, where `Spell`'s renderers take a constructor path. An `Ordering` has no text to re-parse and no report to read, so the path would be a literal nothing consumes — and carrying one would put every `/std/Str` name back into this row's vocabulary for a value that is never rendered.
 #[derive(Debug, Clone, Copy)]
@@ -726,8 +737,6 @@ pub struct OrdDerivation {
     pub lt: SyntaxName,
     pub eq: SyntaxName,
     pub gt: SyntaxName,
-    pub is_lt: SyntaxName,
-    pub is_le: SyntaxName,
     pub laws: OrdLaws,
 }
 
@@ -820,6 +829,7 @@ pub enum Derivation<'r> {
     Eql(&'r EqlSyntax),
     /// `Eql/Lawful`, read off the row of the `Eql` it is of.
     EqlLawful(&'r EqlSyntax),
+    Cmp(&'r CmpDerivation),
     Ord(&'r OrdDerivation),
     Hash(&'r HashDerivation),
     Key(&'r KeyDerivation),
@@ -832,19 +842,21 @@ impl Derivation<'_> {
             Derivation::Spell(row) => row.spell,
             Derivation::Eql(row) => row.eql,
             Derivation::EqlLawful(row) => row.lawful.eq,
+            Derivation::Cmp(row) => row.lt,
             Derivation::Ord(row) => row.ord,
             Derivation::Hash(row) => row.hash,
             Derivation::Key(row) => row.mono,
         }
     }
 
-    /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for `Eql` the two laws its body proves through each payload's own. A key's body projects `Ord`'s and `Hash`'s methods too, which their own rows hold.
+    /// Every concept method a body written by this derivation projects, for the prelude build's field check: the method the lookup keys on, and for `Eql` the two laws its body proves through each payload's own. A key's body projects `Ord`'s and `Hash`'s methods too, and a comparison's body `Ord`'s, which their own rows hold.
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
             Derivation::EqlLawful(row) => row.concept_fields().collect(),
             Derivation::Ord(row) => vec![row.ord, row.laws.flips, row.laws.eq],
             Derivation::Spell(_)
             | Derivation::Eql(_)
+            | Derivation::Cmp(_)
             | Derivation::Hash(_)
             | Derivation::Key(_) => vec![self.concept_field()],
         }
@@ -889,32 +901,31 @@ impl Derivation<'_> {
                         .map(SyntaxName::qualifier),
                 )
                 .collect(),
+            // The body reads the order of its own key, so it reads that concept as well.
+            Derivation::Cmp(&CmpDerivation {
+                lt: _,
+                is_lt,
+                is_le,
+            }) => vec![
+                concept,
+                registry.derivations.ord.ord.concept.qualifier(),
+                is_lt.qualifier(),
+                is_le.qualifier(),
+            ],
             Derivation::Ord(&OrdDerivation {
                 ord: _,
                 by_tag,
                 lt,
                 eq,
                 gt,
-                is_lt,
-                is_le,
                 laws,
             }) => [concept]
                 .into_iter()
                 .chain(
-                    [
-                        by_tag,
-                        lt,
-                        eq,
-                        gt,
-                        is_lt,
-                        is_le,
-                        equality.family,
-                        equality.refl,
-                        qed,
-                    ]
-                    .into_iter()
-                    .chain(laws.lemmas())
-                    .map(SyntaxName::qualifier),
+                    [by_tag, lt, eq, gt, equality.family, equality.refl, qed]
+                        .into_iter()
+                        .chain(laws.lemmas())
+                        .map(SyntaxName::qualifier),
                 )
                 .collect(),
             Derivation::Hash(&HashDerivation {
@@ -963,16 +974,17 @@ impl Derivation<'_> {
                 hidden,
             }) => vec![spell.concept, call, record, hidden],
             Derivation::Eql(row) | Derivation::EqlLawful(row) => row.targets().collect(),
+            Derivation::Cmp(&CmpDerivation { lt, is_lt, is_le }) => {
+                vec![lt.concept, is_lt, is_le]
+            }
             Derivation::Ord(&OrdDerivation {
                 ord,
                 by_tag,
                 lt,
                 eq,
                 gt,
-                is_lt,
-                is_le,
                 laws,
-            }) => [ord.concept, by_tag, lt, eq, gt, is_lt, is_le]
+            }) => [ord.concept, by_tag, lt, eq, gt]
                 .into_iter()
                 .chain(laws.lemmas())
                 .collect(),

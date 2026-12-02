@@ -1,5 +1,5 @@
 use /std/{Nat, Eq, Ordering};
-use /std/ops/{Ord};
+use /std/ops/{Cmp, Ord};
 use /std/Bool/{True};
 
 --- The order of the two.
@@ -67,10 +67,13 @@ let is_le(a: Nat, b: Nat) -> Eq()(Nat/le(a, b), Ordering/is_le(ord(a, b))) =>
     | ap + 1 => match b | 0 => Eq/refl() | bp + 1 => is_le(ap, bp) end
     end;
 
-satisfy Ord(Nat) {
-    ord = ord,
+satisfy Cmp(Nat) {
     lt = Nat/lt,
     le = Nat/le,
+}
+
+satisfy Ord(Nat) {
+    ord = ord,
     flips = flips,
     trans = trans,
     eq = eq,

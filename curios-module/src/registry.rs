@@ -1,11 +1,11 @@
 //! Canonical compiler-known names, owned by the `/sys` and `/std` declarations this crate supplies, and by `/test`, the runner's half of a test program.
 
 use curios_common::{
-    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax, EqlLaws,
-    EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax,
-    MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax,
-    ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
+    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+    EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
+    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
+    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -49,8 +49,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         mul: field(&[STD, "ops", "Mul"], "mul"),
         div: field(&[STD, "ops", "Div"], "div"),
         rem: field(&[STD, "ops", "Rem"], "rem"),
-        lt: field(&[STD, "ops", "Ord", "Ord"], "lt"),
-        le: field(&[STD, "ops", "Ord", "Ord"], "le"),
+        lt: field(&[STD, "ops", "Cmp"], "lt"),
+        le: field(&[STD, "ops", "Cmp"], "le"),
         and: field(&[STD, "ops", "And"], "and"),
         or: field(&[STD, "ops", "Or"], "or"),
     },
@@ -104,14 +104,17 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             record: name(&[STD, "Spell", "record"]),
             hidden: name(&[STD, "Spell", "hidden"]),
         },
+        cmp: CmpDerivation {
+            lt: field(&[STD, "ops", "Cmp"], "lt"),
+            is_lt: name(&[STD, "Ordering", "is_lt"]),
+            is_le: name(&[STD, "Ordering", "is_le"]),
+        },
         ord: OrdDerivation {
             ord: field(&[STD, "ops", "Ord", "Ord"], "ord"),
             by_tag: name(&[STD, "ops", "Ord", "by_tag", "by_tag"]),
             lt: name(&[STD, "Ordering", "Ordering", "lt"]),
             eq: name(&[STD, "Ordering", "Ordering", "eq"]),
             gt: name(&[STD, "Ordering", "Ordering", "gt"]),
-            is_lt: name(&[STD, "Ordering", "is_lt"]),
-            is_le: name(&[STD, "Ordering", "is_le"]),
             laws: OrdLaws {
                 flips: field(&[STD, "ops", "Ord", "Ord"], "flips"),
                 eq: field(&[STD, "ops", "Ord", "Ord"], "eq"),

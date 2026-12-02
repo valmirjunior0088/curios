@@ -1,7 +1,7 @@
 pub use Result/{failure, success};
 
 use /std/{Bool, Eq, Show, Spell, Fmt, Option, Ordering, Monad};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{True};
 
 --- Success or failure, the failure's type first.
@@ -123,11 +123,14 @@ pub let ord(
         end
     end;
 
+satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Cmp(Result(E, A)) {
+    lt(a, b) => Ordering/is_lt(ord(a, b)),
+    le(a, b) => Ordering/is_le(ord(a, b)),
+}
+
 -- Each law by the cases of its values: two failures by `E`'s own law, two successes by `A`'s, and any other pair by what `ord` answers there.
 satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
     ord = ord,
-    lt(a, b) => Ordering/is_lt(ord(a, b)),
-    le(a, b) => Ordering/is_le(ord(a, b)),
     flips(a, b) =>
         match a
         | failure(e) =>

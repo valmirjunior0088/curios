@@ -1,5 +1,5 @@
 use /std/{Nat, List, Option, Hash, Spell};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 
 --- A month of the year, declared in calendar order, so the order `Ord` derives is the calendar's.
 pub induct Month: pub Type
@@ -27,7 +27,10 @@ satisfy Eql/Lawful(Month) {
     ..
 }
 
-satisfy Ord(Month) {
+satisfy Cmp(Month) {
+    ..
+}
+and Ord(Month) {
     ..
 }
 

@@ -1,5 +1,5 @@
 use /std/{Int, Bool, Option, Hash, Spell, Str, Show};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/time/{iso8601};
 use /std/Bool/{Holds};
 
@@ -21,7 +21,10 @@ satisfy Eql/Lawful(Offset) {
     ..
 }
 
-satisfy Ord(Offset) {
+satisfy Cmp(Offset) {
+    ..
+}
+and Ord(Offset) {
     ..
 }
 

@@ -2,7 +2,7 @@ mod tests;
 
 use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Ordering, Hash, Show, Spell,
     Fmt, Io, rand, prove};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/time/{Timestamp};
 use /std/Bool/{Holds};
 
@@ -157,11 +157,14 @@ satisfy Eql/Lawful(Uuid) {
     refl(a) => Eql/Lawful/refl(a.bytes),
 }
 
+satisfy Cmp(Uuid) {
+    lt(a, b) => Ordering/is_lt(Bytes/ord(a.bytes, b.bytes)),
+    le(a, b) => Ordering/is_le(Bytes/ord(a.bytes, b.bytes)),
+}
+
 --- The order of their bytes, which is the order a version 7's were made in.
 satisfy Ord(Uuid) {
     ord(a, b) => Bytes/ord(a.bytes, b.bytes),
-    lt(a, b) => Ordering/is_lt(Bytes/ord(a.bytes, b.bytes)),
-    le(a, b) => Ordering/is_le(Bytes/ord(a.bytes, b.bytes)),
     flips(a, b) => Ord/flips(a.bytes, b.bytes),
     trans(a, b, c, p, q) => Ord/trans(a.bytes, b.bytes, c.bytes, p, q),
     eq(a, b, h) => eq_of_bytes(a, b, Ord/eq(a.bytes, b.bytes, h)),

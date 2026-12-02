@@ -164,16 +164,16 @@ fn syn_add_concept_resolves_everywhere() {
     assert_eq!(run(source), b"27");
 }
 
-// `Eql` and `Ord` resolve across intrinsics with the witnesses homed beside each type — `Eql(Nat)`/`Ord(Nat)` in `/std/Nat`, `Eql(Str)` in `/std/Str`, `Ord(Int)` in `/std/Int` — rather than in the operator-concept facades, which keep only the concept re-exports.
+// `Eql` and `Cmp` resolve across intrinsics with the witnesses homed beside each type — `Eql(Nat)`/`Cmp(Nat)` in `/std/Nat`, `Eql(Str)` in `/std/Str`, `Cmp(Int)` in `/std/Int` — rather than in the operator-concept facades, which keep only the concept re-exports.
 #[test]
-fn eql_and_ord_resolve_across_intrinsics() {
+fn eql_and_cmp_resolve_across_intrinsics() {
     let source = r#"
         use /std/{Nat, Int, Bool, Str};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql};
         let a : Bool = Eql/eql(2, 2);
         let b : Bool = Eql/eql("abc", "abc");
-        let c : Bool = Ord/lt(+1, +2);
-        let d : Bool = Ord/le(3, 3);
+        let c : Bool = Cmp/lt(+1, +2);
+        let d : Bool = Cmp/le(3, 3);
         /std/print(Bool/to_str(Bool/and(Bool/and(a, b), Bool/and(c, d))))
         "#;
 

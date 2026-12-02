@@ -1,5 +1,5 @@
 use /std/{Nat, Option, Hash, Spell};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 
 --- A day of the week, Monday first, as ISO 8601 numbers them.
 pub induct Weekday: pub Type
@@ -22,7 +22,10 @@ satisfy Eql/Lawful(Weekday) {
     ..
 }
 
-satisfy Ord(Weekday) {
+satisfy Cmp(Weekday) {
+    ..
+}
+and Ord(Weekday) {
     ..
 }
 

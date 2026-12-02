@@ -45,11 +45,12 @@ fn a_derived_hash_writes_no_position_for_a_struct() {
 fn a_derived_encoding_orders_as_the_derived_order_does() {
     let source = r#"
         use /std/{Nat, Bytes, Str, Hash, Ordering, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         struct Pair: pub Type { s: Str, n: Nat }
         satisfy Eql(Pair) { .. }
         satisfy Eql/Lawful(Pair) { .. }
-        satisfy Ord(Pair) { .. }
+        satisfy Cmp(Pair) { .. }
+        and Ord(Pair) { .. }
         satisfy Hash(Pair) { .. }
         let shown(o: Ordering) -> Str => match o | lt() => "lt" | eq() => "eq" | gt() => "gt" end;
         let both(a: Pair, b: Pair) -> Str =>

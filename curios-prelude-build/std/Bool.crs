@@ -10,7 +10,7 @@ pub mod or;
 pub use or/{let or};
 
 use /std/{Str, Option, Eq, Show, Spell, Ordering, Hash};
-use /std/ops/{Ord, Eql, Or, And};
+use /std/ops/{Cmp, Ord, Eql, Or, And};
 
 --- The other value.
 pub let not(b: Bool) -> Bool =>
@@ -96,10 +96,13 @@ pub let ord(a: Bool, b: Bool) -> Ordering =>
     | (true, false) => Ordering/gt()
     end;
 
-satisfy Ord(Bool) {
-    ord = ord,
+satisfy Cmp(Bool) {
     lt(a, b) => Ordering/is_lt(ord(a, b)),
     le(a, b) => Ordering/is_le(ord(a, b)),
+}
+
+satisfy Ord(Bool) {
+    ord = ord,
     flips(a, b) =>
         match a
         | false | true => match b | false | true => Eq/refl() end

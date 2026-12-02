@@ -1,11 +1,11 @@
 //! The fixtures another crate's suites lower a source through: the registry of compiler-known names the lowering's suites declare as source, whose spellings are load-bearing where a suite writes the declarations they name — the lowering's `unused_declaration` among them.
 
 use curios_common::{
-    CharacterSyntax, ConceptField, ConjunctionSyntax, DerivationSyntax, EntailmentSyntax, EqlLaws,
-    EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax, KeyDerivation, LiftSyntax,
-    MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax,
-    ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax,
-    SyntaxName, SyntaxRegistry, TestSyntax,
+    CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
+    EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
+    KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
+    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 pub const fn registry_name(segments: &'static [&'static str]) -> SyntaxName {
@@ -101,14 +101,17 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             record: registry_name(&["std", "Spell", "record"]),
             hidden: registry_name(&["std", "Spell", "hidden"]),
         },
+        cmp: CmpDerivation {
+            lt: registry_field(&["std", "ops", "Cmp"], "lt"),
+            is_lt: registry_name(&["std", "Ordering", "is_lt"]),
+            is_le: registry_name(&["std", "Ordering", "is_le"]),
+        },
         ord: OrdDerivation {
             ord: registry_field(&["std", "ops", "Ord", "Ord"], "ord"),
             by_tag: registry_name(&["std", "ops", "Ord", "by_tag", "by_tag"]),
             lt: registry_name(&["std", "Ordering", "Ordering", "lt"]),
             eq: registry_name(&["std", "Ordering", "Ordering", "eq"]),
             gt: registry_name(&["std", "Ordering", "Ordering", "gt"]),
-            is_lt: registry_name(&["std", "Ordering", "is_lt"]),
-            is_le: registry_name(&["std", "Ordering", "is_le"]),
             laws: OrdLaws {
                 flips: registry_field(&["std", "ops", "Ord", "Ord"], "flips"),
                 eq: registry_field(&["std", "ops", "Ord", "Ord"], "eq"),

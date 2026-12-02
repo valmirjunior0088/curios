@@ -8,11 +8,12 @@ use {crate::test_support::*, curios_common::fill};
 fn derived_order_ranks_constructors_then_payloads() {
     let source = r#"
         use /std/{Nat, Str, Show, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        satisfy Ord(Tree) { .. }
+        satisfy Cmp(Tree) { .. }
+        and Ord(Tree) { .. }
         let show(t: Tree, u: Tree) -> Str => Str/concat(Show/show(Ord/ord(t, u)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Tree/leaf(1), Tree/node(Tree/leaf(1), Tree/leaf(1))))!;
@@ -34,22 +35,25 @@ fn derived_order_ranks_constructors_then_payloads() {
 fn an_answer_past_the_first_difference_is_not_computed() {
     let source = r#"
         use /std/{Nat, List, Io, Proc, Show, Str, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
 
         induct Tree: Type | leaf() | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        satisfy Ord(Tree) { .. }
+        satisfy Cmp(Tree) { .. }
+        and Ord(Tree) { .. }
 
         struct Fields: Type { first: Nat, second: Tree }
         satisfy Eql(Fields) { .. }
         satisfy Eql/Lawful(Fields) { .. }
-        satisfy Ord(Fields) { .. }
+        satisfy Cmp(Fields) { .. }
+        and Ord(Fields) { .. }
 
         induct Payloads: Type | both(Nat, Tree) | neither() end
         satisfy Eql(Payloads) { .. }
         satisfy Eql/Lawful(Payloads) { .. }
-        satisfy Ord(Payloads) { .. }
+        satisfy Cmp(Payloads) { .. }
+        and Ord(Payloads) { .. }
 
         let tower(n: Nat) -> Tree =>
             match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
@@ -68,17 +72,18 @@ fn an_answer_past_the_first_difference_is_not_computed() {
     assert_eq!(run(source), b"lt gt");
 }
 
-// The comparison operators dispatch through the `lt` and `le` every `Ord` states, so a type that derives its order compares with them, as `/std`'s derived `Month` and `Ordering` and its written tuples and unit do: a derived `lt` is strict, and `>` and `>=` read `lt` and `le` over the operands swapped. A `>` read unswapped breaks the bounds `/std` states over `>` and `>=` before any test runs, so the swap is held here by the fixture alone.
+// The comparison operators dispatch through `Cmp`'s `lt` and `le`, which every `Ord` holds, so a type that derives its order compares with them, as `/std`'s derived `Month` and `Ordering` and its written tuples and unit do: a derived `lt` is strict, and `>` and `>=` read `lt` and `le` over the operands swapped. A `>` read unswapped breaks the bounds `/std` states over `>` and `>=` before any test runs, so the swap is held here by the fixture alone.
 #[test]
 fn every_order_answers_the_comparison_operators() {
     let source = r#"
         use /std/{Nat, Bool, Str, Ordering, print};
         use /std/time/{Month};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
-        satisfy Ord(Tree) { .. }
+        satisfy Cmp(Tree) { .. }
+        and Ord(Tree) { .. }
         let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
         let pair: {Nat, Nat} = (1, 2);
         let entry() -> /std/Io({}) =>
@@ -97,15 +102,17 @@ fn every_order_answers_the_comparison_operators() {
 fn a_struct_and_a_parameterized_family_order_fieldwise() {
     let source = r#"
         use /std/{Nat, Str, Show, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         struct Point: pub Type { x: Nat, y: Nat }
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy Eql(Point) { .. }
         satisfy Eql/Lawful(Point) { .. }
-        satisfy Ord(Point) { .. }
+        satisfy Cmp(Point) { .. }
+        and Ord(Point) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
-        satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
+        and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         let show(@A: Type, use Ord(A), a: A, b: A) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Point { x = 1, y = 2 }, Point { x = 1, y = 3 }))!;
@@ -123,11 +130,12 @@ fn a_struct_and_a_parameterized_family_order_fieldwise() {
 fn a_parameterized_family_with_a_constructor_of_no_fields_derives_its_order() {
     let source = r#"
         use /std/{Nat, Str, Show, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct T(A: Type): pub Type | a() | b(A) end
         satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
-        satisfy (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Cmp(T(A)) { .. }
+        and (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
         let show(a: T(Nat), b: T(Nat)) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(T/a(), T/b(1)))!;
@@ -144,15 +152,17 @@ fn a_parameterized_family_with_a_constructor_of_no_fields_derives_its_order() {
 fn a_family_nested_through_a_witness_over_its_order_alone_derives_its_order() {
     let source = r#"
         use /std/{Str, Show, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Box(A: Type): pub Type | boxed(A) end
         induct Forest: pub Type | none() | some(Box(Forest)) end
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
-        satisfy (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
+        and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
         satisfy Eql(Forest) { .. }
         satisfy Eql/Lawful(Forest) { .. }
-        satisfy Ord(Forest) { .. }
+        satisfy Cmp(Forest) { .. }
+        and Ord(Forest) { .. }
         let show(a: Forest, b: Forest) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Forest/none(), Forest/some(Box/boxed(Forest/none()))))!;
@@ -168,11 +178,12 @@ fn proofs_and_implicit_payloads_take_no_part_in_ordering() {
     // A proof contributes no piece, which under a first-difference-wins fold is exactly what answering `eq` would be; an implicit index is fixed by the payloads it indexes and is never named.
     let source = r#"
         use /std/{Nat, Str, Eq, Show, print};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         satisfy Eql(Certified) { .. }
         satisfy Eql/Lawful(Certified) { .. }
-        satisfy Ord(Certified) { .. }
+        satisfy Cmp(Certified) { .. }
+        and Ord(Certified) { .. }
         let show(a: Certified, b: Certified) -> Str => Str/concat(Show/show(Ord/ord(a, b)), " ");
         let entry() -> /std/Io({}) =>
             let _ = print(show(Certified/cert(1, Eq/refl()), Certified/cert(2, Eq/refl())))!;
@@ -228,7 +239,7 @@ fn a_derived_witness_proves_the_orders_laws() {
         use /std/{Nat, Bool, Str, List, Eq, print};
         use /std/{Ordering};
         use /std/Bool/{True, Holds};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
 
         induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
         induct Doc: Type | num(Nat) | arr(List(Doc)) | obj(List({Str, Doc})) end
@@ -253,13 +264,20 @@ fn a_derived_witness_proves_the_orders_laws() {
         satisfy Eql(Span) { .. }
         satisfy Eql/Lawful(Span) { .. }
 
-        satisfy Ord(Tree) { .. }
-        satisfy Ord(Doc) { .. }
-        satisfy (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
-        satisfy Ord(Certified) { .. }
-        satisfy Ord(Day) { .. }
-        satisfy Ord(Small) { .. }
-        satisfy Ord(Span) { .. }
+        satisfy Cmp(Tree) { .. }
+        and Ord(Tree) { .. }
+        satisfy Cmp(Doc) { .. }
+        and Ord(Doc) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Cmp(Rose(A)) { .. }
+        and (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
+        satisfy Cmp(Certified) { .. }
+        and Ord(Certified) { .. }
+        satisfy Cmp(Day) { .. }
+        and Ord(Day) { .. }
+        satisfy Cmp(Small) { .. }
+        and Ord(Small) { .. }
+        satisfy Cmp(Span) { .. }
+        and Ord(Span) { .. }
 
         let flips(@A: Type, use Ord(A), a: A, b: A) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) =>
             Ord/flips(a, b);
@@ -339,16 +357,18 @@ fn a_witness_whose_order_breaks_a_law_is_refused_where_it_is_declared() {
             use /std/{Bool, Eq, print};
             use /std/{Ordering};
             use /std/Bool/{True};
-            use /std/ops/{Eql, Ord};
+            use /std/ops/{Cmp, Eql, Ord};
             induct Side: Type | left() | right() end
             satisfy Eql(Side) { .. }
             satisfy Eql/Lawful(Side) { .. }
             let ord(a: Side, b: Side) -> Ordering =>
                 ${ord};
-            satisfy Ord(Side) {
-                ord = ord,
+            satisfy Cmp(Side) {
                 lt(a, b) => Ordering/is_lt(ord(a, b)),
                 le(a, b) => Ordering/is_le(ord(a, b)),
+            }
+            satisfy Ord(Side) {
+                ord = ord,
                 flips(a, b) =>
                     ${flips},
                 trans(a, b, c, p, q) =>
@@ -425,15 +445,12 @@ fn a_witness_whose_order_breaks_a_law_is_refused_where_it_is_declared() {
     let lawless = r#"
         use /std/{Bool, print};
         use /std/{Ordering};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         induct Side: Type | left() | right() end
         satisfy Eql(Side) { .. }
         satisfy Eql/Lawful(Side) { .. }
-        satisfy Ord(Side) {
-            ord(a, b) => Ordering/eq(),
-            lt(a, b) => false,
-            le(a, b) => true,
-        }
+        satisfy Cmp(Side) { lt(a, b) => false, le(a, b) => true }
+        satisfy Ord(Side) { ord(a, b) => Ordering/eq() }
         print("unreachable")
         "#;
     let report = error(lawless);

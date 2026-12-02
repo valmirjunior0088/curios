@@ -7,7 +7,7 @@ pub mod chains;
 pub use chains/{let chains};
 
 use /std/{Bool, Eq, Hash, Show, Spell};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{False};
 
 --- The three-way answer a comparison gives.
@@ -88,7 +88,10 @@ satisfy Spell(Ordering) {
     ..
 }
 
-satisfy Ord(Ordering) {
+satisfy Cmp(Ordering) {
+    ..
+}
+and Ord(Ordering) {
     ..
 }
 

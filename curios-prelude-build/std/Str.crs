@@ -37,7 +37,7 @@ use normalization/{normalized};
 
 use /std/{Char, Nat, Byte, Bytes, Bool, List, Option, Result, Eq, Show, Spell, Ordering, Hash,
     prove};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{True, Holds};
 
 --- What a byte begins, as UTF-8 reads it.
@@ -770,11 +770,14 @@ satisfy Spell(Str) {
         concat("\"", concat(body, "\"")),
 }
 
+satisfy Cmp(Str) {
+    lt(a, b) => Ordering/is_lt(ord(a, b)),
+    le(a, b) => Ordering/is_le(ord(a, b)),
+}
+
 -- Each law is `Bytes`'s at the two texts' bytes, which `ord` reads a text through.
 satisfy Ord(Str) {
     ord = ord,
-    lt(a, b) => Ordering/is_lt(ord(a, b)),
-    le(a, b) => Ordering/is_le(ord(a, b)),
     flips(a, b) => Ord/flips(to_bytes(a), to_bytes(b)),
     trans(a, b, c, p, q) => Ord/trans(to_bytes(a), to_bytes(b), to_bytes(c), p, q),
     eq(a, b, h) => eq_of_bytes(a, b, Ord/eq(to_bytes(a), to_bytes(b), h)),

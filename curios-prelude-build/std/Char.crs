@@ -23,7 +23,7 @@ pub mod EastAsianWidth;
 pub use EastAsianWidth/{let EastAsianWidth};
 
 use /std/{Nat, Byte, Bool, Bytes, Option, Ordering, Eq, Str, Show, Spell, Fmt, prove};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/Bool/{True, Holds};
 
 --- One Unicode scalar value.
@@ -322,11 +322,14 @@ satisfy Spell(Char) {
         Fmt/render("'%'")(body),
 }
 
+satisfy Cmp(Char) {
+    lt = lt,
+    le = le,
+}
+
 -- Each law is `Nat`'s at the two codes, which `ord`, `lt` and `le` read a character through.
 satisfy Ord(Char) {
     ord = ord,
-    lt = lt,
-    le = le,
     flips(a, b) => Ord/flips(a.code, b.code),
     trans(a, b, c, p, q) => Ord/trans(a.code, b.code, c.code, p, q),
     eq(a, b, h) => eq_of_code(a, b, Ord/eq(a.code, b.code, h)),

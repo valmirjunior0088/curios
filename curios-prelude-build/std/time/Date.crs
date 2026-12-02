@@ -1,5 +1,5 @@
 use /std/{Nat, Int, Bool, List, Option, Hash, Spell, Str, Show, prove};
-use /std/ops/{Ord, Eql};
+use /std/ops/{Cmp, Ord, Eql};
 use /std/time/{Month, Weekday, iso8601};
 use /std/Bool/{Holds};
 
@@ -57,7 +57,10 @@ satisfy Eql/Lawful(Date) {
     ..
 }
 
-satisfy Ord(Date) {
+satisfy Cmp(Date) {
+    ..
+}
+and Ord(Date) {
     ..
 }
 

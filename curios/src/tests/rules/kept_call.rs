@@ -19,7 +19,7 @@ fn steps_to(declared: &str, binders: &str, left: &str, right: &str, apart: &[&st
     let claim = claimed(binders, left, right);
     let accepted = control(
         &fill!(
-            "use /std/{Nat, Bool, Eq};\nuse /std/ops/{Eql, Ord};\n${declared}\n${claim}\n/std/print(\"ok\")\n",
+            "use /std/{Nat, Bool, Eq};\nuse /std/ops/{Cmp, Eql, Ord};\n${declared}\n${claim}\n/std/print(\"ok\")\n",
             declared,
             claim,
         ),
@@ -43,7 +43,8 @@ induct Expr: pub Type
 end
 satisfy Eql(Expr) { .. }
 satisfy Eql/Lawful(Expr) { .. }
-satisfy Ord(Expr) { .. }
+satisfy Cmp(Expr) { .. }
+and Ord(Expr) { .. }
 "#;
 
 /// A chain, whose every constructor but the first holds one chain, and a function of another group that answers its second argument.

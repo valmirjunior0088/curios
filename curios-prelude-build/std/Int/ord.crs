@@ -1,5 +1,5 @@
 use /std/{Int, Bool, Eq, Ordering};
-use /std/ops/{Ord};
+use /std/ops/{Cmp, Ord};
 use /std/Bool/{True, False, Holds};
 
 --- The order of the two.
@@ -110,10 +110,13 @@ let trans: Ord/Trans(Ord/le_by(ord)) =
         let above: Holds(Int/le(b, c)) = Eq/subst((x: Bool) => Holds(x), Eq/sym(is_le(b, c)), q);
         Eq/subst((x: Bool) => Holds(x), is_le(a, c), Int/le/trans(below, above));
 
-satisfy Ord(Int) {
-    ord = ord,
+satisfy Cmp(Int) {
     lt = Int/lt,
     le = Int/le,
+}
+
+satisfy Ord(Int) {
+    ord = ord,
     flips = flips,
     trans = trans,
     eq = eq,

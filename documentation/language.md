@@ -502,7 +502,7 @@ Every infix operator needs whitespace on both sides, and associates to the left.
 | --- | --- | --- |
 | 1, loosest | `\|\|` | `Or` |
 | 2 | `&&` | `And` |
-| 3 | `==`, `!=`, `<`, `>`, `<=`, `>=` | `Eql`, `Ord` |
+| 3 | `==`, `!=`, `<`, `>`, `<=`, `>=` | `Eql`, `Cmp` |
 | 4 | `+`, `-` | `Add`, `Sub` |
 | 5, tightest | `*`, `/`, `%` | `Mul`, `Div`, `Rem` |
 
@@ -510,7 +510,7 @@ An operator is a call of its concept's method, resolved as any witness is, intri
 
 `==` is `Eql`'s method `eql`, and `a != b` is `Bool/not(a == b)`: a witness states equality once, so the two never disagree. A witness of `Eql` proves nothing of its answer. That it is equality is a witness of `Eql/Lawful`, a concept over the `Eql` it is of with two laws: `eq`, that two values `==` holds equal are one, and `refl`, that a value is `==` to itself. A signature that rests on the laws takes both, `use Eql(A), use Eql/Lawful(A)`, and each has a [derived witness](#derived-witnesses).
 
-`<` and `<=` are `Ord`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`. Beside `ord`, `lt` and `le` a witness proves the order's five laws: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `lt` and `le` are what `ord` answers. So `<` is a total order wherever a type has it; a [derived witness](#derived-witnesses) has the five written for it.
+`<` and `<=` are `Cmp`'s methods `lt` and `le`, and `a > b` and `a >= b` are `b < a` and `b <= a`. A witness of `Cmp` proves nothing of them. `Ord` takes a `Cmp` as its superclass, and beside `ord` a witness of it proves the order's five laws: `flips`, that `ord` answers the flipped answer with its operands swapped; `trans`, that it carries across a middle value; `eq`, that two values it answers `eq` at are one; and `is_lt` and `is_le`, that `<` and `<=` are what `ord` answers. So `<` is a total order wherever a type has an `Ord`; a [derived witness](#derived-witnesses) has the five written for it.
 
 `Flt` answers none of `==`, `!=`, `<`, `<=`, `>` and `>=`: IEEE's comparisons are no equality and no total order, false between a NaN and itself and true both ways between `+0.0` and `-0.0`, so a float is compared by name, `Flt/eql`, `Flt/lt`, `Flt/le`, `Flt/gt` and `Flt/ge`, or by its bit pattern, `Flt/identical`.
 
@@ -1320,18 +1320,20 @@ and Show(Forest) {
 
 A concept with no parameter has no registered witness: a value of it is supplied to a `use` parameter.
 
-A second dictionary for an unsealed concept at the same key is an ordinary concept value, supplied explicitly; a sealed concept refuses the literal outside its module. It proves the concept's laws as a witness does: the reversed order below takes each of its own from `Nat`'s, with the operands swapped.
+A second dictionary for an unsealed concept at the same key is an ordinary concept value, supplied explicitly; a sealed concept refuses the literal outside its module. It proves the concept's laws as a witness does, and where they are of a superclass's method as well, it is given that superclass's dictionary: the reversed order below takes its comparisons and each of its laws from `Nat`'s, with the operands swapped.
 
 ```crs
 use /std/{Eq, List, Nat};
-use /std/ops/{Ord};
+use /std/ops/{Cmp, Ord};
 
 pub let descending(values: List(Nat)) -> List(Nat) =>
+    let compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
     let reverse: Ord(Nat) =
         Ord {
+            use _,
+            use _,
+            use compared,
             ord(a, b) => Ord/ord(b, a),
-            lt(a, b) => b < a,
-            le(a, b) => b <= a,
             flips(a, b) => Ord/flips(b, a),
             trans(a, b, c, p, q) => Ord/trans(c, b, a, q, p),
             eq(a, b, h) => Eq/sym(Ord/eq(b, a, h)),
@@ -1344,11 +1346,11 @@ pub let descending(values: List(Nat)) -> List(Nat) =>
 
 A witness whose body is `..` alone is derived: the compiler writes its body from the declaration of the type in its key. `satisfy Spell(Point) { .. }` derives one, and so does `satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) { .. }` under a telescope; either may stand in an `and` group beside written witnesses. The dots are no entry — nothing stands beside them and they take no comma — so a body is written whole or derived whole. The signature is the author's, and registers, keys and meets the orphan and sealing rules as a written witness does. Why: [A witness body may be written by the compiler](design/surface/a-witness-body-may-be-written-by-the-compiler.md).
 
-`Spell`, `Eql`, `Eql/Lawful`, `Ord`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
+`Spell`, `Eql`, `Eql/Lawful`, `Cmp`, `Ord`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Cmp` reads the `Ord` of its own key, which holds it, so the two are declared as one group. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
 
 ```crs
 use /std/{Nat, Spell};
-use /std/ops/{Eql, Ord};
+use /std/ops/{Cmp, Eql, Ord};
 
 pub struct Point: pub Type {
     x: Nat,
@@ -1376,7 +1378,10 @@ satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Tree(A)) {
     ..
 }
 
-satisfy (@A: Type, use Ord(A)) -> Ord(Tree(A)) {
+satisfy (@A: Type, use Ord(A)) -> Cmp(Tree(A)) {
+    ..
+}
+and (@A: Type, use Ord(A)) -> Ord(Tree(A)) {
     ..
 }
 ```
@@ -1388,7 +1393,7 @@ The key is a declared `induct` or `struct` whose representation is open where th
 A concept's superclasses are hidden members of a concept value. They take no position when it is read — a projection `.N` and a pattern's positional fields count the methods alone — and a literal's entries follow the declaration as a call's arguments follow a function's parameters: the fields in order, and before each, `use value` entries filling the superclass slots before it, from the first. A slot left out is resolved, and `use _` holds a slot's place to the same effect, so `Both { use _, use second, both = … }` supplies the second of two superclasses alone.
 
 ```text
-Ord { use custom_eql, use custom_laws, ord = reversed, lt = below, le = at_most, flips = flips, trans = trans, eq = tied, is_lt = is_below, is_le = is_at_most }
+Ord { use custom_eql, use custom_laws, use custom_cmp, ord = reversed, flips = flips, trans = trans, eq = tied, is_lt = is_below, is_le = is_at_most }
 ```
 
 A witness's body writes none: a `use` entry in a `satisfy` is refused by name, and resolution fills every superclass of a registered witness.

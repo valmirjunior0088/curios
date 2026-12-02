@@ -14,7 +14,9 @@
 //!
 //! **The `Eql/Lawful` body.** The two laws of the `Eql` the key resolves, which may be written by hand, so its `eql` is first held to the comparison a derived `Eql` writes, whatever wrote it, and one conversion is certain computes otherwise is refused by name ([`computes_otherwise`]). Each is proved of that comparison built again, whose spelling the proof reads by reduction: `eq` by an arm for every pair of constructors ([`equal_where_eql`]), and `refl` by an arm a constructor ([`eql_to_itself`]), each payload's part through the `Eql/Lawful` of its type, a witness goal of its own as the method's is.
 //!
-//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slot is left unfilled, so the key's `Eql` witness is resolved as it would be for a written literal that omitted it. `lt` and `le` are `Ordering/is_lt` and `is_le` of that comparison built again, so the two laws that say so are `Eq/refl()`. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
+//! **The `Cmp` body.** `lt` and `le` are `Ordering/is_lt` and `is_le` of what the key's own `Ord` answers, its witness resolved as one left out of a call is. That `Ord` holds this `Cmp` as its superclass, so each needs the other and the two are declared as one group, whether or not the type recurses.
+//!
+//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql`, its laws and its `Cmp` are resolved as they would be for a written literal that omitted them. The two laws that tie `Cmp`'s `lt` and `le` to `ord` are `Eq/refl()`, which a derived `Cmp` meets by reading this `ord`. One written by hand meets them where it computes what a derived one does. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
 
 use {
     super::{
@@ -24,9 +26,9 @@ use {
     crate::{differ, is_prop_to, same_uncommitted, sort_of_in},
     curios_analysis::Invert,
     curios_common::{
-        ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation, OrdDerivation,
-        Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol, SyntaxName,
-        SyntaxRegistry,
+        CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
+        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
+        SyntaxName, SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -104,6 +106,7 @@ pub fn elaborate_derive(
         )?,
         Derivation::Eql(row) => eql_body(context, &site, &subject, *row)?,
         Derivation::EqlLawful(row) => eql_lawful_body(context, &site, &subject, *row)?,
+        Derivation::Cmp(row) => cmp_body(context, &site, *row, syntax.derivations.ord)?,
         Derivation::Ord(row) => ord_body(context, &site, &subject, *row)?,
         Derivation::Hash(row) => hash_body(context, &site, &subject, *row)?,
         Derivation::Key(row) => key_body(
@@ -1628,9 +1631,38 @@ fn held_of_itself(context: &mut Context, site: &Site<'_>, compared: &Compared<'_
     proof
 }
 
-/// The `Ord` witness record: `ord` over the derived comparison; `lt` and `le` its `Ordering/is_lt` and `is_le`, each the comparison built again over binders of its own, so each agrees with `ord` by reduction, which is the whole of the two laws that say so; and the order's three laws, each proved through its payloads' own.
+/// The `Cmp` witness record: `lt` and `le`, each what the key's own `Ord` answers read through `Ordering/is_lt` or `is_le`.
+fn cmp_body(
+    context: &mut Context,
+    site: &Site<'_>,
+    row: CmpDerivation,
+    ord: OrdDerivation,
+) -> Result<Term, Error> {
+    let read = |context: &mut Context, read: SyntaxName| {
+        let left = context.fresh(None);
+        let right = context.fresh(None);
+        let answer = site.at(Term::apply(
+            Term::registered_method(ord.ord),
+            [Term::free_var(&left), Term::free_var(&right)],
+        ));
+
+        Term::func(
+            [
+                (left, Term::hole(context.mint_metavar())),
+                (right, Term::hole(context.mint_metavar())),
+            ],
+            site.at(syn_call(read, [answer])),
+        )
+    };
+    let lt = read(context, row.is_lt);
+    let le = read(context, row.is_le);
+
+    Ok(site.at(dictionary(site, [lt, le])))
+}
+
+/// The `Ord` witness record: `ord` over the derived comparison; the two laws that tie the key's `lt` and `le` to it, each by reduction; and the order's three laws, each proved through its payloads' own.
 ///
-/// The superclass `Eql` slot is deliberately left unfilled — `elaborate_struct` pairs written fields with the plain positions and mints a resolution goal for every `use` position left over, so the key's own equality witness is found exactly as it would be for a written literal that omitted it.
+/// The superclass slots are deliberately left unfilled — `elaborate_struct` pairs written fields with the plain positions and mints a resolution goal for every `use` position left over, so the key's own `Eql`, its laws and its `Cmp` are found exactly as they would be for a written literal that omitted them.
 fn ord_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -1639,40 +1671,28 @@ fn ord_body(
 ) -> Result<Term, Error> {
     comparable(context, site, subject)?;
 
-    let method = |context: &mut Context, read: Option<SyntaxName>| -> Result<Term, Error> {
-        let left = context.fresh(None);
-        let right = context.fresh(None);
-        let ordered = order(context, site, subject, row, &left, &right)?;
-        let body = match read {
-            None => ordered,
-            Some(read) => site.at(syn_call(read, [ordered])),
-        };
-        Ok(Term::func(
-            [
-                (left, Term::hole(context.mint_metavar())),
-                (right, Term::hole(context.mint_metavar())),
-            ],
-            body,
-        ))
-    };
-    // `lt` and `le` are `ord` read through `is_lt` and `is_le`, so each side of the law that says so is one term.
+    let left = context.fresh(None);
+    let right = context.fresh(None);
+    let ordered = order(context, site, subject, row, &left, &right)?;
+    let ord = Term::func(
+        [
+            (left, Term::hole(context.mint_metavar())),
+            (right, Term::hole(context.mint_metavar())),
+        ],
+        ordered,
+    );
+    // A derived `Cmp` reads `lt` and `le` off this `ord` through `is_lt` and `is_le`, so each side of the law that says so is one term.
     let agreed = |context: &mut Context| {
         let same = reflexive(context, site);
         ignoring(context, 2, same)
     };
 
-    let ord = method(context, None)?;
-    let lt = method(context, Some(row.is_lt))?;
-    let le = method(context, Some(row.is_le))?;
     let flips = flipped_with_operands(context, site, subject, row)?;
     let trans = carried_across(context, site, subject, row)?;
     let eq = equal_where_tied(context, site, subject, row)?;
     let is_lt = agreed(context);
     let is_le = agreed(context);
-    Ok(site.at(dictionary(
-        site,
-        [ord, lt, le, flips, trans, eq, is_lt, is_le],
-    )))
+    Ok(site.at(dictionary(site, [ord, flips, trans, eq, is_lt, is_le])))
 }
 
 /// One side of a comparison: the term a payload or a field is read as, by its position.

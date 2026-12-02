@@ -7,14 +7,15 @@ use crate::test_support::*;
 fn a_colliding_key_witness_is_rejected() {
     let source = r#"
         use /std/{Bytes, Map, Hash, Eq};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         pub induct Side : pub Type
         | left()
         | right()
         end
         satisfy Eql(Side) { .. }
         satisfy Eql/Lawful(Side) { .. }
-        satisfy Ord(Side) { .. }
+        satisfy Cmp(Side) { .. }
+        and Ord(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => 0x[],
         }
@@ -41,14 +42,15 @@ fn a_colliding_key_witness_is_rejected() {
 fn a_key_witness_out_of_its_order_is_rejected() {
     let source = r#"
         use /std/{Bytes, Map, Hash, Eq};
-        use /std/ops/{Eql, Ord};
+        use /std/ops/{Cmp, Eql, Ord};
         pub induct Side : pub Type
         | left()
         | right()
         end
         satisfy Eql(Side) { .. }
         satisfy Eql/Lawful(Side) { .. }
-        satisfy Ord(Side) { .. }
+        satisfy Cmp(Side) { .. }
+        and Ord(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => match s | left() => 0x[0x1] | right() => 0x[0x0] end,
         }
