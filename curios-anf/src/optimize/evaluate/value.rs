@@ -5,7 +5,7 @@
 use {
     crate::{Constant, ConstructorId, FunctionId, Module, ProductId, Role, ValueId},
     curios_num::{Binary, Floating, Integer, Natural},
-    std::{cell::RefCell, ops::Deref, rc::Rc},
+    std::{cell::RefCell, collections::HashSet, ops::Deref, rc::Rc},
 };
 
 /// A compile-time runtime value. Aggregates are `Rc`-shared so an environment clones freely; a closure names its module function and carries its resolved local captures.
@@ -65,6 +65,32 @@ impl ListWindow {
     }
 }
 
+/// What a walk over a value tells one shared part of it from another by: its allocation, and the window of it that is read, which is empty for a part read whole. The value walked holds every allocation it reaches, so an address names one part for as long as the walk runs.
+#[derive(PartialEq, Eq, Hash)]
+struct Part {
+    allocation: *const (),
+    start: usize,
+    len: usize,
+}
+
+impl Part {
+    fn whole<T>(shared: &Rc<T>) -> Self {
+        Self {
+            allocation: Rc::as_ptr(shared).cast(),
+            start: 0,
+            len: 0,
+        }
+    }
+
+    fn window(list: &ListWindow) -> Self {
+        Self {
+            allocation: Rc::as_ptr(&list.items).cast(),
+            start: list.start,
+            len: list.len,
+        }
+    }
+}
+
 impl Deref for ListWindow {
     type Target = [Value];
 
@@ -75,7 +101,14 @@ impl Deref for ListWindow {
 
 impl Value {
     /// Whether this value holds an erased description anywhere — a closure stamped at its birth by erasure's `thunk`, directly or through captures and containers. A replacement holding one reifies a closure over nothing its candidate names as that function (`ReifyScope::in_scope`), and declines a copy that leads back to its candidate's function (`ReifyScope::reaches_candidate`): what a description runs after its performance is the program's own code, which a copy would carry into the next round.
+    ///
+    /// **A shared part is walked once.** The evaluator shares what it builds, so a value has as many paths through its parts as its tree has branches, where its parts are as few as the steps that built it.
     pub fn contains_description(&self, module: &Module) -> bool {
+        self.reaches_description(module, &mut HashSet::new())
+    }
+
+    /// [`Value::contains_description`] past the parts in `walked`, none of which holds one, each part walked now joining them.
+    fn reaches_description(&self, module: &Module, walked: &mut HashSet<Part>) -> bool {
         match self {
             Value::Unit
             | Value::Bool(_)
@@ -85,19 +118,28 @@ impl Value {
             | Value::Flt(_)
             | Value::Handle(_)
             | Value::Bytes(_) => false,
-            Value::List(items) => items.iter().any(|item| item.contains_description(module)),
-            Value::Product(_, fields) | Value::Construct(_, fields) => fields
-                .iter()
-                .any(|field| field.contains_description(module)),
-            Value::Closure(closure) => {
-                module
-                    .function(closure.function)
-                    .is_some_and(|function| function.role == Role::Performance)
-                    || closure
-                        .env
-                        .borrow()
+            Value::List(items) => {
+                walked.insert(Part::window(items))
+                    && items
                         .iter()
-                        .any(|(_, held)| held.contains_description(module))
+                        .any(|item| item.reaches_description(module, walked))
+            }
+            Value::Product(_, fields) | Value::Construct(_, fields) => {
+                walked.insert(Part::whole(fields))
+                    && fields
+                        .iter()
+                        .any(|field| field.reaches_description(module, walked))
+            }
+            Value::Closure(closure) => {
+                walked.insert(Part::whole(closure))
+                    && (module
+                        .function(closure.function)
+                        .is_some_and(|function| function.role == Role::Performance)
+                        || closure
+                            .env
+                            .borrow()
+                            .iter()
+                            .any(|(_, held)| held.reaches_description(module, walked)))
             }
         }
     }

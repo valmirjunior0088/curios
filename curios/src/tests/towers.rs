@@ -60,6 +60,43 @@ fn a_sixty_line_bounded_tower_compiles() {
     assert_eq!(compiles(&tower(Shape::Bounded, 60)), Ok(()));
 }
 
+/// A closed call whose value shares its parts is compiled in its size. The optimizer asks of each value that it would write out whether a description stands in it, and a tree of sixty-four levels that each hold the one below twice has 2⁶⁴ paths to ask along and sixty-four parts: built by a recursion and matched once, and written a line a level and handed to a recursion beside a value the program reads as it runs.
+///
+/// Mutation-checked: with `reaches_description` (`curios-anf/src/optimize/evaluate/value.rs`) walking a constructor's payloads whether or not it has walked them before, neither program finishes compiling.
+#[test]
+fn a_closed_value_of_shared_parts_compiles_in_its_size() {
+    let tree = "use /std/{Nat, List, Io, Proc, print};
+        induct Tree: pub Type | leaf() | node(left: Tree, right: Tree) end
+        let first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;";
+
+    let built = format!(
+        "{tree}
+        let tower(n: Nat) -> Tree =>
+            match n | 0 => Tree/leaf() | k + 1 => let below = tower(k); Tree/node(below, below) end;
+        print(Nat/to_str(first(tower(64))))"
+    );
+    assert_eq!(run(&built), b"1");
+
+    let mut written = format!(
+        "{tree}
+        let walk(tree: Tree, n: Nat) -> Nat =>
+            match n | 0 => first(tree) | m + 1 => walk(tree, m) end;
+        let entry() -> Io({{}}) =>
+            let arguments = Proc/args()!;
+            let tree0 = Tree/leaf();\n"
+    );
+    for level in 1..=64 {
+        let below = level - 1;
+        written.push_str(&format!(
+            "            let tree{level} = Tree/node(tree{below}, tree{below});\n"
+        ));
+    }
+    written.push_str(
+        "            print(Nat/to_str(walk(tree64, List/length(arguments))));\n        entry()",
+    );
+    assert_eq!(run(&written), b"1");
+}
+
 /// A tower's `core-elab` rung prints. The type each `let` was elaborated at is a graph the rung prints as its tree — sixty lines of pairs are a type of 2⁶⁰ leaves — and a print bounded by its term's graph shows its beginning and elides the rest.
 #[test]
 fn a_towers_elaborated_rung_prints() {
