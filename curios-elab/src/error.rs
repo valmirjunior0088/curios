@@ -414,6 +414,12 @@ pub enum Underivable {
         constructor: String,
         payload: String,
     },
+    /// A payload or field whose type reads an earlier one, `read`, where the derived body compares two values that need not share it: the two are then of two types, and no method takes both.
+    Dependent {
+        constructor: String,
+        payload: String,
+        read: String,
+    },
     /// A superclass of the derived concept, `concept` at the key, resolves to a witness that computes otherwise than a derivation writes it, where the derived law is proved of what a derivation writes: a key over an order or an encoding of its own.
     Departs { concept: Global },
 }

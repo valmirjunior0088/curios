@@ -6,7 +6,7 @@
 //!
 //! **Eligibility.** A derivation writes from a declaration, and only from one: the key must reduce to a registered `induct` or `struct` — not an intrinsic carrier, a tuple or function shape, or a concept's own record — that is representation-transparent at the declaring island, its parameters and indices given by the key. A proposition is no key: every concept with a derivation is over a `Type`, where none stands. Sealing is refused before any of that, with the rule a written literal meets, so that derivation is never a door through representation privacy; a concept with no derivation refuses by name, since derivability is registered per concept and never inferred from its shape. Every refusal is a hard error at the `satisfy` extent.
 //!
-//! **Payloads.** Every derivation reads a declaration the same way: the constructor telescopes (or the field telescope) opened at the key's parameters, one binder minted per payload, each classified by its type under the binders before it. A plain payload that is itself a type is refused, and a hidden one takes part as a plain one does where it is a value, written under its mark, and none where it is a type or a proof, which the text read back infers; a proof payload takes no part beyond what the derivation states for it; every other payload takes part through the concept's own method — `Spell/spell`, `Eql/eql`, `Ord/ord` — applied with a `use` argument the body supplies as a witness goal of its own — resolved by ordinary resolution in the witness's scope (a telescope premise, the witness's own entry, an `and` sibling), and reported unresolved under a provenance naming the constructor and the payload, with the telescope premise to add when the payload's type is a telescope variable. A field or payload the lowerer named `_{position}` had no written label, which is the one mark Core keeps of it.
+//! **Payloads.** Every derivation reads a declaration the same way: the constructor telescopes (or the field telescope) opened at the key's parameters, one binder minted per payload, each classified by its type under the binders before it. A plain payload that is itself a type is refused, and a hidden one takes part as a plain one does where it is a value, written under its mark, and none where it is a type or a proof, which the text read back infers; a proof payload takes no part beyond what the derivation states for it; a derivation that compares two values refuses a payload whose type reads an earlier one the two need not share ([`comparable`]), which no method takes both of; every other payload takes part through the concept's own method — `Spell/spell`, `Eql/eql`, `Ord/ord` — applied with a `use` argument the body supplies as a witness goal of its own — resolved by ordinary resolution in the witness's scope (a telescope premise, the witness's own entry, an `and` sibling), and reported unresolved under a provenance naming the constructor and the payload, with the telescope premise to add when the payload's type is a telescope variable. A field or payload the lowerer named `_{position}` had no written label, which is the one mark Core keeps of it.
 //!
 //! **The `Spell` body.** One match arm per constructor in declaration order, its goal a hole as a written match's is, and per arm a single renderer application over structured pieces: `Spell/call("Tree/node", [spell(l), …])` for a constructor, `Spell/record("Point", [("x", spell(x)), …])` for a struct, whose fields are projected. A value therefore spells as its type's name and constructor tag applied to its payloads, a hidden one under its mark (`Spell/hidden`), so the text re-parses wherever the type's name is visible unqualified; a struct spells labeled, or positionally where its field has no label; a proof payload spells as the written goal `"?"`.
 //!
@@ -15,17 +15,21 @@
 //! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slot is left unfilled, so the key's `Eql` witness is resolved as it would be for a written literal that omitted it. `lt` and `le` are `Ordering/is_lt` and `is_le` of that comparison built again, so the two laws that say so are `Eq/refl()`. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
 
 use {
-    super::{Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with},
+    super::{
+        Context, Error, Mode, Opened, Underivable, elaborate, method_type, reduce_with,
+        solve_case_indices,
+    },
     crate::{is_prop_to, same_uncommitted, sort_of_in},
+    curios_analysis::Invert,
     curios_common::{
         ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation, OrdDerivation,
         Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol, SyntaxName,
         SyntaxRegistry,
     },
     curios_core::{
-        Atom, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType, Intrinsic,
-        Mention, MetavarOrigin, Method, Numeral, StructDecl, StructEntry, StructType, Subterm,
-        Term, WantedPremise, WitnessOrigin, WitnessRole, str_literal, syn_call,
+        Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
+        Intrinsic, Mention, MetavarOrigin, Method, Numeral, StructDecl, StructEntry, StructType,
+        Subterm, Telescope, Term, WantedPremise, WitnessOrigin, WitnessRole, str_literal, syn_call,
     },
     curios_num::{Binary, Natural},
     std::rc::Rc,
@@ -829,6 +833,8 @@ fn key_body(
     ord: OrdDerivation,
     hash: HashDerivation,
 ) -> Result<Term, Error> {
+    // Ahead of the superclasses, which are held to the comparison a derivation writes: that one is elaborated, and would meet such a payload as a mismatch.
+    comparable(context, site, subject)?;
     if let Some(concept) = departing(context, site, subject, ord, hash)? {
         return Err(site.refuse(Underivable::Departs { concept }));
     }
@@ -970,6 +976,115 @@ fn departing(
     Ok(None)
 }
 
+/// Refuse a payload that takes part and whose type two values read apart ([`read_alike`]), for a derivation that compares two: at each constructor, or at the struct.
+fn comparable(context: &mut Context, site: &Site<'_>, subject: &Subject) -> Result<(), Error> {
+    match subject {
+        Subject::Struct { name, decl, params } => read_alike(
+            context,
+            site,
+            (name, None),
+            &decl.fields_at(params),
+            |()| Vec::new(),
+            |context, fields| {
+                let fields = fields.iter().map(Term::free_var).collect::<Vec<_>>();
+                struct_parts_read(
+                    context,
+                    site,
+                    (name, decl, params),
+                    &fields,
+                    Opened::default(),
+                )
+            },
+        ),
+        Subject::Induct { name, decl, params } => {
+            for (tag, signature) in decl.constructors() {
+                let constructor = constructor_of((name, decl, params), tag, signature);
+                let value = context.fresh(None);
+                read_alike(
+                    context,
+                    site,
+                    (name, Some(tag.as_str())),
+                    &signature.open(params),
+                    |targets| targets,
+                    |context, binders| constructor.parts(context, site, binders, &value),
+                )?;
+            }
+            Ok(())
+        }
+    }
+}
+
+/// Refuse the first payload of `telescope` that takes part as a value and has two types where two values each bring their own payloads, naming the first payload its type reads that the two need not share. `parts` classifies the payloads opened at the binders it is handed.
+///
+/// **What an index fixes, two values share.** Both stand at one type, so their index targets are one, and the solution of those equations is the one an arm on the second value is specialized by ([`solve_case_indices`]). The types are compared under it by conversion, so a payload is refused only where its type is two, and never for what its type names alone.
+fn read_alike<B: Bound>(
+    context: &mut Context,
+    site: &Site<'_>,
+    (owner, tag): (&Global, Option<&str>),
+    telescope: &Telescope<B>,
+    targets: impl Fn(B) -> Vec<Term>,
+    parts: impl FnOnce(&mut Context, &[Free]) -> Result<Vec<Classified>, Error>,
+) -> Result<(), Error> {
+    context.with_frame(|context| {
+        let read = |context: &mut Context| -> Result<_, Error> {
+            let binders = telescope
+                .hints()
+                .into_iter()
+                .map(|hint| context.fresh(hint))
+                .collect::<Vec<_>>();
+            let payloads = binders.iter().map(Term::free_var).collect::<Vec<_>>();
+            let mut types = Vec::with_capacity(binders.len());
+            let body = telescope.clone().walk(&payloads, |index, _, type_| {
+                context.assume(&binders[index], type_);
+                types.push(type_.clone());
+                Ok::<(), Error>(())
+            })?;
+
+            Ok((binders, types, targets(body)))
+        };
+        let (lefts, left_types, left_targets) = read(context)?;
+        let (rights, right_types, right_targets) = read(context)?;
+        let parts = parts(context, &lefts)?;
+
+        let Invert::Solved { variables, .. } =
+            solve_case_indices(context, &left_targets, &right_targets, &rights)?
+        else {
+            return Ok(());
+        };
+        let solved = |term: &Term| term.substitute(&variables);
+        let shared = |index: usize| {
+            solved(&Term::free_var(&lefts[index])) == solved(&Term::free_var(&rights[index]))
+        };
+
+        for part in &parts {
+            if matches!(part.part, Part::Proof) {
+                continue;
+            }
+            let position = part.position;
+            let (this, that) = (
+                solved(&left_types[position]),
+                solved(&right_types[position]),
+            );
+            let alike = same_uncommitted(context, &this, &that).map_err(|error| {
+                Error::from_reduce(error, |refusal| {
+                    Error::reduce_exhausted(this.clone(), refusal)
+                })
+            })?;
+            let read = (0..position)
+                .find(|&earlier| !shared(earlier) && that.mentions_free(&rights[earlier]));
+            if let (false, Some(read)) = (alike, read) {
+                let labels = telescope.labels();
+                return Err(site.refuse(Underivable::Dependent {
+                    constructor: part.payload.constructor.clone(),
+                    payload: part.payload.described.clone(),
+                    read: Payload::new(owner, tag, labels[read], read + 1).described,
+                }));
+            }
+        }
+        Ok(())
+    })
+}
+
 /// The `Eql` witness record: `eql` over the derived comparison, and its two laws, each proved through its payloads' own.
 fn eql_body(
     context: &mut Context,
@@ -977,6 +1092,8 @@ fn eql_body(
     subject: &Subject,
     row: EqlSyntax,
 ) -> Result<Term, Error> {
+    comparable(context, site, subject)?;
+
     let left = context.fresh(None);
     let right = context.fresh(None);
     let compared = compare(context, site, subject, row, &left, &right)?;
@@ -1448,6 +1565,8 @@ fn ord_body(
     subject: &Subject,
     row: OrdDerivation,
 ) -> Result<Term, Error> {
+    comparable(context, site, subject)?;
+
     let method = |context: &mut Context, read: Option<SyntaxName>| -> Result<Term, Error> {
         let left = context.fresh(None);
         let right = context.fresh(None);

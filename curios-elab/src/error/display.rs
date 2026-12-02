@@ -1543,6 +1543,16 @@ impl Displayed<'_> {
                         ));
                         None
                     }
+                    Underivable::Dependent {
+                        constructor,
+                        payload,
+                        read,
+                    } => {
+                        f.stating(format_args!(
+                            "{payload} of `{constructor}` has a type that reads {read}, which two values need not share"
+                        ));
+                        None
+                    }
                     Underivable::Departs { concept: departing } => {
                         let departing = spelling.symbol(departing);
                         f.stating(format_args!(
