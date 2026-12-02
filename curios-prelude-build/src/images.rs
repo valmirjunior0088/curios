@@ -1,6 +1,6 @@
 //! The prelude's images the checkout keeps, and the key a state of the sources the build script links is known by.
 //!
-//! Cargo gives each build-script unit an `OUT_DIR` of its own and runs the script once a unit, and each configuration of the workspace is a unit: Clippy against a build, one selection against another, every feature, each profile. Every one of them makes the same bytes of one state of the sources, so the first run of a state files its images here, and a run under another configuration copies them into its own `OUT_DIR` where it would make them again. The key holds what the script links and nothing of the configuration that runs it.
+//! Cargo gives each build-script unit an `OUT_DIR` of its own and runs the script once a unit, and each configuration of the workspace is a unit: Clippy against a build, one selection against another, every feature, each profile. Every one of them that builds the script alike makes the same bytes of one state of the sources, so the first run of a state files its images here, and a run under another configuration copies them into its own `OUT_DIR` where it would make them again. The key holds what the script links and how the script itself was built ([`Built`]), and nothing else of the configuration that runs it.
 //!
 //! `curios-prelude`'s build script opens the images under its own crate's `.artifacts/images/` and keys it by the crates it links, this one among them.
 
@@ -12,6 +12,8 @@ use {
     std::{
         collections::{BTreeMap, BTreeSet},
         fs::{self, File, OpenOptions},
+        hint::black_box,
+        panic,
         path::{Path, PathBuf},
     },
     toml::{Table, Value},
@@ -23,13 +25,62 @@ const ROOT_FILES: [&str; 3] = ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"
 /// The file that names the images' key, each image and the files the lowering read in, written last.
 const MARKER: &str = "marker";
 
-/// What the build script links, as one digest: `rustc`, the compiler's own account of itself, the files at the workspace's root that every build reads, and every file of `prelude`'s crate and of each workspace crate it links that a build of the script may read, as `files` walks them, each by its path under the root and then its bytes.
+/// How the script that reads a key was itself built, beside its sources: each a thing that changes the code those sources compile to, or what that code reads, and so what the walk that makes the images runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Built<'a> {
+    /// The compiler's own account of itself, `rustc -vV`.
+    pub rustc: &'a str,
+    /// The flags Cargo hands the compiler beside a profile's, as a build script is shown them (`CARGO_ENCODED_RUSTFLAGS`).
+    pub flags: &'a str,
+    /// Whether an arithmetic overflow stops the code.
+    pub overflow_checked: bool,
+    /// Whether debug assertions are compiled in, a dependency's among them.
+    pub debug_asserted: bool,
+    /// The tables `curios-unicode` was built with, which hold what its build read of the Unicode database.
+    pub unicode: &'a str,
+}
+
+impl<'a> Built<'a> {
+    /// How this crate was built, under `rustc` and `flags`, which its caller reads off Cargo. A build script and the crates it links are built under one profile, so what holds of this crate holds of the checkers the script runs.
+    pub fn here(rustc: &'a str, flags: &'a str) -> Self {
+        Self {
+            rustc,
+            flags,
+            overflow_checked: overflow_checked(),
+            // The one reading of the setting: the key holds it, and nothing acts on it.
+            debug_asserted: cfg!(debug_assertions),
+            unicode: curios_unicode::TABLES,
+        }
+    }
+}
+
+/// Whether this crate was compiled to stop on an arithmetic overflow, found by making one, since no `cfg` a stable compiler reads says so. The operands are hidden from the compiler, which refuses an overflow it can see.
+fn overflow_checked() -> bool {
+    let reported = panic::take_hook();
+    panic::set_hook(Box::new(|_| {}));
+    let stopped = panic::catch_unwind(|| black_box(u8::MAX) + black_box(1)).is_err();
+    panic::set_hook(reported);
+
+    stopped
+}
+
+/// What the build script links and how it was built, as one digest: `built`, each part of it, the files at the workspace's root that every build reads, and every file of `prelude`'s crate and of each workspace crate it links that a build of the script may read, as `files` walks them, each by its path under the root and then its bytes.
 ///
-/// Nothing of the configuration that runs the script is in it — no profile, feature, target or `OUT_DIR` — so every unit of one state of the sources reads one key. A path is read under the root, so a checkout elsewhere holding the same files reads the same key, and images copied into it are right there.
-pub fn key(workspace: &Path, prelude: &Path, rustc: &str) -> String {
+/// Nothing else of the configuration that runs the script is in it — no profile's name, feature, target or `OUT_DIR` — so every unit that builds the script alike reads one key of one state of the sources. A path is read under the root, so a checkout elsewhere holding the same files reads the same key, and images copied into it are right there.
+pub fn key(workspace: &Path, prelude: &Path, built: &Built<'_>) -> String {
     let workspace = canonical(workspace);
     let mut fingerprint = Fingerprint::new();
+    let Built {
+        rustc,
+        flags,
+        overflow_checked,
+        debug_asserted,
+        unicode,
+    } = *built;
     fingerprint.feed(rustc);
+    fingerprint.feed(flags);
+    fingerprint.feed([u8::from(overflow_checked), u8::from(debug_asserted)]);
+    fingerprint.feed(unicode);
     for name in ROOT_FILES {
         feed(&mut fingerprint, &workspace, &workspace.join(name));
     }

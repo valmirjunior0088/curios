@@ -5,7 +5,7 @@
 use {
     curios_package::MANIFEST,
     curios_prelude_build::{
-        Images, Settled, compile, image_files, key, prelude_roots, std_directory,
+        Built, Images, Settled, compile, image_files, key, prelude_roots, std_directory,
     },
     std::{
         env,
@@ -18,6 +18,9 @@ use {
 ///
 /// One variable with two answers, so no run is asked both. Declared to Cargo, so a step that sets it runs this script whatever ran before it; a unit that never sets it is never run again for it.
 const ASKED: &str = "CURIOS_PRELUDE_IMAGES";
+
+/// The flags Cargo hands the compiler beside a profile's, as it shows them to a build script: part of how the script was built, which the images' key holds.
+const FLAGS: &str = "CARGO_ENCODED_RUSTFLAGS";
 
 /// What a run is asked to do with the images the checkout keeps: what [`ASKED`] says.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -46,6 +49,7 @@ fn main() {
     // `curios-prelude-build`, the work, is a build-dependency, so an edit of it runs this script again as an edit of any crate it links does.
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed={ASKED}");
+    println!("cargo:rerun-if-env-changed={FLAGS}");
 
     // The restorer includes each root's image and pack by the names the build files them under, and names each root by its word, every one read off what the prelude's build answers, by the root's place in the fold, so the restorer spells none of them.
     for (place, root) in prelude_roots().into_iter().enumerate() {
@@ -70,9 +74,11 @@ fn main() {
     // Held until the images are in `out` and filed: a unit of another profile may run beside this one, and it waits for these images rather than making its own.
     let kept = Images::open(images.clone());
     let rustc = rustc_identity();
-    let state = key(workspace, &prelude, &rustc);
+    let flags = env::var(FLAGS).unwrap_or_default();
+    let built = Built::here(&rustc, &flags);
+    let state = key(workspace, &prelude, &built);
 
-    // Every configuration takes the kept images where they are its state's, whatever its profile, since the same sources make the same bytes in each; a run asked to compare makes them again, which is how the step holding them catches a key that leaves out an input its build reads.
+    // Every configuration takes the kept images where they are its state's and it built this script as the run that made them did, whatever else its profile says, since the same sources built alike make the same bytes; a run asked to compare makes them again, which is how the step holding them catches a key that leaves out an input its build reads.
     let asked = Asked::read();
     let reads = match (asked != Asked::Compare)
         .then(|| kept.reuse(&state, &out))
@@ -90,7 +96,7 @@ fn main() {
                 );
             }
             let reads = made(&out);
-            let again = key(workspace, &prelude, &rustc);
+            let again = key(workspace, &prelude, &built);
             match kept
                 .settle(&state, &again, &out, &reads, asked == Asked::Compare)
                 .unwrap_or_else(|difference| panic!("{difference}"))

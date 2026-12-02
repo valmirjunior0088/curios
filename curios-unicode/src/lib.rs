@@ -27,3 +27,6 @@ pub mod test_support;
 mod tests;
 
 include!(concat!(env!("OUT_DIR"), "/tables.rs"));
+
+/// The tables this library was built with, as the text the build script wrote: what a key over everything a build reads holds of the database, whose files stand outside this crate's sources. A database file that changes changes this text exactly where it changes a table.
+pub const TABLES: &str = include_str!(concat!(env!("OUT_DIR"), "/tables.rs"));

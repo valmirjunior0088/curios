@@ -2,7 +2,7 @@
 //!
 //! Each is a total function of what it is handed — terms, declarations, a universe constraint set — and what differs between the two checkers' inputs arrives through [`Driver`]: reduction, the local context and unfolding through a local's definition, fresh binders, and the registry fallback for declarations outside the analyzed set. `curios-elab` implements it over its elaboration `Context`; `curios-cert` implements it over its `Certifier`. Why the rules are shared rather than duplicated, and what that costs, is `README.md`'s decision, and `documentation/design/soundness/` argues them on that understanding.
 //!
-//! These rules admit terms, so they are inside the trusted base, which `cargo tree -p curios-cert -e normal` enumerates; why they are a crate of their own is `README.md`'s decision.
+//! These rules admit terms, so they are inside the trusted base, which `cargo tree -p curios-cert --edges normal` enumerates; why they are a crate of their own is `README.md`'s decision.
 
 mod judge;
 use judge::*;

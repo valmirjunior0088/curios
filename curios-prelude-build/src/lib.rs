@@ -6,7 +6,7 @@ mod compile;
 pub use compile::{compile, image_files, prelude_roots};
 
 mod images;
-pub use images::{Images, Settled, key};
+pub use images::{Built, Images, Settled, key};
 
 mod std_module;
 pub use std_module::{std_directory, std_source};

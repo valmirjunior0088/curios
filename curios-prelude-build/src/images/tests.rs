@@ -53,9 +53,18 @@ fn written(root: &Path, path: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
+/// One way the script was built, which the fixtures' keys are read under.
+const BUILT: Built<'static> = Built {
+    rustc: "rustc 1.99.1",
+    flags: "",
+    overflow_checked: true,
+    debug_asserted: true,
+    unicode: "tables",
+};
+
 /// The key of the workspace at `root`, whose prelude is `p`.
 fn key_of(root: &Path) -> String {
-    key(root, &root.join("p"), "rustc 1.99.1")
+    key(root, &root.join("p"), &BUILT)
 }
 
 #[test]
@@ -207,14 +216,53 @@ fn a_build_dependency_a_target_table_adds_takes_its_crate_into_the_key() {
     assert_ne!(key_of(&root), before);
 }
 
+/// Each part of how the script was built moves the key: another compiler, another flag, overflow left unchecked, debug assertions left out, and other Unicode tables. Two parts moved are no key one part moved gives.
+///
+/// Mutation-checked: with any one part left out of what `key` feeds, that part's key is the one it began with.
 #[test]
-fn another_compiler_moves_the_key() {
-    let root = workspace("compiler");
+fn each_part_of_how_the_script_was_built_moves_the_key() {
+    let root = workspace("built");
+    let moved = [
+        Built {
+            rustc: "rustc 1.99.2",
+            ..BUILT
+        },
+        Built {
+            flags: "-Coverflow-checks=off",
+            ..BUILT
+        },
+        Built {
+            overflow_checked: false,
+            ..BUILT
+        },
+        Built {
+            debug_asserted: false,
+            ..BUILT
+        },
+        Built {
+            unicode: "other tables",
+            ..BUILT
+        },
+    ];
+    let mut keys = moved
+        .iter()
+        .map(|built| key(&root, &root.join("p"), built))
+        .collect::<Vec<_>>();
+    keys.push(key_of(&root));
+    let distinct = keys.iter().collect::<BTreeSet<_>>();
 
-    assert_ne!(
-        key(&root, &root.join("p"), "rustc 1.99.1"),
-        key(&root, &root.join("p"), "rustc 1.99.2")
-    );
+    assert_eq!(distinct.len(), moved.len() + 1);
+}
+
+/// How this crate was built is read off the build itself: a test run checks overflow, as every test run does, and the tables are the ones `curios-unicode` holds.
+///
+/// Mutation-checked: with the two operands of `overflow_checked` no longer overflowing, a test run is read as unchecked.
+#[test]
+fn a_test_run_is_read_as_checking_overflow() {
+    let built = Built::here("rustc", "");
+
+    assert!(built.overflow_checked);
+    assert_eq!(built.unicode, curios_unicode::TABLES);
 }
 
 #[test]

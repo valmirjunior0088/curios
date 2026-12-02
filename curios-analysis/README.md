@@ -24,7 +24,7 @@ Discovery, the elaborator's way of finding a group's calls, is the one walk whos
 
 ### This is a crate so the elaborator reaches the rules and not the certifier
 
-**Decision.** The analyses are a crate of their own rather than part of `curios-cert`. The trusted base is unchanged by that: these rules admit terms, so they are inside it, and `cargo tree -p curios-cert -e normal` enumerates them.
+**Decision.** The analyses are a crate of their own rather than part of `curios-cert`. The trusted base is unchanged by that: these rules admit terms, so they are inside it, and `cargo tree -p curios-cert --edges normal` enumerates them.
 
 **Rationale.** Elaboration needs these analyses and not the certifier. In `curios-cert` they would make `curios-elab` depend on the certifier, and nothing but review would keep the elaborator from deciding by the certifier's own judgment, where the certifier's verdict is worth having as a second one ([An independent certifier re-checks what the elaborator accepts](../documentation/design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md)). Split, the crate graph holds it: this layer is what both checkers reach, and `curios-elab` takes `curios-cert` as a dev-dependency only, for the tests that put a fixture to both.
 
