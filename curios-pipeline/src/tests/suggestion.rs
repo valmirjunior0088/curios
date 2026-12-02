@@ -53,6 +53,26 @@ fn impossible_constructors_are_not_suggested() {
     assert!(!error.contains("cons"), "unexpected error: {error}");
 }
 
+/// A constructor's binder the goal's index solves is offered at its solution, its case opened as a written arm's is, each binder assumed at its type: `U`, at a sort, keeps `Nat`, whose sort the variable's holds. Mutation-checked: with the binders left unassumed, `U` keeps nothing, and the candidate is offered with a hole.
+#[test]
+fn a_constructors_binder_at_a_sort_is_offered_the_index_that_solves_it() {
+    let source = r#"
+        use /std/{Nat};
+        induct Holds : (T : Type) -> Type
+        | mk(U : Type) : (U)
+        end
+        let h : Holds(Nat) = ?;
+        /std/Io/pure(())
+    "#;
+
+    let error = compile(source).unwrap_err();
+
+    assert!(
+        error.contains("? \u{2248} Holds/mk(Nat)"),
+        "unexpected error: {error}"
+    );
+}
+
 #[test]
 fn a_scope_binder_fitting_the_goal_is_suggested() {
     let source = r#"

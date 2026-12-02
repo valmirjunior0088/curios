@@ -834,13 +834,19 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
     };
     let structs = BTreeMap::new();
     let declarations = Declarations::of(&inducts, &structs);
+    // The binder is assumed at its type, as every case a checker inverts has its binders assumed: one with none fits no value.
+    let assumed = || {
+        let mut certifier = certifier();
+        certifier.assume(&z, &Term::intrinsic(Intrinsic::NatType));
+        certifier
+    };
 
     let rows: Vec<(&str, bool)> = vec![
         (
             "an index inverted against a target of its shape",
             matches!(
                     invert_indices(
-                        &mut certifier(),
+                        &mut assumed(),
                         &[doubled(Term::free_var(&x))],
                         &[doubled(Term::free_var(&z))],
                         slice::from_ref(&z),

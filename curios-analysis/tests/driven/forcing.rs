@@ -111,6 +111,30 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
     }
 }
 
+/// A variable the judge holds no type for keeps no value, as a field whose type is not read keeps none: whether the value's sort sits below the variable's is a question nothing answers. The value is the literal `Type 4`, met at a binder assumed nowhere. Mutation-checked: with such a variable answered as fitting, the binder is solved to `Type 4`.
+#[test]
+fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
+    let target = Term::type_at(Level::constant(4));
+    let mut certifier = certifier();
+    let variable = Free::local(900, Some("X"));
+
+    let Invert::Solved {
+        variables: solutions,
+        ..
+    } = solve_indices(
+        &mut certifier,
+        slice::from_ref(&target),
+        &[Term::free_var(&variable)],
+        slice::from_ref(&variable),
+    )
+    .expect("the certifier answers")
+    else {
+        panic!("a reachable case was reported unreachable");
+    };
+
+    assert!(solutions.is_empty(), "{solutions:?}");
+}
+
 /// A binder forced in two index positions is one equation between its two forcings: the first solves it, and the second, read through that solution, is an equation between the two values, which deletion, conflict and injectivity decide as they decide any.
 ///
 /// Every fixture forces one binder in the first index position and again in the second — the shape `refl(@z) : (z, z)` meets at `Eq()(a, b)` — and the first two differ in nothing but the family's sort, which is what makes them a control pair rather than two unrelated cases.

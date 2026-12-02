@@ -23,6 +23,7 @@ mod intrinsic;
 use intrinsic::*;
 
 mod match_;
+pub use match_::assume_payload;
 use match_::*;
 
 mod matrix;

@@ -14,11 +14,11 @@
 
 use {
     super::{
-        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, check, convert_outcome,
-        entail, facts_in_scope, is_prop, proved_there, reduce_with, subsume_outcome,
-        trivially_inhabited, zonk_solved_term_metas,
+        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, assume_payload, check,
+        convert_outcome, entail, facts_in_scope, is_prop, proved_there, reduce_with,
+        subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
     },
-    curios_analysis::{Invert, case_target_indices, invert_indices},
+    curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
         Apply, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType, Subterm, Term,
@@ -500,11 +500,14 @@ fn constructor_fits(
                 let labels: Vec<Free> = (0..ctor_telescope.len())
                     .map(|_| context.fresh(None))
                     .collect();
-                let vars: Vec<Term> = labels.iter().map(Term::free_var).collect();
-                let targets = case_target_indices(ctor_telescope, &vars);
 
                 let mark = context.solution_mark();
-                let candidate = match invert_indices(context, indices, &targets, &labels) {
+                // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
+                let inverted = context.with_frame(|context| {
+                    let targets = assume_payload(context, ctor_telescope, &labels);
+                    invert_indices(context, indices, &targets, &labels)
+                });
+                let candidate = match inverted {
                     Ok(Invert::Solved {
                         variables: solutions,
                         ..

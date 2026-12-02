@@ -155,10 +155,10 @@ pub fn solve_indices<J: Judge>(
     invert_indices(judge, actuals, targets, &flex)
 }
 
-/// Whether `value` may stand for the variable `name` everywhere `name` stands. A variable is checked at its index's type by subsumption, so its own type may sit below that type, while the value it would be solved to is typed at the index's: where the variable's type is a sort, the value is a type whose own sort the variable's may not hold, and the solution is kept only where the judge holds it below. A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. Any other variable's type is its index's by conversion, which the value inhabits.
+/// Whether `value` may stand for the variable `name` everywhere `name` stands. A variable is checked at its index's type by subsumption, so its own type may sit below that type, while the value it would be solved to is typed at the index's: where the variable's type is a sort, the value is a type whose own sort the variable's may not hold, and the solution is kept only where the judge holds it below. A solution both checkers apply alike, the elaborator through its store and the certifier by binding, is one whose value has the variable's own type, which depends on nothing about where the variable was bound; one left out keeps the variable as it stands, an answer both read alike. Any other variable's type is its index's by conversion, which the value inhabits. A variable the judge holds no type for is solved to nothing, as a field whose type is not read is ([`field_fits`]): every caller opens a case with its binders assumed, and where one did not, whether the value's sort sits below the variable's is a question nothing answers.
 fn fits_its_variable<J: Judge>(judge: &mut J, name: &Free, value: &Term) -> Result<bool, J::Error> {
     let Some(type_) = judge.assumption(name).cloned() else {
-        return Ok(true);
+        return Ok(false);
     };
     let forced = judge.force(&type_)?;
 

@@ -1452,8 +1452,8 @@ fn eliminated_into_data(context: &mut Context, name: &Global, result_type: &Term
 
 /// Open a case's instantiated telescope under `labels`, each entered at its declared (dependent) type under its payload's mark, and answer the index targets the signature terminates in, stated over those binders. The caller holds the frame the assumptions live in.
 ///
-/// A written arm and an omitted one open their case the same way, so inversion is put the same question about both — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
-fn assume_payload(
+/// A written arm, an omitted one and a suggested constructor open their case the same way, so inversion is put the same question about each — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
+pub fn assume_payload(
     context: &mut Context,
     telescope: Telescope<Vec<Term>>,
     labels: &[Free],
