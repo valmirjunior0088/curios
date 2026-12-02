@@ -611,16 +611,27 @@ pub enum Form {
 }
 
 impl Form {
-    /// The form `source`, written in `written`, takes — read off the one grammar of its dialect that admits both, which reads a text whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included, since a program's own reading is the one that says where it went wrong.
+    /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and the last of them was read whole, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the last item is broken, whose skipped text may hold the final term. Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
     pub fn of(source: &Arc<Source>, written: WrittenIn) -> Self {
-        let closes = match written {
-            WrittenIn::Program => parse_for_format(source).map(|input| input.tail.is_some()),
-            WrittenIn::CoreText => CoreFile::parse(source).map(|file| file.entry.is_some()),
+        let module = match written {
+            WrittenIn::Program => {
+                clear_comments();
+                let items = run_parser(
+                    parse_file_head
+                        .and_keep(parse_items(false))
+                        .and_drop(take_eof()),
+                    source,
+                );
+                take_comments();
+
+                items.is_ok_and(|items| !matches!(items.last(), Some(Recovered::Broken { .. })))
+            }
+            WrittenIn::CoreText => CoreFile::parse(source).is_ok_and(|file| file.entry.is_none()),
         };
 
-        match closes {
-            Ok(false) => Self::Module,
-            Ok(true) | Err(_) => Self::Program,
+        match module {
+            true => Self::Module,
+            false => Self::Program,
         }
     }
 }

@@ -121,6 +121,26 @@ fn the_whole_or_nothing_reading_refuses_at_the_first_broken_item() {
     );
 }
 
+/// A loose text whose declarations end it, the last of them read whole, is a module whatever broke between them, and its reading holds each broken item.
+#[test]
+fn a_loose_module_holds_each_broken_item() {
+    let source = Source::named(
+        SourceName::stdin(),
+        "let a : Nat = (1 +;\npub let b : Nat = 2;\nlet c : Nat = );\npub let d : Nat = 4;\n",
+    );
+
+    assert_eq!(Form::of(&source, WrittenIn::Program), Form::Module);
+    let module = Module::parse(&source).expect("read past its broken items");
+    assert_eq!(
+        module
+            .items
+            .iter()
+            .map(|item| matches!(item, TopItem::Broken(_)))
+            .collect::<Vec<_>>(),
+        [true, false, true, false]
+    );
+}
+
 /// A broken last item swallows a program's tail, since a tail begins with no word an anchor could find; the report is the item's, not a term missing at the end of the input.
 #[test]
 fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {

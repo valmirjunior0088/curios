@@ -376,3 +376,28 @@ fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stand
         "{absent}"
     );
 }
+
+/// A loose module is read past its broken items, as a package's library is: text on standard input whose declarations end it, the last of them read whole, is checked as the module it is, and each broken item is reported under that check.
+#[test]
+fn a_loose_module_reports_each_broken_item() {
+    let root = temporary("broken-module");
+    fs::create_dir_all(&root).unwrap();
+
+    let checked = curios(
+        &root,
+        &["check", "-"],
+        "use /std/{Nat};\nlet a: Nat = (1 +;\npub let b: Nat = 2;\nlet c: Nat = );\npub let d: Nat = 4;\n",
+    );
+    assert_eq!(checked.status.code(), Some(1));
+    let text = stdout(&checked);
+    assert!(
+        text.contains("└─ [error] <stdin>:2:17") && text.contains("└─ [error] <stdin>:4:14"),
+        "{text}"
+    );
+    let narrated = String::from_utf8_lossy(&checked.stderr);
+    assert!(
+        narrated.starts_with("Checking `/stdin` · tests\nChecked `/stdin` · tests: refused in "),
+        "{narrated}"
+    );
+    assert!(narrated.ends_with("0 lints, 2 errors\n"), "{narrated}");
+}
