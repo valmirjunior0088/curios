@@ -964,19 +964,19 @@ fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
                 vec![(key.clone(), guard.clone(), false)],
                 &Term::intrinsic(Intrinsic::Bool(true)),
             );
-            let frame = context
+            let entry = context
                 .visible_scrutinee_entries()
-                .find_map(|(frame, at, _)| (*at == key).then_some(frame))
+                .find_map(|(name, _)| (*name.key() == key).then_some(name))
                 .expect("the guard is registered");
             reduce(context, bound.clone()).expect("reduces");
             assert!(
-                context.settled_key(frame, &key).is_some(),
+                context.settled_key(&entry).is_some(),
                 "the guard is settled across a declined question"
             );
 
             assert_eq!(hold_at_one_instance(context, &this, &that), Ok(false));
             assert!(
-                context.settled_key(frame, &key).is_some(),
+                context.settled_key(&entry).is_some(),
                 "and it stands after the clash"
             );
         });
@@ -1034,15 +1034,15 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
                 let key = shallow_scrutinee(context, guard);
                 context.refine_scrutinee_spellings(vec![(key, guard.clone(), false)], value);
             }
-            let (frame, ..) = context
-                .visible_scrutinee_entries()
-                .next()
-                .expect("the guards are registered");
             reduce(context, call(&probed, a, a)).expect("reduces");
             for guard in [&older, &newer] {
                 let key = shallow_scrutinee(context, guard);
+                let entry = context
+                    .visible_scrutinee_entries()
+                    .find_map(|(name, _)| (*name.key() == key).then_some(name))
+                    .expect("the guards are registered");
                 assert!(
-                    context.settled_key(frame, &key).is_some(),
+                    context.settled_key(&entry).is_some(),
                     "the form before the probe has both settled"
                 );
             }

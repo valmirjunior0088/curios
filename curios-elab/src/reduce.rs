@@ -21,7 +21,7 @@ pub mod test_support;
 
 use {
     super::{
-        Context, Height, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
+        Context, EntryName, Height, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
@@ -1259,8 +1259,8 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
         let read = admitted
             .into_iter()
             .map(|at| &in_view[at])
-            .filter(|entry| context.settled_key(entry.frame, &entry.key).is_some())
-            .map(|entry| (entry.frame, entry.key.clone()))
+            .filter(|entry| context.settled_key(&entry.name).is_some())
+            .map(|entry| entry.name.clone())
             .collect();
         context.record_stuck(Stuck {
             probe,
@@ -1287,9 +1287,8 @@ struct Form<'f> {
 
 /// An entry in view as a probe's scan reads it.
 struct InView {
-    /// The depth of the frame that registers it.
-    frame: usize,
-    key: Term,
+    /// The entry, as the frames name it.
+    name: EntryName,
     /// The scrutinee it was recorded on.
     original: Term,
     /// The value its arm assumes.
@@ -1300,14 +1299,14 @@ struct InView {
 fn entries_in_view(context: &Context) -> Vec<InView> {
     let mut entries = context
         .visible_scrutinee_entries()
-        .map(|(frame, key, entry)| {
+        .map(|(name, entry)| {
+            let position = (name.depth(), name.equation());
             let in_view = InView {
-                frame,
-                key: key.clone(),
+                name,
                 original: entry.original.clone(),
                 value: entry.value.clone(),
             };
-            ((frame, entry.equation), in_view)
+            (position, in_view)
         })
         .collect::<Vec<_>>();
     // Stable, so one equation's spellings keep their order.
@@ -1333,10 +1332,10 @@ fn put_to_spellings(
         Pass::Unsettled(unsettled) => unsettled,
     };
     for entry in unsettled {
-        if context.settled_key(entry.frame, &entry.key).is_none() {
-            settle(context, entry.frame, entry.key.clone(), &entry.original)?;
+        if context.settled_key(&entry.name).is_none() {
+            settle(context, &entry.name, &entry.original)?;
         }
-        let Some(Some(settled)) = context.settled_key(entry.frame, &entry.key) else {
+        let Some(Some(settled)) = context.settled_key(&entry.name) else {
             continue;
         };
         if settled.compared == *form.compared
@@ -1430,10 +1429,8 @@ fn answered(
                     &mut classes,
                 )?
             }
-            Answered::Whole => {
-                asked_scrutinee(context, entry.frame, &entry.key, probe, key, &entry.value)?
-                    .then(|| entry.value.clone())
-            }
+            Answered::Whole => asked_scrutinee(context, &entry.name, probe, key, &entry.value)?
+                .then(|| entry.value.clone()),
         },
     )
 }
@@ -1549,13 +1546,12 @@ fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), Reduce
     })
 }
 
-/// Whether `term` is the scrutinee of the entry registered in `frame` under `registered`, whose reduced spelling is `key` and whose case value is `value`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
+/// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key` and whose case value is `value`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
 ///
 /// **Two calls apart in their head's instance alone are asked about by their arguments** (`curios_analysis::one_up_to_instances`), as the certifier asks them. Each written call of a universe-polymorphic definition takes an instance of its own, and a comparison that commits nothing answers no to two instances still open, so two calls of a recursive one would never be one here, however their arguments stand. Where the case value may hold a type, an instance can be part of it, and a yes rests on the two being one: they are committed one, as a key's hit commits them ([`hold_at_one_instance`]), so the certifier compares them at one level.
 fn asked_scrutinee(
     context: &mut Context,
-    frame: usize,
-    registered: &Term,
+    entry: &EntryName,
     term: &Term,
     key: &Term,
     value: &Term,
@@ -1564,7 +1560,7 @@ fn asked_scrutinee(
     context.note_question();
     let height = context.scrutinee_height();
     let asked = context.plainly(|context| {
-        context.settling(frame, registered, height, |context| {
+        context.settling(entry, height, |context| {
             one_up_to_instances(term, key, &mut |this, that| {
                 Ok(same_uncommitted(context, this, that)
                     .probed()?
@@ -1642,7 +1638,7 @@ fn settled_pass<'e>(
 ) -> Result<Pass<'e>, ReduceError> {
     curios_tracing::profile!("reduce::scan");
     for entry in in_view {
-        if let Some(Some(settled)) = context.settled_key(entry.frame, &entry.key)
+        if let Some(Some(settled)) = context.settled_key(&entry.name)
             && settled.compared == *form.compared
             && hold_at_one_instance(context, form.probe, &settled.unerased)?
         {
@@ -1651,7 +1647,7 @@ fn settled_pass<'e>(
     }
     let mut unsettled = Vec::new();
     for entry in admitted.iter().map(|at| &in_view[*at]) {
-        match context.settled_key(entry.frame, &entry.key) {
+        match context.settled_key(&entry.name) {
             Some(Some(settled)) => {
                 if let Some(answer) = answered(context, form, entry, &settled)? {
                     return Ok(Pass::Answer(answer));
@@ -1665,7 +1661,7 @@ fn settled_pass<'e>(
     Ok(Pass::Unsettled(unsettled))
 }
 
-/// Settle the reduced spelling of the entry `key` registered in `frame` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its unerased spelling reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
+/// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its unerased spelling reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
 ///
 /// **Settled again from its own spelling, never from its key**, as the certifier settles one. Its own spelling is what its key reduces to with nothing of the arms inside in view, so reducing it on with them in view is the key's settlement there, and where their equations answer no stuck part of it, one walk of a term already stuck. From the key, a proof would unfold every guard again at every arm inside it.
 ///
@@ -1676,46 +1672,39 @@ fn settled_pass<'e>(
 /// **Kept, not reduced, one height up from a spelling again the height moves nothing of** ([`kept_spelling`]), as the certifier keeps one: a match settles each entry above its arms once past its own spelling, and again only where an arm's equation reaches it.
 ///
 /// **To count settlements.** Under `profile` each call opens a `reduce::settle` span carrying its key, its frame and its height. In the stream `cargo xbench profile prelude_build_measurements` files, a span is nested where another `reduce::settle` span is open on its thread as it opens, and one inside a `declaration` span is a repeat where an earlier one in that span carried its frame and key.
-fn settle(
-    context: &mut Context,
-    frame: usize,
-    key: Term,
-    original: &Term,
-) -> Result<(), ReduceError> {
-    let own = context.own_bound(frame, &key);
+fn settle(context: &mut Context, entry: &EntryName, original: &Term) -> Result<(), ReduceError> {
+    let own = context.own_bound(entry);
     let height = context.scrutinee_height();
     if height <= own {
-        return settle_at(context, frame, key, original, own);
+        return settle_at(context, entry, original, own);
     }
-    settle_again(context, frame, key, original, height)
+    settle_again(context, entry, original, height)
 }
 
 /// [`settle`] past the entry's own height: kept from the spelling one height down where the height moves nothing of it ([`kept_spelling`]), and otherwise its own spelling reduced on in the view of `height`, its own settled first where no probe has asked for it.
 fn settle_again(
     context: &mut Context,
-    frame: usize,
-    key: Term,
+    entry: &EntryName,
     original: &Term,
     height: Height,
 ) -> Result<(), ReduceError> {
     recurse(|| {
-        if let Some(kept) = kept_spelling(context, frame, &key, height)? {
-            context.record_settled_key_again(frame, key, height, kept);
+        if let Some(kept) = kept_spelling(context, entry, height)? {
+            context.record_settled_key_again(entry.clone(), height, kept);
             return Ok(());
         }
-        let own = context.own_bound(frame, &key);
-        if context.settled_own_key(frame, &key).is_none() {
-            settle_at(context, frame, key.clone(), original, own)?;
+        let own = context.own_bound(entry);
+        if context.settled_own_key(entry).is_none() {
+            settle_at(context, entry, original, own)?;
         }
-        match context.settled_own_key(frame, &key) {
-            Some(Some(spelled)) => settle_at(context, frame, key, &spelled.unerased, height),
+        match context.settled_own_key(entry) {
+            Some(Some(spelled)) => settle_at(context, entry, &spelled.unerased, height),
             _ => {
                 // Its own spelling refused, so there is nothing to reduce on from, and its spelling again refuses with it.
                 let footing = context.footing(false, None, original.has_universe_meta(), false);
-                let unchanged = spelled_below(context, frame, &key, height) == Some(None);
+                let unchanged = spelled_below(context, entry, height) == Some(None);
                 context.record_settled_key_again(
-                    frame,
-                    key,
+                    entry.clone(),
                     height,
                     SpelledAgain::new(None, None, footing, Rc::default(), unchanged),
                 );
@@ -1725,50 +1714,44 @@ fn settle_again(
     })
 }
 
-/// The spelling of the entry `key` registered in `frame` one equation short of `height`, past its own, as [`Context::settled_key_at`] reads it there: its own spelling where that height is its own, and what was settled or kept there otherwise.
-fn spelled_below(
-    context: &Context,
-    frame: usize,
-    key: &Term,
-    height: Height,
-) -> Option<Option<Term>> {
+/// The spelling of `entry` one equation short of `height`, past its own, as [`Context::settled_key_at`] reads it there: its own spelling where that height is its own, and what was settled or kept there otherwise.
+fn spelled_below(context: &Context, entry: &EntryName, height: Height) -> Option<Option<Term>> {
     let below = context.height_below(height);
     context
-        .settled_key_at(frame, key, below)
+        .settled_key_at(entry, below)
         .map(|settled| settled.map(|settled| settled.unerased))
 }
 
-/// The spelling of the entry `key` registered in `frame` at `height`, past its own, where it is its spelling one equation short of it: kept, with nothing reduced. The certifier's `kept_spelling`, at the elaborator's heights. `None` where it is not, and where no probe has asked for the spelling one equation short, which leaves it to be settled as before: kept only from what a probe has asked, a kept spelling stands where a settlement would have been paid, and keeping reduces nothing a settlement would not.
+/// The spelling of `entry` at `height`, past its own, where it is its spelling one equation short of it: kept, with nothing reduced. The certifier's `kept_spelling`, at the elaborator's heights. `None` where it is not, and where no probe has asked for the spelling one equation short, which leaves it to be settled as before: kept only from what a probe has asked, a kept spelling stands where a settlement would have been paid, and keeping reduces nothing a settlement would not.
 ///
 /// **One height up, a settlement again is the same reduction where the equation the height adds answers none of the forms it asks and every entry it reads stands as it did**: the spelling at `height` is the entry's own spelling reduced on with every equation shown at `height` but its own in view, each read one equation short, and the one a height down is the same reduction without the equation `height` adds, each read a further equation short. A height that adds anything beside one equation — a frame shown whole that refines a variable besides — is settled, and so is the first height past the entry's own, and every height while an arm withholds or restates an entry registered outside it, since the entries in force at a height are then not the ones a spelling there was settled with.
 fn kept_spelling(
     context: &mut Context,
-    frame: usize,
-    key: &Term,
+    entry: &EntryName,
     height: Height,
 ) -> Result<Option<SpelledAgain>, ReduceError> {
     let below = context.height_below(height);
-    if below <= context.own_bound(frame, key) || context.sets_entries_aside() {
+    if below <= context.own_bound(entry) || context.sets_entries_aside() {
         return Ok(None);
     }
     let Some(added) = context.added_alone(height) else {
         return Ok(None);
     };
-    let Some(spelled) = context.spelled_again(frame, key, below) else {
+    let Some(spelled) = context.spelled_again(entry, below) else {
         return Ok(None);
     };
     let probes = spelled.probes().clone();
 
     let questions = context.questions();
     let declined = context.declined();
-    if context.settling(frame, key, height, |context| {
+    if context.settling(entry, height, |context| {
         answers_a_probe(context, &added, &probes)
     })? {
         return Ok(None);
     }
     for stuck in probes.stopped() {
-        for (other_frame, other_key) in &stuck.read {
-            if !stands_one_height_down(context, *other_frame, other_key, below) {
+        for other in &stuck.read {
+            if !stands_one_height_down(context, other, below) {
                 return Ok(None);
             }
         }
@@ -1785,10 +1768,10 @@ fn kept_spelling(
     Ok(Some(spelled.kept(footing)))
 }
 
-/// Whether the entries `added`, each as the depth of the frame that registers it, its key and its entry, answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands or a dual of one; or where the filter admits a stuck form for one, by its own reduced spelling being the form, universes erased, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
+/// Whether the entries `added`, each by its name beside what it holds, answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands or a dual of one; or where the filter admits a stuck form for one, by its own reduced spelling being the form, universes erased, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
 fn answers_a_probe(
     context: &mut Context,
-    added: &[(usize, Term, ScrutineeEntry)],
+    added: &[(EntryName, ScrutineeEntry)],
     probes: &Probes,
 ) -> Result<bool, ReduceError> {
     for asked in probes.asked() {
@@ -1801,7 +1784,7 @@ fn answers_a_probe(
         }
         if added
             .iter()
-            .any(|(_, key, _)| spellings.iter().any(|spelling| spelling == key))
+            .any(|(name, _)| spellings.iter().any(|spelling| spelling == name.key()))
         {
             return Ok(true);
         }
@@ -1815,14 +1798,14 @@ fn answers_a_probe(
             &proofs,
             added
                 .iter()
-                .map(|(_, _, entry)| entry.original.clone())
+                .map(|(_, entry)| entry.original.clone())
                 .collect(),
         )?;
-        for (frame, key, entry) in admitted.iter().map(|at| &added[*at]) {
-            if context.settled_key(*frame, key).is_none() {
-                settle(context, *frame, key.clone(), &entry.original)?;
+        for (name, entry) in admitted.iter().map(|at| &added[*at]) {
+            if context.settled_key(name).is_none() {
+                settle(context, name, &entry.original)?;
             }
-            let Some(Some(settled)) = context.settled_key(*frame, key) else {
+            let Some(Some(settled)) = context.settled_key(name) else {
                 continue;
             };
             if settled.compared == stuck.compared {
@@ -1862,20 +1845,19 @@ fn answers_a_probe(
     Ok(false)
 }
 
-/// Whether the entry `key` registered in `frame` is spelled at `height` as it is one equation short of it: at its own spelling both, or settled again or kept at `height` to the spelling beneath it. One no probe has asked for there is not known to stand.
-fn stands_one_height_down(context: &Context, frame: usize, key: &Term, height: Height) -> bool {
+/// Whether `entry` is spelled at `height` as it is one equation short of it: at its own spelling both, or settled again or kept at `height` to the spelling beneath it. One no probe has asked for there is not known to stand.
+fn stands_one_height_down(context: &Context, entry: &EntryName, height: Height) -> bool {
     // A spelling again is a lookup and the own bound a count over the entry's frame, so the lookup is asked first: a spelling kept asks this of every entry its scan read.
     context
-        .spelled_again(frame, key, height)
+        .spelled_again(entry, height)
         .is_some_and(|again| again.unchanged())
-        || height <= context.own_bound(frame, key)
+        || height <= context.own_bound(entry)
 }
 
 /// [`settle`] at `height`: `start`, the entry's unerased spelling at its own height and its own reduced spelling past it, reduced in the view [`Context::settling`] gives the height, and recorded beside what it rests on.
 fn settle_at(
     context: &mut Context,
-    frame: usize,
-    key: Term,
+    entry: &EntryName,
     start: &Term,
     height: Height,
 ) -> Result<(), ReduceError> {
@@ -1883,14 +1865,14 @@ fn settle_at(
     curios_tracing::profile!(
         "reduce::settle",
         key = %start.spelled(&Rc::new(Spelling::core_text(&context.syntax()))),
-        frame,
+        frame = entry.depth(),
         height = ?height
     );
     let declined = context.declined();
     let questions = context.questions();
     // Recorded for a spelling again, and recorded apart for an own spelling, so what its key reduced through is no spelling's again it was settled inside.
     context.begin_probes();
-    let settled = context.settling(frame, &key, height, |context| {
+    let settled = context.settling(entry, height, |context| {
         reduce(context, start.clone())
             .and_then(|reduct| reduct_spelling(context, &reduct))
             .and_then(|unerased| {
@@ -1908,7 +1890,7 @@ fn settle_at(
     // And what a withdrawal of level constraints could: an answer conversion gave while the key was reduced.
     let asked = context.questions() != questions;
     // A spelling again is read beside the own spelling it was reduced on from, which a settlement anew of that one replaces.
-    let again = (height > context.own_bound(frame, &key)).then(|| start.clone());
+    let again = (height > context.own_bound(entry)).then(|| start.clone());
 
     let (settled, footing, outcome) = match settled {
         Ok(reduct) => {
@@ -1936,16 +1918,15 @@ fn settle_at(
     };
     match again {
         Some(from) => {
-            let unchanged = spelled_below(context, frame, &key, height)
+            let unchanged = spelled_below(context, entry, height)
                 == Some(settled.as_ref().map(|settled| settled.unerased.clone()));
             context.record_settled_key_again(
-                frame,
-                key,
+                entry.clone(),
                 height,
                 SpelledAgain::new(Some(from), settled, footing, probes, unchanged),
             );
         }
-        None => context.record_settled_key(frame, key, settled, footing),
+        None => context.record_settled_key(entry, settled, footing),
     }
 
     outcome

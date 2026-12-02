@@ -28,7 +28,7 @@ use declared::*;
 mod frame;
 use frame::*;
 pub use frame::{
-    Height, HeldFrames, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
+    EntryName, Height, HeldFrames, KeyHead, Probes, ScrutineeEntry, Settled, SpelledAgain, Stuck,
 };
 
 mod in_scope;

@@ -1,7 +1,9 @@
 //! The context's doors to the frames: binders entered and left, arms opened and ruled out, what is assumed and defined in scope, and the refinements an arm installs.
 
 use {
-    super::{Bracket, ByValue, DefEntry, Frames, Height, KeptView, KeptWindow, Withheld},
+    super::{
+        Bracket, ByValue, DefEntry, EntryName, Frames, Height, KeptView, KeptWindow, Withheld,
+    },
     crate::DefinedGroup,
     crate::{
         Context, DeadArm, HeldFrames, KeyHead, Question, ScrutineeEntry, hold_at_one_instance,
@@ -618,7 +620,7 @@ impl<'s> Context<'s> {
 
     pub(crate) fn visible_scrutinee_entries(
         &self,
-    ) -> impl Iterator<Item = (usize, &Term, &ScrutineeEntry)> {
+    ) -> impl Iterator<Item = (EntryName, &ScrutineeEntry)> {
         self.typing.frames.visible_scrutinee_entries()
     }
 
@@ -736,20 +738,17 @@ impl<'s> Context<'s> {
         result
     }
 
-    /// Run `f` in the view the spelling of the entry `key` registered in `frame` is settled in at `height`, and asked about. Up to its own bound ([`Frames::own_bound`](super::Frames::own_bound)), that frame and every frame inside it are withheld, but for the equations the frame registered before the entry's ([`Context::with_equations_withheld_from`]), and where it registered none, whole ([`Context::with_refinements_withheld_from`]); past it, the entry's equation alone in the view of `height` ([`Context::with_equation_withheld`]).
+    /// Run `f` in the view the spelling of `entry` is settled in at `height`, and asked about. Up to its own bound ([`Frames::own_bound`](super::Frames::own_bound)), its frame and every frame inside it are withheld, but for the equations the frame registered before the entry's ([`Context::with_equations_withheld_from`]), and where it registered none, whole ([`Context::with_refinements_withheld_from`]); past it, the entry's equation alone in the view of `height` ([`Context::with_equation_withheld`]).
     pub(crate) fn settling<R>(
         &mut self,
-        frame: usize,
-        key: &Term,
+        entry: &EntryName,
         height: Height,
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
-        let Some(equation) = self.typing.frames.scrutinee_equation(frame, key) else {
-            return self.with_refinements_withheld_from(frame, f);
-        };
-        if height > self.typing.frames.own_bound(frame, equation) {
+        let (frame, equation) = (entry.depth(), entry.equation());
+        if height > self.typing.frames.own_bound(entry) {
             self.with_equation_withheld(height, frame, equation, f)
-        } else if self.typing.frames.registers_before(frame, equation) {
+        } else if self.typing.frames.registers_before(entry) {
             self.with_equations_withheld_from(frame, equation, f)
         } else {
             self.with_refinements_withheld_from(frame, f)

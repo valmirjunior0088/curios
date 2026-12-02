@@ -205,11 +205,50 @@ impl Spelling {
     }
 }
 
-/// The entry a spelling settled again is of, by the depth of the frame that registers it and its key, and the height it was settled at ([`Frame::spellings_again`]).
+/// A scrutinee entry as the lookup that found it names it: the frame that registers it, by its depth and by the number it took where it was entered; the equation it spells, numbered among those its frame registers ([`ScrutineeEntry::equation`]); and the key it is held under.
+///
+/// **A depth and a key do not name an entry.** A frame's depth is taken again once the frame has left, where its number never is, and a key registered again in one frame is another entry, of a later equation. So a name is made where an entry is found and handed on whole, and nothing that reads an entry's spelling finds the entry again by where it stood.
+///
+/// **Only the frames make one** ([`Frames::visible_scrutinee_entries`], [`Frames::added_alone`]), as they list the entries in view and as they answer the equation a height adds.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EntryName {
+    depth: usize,
+    number: u64,
+    equation: usize,
+    key: Term,
+}
+
+impl EntryName {
+    /// The name of `entry`, which `frame` registers under `key`.
+    fn of(frame: &Frame, key: &Term, entry: &ScrutineeEntry) -> Self {
+        Self {
+            depth: frame.depth,
+            number: frame.number,
+            equation: entry.equation,
+            key: key.clone(),
+        }
+    }
+
+    /// The depth of the frame that registers the entry.
+    pub fn depth(&self) -> usize {
+        self.depth
+    }
+
+    /// The equation the entry spells, numbered among those its frame registers.
+    pub fn equation(&self) -> usize {
+        self.equation
+    }
+
+    /// The key the entry is held under.
+    pub fn key(&self) -> &Term {
+        &self.key
+    }
+}
+
+/// The entry a spelling settled again is of, and the height it was settled at ([`Frame::spellings_again`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EntryAt {
-    pub frame: usize,
-    pub key: Term,
+    pub entry: EntryName,
     pub height: Height,
 }
 
@@ -320,13 +359,13 @@ impl Probes {
     }
 }
 
-/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, by the depth of the frame that registers each and its key.
+/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, each by its name.
 #[derive(Debug)]
 pub struct Stuck {
     pub probe: Term,
     pub compared: Term,
     pub thresholds: Thresholds,
-    pub read: Vec<(usize, Term)>,
+    pub read: Vec<EntryName>,
 }
 
 /// What a term is told apart by before it is keyed and looked up among the entries: its head key, or its slot where it is a projection, which has none. Read of a key and of what a probe asks about alike, so an arm on a projection is asked for no more than a guard's head is.
@@ -520,7 +559,7 @@ pub struct Frame {
     ///
     /// **Settled once for each of the two reductions**, a table for each (`Context::plainly`): a probe is compared with the spelling reduced the way the probe was, as the certifier settles an equation's reduct once for each.
     scrutinee_spellings: RefCell<[HashMap<Term, Spelling>; 2]>,
-    /// The reduced spelling again of each scrutinee entry settled at a height past its own whose view this frame ends ([`Height::ends_at`]): this frame whole, or its equations below a number: under the entry's frame's depth, its key and the height, for each of the two reductions as [`Frame::scrutinee_spellings`] is.
+    /// The reduced spelling again of each scrutinee entry settled at a height past its own whose view this frame ends ([`Height::ends_at`]): this frame whole, or its equations below a number: under the entry's name and the height, for each of the two reductions as [`Frame::scrutinee_spellings`] is.
     ///
     /// **An arm moves what an entry outside it is spelled as, and nothing else of it.** The arm registers an equation of its own, which an entry registered outside did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which entries an arm's own moves is read off what each spelling's reduction asked ([`SpelledAgain`]'s probes): an entry is settled again at a height it is asked at ([`Frames::height`](super::Frames::height)), from its own spelling and with its own equation alone withheld ([`Frames::withhold_equation`](super::Frames::withhold_equation)), or kept from the height below where the equation that height adds answers none of what the spelling there asked (`reduce`'s `kept_spelling`), and none until a probe asks. The entry keeps its frame and its value, so an arm's own equation still answers before one registered outside it.
     ///

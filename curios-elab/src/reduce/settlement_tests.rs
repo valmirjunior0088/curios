@@ -60,27 +60,27 @@ fn truth() -> Term {
     Term::intrinsic(Intrinsic::Bool(true))
 }
 
-/// The frame and key of the innermost scrutinee entry in sight.
-fn entry(context: &Context) -> (usize, Term) {
+/// The innermost scrutinee entry in sight, as the frames name it.
+fn entry(context: &Context) -> EntryName {
     context
         .visible_scrutinee_entries()
-        .map(|(frame, key, _)| (frame, key.clone()))
+        .map(|(name, _)| name)
         .next()
         .expect("an entry is registered")
 }
 
 /// Whether the entry at `at` has its own spelling settled: what its key reduces to with nothing inside its frame in view, which a probe at any height starts from.
-fn settled(context: &Context, at: &(usize, Term)) -> bool {
-    context.settled_own_key(at.0, &at.1).is_some()
+fn settled(context: &Context, at: &EntryName) -> bool {
+    context.settled_own_key(at).is_some()
 }
 
 /// Whether the entry at `at` has a spelling settled at the height in view, which a probe there reads: past its own height, its spelling settled again.
-fn settled_here(context: &Context, at: &(usize, Term)) -> bool {
-    context.settled_key(at.0, &at.1).is_some()
+fn settled_here(context: &Context, at: &EntryName) -> bool {
+    context.settled_key(at).is_some()
 }
 
 /// Register `guard` as true in the frame `context` is in, and reduce `probed` so that a probe asks for the entry's reduced spelling.
-fn settle(context: &mut Context, guard: &Term, probed: Term) -> (usize, Term) {
+fn settle(context: &mut Context, guard: &Term, probed: Term) -> EntryName {
     refine_head(context, guard, &truth()).expect("the arm's equation registers");
     let at = entry(context);
     assert!(!settled(context, &at), "nothing has asked for it yet");
@@ -415,8 +415,7 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
             let anew = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(7)));
             let footing = context.footing(false, None, false, false);
             context.record_settled_key(
-                at.0,
-                at.1.clone(),
+                &at,
                 Some(Settled {
                     compared: anew.clone(),
                     unerased: anew,

@@ -623,7 +623,7 @@ impl<'a> Reader<'a> {
     fn guards(&mut self, context: &mut Context) -> Result<(), Error> {
         let entries = context
             .visible_scrutinee_entries()
-            .map(|(frame, _, entry)| (frame, entry.original.clone(), entry.value.clone()))
+            .map(|(name, entry)| (name.depth(), entry.original.clone(), entry.value.clone()))
             .collect::<Vec<_>>();
 
         let mut read = Vec::<(usize, Term)>::new();
@@ -1873,7 +1873,7 @@ pub fn guard_conjuncts(context: &mut Context) -> Result<Vec<Statement>, Error> {
     let holds = context.syntax().proof.holds;
     let entries = context
         .visible_scrutinee_entries()
-        .map(|(frame, _, entry)| (frame, entry.original.clone(), entry.value.clone()))
+        .map(|(name, entry)| (name.depth(), entry.original.clone(), entry.value.clone()))
         .collect::<Vec<_>>();
     let mut found = Vec::new();
     for (frame, written, value) in entries {

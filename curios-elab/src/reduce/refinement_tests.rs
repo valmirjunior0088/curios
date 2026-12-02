@@ -448,23 +448,23 @@ fn a_filter_inside_a_settlement_again_reads_with_the_settled_equation_withheld()
     let registering = |context: &mut Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(frame, ..)| frame)
+            .map(|(name, _)| name.depth())
             .collect::<Vec<_>>()
     };
 
     context.with_frame(|context| {
         refine_head(context, &applied(&f, Term::free_var(&n)), &nat(0))
             .expect("the outer equation registers");
-        let (outer, key) = context
+        let outer = context
             .visible_scrutinee_entries()
-            .map(|(frame, key, _)| (frame, key.clone()))
+            .map(|(name, _)| name)
             .next()
             .expect("the outer equation is in view");
         context.with_frame(|context| {
             refine_head(context, &applied(&g, Term::free_var(&n)), &nat(1))
                 .expect("the inner equation registers");
             let height = context.scrutinee_height();
-            let (settling, filtering) = context.settling(outer, &key, height, |context| {
+            let (settling, filtering) = context.settling(&outer, height, |context| {
                 (
                     registering(context),
                     context.with_every_equation_withheld(registering),
@@ -472,7 +472,7 @@ fn a_filter_inside_a_settlement_again_reads_with_the_settled_equation_withheld()
             });
             assert_eq!(
                 settling,
-                [outer + 1],
+                [outer.depth() + 1],
                 "the settled equation alone is withheld"
             );
             assert!(

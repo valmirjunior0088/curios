@@ -1,7 +1,7 @@
 //! The context's doors to reduction's caches and to the protocol by which reduction asks conversion.
 
 use {
-    super::{ElabProbe, ElaborationStamp, Footing, Height, Probes, SpelledAgain, Stuck},
+    super::{ElabProbe, ElaborationStamp, EntryName, Footing, Height, Probes, SpelledAgain, Stuck},
     crate::{AskedAt, Context, ScrutineeEntry, Settled, UniverseStateToken},
     curios_analysis::Classification,
     curios_core::{Bound, ClosedMemo, Free, Level, ReduceError, Sort, Term},
@@ -120,39 +120,33 @@ impl<'s> Context<'s> {
         self.typing.caches.proof_remove(name);
     }
 
-    /// The settled reduced spelling of the scrutinee entry `key` registered in `frame`, at the height the view in force reads one at ([`Context::scrutinee_height`]): `None` if no probe has asked for it there yet, `Some(None)` if reducing it refused. Up to its own bound that is its own spelling ([`Context::own_bound`], [`Context::settled_own_key`]); past it, the spelling settled again there, while the own spelling it was reduced on from is still the entry's own.
-    pub(crate) fn settled_key(&self, frame: usize, key: &Term) -> Option<Option<Settled>> {
-        self.settled_key_at(frame, key, self.scrutinee_height())
+    /// The settled reduced spelling of the scrutinee entry `entry`, at the height the view in force reads one at ([`Context::scrutinee_height`]): `None` if no probe has asked for it there yet, `Some(None)` if reducing it refused. Up to its own bound that is its own spelling ([`Context::own_bound`], [`Context::settled_own_key`]); past it, the spelling settled again there, while the own spelling it was reduced on from is still the entry's own.
+    pub(crate) fn settled_key(&self, entry: &EntryName) -> Option<Option<Settled>> {
+        self.settled_key_at(entry, self.scrutinee_height())
     }
 
     /// [`Context::settled_key`] at `height` rather than the height in view.
     pub(crate) fn settled_key_at(
         &self,
-        frame: usize,
-        key: &Term,
+        entry: &EntryName,
         height: Height,
     ) -> Option<Option<Settled>> {
-        if height <= self.own_bound(frame, key) {
-            return self.settled_own_key(frame, key);
+        if height <= self.own_bound(entry) {
+            return self.settled_own_key(entry);
         }
-        self.spelled_again(frame, key, height)?
+        self.spelled_again(entry, height)?
             .spelling()
             .clone()
             .settled_while(|footing| self.stands(footing))
     }
 
-    /// The spelling the scrutinee entry `key` registered in `frame` was settled to again, or kept at, at `height` past its own, where a probe has asked for it there and it still stands: while the own spelling it was reduced on from is the entry's own, and what it rests on stands.
-    pub(crate) fn spelled_again(
-        &self,
-        frame: usize,
-        key: &Term,
-        height: Height,
-    ) -> Option<SpelledAgain> {
-        let from = self.settled_own_key(frame, key)?.map(|own| own.unerased);
-        let again =
-            self.typing
-                .frames
-                .spelling_again(frame, key, self.typing.asking.plain(), height)?;
+    /// The spelling the scrutinee entry `entry` was settled to again, or kept at, at `height` past its own, where a probe has asked for it there and it still stands: while the own spelling it was reduced on from is the entry's own, and what it rests on stands.
+    pub(crate) fn spelled_again(&self, entry: &EntryName, height: Height) -> Option<SpelledAgain> {
+        let from = self.settled_own_key(entry)?.map(|own| own.unerased);
+        let again = self
+            .typing
+            .frames
+            .spelling_again(entry, self.typing.asking.plain(), height)?;
 
         again.settled_from(&from, |footing| self.stands(footing))?;
         Some(again)
@@ -164,7 +158,7 @@ impl<'s> Context<'s> {
     }
 
     /// The entries of the one equation the step up to `height` brings into view, where it brings that alone ([`Frames::added_alone`](super::Frames::added_alone)).
-    pub(crate) fn added_alone(&self, height: Height) -> Option<Vec<(usize, Term, ScrutineeEntry)>> {
+    pub(crate) fn added_alone(&self, height: Height) -> Option<Vec<(EntryName, ScrutineeEntry)>> {
         self.typing.frames.added_alone(height)
     }
 
@@ -173,12 +167,12 @@ impl<'s> Context<'s> {
         self.typing.frames.sets_entries_aside()
     }
 
-    /// The own reduced spelling of the scrutinee entry `key` registered in `frame`, whatever the height in view: `None` if no probe has asked for it yet, `Some(None)` if reducing it refused. [`Frame::scrutinee_spellings`](super::Frame::scrutinee_spellings) carries how long one stands.
-    pub(crate) fn settled_own_key(&self, frame: usize, key: &Term) -> Option<Option<Settled>> {
+    /// The own reduced spelling of the scrutinee entry `entry`, whatever the height in view: `None` if no probe has asked for it yet, `Some(None)` if reducing it refused. [`Frame::scrutinee_spellings`](super::Frame::scrutinee_spellings) carries how long one stands.
+    pub(crate) fn settled_own_key(&self, entry: &EntryName) -> Option<Option<Settled>> {
         let spelling = self
             .typing
             .frames
-            .spelling(frame, key, self.typing.asking.plain())?;
+            .spelling(entry, self.typing.asking.plain())?;
 
         spelling.settled_while(|footing| self.stands(footing))
     }
@@ -188,49 +182,33 @@ impl<'s> Context<'s> {
         self.typing.frames.height()
     }
 
-    /// The height up to which the scrutinee entry `key` registered in `frame` reads its own spelling ([`Frames::own_bound`](super::Frames::own_bound)).
-    pub(crate) fn own_bound(&self, frame: usize, key: &Term) -> Height {
-        let equation = self
-            .typing
-            .frames
-            .scrutinee_equation(frame, key)
-            .unwrap_or_default();
-
-        self.typing.frames.own_bound(frame, equation)
+    /// The height up to which the scrutinee entry `entry` reads its own spelling ([`Frames::own_bound`](super::Frames::own_bound)).
+    pub(crate) fn own_bound(&self, entry: &EntryName) -> Height {
+        self.typing.frames.own_bound(entry)
     }
 
     /// Record a settlement of an entry's own spelling, on what it rests on ([`Context::footing`]). Every one is recorded, whatever its metavariables: the loop that asks the reduced spellings settles the innermost entry *not yet asked* (`reduce`'s `refined_reduct`), so an unrecorded settlement would be asked for again forever.
     pub(crate) fn record_settled_key(
         &mut self,
-        frame: usize,
-        key: Term,
+        entry: &EntryName,
         settled: Option<Settled>,
         footing: Footing,
     ) {
-        self.typing.frames.settle_spelling(
-            frame,
-            key,
-            self.typing.asking.plain(),
-            settled,
-            footing,
-        );
+        self.typing
+            .frames
+            .settle_spelling(entry, self.typing.asking.plain(), settled, footing);
     }
 
     /// Record a settlement of an entry's spelling again at `height`, past its own, or the spelling kept there from the one a height down: what it settled to, on what it rests on, beside the own spelling it was reduced on from, what its reduction asked of the entries, and whether it is the spelling a height down as well. Recorded whatever its metavariables, for [`Context::record_settled_key`]'s reason.
     pub(crate) fn record_settled_key_again(
         &mut self,
-        frame: usize,
-        key: Term,
+        entry: EntryName,
         height: Height,
         again: SpelledAgain,
     ) {
-        self.typing.frames.settle_spelling_again(
-            frame,
-            key,
-            self.typing.asking.plain(),
-            height,
-            again,
-        );
+        self.typing
+            .frames
+            .settle_spelling_again(entry, self.typing.asking.plain(), height, again);
     }
 
     /// Begin recording what a settlement puts to the entries in view ([`Frames::begin_probes`](super::Frames::begin_probes)).

@@ -69,7 +69,7 @@ fn a_frames_guards_are_read_back_in_the_order_they_were_recorded() {
     let recorded = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(_, guard, _)| guard.clone())
+            .map(|(name, _)| name.key().clone())
             .collect::<Vec<_>>()
     };
 
@@ -244,7 +244,7 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
             assert_eq!(
                 context
                     .visible_scrutinee_entries()
-                    .map(|(_, key, _)| key.clone())
+                    .map(|(name, _)| name.key().clone())
                     .collect::<Vec<_>>(),
                 vec![instance]
             );
@@ -280,7 +280,7 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
     let in_view = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(_, key, entry)| (key.clone(), entry.restates))
+            .map(|(name, entry)| (name.key().clone(), entry.restates))
             .collect::<Vec<_>>()
     };
 
@@ -356,8 +356,8 @@ fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
     let depths = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .filter(|(_, key, _)| **key == guard)
-            .map(|(depth, _, _)| depth)
+            .filter(|(name, _)| *name.key() == guard)
+            .map(|(name, _)| name.depth())
             .collect::<Vec<_>>()
     };
 
@@ -439,8 +439,8 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
                 let numbered = |key: &Term| {
                     context
                         .visible_scrutinee_entries()
-                        .find(|(_, written, _)| *written == key)
-                        .map(|(_, _, entry)| entry.equation)
+                        .find(|(name, _)| name.key() == key)
+                        .map(|(_, entry)| entry.equation)
                         .expect("the arm restates the equation at its instance")
                 };
                 let outer_instance =

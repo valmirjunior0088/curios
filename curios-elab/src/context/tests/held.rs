@@ -70,7 +70,7 @@ fn a_retry_reads_each_guard_in_the_frame_it_was_registered_in() {
     let frames = context.standing_on(&held, |context| {
         context
             .visible_scrutinee_entries()
-            .map(|(frame, guard, _)| (frame, guard.clone()))
+            .map(|(name, _)| (name.depth(), name.key().clone()))
             .collect::<Vec<_>>()
     });
     let [(inner_frame, inner_guard), (outer_frame, outer_guard)] = frames.as_slice() else {
@@ -93,29 +93,27 @@ fn a_settled_spelling_is_read_wherever_its_frame_is_held() {
     let entry = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(frame, key, _)| (frame, key.clone()))
+            .map(|(name, _)| name)
             .next()
             .expect("the guard is registered")
     };
 
     let held = context.with_frame(|context| {
         context.refine_scrutinee_spellings(vec![(guard.clone(), guard.clone(), false)], &truth());
-        let (frame, key) = entry(context);
+        let entry = entry(context);
         let footing = context.footing(false, None, false, false);
-        context.record_settled_key(frame, key, Some(settled), footing);
+        context.record_settled_key(&entry, Some(settled), footing);
         context.hold_frames()
     });
 
     let read = context.standing_on(&held, |context| {
-        let (frame, key) = entry(context);
-        context.settled_key(frame, &key).is_some()
+        context.settled_key(&entry(context)).is_some()
     });
     assert!(read, "the retry reads what the frame settled");
 
     context.typing.caches.invalidate_for_redefinition();
     let read = context.standing_on(&held, |context| {
-        let (frame, key) = entry(context);
-        context.settled_key(frame, &key).is_some()
+        context.settled_key(&entry(context)).is_some()
     });
     assert!(
         !read,
