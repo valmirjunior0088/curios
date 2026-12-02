@@ -148,7 +148,7 @@ fn a_total_type_function_applied_to_a_partial_value_ties_no_knot() {
     .by_elaborator_in("/delta", |error| {
         matches!(error, curios_elab::Error::NotAInductType { .. })
     })
-    .saying("`inf` is kept folded");
+    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
 // The entrypoint's trailing expression is not a top-level item — lowering leaves it in `Module::body`. An obligation seeded only from `items` sees nothing here. The only items below are `Sink` and `consume`, and neither is partial; the offending `rec` lives entirely inside the final term. The control's local alias is `Sink({})`, which ties nothing.
@@ -270,7 +270,7 @@ fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .saying("`inf` is kept folded");
+    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
 // A struct *field* is a written type position elaboration forces, and a type-level loop written there is no fault, the two fixtures below being its two halves. A productive field forms a structure nothing builds a value of, and the program runs, `Shape(inf)` with `inf` withheld being a stuck application; it runs with `inf` unfolding too, so the fold is not what this half rests on.
@@ -334,7 +334,7 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
     .by_elaborator_in("/take", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .saying("`inf` is kept folded");
+    .folding(|folded| folded.definition == global("/inf") && folded.through.is_none());
 }
 
 // A prelude shape the design is keyed to, exercised through the replay path rather than the prelude build: `Fmt/print`'s result type is `format_type_with(parse(s))`, a type-level `rec` over a parsed format. The other, recursion that descends on *either* of two lists depending on the arm — a shape only match refinement can see — is `/std/List/sort_by`'s `merge`, which the prelude's own build exercises.
@@ -378,12 +378,12 @@ fn a_payload_application_that_reaches_a_partial_function_stays_folded() {
         .by_elaborator_in("/held", |error| {
             matches!(error, curios_elab::Error::NotATupleType { .. })
         })
-        .saying("`loop` is kept folded");
+        .folding(|folded| folded.definition == global("/loop") && folded.through.is_none());
     held.refused(&[("Bad(F/c((n) => F/z())) = ()", "Bad(F/c(loop)) = (n) => n")])
         .by_elaborator_in("/held", |error| {
             matches!(error, curios_elab::Error::NotAFunctionType { .. })
         })
-        .saying("`loop` is kept folded");
+        .folding(|folded| folded.definition == global("/loop") && folded.through.is_none());
 }
 
 // The proof-side mirror of `a_payload_application_that_reaches_a_partial_function_is_a_partial_type`: here the payload-child rule grades a *proof*-returning group total, and proof totality — not the grading — is what keeps it from proving `False`. `drop` recurses on `f(0)`, an application of the constructor payload `f`, which the size order reads as a child of the `node(f)` it was projected from, so `drop` descends and is accepted at `(Fam) -> False`. That acceptance is sound only because every total `Fam` is a finite tree: the one inhabitant that would make `drop` loop is an infinite one, which no total definition builds. `grow` is that inhabitant, and it is non-descending — its self-call sits under a payload lambda, graded `Unknown` — so the proof `drop(grow(0))` is a proof position reaching `grow`, and proof totality refuses it there. A grading that refused `drop` would be rejecting the well-founded recursion `a_call_through_a_constructor_payload_descends` turns on; the obligation, not the grade, carries this. The control declares the same three and applies none.
@@ -443,7 +443,10 @@ fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
     .by_elaborator_in("entry", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .saying("`Bad` reaches `/std/Json/decode/value`, which is kept folded");
+    .folding(|folded| {
+        folded.definition == global("/std/Json/decode/value")
+            && folded.through == Some(global("/Bad"))
+    });
 }
 
 // The positions a program writes a proof or a type at, each reaching a definition not known to terminate: a `let` at a proposition, a structure's field, a case's payload, an implicit argument, a witness's method and the type a definition states. `curios_cert`'s `recheck::proposition_tests` puts the same positions to the certifier under this name, with the ones only Curios/Core writes. The control states each position at `True` through `Claim`, its definitions answering at once.
@@ -510,7 +513,7 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
         .by_elaborator_in("entry", |error| {
             matches!(error, curios_elab::Error::TypeMismatch { .. })
         })
-        .saying("`decide` is kept folded");
+        .folding(|folded| folded.definition == global("/decide") && folded.through.is_none());
     // A member named in its group's tail, or a binding whose value holds a group named in the binding's tail, stands there by its label, which is read as what it stands for, so the position holds the group.
     for (at, erased) in [
         ("/in_a_groups_tail", Erased::Proof),
@@ -629,7 +632,7 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
     .by_elaborator_in("/F", |error| {
         matches!(error, curios_elab::Error::TypeMismatch { .. })
     })
-    .saying("`spin` is kept folded");
+    .folding(|folded| folded.definition == global("/spin") && folded.through.is_none());
 }
 
 // A proof standing as a match's scrutinee and naming a loop is refused by proof totality, by the loop's name, in both checkers: `spin` is `Unfounded`, so it is defined with no value, and the index unification the match asks of `Eq()(spin(0), spin(0))` reads `spin(0)` as it stands. Mutation-checked: with `spin` defined by its value, the elaborator unfolds `spin(0)` until the budget is spent and refuses the program for that. The control's lemma stands at a value that terminates.

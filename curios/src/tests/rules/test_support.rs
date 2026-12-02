@@ -5,7 +5,7 @@ use {
     curios_cert::Refusal,
     curios_common::{Qualifier, Variants},
     curios_core::{Global, Polarity, Term, WitnessKey},
-    curios_elab::DEFAULT_BUDGET,
+    curios_elab::{DEFAULT_BUDGET, Folded},
     curios_module::{RootSource, SYNTAX},
     curios_pipeline::{EntryTail, Examined, Refused, test_support::*},
     curios_surface::{Entrypoint, Spellable, Spelling},
@@ -18,8 +18,6 @@ pub struct Refusals {
     certifier: Vec<Refusal>,
     /// Whether the certifier judged the program, which it does wherever the elaborator built it a module, its erasure obligations reported and not raised.
     judged: bool,
-    /// What the elaborator's refusal prints, where it refused the program before the certifier judged it.
-    reported: Option<String>,
 }
 
 /// A rule's sound neighbour: a program the rule admits, run as the program it is and checked by what it prints where it is made. A refusal of the rule is derived from it by the one thing the refusal turns on ([`Control::refused`]), so a rule that came to refuse everything of a shape fails at its control, which a refusal alone would pass: the soundness board's decision places each refusal beside its control.
@@ -77,13 +75,11 @@ fn examined(budget: u64, source: &str) -> Refusals {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     match examine_with_prelude(budget, &entrypoint, &RootSource::none(), EntryTail::Program) {
         Err(Refused {
-            error: Some(error),
-            reported,
+            error: Some(error), ..
         }) => Refusals {
             elaborator: vec![*error],
             certifier: Vec::new(),
             judged: false,
-            reported: Some(reported.to_string()),
         },
         Err(Refused {
             error: None,
@@ -102,7 +98,6 @@ fn examined(budget: u64, source: &str) -> Refusals {
                 .map(|refuted| refuted.verdict)
                 .collect(),
             judged: true,
-            reported: None,
         },
     }
 }
@@ -171,6 +166,20 @@ fn on_one_line(term: &Term, spelling: Spelling) -> String {
         .join(" ")
 }
 
+/// The folded definition `error` names, wherever it stands among what wraps the refusal, the wrappers `curios_elab::Error::raised` reads past.
+fn folded(error: &curios_elab::Error) -> Option<&Folded> {
+    match error {
+        curios_elab::Error::KeptFolded { folded, .. } => Some(folded),
+        curios_elab::Error::Located { error, .. }
+        | curios_elab::Error::InDeclaration { error, .. }
+        | curios_elab::Error::InDeadArm { error, .. }
+        | curios_elab::Error::InAlternative { error, .. }
+        | curios_elab::Error::CheckedAs { error, .. }
+        | curios_elab::Error::InScope { error, .. } => folded(error),
+        _ => None,
+    }
+}
+
 /// Where a refusal raised in `name` stands: the declaration it names, written as its name prints, a witness's included, or `entry` for the term a program closes with.
 fn place(name: Option<&Global>) -> String {
     name.map_or("entry".to_string(), |name| name.faithful().to_string())
@@ -218,16 +227,24 @@ impl Refusals {
         self.judged
     }
 
-    /// The elaborator's refusal of the program says `said` where it prints.
-    pub fn saying(&self, said: &str) -> &Self {
+    /// The elaborator's refusal of the program names a definition kept folded that `pattern` holds of: what a refusal carries where a type it states stands on a definition no checker unfolds (`curios_elab::Error::KeptFolded`), read as the data it is and not off the report that says it.
+    pub fn folding(&self, pattern: impl Fn(&Folded) -> bool) -> &Self {
+        let named = self.elaborated().filter_map(folded).collect::<Vec<_>>();
         assert!(
-            self.reported
-                .as_deref()
-                .is_some_and(|reported| reported.contains(said)),
-            "the elaborator's refusal does not say `{said}`:\n{}",
-            self.reported
-                .as_deref()
-                .unwrap_or("(the certifier judged the program)")
+            named.iter().any(|&named| pattern(named)),
+            "no refusal of the elaborator's names such a definition as kept folded, among [{}]:\n{self}",
+            named
+                .iter()
+                .map(|folded| match &folded.through {
+                    Some(through) => format!(
+                        "`{}` through `{}`",
+                        folded.definition.faithful(),
+                        through.faithful()
+                    ),
+                    None => format!("`{}` as written", folded.definition.faithful()),
+                })
+                .collect::<Vec<_>>()
+                .join(", ")
         );
 
         self
