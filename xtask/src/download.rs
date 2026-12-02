@@ -6,6 +6,7 @@
 
 use {
     flate2::read::GzDecoder,
+    rustls::crypto::aws_lc_rs,
     sha2::{Digest, Sha256},
     std::{
         fmt::{self, Write},
@@ -14,8 +15,10 @@ use {
         os::unix,
         path::{Path, PathBuf},
         process,
+        sync::Arc,
     },
     tar::Archive,
+    ureq::{Agent, tls::TlsConfig},
 };
 
 /// A file a run pins: what it is, where it is published, the digest it must have, and where a run looks for a copy before it downloads one.
@@ -373,7 +376,16 @@ fn partial(place: &Path) -> PathBuf {
 }
 
 fn download(url: &str) -> Result<Vec<u8>, String> {
-    let response = ureq::get(url)
+    let agent = Agent::config_builder()
+        .tls_config(
+            TlsConfig::builder()
+                .unversioned_rustls_crypto_provider(Arc::new(aws_lc_rs::default_provider()))
+                .build(),
+        )
+        .build()
+        .new_agent();
+    let response = agent
+        .get(url)
         .call()
         .map_err(|error| format!("GET {url} failed: {error}"))?;
     let mut bytes = Vec::new();

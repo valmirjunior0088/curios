@@ -13,7 +13,9 @@ workspace = true
 # The digest a pinned download is held to.
 sha2 = { workspace = true }
 # This crate alone takes anything from the network, so it is the one crate that names the HTTP client, and states its version here (`documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md`).
-ureq = { version = "3.3.0", default-features = false, features = ["rustls"] }
+ureq = { version = "3.3.0", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"] }
+# The provider `ureq`'s TLS runs on, named where the client is made, since `ureq` picks none of its own but `ring`.
+rustls = { workspace = true }
 # A pinned archive unpacked, gzipped tarballs and gzipped files alike, the one place either is named.
 tar = "0.4.46"
 flate2 = { version = "1.1.9", default-features = false, features = ["rust_backend"] }

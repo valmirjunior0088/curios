@@ -108,6 +108,8 @@ wasmtime-wasi = { version = "50.0.0", default-features = false }
 # One row each for the browser's two crates, `curios-js` exporting the compiler and `curios-browser` the run of what it compiles, which bind to one JavaScript side, and for the generator `xtask` writes that side's glue with. The two refuse each other across versions, and cargo holds them to one: each pins `wasm-bindgen-shared` exactly, which declares a `links` key, so the lock can hold only one version of it.
 wasm-bindgen = { version = "0.2.126" }
 js-sys = { version = "0.3.103" }
+# `rustls` over its own default provider, `aws_lc_rs`, and never `ring`, for the native host and `xtask`'s downloads alike: `ring`'s build script watches the variables cargo hands every build script, `CARGO_PKG_NAME` and `OUT_DIR` among them, against the environment of the cargo that builds it, and `cargo run` sets those to its own package's, so a shell's `cargo` and the steps `cargo xtask` launches would each rerun it and rebuild all that stands on it.
+rustls = { version = "0.23.45", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 # Each a dependency two or more manifests take, its version stated once: `documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md`.
 askama = { version = "0.16.1", default-features = false, features = ["derive", "std"] }
 clap = { version = "4.6.1", features = ["derive"] }

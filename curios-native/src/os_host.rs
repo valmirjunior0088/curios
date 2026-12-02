@@ -20,7 +20,7 @@ use {
     },
     rustls::{
         ClientConfig, ClientConnection, ConnectionCommon, RootCertStore, ServerConfig,
-        ServerConnection, SideData, Stream, crypto::ring, pki_types::ServerName,
+        ServerConnection, SideData, Stream, crypto::aws_lc_rs, pki_types::ServerName,
     },
     signal_hook::{
         consts::{SIGHUP, SIGINT, SIGQUIT, SIGTERM},
@@ -116,16 +116,16 @@ const ACCEPT_QUEUE: i32 = 128;
 /// The most one `handle_read` reads, whatever it is asked. A request is a count the guest names and the buffer a read fills is allocated before anything arrives, so an uncapped one would let a request for more memory than the host has abort the process; a larger request is answered with the prefix one read takes, which the row allows. 64 KiB is a pipe's buffer, and four of the largest TLS record.
 const READ_MAX: u64 = 64 * 1024;
 
-/// The shared client TLS configuration: a bundled `webpki-roots` trust-anchor set with certificate verification on, built once and `Arc`-cloned by every `tls_start`. An explicit `ring` crypto provider is wired in so the config never depends on a process-global default provider being installed.
+/// The shared client TLS configuration: a bundled `webpki-roots` trust-anchor set with certificate verification on, built once and `Arc`-cloned by every `tls_start`. An explicit `aws_lc_rs` crypto provider is wired in so the config never depends on a process-global default provider being installed.
 static CLIENT_CONFIG: LazyLock<Arc<ClientConfig>> = LazyLock::new(|| {
     let mut roots = RootCertStore::empty();
 
     roots.extend(TLS_SERVER_ROOTS.iter().cloned());
 
     Arc::new(
-        ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+        ClientConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
             .with_safe_default_protocol_versions()
-            .expect("ring provider supports the default protocol versions")
+            .expect("aws-lc-rs supports the default protocol versions")
             .with_root_certificates(roots)
             .with_no_client_auth(),
     )
@@ -1229,15 +1229,16 @@ impl HostOps for OsHost {
             _ => return Err(Failure::TlsError),
         };
 
-        let config = match ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .expect("ring provider supports the default protocol versions")
-            .with_no_client_auth()
-            .with_single_cert(certs, key)
-        {
-            Ok(config) => Arc::new(config),
-            Err(_) => return Err(Failure::TlsError),
-        };
+        let config =
+            match ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+                .with_safe_default_protocol_versions()
+                .expect("aws-lc-rs supports the default protocol versions")
+                .with_no_client_auth()
+                .with_single_cert(certs, key)
+            {
+                Ok(config) => Arc::new(config),
+                Err(_) => return Err(Failure::TlsError),
+            };
 
         Ok(mint(OsResource::TlsConfig(config)))
     }
