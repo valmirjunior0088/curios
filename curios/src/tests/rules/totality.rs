@@ -939,3 +939,22 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
             });
     }
 }
+
+// A value is read to its depth on a stack that grows. `w(20000).v` unfolds to a record whose field reads the record before it, twenty thousand deep, and the size order reads it whole where it grades `f`'s call, in both checkers: a program whose two functions both descend, which the native stack alone ends the compiler on. Mutation-checked: with the reader's bracket taken out, the check dies of its stack.
+#[test]
+fn a_deep_value_is_graded_on_a_stack_that_grows() {
+    control(
+        r#"
+        use /std/{Nat};
+
+        struct R: Type { v: Nat }
+
+        let w(n: Nat) -> R => match n | 0 => R { v = 0 } | k + 1 => R { v = w(k).v } end;
+
+        let f(n: Nat, m: Nat) -> Nat => match n | 0 => m | k + 1 => f(k, w(20000).v) end;
+
+        /std/print(Nat/to_str(f(0, 0)))
+        "#,
+        b"0",
+    );
+}

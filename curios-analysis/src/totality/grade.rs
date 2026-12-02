@@ -8,6 +8,7 @@ use {
         part_calls, spine,
     },
     crate::{Driver, constructed, forceable, relevance},
+    curios_common::recurse,
     curios_core::{
         CallMatrix, Free, FreeMonoid, Global, Intrinsic, Layer, Nat, Probe, Proj, Size, Struct,
         Subterm, Term, Tuple, Variant,
@@ -733,7 +734,8 @@ impl<'a, D: Driver> Grader<'a, D> {
     }
 
     fn expand_shape(&self, shape: &Shape, fuel: usize) -> Shape {
-        match shape {
+        // With room to recurse: a shape is as deep as the value it was read off.
+        recurse(|| match shape {
             Shape::Atom(var) => self.expand(var, fuel),
             // Left as read: the value each holds was read where its operand stood, and a refinement made since is no part of that claim.
             Shape::Smaller(_) | Shape::AtMost(_) => shape.clone(),
@@ -758,7 +760,7 @@ impl<'a, D: Driver> Grader<'a, D> {
                     .collect(),
                 self.expand_shape(tail, fuel),
             ),
-        }
+        })
     }
 
     /// Read a term as a constructor tree.
@@ -776,7 +778,8 @@ impl<'a, D: Driver> Grader<'a, D> {
         if let Some(read) = self.read.get(term) {
             return Ok(read.clone());
         }
-        let shape = self.shape_read(term)?;
+        // With room to recurse: a value is read to its depth, a field of a record reading the record and then its fields, each of which may be a field read again.
+        let shape = recurse(|| self.shape_read(term))?;
         self.read.insert(term.clone(), shape.clone());
 
         Ok(shape)

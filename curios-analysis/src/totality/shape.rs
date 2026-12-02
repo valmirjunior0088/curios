@@ -8,6 +8,7 @@
 mod tests;
 
 use {
+    curios_common::recurse,
     curios_core::{Atom, Free, Global, Size},
     curios_num::Natural,
     std::rc::Rc,
@@ -150,7 +151,8 @@ impl Shape {
 
     /// Whether these are the same value. `Opaque` is deliberately unequal to itself: it means "not read", not "read and found identical".
     pub fn same_as(&self, other: &Shape) -> bool {
-        match (self, other) {
+        // With room to recurse, here and in [`Shape::proper_subterm_of`]: a shape is as deep as the value it was read off.
+        recurse(|| match (self, other) {
             (Shape::Atom(left), Shape::Atom(right)) => left == right,
             (Shape::Node(left, left_kids), Shape::Node(right, right_kids)) => {
                 left == right
@@ -191,12 +193,12 @@ impl Shape {
                     && left_tail.same_as(right_tail)
             }
             _ => false,
-        }
+        })
     }
 
     /// Whether `self` occurs strictly inside `whole`.
     pub fn proper_subterm_of(&self, whole: &Shape) -> bool {
-        match whole {
+        recurse(|| match whole {
             Shape::Node(_, kids) => kids
                 .iter()
                 .any(|kid| self.same_as(kid) || self.proper_subterm_of(kid)),
@@ -243,7 +245,7 @@ impl Shape {
                 self.same_as(tail) || self.proper_subterm_of(tail)
             }
             _ => false,
-        }
+        })
     }
 
     /// This argument's size against a parameter whose expanded value is `parameter` — the whole size order, applied to one entry.
