@@ -600,7 +600,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Program, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Program, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Program, "{}", self.command);
 
         let program = match self.selection(subject, manifest, directory, cabinet, stdin)? {
             Selection::Program(program) => program,
@@ -654,7 +654,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Staged, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::ProgramOrLibrary, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::ProgramOrLibrary, "{}", self.command);
 
         Ok(
             match self.selection(subject, manifest, directory, cabinet, stdin)? {
@@ -675,7 +675,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Scope, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Scope, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Scope, "{}", self.command);
 
         if subject.is_none() && manifest.is_none() && nearest_manifest(directory).is_none() {
             Self::stdin_written_in(stdin.core, subject)?;
@@ -705,7 +705,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Library, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Library, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Library, "{}", self.command);
 
         let refused = Refused::of("not a library")
             .stating(format_args!("`{}` takes a library", self.command));
@@ -751,7 +751,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Selection, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Any, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Any, "{}", self.command);
 
         self.selection(subject, manifest, directory, cabinet, stdin)
     }
@@ -765,7 +765,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Entire, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Entire, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Entire, "{}", self.command);
 
         match self.selection(subject, manifest, directory, cabinet, stdin)? {
             Selection::Entire(entire) => Ok(*entire),
@@ -791,7 +791,7 @@ impl Contract {
         cabinet: Option<&Path>,
         stdin: &StandardInput,
     ) -> Result<Rewritten, Box<Report>> {
-        debug_assert_eq!(self.accepts, Accepts::Files, "{}", self.command);
+        assert_eq!(self.accepts, Accepts::Files, "{}", self.command);
 
         self.rewritten(subject, manifest, directory, settings, cabinet, stdin)
     }

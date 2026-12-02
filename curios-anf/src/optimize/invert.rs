@@ -426,7 +426,11 @@ impl Inversion {
         statements.push(binding);
         statements.extend(setup);
         statements.push(dispatch);
-        debug_assert_eq!(body.statements, vec![dispatch]);
+        assert_eq!(
+            body.statements,
+            vec![dispatch],
+            "an inverted function's body is the dispatch it was recognized by"
+        );
         module.set_block_statements(definition.body, statements);
     }
 }

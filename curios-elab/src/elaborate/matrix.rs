@@ -1183,7 +1183,11 @@ impl<'m> Compiler<'m> {
                 walked
             }
         };
-        debug_assert_eq!(walked.cases.len(), line.cases.len());
+        assert_eq!(
+            walked.cases.len(),
+            line.cases.len(),
+            "a leaf names each binder its row's walk binds"
+        );
         let renamed = walked
             .cases
             .iter()
@@ -2896,7 +2900,11 @@ fn labels(row: &Row) -> Vec<Option<Label>> {
         // A row's binder has no type written, so nothing after it reads what stands in its place here.
         cursor.advance(domain);
     }
-    debug_assert_eq!(labels.len(), row.binders());
+    assert_eq!(
+        labels.len(),
+        row.binders(),
+        "a row's body is a function over its binders"
+    );
 
     labels
 }

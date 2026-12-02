@@ -132,7 +132,10 @@ fn fill_removed_operands(node: &mut Node, removed: &BTreeSet<ValueId>) {
         ..
     } = node
     {
-        debug_assert!(!removed.contains(value));
+        assert!(
+            !removed.contains(value),
+            "a closure that is called is read, so its binding stays"
+        );
     }
     visit_atoms_mut(node, &mut |atom| {
         if let Atom::Value(value) = atom

@@ -87,9 +87,9 @@ pub const ENTRY_CLONE_LIMIT: usize = 64;
 
 /// How many times the pass sequence may be re-run before the fixpoint gives up.
 ///
-/// A backstop against a pass pair that undoes each other's work, not a budget: what bounds the *real* work is the growth limits above, each of which refuses an individual rewrite. Reaching this limit therefore means the sequence did not converge, and the module is emitted in whatever half-optimized state the last round left it — silently, since nothing downstream can tell a fixpoint that finished from one that ran out.
+/// A backstop against a pass pair that undoes each other's work, not a budget: what bounds the *real* work is the growth limits above, each of which refuses an individual rewrite. Reaching this limit therefore means the sequence did not converge, a defect of the optimizer, and the compile stops naming it: the module the last round left would be less optimized than an equivalent one that settled, and nothing downstream could tell a fixpoint that finished from one that ran out.
 ///
-/// A limit in the tens would truncate real programs for pure loss rather than a tradeoff anything depends on, so the value is set far above any round count the corpus reaches: a backstop that a real program can reach is indistinguishable from a budget nobody documented.
+/// A limit in the tens would stop real programs for nothing anything depends on, so the value is set far above any round count the corpus reaches: a backstop that a real program can reach is indistinguishable from a budget nobody documented.
 pub const ROUND_LIMIT: usize = 1024;
 
 /// Run the verifier-delimited, FIFO simplifier of Curios/CPS. What a pass reads off the module whole is the module's, filed with the generation it was read at (`Module::calls` and its siblings), so a fact asked again over a module no pass has written since is not built again, and nothing outlives a write.
@@ -202,13 +202,11 @@ pub fn optimize(module: &mut Module) {
             values_taken = true;
         }
     }
-    curios_tracing::sample!("cps_optimize::rounds", converged.unwrap_or(ROUND_LIMIT));
-
-    // Loud rather than silent: a module that exhausts the limit is emitted less optimized than an equivalent one that did not, and no later stage can detect the difference. Debug-only because the consequence is worse code rather than wrong code — a release compile should still produce a working program.
-    debug_assert!(
-        converged.is_some(),
-        "cont optimization did not converge within {ROUND_LIMIT} rounds"
-    );
+    // A broken invariant like any other, as `ROUND_LIMIT` states: two passes undoing each other's work, whatever the program's size.
+    let rounds = converged.unwrap_or_else(|| {
+        panic!("the continuation optimizer did not settle within {ROUND_LIMIT} rounds")
+    });
+    curios_tracing::sample!("cps_optimize::rounds", rounds);
 
     // Once the fixpoint has settled, each class of equal continuations is kept once: before it, a body the inliner would copy into each of its callers is merged first and copied again.
     curios_tracing::profile!(

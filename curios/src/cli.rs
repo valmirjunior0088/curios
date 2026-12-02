@@ -925,7 +925,11 @@ impl Cli {
         if let Mode::Run { subject, args, .. } = &mut parsed.mode {
             // This argument has no delimiter, defaults or transformations: trailing collection is exactly a suffix, including every option-looking word after its first word. Only clap's leading `--` is consumed before that suffix starts.
             let start = words.len() - args.len();
-            debug_assert_eq!(&words[start..], args.as_slice());
+            assert_eq!(
+                &words[start..],
+                args.as_slice(),
+                "the trailing words are the arguments clap collected"
+            );
             let omitted = words[..start].last().is_some_and(|word| word == "--");
             if !omitted && !args.is_empty() {
                 let mut tail = mem::take(args).into_iter().peekable();

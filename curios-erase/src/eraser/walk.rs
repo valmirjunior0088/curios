@@ -211,7 +211,7 @@ impl<'s> Eraser<'s> {
         rhs: curios_anf::Rhs,
         type_: &curios_core::Term,
     ) -> Result<Outcome, Error> {
-        debug_assert!(
+        assert!(
             !rhs.names_its_carrier(),
             "a carrier is stated only where the producer names none"
         );

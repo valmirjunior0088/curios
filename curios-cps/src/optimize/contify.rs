@@ -175,7 +175,10 @@ impl LoopEntryPlan {
             debug_assert_eq!(external, vec![self.call]);
         }
         contify_call(module, copy, self.call);
-        debug_assert!(module.function(copy).is_none());
+        assert!(
+            module.function(copy).is_none(),
+            "a contified copy is a function no more"
+        );
     }
 }
 
@@ -294,7 +297,10 @@ fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: &[NodeId])
             unreachable!()
         };
         assert_eq!(found, callee);
-        debug_assert_eq!(returned, return_to);
+        assert_eq!(
+            returned, return_to,
+            "every call contified at a binding returns where the first does"
+        );
         module.set_node(
             call,
             Node::ApplyCont(Edge {
@@ -345,7 +351,10 @@ fn hand_returns(
                 args,
                 return_to: target_return,
             } if *target == callee => {
-                debug_assert_eq!(*target_return, function.return_cont);
+                assert_eq!(
+                    *target_return, function.return_cont,
+                    "a call of a function to itself contified is a tail call"
+                );
                 *node = Node::ApplyCont(Edge {
                     target: loop_cont,
                     args: std::mem::take(args),

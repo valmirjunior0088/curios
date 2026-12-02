@@ -42,7 +42,7 @@ where
 {
     let end = span.end;
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        debug_assert!(
+        assert!(
             end <= state.offset(),
             "a failure is placed where the parse read"
         );

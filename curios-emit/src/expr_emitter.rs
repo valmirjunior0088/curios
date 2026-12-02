@@ -359,7 +359,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
         let code = mem::take(&mut self.region_frame().instrs);
         let code = self.fold_items(code, entry, &layout, region, &block_params, &dispatch);
         let frame = self.region_frame();
-        debug_assert!(
+        assert!(
             frame.instrs.is_empty(),
             "the fold emits into its own frames"
         );
