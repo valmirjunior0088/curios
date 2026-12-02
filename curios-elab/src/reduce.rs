@@ -428,12 +428,7 @@ enum Reduce {
 /// Open a `rec` group's tail over structural folded member terms. This is a pure binder operation: it neither mints names nor mutates the context.
 pub fn unfold_rec(context: &mut Context, rec: Rec) -> Result<Term, ReduceError> {
     let members = rec.group().members();
-    // The member vector, the ref vector over it, and the opening — one substitution pass per member.
-    context.spend(
-        Cost::collection(members.len() as u64)
-            .saturating_mul(2)
-            .saturating_add(Cost::term(1).saturating_mul(members.len() as u64)),
-    )?;
+    context.spend(Cost::unfolding(members.len() as u64))?;
 
     let refs = members.iter().collect::<Vec<_>>();
 
@@ -497,10 +492,7 @@ pub fn unfold_rec_apply(context: &mut Context, apply: Apply) -> Result<Option<Te
         }
         _ => return Ok(None),
     };
-    context.spend(
-        Cost::collection(arguments.len() as u64)
-            .saturating_add(Cost::term(1).saturating_mul(arguments.len() as u64)),
-    )?;
+    context.spend(Cost::beta(arguments.len() as u64))?;
     let param_refs = arguments
         .iter()
         .map(|argument| &argument.term)
@@ -823,7 +815,12 @@ fn reduce_apply(context: &mut Context, apply: Apply) -> Result<Reduce, ReduceErr
     }
 
     match Term::unwrap_or_clone(head) {
-        Subterm::Func(Func { telescope, .. }) => Ok(Reduce::Continue(telescope.open(&param_refs))),
+        // A β step is charged what opening the body builds ([`Cost::beta`]), as the certifier's `step_apply` charges it.
+        Subterm::Func(Func { telescope, .. }) => {
+            context.spend(Cost::beta(param_refs.len() as u64))?;
+
+            Ok(Reduce::Continue(telescope.open(&param_refs)))
+        }
         head => Ok(Reduce::Break(Term::from(Subterm::Apply(Apply {
             head: head.into(),
             arguments,

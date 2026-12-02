@@ -695,11 +695,8 @@ fn step_apply(certifier: &mut ByValue, apply: Apply) -> Result<Step, ReduceError
     Ok(match Term::unwrap_or_clone(head) {
         // Saturation is the precondition of the β step, not an assumption about it: `Telescope::open` asserts on a count mismatch, so an under- or over-applied lambda would abort the walk rather than be refused. An application that does not saturate its lambda is stuck instead, which is the conservative direction — it leaves the term for the typing rules to reject with a diagnostic, and reduction that declines to fire can never admit anything.
         Subterm::Func(Func { telescope, .. }) if telescope.len() == arguments.len() => {
-            // The argument ref vector, and what `Telescope::open` costs on top of it: it clones the whole boxed chain and then substitutes once per binder, so an `n`-ary beta step is `n` boxes and `n` passes rather than one.
-            certifier.spend(
-                Cost::collection(arguments.len() as u64)
-                    .saturating_add(Cost::term(1).saturating_mul(arguments.len() as u64)),
-            )?;
+            // The argument ref vector, and what `Telescope::open` costs on top of it ([`Cost::beta`]): it clones the whole boxed chain and then substitutes once per binder, so an `n`-ary beta step is `n` boxes and `n` passes rather than one.
+            certifier.spend(Cost::beta(arguments.len() as u64))?;
 
             let refs = arguments
                 .iter()
@@ -736,10 +733,7 @@ pub fn resolved_spelling(
             return Ok((current != *scrutinee && current.head_key().is_some()).then_some(current));
         }
 
-        certifier.spend(
-            Cost::collection(arguments.len() as u64)
-                .saturating_add(Cost::term(1).saturating_mul(arguments.len() as u64)),
-        )?;
+        certifier.spend(Cost::beta(arguments.len() as u64))?;
         let refs = arguments
             .iter()
             .map(|argument| &argument.term)
@@ -1096,18 +1090,22 @@ fn expose_rec_tail(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceEr
         }
 
         match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => term = certifier.whnf(unfold_rec(rec))?,
+            Subterm::Rec(rec) => {
+                let tail = unfold_rec(certifier, rec)?;
+                term = certifier.whnf(tail)?;
+            }
             other => return Ok(other.into()),
         }
     }
 }
 
-/// Open a `rec` group's tail over its members. A pure binder operation: it mints nothing and unfolds no fixed point.
-pub fn unfold_rec(rec: Rec) -> Term {
+/// Open a `rec` group's tail over its members. A pure binder operation: it mints nothing and unfolds no fixed point, and it is charged what the elaborator's is ([`Cost::unfolding`]).
+pub fn unfold_rec(certifier: &mut ByValue, rec: Rec) -> Result<Term, ReduceError> {
     let members = rec.group().members();
+    certifier.spend(Cost::unfolding(members.len() as u64))?;
     let refs = members.iter().collect::<Vec<_>>();
 
-    rec.tail().open(&refs)
+    Ok(rec.tail().open(&refs))
 }
 
 /// Unfold a `rec` head that some eliminator demands the value of.
@@ -1128,7 +1126,21 @@ pub fn unfold_rec(rec: Rec) -> Term {
 fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
     // A closed term takes the machine at the eliminator's demand; the recursive loop below is the strategy for everything the gate declines.
     if machine_admissible(certifier, &term) {
-        return closed_run(certifier, term, Demand::Forced);
+        // A forced value answers first, and a reduct that is no folded spelling is its own forced form and answers too, as the elaborator's `force_rec` reads its own table: a remembered answer is free in both checkers, so a demand of what was just reduced runs no machine.
+        if let Some(remembered) = certifier.whnf_hit(&term, true).or_else(|| {
+            certifier
+                .whnf_hit(&term, false)
+                .filter(|reduct| !reduct.is_folded())
+        }) {
+            return Ok(remembered);
+        }
+        let entry = term.clone();
+        let value = closed_run(certifier, term, Demand::Forced)?;
+        if !value.is_folded() {
+            certifier.whnf_store(entry, true, value.clone());
+        }
+
+        return Ok(value);
     }
 
     let mut unfolded = Unfolded::new();
@@ -1150,7 +1162,10 @@ fn force(certifier: &mut ByValue, term: Term) -> Result<Term, ReduceError> {
         // What a step from here is taken from, shared and never rebuilt: an equal term of another allocation carries none of the facts this one has cached.
         let call = term.clone();
         match Term::unwrap_or_clone(term) {
-            Subterm::Rec(rec) => term = certifier.whnf(unfold_rec(rec))?,
+            Subterm::Rec(rec) => {
+                let tail = unfold_rec(certifier, rec)?;
+                term = certifier.whnf(tail)?;
+            }
             // A call of a definition the main loop kept is stuck as the `match` it unfolds to is: the main loop has unfolded it already, so unfolding it again here would only reach the call once more, at the cost of an unfolding at every demand.
             Subterm::Apply(apply) if is_call(&Subterm::Apply(apply.clone()).into()) => {
                 return Ok(unfolded.keep(Subterm::Apply(apply).into()));
@@ -1333,7 +1348,11 @@ pub fn unfold_spelling(certifier: &mut ByValue, term: &Term) -> Result<Option<Te
     }
 
     let unfolded = match &**term {
-        Subterm::Rec(rec) => return Ok(Some(certifier.whnf(unfold_rec(rec.clone()))?)),
+        Subterm::Rec(rec) => {
+            let tail = unfold_rec(certifier, rec.clone())?;
+
+            return Ok(Some(certifier.whnf(tail)?));
+        }
         Subterm::Apply(apply) => unfold_rec_apply(certifier, apply.clone())?,
         Subterm::Proj(proj) => unfold_rec_proj(certifier, proj.clone())?,
         _ => None,
@@ -1391,6 +1410,7 @@ fn unfold_rec_apply(certifier: &mut ByValue, apply: Apply) -> Result<Option<Term
         return Ok(None);
     }
 
+    certifier.spend(Cost::beta(arguments.len() as u64))?;
     let refs = arguments
         .iter()
         .map(|argument| &argument.term)

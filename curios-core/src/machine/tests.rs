@@ -92,8 +92,9 @@ fn whnf_keeps_a_recursive_application_folded() {
     )) else {
         unreachable!("built as a rec")
     };
-    let folded = reduce_closed(&mut host, unfold_rec(rec), Demand::Whnf)
-        .expect("weak-head reduction succeeds");
+    let tail = unfold_rec(&mut host, rec).expect("the opening is afforded");
+    let folded =
+        reduce_closed(&mut host, tail, Demand::Whnf).expect("weak-head reduction succeeds");
     assert!(matches!(
         &*folded,
         Subterm::Apply(apply) if apply.head.as_rec_proj().is_some()
@@ -147,19 +148,18 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
         unreachable!("built as a rec")
     };
 
-    let folded = reduce_closed(&mut host, unfold_rec(rec.clone()), Demand::Whnf)
-        .expect("weak-head reduction succeeds");
+    let tail = unfold_rec(&mut host, rec.clone()).expect("the opening is afforded");
+    let folded =
+        reduce_closed(&mut host, tail, Demand::Whnf).expect("weak-head reduction succeeds");
 
     assert!(
         matches!(&*folded, Subterm::Apply(apply) if apply.head.as_rec_proj().is_some()),
         "a plain probe was served a forced value: {folded:?}"
     );
 
+    let tail = unfold_rec(&mut host, rec).expect("the opening is afforded");
     // The same term at a demand for its value still computes one: the machine withholds the member's body from a plain probe, not from the eliminator.
-    assert_eq!(
-        reduce_closed(&mut host, unfold_rec(rec), Demand::Forced),
-        Ok(nat(0))
-    );
+    assert_eq!(reduce_closed(&mut host, tail, Demand::Forced), Ok(nat(0)));
 
     // The control, on the branch the memo guard touches rather than on a call that reaches the member through an application: a *bare* selection is the folded spelling at a plain demand and the member's value at a forced one. Answering a projection from its shape at every demand would pass the probe above and fail the second of these.
     let v = binder(7, "v");
@@ -168,7 +168,7 @@ fn a_forced_bare_selection_does_not_answer_a_plain_probe() {
     else {
         unreachable!("built as a rec")
     };
-    let selection = unfold_rec(value_rec);
+    let selection = unfold_rec(&mut host, value_rec).expect("the opening is afforded");
     assert!(
         selection.as_rec_proj().is_some(),
         "the tail is the selection"
@@ -241,6 +241,24 @@ fn a_non_productive_recursion_exhausts_the_budget() {
     assert!(
         reduce_closed(&mut host, term, Demand::Forced).is_err_and(|spent| spent.is_exhausted())
     );
+}
+
+/// Opening a group's tail is charged what each checker's reducer charges it ([`Cost::unfolding`]): the machine runs a checker's closed terms on that checker's counter, so it prices the step as the checker's strategy does, and a closed recursive call costs the elaborator and the certifier alike.
+#[test]
+fn opening_a_group_is_charged_what_the_reducers_charge() {
+    let (go, n) = (binder(0, "go"), binder(1, "n"));
+    let body = Term::func([(n, nat_type())], Term::free_var(&n));
+    let Subterm::Rec(rec) = Term::unwrap_or_clone(Term::rec(
+        [(go, Term::func_type([(n, nat_type())], nat_type()), body)],
+        Term::apply(Term::free_var(&go), [nat(1)]),
+    )) else {
+        unreachable!("built as a rec")
+    };
+    let mut host = MachineHost::new(1_000);
+
+    unfold_rec(&mut host, rec).expect("the opening is afforded");
+
+    assert_eq!(1_000 - host.budget, Cost::unfolding(1).get());
 }
 
 /// Zeta binds left to right, each value seeing the ones before it — the machine's eager spelling of the certifier's substitution.

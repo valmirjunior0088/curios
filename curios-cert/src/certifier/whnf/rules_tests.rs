@@ -263,8 +263,10 @@ fn a_recursive_application_stays_folded_until_forced() {
     let Subterm::Rec(rec) = Term::unwrap_or_clone(countdown("x")) else {
         unreachable!("written as a rec")
     };
+    let members = rec.group().members();
+    let tail = rec.tail().open(&members.iter().collect::<Vec<_>>());
     let reduced = certifier
-        .reduce(unfold_rec(rec))
+        .reduce(tail)
         .expect("ordinary reduction terminates");
     assert!(matches!(
         &*reduced,

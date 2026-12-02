@@ -438,7 +438,7 @@ fn a_refinement_field_over_a_self_calling_fold_is_admitted() {
     assert_eq!(run(source), b"certified");
 }
 
-// A family the analysis cannot finish reading is refused for the budget, whichever checker is short of it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. At each budget of the ladder both checkers take the program, or the elaborator refuses a declaration for its budget and none for its positivity, or the certifier, judging what the elaborator built, refuses `Wrap` for its own, and `Outer`, which holds it, for reading a refused family: never as not positive, which the answer a family with no vector gets would make it.
+// A family the analysis cannot finish reading is refused for the budget, whichever checker is short of it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. The two checkers charge a reduction alike, so at each budget of the ladder both take the program, or the elaborator, which runs first, refuses a declaration for its budget and none for its positivity. The certifier is short where it judges a module elaborated under a larger budget than its own, and there refuses `Wrap` for its budget, and `Outer`, which holds it, for reading a refused family: never as not positive, which the answer a family with no vector gets would make it.
 #[test]
 fn a_family_read_under_a_short_budget_is_refused_for_the_budget() {
     let aliases = (1..=12)
@@ -450,37 +450,37 @@ fn a_family_read_under_a_short_budget_is_refused_for_the_budget() {
     );
     let program = control(&source, b"ok");
 
-    let (mut elaborator, mut certifier) = (0, 0);
-    for budget in (4..=20).map(|step| step * 2_000) {
-        let Some(refusals) = program.refused_within(budget) else {
-            continue;
-        };
-        refusals.not_by_elaborator(|error| {
-            !matches!(
-                error,
-                Error::ReduceExhausted { .. } | Error::ConvertExhausted { .. }
-            )
-        });
-        match refusals.judged() {
-            true => {
-                refusals
-                    .by_certifier_in("/Wrap", |error| {
-                        matches!(
-                            error,
-                            curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
-                        )
-                    })
-                    .by_certifier_in("/Outer", |error| {
-                        matches!(error, curios_cert::Error::ReadsRefused { family } if *family == global("/Wrap"))
-                    })
-                    .not_by_certifier(|error| matches!(error, curios_cert::Error::NotPositive { .. }));
-                certifier += 1;
-            }
-            false => elaborator += 1,
-        }
-    }
+    let short = (4..=20)
+        .map(|step| step * 2_000)
+        .filter_map(|budget| program.refused_within(budget))
+        .inspect(|refusals| {
+            assert!(
+                !refusals.judged(),
+                "the certifier is short where the elaborator was not:\n{refusals}"
+            );
+            refusals.not_by_elaborator(|error| {
+                !matches!(
+                    error,
+                    Error::ReduceExhausted { .. } | Error::ConvertExhausted { .. }
+                )
+            });
+        })
+        .count();
     assert!(
-        elaborator > 0 && certifier > 0,
-        "the ladder holds a budget each checker is short at: {elaborator} and {certifier}"
+        short > 0,
+        "the ladder holds no budget the elaborator is short at"
     );
+
+    program
+        .certified_within(40_000)
+        .by_certifier_in("/Wrap", |error| {
+            matches!(
+                error,
+                curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
+            )
+        })
+        .by_certifier_in("/Outer", |error| {
+            matches!(error, curios_cert::Error::ReadsRefused { family } if *family == global("/Wrap"))
+        })
+        .not_by_certifier(|error| matches!(error, curios_cert::Error::NotPositive { .. }));
 }

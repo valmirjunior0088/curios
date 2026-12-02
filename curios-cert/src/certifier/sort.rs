@@ -127,7 +127,9 @@ impl Sort {
         let reduced = certifier.reduce_forced(type_.clone())?;
         // A group forcing kept whole, its own tail the stuck form, is classified by that tail, opened over its members, as any stuck form is: a `match` states its sort in its goal.
         let reduced = match &*reduced {
-            Subterm::Rec(rec) if reduced.as_rec_proj().is_none() => unfold_rec(rec.clone()),
+            Subterm::Rec(rec) if reduced.as_rec_proj().is_none() => {
+                unfold_rec(certifier, rec.clone())?
+            }
             _ => reduced,
         };
 
@@ -518,7 +520,11 @@ impl ByValue<'_, '_> {
             Subterm::Intrinsic(intrinsic) => Ok(intrinsic.stated_type(&self.syntax())),
 
             // A group that is no projection of itself, its tail stuck, has its tail's type, the tail opened over the members as [`Sort::of`] opens it.
-            Subterm::Rec(rec) => self.synth_neutral(&unfold_rec(rec.clone())),
+            Subterm::Rec(rec) => {
+                let tail = unfold_rec(self, rec.clone())?;
+
+                self.synth_neutral(&tail)
+            }
 
             _ => Ok(None),
         }

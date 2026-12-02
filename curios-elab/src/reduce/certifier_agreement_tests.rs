@@ -200,6 +200,69 @@ fn recursion_agrees_to_a_literal_and_stays_folded_otherwise() {
     ));
 }
 
+/// One reduction costs both reducers the same: a β step and a group's opening are charged by the one formula `curios-core` states (`Cost::beta`, `Cost::unfolding`), and a forced demand of what was just reduced is answered from each one's table. So a literal forced, a β step, and a recursive call run to a literal, left folded on a variable, or taking a step before it folds spend in the certifier what they spend here. Mutation-checked: with the elaborator's β step uncharged, the certifier's opening uncharged, or the certifier's forced demand running its machine again, the two part.
+#[test]
+fn one_reduction_costs_both_reducers_the_same() {
+    let mut context = context();
+    let n = context.fresh(Some("n"));
+    let pred = context.fresh(Some("pred"));
+    let countdown = context.fresh(Some("countdown"));
+    let x = context.fresh(Some("x"));
+    let y = context.fresh(Some("y"));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let group = [(
+        countdown,
+        Term::func_type([(n, nat_type.clone())], nat_type.clone()),
+        Term::func(
+            [(n, nat_type.clone())],
+            Term::nat_match(
+                Term::free_var(&n),
+                nat_type.clone(),
+                nat(0),
+                &pred,
+                Term::apply(Term::free_var(&countdown), [Term::free_var(&pred)]),
+            ),
+        ),
+    )];
+    let call = |argument: Term| {
+        Term::rec(
+            group.clone(),
+            Term::apply(Term::free_var(&countdown), [argument]),
+        )
+    };
+
+    for (named, term) in [
+        ("a literal", nat(9)),
+        (
+            "a β step to a variable",
+            Term::apply(
+                Term::func([(y, nat_type.clone())], Term::free_var(&y)),
+                [Term::free_var(&x)],
+            ),
+        ),
+        ("a call run to a literal", call(nat(4))),
+        ("a call left folded on a variable", call(Term::free_var(&x))),
+        (
+            "a call that takes a step before it folds",
+            call(Term::intrinsic(Intrinsic::NatAdd(
+                Term::free_var(&x),
+                nat(1),
+            ))),
+        ),
+    ] {
+        let (mut elaborator, mut certifier) = (self::context(), certifier());
+        let elaborated = super::reduce_forced(&mut elaborator, term.clone());
+        let checked = certifier.reduce_forced(term);
+
+        assert_eq!(elaborated, checked, "the two disagree on {named}");
+        assert_eq!(
+            elaborator.consumed().units(),
+            certifier.heaviest_declaration().units(),
+            "the elaborator and the certifier charge {named} differently"
+        );
+    }
+}
+
 // Of the calls a force unfolds, both reducers keep the last whose group the stuck form names, whichever group it is: a block whose tail reaches another group's call forces to that call, and one whose tail reaches its own sibling's to the sibling's. Unfolded, either would be its body at the call's argument, which a reader would read again on every path that reaches it. Each caller takes a parameter it leaves unread, so its body is no η-redex its reduction would contract to the callee alone. Mutation-checked: with the earliest entry of a group kept over the last, the second block is handed back.
 #[test]
 fn forcing_keeps_the_last_call_its_stuck_form_names_whichever_group_it_is_of() {

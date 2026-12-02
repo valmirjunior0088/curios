@@ -650,7 +650,7 @@ impl Machine {
             Subterm::Rec(rec) => match demand {
                 // A `rec` block is weak-head normal; only a demand for its value opens the tail.
                 Demand::Whnf => Ok(Step::Value(Term::from(Subterm::Rec(rec)))),
-                Demand::Forced => Ok(Step::Eval(unfold_rec(rec), Demand::Forced)),
+                Demand::Forced => Ok(Step::Eval(unfold_rec(host, rec)?, Demand::Forced)),
             },
 
             Subterm::Intrinsic(intrinsic) => {
@@ -804,7 +804,7 @@ impl Machine {
                                 memo_key: None,
                             },
                         )?;
-                        Ok(Step::Eval(unfold_rec(rec), Demand::Whnf))
+                        Ok(Step::Eval(unfold_rec(host, rec)?, Demand::Whnf))
                     }
                     Subterm::Func(Func { telescope, .. }) if telescope.len() == arguments.len() => {
                         self.beta(host, telescope, arguments, demand)
@@ -967,10 +967,7 @@ impl Machine {
         params: Vec<Argument>,
         demand: Demand,
     ) -> Result<Step, ReduceError> {
-        host.spend(
-            Cost::collection(params.len() as u64)
-                .saturating_add(Cost::term(1).saturating_mul(params.len() as u64)),
-        )?;
+        host.spend(Cost::beta(params.len() as u64))?;
 
         let count = params.len();
         let written = telescope
@@ -1262,12 +1259,13 @@ impl Machine {
     }
 }
 
-/// Open a `rec` group's tail over its members — a pure binder operation, shared verbatim with both hosts' spelling of the same step.
-fn unfold_rec(rec: Rec) -> Term {
+/// Open a `rec` group's tail over its members, a pure binder operation charged as both hosts' spelling of the same step is ([`Cost::unfolding`]).
+fn unfold_rec<H: Reducer>(host: &mut H, rec: Rec) -> Result<Term, ReduceError> {
     let members = rec.group().members();
+    host.spend(Cost::unfolding(members.len() as u64))?;
     let refs = members.iter().collect::<Vec<_>>();
 
-    rec.tail().open(&refs)
+    Ok(rec.tail().open(&refs))
 }
 
 #[cfg(test)]

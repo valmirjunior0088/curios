@@ -57,6 +57,26 @@ impl Control {
 
         (!refusals.elaborator.is_empty() || !refusals.certifier.is_empty()).then_some(refusals)
     }
+
+    /// The control elaborated under the default budget, and the module it builds put to the certifier alone with `budget` to spend, as a module elaborated elsewhere is certified: what the certifier refuses it with, which must be something. For a claim about the certifier short of a budget the elaborator was not, which one budget for both never shows, since the two charge a reduction alike.
+    pub fn certified_within(&self, budget: u64) -> Refusals {
+        let entrypoint = self
+            .source
+            .parse::<Entrypoint>()
+            .expect("the program parses");
+        let Ok(checked) = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
+        else {
+            panic!("the control elaborates");
+        };
+        let certifier = recheck_with_prelude(&checked.program, budget);
+        assert!(!certifier.is_empty(), "certified");
+
+        Refusals {
+            elaborator: Vec::new(),
+            certifier,
+            judged: true,
+        }
+    }
 }
 
 /// Put `source` to both checkers at the program contract: what they refused it with, which must be something. Private, so a refusal is put only as derived from its control.

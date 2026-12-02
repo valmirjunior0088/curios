@@ -169,6 +169,18 @@ impl Cost {
         Self::of(TERM_NODE.saturating_add(slots), Category::Reconstruction)
     }
 
+    /// A β step over `arguments` arguments: the vector of references to them, and what opening the body costs on top of it, which substitutes once a binder. Stated here, once, for every reducer that opens a body: the elaborator's, the certifier's and the closed machine.
+    pub fn beta(arguments: u64) -> Self {
+        Self::collection(arguments).saturating_add(Self::term(1).saturating_mul(arguments))
+    }
+
+    /// Opening a recursive group's tail over its `members`: the member vector, the vector of references over it, and the opening, one substitution pass a member. Stated once, as [`Cost::beta`] is, so one unfolding costs each reducer the same.
+    pub fn unfolding(members: u64) -> Self {
+        Self::collection(members)
+            .saturating_mul(2)
+            .saturating_add(Self::term(1).saturating_mul(members))
+    }
+
     /// This charge and `other` together, saturating into [`Cost::REFUSED`].
     ///
     /// **The larger contributor keeps its category**, ties to the left. A composite charge — a value plus the two temporaries building it takes — should name the row that made it expensive, and "larger of the two" is the only rule here that is both deterministic and says something. It is not a claim about what dominated the *declaration*; see [`Category`].
