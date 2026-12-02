@@ -1585,11 +1585,6 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             implicits: vec![],
             explicits: vec![l, r],
         },
-        Intrinsic::FltNeq(l, r) => IntrinsicForm::Call {
-            path: "Flt/neq".into(),
-            implicits: vec![],
-            explicits: vec![l, r],
-        },
         Intrinsic::FltLt(l, r) => IntrinsicForm::Call {
             path: "Flt/lt".into(),
             implicits: vec![],

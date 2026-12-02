@@ -419,10 +419,6 @@ fn flt_ops(syntax: &SyntaxRegistry) -> Vec<TopItem> {
             binary("eql", syntax, Intrinsic::FltEql),
         ),
         documented(
-            &["Whether the two differ."],
-            binary("neq", syntax, Intrinsic::FltNeq),
-        ),
-        documented(
             &["Whether `a` is below `b`."],
             binary("lt", syntax, Intrinsic::FltLt),
         ),

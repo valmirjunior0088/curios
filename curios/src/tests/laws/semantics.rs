@@ -243,9 +243,6 @@ fn apply(carrier: Carrier, operation: Operation, operands: &[Value]) -> Option<V
         (Carrier::Float, Operation::Max, [Value::Float(a), Value::Float(b)]) => {
             Value::Float(a.max(*b))
         }
-        (Carrier::Float, Operation::Unequal, [Value::Float(a), Value::Float(b)]) => {
-            Value::Boolean(a.neq(*b))
-        }
         (Carrier::Bytes, Operation::Equal, [Value::Bytes(a), Value::Bytes(b)]) => {
             Value::Boolean(a == b)
         }

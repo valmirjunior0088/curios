@@ -303,7 +303,6 @@ impl Eraser<'_> {
             }
             curios_core::Intrinsic::FltRem(..) => op!(curios_anf::Operation::FltRem),
             curios_core::Intrinsic::FltEql(..) => op!(curios_anf::Operation::FltEql),
-            curios_core::Intrinsic::FltNeq(..) => op!(curios_anf::Operation::FltNeq),
             curios_core::Intrinsic::FltLt(..) => op!(curios_anf::Operation::FltLt),
             curios_core::Intrinsic::FltLe(..) => op!(curios_anf::Operation::FltLe),
             curios_core::Intrinsic::FltMin(..) => op!(curios_anf::Operation::FltMin),

@@ -271,10 +271,6 @@ pub fn intrinsic_written<D: Rendered>(intrinsic: Intrinsic, frame: Frame<'_, D>)
             "FltEql",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
         ),
-        Intrinsic::FltNeq(operand0, operand1) => called(
-            "FltNeq",
-            vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
-        ),
         Intrinsic::FltLt(operand0, operand1) => called(
             "FltLt",
             vec![value(sub(operand0, frame)), value(sub(operand1, frame))],
@@ -966,10 +962,6 @@ pub fn intrinsic_read(
         "FltEql" => {
             let [operand0, operand1] = operands(intrinsic, span)?;
             Intrinsic::FltEql(term(operand0, reader)?, term(operand1, reader)?)
-        }
-        "FltNeq" => {
-            let [operand0, operand1] = operands(intrinsic, span)?;
-            Intrinsic::FltNeq(term(operand0, reader)?, term(operand1, reader)?)
         }
         "FltLt" => {
             let [operand0, operand1] = operands(intrinsic, span)?;

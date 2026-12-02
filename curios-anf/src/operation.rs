@@ -56,7 +56,6 @@ pub enum Operation {
     FltFma(Rounding),
     FltRem,
     FltEql,
-    FltNeq,
     FltLt,
     FltLe,
     FltMin,
@@ -143,7 +142,6 @@ impl Operation {
             | Self::FltDiv(_)
             | Self::FltRem
             | Self::FltEql
-            | Self::FltNeq
             | Self::FltLt
             | Self::FltLe
             | Self::FltMin

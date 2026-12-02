@@ -182,7 +182,6 @@ fn classify_under(
             | Intrinsic::FltMin(..)
             | Intrinsic::FltMul(..)
             | Intrinsic::FltNeg(..)
-            | Intrinsic::FltNeq(..)
             | Intrinsic::FltOfLeBytes { .. }
             | Intrinsic::FltRem(..)
             | Intrinsic::FltRoundIntegral(..)

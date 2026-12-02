@@ -959,13 +959,6 @@ pub fn reduce_intrinsic(
             |l, r| Intrinsic::Bool(l.eql(r)),
             Intrinsic::FltEql,
         ),
-        Intrinsic::FltNeq(left, right) => reduce_flt_binary(
-            reducer,
-            left,
-            right,
-            |l, r| Intrinsic::Bool(l.neq(r)),
-            Intrinsic::FltNeq,
-        ),
         Intrinsic::FltLt(left, right) => reduce_flt_binary(
             reducer,
             left,

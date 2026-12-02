@@ -476,11 +476,6 @@ pub const TABLE: &[Declared] = &[
     },
     Declared {
         carrier: Carrier::Float,
-        operation: Operation::Unequal,
-        families: &[Family::Commutativity],
-    },
-    Declared {
-        carrier: Carrier::Float,
         operation: Operation::RoundedSum(Rounding::TiesToEven),
         families: &[Family::Commutativity],
     },

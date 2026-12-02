@@ -51,7 +51,6 @@ pub fn operation_intrinsic(operation: Operation) -> curios_cps::Intrinsic {
         Operation::FltFma(rounding) => curios_cps::Intrinsic::FltFma(rounding),
         Operation::FltRem => curios_cps::Intrinsic::FltRem,
         Operation::FltEql => curios_cps::Intrinsic::FltEql,
-        Operation::FltNeq => curios_cps::Intrinsic::FltNeq,
         Operation::FltLt => curios_cps::Intrinsic::FltLt,
         Operation::FltLe => curios_cps::Intrinsic::FltLe,
         Operation::FltMin => curios_cps::Intrinsic::FltMin,

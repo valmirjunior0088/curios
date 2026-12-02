@@ -594,7 +594,6 @@ impl Term {
                 Intrinsic::IntLt(..) => Some(HeadTag::Intrinsic("intrinsic:IntLt")),
                 Intrinsic::IntLe(..) => Some(HeadTag::Intrinsic("intrinsic:IntLe")),
                 Intrinsic::FltEql(..) => Some(HeadTag::Intrinsic("intrinsic:FltEql")),
-                Intrinsic::FltNeq(..) => Some(HeadTag::Intrinsic("intrinsic:FltNeq")),
                 Intrinsic::FltLt(..) => Some(HeadTag::Intrinsic("intrinsic:FltLt")),
                 Intrinsic::FltLe(..) => Some(HeadTag::Intrinsic("intrinsic:FltLe")),
                 Intrinsic::BytesEql(..) => Some(HeadTag::Intrinsic("intrinsic:BytesEql")),

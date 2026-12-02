@@ -228,7 +228,6 @@ pub enum Intrinsic<T = Term> {
     FltFma(Rounding, T, T, T),
     FltRem(T, T),
     FltEql(T, T),
-    FltNeq(T, T),
     FltLt(T, T),
     FltLe(T, T),
     FltMin(T, T),
@@ -964,7 +963,6 @@ impl Intrinsic {
             | Intrinsic::FltDiv(_, a, b)
             | Intrinsic::FltRem(a, b)
             | Intrinsic::FltEql(a, b)
-            | Intrinsic::FltNeq(a, b)
             | Intrinsic::FltLt(a, b)
             | Intrinsic::FltLe(a, b)
             | Intrinsic::FltMin(a, b)
@@ -1328,7 +1326,6 @@ impl Intrinsic {
             }
             Intrinsic::FltRem(l, r) => traverse_binary(l, r, visit, Intrinsic::FltRem),
             Intrinsic::FltEql(l, r) => traverse_binary(l, r, visit, Intrinsic::FltEql),
-            Intrinsic::FltNeq(l, r) => traverse_binary(l, r, visit, Intrinsic::FltNeq),
             Intrinsic::FltLt(l, r) => traverse_binary(l, r, visit, Intrinsic::FltLt),
             Intrinsic::FltLe(l, r) => traverse_binary(l, r, visit, Intrinsic::FltLe),
             Intrinsic::FltMin(l, r) => traverse_binary(l, r, visit, Intrinsic::FltMin),
@@ -1724,7 +1721,6 @@ impl<T> Intrinsic<T> {
             }
             Intrinsic::FltRem(l, r) => try_binary(l, r, operand, Intrinsic::FltRem)?,
             Intrinsic::FltEql(l, r) => try_binary(l, r, operand, Intrinsic::FltEql)?,
-            Intrinsic::FltNeq(l, r) => try_binary(l, r, operand, Intrinsic::FltNeq)?,
             Intrinsic::FltLt(l, r) => try_binary(l, r, operand, Intrinsic::FltLt)?,
             Intrinsic::FltLe(l, r) => try_binary(l, r, operand, Intrinsic::FltLe)?,
             Intrinsic::FltMin(l, r) => try_binary(l, r, operand, Intrinsic::FltMin)?,

@@ -1127,7 +1127,6 @@ fn operation_name(operation: Operation) -> String {
         Operation::FltFma(rounding) => return flt_rounded(rounding, "fma"),
         Operation::FltRem => "Flt/rem",
         Operation::FltEql => "Flt/eql",
-        Operation::FltNeq => "Flt/neq",
         Operation::FltLt => "Flt/lt",
         Operation::FltLe => "Flt/le",
         Operation::FltMin => "Flt/min",

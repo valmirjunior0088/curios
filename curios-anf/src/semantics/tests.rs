@@ -160,7 +160,6 @@ fn every_operation() -> Vec<Operation> {
         FltFma(_) => FltFma(TiesToEven),
         FltRem => FltRem,
         FltEql => FltEql,
-        FltNeq => FltNeq,
         FltLt => FltLt,
         FltLe => FltLe,
         FltMin => FltMin,

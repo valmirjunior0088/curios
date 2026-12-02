@@ -115,7 +115,6 @@ fn inside() -> Vec<Term> {
         "#FltDiv(TiesToEven, +2.5, -0.5)".to_string(),
         "#FltRem(+2.5, -0.5)".to_string(),
         "#FltEql(+2.5, -0.5)".to_string(),
-        "#FltNeq(+2.5, -0.5)".to_string(),
         "#FltLt(+2.5, -0.5)".to_string(),
         "#FltLe(+2.5, -0.5)".to_string(),
         "#FltMin(+2.5, -0.5)".to_string(),
@@ -359,7 +358,7 @@ fn an_operation_is_declared_to_the_algebra_at_the_carrier_its_row_types() {
         assert_eq!((operands, result), stated, "{application:?}");
     }
 
-    assert_eq!(declared, 56);
+    assert_eq!(declared, 55);
 }
 
 /// The classification walks a declared operation by position: the operands its meaning reads are the first its traversal meets, in the declaration's order, and what the traversal meets after them is what the declaration leaves out. So a walk that reads as many children as the declaration has operands reads the declaration's, and rebuilds the operation by the same traversal.

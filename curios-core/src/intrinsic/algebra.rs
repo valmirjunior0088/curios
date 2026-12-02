@@ -238,11 +238,6 @@ impl Intrinsic {
                 Operation::Equal,
                 Operands::Two([left, right]),
             ),
-            Intrinsic::FltNeq(left, right) => declared(
-                Carrier::Float,
-                Operation::Unequal,
-                Operands::Two([left, right]),
-            ),
             Intrinsic::BytesEql(left, right) => declared(
                 Carrier::Bytes,
                 Operation::Equal,

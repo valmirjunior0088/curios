@@ -177,7 +177,7 @@ impl Intrinsic {
             Self::IntEql(..) | Self::IntNeq(..) | Self::IntLt(..) | Self::IntLe(..) => {
                 bytes_op(int_type(), bool_type())
             }
-            Self::FltEql(..) | Self::FltNeq(..) | Self::FltLt(..) | Self::FltLe(..) => {
+            Self::FltEql(..) | Self::FltLt(..) | Self::FltLe(..) => {
                 bytes_op(flt_type(), bool_type())
             }
 

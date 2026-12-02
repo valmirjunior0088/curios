@@ -296,7 +296,6 @@ impl Semantics {
             | Operation::FltFma(_)
             | Operation::FltRem
             | Operation::FltEql
-            | Operation::FltNeq
             | Operation::FltLt
             | Operation::FltLe
             | Operation::FltMin
@@ -522,7 +521,6 @@ impl Semantics {
                     Constant::Flt(flt(0)?.round_integral(rounding))
                 }
                 Operation::FltEql => Constant::Bool(flt(0)?.eql(flt(1)?)),
-                Operation::FltNeq => Constant::Bool(flt(0)?.neq(flt(1)?)),
                 Operation::FltLt => Constant::Bool(flt(0)?.lt(flt(1)?)),
                 Operation::FltLe => Constant::Bool(flt(0)?.le(flt(1)?)),
 
@@ -722,7 +720,6 @@ impl Semantics {
             | Operation::FltFma(_)
             | Operation::FltRem
             | Operation::FltEql
-            | Operation::FltNeq
             | Operation::FltLt
             | Operation::FltLe
             | Operation::FltMin

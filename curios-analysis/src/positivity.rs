@@ -1547,7 +1547,6 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             | Intrinsic::FltDiv(..)
             | Intrinsic::FltRem(..)
             | Intrinsic::FltEql(..)
-            | Intrinsic::FltNeq(..)
             | Intrinsic::FltLt(..)
             | Intrinsic::FltLe(..)
             | Intrinsic::FltMin(..)
