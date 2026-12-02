@@ -110,6 +110,65 @@ fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
     assert_eq!(run(source), b"7");
 }
 
+// The laws beneath are asked at the dictionary the order holds, which a pair's order holds as the pair's `Same` applied to its parts' own, read through the order's slot: the laws of the pair's `Same` are found there, their premises named through that witness where unification sees them only beneath the `Same` each part's order holds. Without them the laws of the order are refused for want of them.
+//
+// Mutation-checked: with the order's slot not read, the pair's laws are not found, both parts' dictionaries standing under a projection of a premise unification has to solve.
+#[test]
+fn the_laws_beneath_are_found_at_a_pair_through_the_slot_its_order_holds() {
+    let program = |laws: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Eq, Ordering, print};
+            pub concept Same(A: Type): pub Type { same(A, A) -> Bool }
+            pub concept SameLaws(A: Type, use Same(A)): pub Prop {
+                refl(a: A) -> Eq()(Same/same(a, a), Same/same(a, a)),
+            }
+            pub concept Order(A: Type): pub Type { use Same(A), rank(A, A) -> Ordering }
+            pub concept OrderLaws(A: Type, use Order(A)): pub Prop {
+                use SameLaws(A),
+                tie(a: A) -> Eq()(Order/rank(a, a), Ordering/eq()),
+            }
+            pub struct Pair(A: Type, B: Type): pub Type { x: A, y: B }
+            satisfy (@A: Type, @B: Type, use Same(A), use Same(B)) -> Same(Pair(A, B)) {
+                same(a, b) => Same/same(a.x, b.x) && Same/same(a.y, b.y),
+            }
+            ${laws}
+            satisfy (@A: Type, @B: Type, use Order(A), use Order(B)) -> Order(Pair(A, B)) {
+                rank(_, _) => Ordering/eq(),
+            }
+            satisfy (@A: Type, @B: Type, use Order(A), use OrderLaws(A), use Order(B), use OrderLaws(B)) -> OrderLaws(Pair(A, B)) {
+                tie(_) => Eq/refl(),
+            }
+            let _itself(
+                @A: Type,
+                @B: Type,
+                use Order(A),
+                use OrderLaws(A),
+                use Order(B),
+                use OrderLaws(B),
+                p: Pair(A, B),
+            ) -> Eq()(Same/same(p, p), Same/same(p, p)) =>
+                SameLaws/refl(p);
+            print("ok")
+            "#,
+            laws,
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            "satisfy (@A: Type, @B: Type, use Same(A), use SameLaws(A), use Same(B), use SameLaws(B)) -> SameLaws(Pair(A, B)) { refl(_) => Eq/refl() }"
+        )),
+        b"ok"
+    );
+    let report = error(&program(""));
+    assert!(
+        report.contains("wanted: `SameLaws(Pair(A, B)")
+            && report.contains("needed by `OrderLaws` for its `SameLaws` superclass"),
+        "{report}"
+    );
+}
+
 // A concept that bundles holds a dictionary and that dictionary's laws as superclasses, the laws' slot resolving to the superclass before it: one premise then reaches the operations and every law, two levels down, as a container's one premise does.
 #[test]
 fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {

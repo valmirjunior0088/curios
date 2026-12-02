@@ -22,7 +22,7 @@ use {
     curios_core::{
         Advance, ArgumentSite, Bound, CalleeId, ConceptDecl, Enter, Extent, Field, Free, Global,
         HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term, Transient,
-        UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
+        UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole, project_literal,
     },
     std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
 };
@@ -926,7 +926,7 @@ fn named_through_formers(
 
     for (position, (own, asked)) in own.iter().zip(&asked).enumerate() {
         match marks.get(position) {
-            Some(Plicity::Witness) => named_through_witnesses(context, own, asked, slots, named),
+            Some(Plicity::Witness) => named_through_witnesses(context, own, asked, slots, named)?,
             _ => named_through_formers(context, own, asked, slots, named)?,
         }
     }
@@ -934,24 +934,31 @@ fn named_through_formers(
     Ok(())
 }
 
-/// What the dictionary `asked` names of the premises `slots` the dictionary `own` is built from, added to `named`: where both are one witness applied, a premise standing as that witness's own premise is what `asked` gives it there, and a dictionary standing there is read in turn. A premise standing bare is named by unification, and a dictionary that is not the same witness applied names nothing.
+/// What the dictionary `asked` names of the premises `slots` the dictionary `own` is built from, added to `named`: where both are one witness applied, a premise standing as that witness's own premise is what `asked` gives it there, and a dictionary standing there is read in turn. Where `asked` is a superclass of a witness applied, it is the dictionary that witness holds there ([`superclass_held`]), read in its place: laws over an order ask for the laws of the order's `Eql` at the one the order holds, which a pair's order holds as the pair's `Eql` applied to the orders' own. A premise standing bare is named by unification, and a dictionary that is not the same witness applied names nothing.
 fn named_through_witnesses(
-    context: &Context,
+    context: &mut Context,
     own: &Term,
     asked: &Term,
     slots: &[MetavarId],
     named: &mut Vec<(MetavarId, Term)>,
-) {
-    let (own, asked) = (solved(context, own), solved(context, asked));
+) -> Result<(), Error> {
+    let own = solved(context, own);
+    let mut asked = solved(context, asked);
+    while let Subterm::Proj(proj) = &*asked {
+        match superclass_held(context, proj)? {
+            Some(held) => asked = solved(context, &held),
+            None => return Ok(()),
+        }
+    }
     let (Subterm::Apply(own), Subterm::Apply(asked)) = (&*own, &*asked) else {
-        return;
+        return Ok(());
     };
     let same = match (&*solved(context, &own.head), &*solved(context, &asked.head)) {
         (Subterm::Instance(own), Subterm::Instance(asked)) => own.name == asked.name,
         (own, asked) => own == asked,
     };
     if !same || own.arguments.len() != asked.arguments.len() {
-        return;
+        return Ok(());
     }
 
     for (own, asked) in own.arguments.iter().zip(&asked.arguments) {
@@ -962,9 +969,22 @@ fn named_through_witnesses(
             Subterm::Metavar(metavar) if slots.contains(&metavar.id) => {
                 named.push((metavar.id, asked.term.clone()));
             }
-            _ => named_through_witnesses(context, &own.term, &asked.term, slots, named),
+            _ => named_through_witnesses(context, &own.term, &asked.term, slots, named)?,
         }
     }
+
+    Ok(())
+}
+
+/// The dictionary the superclass `proj` reads where its record is a witness applied: what that witness's slot holds at those arguments, as resolution filled it where the witness was declared. A record that is no witness applied, or no literal once reduced, holds none.
+fn superclass_held(context: &mut Context, proj: &Proj) -> Result<Option<Term>, Error> {
+    let record = solved(context, &proj.head);
+    if !matches!(&**record.call_root(), Subterm::Instance(_)) {
+        return Ok(None);
+    }
+    let record = reduce_with(context, &record)?;
+
+    Ok(project_literal(&proj.field, record).ok())
 }
 
 /// Instantiate a table hit: fresh metavariables for `@` binders, recursive goals for `use` premises, then unify the result type against the goal (which checks the parameters past the head), a premise the goal's dictionary names taken from it first ([`named_through_formers`]). Premise goals run through the same algorithm; a premise that parks leaves its metavariable in the built term, spliced once it solves.
