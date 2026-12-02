@@ -9,6 +9,31 @@ use {
     std::collections::BTreeSet,
 };
 
+/// Each lowered item a restored unit of the prelude keeps as it was stored archives again to the bytes it was stored as, which a filing hands on as they are ([`curios_module::PreparedText::items_blobs`]).
+///
+/// Mutation-checked: with `Items::part` answering the blob for the place after the one asked, the bytes differ.
+#[test]
+fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
+    with_prelude(|units| {
+        let mut kept = 0;
+        for text in units.iter().filter_map(|unit| unit.text()) {
+            let items = &text.core().items;
+            for place in items.places() {
+                let Some(stored) = items.part(place) else {
+                    continue;
+                };
+                assert!(
+                    curios_archive::to_bytes(&items[place])
+                        .is_ok_and(|made| *made == *stored.bytes.as_slice()),
+                    "item {place} archives again to the bytes it was stored as"
+                );
+                kept += 1;
+            }
+        }
+        assert!(kept > 0, "the prelude keeps items as they were stored");
+    });
+}
+
 #[test]
 fn embedded_archives_validate() {
     for archived in validate_archives() {

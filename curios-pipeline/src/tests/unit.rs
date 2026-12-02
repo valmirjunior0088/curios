@@ -418,6 +418,40 @@ fn a_program_that_checks_restores_no_anchors_of_the_units_before_it() {
 }
 
 /// A unit in scope declaring `double` and `label`, whose text writes a `Str`.
+/// Each lowered item a unit keeps as it was stored, restored or kept from its baseline over an edit, archives again to the bytes it was stored as, which a filing hands on as they are ([`PreparedText::items_blobs`]).
+///
+/// Mutation-checked: with `Items::part` answering a restored unit's blob for the place after the one asked, the bytes differ; with a kept item's answered for the item after it, the recompiled unit keeps none.
+#[test]
+fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
+    let baseline = restored(&unit_of(LABELLED));
+    let edited = recompile_over(
+        &fill!("${LABELLED}\npub let more: Nat = 0;\n", LABELLED),
+        &baseline,
+    )
+    .unwrap();
+
+    for unit in [&baseline, &edited] {
+        let items = &unit
+            .text()
+            .expect("a program's unit holds its lowering")
+            .core()
+            .items;
+        let mut kept = 0;
+        for place in items.places() {
+            let Some(stored) = items.part(place) else {
+                continue;
+            };
+            assert!(
+                curios_archive::to_bytes(&items[place])
+                    .is_ok_and(|made| *made == *stored.bytes.as_slice()),
+                "item {place} archives again to the bytes it was stored as"
+            );
+            kept += 1;
+        }
+        assert!(kept > 0, "the unit keeps items as they were stored");
+    }
+}
+
 const LABELLED: &str = "use /std/{Nat, Str};
 
 pub let double(n: Nat) -> Nat => n + n;

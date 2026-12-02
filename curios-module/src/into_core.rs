@@ -1120,15 +1120,7 @@ impl PreparedText {
         items
             .places()
             .map(|place| match items.part(place) {
-                Some(stored) => {
-                    debug_assert!(
-                        curios_archive::to_bytes(&items[place])
-                            .is_ok_and(|made| *made == *stored.bytes.as_slice()),
-                        "an item kept as it was stored is stored as it was"
-                    );
-
-                    Ok(stored.clone())
-                }
+                Some(stored) => Ok(stored.clone()),
                 None => curios_archive::to_bytes(&items[place]).map(|made| Blob::of(made.to_vec())),
             })
             .collect()
