@@ -30,8 +30,6 @@ const ROUNDS: usize = 8;
 /// Each prune is followed by a compaction whose [`Compaction`](super::Compaction) is dropped, so this must run on a module nothing else indexes into: the pipeline hands it the module `ErasedProgram::into_module` released, a linked program no fragment holds an identity of.
 ///
 /// **The module is not verified again on entry: that would be a second reading of the same bytes.** A program's module arrives here straight from its link, which verifies the whole module ([`Module::verify`]) and hands it over unmutated; verifying again walks everything it linked a second time to reach the same verdict. Every other verification stays: erasure's, the one after closed-term evaluation, and the one each prune and compaction ends with.
-///
-/// Not a debug assertion either. Restating the check under `cfg(debug_assertions)` would put the whole cost back exactly where the suite runs, in exchange for a verdict the link already gave.
 pub fn optimize(module: &mut Module) {
     curios_tracing::profile!("anf_optimize");
     prune_unreachable(module);
