@@ -10,8 +10,8 @@ use {
         CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
         EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
         KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-        OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
-        SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+        OrdDerivation, OrdLaws, OrdOwnLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax,
+        RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
     curios_core::{Applications, Free, Global, InductDecl, Polarity, StructDecl, Term},
     std::{collections::BTreeMap, convert::Infallible},
@@ -118,8 +118,8 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
             eq: name(&["std", "Ordering", "Ordering", "eq"]),
             gt: name(&["std", "Ordering", "Ordering", "gt"]),
             laws: OrdLaws {
-                flips: field(&["std", "ops", "Ord", "Ord"], "flips"),
-                eq: field(&["std", "ops", "Ord", "Ord"], "eq"),
+                flips: field(&["std", "ops", "Ord", "Lawful"], "flips"),
+                eq: field(&["std", "ops", "Ord", "Lawful"], "eq"),
                 chains: name(&["std", "ops", "Ord", "chains"]),
                 then_flips: name(&["std", "Ordering", "then", "flips"]),
                 then_first: name(&["std", "Ordering", "then", "first"]),
@@ -129,6 +129,10 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
                 by_tag_flips: name(&["std", "ops", "Ord", "by_tag", "flips"]),
                 by_tag_chains: name(&["std", "ops", "Ord", "by_tag", "chains"]),
                 by_tag_tied: name(&["std", "ops", "Ord", "by_tag", "tied"]),
+            },
+            own: OrdOwnLaws {
+                flips: field(&["std", "ops", "Ord", "Ord"], "flips"),
+                eq: field(&["std", "ops", "Ord", "Ord"], "eq"),
             },
         },
         hash: HashDerivation {

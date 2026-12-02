@@ -118,6 +118,14 @@ satisfy Ord(Byte) {
     is_le(a, b) => Ord/is_le(to_nat(a), to_nat(b)),
 }
 
+satisfy Ord/Lawful(Byte) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}
+
 -- Spelled as the byte rather than routed through `Bytes/of_nat` and padded back to one byte, which is the same encoding for all 256 values and says it the long way round: `of_nat` answers the empty run at zero, so the padding existed only to undo that. Written directly, `Hash/Key(Byte)` orders the encodings as the bytes by reduction alone instead of proving its way through a minimal encoding.
 --- The one byte itself.
 satisfy Hash(Byte) {

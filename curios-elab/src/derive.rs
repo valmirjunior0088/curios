@@ -17,6 +17,8 @@
 //! **The `Cmp` body.** `lt` and `le` are `Ordering/is_lt` and `is_le` of what the key's own `Ord` answers, its witness resolved as one left out of a call is. That `Ord` holds this `Cmp` as its superclass, so each needs the other and the two are declared as one group, whether or not the type recurses.
 //!
 //! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql`, its laws and its `Cmp` are resolved as they would be for a written literal that omitted them. The two laws that tie `Cmp`'s `lt` and `le` to `ord` are `Eq/refl()`, which a derived `Cmp` meets by reading this `ord`. One written by hand meets them where it computes what a derived one does. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
+//!
+//! **The `Ord/Lawful` body.** The five laws of the `Ord` the key resolves, which may be written by hand, so its `ord` is first held to the comparison a derived `Ord` writes and one conversion is certain computes otherwise is refused by name ([`order_departs`]). Each is proved as a derived `Ord` proves its own, each payload's part through the `Ord/Lawful` of its type.
 
 use {
     super::{
@@ -27,8 +29,8 @@ use {
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
-        SyntaxName, SyntaxRegistry,
+        OrdDerivation, OrdLaws, OrdOwnLaws, Plicity, ProofSyntax, Qualifier, SpellDerivation,
+        StringSyntax, Symbol, SyntaxName, SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -108,6 +110,7 @@ pub fn elaborate_derive(
         Derivation::EqlLawful(row) => eql_lawful_body(context, &site, &subject, *row)?,
         Derivation::Cmp(row) => cmp_body(context, &site, *row, syntax.derivations.ord)?,
         Derivation::Ord(row) => ord_body(context, &site, &subject, *row)?,
+        Derivation::OrdLawful(row) => ord_lawful_body(context, &site, &subject, *row)?,
         Derivation::Hash(row) => hash_body(context, &site, &subject, *row)?,
         Derivation::Key(row) => key_body(
             context,
@@ -942,23 +945,11 @@ fn departing(
     ord: OrdDerivation,
     hash: HashDerivation,
 ) -> Result<Option<Global>, Error> {
-    let left = context.fresh(None);
-    let right = context.fresh(None);
-    let value = context.fresh(None);
-
-    let operands = [Term::free_var(&left), Term::free_var(&right)];
-    let resolved = operation(
-        context,
-        site,
-        &[left, right],
-        Term::apply(Term::registered_method(ord.ord), operands),
-    )?;
-    let written = order(context, site, subject, ord, &left, &right)?;
-    let written = operation(context, site, &[left, right], written)?;
-    if computes_otherwise(context, &resolved, &written)? {
+    if order_departs(context, site, subject, ord)? {
         return Ok(Some(Global::Authored(ord.ord.concept.qualifier())));
     }
 
+    let value = context.fresh(None);
     let resolved = operation(
         context,
         site,
@@ -1081,6 +1072,30 @@ fn read_alike<B: Bound>(
         }
         Ok(())
     })
+}
+
+/// Whether the key's `ord` certainly computes otherwise than the one a derivation writes ([`order`]).
+fn order_departs(
+    context: &mut Context,
+    site: &Site<'_>,
+    subject: &Subject,
+    row: OrdDerivation,
+) -> Result<bool, Error> {
+    let left = context.fresh(None);
+    let right = context.fresh(None);
+    let resolved = operation(
+        context,
+        site,
+        &[left, right],
+        Term::apply(
+            Term::registered_method(row.ord),
+            [Term::free_var(&left), Term::free_var(&right)],
+        ),
+    )?;
+    let written = order(context, site, subject, row, &left, &right)?;
+    let written = operation(context, site, &[left, right], written)?;
+
+    computes_otherwise(context, &resolved, &written)
 }
 
 /// An operation over values of the key, elaborated as a function of them, at its type.
@@ -1671,6 +1686,15 @@ fn ord_body(
 ) -> Result<Term, Error> {
     comparable(context, site, subject)?;
 
+    let OrdOwnLaws { flips, eq } = row.own;
+    let row = OrdDerivation {
+        laws: OrdLaws {
+            flips,
+            eq,
+            ..row.laws
+        },
+        ..row
+    };
     let left = context.fresh(None);
     let right = context.fresh(None);
     let ordered = order(context, site, subject, row, &left, &right)?;
@@ -1681,18 +1705,44 @@ fn ord_body(
         ],
         ordered,
     );
-    // A derived `Cmp` reads `lt` and `le` off this `ord` through `is_lt` and `is_le`, so each side of the law that says so is one term.
-    let agreed = |context: &mut Context| {
-        let same = reflexive(context, site);
-        ignoring(context, 2, same)
-    };
 
     let flips = flipped_with_operands(context, site, subject, row)?;
     let trans = carried_across(context, site, subject, row)?;
     let eq = equal_where_tied(context, site, subject, row)?;
-    let is_lt = agreed(context);
-    let is_le = agreed(context);
+    let is_lt = agreed(context, site);
+    let is_le = agreed(context, site);
     Ok(site.at(dictionary(site, [ord, flips, trans, eq, is_lt, is_le])))
+}
+
+/// The `Ord/Lawful` witness record: the five laws of the `Ord` the key resolves and of the `Cmp` beneath it, each proved as a derived `Ord`'s are, with the payloads' laws read through `Ord/Lawful`.
+///
+/// **Of the order a derivation writes, or refused.** The proofs follow the comparison a derived `Ord` writes, so where the key's `ord` certainly computes otherwise ([`order_departs`]) none is written and the derivation is refused naming `Ord`.
+fn ord_lawful_body(
+    context: &mut Context,
+    site: &Site<'_>,
+    subject: &Subject,
+    row: OrdDerivation,
+) -> Result<Term, Error> {
+    comparable(context, site, subject)?;
+
+    if order_departs(context, site, subject, row)? {
+        return Err(site.refuse(Underivable::Departs {
+            concept: Global::Authored(row.ord.concept.qualifier()),
+        }));
+    }
+
+    let flips = flipped_with_operands(context, site, subject, row)?;
+    let trans = carried_across(context, site, subject, row)?;
+    let eq = equal_where_tied(context, site, subject, row)?;
+    let is_lt = agreed(context, site);
+    let is_le = agreed(context, site);
+    Ok(site.at(dictionary(site, [flips, trans, eq, is_lt, is_le])))
+}
+
+/// The proof that `<` or `<=` is what `ord` answers, over the two values the law takes: a derived `Cmp` reads `lt` and `le` off `ord` through `is_lt` and `is_le`, so each side of the law is one term.
+fn agreed(context: &mut Context, site: &Site<'_>) -> Term {
+    let same = reflexive(context, site);
+    ignoring(context, 2, same)
 }
 
 /// One side of a comparison: the term a payload or a field is read as, by its position.

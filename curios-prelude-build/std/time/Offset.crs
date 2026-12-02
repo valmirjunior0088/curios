@@ -28,6 +28,10 @@ and Ord(Offset) {
     ..
 }
 
+satisfy Ord/Lawful(Offset) {
+    ..
+}
+
 satisfy Hash(Offset) {
     ..
 }

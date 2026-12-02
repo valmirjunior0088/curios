@@ -34,6 +34,10 @@ and Ord(Time) {
     ..
 }
 
+satisfy Ord/Lawful(Time) {
+    ..
+}
+
 satisfy Hash(Time) {
     ..
 }

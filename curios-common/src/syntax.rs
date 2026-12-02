@@ -197,6 +197,7 @@ impl SyntaxRegistry {
             Derivation::EqlLawful(&self.eql),
             Derivation::Cmp(cmp),
             Derivation::Ord(ord),
+            Derivation::OrdLawful(ord),
             Derivation::Hash(hash),
             Derivation::Key(key),
         ]
@@ -738,6 +739,14 @@ pub struct OrdDerivation {
     pub eq: SyntaxName,
     pub gt: SyntaxName,
     pub laws: OrdLaws,
+    pub own: OrdOwnLaws,
+}
+
+/// The two laws `/std/ops/Ord` holds of its own `ord`, which a derived `Ord` proves through each payload's own, as [`OrdLaws`] names `Ord/Lawful`'s.
+#[derive(Debug, Clone, Copy)]
+pub struct OrdOwnLaws {
+    pub flips: ConceptField,
+    pub eq: ConceptField,
 }
 
 /// The names the proofs of a derived `Ord`'s laws apply, beside what the comparison itself is written with.
@@ -831,6 +840,8 @@ pub enum Derivation<'r> {
     EqlLawful(&'r EqlSyntax),
     Cmp(&'r CmpDerivation),
     Ord(&'r OrdDerivation),
+    /// `Ord/Lawful`, read off the row of the `Ord` it is of.
+    OrdLawful(&'r OrdDerivation),
     Hash(&'r HashDerivation),
     Key(&'r KeyDerivation),
 }
@@ -844,6 +855,7 @@ impl Derivation<'_> {
             Derivation::EqlLawful(row) => row.lawful.eq,
             Derivation::Cmp(row) => row.lt,
             Derivation::Ord(row) => row.ord,
+            Derivation::OrdLawful(row) => row.laws.flips,
             Derivation::Hash(row) => row.hash,
             Derivation::Key(row) => row.mono,
         }
@@ -853,7 +865,8 @@ impl Derivation<'_> {
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
             Derivation::EqlLawful(row) => row.concept_fields().collect(),
-            Derivation::Ord(row) => vec![row.ord, row.laws.flips, row.laws.eq],
+            Derivation::Ord(row) => vec![row.ord, row.own.flips, row.own.eq],
+            Derivation::OrdLawful(row) => vec![row.ord, row.laws.flips, row.laws.eq],
             Derivation::Spell(_)
             | Derivation::Eql(_)
             | Derivation::Cmp(_)
@@ -919,7 +932,26 @@ impl Derivation<'_> {
                 eq,
                 gt,
                 laws,
+                own: _,
             }) => [concept]
+                .into_iter()
+                .chain(
+                    [by_tag, lt, eq, gt, equality.family, equality.refl, qed]
+                        .into_iter()
+                        .chain(laws.lemmas())
+                        .map(SyntaxName::qualifier),
+                )
+                .collect(),
+            // The laws are proved of the order a derivation writes, and the key's `ord` is held to it first, so the body reads `Ord` as well.
+            Derivation::OrdLawful(&OrdDerivation {
+                ord,
+                by_tag,
+                lt,
+                eq,
+                gt,
+                laws,
+                own: _,
+            }) => [concept, ord.concept.qualifier()]
                 .into_iter()
                 .chain(
                     [by_tag, lt, eq, gt, equality.family, equality.refl, qed]
@@ -984,10 +1016,12 @@ impl Derivation<'_> {
                 eq,
                 gt,
                 laws,
+                own: _,
             }) => [ord.concept, by_tag, lt, eq, gt]
                 .into_iter()
                 .chain(laws.lemmas())
                 .collect(),
+            Derivation::OrdLawful(row) => vec![row.laws.flips.concept],
             Derivation::Hash(&HashDerivation {
                 hash,
                 position,

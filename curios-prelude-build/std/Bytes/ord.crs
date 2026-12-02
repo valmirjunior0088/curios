@@ -191,3 +191,11 @@ satisfy Ord(Bytes) {
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
 }
+
+satisfy Ord/Lawful(Bytes) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}

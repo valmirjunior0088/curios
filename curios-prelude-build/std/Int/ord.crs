@@ -123,3 +123,11 @@ satisfy Ord(Int) {
     is_lt = is_lt,
     is_le = is_le,
 }
+
+satisfy Ord/Lawful(Int) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}

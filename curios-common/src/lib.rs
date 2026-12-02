@@ -73,9 +73,9 @@ pub use syntax::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, Derivation, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, MethodForm, MonadSyntax, NaturalSyntax, OperatorMethod,
-    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax,
-    ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry,
-    TestSyntax,
+    OperatorSyntax, OptionSyntax, OrdDerivation, OrdLaws, OrdOwnLaws, OrderSyntax, ProgramSyntax,
+    ProofSyntax, ReportSyntax, RootSyntax, SpellDerivation, StringSyntax, SyntaxName,
+    SyntaxRegistry, TestSyntax,
 };
 
 mod recurse;

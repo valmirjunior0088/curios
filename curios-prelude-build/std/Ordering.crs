@@ -95,6 +95,10 @@ and Ord(Ordering) {
     ..
 }
 
+satisfy Ord/Lawful(Ordering) {
+    ..
+}
+
 satisfy Hash(Ordering) {
     ..
 }

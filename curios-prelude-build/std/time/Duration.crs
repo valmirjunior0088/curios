@@ -22,6 +22,10 @@ and Ord(Duration) {
     ..
 }
 
+satisfy Ord/Lawful(Duration) {
+    ..
+}
+
 satisfy Hash(Duration) {
     ..
 }

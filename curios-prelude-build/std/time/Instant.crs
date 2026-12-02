@@ -22,6 +22,10 @@ and Ord(Instant) {
     ..
 }
 
+satisfy Ord/Lawful(Instant) {
+    ..
+}
+
 satisfy Hash(Instant) {
     ..
 }

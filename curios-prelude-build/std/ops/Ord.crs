@@ -33,6 +33,27 @@ pub concept Ord(A: Type): pub Type {
 
 pub use Ord/*;
 
+--- The laws that make an `Ord` a total order of its type, and tie its `<` and `<=` to `ord`.
+---
+--- A proposition about the dictionary it takes, which holds no copy of it: what is proved is of the very `ord`, `<` and `<=` a program runs, and is no proof of another order at the same type.
+pub concept Lawful(A: Type, use Ord(A)): pub Prop {
+    --- `ord` answers the flipped answer with its operands swapped: [`Flips`] of `ord`.
+    flips(a: A, b: A) -> Eq()(ord(b, a), Ordering/flip(ord(a, b))),
+    --- `ord` carries across a middle element: [`Trans`] of `ord` as a relation.
+    trans(
+        a: A,
+        b: A,
+        c: A,
+        Holds(Ordering/is_le(ord(a, b))),
+        Holds(Ordering/is_le(ord(b, c)))) -> Holds(Ordering/is_le(ord(a, c))),
+    --- Two values `ord` answers `eq` at are one.
+    eq(a: A, b: A, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b),
+    --- `<` is `ord` answering `lt`.
+    is_lt(a: A, b: A) -> Eq()(a < b, Ordering/is_lt(ord(a, b))),
+    --- `<=` is `ord` answering `lt` or `eq`.
+    is_le(a: A, b: A) -> Eq()(a <= b, Ordering/is_le(ord(a, b))),
+}
+
 --- The first answer that is not `eq`, or `eq` where they all agree.
 pub let lexicographic(pieces: List(Ordering)) -> Ordering =>
     List/fold(pieces, Ordering/eq(), (piece, acc) => Ordering/then(acc, piece));

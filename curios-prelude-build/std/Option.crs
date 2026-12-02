@@ -104,6 +104,10 @@ and (@A: Type, use Ord(A)) -> Ord(Option(A)) {
     ..
 }
 
+satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Option(A)) {
+    ..
+}
+
 satisfy (@A: Type, use Hash(A)) -> Hash(Option(A)) {
     ..
 }

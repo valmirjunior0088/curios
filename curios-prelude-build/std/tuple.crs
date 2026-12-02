@@ -959,6 +959,14 @@ satisfy Ord({}) {
     is_le((), ()) => Eq/refl(),
 }
 
+satisfy Ord/Lawful({}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}
+
 satisfy (@A: Type, use Ord(A)) -> Cmp({A}) {
     lt(a, b) => Ordering/is_lt(Ord/ord(a.0, b.0)),
     le(a, b) => Ordering/is_le(Ord/ord(a.0, b.0)),
@@ -971,6 +979,14 @@ satisfy (@A: Type, use Ord(A)) -> Ord({A}) {
     eq(a, b, h) => same1(a.0, b.0, Ord/eq(a.0, b.0, h)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful({A}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 -- The order of two tuples of each number of fields past one: by the first field, and by the rest where it ties. Each is a function of its own, so its witness states `lt` and `le` over it and the laws read all three by reduction. The laws are the step's ([`Ordering/then`]), a field at a time: `flips` and the chaining `trans` closes on through each field's own, each step's answers written at its call, and the two tuples one where each step's two answers are `eq`.
@@ -1004,6 +1020,21 @@ satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Ord({A, B}) {
             Ord/eq(a.1, b.1, h1)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+) -> Ord/Lawful({A, B}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord3(
@@ -1067,6 +1098,24 @@ satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Or
             Ord/eq(a.2, b.2, h2)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+) -> Ord/Lawful({A, B, C}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord4(
@@ -1177,6 +1226,27 @@ satisfy (
             Ord/eq(a.3, b.3, h3)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+) -> Ord/Lawful({A, B, C, D}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord5(
@@ -1329,6 +1399,30 @@ satisfy (
             Ord/eq(a.4, b.4, h4)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+) -> Ord/Lawful({A, B, C, D, E}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord6(
@@ -1522,6 +1616,33 @@ satisfy (
             Ord/eq(a.5, b.5, h5)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+) -> Ord/Lawful({A, B, C, D, E, F}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord7(
@@ -1761,6 +1882,36 @@ satisfy (
             Ord/eq(a.6, b.6, h6)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+    use Ord(G),
+    use Ord/Lawful(G),
+) -> Ord/Lawful({A, B, C, D, E, F, G}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord8(
@@ -2055,6 +2206,39 @@ satisfy (
             Ord/eq(a.7, b.7, h7)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    @H: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+    use Ord(G),
+    use Ord/Lawful(G),
+    use Ord(H),
+    use Ord/Lawful(H),
+) -> Ord/Lawful({A, B, C, D, E, F, G, H}) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
 }
 
 -- The encoding of a tuple, for each number of fields, as a derived encoding writes a struct's: each field's in order, every one but the last delimited, so a tuple encodes in its order, by the first field and by the rest where it ties.

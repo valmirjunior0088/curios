@@ -183,3 +183,18 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
 }
+
+satisfy (
+    @A: Type,
+    @E: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(E),
+    use Ord/Lawful(E),
+) -> Ord/Lawful(Result(E, A)) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}

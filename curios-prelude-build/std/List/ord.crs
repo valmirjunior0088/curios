@@ -109,6 +109,14 @@ satisfy (@T: Type, use Ord(T)) -> Ord(List(T)) {
     is_le(_, _) => Eq/refl(),
 }
 
+satisfy (@T: Type, use Ord(T), use Ord/Lawful(T)) -> Ord/Lawful(List(T)) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}
+
 -- The empty list's encoding, nothing, before one beginning with a delimited run, which begins with a byte whatever it delimits.
 let empty_first(
     x: Bytes,

@@ -22,6 +22,10 @@ and Ord(Timestamp) {
     ..
 }
 
+satisfy Ord/Lawful(Timestamp) {
+    ..
+}
+
 satisfy Hash(Timestamp) {
     ..
 }

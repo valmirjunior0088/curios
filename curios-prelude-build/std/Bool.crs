@@ -137,6 +137,14 @@ satisfy Ord(Bool) {
     is_le(_, _) => Eq/refl(),
 }
 
+satisfy Ord/Lawful(Bool) {
+    flips(a, b) => Ord/flips(a, b),
+    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
+    eq(a, b, h) => Ord/eq(a, b, h),
+    is_lt(a, b) => Ord/is_lt(a, b),
+    is_le(a, b) => Ord/is_le(a, b),
+}
+
 satisfy Hash(Bool) {
     hash(b) => match b | true => 0x[0x1] | false => 0x[0x0] end,
 }

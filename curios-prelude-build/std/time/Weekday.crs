@@ -29,6 +29,10 @@ and Ord(Weekday) {
     ..
 }
 
+satisfy Ord/Lawful(Weekday) {
+    ..
+}
+
 satisfy Hash(Weekday) {
     ..
 }

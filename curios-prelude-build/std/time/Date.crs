@@ -64,6 +64,10 @@ and Ord(Date) {
     ..
 }
 
+satisfy Ord/Lawful(Date) {
+    ..
+}
+
 satisfy Hash(Date) {
     ..
 }
