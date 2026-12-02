@@ -13,7 +13,7 @@
 
 - **Two values of a record are one where their fields are**, by the eta that conversion has. So a literal equals `g(c)` exactly where `m` is `g(c).0` and `n` is `g(c).1`, each an equation that inversion solves already.
 - **What a program writes instead.** `Eq/cong((p) => p.0, h)` states the first field's equation, and `Eq/cong((p) => p.1, h)` the second's. A helper that takes the record as a variable, called at `g(c)`, proves both. No program in the tree is written around it.
-- **Both checkers read the one unifier**, so a wrong solution is admitted by both. The questions about an arm's field equations that [the soundness findings](../soundness/000-findings.md) hold as uncertain, and what a variable with no type fits ([A checker refuses what it cannot find](../soundness/100-a-checker-refuses-what-it-cannot-find.md)), are about solutions of the kind this adds to. This waits on none of them, and its attacks cover each where this adds to it.
+- **Both checkers read the one unifier**, so a wrong solution is admitted by both. The questions about an arm's field equations that [the soundness findings](../soundness/000-findings.md) hold as uncertain are about solutions of the kind this adds to. This waits on none of them, and its attacks cover each where this adds to it.
 
 ## The draft
 
