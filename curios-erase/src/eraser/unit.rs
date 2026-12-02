@@ -153,6 +153,8 @@ pub fn erase_program(
                     constructor(definitions, &places, name).or_else(|| scope.constructor(name))
                 };
                 reader.restore_budget();
+                // The entry stands under no scheme, so it is read under the empty context, as the certifier judged it (`check_entrypoint`), and not under what the item erased last assumed.
+                reader.assume_universes(&curios_core::UniverseContext::empty());
                 seal_entry(
                     Eraser::over(&externals, &constructors, (&[], Sorts::NONE)),
                     reader,

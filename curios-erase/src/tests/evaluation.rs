@@ -449,3 +449,36 @@ fn a_computed_only_evaluation_cycle_is_rejected_as_an_error() {
         try_erase(&module(Vec::new(), body), type_).expect_err("the value-level cycle is rejected");
     assert!(matches!(error, Error::EvaluationCycle { .. }), "{error:?}");
 }
+
+/// A program's entry stands under no scheme, so it is sealed under the empty context, as the certifier judged it. `held.{u, v | u + 1 ≤ v} : Type v = Type u` is the item erased last, under its own constraint, and once the program is erased the certifier assumes none.
+///
+/// Mutation-checked: with the entry sealed under what the last item assumed, the certifier is left assuming `u + 1 ≤ v`.
+#[test]
+fn a_programs_entry_is_sealed_under_the_empty_context() {
+    let parameter = |index| curios_core::Level::param(curios_core::UniverseParam(index));
+    let nat = curios_core::Term::intrinsic(curios_core::Intrinsic::NatType);
+    let mut held = definition(
+        "held",
+        curios_core::Term::type_at(parameter(1)),
+        curios_core::Term::type_at(parameter(0)),
+    );
+    let curios_core::Item::Let(definition) = &mut held else {
+        unreachable!("a definition is a `let`");
+    };
+    definition.universe_context = curios_core::UniverseContext {
+        parameter_count: 2,
+        quality_count: 0,
+        constraints: vec![curios_core::UniverseConstraint {
+            lower: parameter(0).succ().expect("a parameter has a successor"),
+            upper: parameter(1),
+        }],
+    };
+
+    let program = stating(&module(vec![held], nat_lit(4)), nat);
+    let globals = Globals::default();
+    let (rechecked, mut certifier) = certify_program(&program, DEFAULT_BUDGET, &globals, SYNTAX);
+    erase_program(&mut certifier, Erasures::nothing(), &accepted(rechecked))
+        .expect("the program erases");
+
+    assert_eq!(certifier.assumed_universes(), []);
+}
