@@ -19,22 +19,10 @@ what = "Build the slim launcher in a cargo invocation of its own and file it whe
 produces.binary = "curios/.artifacts/{!host_triple}"
 produces.dep-info = "curios/.artifacts/{!host_triple}.d"
 run = [
-    [
-        "{.distribution.remapped}",
-        "cargo", "build", "--release", "--package", "curios-native",
-        "--target", "{!host_triple}", "--keep-going",
-    ],
+    ["{.distribution.remapped}", "cargo", "build", "--release", "--package", "curios-native", "--target", "{!host_triple}", "--keep-going"],
     ["mkdir", "-p", "curios/.artifacts"],
-    [
-        "cp", "-p",
-        "{!cargo_target_dir}/{!host_triple}/release/curios-native",
-        "{.compiler.launcher.produces.binary}",
-    ],
-    [
-        "cp", "-p",
-        "{!cargo_target_dir}/{!host_triple}/release/curios-native.d",
-        "{.compiler.launcher.produces.dep-info}",
-    ],
+    ["cp", "-p", "{!cargo_target_dir}/{!host_triple}/release/curios-native", "{.compiler.launcher.produces.binary}"],
+    ["cp", "-p", "{!cargo_target_dir}/{!host_triple}/release/curios-native.d", "{.compiler.launcher.produces.dep-info}"],
 ]
 
 [lint]
@@ -44,10 +32,7 @@ what = "Hold the compiler's Rust and the tree's Curios to their formatting and t
 what = "Fail on formatting drift in the workspace's Rust, the corpus's Rust twins included"
 run = [
     ["cargo", "fmt", "--all", "--", "--check"],
-    [
-        "rustfmt", "--edition", "{.compiler.edition}", "--check",
-        "{.compiler.loose}",
-    ],
+    ["rustfmt", "--edition", "{.compiler.edition}", "--check", "{.compiler.loose}"],
 ]
 
 [lint.curios-format]
@@ -76,11 +61,7 @@ run = [
 what = "Run the compiler's tests as they ship, the one compilation of the suite; alone reaches the back end, through the cross-stage corpus, renders the standard library's pages end to end and runs an executable the compiler wrote"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    [
-        "{.tools.cargo-nextest}", "nextest", "run", "{.compiler.package}",
-        "--all-targets", "--no-fail-fast", "--no-tests=warn",
-        "{.compiler.expression}",
-    ],
+    ["{.tools.cargo-nextest}", "nextest", "run", "{.compiler.package}", "--all-targets", "--no-fail-fast", "--no-tests=warn", "{.compiler.expression}"],
 ]
 
 # A group apart from the suite: the prelude's step elaborates the library again after any edit to a crate it links, which nearly every change to the compiler is.

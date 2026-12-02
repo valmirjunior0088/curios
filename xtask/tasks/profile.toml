@@ -16,11 +16,7 @@ what = "Run one program under a recorder with the compiler in debug, the build i
 # Two invocations of one build: a stream is worth reading exactly when the run did not finish, and such a run never reaches its last step, so the summary is a pass of its own, by the compiler that wrote the stream.
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    [
-        "cargo", "run", "--package", "curios", "--",
-        "--profile", "{.profile.stream}",
-        "run", "{.profile.program}",
-    ],
+    ["cargo", "run", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
     ["cargo", "run", "--package", "curios", "--", "profile", "{.profile.stream}"],
 ]
 
@@ -28,23 +24,13 @@ run = [
 what = "Run one program under a recorder with the compiler in release, the shipped compiler's, whose timings a specification quotes; then summarize what it filed"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    [
-        "cargo", "run", "--release", "--package", "curios", "--",
-        "--profile", "{.profile.stream}",
-        "run", "{.profile.program}",
-    ],
-    [
-        "cargo", "run", "--release", "--package", "curios", "--",
-        "profile", "{.profile.stream}",
-    ],
+    ["cargo", "run", "--release", "--package", "curios", "--", "--profile", "{.profile.stream}", "run", "{.profile.program}"],
+    ["cargo", "run", "--release", "--package", "curios", "--", "profile", "{.profile.stream}"],
 ]
 
 [query]
 what = "Ask a stream a question in Perfetto's SQL, through trace_processor"
 # Perfetto's own reader answers, so what this says of a stream is what Perfetto's UI and its query page say of the same file, past what the summary states.
 run = [
-    [
-        "{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}",
-        "{.profile.stream}",
-    ],
+    ["{.tools.trace_processor_shell}", "--query-string", "{.profile.sql}", "{.profile.stream}"],
 ]
