@@ -27,7 +27,10 @@ fn a_command_carries_its_directory_where_it_is_a_table() {
             ..
         }
     ));
-    let Instruction::Command { items, directory } = &run[1] else {
+    let Instruction::Command {
+        items, directory, ..
+    } = &run[1]
+    else {
         panic!("the second instruction is a command");
     };
     assert_eq!(
@@ -37,13 +40,55 @@ fn a_command_carries_its_directory_where_it_is_a_table() {
     assert_eq!(items.len(), 2);
 }
 
-/// A command's table holds its words and its directory and nothing else.
+/// A command's table holds its items, its directory and its environment, and nothing else.
 #[test]
 fn a_command_table_holding_another_key_is_refused() {
     assert!(
         run_refused("", "[{ in = \"x\", do = [\"true\"], dir = \"y\" }]")
-            .contains("`dir` is neither")
+            .contains("`dir` is none of them")
     );
+}
+
+/// A command states its environment in `env`, each name's value one string in which braces stand for values as they do in any string, kept in the order written.
+#[test]
+fn a_command_states_its_environment_in_env() {
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [{ env = { PAGE = \"{!place}/page\", MODE = \"fast\" }, do = [\"node\"] }]\n",
+    )])
+    .unwrap();
+
+    let Instruction::Command { env, .. } = &tree.steps[0].run[0] else {
+        panic!("the step runs a command");
+    };
+    assert_eq!(
+        env.iter()
+            .map(|(name, value)| (name.as_str(), value.written()))
+            .collect::<Vec<_>>(),
+        [
+            ("PAGE", "{!place}/page".to_string()),
+            ("MODE", "fast".to_string())
+        ]
+    );
+}
+
+/// An environment is a table of names, each value one string, so another shape, a value that is no string and a list's mark are refused where they are written.
+#[test]
+fn an_environment_that_is_no_table_of_strings_is_refused() {
+    for (env, reason) in [
+        (
+            "\"PAGE=x\"",
+            "a command's `env` is a table of names and their values",
+        ),
+        ("{ PAGE = 1 }", "a word is a string"),
+        ("{ PAGE = \"{.a.list[]}\" }", "stands in a list alone"),
+    ] {
+        let refusal = run_refused(
+            "list = [\"x\"]\n",
+            &format!("[{{ env = {env}, do = [\"true\"] }}]"),
+        );
+        assert!(refusal.contains(reason), "{env}: {refusal}");
+    }
 }
 
 #[test]

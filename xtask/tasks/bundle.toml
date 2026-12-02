@@ -12,5 +12,5 @@ run = [
 what = "Run a compiled program under a JavaScript engine, against the browser harness's own host"
 consumes = [".bundle.build.produces.bindings"]
 run = [
-    ["CURIOS_JS={.bundle.build.produces.bindings}", "{.tools.node}", "--test", "curios-browser/src/harness.test.mjs"],
+    { env = { CURIOS_JS = "{.bundle.build.produces.bindings}" }, do = ["{.tools.node}", "--test", "curios-browser/src/harness.test.mjs"] },
 ]

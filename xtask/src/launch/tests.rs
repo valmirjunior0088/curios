@@ -26,24 +26,16 @@ fn launched(text: &str) -> (String, Vec<String>, Vec<(String, String)>) {
     )
 }
 
+/// No word is read by its look: a first word holding `=` is the program it names, and the environment is what a command states beside its words. Mutation-checked: with leading `NAME=value` words read as assignments, the first word sets the environment.
 #[test]
-fn leading_assignments_set_the_environment() {
+fn no_word_is_read_as_an_assignment() {
     assert_eq!(
-        launched("PAGE=/bin/page node --test page.test.mjs"),
+        launched("PAGE=/bin/page node --no-tests=warn"),
         (
-            "node".to_string(),
-            words("--test page.test.mjs"),
-            vec![("PAGE".to_string(), "/bin/page".to_string())]
+            "PAGE=/bin/page".to_string(),
+            words("node --no-tests=warn"),
+            Vec::new()
         )
-    );
-}
-
-/// An assignment is one only before the program: a word holding `=` after it is an argument.
-#[test]
-fn an_equals_sign_after_the_program_is_an_argument() {
-    assert_eq!(
-        launched("runner check --no-tests=warn").1,
-        words("check --no-tests=warn")
     );
 }
 

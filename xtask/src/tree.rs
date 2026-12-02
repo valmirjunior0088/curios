@@ -4,6 +4,8 @@
 //!
 //! **A name is the path to where it is declared, written from the top with a leading `.`, and it names one thing.** Each segment is a key, read from the top one projection at a time: a step or a group is its tables, `.app.lint.style`; a value sits at its file's top, `.app.edition`; a tool under the top's `tools`, `.tools.engine`, and its version beneath it, `.tools.engine.version`; data under the top's `data`, `.data.cases`; and a produced file under its step's `produces`, `.app.build.produces.binary`. So a name reads the same wherever it is written, and says where to find what it names. `requires` names steps and groups, `consumes` produced files, and the braces in a command a variable, a tool, data or a produced file, or, with a `!` where the `.` stands, a value the runner fills, one the [`Setting`] states. Each resolves as the tree is read, so a name that names nothing, one written without its `.`, or one naming the wrong kind of thing, is refused before anything runs, and so is a command that reads a file its step does not consume, which would run without the edge that orders it.
 //!
+//! **A command's environment is stated beside it, and no word is read by its look.** A command written as a table states what it sets in `env`, `{ env = { NAME = "value" }, do = items }`, each value one string, so a first word holding `=` is the program it names.
+//!
 //! **A value is a list of words, and a command says where each word goes.** A command's items are strings and lists ([`Item`]). A string is one word: in it `{.x}` is the one word `x` is, and `{.x[, ]}` every word of `x` with what the brackets hold between each two. A list is written once for each word of the one value it marks, `{.x[]}`, which it may name more than once beside other values, so `["--package", "{.app.package[]}"]` is the option before each package and nothing where there is none. A form means the same alone and beside other text, and braces change nothing outside them. Where the files say how many words a value is, a `{.x}` of any other number is refused as they are read, and otherwise as the run fills it ([`values`](mod@crate::values)); a mark outside a list, a list that marks no value or two, and a list inside a list are refused here.
 
 use {
@@ -95,10 +97,11 @@ pub struct Step {
 /// One thing a step runs.
 #[derive(Debug)]
 pub enum Instruction {
-    /// A command: what a person would type, the program first, each item a word or a list ([`Item`]), and the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = items }`.
+    /// A command: what a person would type, the program first, each item a word or a list ([`Item`]); the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = items }`; and the environment it sets, each name's value one string, in the order written, `{ env = { NAME = "value" }, do = items }`.
     Command {
         items: Vec<Item>,
         directory: Option<Word>,
+        env: Vec<(String, Word)>,
     },
     /// A file written whole: where, under its directory where it states one, `{ in = directory, write = path, contents = text }`, and from the repository's root otherwise, and what it holds.
     Write {
@@ -112,10 +115,19 @@ impl Instruction {
     /// Every value the instruction's braces stand for.
     pub fn fills(&self) -> impl Iterator<Item = &Fill> {
         match self {
-            Instruction::Command { items, directory } => items
+            Instruction::Command {
+                items,
+                directory,
+                env,
+            } => items
                 .iter()
                 .flat_map(Item::fills)
-                .chain(directory.iter().flat_map(Word::fills))
+                .chain(
+                    directory
+                        .iter()
+                        .chain(env.iter().map(|(_, value)| value))
+                        .flat_map(Word::fills),
+                )
                 .collect::<Vec<_>>(),
             Instruction::Write {
                 path,
@@ -192,7 +204,7 @@ impl Item {
 const WRITE_KEYS: [&str; 4] = ["in", "write", "contents", "template"];
 
 /// The keys a command written as a table holds, besides which it holds none.
-const COMMAND_KEYS: [&str; 2] = ["in", "do"];
+const COMMAND_KEYS: [&str; 3] = ["in", "do", "env"];
 
 /// A file a step makes: where it is, and which step makes it.
 #[derive(Debug)]
@@ -858,6 +870,7 @@ impl Tree {
                     run.push(Instruction::Command {
                         items,
                         directory: None,
+                        env: Vec::new(),
                     });
                 }
             }
@@ -1761,7 +1774,7 @@ fn write_of(
     })
 }
 
-/// A command written as a table: its items, `do`, and the directory it runs in, `in`, read from the repository's root as every path a step states is.
+/// A command written as a table: its items, `do`; the directory it runs in, `in`, read from the repository's root as every path a step states is; and the environment it sets, `env`, a table of names, each value one string.
 fn command_of(
     file: &File<'_>,
     table: &toml_edit::InlineTable,
@@ -1773,7 +1786,7 @@ fn command_of(
         return Err(file.refuse(
             span,
             format!(
-                "a command holds its words, `do`, and where it runs, `in`, and `{key}` is neither"
+                "a command holds its items, `do`, where it runs, `in`, and its environment, `env`, and `{key}` is none of them"
             ),
         ));
     }
@@ -1791,9 +1804,26 @@ fn command_of(
         .map(item)
         .collect::<Result<Vec<_>, _>>()?;
 
+    let env = match table.get("env") {
+        None => Vec::new(),
+        Some(env) => env
+            .as_inline_table()
+            .ok_or_else(|| {
+                file.refuse(
+                    env.span(),
+                    "a command's `env` is a table of names and their values, `{ NAME = \"value\" }`"
+                        .to_string(),
+                )
+            })?
+            .iter()
+            .map(|(name, value)| Ok((name.to_string(), word(value)?)))
+            .collect::<Result<_, Refusal>>()?,
+    };
+
     Ok(Instruction::Command {
         items,
         directory: directory_of(table, word)?,
+        env,
     })
 }
 

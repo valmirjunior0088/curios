@@ -90,8 +90,12 @@ fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Resu
     let step = &tree.steps[step];
 
     for instruction in &step.run {
-        let (command, directory) = match instruction {
-            Instruction::Command { items, directory } => (items, directory),
+        let (command, directory, env) = match instruction {
+            Instruction::Command {
+                items,
+                directory,
+                env,
+            } => (items, directory, env),
             Instruction::Write {
                 path,
                 contents,
@@ -111,17 +115,27 @@ fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Resu
         if let Some(path) = &path {
             launched.command.env("PATH", path);
         }
+        for (name, value) in env {
+            launched.command.env(name, values.text(value)?);
+        }
         let written = command
             .iter()
             .map(Item::written)
             .collect::<Vec<_>>()
             .join(" ");
-        // A command run elsewhere than the root says where, beside the command and no part of it.
+        // A command run elsewhere than the root, or in an environment of its own, says so beside the command and no part of it.
         let within = directory.as_ref().map(|directory| directory.written());
+        let with = (!env.is_empty()).then(|| {
+            env.iter()
+                .map(|(name, value)| format!("{name}={}", value.written()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        });
         launch_in(
             &placed(setting, values, directory.as_ref())?,
             launched,
             within.as_deref(),
+            with.as_deref(),
             &written,
         )?;
     }

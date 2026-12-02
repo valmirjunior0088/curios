@@ -131,6 +131,21 @@ run = [["sh", "-c", 'test "$(echo "$PATH" | cut -d: -f1)" = "$(dirname "$0")"', 
     assert_eq!(outcome, Ok(true));
 }
 
+/// A command's environment is set for it alone, beside what the run inherits: the command after it does not see it.
+#[test]
+fn a_command_s_environment_is_set_for_it_alone() {
+    let setting = scratch("environment");
+    let tree = tree(
+        &setting,
+        "[s]\nwhat = \"S\"\nrun = [\n    { env = { RUNNER_HELD = \"held\" }, do = [\"sh\", \"-c\", \"test \\\"$RUNNER_HELD\\\" = held\"] },\n    [\"sh\", \"-c\", \"test -z \\\"$RUNNER_HELD\\\"\"],\n]\n",
+    );
+
+    let performed = perform(&setting, &tree, &group(), &GivenValues::new());
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(performed, Ok(true));
+}
+
 /// A step reading a command's output that printed nothing fails where the output states no `else`, rather than leaving its command out and passing, so the check of files a pattern no longer matches never passes. Mutation-checked: with a command whose words cannot be had skipped, the step passes.
 #[test]
 fn a_step_reading_an_output_that_printed_nothing_fails() {

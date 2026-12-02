@@ -40,22 +40,25 @@ pub fn ending(passed: bool, took: Duration) -> String {
     format!("{mark} {:.1}s", took.as_secs_f64())
 }
 
-/// A command as its rows draw it: as its task file writes it, after the directory it runs in where that is not the root, each in a span of its own.
-fn drawn(directory: Option<&str>, command: &str) -> String {
-    match directory {
-        Some(directory) => format!("in `{directory}`: `{command}`"),
-        None => format!("`{command}`"),
+/// A command as its rows draw it: as its task file writes it, after the directory it runs in where that is not the root and the environment it sets where it sets one, `NAME=value`, each in a span of its own, so the command's span holds the command alone.
+fn drawn(directory: Option<&str>, env: Option<&str>, command: &str) -> String {
+    let within = directory.map(|directory| format!("in `{directory}`"));
+    let with = env.map(|env| format!("with `{env}`"));
+    let placed = within.into_iter().chain(with).collect::<Vec<_>>();
+    match placed.is_empty() {
+        true => format!("`{command}`"),
+        false => format!("{}: `{command}`", placed.join(" ")),
     }
 }
 
 /// The row a command's output follows: opening guillemets alone, and the command ([`drawn`]).
-pub fn opener(directory: Option<&str>, command: &str) -> String {
-    format!("««« {}", drawn(directory, command))
+pub fn opener(directory: Option<&str>, env: Option<&str>, command: &str) -> String {
+    format!("««« {}", drawn(directory, env, command))
 }
 
 /// The row a command's output ends on: closing guillemets alone, the command again, so a step of several says which ended how, and its [`ending`].
-pub fn closer(directory: Option<&str>, command: &str, ending: &str) -> String {
-    format!("»»» {}: {ending}", drawn(directory, command))
+pub fn closer(directory: Option<&str>, env: Option<&str>, command: &str, ending: &str) -> String {
+    format!("»»» {}: {ending}", drawn(directory, env, command))
 }
 
 /// The row a step ends on, drawn apart from a command's: `===`, the step's name as the command line takes it, and its [`ending`], or that it was not run.
@@ -71,9 +74,9 @@ pub fn say_apart(row: &str) {
     eprintln!("{row}");
 }
 
-/// Say what is about to run, so a reader of the terminal finds where each piece of work begins: a step's command as its task file writes it, or a command outside the task files by its words.
-pub fn say(directory: Option<&str>, command: &str) {
-    say_apart(&opener(directory, command));
+/// Say what is about to run, so a reader of the terminal finds where each piece of work begins: a step's command as its task file writes it.
+pub fn say(directory: Option<&str>, env: Option<&str>, command: &str) {
+    say_apart(&opener(directory, env, command));
 }
 
 /// The one spawn. A streamed command inherits both of the terminal's streams, its caller having said it ([`say`]); a captured one says nothing and pipes stdout back, leaving stderr inherited so a failure explains itself in the tool's own words rather than through this function. Either way a non-zero status is the error, as is a program the system cannot find, named with what the system said of it.
@@ -115,23 +118,24 @@ fn execute(
     }
 }
 
-/// Run what `launched` names from `directory`, what its leading assignments set beside what it inherits, said first as `said`, a step's command as its task file writes it, and closed under the same words with how it ended and in how long ([`closer`]); fail with its status.
+/// Run what `launched` names from `directory`, said first as `said`, a step's command as its task file writes it, and closed under the same words with how it ended and in how long ([`closer`]); fail with its status.
 ///
-/// `within` is the directory as its task file writes it, which both rows draw beside the command, and none where that is the root.
+/// `within` is the directory as its task file writes it and `with` the environment the command sets, `NAME=value`, which both rows draw beside the command, each none where the command states none.
 pub fn launch_in(
     directory: &Path,
     launched: Launch,
     within: Option<&str>,
+    with: Option<&str>,
     said: &str,
 ) -> Result<(), String> {
     let Launch { command, arguments } = launched;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
 
-    say(within, said);
+    say(within, with, said);
     let started = Instant::now();
     let ran = execute(directory, command, &arguments, Output::Streamed).map(drop);
     let ending = ending(ran.is_ok(), started.elapsed());
-    eprintln!("{}", closer(within, said, &ending));
+    eprintln!("{}", closer(within, with, said, &ending));
 
     ran
 }
