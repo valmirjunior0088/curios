@@ -19,7 +19,7 @@ The refusal names two ways, and each is accepted for `add`:
 
 The second serves where the first cannot be written. Over `induct Rose: Type | node(List(Rose)) end`, a function that measures a tree measures its children through the list's witness, which asks for the tree's own. Apart from the witness, it is refused as a cycle. Written in the witness, with a definition after it that calls the method, it is accepted, and that definition is `total`. Where its argument does not descend, it is `partial`.
 
-`/std/Nat`'s, `/std/Int`'s and `/std/Byte`'s `ord` call `lt` by its name, where `<` would read as the witness's own. [A concept holds its operations](../prelude/100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md) gives `<` to `Cmp`, which holds `lt` and `le` alone, and keeps `ord` in `Ord`, so there `<` in an `ord` names no witness that names it. It also has the lemmas, which state their types by name today, named by a witness of the laws' own concept, which no operator resolves to.
+`/std/Nat`'s, `/std/Int`'s and `/std/Byte`'s `ord` call `lt` by its name. `<` is `Cmp`'s, which holds `lt` and `le` alone, and `ord` is `Ord`'s, so `<` in an `ord` names no witness that names it; and the laws that state their types by name are a witness of `Ord/Lawful`, which no operator resolves to.
 
 ## What is known
 

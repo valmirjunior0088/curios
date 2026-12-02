@@ -2,14 +2,14 @@
 
 This breaks today: `Flt/neq(x, y)` and `Bool/not(Flt/eql(x, y))` are one at every value, and `refl` is refused of the two. [Syntax forms are closed, semantics extend by witness](../../design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md) has `a != b` be `Bool/not(a == b)` and rejects "a `neq` method beside `eql`", and `3ace98926` took out the method and the rows `Nat/neq` and `Int/neq`. Four intrinsics of Curios/Core that say the same were left: `BoolNeq`, `NatNeq`, `IntNeq` and `FltNeq` (`curios-core/src/intrinsic.rs`).
 
-**Its next step is stage 1, a delivery nothing holds back.** Stage 2 is settled with the session that has `prelude/100`, where `Flt` already drops its `neq`. Stage 3 is a design, put to the user before any of it is built.
+**Its next step is stage 1, a delivery nothing holds back.** Stage 2 removes a row nothing calls any more: `/std` writes `!=` where it named `Flt/neq`. Stage 3 is a design, put to the user before any of it is built.
 
 ## What is wrong today
 
-Each answer below was taken at `de57b319a`, beside controls that answered as they should.
+Each answer below was taken at `de57b319a`, beside controls that answered as they should, and the first two again at `f402fea78`.
 
-- **A true statement is refused at `Flt`.** `Eq()(Flt/neq(x, y), Bool/not(Flt/eql(x, y)))` by `refl` is refused, the two sides being two intrinsics conversion does not hold one. With the negated equality on both sides it is accepted, and so is the statement itself at two literals. `Flt`'s model answers `neq` as the negation of `eql` (`curios-num/src/floating.rs`), a NaN included.
-- **`FltNeq` is a row of `/sys`.** `/sys/Flt/neq` (`curios-prelude-build/src/sys_module.rs`) is called by `/std` four times, twice in `Flt/Env.crs` and once each in `Flt/rounded.crs` and `Flt/signals.crs`.
+- **A true statement has no form a program writes.** `FltNeq` and the negation of `FltEql` are two intrinsics conversion does not hold one, though `Flt`'s model answers `neq` as the negation of `eql` (`curios-num/src/floating.rs`), a NaN included. No program reaches the first: `Flt/neq` is `unknown name` in `/std`, and `/sys/Flt/neq` is `internal name`, "`sys` is internal to the standard library".
+- **`FltNeq` is a row of `/sys` nothing calls.** `/sys/Flt/neq` (`curios-prelude-build/src/sys_module.rs`) is no longer re-exported by `/std`, whose four calls of it, twice in `Flt/Env.crs` and once each in `Flt/rounded.crs` and `Flt/signals.crs`, write `!=`, which is `FltEql` negated.
 - **`NatNeq` and `IntNeq` are made by conversion and a signature alone.** No row names either: `Nat/neq(x, y)` is refused, since "`/std/Nat` has no `neq`", and `Int/neq` the same. `dual_comparison` turns a negated equality into one (`curios-core/src/reduce/intrinsic.rs`), `LinearViews::respell` writes one (`curios-core/src/linear.rs`), the elaborator's search for a bound states its goals with one (`curios-elab/src/entailment/facts.rs`), and `IntNeq` is the bound `Int/div` and `Int/rem` state (`curios-core/src/intrinsic/signature.rs`). The decision's rationale has conversion hold "`Bool/not(a == b)` one proposition with `a != b` at `Nat` and `Int`", which is now a sentence about these two intrinsics and about nothing a program writes.
 - **`BoolNeq` is made by nothing** but the reader of Curios/Core's text, by reading.
 - **What the four cost.** Tests left out, 45 lines of `curios-core` and 6 of `curios-analysis` name one of them: signature rows, reduction arms, the algebra's rows, the totality guard's reading of `NatNeq`, positivity and the case equations' key. Curios/ANF has all four, made by erasure alone.
@@ -23,9 +23,9 @@ The intrinsic is taken out of Curios/Core and Curios/ANF.
 
 ## Stage 2: `FltNeq` goes, with its row
 
-`/sys/Flt/neq` and the intrinsic are taken out, `/std`'s four calls write the negated equality, and Curios/CPS folds the negation of `FltEql` into a `FltNeq` of its own, so the program compiled is the one it was. Whether this is `prelude/100`'s own work or follows its landing is asked of the user first.
+`/sys/Flt/neq` and the intrinsic are taken out, and Curios/CPS folds the negation of `FltEql` into a `FltNeq` of its own, so the four calls `/std` writes as `!=` compile to the comparison they compiled to while they named `Flt/neq`.
 
-**Check.** The statement above is `refl` of one form. Each of the four callers compiles to the comparison it compiled to.
+**Check.** Each of the four callers compiles to the comparison it compiled to while it named `Flt/neq`.
 
 ## Stage 3: a design for `NatNeq` and `IntNeq`
 

@@ -1,6 +1,6 @@
 # Sequencing and embedding state their laws
 
-**Not refined yet.** This specification reserves the laws of `/std/Monad` and of `/std/Monad/Lift`, each a concept at `Prop` over the dictionary it is about, as [`Eql`'s and `Ord`'s are](100-a-concept-holds-its-operations-and-its-laws-are-a-concept-over-it.md). It waits for a theorem that reads one. Until then it costs nothing to wait: the laws stand apart from the operations, so declaring them changes neither concept and no witness of either.
+**Not refined yet.** This specification reserves the laws of `/std/Monad` and of `/std/Monad/Lift`, each a concept at `Prop` over the dictionary it is about, as `Eql`'s and `Ord`'s are, `Eql/Lawful` and `Ord/Lawful` ([`/std` is laid out by purity, subject and kind](../../../curios-prelude-build/README.md#std-is-laid-out-by-purity-subject-and-kind)). It waits for a theorem that reads one. Until then it costs nothing to wait: the laws stand apart from the operations, so declaring them changes neither concept and no witness of either.
 
 ## What is missing today
 
