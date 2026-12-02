@@ -390,7 +390,7 @@ pub fn substitute_universe_metas<B: Bound>(
     })
 }
 
-/// [`rewrite_universe_levels`] with each quality parameter of `value` as `qualities` states it beside the levels: the one walk that reads a declaration at an instance or at an assignment, after which no parameter is left ([`Qualities::Stated`]).
+/// [`rewrite_universe_levels`] with each quality parameter of `value` as `qualities` states it beside the levels: the one walk that reads a declaration at an instance or at an assignment, after which no parameter is left.
 fn state_universes<B: Bound, E: 'static>(
     value: &B,
     levels: impl FnMut(&Level) -> Result<Level, E> + 'static,
@@ -414,7 +414,7 @@ fn state_universes<B: Bound, E: 'static>(
                 }
             }
         }),
-        Qualities::Stated(Box::new(qualities)),
+        Qualities::Rewritten(Box::new(qualities)),
     );
     let rewritten = value.traverse(&mut visit);
     match error.borrow_mut().take() {
@@ -889,14 +889,12 @@ type LevelRewrite = Box<dyn FnMut(&Level) -> Level>;
 /// A quality-level hook for [`Visit`], asked at every sort a level hook is asked at. It reads no depth: only a top-level item binds a quality, so a parameter names one thing wherever it stands.
 type QualityRewrite = Box<dyn FnMut(&Quality) -> Quality>;
 
-/// What a walk does with the qualities it meets, which is also what it leaves of a recursive group's own count of them.
+/// What a walk does with the qualities it meets.
 enum Qualities {
     /// Each as it stands.
     Kept,
-    /// Each through the hook, a parameter still its declaration's to bind: a solver's answers read in, or a scan.
+    /// Each through the hook: a solver's answers read in, a scan, or each parameter as the quality an instance or an assignment states for it.
     Rewritten(QualityRewrite),
-    /// Each parameter as the quality an instance or an assignment states for it. No parameter is left, so a group the walk passes binds none afterwards: the group's own are stated with the rest, a group being read at an instance with the declaration that holds it.
-    Stated(QualityRewrite),
 }
 
 /// The traversal driver threaded through [`Bound::traverse`]: it owns the current binder depth (bumped and restored by `visit_scope` as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
@@ -1280,10 +1278,7 @@ where
     /// A sort's quality through the walk's quality hook, where it has one, or stood down to a sentinel by a masking walk that keeps sorts ([`Mode::MaskingLevels`]); every other walk leaves a quality as it is, an erasing one included, since a quality is what the sort is and no payload of it.
     pub(crate) fn visit_quality(&mut self, quality: &Quality) -> Quality {
         match &mut self.mode {
-            Mode::RewritingLevels(
-                _,
-                Qualities::Rewritten(rewrite) | Qualities::Stated(rewrite),
-            ) => rewrite(quality),
+            Mode::RewritingLevels(_, Qualities::Rewritten(rewrite)) => rewrite(quality),
             Mode::MaskingLevels {
                 qualities: Some(qualities),
                 ..
