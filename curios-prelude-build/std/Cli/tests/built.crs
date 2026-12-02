@@ -1,5 +1,5 @@
 -- A command built as the program runs, read as it runs: its names are its caller's, so no read of one is decided as the program is checked, and each answers an `Option`.
-use /std/{Cli, Str, Nat, Bool, List, Option, Map, Test};
+use /std/{Cli, Str, Nat, Bool, List, Option, Map, Test}
 
 -- A command whose flags its caller names, beside a count, an optional option, a `many` and a positional.
 let built(flags: List(Str)) -> Cli/Command =>

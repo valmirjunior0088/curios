@@ -164,7 +164,7 @@ fn a_unit_takes_its_families_under_the_budget_one_of_them_takes() {
 /// A program is taken under the budget it takes whatever else its scope holds: a unit of families and witnesses it never asks for is brought in on no declaration's budget, and judged by no walk but its own.
 #[test]
 fn a_program_is_taken_under_the_same_budget_whatever_its_scope_holds() {
-    let mut library = String::from("use /std/{Show, Str};\n");
+    let mut library = String::from("use /std/{Show, Str}\n");
     for index in 1..=128 {
         library.push_str(&fill!(
             "pub induct B${index}: pub Type\n| b${index}()\nend\nsatisfy Show(B${index}) {\n    show(_) => \"b\",\n}\n",

@@ -1,6 +1,6 @@
-use /std/{Bytes, Str, Nat, Bool, Try, Io};
-use /std/tcp/{resolve, Socket, owned};
-use /std/internal/{Handle, Status};
+use /std/{Bytes, Str, Nat, Bool, Try, Io}
+use /std/tcp/{resolve, Socket, owned}
+use /std/internal/{Handle, Status}
 
 --- A bound, listening socket.
 pub struct Listener: Type {

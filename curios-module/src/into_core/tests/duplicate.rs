@@ -9,10 +9,10 @@ fn rejects_cyclic_re_export_with_no_concrete_target() {
         run_err(
             r#"
         pub mod A
-            pub use /B/{x};
+            pub use /B/{x}
         end
         pub mod B
-            pub use /A/{x};
+            pub use /A/{x}
         end
         Type
     "#

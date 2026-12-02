@@ -1,7 +1,7 @@
-pub use /sys/Nat/{min};
+pub use /sys/Nat/{min}
 
-use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 -- With `b` read as `a + (b - a)`, which [`Nat/le/add_sub_cancel`] states under `p`, the greater operand is dropped.
 --- Conversion decides `min` where it can compare the two operands from their terms alone; it reads no hypothesis, so under one a proof takes this lemma or [`of_ge`].

@@ -1,6 +1,6 @@
-use /std/{Nat, Str, List, Option, Spell};
-use /std/ops/{Eql};
-use /std/Tui/{Glyph};
+use /std/{Nat, Str, List, Option, Spell}
+use /std/ops/{Eql}
+use /std/Tui/{Glyph}
 
 --- A row of glyphs: text as a terminal draws it.
 pub struct Line: pub Type {

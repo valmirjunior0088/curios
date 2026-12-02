@@ -6,9 +6,9 @@ use crate::test_support::*;
 #[test]
 fn concept_rejects_foreign_satisfy() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         mod Guard
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             pub concept Tag(A : Type) : Type {
                 tag(A) -> Str
             }
@@ -16,7 +16,7 @@ fn concept_rejects_foreign_satisfy() {
                 tag(n) => Nat/to_str(n)
             }
         end
-        use Guard/{Tag};
+        use Guard/{Tag}
         satisfy Tag(Str) {
             tag(s) => s
         }
@@ -30,9 +30,9 @@ fn concept_rejects_foreign_satisfy() {
 #[test]
 fn concept_rejects_foreign_dictionary_literal() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         mod Guard
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             pub concept Tag(A : Type) : Type {
                 tag(A) -> Str
             }
@@ -40,7 +40,7 @@ fn concept_rejects_foreign_dictionary_literal() {
                 tag(n) => Nat/to_str(n)
             }
         end
-        use Guard/{Tag};
+        use Guard/{Tag}
         let forged : Tag(Nat) = Tag { tag(n) => "forged" };
         /std/print("no")
         "#;
@@ -52,9 +52,9 @@ fn concept_rejects_foreign_dictionary_literal() {
 #[test]
 fn concept_resolves_and_projects_cross_module() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         mod Guard
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             pub concept Tag(A : Type) : Type {
                 tag(A) -> Str
             }
@@ -62,7 +62,7 @@ fn concept_resolves_and_projects_cross_module() {
                 tag(n) => Nat/to_str(n)
             }
         end
-        use Guard/{Tag};
+        use Guard/{Tag}
         let describe(@A : Type, use Tag(A), x : A) -> Str => Tag/tag(x);
         /std/print(describe(42))
         "#;
@@ -74,9 +74,9 @@ fn concept_resolves_and_projects_cross_module() {
 #[test]
 fn concept_superclass_resolves_cross_module() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         mod Guard
-            use /std/{Nat, Bool};
+            use /std/{Nat, Bool}
             pub concept Eq2(A : Type) : Type {
                 eq2(A, A) -> Bool
             }
@@ -91,7 +91,7 @@ fn concept_superclass_resolves_cross_module() {
                 le(a, b) => true
             }
         end
-        use Guard/{Eq2, Ord2};
+        use Guard/{Eq2, Ord2}
         let same(@A : Type, use Ord2(A), x : A) -> Bool => Eq2/eq2(x, x);
         /std/print(Bool/to_str(same(7)))
         "#;
@@ -103,9 +103,9 @@ fn concept_superclass_resolves_cross_module() {
 #[test]
 fn prop_concept_certifies() {
     let source = r#"
-        use /std/{Nat, Str, Eq};
+        use /std/{Nat, Str, Eq}
         mod Guard
-            use /std/{Nat, Eq};
+            use /std/{Nat, Eq}
             pub concept Certified(A : Type) : Prop {
                 proof(x : A) -> Eq()(x, x)
             }
@@ -113,7 +113,7 @@ fn prop_concept_certifies() {
                 proof(x) => Eq/refl()
             }
         end
-        use Guard/{Certified};
+        use Guard/{Certified}
         let ignore(p : Eq()(2, 2), n : Nat) -> Nat => n;
         /std/print(Nat/to_str(ignore(Certified/proof(2), 3)))
         "#;

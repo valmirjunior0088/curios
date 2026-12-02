@@ -24,7 +24,7 @@ fn library(root: &Path) -> RootSource {
 }
 
 /// One item of every kind a module holds, and one the parser cannot read.
-const EVERY_KIND: &str = "use /lib/b/{z};
+const EVERY_KIND: &str = "use /lib/b/{z}
 
 pub mod inner
     pub let w: Type = Type;
@@ -158,14 +158,14 @@ fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
             "a.crs",
             "pub let y: Type = /lib/b/x;\n\npub let z: Type = Type;\n",
         ),
-        ("b.crs", "pub use /lib/c/{x};\n"),
+        ("b.crs", "pub use /lib/c/{x}\n"),
         ("c.crs", "pub let x: Type = Type;\n"),
         ("d.crs", "pub let x: Type = Type;\n"),
     ];
     let root = written("lowered-again", &files);
     let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
 
-    fs::write(root.join("b.crs"), "pub use /lib/d/{x};\n").unwrap();
+    fs::write(root.join("b.crs"), "pub use /lib/d/{x}\n").unwrap();
     let over = crate::into_core::into_core_unit_over(
         &UnitSource::mounted(&library(&root)),
         &[],

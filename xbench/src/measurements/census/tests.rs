@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn surveys_the_fold_accumulator_region() {
     let source = r#"
-        use /std/{Nat, Str, Char, List, Proc};
+        use /std/{Nat, Str, Char, List, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let n : Nat = taint;
@@ -46,7 +46,7 @@ fn surveys_the_fold_accumulator_region() {
 #[test]
 fn death_birth_classifier_pins_the_canonical_pair() {
     let paired = r#"
-        use /std/{Str, Nat, Option, Io};
+        use /std/{Str, Nat, Option, Io}
         induct Chain: Type
         | nil()
         | cons(Nat, Chain)

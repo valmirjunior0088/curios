@@ -76,7 +76,7 @@ pub fn said(answer: &Answer) -> (&str, Declared, bool, Option<(usize, usize)>) {
 
 /// A program writing a word in each place elaboration resolves one: a structure's field labels in a literal, a projection and a pattern, a concept's method in a witness, and a constructor in a match.
 pub const LABELLED: &str = "\
-use /std/{Nat, Show, print};
+use /std/{Nat, Show, print}
 struct Pair(Left: Type): Type {
     first: Left,
     second: Nat,

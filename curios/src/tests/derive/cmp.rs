@@ -4,8 +4,8 @@ use {crate::test_support::*, curios_common::fill};
 
 /// The names these programs use, and a type of two values with its equality.
 const TWO: &str = r#"
-use /std/{Nat, Bool, Str, Ordering, Eq, print};
-use /std/ops/{Cmp, Eql, Ord};
+use /std/{Nat, Bool, Str, Ordering, Eq, print}
+use /std/ops/{Cmp, Eql, Ord}
 induct Two: pub Type | low() | high() end
 satisfy Eql(Two) { .. }
 satisfy Eql/Lawful(Two) { .. }

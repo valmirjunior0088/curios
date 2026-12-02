@@ -9,7 +9,7 @@ use super::test_support::*;
 fn a_witness_whose_method_recurses_on_its_argument_descends() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         concept Count(A: Type): Type {
             count(A) -> Nat,
@@ -48,8 +48,8 @@ fn a_witness_whose_method_recurses_on_its_argument_descends() {
 fn a_derived_witness_on_a_recursive_type_is_reached_by_a_type() {
     control(
         r#"
-        use /std/{Nat, Bool};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool}
+        use /std/ops/{Eql}
 
         induct Tree: Type
         | leaf(Nat)
@@ -74,7 +74,7 @@ fn a_derived_witness_on_a_recursive_type_is_reached_by_a_type() {
 fn a_witness_under_a_telescope_recurses_through_its_field_below_its_argument() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         concept Count(A: Type): Type {
             count(A) -> Nat,
@@ -117,7 +117,7 @@ fn a_witness_under_a_telescope_recurses_through_its_field_below_its_argument() {
 fn a_tuple_of_handlers_calling_each_other_descends_field_by_field() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let handlers: {(Nat) -> Nat, (Nat) -> Nat} = (
             (n) => match n | 0 => 0 | k + 1 => handlers.1(k) end,
@@ -148,7 +148,7 @@ fn a_tuple_of_handlers_calling_each_other_descends_field_by_field() {
 fn a_member_handed_bare_is_a_call_of_each_of_its_parts() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let apply0(w: {(Nat) -> Nat}, n: Nat) -> Nat => w.0(n);
 
@@ -175,7 +175,7 @@ fn a_member_handed_bare_is_a_call_of_each_of_its_parts() {
 fn a_member_handed_where_its_callee_applies_it_is_a_call_of_each_of_its_parts() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let go(f: (Nat) -> {(Nat) -> Nat}, n: Nat) -> Nat =>
             match n | 0 => f(0).0(0) | k + 1 => go(f, k) end;
@@ -203,7 +203,7 @@ fn a_member_handed_where_its_callee_applies_it_is_a_call_of_each_of_its_parts() 
 fn a_witness_handed_to_a_container_operation_descends_where_the_operation_applies_its_method() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         concept Same(A: Type): Type {
             same(A, A) -> Bool,
@@ -249,7 +249,7 @@ fn a_witness_handed_to_a_container_operation_descends_where_the_operation_applie
 fn a_witness_applied_to_its_own_parameters_and_handed_to_a_container_operation_descends() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         concept Same(A: Type): Type {
             same(A, A) -> Bool,
@@ -295,7 +295,7 @@ fn a_witness_applied_to_its_own_parameters_and_handed_to_a_container_operation_d
 fn a_structure_of_handlers_handed_to_a_walker_descends_where_the_walker_applies_its_field() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -327,7 +327,7 @@ fn a_structure_of_handlers_handed_to_a_walker_descends_where_the_walker_applies_
 fn a_record_literal_handed_to_a_walker_binds_each_field_as_the_walker_applies_it() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -359,7 +359,7 @@ fn a_record_literal_handed_to_a_walker_binds_each_field_as_the_walker_applies_it
 fn a_structure_of_handlers_handed_where_nothing_is_summarized_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -391,8 +391,8 @@ fn a_structure_of_handlers_handed_where_nothing_is_summarized_is_graded_as_unrel
 fn a_derived_witness_compares_children_held_in_a_container_through_the_containers_witness() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, List}
+        use /std/ops/{Eql}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -416,8 +416,8 @@ fn a_derived_witness_compares_children_held_in_a_container_through_the_container
 fn a_derived_witness_under_a_telescope_compares_children_held_in_a_container() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, List}
+        use /std/ops/{Eql}
 
         induct Rose(A: Type): Type
         | rose(A, List(Rose(A)))
@@ -441,7 +441,7 @@ fn a_derived_witness_under_a_telescope_compares_children_held_in_a_container() {
 fn a_containers_witness_is_graded_by_the_summary_of_its_method() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         concept Same(A: Type): Type {
             same(A, A) -> Bool,
@@ -491,7 +491,7 @@ fn a_containers_witness_is_graded_by_the_summary_of_its_method() {
 fn a_field_lambda_is_the_part_at_its_slot_among_every_field() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         struct Handlers: Type {
             base: Nat,
@@ -526,7 +526,7 @@ fn a_field_lambda_is_the_part_at_its_slot_among_every_field() {
 fn a_field_of_what_a_field_lambda_answers_is_no_part_of_the_member() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let W: {(Nat) -> {Nat, (Nat) -> Nat}, (Nat) -> Nat} = (
             (m) => (0, (z) => W.1(z)),
@@ -554,7 +554,7 @@ fn a_field_of_what_a_field_lambda_answers_is_no_part_of_the_member() {
 fn a_call_through_a_field_calls_the_fields_answered_beside_it() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let W(n: Nat) -> {(Nat) -> Nat, Nat} => (
             (m) => match m | 0 => 0 | k + 1 => W(n).0(k) end,
@@ -582,7 +582,7 @@ fn a_call_through_a_field_calls_the_fields_answered_beside_it() {
 fn a_record_that_escapes_is_a_call_of_every_part_under_where_it_stands() {
     let program = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let pass(r: {(Nat) -> Nat}) -> {(Nat) -> Nat} => r;
 
@@ -618,7 +618,7 @@ fn a_record_that_escapes_is_a_call_of_every_part_under_where_it_stands() {
 fn a_member_handed_bare_where_no_part_lies_at_the_field_applied_calls_its_leading_lambdas() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let apply1(w: {Nat, (Nat) -> Nat}, n: Nat) -> Nat => w.1(n);
 
@@ -651,7 +651,7 @@ fn a_member_handed_bare_where_no_part_lies_at_the_field_applied_calls_its_leadin
 fn a_definitions_field_call_is_graded_by_the_field_it_projects() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let w(n: Nat, f: (Nat) -> Bool) -> {(Nat) -> Bool, (Nat) -> Bool} =>
             ((x) => match n | 0 => false | k + 1 => f(k) end, (y) => f(n));
@@ -679,7 +679,7 @@ fn a_definitions_field_call_is_graded_by_the_field_it_projects() {
 fn a_definitions_nested_field_call_is_graded_by_the_path_it_projects() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let w(n: Nat, f: (Nat) -> Bool) -> {{(Nat) -> Bool, (Nat) -> Bool}} =>
             (((x) => match n | 0 => false | k + 1 => f(k) end, (y) => f(n)),);
@@ -707,7 +707,7 @@ fn a_definitions_nested_field_call_is_graded_by_the_path_it_projects() {
 fn a_record_literal_hands_each_field_its_own_applications_alone() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -739,7 +739,7 @@ fn a_record_literal_hands_each_field_its_own_applications_alone() {
 fn an_arm_its_scrutinees_constructor_rules_out_holds_no_call() {
     control(
         r#"
-        use /std/{Eq, Bool};
+        use /std/{Eq, Bool}
 
         induct Tree: Type | leaf() | node(Tree, Tree) end
 
@@ -775,7 +775,7 @@ fn an_arm_its_scrutinees_constructor_rules_out_holds_no_call() {
 fn a_law_closed_by_reflexivity_holds_no_call_of_an_arm_its_arguments_rule_out() {
     control(
         r#"
-        use /std/{Eq, Bool};
+        use /std/{Eq, Bool}
 
         induct Tree: Type | leaf() | node(Tree, Tree) end
 

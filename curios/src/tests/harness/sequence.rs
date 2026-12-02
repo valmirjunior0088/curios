@@ -8,7 +8,7 @@ fn a_function_returning_test_sequences_assertions_and_io() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Io, Test, print};
+        use /std/{Io, Test, print}
         let check() -> Test({}) =>
             let _ = Test/assert("the first check holds", true)!;
             let _ = print("before|")!;
@@ -28,7 +28,7 @@ fn a_failed_assertion_skips_the_remaining_test_continuations() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Test, print};
+        use /std/{Test, print}
         test sequence =>
             let _ = Test/assert("the first step holds", true)!;
             let _ = Test/assert("the second step fails", false)!;
@@ -47,7 +47,7 @@ fn one_try_embedding_serves_io_and_test_bases() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Test, print};
+        use /std/{Nat, Str, Io, Try, Test, print}
         let io_error() -> Try(Io, Str, Nat) => Try/raise("io error");
         let test_error() -> Try(Test, Str, Nat) => Try/raise("test error");
         test first =>
@@ -67,7 +67,7 @@ fn one_try_embedding_serves_io_and_test_bases() {
 fn a_test_declaration_requires_a_terminal_unit_payload() {
     let refusal = tests_error(
         r#"
-        use /std/{Nat, Test};
+        use /std/{Nat, Test}
         test not_terminal => Test/pure(42);
         ()
     "#,
@@ -80,7 +80,7 @@ fn successful_payloads_flow_through_binding_and_identity_lifting() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Test};
+        use /std/{Nat, Test}
         let answer() -> Test(Nat) =>
             let first = Test/pure(20)!;
             Test/pure(first + 1);
@@ -101,7 +101,7 @@ fn a_test_can_inspect_expected_errors_as_data() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Test};
+        use /std/{Nat, Str, Io, Try, Test}
         let refused() -> Try(Io, Str, Nat) => Try/raise("expected refusal");
         let check() -> Test({}) =>
             let outcome = Try/run(refused())!;
@@ -121,7 +121,7 @@ fn a_test_can_inspect_expected_errors_as_data() {
 fn a_try_embedding_requires_its_bases_declared_embedding() {
     let refusal = error(
         r#"
-        use /std/{Nat, Str, Option, Try, Test};
+        use /std/{Nat, Str, Option, Try, Test}
         let action() -> Try(Option, Str, Nat) => Try/pure(1);
         let check() -> Test({}) =>
             let value = action()!;

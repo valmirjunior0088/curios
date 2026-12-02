@@ -1,5 +1,5 @@
-use /std/{Nat, Int, Char, Str, Option, Result, Parse};
-use /std/time/{Date, Time, DateTime, Month, Offset, OffsetDateTime, Duration};
+use /std/{Nat, Int, Char, Str, Option, Result, Parse}
+use /std/time/{Date, Time, DateTime, Month, Offset, OffsetDateTime, Duration}
 
 -- One decimal digit.
 let digit() -> Parse(Str, Nat) =>

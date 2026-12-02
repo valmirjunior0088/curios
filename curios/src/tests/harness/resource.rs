@@ -7,7 +7,7 @@ fn a_scope_releases_before_propagating_a_failure_reached_after_yielding() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Io, Test, print};
+        use /std/{Io, Test, print}
         let release(ended: Io/Scope/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let body() -> Test({}) =>
@@ -27,7 +27,7 @@ fn a_scope_releases_before_its_successful_payload_continues() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Io, Test, print};
+        use /std/{Nat, Io, Test, print}
         let release(_: Io/Scope/Ended) -> Io({}) => print("released|");
         let body() -> Test(Nat) =>
             let _ = Io/yield()!;
@@ -50,7 +50,7 @@ fn an_external_race_cancels_a_suspended_test_and_runs_its_release() {
     let (system, io) = MockHost::builder().build();
     run_text(
         r#"
-        use /std/{Io, Test, print};
+        use /std/{Io, Test, print}
         let release(ended: Io/Scope/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let body() -> Test({}) =>
@@ -78,7 +78,7 @@ fn a_scope_cancels_a_started_child_before_propagating_the_tests_failure() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Io, Test, print, Channel};
+        use /std/{Io, Test, print, Channel}
         let child(started: Channel({})) -> Io({}) =>
             let waiting() -> Io({}) =>
                 let _ = print("child-started|")!;
@@ -103,8 +103,8 @@ fn a_timeout_cancels_and_releases_before_reporting_its_failure() {
     assert_eq!(
         run_tests_under(
             r#"
-        use /std/{Io, Test, print};
-        use /std/time/{Duration};
+        use /std/{Io, Test, print}
+        use /std/time/{Duration}
         let release(ended: Io/Scope/Ended) -> Io({}) =>
             print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let waiting() -> Test({}) =>
@@ -126,8 +126,8 @@ fn a_timeout_keeps_the_successful_payload_when_the_body_wins() {
     assert_eq!(
         run_tests_under(
             r#"
-        use /std/{Nat, Io, Test};
-        use /std/time/{Duration};
+        use /std/{Nat, Io, Test}
+        use /std/time/{Duration}
         let check() -> Test({}) =>
             let value = Test/timeout(Duration/of_secs(5), () => Test/pure(42))!;
             Test/equal(value, 42);

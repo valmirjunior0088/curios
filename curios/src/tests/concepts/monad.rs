@@ -9,8 +9,8 @@ use {
 #[test]
 fn prelude_monad_arr_binds() {
     let source = r#"
-        use /std/{Nat, Str, List};
-        use /std/ops/{Monad};
+        use /std/{Nat, Str, List}
+        use /std/ops/{Monad}
         let l : List(Nat) = [1, 2];
         let doubled : List(Nat) = Monad/bind(l, (x) => [x, x]);
         /std/print(Nat/to_str(List/length(doubled)))
@@ -28,9 +28,9 @@ fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
     let program = |first: &str, second: &str| {
         fill!(
             r#"
-            use /std/{Nat, Io};
-            use /std/ops/{Monad};
-            use /std/ops/Monad/{Lift};
+            use /std/{Nat, Io}
+            use /std/ops/{Monad}
+            use /std/ops/Monad/{Lift}
             pub struct Box(A: Type): pub Type { value: A }
             let boxed(n: Nat) -> Box(Nat) => Box { value = n };
             ${first}
@@ -51,8 +51,8 @@ fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
 #[test]
 fn monadic_sugar_binds_through_the_concept() {
     let source = r#"
-        use /std/{Nat, Str, Option};
-        use /std/ops/{Monad};
+        use /std/{Nat, Str, Option}
+        use /std/ops/{Monad}
         pub let chain(a : Option(Nat), b : Option(Nat)) -> Option(Nat) =>
             let x = a!;
             let y = b!;
@@ -67,8 +67,8 @@ fn monadic_sugar_binds_through_the_concept() {
 #[test]
 fn bang_works_in_monad_generic_code() {
     let source = r#"
-        use /std/ops/{Monad};
-        use /std/{Nat, Str, Option, List};
+        use /std/ops/{Monad}
+        use /std/{Nat, Str, Option, List}
         pub let add_both(@M : (Type) -> Type, use Monad(M), a : M(Nat), b : M(Nat)) -> M(Nat) =>
             Monad/pure(a! + b!);
         let o : Option(Nat) = add_both(Option/some(20), Option/some(22));
@@ -85,8 +85,8 @@ fn bang_works_in_monad_generic_code() {
 #[test]
 fn a_bang_sequences_in_a_two_parameter_monad_region() {
     let source = r#"
-        use /std/{Nat, Str};
-        use /std/ops/{Monad};
+        use /std/{Nat, Str}
+        use /std/ops/{Monad}
         induct Box(S : Type, A : Type) : Type
         | wrap(A)
         end
@@ -112,8 +112,8 @@ fn a_bang_sequences_in_a_two_parameter_monad_region() {
 
 /// Three ways to sequence a `Result(Str, Type)`, whose payload is a type and so sits a level above the types it names: `walk` with `!` in an arm, `flat` with `!` in a flat body, and `spelled` through `Monad/bind` itself. All three go through `Result`'s `Monad` witness, and a witness pinning the method levels at zero — `bind` taking `A, B : Type 0` only — would refuse each, the arm as "this Type would need to be strictly below itself". A concept's method level is its family's domain (`UniverseSolver::identify_bounded_choices`), which `Result`'s witness leaves to the caller. `tag` reads each outcome back, so the three are run rather than only checked.
 const LARGE_PAYLOAD: &str = r#"
-    use /std/{Str, Nat, List, Result};
-    use /std/ops/{Monad};
+    use /std/{Str, Nat, List, Result}
+    use /std/ops/{Monad}
     pub let walk(x: Result(Str, Type), n: List(Str)) -> Result(Str, Type) =>
         match n
         | [] => x
@@ -250,8 +250,8 @@ impl Region {
 
         fill!(
             r#"
-            use /std/{${uses}};
-            use /std/ops/{Monad};
+            use /std/{${uses}}
+            use /std/ops/{Monad}
             let small(n: Nat) -> ${small} => ${pure}(n);
             let large(n: Nat) -> ${large} => ${pure}(Nat);
             ${declarations}
@@ -407,7 +407,7 @@ fn a_region_binds_actions_at_two_levels() {
 #[test]
 fn a_family_takes_nominal_instances_at_two_payloads() {
     let through = r#"
-        use /std/{Str, Nat, Result};
+        use /std/{Str, Nat, Result}
         let small(n: Nat) -> Result(Str, Nat) => Result/success(n);
         let through(F: (Type) -> Type, x: F(Nat), y: F(Type)) -> Nat => 0;
         let probe(n: Nat) -> Nat => through((A) => Result(Str, A), small(n), Result/success(Nat));
@@ -438,7 +438,7 @@ fn a_transformers_own_bind_takes_a_larger_region_over_a_bare_base_monad() {
     let over = |base: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, Io, Option, Try};
+            use /std/{Str, Nat, Io, Option, Try}
             let small(n: Nat) -> Try(${base}, Str, Nat) => Try/pure(n);
             pub let big(n: Nat) -> Try(${base}, Str, Type) => Try/bind(small(n), (_) => Try/pure(Nat));
             /std/print("bound")

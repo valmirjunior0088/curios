@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn standard_library_direct_type_aliases_pass_exposure_audit() {
-    lower_with_prelude("use /std/Str/{Valid}; Valid").unwrap();
+    lower_with_prelude("use /std/Str/{Valid} Valid").unwrap();
 }
 
 /// A name under an internal root is seen where an export shows it, and nowhere else past the units that may name the root: the fixture's `/std` shows `/sys/Handle` only from its private `Hidden`, so a public signature naming it is refused, and the refusal names the module that keeps it.

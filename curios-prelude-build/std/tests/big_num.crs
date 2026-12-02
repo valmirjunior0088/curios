@@ -1,5 +1,5 @@
 -- `Nat` and `Int` past every machine width. Each expectation is written as the decimal it stands for.
-use /std/{Nat, Int, Option, Ordering, Test};
+use /std/{Nat, Int, Option, Ordering, Test}
 
 -- Carry and borrow across the edge of the i31 a small value rides in, of a 32-bit limb, and of two.
 test nat_add_and_sub_cross_every_word_edge =>

@@ -1,6 +1,6 @@
 -- `Mix` holds a type in `ty` and an `Other` in `hold`, and `Other` holds a `Mix`. Classifying `Mix(Nat)` first, at `G`'s first parameter, classifies `Other` while `Mix` is pending and keeps for it the answer it read off `Mix`'s assumed one, so `Other(Nat)` stands as data though `wrap(ty(T))` holds `T`. `W` puts its `T` only there, at `G`'s second parameter, and is read `Unused` in it, so `Bad`, holding a `W` of itself, reaches itself nowhere, while `G`'s payload at `wrap(ty(Bad))` is a function out of `Bad`: Curry's paradox with no recursion.
-use /std/{Nat};
-use /std/Bool/{False};
+use /std/{Nat}
+use /std/Bool/{False}
 
 induct Mix(T: Type): Type
 | base(x: T)

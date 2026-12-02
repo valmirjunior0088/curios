@@ -1,9 +1,9 @@
-use /std/{Flt, Nat, Int, Bool, Str, Option, List, Vec};
-use /std/Flt/{Rounding, exact, reduction};
-use /std/Flt/internal/{Dyadic};
-use /std/Flt/grammar/{of_str_in, of_hex_str_in, of_decimal_in};
-use /std/Flt/digits/{to_str_significant_in};
-use /std/Bool/{Holds};
+use /std/{Flt, Nat, Int, Bool, Str, Option, List, Vec}
+use /std/Flt/{Rounding, exact, reduction}
+use /std/Flt/internal/{Dyadic}
+use /std/Flt/grammar/{of_str_in, of_hex_str_in, of_decimal_in}
+use /std/Flt/digits/{to_str_significant_in}
+use /std/Bool/{Holds}
 
 --- `a + b`, in the direction `r` names.
 pub let add(r: Rounding, a: Flt, b: Flt) -> Flt =>

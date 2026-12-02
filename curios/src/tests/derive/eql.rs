@@ -7,8 +7,8 @@ use crate::test_support::*;
 #[test]
 fn derived_equality_is_structural() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, print}
+        use /std/ops/{Eql}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
@@ -28,8 +28,8 @@ fn derived_equality_is_structural() {
 #[test]
 fn a_struct_and_a_parameterized_family_compare_fieldwise() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, print}
+        use /std/ops/{Eql}
         struct Point: pub Type { x: Nat, y: Nat }
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy Eql(Point) { .. }
@@ -50,8 +50,8 @@ fn a_struct_and_a_parameterized_family_compare_fieldwise() {
 fn proofs_take_no_part_in_equality() {
     // The proof erases and cannot be compared; the index is implicit and fixed by the payloads it indexes, so comparing it, as a hidden member that is a value is compared, agrees with comparing them. Both witnesses derive.
     let source = r#"
-        use /std/{Nat, Bool, Str, Eq, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, Eq, print}
+        use /std/ops/{Eql}
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
@@ -78,8 +78,8 @@ fn proofs_take_no_part_in_equality() {
 fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
     let refused = |declared: &str, witness: &str| {
         error(&format!(
-            "use /std/{{Nat, Vec, Hash, print}};
-            use /std/ops/{{Eql, Ord}};
+            "use /std/{{Nat, Vec, Hash, print}}
+            use /std/ops/{{Eql, Ord}}
             {declared}
             {witness} {{ .. }}
             print(\"unreachable\")"
@@ -138,8 +138,8 @@ fn a_payload_two_values_read_at_two_types_is_refused_by_name() {
 #[test]
 fn a_payload_two_values_read_at_one_type_is_compared() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Vec, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, Vec, print}
+        use /std/ops/{Eql}
         induct Fixed: (size: Nat) -> pub Type
         | fixed(n: Nat, data: Vec(Nat, n)): (n)
         end
@@ -164,8 +164,8 @@ fn a_payload_two_values_read_at_one_type_is_compared() {
 #[test]
 fn a_hidden_member_takes_part_in_a_derived_witness_under_its_mark() {
     let source = r#"
-        use /std/{Bool, Nat, Str, Bytes, Hash, Spell, print};
-        use /std/ops/{Eql};
+        use /std/{Bool, Nat, Str, Bytes, Hash, Spell, print}
+        use /std/ops/{Eql}
         induct Tagged: Type | tag(@size: Nat, k: Nat) end
         satisfy Eql(Tagged) { .. }
         satisfy Hash(Tagged) { .. }
@@ -188,8 +188,8 @@ fn a_hidden_member_takes_part_in_a_derived_witness_under_its_mark() {
 #[test]
 fn the_eql_derivation_shares_the_provenance() {
     let premise = r#"
-        use /std/{Str};
-        use /std/ops/{Eql};
+        use /std/{Str}
+        use /std/ops/{Eql}
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy (@A: Type) -> Eql(Box(A)) { .. }
         /std/print("")
@@ -206,8 +206,8 @@ fn the_eql_derivation_shares_the_provenance() {
 #[test]
 fn the_standard_library_derives_option_result_and_order() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Option, Result, Ordering, Spell, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, Option, Result, Ordering, Spell, print}
+        use /std/ops/{Eql}
         let show(b: Bool) -> Str => Str/concat(Bool/to_str(b), " ");
         let failing: Result(Str, Nat) = Result/failure("no");
         let entry() -> /std/Io({}) =>

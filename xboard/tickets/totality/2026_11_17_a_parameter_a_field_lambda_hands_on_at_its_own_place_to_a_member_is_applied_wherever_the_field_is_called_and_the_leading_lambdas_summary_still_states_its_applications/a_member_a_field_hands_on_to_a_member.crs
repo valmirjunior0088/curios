@@ -1,6 +1,6 @@
 -- `spin` hands itself to `def` bare rather than a lambda, so the row the summary of `def`'s leading lambdas states of `f`, `f(k)` alone and below `n`, grades the call of `spin` that `handed_member` reads off it; `spin(0)` is `h(def(0, spin), 0)`, which is `app(0, spin)`, which is `spin(0)` again.
-use /std/{Nat};
-use /std/Bool/{False};
+use /std/{Nat}
+use /std/Bool/{False}
 
 let def(n: Nat, f: (Nat) -> False) -> {Nat, (Nat) -> False} =>
     (

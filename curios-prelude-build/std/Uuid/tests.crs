@@ -1,6 +1,6 @@
 -- `/std/Uuid`: RFC 9562's test vectors, the canonical text read and written, the two versions minted, and the order and spelling of a UUID.
-use /std/{Uuid, Str, Byte, Bytes, Nat, Option, Bool, Test, Spell};
-use /std/Uuid/{versioned, at_time};
+use /std/{Uuid, Str, Byte, Bytes, Nat, Option, Bool, Test, Spell}
+use /std/Uuid/{versioned, at_time}
 
 -- The text `u` writes, or `none` for no UUID.
 let spelled(u: Option(Uuid)) -> Str =>

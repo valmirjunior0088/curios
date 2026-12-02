@@ -1,7 +1,7 @@
 -- What a redirect asks for: RFC 9110 §15.4's methods and contents, and the credentials handed on only within the origin.
-use /std/{Str, Nat, Bytes, List, Test};
-use /std/http/{Method, Url, Request, Field};
-use /std/http/Client/{redirected};
+use /std/{Str, Nat, Bytes, List, Test}
+use /std/http/{Method, Url, Request, Field}
+use /std/http/Client/{redirected}
 
 let sent: Request =
     Request {

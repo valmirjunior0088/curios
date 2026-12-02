@@ -11,8 +11,8 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 fn a_non_injective_index_target_does_not_force_its_binder() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{False};
+        use /std/{Nat, Eq}
+        use /std/Bool/{False}
 
         let blur(a : Nat) -> Nat => 0;
 
@@ -52,7 +52,7 @@ fn a_non_injective_index_target_does_not_force_its_binder() {
 fn a_proposition_valued_index_cannot_make_an_elimination_vacuous() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Two : pub Type
         | a()
@@ -96,7 +96,7 @@ fn a_proposition_valued_index_cannot_make_an_elimination_vacuous() {
 fn a_proposition_valued_index_cannot_excuse_an_omitted_arm() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Two : pub Type
         | a()
@@ -139,8 +139,8 @@ fn a_proposition_valued_index_cannot_excuse_an_omitted_arm() {
 fn a_nested_proposition_valued_index_cannot_make_an_elimination_vacuous() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct Two : pub Type
         | a()
@@ -187,7 +187,7 @@ fn a_nested_proposition_valued_index_cannot_make_an_elimination_vacuous() {
 fn a_nested_proposition_valued_index_cannot_excuse_an_omitted_arm() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Two : pub Type
         | a()
@@ -254,7 +254,7 @@ fn a_clash_between_two_forcings_of_one_binder_excuses_the_arm() {
 fn two_proofs_forced_on_one_binder_do_not_clash() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Same(@P: Type): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -299,7 +299,7 @@ fn a_variable_of_the_indices_forced_two_ways_excuses_the_arm() {
 fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Two : pub Type
         | a()
@@ -331,7 +331,7 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
     });
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Two : pub Type
         | a()
@@ -372,8 +372,8 @@ fn two_proofs_forced_on_one_variable_of_the_indices_do_not_clash() {
 fn a_variable_of_the_indices_forced_to_one_value_twice_does_not_clash() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct Two : (a : Nat, b : Nat) -> Type
         | mk() : (0, 1)
@@ -405,8 +405,8 @@ fn a_variable_of_the_indices_forced_to_one_value_twice_does_not_clash() {
 fn an_open_forcing_does_not_clash() {
     control(
         r#"
-        use /std/{Eq};
-        use /std/Bool/{False};
+        use /std/{Eq}
+        use /std/Bool/{False}
 
         induct Color : pub Type
         | red()
@@ -431,8 +431,8 @@ fn an_open_forcing_does_not_clash() {
 fn two_applications_of_one_opaque_function_do_not_clash() {
     control(
         r#"
-        use /std/{Eq, Nat};
-        use /std/Bool/{False};
+        use /std/{Eq, Nat}
+        use /std/Bool/{False}
 
         let absurd(f : (Nat) -> Nat, h : Eq()(f(0) + 1, 0)) -> False =>
             match h end;
@@ -452,8 +452,8 @@ fn two_applications_of_one_opaque_function_do_not_clash() {
 fn a_parity_disagreement_is_not_a_clash() {
     control(
         r#"
-        use /std/{Eq, Nat};
-        use /std/Bool/{False};
+        use /std/{Eq, Nat}
+        use /std/Bool/{False}
 
         let absurd(x : Nat, y : Nat, h : Eq()(x * 2 + 1, 0)) -> False =>
             match h end;
@@ -473,8 +473,8 @@ fn a_parity_disagreement_is_not_a_clash() {
 fn a_truncated_difference_does_not_clash_with_zero() {
     control(
         r#"
-        use /std/{Eq, Nat};
-        use /std/Bool/{False};
+        use /std/{Eq, Nat}
+        use /std/Bool/{False}
 
         let absurd(a : Nat, h : Eq()(a + 1, 0)) -> False =>
             match h end;
@@ -494,8 +494,8 @@ fn a_truncated_difference_does_not_clash_with_zero() {
 fn an_int_successor_does_not_clash_with_zero() {
     control(
         r#"
-        use /std/{Eq, Int};
-        use /std/Bool/{False};
+        use /std/{Eq, Int}
+        use /std/Bool/{False}
 
         let absurd(i : Int, h : Eq()(+1, +0)) -> False =>
             match h end;
@@ -515,8 +515,8 @@ fn an_int_successor_does_not_clash_with_zero() {
 fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
     control(
         r#"
-        use /std/{Eq, Nat, Bytes};
-        use /std/Bool/{False, Holds};
+        use /std/{Eq, Nat, Bytes}
+        use /std/Bool/{False, Holds}
 
         let absurd(
             b : Bytes,
@@ -544,8 +544,8 @@ fn a_window_that_may_be_empty_does_not_clash_with_the_empty_value() {
 fn a_value_extended_at_one_end_does_not_clash_with_one_extended_at_the_other() {
     control(
         r#"
-        use /std/{Eq, Bytes};
-        use /std/Bool/{False};
+        use /std/{Eq, Bytes}
+        use /std/Bool/{False}
 
         let absurd(b : Bytes, c : Bytes, h : Eq()(0x[0x02, ..b], 0x[0x01, ..c])) -> False =>
             match h end;
@@ -574,7 +574,7 @@ fn a_positive_segment_still_clashes_with_the_empty_value() {
 fn an_unmentioned_payload_binder_is_not_forced() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Tight : (n : Nat) -> pub Prop
         | mk(a : Nat) : (a)
@@ -607,8 +607,8 @@ fn an_unmentioned_payload_binder_is_not_forced() {
 fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
     control(
         r#"
-        use /std/{Eq, Nat};
-        use /std/Bool/{False};
+        use /std/{Eq, Nat}
+        use /std/Bool/{False}
 
         induct Box : pub Type
         | mk(A : Type)
@@ -656,7 +656,7 @@ fn a_singleton_carrying_a_type_does_not_eliminate_into_a_type() {
 fn an_arm_learns_an_outer_variable_inside_an_index() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct One : (k : Nat) -> Type
         | one() : (1)
@@ -685,7 +685,7 @@ fn an_arm_learns_an_outer_variable_inside_an_index() {
 fn a_dead_arm_retypes_no_local() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Two : (a : Nat, b : Nat) -> Type
         | mk() : (0, 1)
@@ -712,7 +712,7 @@ fn a_dead_arm_retypes_no_local() {
 fn a_factor_both_indices_share_forces_no_equation_of_the_others() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let cancel(x: Nat, a: Nat, b: Nat, p: Eq()(a, b)) -> Eq()(a, b) =>
             match p | refl() => Eq/refl() end;
@@ -732,7 +732,7 @@ fn a_factor_both_indices_share_forces_no_equation_of_the_others() {
 fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     control(
         r#"
-        use /std/{Flt, Eq};
+        use /std/{Flt, Eq}
 
         let cancel(a: Flt, b: Flt, c: Flt, p: Eq()(a, c)) -> Eq()(a, c) =>
             match p | refl() => Eq/refl() end;
@@ -753,7 +753,7 @@ fn an_operand_two_float_operations_share_forces_no_equation_of_the_others() {
     );
     control(
         r#"
-        use /std/{Flt, Eq};
+        use /std/{Flt, Eq}
 
         let cancel(a: Flt, b: Flt, c: Flt, d: Flt, p: Eq()(b, d)) -> Eq()(b, d) =>
             match p | refl() => Eq/refl() end;

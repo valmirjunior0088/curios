@@ -4,8 +4,8 @@ use {super::test_support::*, curios_analysis::Erased, curios_common::fill};
 
 /// A proof read off a `Type`-sorted carrier `build` makes, reached four ways: directly, through a witness, through a higher-order argument and through a field. Each refusal has `build` call itself, the box at `False`; the certifier's local gate does not fire there — `Box` is neither a proposition nor a sort — so these are the class the erasure obligations in `curios-cert` exist for.
 const BUILT_DIRECT: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
     struct Box : pub Type { p : True }
     let build(n : Nat) -> Box => Box { p = True/qed() };
     let bad : True = build(0).p;
@@ -13,8 +13,8 @@ const BUILT_DIRECT: &str = r#"
     "#;
 
 const BUILT_THROUGH_WITNESS: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
     struct Box : pub Type { p : True }
     concept Make(A : Type) : pub Type { make(A) -> Box, }
     let build(n : Nat) -> Box => Box { p = True/qed() };
@@ -24,8 +24,8 @@ const BUILT_THROUGH_WITNESS: &str = r#"
     "#;
 
 const BUILT_HIGHER_ORDER: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
     struct Box : pub Type { p : True }
     let build(n : Nat) -> Box => Box { p = True/qed() };
     let apply(f : (Nat) -> Box, n : Nat) -> Box => f(n);
@@ -34,8 +34,8 @@ const BUILT_HIGHER_ORDER: &str = r#"
     "#;
 
 const BUILT_IN_FIELD: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
     struct Box : pub Type { p : True }
     struct Holder : pub Type { run : (Nat) -> Box }
     let build(n : Nat) -> Box => Box { p = True/qed() };
@@ -46,8 +46,8 @@ const BUILT_IN_FIELD: &str = r#"
 
 /// A proof in a position the judgment *infers* rather than checks — a match scrutinee — inside a definition whose own type is relevant, so the body is not a proof position either. Both checkers record every settled node with the type it settled at, checked or inferred alike. In the refusal, `build` calling itself and the box at `False`, nothing is a checked position and the elimination conjures a `Nat` from a proof that never terminates, so a checker seeding only checked positions would accept it.
 const BUILT_AT_AN_INFERRED_POSITION: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
     struct Box : pub Type { p : True }
     let build(n : Nat) -> Box => Box { p = True/qed() };
     let conjured : Nat =
@@ -129,8 +129,8 @@ fn a_proof_resting_on_a_partial_definition_is_refused_however_it_is_reached() {
 fn a_recursion_written_inline_under_a_carrier_is_still_partial() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         struct Box : pub Type { p : True }
         let make : Box =
             let r : Box = Box { p = True/qed() };
@@ -159,7 +159,7 @@ fn a_recursion_written_inline_under_a_carrier_is_still_partial() {
 fn a_type_holding_a_loop_it_writes_is_refused() {
     control(
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let Sized(n : Nat) -> Type =>
             let spin(k : Nat) -> Nat => k;
             Vec(Nat, spin(n));
@@ -181,8 +181,8 @@ fn a_type_holding_a_loop_it_writes_is_refused() {
 fn saturating_subtraction_is_not_descent() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let bogus(n : Nat) -> True => match n | 0 => True/qed() | _ => bogus(n - 1) end;
         let bad : True = bogus(0);
         /std/print("ok")
@@ -210,8 +210,8 @@ fn saturating_subtraction_is_not_descent() {
 fn permuting_arguments_is_not_descent() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let bogus(a : Nat, b : Nat) -> True => match a | 0 => True/qed() | k + 1 => bogus(b, k) end;
         let bad : True = bogus(0, 1);
         /std/print("ok")
@@ -239,7 +239,7 @@ fn permuting_arguments_is_not_descent() {
 fn a_field_applied_off_a_structure_is_not_descent() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct S: Type | mk(next: () -> S) end
 
@@ -268,8 +268,8 @@ fn a_field_applied_off_a_structure_is_not_descent() {
 
 /// A value that reads itself outside a lambda, reached by a proof: `w` hands itself to `each`, whose answer's method reads `o.inner`, and `r` proves by its method.
 const KNOT: &str = r#"
-        use /std/{List, print};
-        use /std/Bool/{True};
+        use /std/{List, print}
+        use /std/Bool/{True}
 
         struct Inner(A: Type): Type {
             step: (A) -> True,
@@ -317,7 +317,7 @@ fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
 fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct N: Type
         | s(p: () -> N)
@@ -345,7 +345,7 @@ fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
 fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
     control(
         r#"
-        use /std/Bool/{True, False};
+        use /std/Bool/{True, False}
 
         induct Wit: Prop
         | triv()
@@ -384,7 +384,7 @@ fn a_recursion_on_a_propositions_case_still_needs_the_arm_it_omits() {
 
 /// A recursion on a proposition's own case, every arm recursing, at an index the declarations hold a value of: `base`'s arm is excused where the index tells `base` from `step`. Each refusal holds a proof there, where `P/base()` stands at `step`'s target by irrelevance, so `_bad`, written `f(P/base())`, is a closed term at `False` were `base`'s arm excused. The holes are the declarations the index needs, the index's type, and `base`'s and `step`'s targets.
 const A_RECURSION_AT_AN_INDEX_HOLDING_A_PROOF: &str = r#"
-    use /std/Bool/{False};
+    use /std/Bool/{False}
 
     ${declarations}
 
@@ -518,7 +518,7 @@ fn no_index_holding_a_proof_excuses_the_arm_a_recursion_on_a_propositions_case_o
 fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct W: pub Prop
         | up(w: W)
@@ -569,7 +569,7 @@ fn a_payload_a_cast_reads_off_a_proofs_index_is_no_descent() {
 fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct W: pub Prop
         | up(w: W)
@@ -614,7 +614,7 @@ fn a_call_passing_a_variable_an_arm_solved_is_graded_on_the_variable() {
 fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct S: (Nat) -> Prop
         | mk(n: Nat): (n)
@@ -651,7 +651,7 @@ fn a_type_recursing_through_a_cast_on_the_index_it_reads_does_not_descend() {
 fn an_accessibility_proof_built_by_self_reference_is_refused() {
     control(
         r#"
-        use /std/Bool/{True, False};
+        use /std/Bool/{True, False}
 
         induct Acc(@A: Type, R: (A, A) -> Prop): (A) -> pub Prop
         | intro(@x: A, below: (y: A, r: R(y, x)) -> Acc(R)(y)): (x)
@@ -700,8 +700,8 @@ fn an_accessibility_proof_built_by_self_reference_is_refused() {
 fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
         induct Pin : (n : Nat) -> pub Type
         | only() : (0)
         end
@@ -730,7 +730,7 @@ fn a_partial_inhabitant_of_an_impossible_index_proves_nothing() {
 fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct W: pub Prop
         | up(w: W)
@@ -784,8 +784,8 @@ fn a_call_at_a_variable_an_index_inversion_solved_starts_no_descending_thread() 
 fn splitting_an_applied_lambdas_binder_grades_the_successor_as_no_descent() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         pub let below(n: Nat) -> True =>
             ((x: Nat) => match x | 0 => True/qed() | k + 1 => below(k) end)(n);
         /std/print("held")
@@ -806,7 +806,7 @@ fn splitting_an_applied_lambdas_binder_grades_the_successor_as_no_descent() {
 
 /// A concept whose law states its method, witnessed for a family whose `same` recurses on the payloads through the witness's own key, as a lawful derived witness of a recursive family does, and whose `sound` recurses on them too. The law's binder `h` states the literal's own `same`, so its type holds a copy of the method whose calls are typed before `h` is bound.
 const A_LAW_THROUGH_ITS_OWN_WITNESS: &str = r#"
-    use /std/{Bool, Eq, Show, print};
+    use /std/{Bool, Eq, Show, print}
     concept Same(A : Type) : Type {
         same(A, A) -> Bool,
         sound(a : A, b : A, h : Bool/Holds(same(a, b))) -> Eq()(a, b),
@@ -839,7 +839,7 @@ const A_LAW_THROUGH_ITS_OWN_WITNESS: &str = r#"
 
 /// The same law for a family that holds its children in a `List`: `sound` recurses through `List`'s witness, handed the family's own dictionary, so its descent is read through what `List`'s law applies.
 const A_LAW_THROUGH_A_LISTS_WITNESS: &str = r#"
-    use /std/{Bool, Eq, List, Show, print};
+    use /std/{Bool, Eq, List, Show, print}
     concept Same(A : Type) : Type {
         same(A, A) -> Bool,
         sound(a : A, b : A, h : Bool/Holds(same(a, b))) -> Eq()(a, b),
@@ -945,7 +945,7 @@ fn a_law_beside_a_method_recursing_through_its_own_witness_descends() {
 fn a_deep_value_is_graded_on_a_stack_that_grows() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct R: Type { v: Nat }
 

@@ -11,7 +11,7 @@ fn a_selector_nothing_resolved_through_is_reported_at_its_word() {
             pub let x : Type = Type;
             pub let y : Type = Type;
         end
-        use /Foo/{x, y};
+        use /Foo/{x, y}
         x
     "#
         ),
@@ -27,7 +27,7 @@ fn a_glob_nothing_resolved_through_is_reported_as_its_path() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/*;
+        use /Foo/*
         Type
     "#
         ),
@@ -44,7 +44,7 @@ fn a_glob_one_reference_resolved_through_is_used() {
             pub let x : Type = Type;
             pub let y : Type = Type;
         end
-        use /Foo/*;
+        use /Foo/*
         x
     "#
         ),
@@ -61,7 +61,7 @@ fn an_import_a_local_shadows_before_any_use_is_unused() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/{x};
+        use /Foo/{x}
         let x = Type;
         x
     "#
@@ -78,7 +78,7 @@ fn a_re_export_is_its_own_use() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        pub use /Foo/{x};
+        pub use /Foo/{x}
         Type
     "#
         ),
@@ -96,7 +96,7 @@ fn a_module_selector_a_qualified_path_walks_through_is_used() {
                 pub let z : Type = Type;
             end
         end
-        use /Foo/{Bar};
+        use /Foo/{Bar}
         Bar/z
     "#
         ),
@@ -114,8 +114,8 @@ fn a_module_selector_a_later_use_walks_through_is_used() {
                 pub let z : Type = Type;
             end
         end
-        use /Foo/{Bar};
-        use Bar/{z};
+        use /Foo/{Bar}
+        use Bar/{z}
         z
     "#
         ),
@@ -132,7 +132,7 @@ fn an_import_used_only_in_a_type_annotation_is_used() {
         pub mod Foo
             pub let T : Type = Type;
         end
-        use /Foo/{T};
+        use /Foo/{T}
         let f(x : T) -> Type => x;
         f
     "#
@@ -150,8 +150,8 @@ fn lints_read_in_source_order() {
             pub let a : Type = Type;
             pub let b : Type = Type;
         end
-        use /Foo/{b};
-        use /Foo/{a};
+        use /Foo/{b}
+        use /Foo/{a}
         Type
     "#
         ),
@@ -173,7 +173,7 @@ fn one_declarations_unused_selectors_are_one_lint() {
             pub let b : Type = Type;
             pub let c : Type = Type;
         end
-        use /Foo/{a, b, c};
+        use /Foo/{a, b, c}
         b
     "#
         ),

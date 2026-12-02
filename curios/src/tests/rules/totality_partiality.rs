@@ -226,7 +226,7 @@ fn a_local_type_level_rec_through_an_arrow_is_diagnosed_too() {
 #[test]
 fn a_partial_definition_stays_usable_in_a_program() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let collatz(n : Nat, steps : Nat) -> Nat =>
             match
@@ -245,7 +245,7 @@ fn a_partial_definition_stays_usable_in_a_program() {
 fn a_non_productive_type_level_loop_stays_folded_not_exhausted() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct F : pub Type
         | stop()
@@ -307,7 +307,7 @@ fn a_productive_type_level_loop_in_a_struct_field_stays_folded() {
 fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct F : pub Type
         | stop()
@@ -341,7 +341,7 @@ fn a_non_productive_type_level_loop_in_a_struct_field_stays_folded_too() {
 #[test]
 fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
     let source = r#"
-        use /std/{Nat, Fmt};
+        use /std/{Nat, Fmt}
 
         Fmt/print("%-%")(Nat/to_str(99999999 + 1))(3)
         "#;
@@ -353,7 +353,7 @@ fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
 fn a_payload_application_that_reaches_a_partial_function_stays_folded() {
     let held = control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct F : pub Type
         | c(g : (Nat) -> F)
@@ -391,8 +391,8 @@ fn a_payload_application_that_reaches_a_partial_function_stays_folded() {
 fn a_payload_descent_is_sound_only_because_a_partial_producer_is_refused_as_a_proof() {
     let refusals = control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct Fam : pub Type
         | node(f : (Nat) -> Fam)
@@ -425,7 +425,7 @@ fn a_payload_descent_is_sound_only_because_a_partial_producer_is_refused_as_a_pr
 fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
     control(
         r#"
-        use /std/{Nat, Json, Str, Option};
+        use /std/{Nat, Json, Str, Option}
 
         let Bad(s : Str) -> Type =>
             match Option/to_result(Option/some(s), 0)
@@ -454,8 +454,8 @@ fn a_partial_prelude_definition_stays_folded_in_a_user_unit() {
 fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
     let refusals = control(
         r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, False, Holds}
 
         let Claim : Prop = True;
 
@@ -538,8 +538,8 @@ fn a_proof_or_type_that_may_not_terminate_is_refused_wherever_it_stands() {
 fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         let spin(@A: Type, n: Nat) -> A =>
             let loop(k: Nat) -> A => loop(k);
@@ -576,8 +576,8 @@ fn a_group_inside_a_term_is_judged_at_every_assignment_of_its_declarations_sorts
 fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
     let refusals = control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         induct F: (n: Nat) -> Type
         | c(): (0)
@@ -594,7 +594,7 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
         b"ok",
     )
     .refused(&[
-        ("use /std/Bool/{True};", "use /std/Bool/{True, False};"),
+        ("use /std/Bool/{True}", "use /std/Bool/{True, False}"),
         ("-> F(0) => F/c();", "-> F(1) => loop(u);"),
         ("pub let forged: True", "pub let forged: False"),
     ]);
@@ -615,7 +615,7 @@ fn a_ruled_out_arm_of_a_closed_match_on_data_is_reached_by_no_reduction() {
 fn a_family_whose_index_type_names_a_loop_stays_folded() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let fine(n: Nat) -> Nat => n;
         let spin(n: Nat) -> Nat => spin(n);
@@ -640,7 +640,7 @@ fn a_family_whose_index_type_names_a_loop_stays_folded() {
 fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let fine(n: Nat) -> Nat => n;
         let spin(n: Nat) -> Nat => spin(n);
@@ -679,7 +679,7 @@ fn a_proof_scrutinee_naming_a_loop_is_refused_by_name_and_not_by_the_budget() {
 #[test]
 fn a_type_naming_a_loop_it_never_applies_is_accepted() {
     let preamble = r#"
-        use /std/{Nat, List, Io, Vec};
+        use /std/{Nat, List, Io, Vec}
 
         let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
     "#;
@@ -738,8 +738,8 @@ fn a_type_naming_a_loop_it_never_applies_is_accepted() {
 fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct F: (n: Nat) -> Type
         | c(): (0)
@@ -768,8 +768,8 @@ fn a_family_behind_a_stuck_loop_is_held_to_positivity() {
 fn a_proof_standing_in_a_type_and_naming_a_loop_is_refused() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, Eq}
+        use /std/Bool/{True}
 
         let fine(n: Nat) -> Nat => n;
         let spin(n: Nat) -> Nat => spin(n);

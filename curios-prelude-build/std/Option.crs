@@ -1,9 +1,9 @@
-pub use /sys/{let Option};
-pub use /sys/Option/{none, some};
+pub use /sys/{let Option}
+pub use /sys/Option/{none, some}
 
-use /std/{Bool, Eq, Show, Spell, Fmt, Result, Hash};
-use /std/ops/{Cmp, Ord, Eql, Monad};
-use /std/Bool/{True, False};
+use /std/{Bool, Eq, Show, Spell, Fmt, Result, Hash}
+use /std/ops/{Cmp, Ord, Eql, Monad}
+use /std/Bool/{True, False}
 
 --- `f` on the value, or `none`.
 pub let bind(@A: Sort, @B: Sort, m: Option(A), f: (A) -> Option(B)) -> Option(B) =>

@@ -1,17 +1,17 @@
 mod tests;
 
 mod encode;
-pub use encode/{let encode};
+pub use encode/{let encode}
 
 mod decode;
-pub use decode/{let decode};
+pub use decode/{let decode}
 
 --- An exact decimal number, what a document's number is.
 pub mod Number;
-pub use Number/{let Number};
+pub use Number/{let Number}
 
-use /std/{Bool, Str, List, Spell};
-use /std/ops/{Eql};
+use /std/{Bool, Str, List, Spell}
+use /std/ops/{Eql}
 
 pub induct Json: pub Type
 | null()
@@ -27,7 +27,7 @@ pub induct Json: pub Type
 | obj(List({Str, Json}))
 end
 
-pub use Json/*;
+pub use Json/*
 
 satisfy Eql(Json) {
     ..

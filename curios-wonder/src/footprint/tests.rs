@@ -65,7 +65,7 @@ fn a_path_naming_nothing_in_scope_has_no_footprint() {
 }
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion adding `sum_squares` of each number below `n`, `sum_squares` folding `square` over a range, and `fib` a recursion of two calls, which no pass makes a loop of.
-const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 let square(n: Nat) -> Nat => n * n;
 

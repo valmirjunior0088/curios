@@ -4,9 +4,9 @@ use {crate::test_support::*, curios_common::fill};
 
 /// The names these programs use, and a type whose `==` reads one of its two fields, so two of its values may be `==` and not one.
 const NAMES: &str = r#"
-use /std/{Nat, Bool, Eq, Option, print, prove};
-use /std/Bool/{Holds, True};
-use /std/ops/{Eql};
+use /std/{Nat, Bool, Eq, Option, print, prove}
+use /std/Bool/{Holds, True}
+use /std/ops/{Eql}
 
 pub struct Task: pub Type { rank: Nat, id: Nat }
 satisfy Eql(Task) { eql(a, b) => a.rank == b.rank }

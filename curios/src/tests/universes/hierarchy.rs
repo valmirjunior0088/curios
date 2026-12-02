@@ -6,7 +6,7 @@ use {super::test_support::*, crate::test_support::*};
 #[test]
 fn cumulativity_admits_a_lower_universe_where_a_higher_is_required() {
     let source = r#"
-        use /std/{Str};
+        use /std/{Str}
         induct Unit : pub Type
         | only()
         end
@@ -24,8 +24,8 @@ fn cumulativity_admits_a_lower_universe_where_a_higher_is_required() {
 #[test]
 fn two_sorts_apart_in_a_level_are_not_set_apart_by_inversion() {
     let source = r#"
-        use /std/{Eq};
-        use /std/Bool/{False};
+        use /std/{Eq}
+        use /std/Bool/{False}
 
         let apart(p: Eq()(Type, Type)) -> False => match p end;
 
@@ -44,7 +44,7 @@ fn two_sorts_apart_in_a_level_are_not_set_apart_by_inversion() {
 #[test]
 fn one_declaration_serves_two_universe_levels() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let pick(@A : Type, x : A) -> A => x;
         let small : Nat = pick(7);
         let large : Type = pick(Nat);
@@ -115,8 +115,8 @@ fn the_same_quantifier_instantiates_at_a_type_below_it() {
 fn the_set_of_the_sets_that_are_not_members_of_themselves_is_refused() {
     let message = error(
         r#"
-        use /std/{Eq};
-        use /std/Bool/{False};
+        use /std/{Eq}
+        use /std/Bool/{False}
 
         induct V: Type
         | set(A: Type, f: (A) -> V)
@@ -143,7 +143,7 @@ fn the_set_of_the_sets_that_are_not_members_of_themselves_is_refused() {
 #[test]
 fn a_set_of_the_values_of_a_type_below_its_family_is_admitted() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct V: Type
         | set(A: Type, f: (A) -> V)
@@ -184,7 +184,7 @@ fn a_pair_of_a_proposition_and_its_proof_is_no_proposition() {
 #[test]
 fn a_pair_of_a_proposition_and_its_proof_is_a_type() {
     let source = r#"
-        use /std/Bool/{True};
+        use /std/Bool/{True}
 
         let Packed: Type = {P: Prop, p: P};
         let packed: Packed = (True, True/qed());
@@ -201,7 +201,7 @@ fn a_pair_of_a_proposition_and_its_proof_is_a_type() {
 #[test]
 fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let self_applied: (@A: Type, x: A) -> A =
             let id(@A: Type, x: A) -> A => x;
@@ -234,7 +234,7 @@ fn a_local_polymorphic_definition_applied_to_itself_is_refused_with_its_remedy()
 #[test]
 fn the_same_definition_at_the_top_level_is_admitted() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let id(@A: Type, x: A) -> A => x;
         let self_applied: (@A: Type, x: A) -> A = id(id);
@@ -249,7 +249,7 @@ fn the_same_definition_at_the_top_level_is_admitted() {
 #[test]
 fn a_recursive_call_a_level_above_its_group_is_refused_with_its_remedy() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let depth(@A: Type, n: Nat, x: A) -> Nat =>
             match n | 0 => 0 | k + 1 => depth(@Type, k, A) + 1 end;
@@ -280,7 +280,7 @@ fn a_recursive_call_a_level_above_its_group_is_refused_with_its_remedy() {
 #[test]
 fn a_group_member_used_a_level_above_its_own_certifies() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let pick(@A: Type, n: Nat, x: A) -> Nat =>
             match n | 0 => 1 | k + 1 => other(k) end
@@ -296,7 +296,7 @@ fn a_group_member_used_a_level_above_its_own_certifies() {
 #[test]
 fn a_self_recursive_call_a_level_above_its_own_certifies() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let depth(@A: Type, n: Nat, x: A) -> Nat =>
             match n | 0 => 0 | k + 1 => depth(@Type, k, Nat) end;
@@ -458,8 +458,8 @@ fn a_conflict_an_argument_closes_after_it_waited_names_the_parameter() {
 #[test]
 fn a_type_read_off_a_list_or_a_fold_is_classified_at_its_sort() {
     let source = r#"
-        use /std/{List, Nat};
-        use /std/Bool/{Holds};
+        use /std/{List, Nat}
+        use /std/Bool/{Holds}
 
         pub struct Head(ts: List(Type), h: Holds(0 < List/length(ts))): Type {
             value: List/get(ts, 0, @h),

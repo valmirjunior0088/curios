@@ -1,33 +1,33 @@
 mod tests;
 
-pub use /sys/{let Io};
-pub use /sys/Io/{pure, bind};
+pub use /sys/{let Io}
+pub use /sys/Io/{pure, bind}
 
 --- The failure every host operation reports.
 pub mod Error;
-pub use Error/{let Error};
+pub use Error/{let Error}
 
 --- A value filled once, which whatever waits on it waits for until it is.
 pub mod Future;
-pub use Future/{let Future};
+pub use Future/{let Future}
 
 --- A mark tripped once that stays tripped, which a branch waits on until another trips it.
 pub mod Latch;
-pub use Latch/{let Latch};
+pub use Latch/{let Latch}
 
 --- A stream with the bytes read ahead of what was asked of it, and the reads that cut a piece from them.
 pub mod Reader;
-pub use Reader/{let Reader};
+pub use Reader/{let Reader}
 
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope;
 
-use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec};
-use /std/ops/{Monad};
-use /std/Io/Scope/{Ended};
-use /std/internal/{Handle, Waiting, suspend_on, wait_tripped};
-use /std/time/{Duration, Instant};
-use /std/Bool/{Holds};
+use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec}
+use /std/ops/{Monad}
+use /std/Io/Scope/{Ended}
+use /std/internal/{Handle, Waiting, suspend_on, wait_tripped}
+use /std/time/{Duration, Instant}
+use /std/Bool/{Holds}
 
 satisfy Monad(Io) {
     pure = pure,
@@ -175,7 +175,7 @@ pub concept Read(S: Type): pub Type {
     read(s: S, n: Nat, @positive: Holds(0 < n)) -> Try(Io, Error, Chunk),
 }
 
-pub use Read/*;
+pub use Read/*
 
 --- What a stream is written through.
 pub concept Write(S: Type): pub Type {
@@ -185,21 +185,21 @@ pub concept Write(S: Type): pub Type {
     flush(S) -> Try(Io, Error, {}),
 }
 
-pub use Write/*;
+pub use Write/*
 
 --- What a stream's sending half is ended through, on its own: the reader at the other end reads the end of the stream, and whatever it sends back is still read. Ending it is not closing it, which the scope the stream was opened into does.
 pub concept Finish(S: Type): pub Type {
     finish(S) -> Try(Io, Error, {}),
 }
 
-pub use Finish/*;
+pub use Finish/*
 
 --- What a resource is closed through before the scope it was opened into closes it. Closing one already closed does nothing, so the scope's own close after an early one is harmless.
 pub concept Close(S: Type): pub Type {
     close(S) -> Io({}),
 }
 
-pub use Close/*;
+pub use Close/*
 
 --- Every chunk of `from` written to `to` until `from` ends; the first failure on either side is the answer. A chunk read is taken by the write before anything waits, so a copy cancelled where it waits has moved whole chunks and lost none.
 pub let copy(@S: Type, @T: Type, use Read(S), use Write(T), from: S, to: T) -> Try(Io, Error, {}) =>

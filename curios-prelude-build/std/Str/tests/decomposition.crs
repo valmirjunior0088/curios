@@ -1,5 +1,5 @@
 -- Taking a `Str` apart: splitting, searching, replacing and escaping, trimming one end, padding, and the scalar list.
-use /std/{Str, Char, Nat, Bool, List, Option, Eq, Test};
+use /std/{Str, Char, Nat, Bool, List, Option, Eq, Test}
 
 -- The separator is a two-byte scalar and two of them sit side by side, so the split has to advance by scalar and hand back the empty piece between them; joining the pieces on the separator is the identity.
 test split_advances_by_scalar_and_keeps_empty_pieces =>

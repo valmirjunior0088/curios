@@ -1,8 +1,8 @@
-use /std/{Nat, Int, Bool, List, Option, Path, Str, Try, Io, Show};
-use /std/ops/{Eql};
-use /std/time/{Timestamp};
-use /std/internal/{Status, temporary_path};
-use /std/Bool/{Holds};
+use /std/{Nat, Int, Bool, List, Option, Path, Str, Try, Io, Show}
+use /std/ops/{Eql}
+use /std/time/{Timestamp}
+use /std/internal/{Status, temporary_path}
+use /std/Bool/{Holds}
 
 --- What is at a path.
 pub induct Kind: pub Type

@@ -8,8 +8,8 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_struct_derives_its_key_and_a_map_walks_its_keys_in_their_order() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         struct Pair: pub Type { s: Str, n: Nat }
         satisfy Eql(Pair) { .. }
         satisfy Eql/Lawful(Pair) { .. }
@@ -33,8 +33,8 @@ fn a_struct_derives_its_key_and_a_map_walks_its_keys_in_their_order() {
 #[test]
 fn an_inductive_derives_its_key_its_constructors_first_and_then_their_payloads() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Shape: pub Type | dot() | line(Nat) | square(Nat, Nat) end
         satisfy Eql(Shape) { .. }
         satisfy Eql/Lawful(Shape) { .. }
@@ -59,8 +59,8 @@ fn an_inductive_derives_its_key_its_constructors_first_and_then_their_payloads()
 #[test]
 fn a_key_derives_under_a_premise_on_its_payloads_type() {
     let source = r#"
-        use /std/{Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Box(A: Type): pub Type | wrap(A) end
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
@@ -80,8 +80,8 @@ fn a_key_derives_under_a_premise_on_its_payloads_type() {
 #[test]
 fn an_inductive_that_holds_itself_derives_its_key() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
@@ -104,8 +104,8 @@ fn an_inductive_that_holds_itself_derives_its_key() {
 #[test]
 fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Box(A: Type): pub Type | wrap(A) end
         satisfy (@A: Type, use Eql(A)) -> Eql(Box(A)) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
@@ -136,8 +136,8 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
 #[test]
 fn the_families_of_a_mutual_group_derive_their_keys() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Tree: pub Type | leaf(Nat) | node(Forest)
         and Forest: pub Type | nil() | cons(Tree, Forest) end
         satisfy Eql(Tree) { .. } and Eql(Forest) { .. }
@@ -167,8 +167,8 @@ fn the_families_of_a_mutual_group_derive_their_keys() {
 #[test]
 fn a_payload_with_no_key_is_reported_against_the_payload() {
     let source = r#"
-        use /std/{Nat, Hash};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Hash}
+        use /std/ops/{Cmp, Eql, Ord}
         struct Inner: pub Type { n: Nat }
         satisfy Eql(Inner) { .. }
         satisfy Eql/Lawful(Inner) { .. }
@@ -198,8 +198,8 @@ fn a_payload_with_no_key_is_reported_against_the_payload() {
 #[test]
 fn a_key_over_a_written_order_is_refused_naming_the_order() {
     let source = r#"
-        use /std/{Hash, Ordering, Eq};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Hash, Ordering, Eq}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Two: pub Type | low() | high() end
         satisfy Eql(Two) { .. }
         satisfy Eql/Lawful(Two) { .. }
@@ -256,8 +256,8 @@ fn a_key_over_a_written_order_is_refused_naming_the_order() {
 #[test]
 fn a_key_over_a_written_encoding_is_refused_naming_the_encoding() {
     let source = r#"
-        use /std/{Hash};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Hash}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Two: pub Type | low() | high() end
         satisfy Eql(Two) { .. }
         satisfy Eql/Lawful(Two) { .. }
@@ -287,8 +287,8 @@ fn a_family_that_holds_itself_under_a_premise_derives_its_key() {
     let program = |declared: &str, tail: &str| {
         fill!(
             r#"
-            use /std/{Nat, Str, List, Option, Hash, Map, print};
-            use /std/ops/{Cmp, Eql, Ord};
+            use /std/{Nat, Str, List, Option, Hash, Map, print}
+            use /std/ops/{Cmp, Eql, Ord}
             induct T(A: Type): pub Type ${declared} end
             satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
             satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
@@ -329,8 +329,8 @@ fn a_key_over_another_encoding_of_a_family_that_holds_itself_is_refused_naming_i
     let program = |stop: &str, next: &str| {
         fill!(
             r#"
-            use /std/{Nat, Hash, print};
-            use /std/ops/{Cmp, Eql, Ord};
+            use /std/{Nat, Hash, print}
+            use /std/ops/{Cmp, Eql, Ord}
             induct T(A: Type): pub Type | stop(A) | next(T(A)) end
             satisfy (@A: Type, use Eql(A)) -> Eql(T(A)) { .. }
             satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
@@ -365,8 +365,8 @@ fn a_key_over_another_encoding_of_a_family_that_holds_itself_is_refused_naming_i
 #[test]
 fn a_written_encoding_that_writes_the_derived_one_keys_a_derived_key() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, print}
+        use /std/ops/{Cmp, Eql, Ord}
         struct Point: pub Type { x: Nat, y: Nat }
         satisfy Eql(Point) { .. }
         satisfy Eql/Lawful(Point) { .. }

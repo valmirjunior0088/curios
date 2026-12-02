@@ -7,8 +7,8 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 fn a_multi_constructor_proposition_cannot_be_eliminated_into_data() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         induct Box : pub Prop
         | mk(n : Nat)
@@ -52,8 +52,8 @@ fn a_proposition_still_eliminates_into_another_proposition() {
 fn a_proposition_holding_a_proof_cannot_be_eliminated_into_data() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         induct Accessible(@A : Type, R : (A, A) -> Prop) : (A) -> Prop
         | intro(@x : A, below : (y : A, r : R(y, x)) -> Accessible(R)(y)) : (x)
@@ -79,7 +79,7 @@ fn a_proposition_holding_a_proof_cannot_be_eliminated_into_data() {
 fn a_constructor_an_index_rules_out_still_counts() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Side : (Nat, Nat) -> pub Prop
         | left(@a : Nat) : (a, 0)
@@ -124,7 +124,7 @@ fn a_cast_along_a_proof_written_as_a_redex_is_its_argument() {
 fn a_cast_along_a_hypothesis_whose_ends_differ_stands() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let along(a : Nat, b : Nat, p : Eq()(a + b, b + a), v : Nat) -> Eq()(Eq/subst((_) => Nat, p, v), v) =>
             Eq/refl();
@@ -170,7 +170,7 @@ fn a_match_on_a_pinned_proof_is_its_arm_at_the_index_under_every_case() {
 fn a_proposition_may_not_be_eliminated_into_a_formed_type() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Two : pub Prop
         | a()

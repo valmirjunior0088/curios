@@ -8,8 +8,8 @@ use crate::test_support::*;
 #[test]
 fn a_call_read_on_a_retry_is_read_under_both_guards_of_its_arm() {
     let output = run(r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         let p(x: Nat) -> Bool => x % 2 == 0;
         let q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;

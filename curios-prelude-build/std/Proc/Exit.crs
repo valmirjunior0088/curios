@@ -1,5 +1,5 @@
-use /std/{Nat, Show, Fmt};
-use /std/ops/{Eql};
+use /std/{Nat, Show, Fmt}
+use /std/ops/{Eql}
 
 --- An exit code, or the signal that ended the child.
 pub induct Exit: pub Type
@@ -9,7 +9,7 @@ pub induct Exit: pub Type
 | signaled(Nat)
 end
 
-pub use Exit/*;
+pub use Exit/*
 
 satisfy Eql(Exit) {
     ..

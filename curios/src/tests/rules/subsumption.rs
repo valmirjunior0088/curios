@@ -10,8 +10,8 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 #[test]
 fn a_function_types_codomain_is_cumulative() {
     let source = r#"
-        use /std/{Bool, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, print}
+        use /std/Bool/{Holds}
 
         let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Bool => true;
         let is(b: Bool) -> Prop => Holds(b);
@@ -28,8 +28,8 @@ fn a_function_types_codomain_is_cumulative() {
 
     control(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         let apply(motive: (Bool) -> Type, b: Bool) -> Type =>
             motive(b);
@@ -55,8 +55,8 @@ fn a_function_types_codomain_is_cumulative() {
 fn a_function_types_domain_is_invariant() {
     control(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{Holds}
 
         let takes(motive: (Prop) -> Type) -> Type =>
             motive(Holds(true));
@@ -78,7 +78,7 @@ fn a_function_types_domain_is_invariant() {
 
     control(
         r#"
-        use /std/{Bool, print};
+        use /std/{Bool, print}
 
         let takes(motive: (Type) -> Type) -> Type =>
             motive(Type);
@@ -99,8 +99,8 @@ fn a_function_types_domain_is_invariant() {
 #[test]
 fn the_head_rules_still_decide_a_bare_sort() {
     let source = r#"
-        use /std/{Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{Holds}
 
         let holds: Prop =
             Holds(true);
@@ -116,8 +116,8 @@ fn the_head_rules_still_decide_a_bare_sort() {
 
     control(
         r#"
-        use /std/{print};
-        use /std/Bool/{Holds};
+        use /std/{print}
+        use /std/Bool/{Holds}
 
         let holds: Prop =
             Holds(true);
@@ -139,8 +139,8 @@ fn the_head_rules_still_decide_a_bare_sort() {
 #[test]
 fn what_an_arms_case_makes_a_sort_or_a_function_type_is_subsumed_as_one_there() {
     let declarations = r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         let S(b: Bool) -> Type => match b | true => Type | false => Nat end;
         let H(b: Bool) -> Type => match b | true => (Nat) -> Type | false => Nat end;
@@ -197,8 +197,8 @@ fn the_same_pair_declared_apart_certifies() {
 #[test]
 fn a_codomain_is_cumulative_past_a_rung_that_waits() {
     let source = r#"
-        use /std/{Bool, Nat, Eq, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, Eq, print}
+        use /std/Bool/{Holds}
 
         let is(b: Bool) -> Prop => Holds(b);
         let over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
@@ -220,8 +220,8 @@ fn a_codomain_is_cumulative_past_a_rung_that_waits() {
 #[test]
 fn a_rung_waits_on_a_family_its_sibling_solves() {
     let source = r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         let is(b: Bool) -> Prop => Holds(b);
         let over_types(b: Bool) -> Prop => (A: Type) -> Holds(b);
@@ -241,7 +241,7 @@ fn a_rung_waits_on_a_family_its_sibling_solves() {
 #[test]
 fn a_pair_that_is_no_sort_and_no_function_type_is_the_equation_it_was() {
     let source = r#"
-        use /std/{Bool, Nat, print};
+        use /std/{Bool, Nat, print}
 
         let Handler(c: Bool) -> Type => match c | true => (Nat) -> Nat | false => (Bool) -> Bool end;
         let make(@c: Bool, h: Handler(c)) -> Nat => 0;
@@ -262,7 +262,7 @@ fn a_pair_that_is_no_sort_and_no_function_type_is_the_equation_it_was() {
 #[test]
 fn a_sort_left_to_an_implicit_is_held_by_no_argument() {
     let source = r#"
-        use /std/{Bool, Nat, List, print};
+        use /std/{Bool, Nat, List, print}
 
         let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
         let fam(b: Bool) -> Type => Nat;
@@ -292,7 +292,7 @@ fn a_sort_left_to_an_implicit_is_held_by_no_argument() {
 #[test]
 fn a_declaration_keeps_no_argument_order_in_its_scheme() {
     let source = r#"
-        use /std/{Bool, Nat, Eq, print};
+        use /std/{Bool, Nat, Eq, print}
 
         let both(@S: Type, f: (Bool) -> S, g: (Bool) -> S) -> Nat => 0;
         let fam1(b: Bool) -> Type => Type;
@@ -313,8 +313,8 @@ fn a_declaration_keeps_no_argument_order_in_its_scheme() {
 #[test]
 fn a_proposition_and_a_type_under_one_implicit_are_refused_in_either_order() {
     let declarations = r#"
-        use /std/{Bool, Nat, List, Option, Eq, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, List, Option, Eq, print}
+        use /std/Bool/{Holds}
 
         struct Twin(S: Type): pub Type { a: S, b: S }
         struct Pack: pub Type { @S: Type, a: S, b: S }
@@ -442,8 +442,8 @@ fn a_proposition_and_a_type_under_one_implicit_are_refused_in_either_order() {
 #[test]
 fn propositions_under_one_implicit_make_it_a_sort_of_propositions() {
     let source = r#"
-        use /std/{Bool, Nat, List, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, List, print}
+        use /std/Bool/{Holds}
 
         struct Twin(S: Type): pub Type { a: S, b: S }
         let pick(@S: Type, x: S, y: S) -> S => x;
@@ -471,8 +471,8 @@ fn propositions_under_one_implicit_make_it_a_sort_of_propositions() {
 fn a_sort_and_a_value_under_one_implicit_are_refused() {
     control(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         let same(@S: Type, x: S, y: S) -> Nat => 0;
         let _bad: Nat = same(Holds(true), Holds(false));
@@ -489,7 +489,7 @@ fn a_sort_and_a_value_under_one_implicit_are_refused() {
 fn a_type_that_is_a_proposition_in_one_case_is_at_no_sort_left_to_a_caller() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Two: pub Prop
         | a()
@@ -516,8 +516,8 @@ fn a_type_that_is_a_proposition_in_one_case_is_at_no_sort_left_to_a_caller() {
 fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argument_decides_one() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/Bool/{True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/Bool/{True}
 
         let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
         let F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
@@ -536,8 +536,8 @@ fn a_type_whose_sort_its_argument_computes_is_a_proposition_only_where_the_argum
 
     control(
         r#"
-        use /std/{Nat, Bool, print};
-        use /std/Bool/{True};
+        use /std/{Nat, Bool, print}
+        use /std/Bool/{True}
 
         let S(c: Bool) -> Type => match c | true => Prop | false => Type end;
         let F(c: Bool) -> S(c) => match c | true => True | false => Nat end;
@@ -628,8 +628,8 @@ fn two_values_of_a_sort_left_to_a_caller_are_not_one() {
 fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
     control(
         r#"
-        use /std/{Eq, Bool};
-        use /std/Bool/{True};
+        use /std/{Eq, Bool}
+        use /std/Bool/{True}
 
         induct Ph: pub Type
         | mk(g: (A: Sort, x: A, y: A) -> Eq()(x, y))
@@ -647,7 +647,7 @@ fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
         b"",
     )
     .refused(&[
-        ("        use /std/Bool/{True};\n", ""),
+        ("        use /std/Bool/{True}\n", ""),
         ("-> Eq()(True/qed(), True/qed()) =>", "-> Eq()(false, true) =>"),
         ("g(True, True/qed(), True/qed())", "g(Bool, false, true)"),
         ("let leak: Eq()(True/qed(), True/qed()) = apply(v);", "let leak: Bool/False = Bool/false_neq_true(apply(v));"),
@@ -662,8 +662,8 @@ fn two_instances_of_a_family_apart_in_a_sort_are_two_types() {
 fn a_proposition_is_no_parameter_a_type_is_wanted_at() {
     control(
         r#"
-        use /std/{Bool};
-        use /std/Bool/{False};
+        use /std/{Bool}
+        use /std/Bool/{False}
 
         pub induct Holder(A: Type): Type
         | hold(a: A)
@@ -684,8 +684,8 @@ fn a_proposition_is_no_parameter_a_type_is_wanted_at() {
 fn a_struct_at_a_sort_left_to_a_caller_has_one_inhabitant_only_at_prop() {
     control(
         r#"
-        use /std/{Bool};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Bool}
+        use /std/Bool/{Holds, True, False}
 
         struct Box(A: Sort): pub Type { a: A }
 

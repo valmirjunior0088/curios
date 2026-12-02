@@ -1,5 +1,5 @@
-use /std/{Bool, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc};
-use /std/internal/{Handle, Status, invalid};
+use /std/{Bool, Bytes, Nat, List, Option, Result, Path, Try, Io, Proc}
+use /std/internal/{Handle, Status, invalid}
 
 --- A running child, and whichever of its streams were piped.
 pub struct Child: Type {

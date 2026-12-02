@@ -8,7 +8,7 @@ use {crate::test_support::*, curios_elab::DEFAULT_BUDGET};
 #[test]
 fn nonproductive_inner_rec_in_type_position_exhausts_its_budget() {
     let source = r#"
-        use /std/{Bool};
+        use /std/{Bool}
         let spin : Bool =
             let go : Bool = go;
             go;
@@ -28,7 +28,7 @@ fn nonproductive_inner_rec_in_type_position_exhausts_its_budget() {
 #[test]
 fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {
     let source = r#"
-        use /std/{Nat, List, Byte, Bytes, Str, Proc};
+        use /std/{Nat, List, Byte, Bytes, Str, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let t: Byte = match taint == 0 | true => 1 | false => 0 end;
@@ -49,7 +49,7 @@ fn a_literal_depth_packed_recursion_refuses_within_a_small_budget() {
 #[test]
 fn a_literal_depth_packed_recursion_compiles_within_the_default_budget() {
     let source = r#"
-        use /std/{Nat, List, Byte, Bytes, Str, Proc};
+        use /std/{Nat, List, Byte, Bytes, Str, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let t: Byte = match taint == 0 | true => 1 | false => 0 end;
@@ -79,7 +79,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
         (
             "a literal-depth packed recursion",
             r#"
-            use /std/{Nat, List, Byte, Bytes, Str, Proc};
+            use /std/{Nat, List, Byte, Bytes, Str, Proc}
             let entry() -> /std/Io({}) =>
                 let taint = List/length(Proc/args()!);
                 let t: Byte = match taint == 0 | true => 1 | false => 0 end;
@@ -97,7 +97,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
         (
             "guards discharging window bounds",
             r#"
-            use /std/{Str, Bytes, Nat};
+            use /std/{Str, Bytes, Nat}
             let head(b : Bytes) -> Bytes =>
                 match 10 <= Bytes/length(b) | true => Bytes/slice(b, 0, 10) | false => 0x[] end;
             let interior(b : Bytes, k : Nat) -> Bytes =>
@@ -114,7 +114,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
         (
             "a type-level recursion descending by division",
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let Good(n : Nat) -> Type =>
                 match n
                 | 0 => {}
@@ -127,7 +127,7 @@ fn acceptance_is_upward_closed_in_the_budget() {
         (
             "a proof closed by evaluating its subject",
             r#"
-            use /std/{Nat, Eq};
+            use /std/{Nat, Eq}
             let sum(n : Nat) -> Nat =>
                 match n
                 | 0 => 0

@@ -1,6 +1,6 @@
 -- `/std/Io/Latch`: a latch is untripped until it is tripped, and stays tripped.
-use /std/{Bool, Io, Test};
-use /std/Io/{Latch};
+use /std/{Bool, Io, Test}
+use /std/Io/{Latch}
 
 -- A latch answers untripped until it is tripped.
 test a_latch_is_untripped_until_it_is_tripped =>

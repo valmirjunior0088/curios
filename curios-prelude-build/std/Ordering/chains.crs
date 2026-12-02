@@ -1,6 +1,6 @@
-use /std/{Bool, Eq, Ordering};
-use /std/ops/{Eql};
-use /std/Bool/{True, Holds};
+use /std/{Bool, Eq, Ordering}
+use /std/ops/{Eql}
+use /std/Bool/{True, Holds}
 
 -- Stated with `||`, of which conversion absorbs a `true` operand on either side: what a `gt` settles is settled whatever the other answers are, so a proof at `chains(first, Ordering/gt(), across)`, or at `chains(Ordering/lt(), second, Ordering/lt())`, takes no case of the answers left open.
 --- Whether three answers chain: the first is `gt`, or the second is, or the third is the step of the first two ([`Ordering/then`]).

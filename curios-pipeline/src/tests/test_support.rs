@@ -670,7 +670,7 @@ pub fn carried_variances(unit: &Unit, family: &str) -> Vec<Variance> {
 }
 
 /// Three items: `twice` reaches `double`, and `unrelated` reaches neither.
-pub const BASE: &str = "use /std/{Nat};
+pub const BASE: &str = "use /std/{Nat}
 
 pub let double(n: Nat) -> Nat => n + n;
 
@@ -733,7 +733,7 @@ pub fn placed(unit: &Unit, name: &str) -> Vec<(usize, String)> {
 }
 
 /// `f` names `spin` in an arm no reduction takes, a `false` arm under the literal `true`, which the certifier does not type: what it mentions there is in the totality it is classified at, and no read of `spin` is recorded.
-pub const UNTAKEN: &str = "use /std/{Nat};
+pub const UNTAKEN: &str = "use /std/{Nat}
 
 pub let spin(n: Nat) -> Nat => spin(n);
 
@@ -822,8 +822,8 @@ pub fn solution(report: &Report) -> Option<String> {
 }
 
 /// A scan that goes bad and stays bad, after the shape of `/std/Str/Valid`'s: `stuck` hands `from_bad` evidence carried along `interrupted` by `Eq/subst`, an instance at a level, whose arguments name `Scan/bad()` both as `interrupted`'s signature writes it and as `from_bad`'s does.
-pub const A_BAD_SCAN: &str = "use /std/{Nat, Bool, Eq};
-use /std/Bool/{False, Holds};
+pub const A_BAD_SCAN: &str = "use /std/{Nat, Bool, Eq}
+use /std/Bool/{False, Holds}
 
 pub induct Scan: pub Type
 | lead()

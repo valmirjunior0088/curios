@@ -19,8 +19,8 @@ use {
 fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
     control(
         r#"
-        use /std/{Nat, Byte, Bytes};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Byte, Bytes}
+        use /std/Bool/{True, False, Holds}
 
         let absurd(n: Nat, a: Byte, h: Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a]))) -> Holds(Bytes/eql(Bytes/replicate(n + 1, a), 0x[..Bytes/replicate(n, a), a])) =>
             h;
@@ -41,8 +41,8 @@ fn a_fill_and_its_snoc_spelling_are_never_told_apart() {
 fn a_fill_that_may_be_empty_does_not_clash_with_the_empty_value() {
     control(
         r#"
-        use /std/{Eq, Nat, Byte, Bytes};
-        use /std/Bool/{False};
+        use /std/{Eq, Nat, Byte, Bytes}
+        use /std/Bool/{False}
 
         let absurd(n: Nat, a: Byte, h: Eq()(Bytes/replicate(n + 1, a), 0x[])) -> False =>
             match h end;
@@ -72,8 +72,8 @@ fn a_fill_that_may_be_empty_does_not_clash_with_the_empty_value() {
 fn two_windows_across_a_gap_are_not_one_window() {
     control(
         r#"
-        use /std/{Nat, Bytes};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Bytes}
+        use /std/Bool/{True, False, Holds}
 
         let fused(
             b: Bytes,
@@ -99,8 +99,8 @@ fn two_windows_across_a_gap_are_not_one_window() {
 fn an_index_past_the_wrong_operand_is_no_seam() {
     control(
         r#"
-        use /std/{Nat, Bytes, Eq, Byte};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bytes, Eq, Byte}
+        use /std/Bool/{True, Holds}
 
         let shifted(
             b: Bytes,
@@ -130,8 +130,8 @@ fn an_index_past_the_wrong_operand_is_no_seam() {
 fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
     control(
         r#"
-        use /std/{Bytes};
-        use /std/Bool/{True, Holds};
+        use /std/{Bytes}
+        use /std/Bool/{True, Holds}
 
         let longer(b: Bytes, c: Bytes) -> Holds(Bytes/length(b) <= Bytes/length(0x[..b, ..c])) =>
             True/qed();
@@ -152,8 +152,8 @@ fn a_length_past_an_operand_that_may_be_empty_is_no_strict_bound() {
 fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() {
     control(
         r#"
-        use /std/{Nat, List, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, List, Eq}
+        use /std/Bool/{True, Holds}
 
         let moved(xs: List(Nat)) -> Eq()(List/map(xs, (v: Nat) => v + 1 - 1), xs) =>
             Eq/refl();
@@ -179,8 +179,8 @@ fn a_map_by_a_function_that_is_the_identity_almost_everywhere_is_not_its_list() 
 fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
     control(
         r#"
-        use /std/{Nat, List, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, List, Eq}
+        use /std/Bool/{True, Holds}
 
         let step(x: Nat, acc: Nat) -> Nat => acc * 10 + x;
 
@@ -203,8 +203,8 @@ fn a_fold_over_a_concatenation_threads_its_operands_in_order() {
 fn a_pointwise_operation_answers_the_bytes_its_runs_spell_wherever_they_split() {
     control(
         r#"
-        use /std/{Bytes, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Bytes, Eq}
+        use /std/Bool/{True, Holds}
 
         let spelled : Bytes = 0x[..Bytes/replicate(65, 0x0F), ..0x[], ..Bytes/replicate(66, 0x3C)];
         let regrouped : Bytes = 0x[..Bytes/replicate(60, 0x0F), ..0x[..Bytes/replicate(5, 0x0F), ..Bytes/replicate(66, 0x3C)]];
@@ -229,8 +229,8 @@ fn a_pointwise_operation_answers_the_bytes_its_runs_spell_wherever_they_split() 
 fn runs_past_the_fusion_cap_that_part_at_their_last_byte_are_two_values() {
     control(
         r#"
-        use /std/{Bytes, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Bytes, Eq}
+        use /std/Bool/{True, Holds}
 
         let run : Bytes = Bytes/replicate(65, 0x00);
         let merged : Eq()(0x[..run, 0x01], 0x[..Bytes/replicate(64, 0x00), 0x00, 0x01]) = Eq/refl();
@@ -266,8 +266,8 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
 
     control(
         r#"
-        use /std/{Bytes, Nat, Byte, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Bytes, Nat, Byte, Eq}
+        use /std/Bool/{True, Holds}
 
         let zeros : Bytes = Bytes/replicate(100, 0x00);
         let marked : Bytes = Bytes/xor(zeros, 0x[..0x[0x00, 0x01], ..Bytes/replicate(98, 0x00)]);
@@ -290,7 +290,7 @@ fn two_runs_whose_sampled_bytes_agree_are_still_two_values() {
 fn a_surrogate_is_neither_text_nor_a_character() {
     control(
         r#"
-        use /std/{Str};
+        use /std/{Str}
 
         let edge: Str = Str { bytes = 0x[0xED, 0x9F, 0x80] };
 
@@ -304,7 +304,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
     .by_elaborator_in("/edge", |error| matches!(error, curios_elab::Error::UndischargedBound { bound, reduct: Some(reduct), .. } if pinned(bound) == "/std/Str/Valid/Valid(0x[0xED, 0xA0, 0x80])" && pinned(reduct) == "/sys/Bool/False"));
     control(
         r#"
-        use /std/{Char};
+        use /std/{Char}
 
         let edge: Char = Char { code = 0xD7FF };
 
@@ -322,7 +322,7 @@ fn a_surrogate_is_neither_text_nor_a_character() {
 #[test]
 fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_field() {
     let source = r#"
-        use /std/{Char};
+        use /std/{Char}
 
         pub let c: Char = Char { code = 65 };
 
@@ -371,8 +371,8 @@ fn a_surrogate_character_built_past_the_elaborator_is_refused_by_its_hidden_fiel
 fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
     assert_eq!(
         run(r#"
-            use /std/{Nat, List, Bool};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, List, Bool}
+            use /std/Bool/{True, Holds}
 
             pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => match List/fold([5], f(k), (_: Nat, b: Nat) => b) | 0 => 7 | _ => 9 end end;
             pub let y: Holds(f(1) == 7) = True/qed();
@@ -396,8 +396,8 @@ fn a_match_or_a_projection_forces_the_call_a_fold_answers() {
 fn byte_runs_of_one_length_are_not_apart_by_their_lengths() {
     control(
         r#"
-        use /std/{Byte};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Byte}
+        use /std/Bool/{True, False, Holds}
 
         pub let apart(c: Byte, d: Byte) -> Holds(0x[c, d] != 0x[1, 2, 3]) => True/qed();
 

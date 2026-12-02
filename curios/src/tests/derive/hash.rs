@@ -10,7 +10,7 @@ use crate::test_support::*;
 #[test]
 fn derived_hash_writes_the_position_and_delimits_every_payload_but_the_last() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Str, Hash, print};
+        use /std/{Nat, Byte, Bytes, Str, Hash, print}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Hash(Tree) { .. }
         let dots(b: Bytes) -> Str =>
@@ -28,7 +28,7 @@ fn derived_hash_writes_the_position_and_delimits_every_payload_but_the_last() {
 #[test]
 fn a_derived_hash_writes_no_position_for_a_struct() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Str, Hash, print};
+        use /std/{Nat, Byte, Bytes, Str, Hash, print}
         struct Point: pub Type { x: Nat, y: Nat }
         satisfy Hash(Point) { .. }
         let dots(b: Bytes) -> Str =>
@@ -44,8 +44,8 @@ fn a_derived_hash_writes_no_position_for_a_struct() {
 #[test]
 fn a_derived_encoding_orders_as_the_derived_order_does() {
     let source = r#"
-        use /std/{Nat, Bytes, Str, Hash, Ordering, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Bytes, Str, Hash, Ordering, print}
+        use /std/ops/{Cmp, Eql, Ord}
         struct Pair: pub Type { s: Str, n: Nat }
         satisfy Eql(Pair) { .. }
         satisfy Eql/Lawful(Pair) { .. }
@@ -68,8 +68,8 @@ fn a_derived_encoding_orders_as_the_derived_order_does() {
 #[test]
 fn a_proof_payload_takes_no_part_in_an_encoding() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Str, Hash, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Byte, Bytes, Str, Hash, print}
+        use /std/Bool/{True, Holds}
         struct Small: pub Type { value: Nat, ok: Holds(Nat/lt(value, 10)) }
         satisfy Hash(Small) { .. }
         let dots(b: Bytes) -> Str =>
@@ -85,7 +85,7 @@ fn a_proof_payload_takes_no_part_in_an_encoding() {
 #[test]
 fn a_hash_derivation_needs_its_payloads_own_witness() {
     let source = r#"
-        use /std/{Hash};
+        use /std/{Hash}
         induct Box(A: Type): pub Type | wrap(A) end
         satisfy (@A: Type) -> Hash(Box(A)) { .. }
         /std/print("")
@@ -105,7 +105,7 @@ fn a_hash_derivation_needs_its_payloads_own_witness() {
 fn a_fields_missing_witness_is_wanted_at_the_type_its_declaration_states() {
     let wanted = |declared: &str, witness: &str| {
         error(&format!(
-            "use /std/{{Nat, Vec, Hash, print}};
+            "use /std/{{Nat, Vec, Hash, print}}
             {declared}
             {witness} {{ .. }}
             print(\"unreachable\")"

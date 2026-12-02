@@ -42,7 +42,7 @@ fn list(texts: &[&str]) -> String {
 fn a_search_answers_where_rust_finds() {
     let source = fill!(
         r#"
-        use /std/{Str, Nat, List, Option, Char};
+        use /std/{Str, Nat, List, Option, Char}
 
         let offset(@s: Str, found: Option(Str/At(s))) -> Str =>
             match found | some(at) => Nat/to_str(Str/At/to_offset(at)) | none() => "-" end;
@@ -90,7 +90,7 @@ fn a_search_answers_where_rust_finds() {
 fn text_cuts_where_rust_cuts_it() {
     let source = fill!(
         r#"
-        use /std/{Str, List, Option};
+        use /std/{Str, List, Option}
 
         let piece(found: Option(Str)) -> Str =>
             match found | some(s) => Str/concat(s, "|") | none() => "-|" end;

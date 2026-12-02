@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn codec_round_trips_on_runtime_values() {
     let source = r#"
-        use /std/{Str, Nat, Flt, Bytes, Option, List, Bool, Io};
+        use /std/{Str, Nat, Flt, Bytes, Option, List, Bool, Io}
         let entry() -> /std/Io({}) =>
             let one = Nat/to_flt(Bytes/length(/std/rand/bytes(3)!)) / +3.0;
             let check(x : Flt) -> Str =>
@@ -58,7 +58,7 @@ fn flt_of_le_bytes_roundtrips_raw_bytes() {
 #[test]
 fn the_non_finite_literals_are_the_values_flt_computes() {
     let source = r#"
-        use /std/{Flt, Eq};
+        use /std/{Flt, Eq}
         let _inf: Eq()(+inf.0, Flt/div(+1.0, +0.0)) = Eq/refl();
         let _neg_inf: Eq()(-inf.0, Flt/div(-1.0, +0.0)) = Eq/refl();
         let _nan: Eq()(+nan.0, Flt/div(+0.0, +0.0)) = Eq/refl();
@@ -77,8 +77,8 @@ fn floats_compare_as_ieee_with_no_laws_and_no_order() {
     let program = |last: &str| {
         fill!(
             r#"
-            use /std/{Flt, Bool, Str, List, print};
-            use /std/ops/{Eql};
+            use /std/{Flt, Bool, Str, List, print}
+            use /std/ops/{Eql}
             struct Reading: pub Type { at: Flt }
             satisfy Eql(Reading) { .. }
             let all(a: Flt, b: Flt) -> Str =>

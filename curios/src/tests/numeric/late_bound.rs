@@ -3,15 +3,15 @@
 use {crate::test_support::*, curios_common::fill};
 
 /// The names the programs of a bound that waits on its scope use.
-const HEADER: &str = "use /std/{Nat, Bool, Eq, Option, Io, prove}; use /std/Bool/{Holds};";
+const HEADER: &str = "use /std/{Nat, Bool, Eq, Option, Io, prove} use /std/Bool/{Holds}";
 
 // A bound is tried when it is inserted, where an arm's refinements are in scope — but its subject may not be known yet. Here a later argument pins `n`, after `ok` was inserted over an unsolved `n`; the bound is parked and discharged once the subject is known, instead of reported with the subject already substituted into it.
 #[test]
 fn a_bound_whose_subject_a_later_argument_pins_discharges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{Holds}
         let need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 3)) -> Nat => n;
         let g: Nat = need(Eq/refl());
         /std/print(Nat/to_str(g))
@@ -25,8 +25,8 @@ fn a_bound_whose_subject_a_later_argument_pins_discharges() {
 fn a_bound_whose_subject_the_expected_type_pins_discharges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Vec};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Vec}
+        use /std/Bool/{Holds}
         let mk(@n: Nat, @_ok: Holds(n < 10)) -> Vec(Nat, n) => Vec/replicate(n, 0);
         let v: Vec(Nat, 3) = mk();
         /std/print(Nat/to_str(Vec/length(v)))
@@ -40,8 +40,8 @@ fn a_bound_whose_subject_the_expected_type_pins_discharges() {
 fn a_bound_in_a_witness_telescope_discharges_once_the_goal_pins_it() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Show};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, Show}
+        use /std/Bool/{Holds}
         struct Small(n: Nat): pub Type { Nat }
         satisfy (@n: Nat, @_ok: Holds(n < 10)) -> Show(Small(n)) { show(_s) => "small" }
         /std/print(Show/show(Small(3) { 0 }))
@@ -55,8 +55,8 @@ fn a_bound_in_a_witness_telescope_discharges_once_the_goal_pins_it() {
 fn a_late_pinned_bound_that_fails_reports_what_it_reduces_to() {
     let error = typecheck(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{Holds}
         let need(@n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, 30)) -> Nat => n;
         let g: Nat = need(Eq/refl());
         /std/print("unreachable")
@@ -75,7 +75,7 @@ fn a_late_pinned_bound_that_fails_reports_what_it_reduces_to() {
 fn a_refused_bound_reduction_does_not_move_is_said_once() {
     let error = typecheck(
         r#"
-        use /std/{Nat, prove};
+        use /std/{Nat, prove}
         induct Even: (Nat) -> Prop | zero(): (0) end
         let other(n: Nat, m: Nat, p: Even(m)) -> Even(n) => prove();
         /std/print("unreachable")
@@ -92,8 +92,8 @@ fn a_refused_bound_reduction_does_not_move_is_said_once() {
 fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
     typecheck(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{Holds}
         let need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
         let f(m: Nat) -> Nat =>
             match m < 10 | true => need(m, Eq/refl()) | false => 0 end;
@@ -104,8 +104,8 @@ fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
 
     let error = typecheck(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{Holds}
         let need(m: Nat, @n: Nat, @_ok: Holds(n < 10), _witness: Eq()(n, m)) -> Nat => n;
         let f(m: Nat) -> Nat =>
             need(m, match m < 10 | true => Eq/refl() | false => Eq/refl() end);
@@ -125,8 +125,8 @@ fn a_late_pinned_bound_holds_under_the_guard_its_slot_was_born_under() {
 fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
     assert_eq!(
         run(r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         let prove(@P: Prop, @p: P) -> P => p;
         let filled(n : Nat) -> Holds(n <= n + 1) => prove();
         /std/print("ok")
@@ -136,8 +136,8 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
 
     let error = typecheck(
         r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{Holds}
         let prove(@P: Prop, @p: P) -> P => p;
         let refused(n : Nat) -> Holds(n + 1 <= n) => prove();
         /std/print("unreachable")
@@ -156,8 +156,8 @@ fn a_bound_whose_proposition_is_pinned_later_is_filled_on_retry() {
 fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
     assert_eq!(
         run(r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         let prove(@P: Prop, @p: P) -> P => p;
         let guarded(a : Nat, b : Nat) -> Nat =>
             match a < b | true => let q: Holds(a < b) = prove(); a | false => b end;
@@ -168,8 +168,8 @@ fn a_bound_pinned_later_holds_under_the_guard_its_slot_was_born_under() {
 
     let error = typecheck(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         let prove(@P: Prop, @p: P) -> P => p;
         let guarded(a : Nat, b : Nat) -> Nat =>
             let early = prove();

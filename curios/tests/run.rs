@@ -15,7 +15,7 @@ use {
 };
 
 const ECHO: &str = r#"
-use /std/{List, Str, Nat, Bytes};
+use /std/{List, Str, Nat, Bytes}
 let render(b: Bytes) -> Str => match Str/of_bytes(b)
     | success(s) => s
     | failure(_) => Str/concat("bytes:", Nat/to_str(Bytes/to_nat(b)))
@@ -168,7 +168,7 @@ fn single(root: &Path, program: &str) {
 }
 
 const FINISHED: &str = r#"
-use /std/{Str, Try, Io, Proc};
+use /std/{Str, Try, Io, Proc}
 let entry() -> Io({}) =>
     let _ = Try/run(Io/write(Proc/stdout, Str/to_bytes("before\n")))!;
     let _ = Try/run(Io/finish(Proc/stdout))!;
@@ -207,7 +207,7 @@ fn finishing_standard_output_gives_its_reader_the_end_while_the_program_runs() {
 }
 
 const PRINTED_AFTER: &str = r#"
-use /std/{Try, Io, Proc, print};
+use /std/{Try, Io, Proc, print}
 let entry() -> Io({}) =>
     let _ = Try/run(Io/finish(Proc/stdout))!;
     print("after");
@@ -235,8 +235,8 @@ fn a_print_after_standard_output_is_finished_ends_the_program_saying_why() {
 }
 
 const CUT_LAST: &str = r#"
-use /std/{Nat, Bytes, Str, Try, Io, Proc};
-use /std/time/{Duration};
+use /std/{Nat, Bytes, Str, Try, Io, Proc}
+use /std/time/{Duration}
 let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
 let entry() -> Io({}) =>
     let timed = Io/timeout(Duration/of_millis(10), Try/run(Io/write(Proc/stdout, grown(0x[0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67], 17))))!;
@@ -283,7 +283,7 @@ fn a_cut_write_to_standard_output_reaches_its_reader_at_the_programs_end() {
 }
 
 const FAILED_WRITE: &str = r#"
-use /std/{Show, Str, Try, Result, Io, Proc};
+use /std/{Show, Str, Try, Result, Io, Proc}
 let said(r: Result(Io/Error, {})) -> Str => match r | success(()) => "ok" | failure(e) => Show/show(e) end;
 let entry() -> Io({}) =>
     let written = Try/run(Io/write(Proc/stdout, 0x[0x61]))!;

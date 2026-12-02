@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn premised_witness_resolves_recursively() {
     let source = r#"
-        use /std/{Nat, Str, List};
+        use /std/{Nat, Str, List}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -28,7 +28,7 @@ fn premised_witness_resolves_recursively() {
 #[test]
 fn a_witness_whose_head_is_computed_is_refused_at_its_declaration() {
     let source = r#"
-        use /std/{Nat, Bool, Show, Str};
+        use /std/{Nat, Bool, Show, Str}
         let Chosen(flag: Bool) -> Type => match flag | true => Nat | false => Bool end;
         satisfy Show(Chosen(true)) { show(n) => "chosen" }
         /std/print("no")
@@ -56,7 +56,7 @@ fn a_witness_keyed_through_a_definition_under_its_binder_cannot_be_keyed() {
     ] {
         let source = fill!(
             r#"
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             induct Box(S: Type, A: Type): Type | box(A) end
             concept Tag(F: (Type) -> Type): Type { name: Nat }
             ${through}
@@ -82,9 +82,9 @@ fn a_witness_keyed_through_a_definition_under_its_binder_cannot_be_keyed() {
 #[test]
 fn a_premise_naming_a_constant_beside_a_binder_resolves_through_the_constant_edge() {
     let source = r#"
-        use /std/{Result, Io, Nat, Str, print};
-        use /std/ops/{Monad};
-        use /std/ops/Monad/{Lift};
+        use /std/{Result, Io, Nat, Str, print}
+        use /std/ops/{Monad}
+        use /std/ops/Monad/{Lift}
         pub struct Try(M: (Type) -> Type, E: Type, A: Type): Type { M(Result(E, A)) }
         let pure(@M: (Type) -> Type, @E: Type, @A: Type, use Monad(M), a: A) -> Try(M, E, A) =>
             Try { Monad/pure(Result/success(a)) };
@@ -118,7 +118,7 @@ fn a_premise_naming_a_constant_beside_a_binder_resolves_through_the_constant_edg
 #[test]
 fn a_premise_no_smaller_than_its_head_is_refused() {
     let source = r#"
-        use /std/{Nat, Str, List};
+        use /std/{Nat, Str, List}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -140,8 +140,8 @@ fn a_premise_no_smaller_than_its_head_is_refused() {
 fn a_use_parameter_at_a_proposition_is_refused_where_it_is_declared() {
     let report = error(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         let f(n: Nat, use Holds(n < 10)) -> Nat => n;
         let g: Nat = f(3);
         /std/print("unreachable")
@@ -161,8 +161,8 @@ fn a_use_parameter_at_a_proposition_is_refused_where_it_is_declared() {
 fn a_witness_premise_at_a_proposition_is_refused() {
     let report = error(
         r#"
-        use /std/{Nat, Show};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Show}
+        use /std/Bool/{Holds}
         struct Foo: Type { Nat }
         satisfy (@A: Type, use Holds(0 < 1)) -> Show(Foo) {
             show(_x) => "foo"
@@ -182,7 +182,7 @@ fn a_witness_premise_at_a_proposition_is_refused() {
 fn an_inferred_lambda_has_no_use_member() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let g = (use _, n: Nat) => n;
         /std/print("unreachable")
         "#,
@@ -198,7 +198,7 @@ fn an_inferred_lambda_has_no_use_member() {
 #[test]
 fn a_use_parameter_through_an_alias_of_a_concept_application_resolves() {
     let source = r#"
-        use /std/{Nat, Show, Str};
+        use /std/{Nat, Show, Str}
         let ShowNat: Type = Show(Nat);
         let f(use ShowNat, n: Nat) -> Str => Show/show(n);
         /std/print(f(3))
@@ -212,7 +212,7 @@ fn a_use_parameter_through_an_alias_of_a_concept_application_resolves() {
 fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_declared() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         let shown(@A: Type, @s: Show(A), x: A) -> Str => "x";
         /std/print("unreachable")
         "#,
@@ -226,7 +226,7 @@ fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_de
     );
 
     let determined = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -251,9 +251,9 @@ fn an_implicit_parameter_at_a_concept_nothing_mentions_is_refused_where_it_is_de
 #[test]
 fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would() {
     let reduced = r#"
-        use /std/{Nat};
-        use /std/ops/{Eql};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/ops/{Eql}
+        use /std/Bool/{True, Holds}
         let _under(use Eql(Nat), x: Nat) -> Holds(x == x) => True/qed();
         /std/print("")
         "#;
@@ -264,8 +264,8 @@ fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would(
     );
 
     let guarded = r#"
-        use /std/{Nat, List};
-        use /std/ops/{Eql};
+        use /std/{Nat, List}
+        use /std/ops/{Eql}
         let _under(use Eql(Nat), x: Nat, y: Nat) -> Nat =>
             match x == y | true => List/get([1], y - x) | false => 0 end;
         /std/print("")
@@ -283,7 +283,7 @@ fn an_operator_under_a_local_premise_decides_nothing_the_carriers_witness_would(
 fn a_witness_applying_no_concept_is_refused_as_naming_none() {
     let refused = |declarations: &str| {
         error(&fill!(
-            "use /std/{Nat, Bool};\n${declarations}\n/std/print(\"\")\n",
+            "use /std/{Nat, Bool}\n${declarations}\n/std/print(\"\")\n",
             declarations
         ))
     };

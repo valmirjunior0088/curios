@@ -1,5 +1,5 @@
-use /std/{Str, Show, Spell};
-use /std/ops/{Eql};
+use /std/{Str, Show, Spell}
+use /std/ops/{Eql}
 
 --- Why a message is not read. Each is a reason a peer can be told: a server answers a refused request with the reply `Response/of_refusal` makes of it, and a client raises a refused reply as `http/Error/refused`, the refusal with it.
 pub induct Refusal: pub Type
@@ -21,7 +21,7 @@ pub induct Refusal: pub Type
 | timed_out()
 end
 
-pub use Refusal/*;
+pub use Refusal/*
 
 satisfy Eql(Refusal) {
     ..

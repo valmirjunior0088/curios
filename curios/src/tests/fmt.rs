@@ -22,7 +22,7 @@ fn names_parse_code(anf: &str) -> bool {
 fn print_partial_evaluation_reduces_residual() {
     // End-to-end residue guard for the staging stack on `Fmt/print("% is %")(name)(30)` with a *runtime* first argument. The ANF `evaluate` pass folds the closed prefix — the format-string parse (Parse combinators and the segment UTF-8 revalidation included) runs at compile time and `Fmt/print(lit)` reifies as the curried hole-filling closure over a constant `Fmt` spine. What stays runtime is exactly the runtime work: specialized `go_with` over the spine, the runtime `Str` slot (`Str/trim` and stdin UTF-8 validation through `classify`, shown by `Show(Str)` identity), and the `Nat` slot (`Show(Nat)` = `Nat/to_str`'s digit producer). The single-entry `go_with` spine is then contified into the entry, so the boundary is pinned by the surviving `Nat/to_str` digit producer together with the absence of the generic `Fmt/print` driver and the compile-time `Parse` combinators.
     let source = r#"
-        use /std/{Str, Bytes, Fmt, Io, Try, Proc};
+        use /std/{Str, Bytes, Fmt, Io, Try, Proc}
 
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!
@@ -69,7 +69,7 @@ fn print_partial_evaluation_reduces_residual() {
 fn print_runtime_args_specializes_spine() {
     // The mixed case: a literal format string with runtime hole arguments. The ANF `evaluate` pass folds the parse to a constant `Fmt` spine, and `specialize` unrolls `go_with` over it — the anf-optm module carries the minted spine items and neither the format-string parser nor the generic fold survives to codegen.
     let source = r#"
-        use /std/{Str, Bytes, Fmt, Io, Try, Proc};
+        use /std/{Str, Bytes, Fmt, Io, Try, Proc}
 
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!
@@ -119,7 +119,7 @@ fn print_err_formats_to_stderr() {
     // Same staging as `Fmt/print`, routed through `/std/print_err`. MockIo captures stdout and stderr concatenated in write order, so the ordering also shows the stderr write really happened between the stdout ones.
     assert_eq!(
         run(r#"
-        use /std/{Fmt, Io};
+        use /std/{Fmt, Io}
         let entry() -> /std/Io({}) =>
             let a = /std/print("before;")!;
             let b = Fmt/print_err("%: %;")("code")(3)!;
@@ -134,7 +134,7 @@ fn print_err_formats_to_stderr() {
 fn print_constant_args_collapses_at_anf() {
     // The fully-constant case: every input to `Fmt/print` is a literal, so the ANF `evaluate` pass runs the *entire* program at compile time and residualizes the one effect boundary — the formatted bytes reach the host write as one constant, the `Parse` combinator web and `Fmt`'s parser are pruned, and only the `/std/print` → `Handle/write` plumbing reaches codegen.
     let source = r#"
-        use /std/{Fmt};
+        use /std/{Fmt}
 
         Fmt/print("x = %, s = %\n")(42)("hello")
         "#;
@@ -217,7 +217,7 @@ fn a_format_past_the_evaluators_budget_still_prints() {
 #[test]
 fn runtime_args_leave_no_formatter_in_cps() {
     let source = r#"
-        use /std/{Fmt, Nat, List, Proc};
+        use /std/{Fmt, Nat, List, Proc}
         let entry() -> /std/Io({}) =>
             Fmt/print("count: %")(Nat/to_str(List/length(Proc/args()!)));
         entry()
@@ -237,7 +237,7 @@ fn runtime_args_leave_no_formatter_in_cps() {
 fn a_runtime_format_string_is_refused_by_its_written_type() {
     let refused = error(
         r#"
-        use /std/{Str, Fmt, Io, Try, Proc};
+        use /std/{Str, Fmt, Io, Try, Proc}
 
         let entry() -> /std/Io({}) =>
             match Try/run(Io/read(Proc/stdin, 1024))!

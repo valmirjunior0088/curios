@@ -1,5 +1,5 @@
 -- The `Option` and `Result` surface beyond `bind` and `map`: fallbacks, filtering, the conversions between them, and the proof-carrying `Option/get`.
-use /std/{Option, Result, Nat, Str, Eq, Test};
+use /std/{Option, Result, Nat, Str, Eq, Test}
 
 test option_fallbacks_filter_and_flatten =>
     let a: Option(Nat) = Option/some(1);

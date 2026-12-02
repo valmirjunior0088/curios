@@ -16,7 +16,7 @@ fn run_drains_a_real_child_through_the_scheduler() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io, Path, File, Proc};
+        use /std/{Str, Bytes, Option, Result, Show, Try, Io, Path, File, Proc}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
         let program() -> Try(Io, Io/Error, {}) =>
             let e = Proc/run(Proc/new("/bin/echo", ["hi"]), 0x[])!;
@@ -50,7 +50,7 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Show, Try, Io, Path, File, Proc};
+        use /std/{Show, Try, Io, Path, File, Proc}
         let program() -> Try(Io, Io/Error, {}) =>
             let e = Proc/run(Proc/of_bytes(Path/of_str("/bin/echo"), [0x[0xFF, 0x61]]), 0x[])!;
             File/write_all(Path/of_str("${path}"), e.stdout);
@@ -73,8 +73,8 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
 
 /// The children the programs below wait on and write to, each through the stream its pipe gives, and a mebibyte of `a` to write: past what a pipe holds, so a write to a child that has not read yet waits.
 const PIPED: &str = r#"
-    use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc};
-    use /std/time/{Duration};
+    use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc}
+    use /std/time/{Duration}
     let grown(b: Bytes, n: Nat) -> Bytes => match n | 0 => b | m + 1 => grown(0x[..b, ..b], m) end;
     let mebibyte: Bytes = grown(0x[0x61], 20);
     let started(s: Io/Scope, script: Str, stdin: Proc/Stdio, stdout: Proc/Stdio) -> Try(Io, Io/Error, Proc/Child) =>
@@ -233,7 +233,7 @@ fn linked(name: &str, body: &str) -> String {
     let (tree, outside, report) = (path("tree"), path("outside"), path("report"));
     let source = fill!(
         r#"
-        use /std/{Str, List, Show, Try, Io, Path, File, fs};
+        use /std/{Str, List, Show, Try, Io, Path, File, fs}
         let program() -> Try(Io, Io/Error, {}) =>
             let tree = Path/of_str("${tree}");
             let outside = Path/of_str("${outside}");

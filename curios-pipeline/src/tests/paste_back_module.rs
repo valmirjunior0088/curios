@@ -9,7 +9,7 @@ use {
 fn a_nested_modules_goal_is_spelled_by_what_that_module_imports() {
     // `use` binds to the end of the module it is written in and a nested module starts with nothing, so the root's `Nat` import does not reach `Inner`, and a root declaration is reached from there by its absolute path.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let double(n: Nat) -> Nat => n + n;
         pub mod Inner
             pub let t: ? = /double;
@@ -57,11 +57,11 @@ fn an_answer_naming_another_modules_own_declaration_is_declined() {
     // Unification unfolds `shown(n)` to `hidden(n) + 1` and solves the goal to `hidden(n)`, which only `Inner` names.
     let source = r#"
         mod Inner
-            use /std/{Nat};
+            use /std/{Nat}
             let hidden(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => hidden(k) end;
             pub let shown(n: Nat) -> Nat => hidden(n) + 1;
         end
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let below(@m: Nat, _e: Eq()(m + 1, m + 1)) -> Nat => m;
         pub let t(n: Nat) -> Nat => below(@?, Eq/refl(@Nat, @/Inner/shown(n)));
         /std/print("")
@@ -74,7 +74,7 @@ fn an_answer_naming_another_modules_own_declaration_is_declined() {
 fn a_goal_under_a_local_that_hides_an_import_is_spelled_past_it() {
     // `@Nat` binds a parameter over the import, so `Nat` written in the body is the local: the goal's type reads back as the declaration only by its absolute path.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let f: (@n: Nat, x: Nat) -> Nat = (@Nat, x) => let y: ? = x; y;
         /std/print("")
     "#;
@@ -142,7 +142,7 @@ fn every_public_standard_declaration_reads_back_by_its_absolute_path() {
 fn every_public_standard_declaration_reads_back_under_a_glob_import() {
     // `use /std/*` imports every top-level module and value, so each declaration is written through its module and every name in its type may be.
     let source = sweep(
-        "use /std/*;",
+        "use /std/*",
         |path| path.segments()[1..].join("/"),
         "print(\"\")",
     );

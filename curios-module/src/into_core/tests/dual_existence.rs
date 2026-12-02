@@ -9,10 +9,10 @@ fn use_of_dual_existence_registers_both() {
             pub mod X
                 pub let y : Type = Type;
             end
-            pub use X/{y};
+            pub use X/{y}
         end
         pub mod Bar
-            use /Foo/{y};
+            use /Foo/{y}
             pub let direct : Type = y;
             pub let via_path : Type = y;
         end
@@ -53,9 +53,9 @@ fn dual_use_lets_bare_name_resolve_to_binding() {
             pub mod X
                 pub let y : Type = Type;
             end
-            pub use X/{y};
+            pub use X/{y}
         end
-        use /Foo/{y};
+        use /Foo/{y}
         y
     "#);
 }
@@ -68,7 +68,7 @@ fn dual_use_lets_path_resolve_through_module() {
                 pub let y : Type = Type;
                 pub let q : Type = Type;
             end
-            pub use X/{y};
+            pub use X/{y}
         end
         Foo/y
     "#);
@@ -81,10 +81,10 @@ fn public_child_with_private_binding_imports_only_module() {
             pub mod X
                 pub let z : Type = Type;
             end
-            use X/{z};
+            use X/{z}
             let X : Type = z;
         end
-        use /Foo/{X};
+        use /Foo/{X}
         X/z
     "#);
 }
@@ -96,10 +96,10 @@ fn private_child_with_public_binding_imports_only_binding() {
             mod X
                 pub let z : Type = Type;
             end
-            use X/{z};
+            use X/{z}
             pub let X : Type = z;
         end
-        use /Foo/{X};
+        use /Foo/{X}
         X
     "#);
 }
@@ -111,9 +111,9 @@ fn use_of_dual_existence_from_outside_module() {
             pub mod X
                 pub let X : Type = Type;
             end
-            pub use X/{X};
+            pub use X/{X}
         end
-        use /Foo/{X};
+        use /Foo/{X}
         X
     "#);
 }
@@ -126,9 +126,9 @@ fn use_of_dual_existence_from_outside_qualifier_path() {
                 pub let X : Type = Type;
                 pub let q : Type = Type;
             end
-            pub use X/{X};
+            pub use X/{X}
         end
-        use /Foo/{X};
+        use /Foo/{X}
         X/q
     "#);
 }
@@ -142,10 +142,10 @@ fn rejects_use_when_both_sides_private() {
             mod X
                 pub let z : Type = Type;
             end
-            use X/{z};
+            use X/{z}
             let X : Type = z;
         end
-        use /Foo/{X};
+        use /Foo/{X}
         Type
     "#
         )
@@ -161,9 +161,9 @@ fn glob_on_dual_existence_imports_once() {
                 pub let X : Type = Type;
                 pub let q : Type = Type;
             end
-            pub use X/{X};
+            pub use X/{X}
         end
-        use /Foo/*;
+        use /Foo/*
         X/q
     "#);
 }

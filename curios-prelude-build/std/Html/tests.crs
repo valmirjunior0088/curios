@@ -1,6 +1,6 @@
 -- The HTML tree: what renders, what escapes, and what a read that consults no element name gives back.
-use /std/{Str, List, Option, Result, Test, Html};
-use /std/Html/{Attr};
+use /std/{Str, List, Option, Result, Test, Html}
+use /std/Html/{Attr}
 
 let page: Html =
     Html/document(

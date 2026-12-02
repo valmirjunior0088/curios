@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, List};
-use /std/Bool/{Holds};
+use /std/{Nat, Bool, List}
+use /std/Bool/{Holds}
 
 --- How a part claims its share of an axis.
 pub induct Constraint: pub Type
@@ -13,7 +13,7 @@ pub induct Constraint: pub Type
 | fill(weight: Nat, @positive: Holds(0 < weight))
 end
 
-pub use Constraint/*;
+pub use Constraint/*
 
 -- What `c` claims before anything is shared out.
 let claimed(avail: Nat, c: Constraint) -> Nat =>

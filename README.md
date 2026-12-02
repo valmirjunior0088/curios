@@ -33,7 +33,7 @@ pub struct Vec(T: Type, n: Nat): pub Type {
 That length is not a comment, and nobody has to remember to check it. Try telling the compiler that an empty vector holds one element, in `vector.crs`:
 
 ```crs
-use /std/{Nat, Vec};
+use /std/{Nat, Vec}
 
 pub let empty: Vec(Nat, 0) =
     Vec/nil();
@@ -102,7 +102,7 @@ That gives you a whole package, and the manifest declares the two things a packa
 
 ```crs
 -- lib.crs
-use /std/{Str};
+use /std/{Str}
 
 pub let message: Str =
     "Hello, world!";
@@ -110,8 +110,8 @@ pub let message: Str =
 
 ```crs
 -- exe.crs
-use /std/{Fmt};
-use /hello/{message};
+use /std/{Fmt}
+use /hello/{message}
 
 Fmt/print("%\n")(message)
 ```

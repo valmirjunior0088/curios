@@ -1,7 +1,7 @@
-pub use /sys/List/{set};
+pub use /sys/List/{set}
 
-use /std/{List, Nat, Eq, prove};
-use /std/Bool/{Holds};
+use /std/{List, Nat, Eq, prove}
+use /std/Bool/{Holds}
 
 --- An update keeps the length, by reduction: the measure passes through it.
 pub let length(

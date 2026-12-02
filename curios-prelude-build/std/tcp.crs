@@ -1,16 +1,16 @@
 --- A host and a port as the address the socket operations take.
 pub mod resolve;
-pub use resolve/{let resolve};
+pub use resolve/{let resolve}
 
 --- A connected socket: connecting it into a scope, and reading and writing it.
 pub mod Socket;
 
 --- A bound, listening socket, and the accept loop written over it.
 pub mod Listener;
-pub use Listener/{let Listener};
+pub use Listener/{let Listener}
 
-use /std/{Try, Io};
-use /std/internal/{Handle};
+use /std/{Try, Io}
+use /std/internal/{Handle}
 
 -- Declared here and not in its module, so that a listener builds one and nothing outside this subtree does.
 --- A connected socket, read and written as a stream.

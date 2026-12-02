@@ -7,8 +7,8 @@ use crate::test_support::*;
 fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Byte, Bytes, Str, Char, List, Option};
-        use /std/Bool/{True};
+        use /std/{Nat, Byte, Bytes, Str, Char, List, Option}
+        use /std/Bool/{True}
 
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
@@ -56,7 +56,7 @@ fn an_implicit_solves_through_a_binding_whose_value_discharges_a_bound_in_an_arm
 fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
 
         induct Shape: Type
         | leaf() | node(a: Shape, b: Shape)
@@ -84,7 +84,7 @@ fn an_implicit_solves_in_an_arm_that_specializes_the_hypothesis_it_names() {
 
 /// The size records of the test above, with `build` over them, for the arms below that re-type `z` by other routes.
 const SIZES: &str = r#"
-    use /std/{Nat, Vec};
+    use /std/{Nat, Vec}
 
     induct Shape: Type
     | leaf() | node(a: Shape, b: Shape)
@@ -164,8 +164,8 @@ fn an_implicit_solves_in_an_arm_over_a_let_bound_scrutinee() {
 fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Bool, List, Vec};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Bool, List, Vec}
+        use /std/Bool/{True, False, Holds}
 
         induct S: Type
         | ok()
@@ -212,9 +212,9 @@ fn an_implicit_solves_through_an_arm_whose_guard_it_meets_respelled() {
 #[test]
 fn an_implicit_born_in_an_arm_is_solved_under_the_arms_guard() {
     let output = run(r#"
-        use /std/{Bytes, Byte, Nat, Eq, print};
-        use /std/Bool/{True};
-        use /std/ops/{Eql};
+        use /std/{Bytes, Byte, Nat, Eq, print}
+        use /std/Bool/{True}
+        use /std/ops/{Eql}
 
         let probe(b: Bytes, k: Nat, f: Byte, P: (Byte) -> Type, lead: P(f), fallback: Nat, consume: (x: Byte, P(x)) -> Nat) -> Nat =>
             match k < Bytes/length(b)
@@ -238,8 +238,8 @@ fn an_implicit_born_in_an_arm_is_solved_under_the_arms_guard() {
 #[test]
 fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
     let output = run(r#"
-        use /std/{Bool, Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Nat, Str, print}
+        use /std/Bool/{Holds}
 
         induct W: (Bool) -> pub Type
         | mk(b: Bool): (b)
@@ -265,7 +265,7 @@ fn an_implicit_born_outside_an_arm_is_solved_without_its_guard() {
 #[test]
 fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_it() {
     let output = run(r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io};
+        use /std/{Str, Bytes, Option, Result, Show, Try, Io}
 
         let program(r: Result(Io/Error, Bytes)) -> Try(Io, Io/Error, Str) =>
             let read =
@@ -293,7 +293,7 @@ fn an_implicit_born_under_an_arms_binder_is_re_expressed_over_the_match_to_type_
 #[test]
 fn an_elided_element_type_is_restricted_like_an_implicit_to_type_the_match() {
     let output = run(r#"
-        use /std/{Str, List, print};
+        use /std/{Str, List, print}
 
         let first(raw: List(Str)) -> Str =>
             let xs = match raw | [] => [] | [_, .._] => [] end;

@@ -1,7 +1,7 @@
-use /std/{Bytes, Result, Io};
-use /std/Io/{Reader};
-use /std/tcp/{Socket};
-use /std/http/{Limits, Refusal, Framing, read};
+use /std/{Bytes, Result, Io}
+use /std/Io/{Reader}
+use /std/tcp/{Socket}
+use /std/http/{Limits, Refusal, Framing, read}
 
 --- The body `framing` delimits, read through `r`, or how it went unread. A body framed by the close is whole when the peer closes; any other the peer closes on is cut short, and what stopped the reading holds the content that had arrived: the octets of a stated length, the whole chunks of a chunked body.
 pub let body(

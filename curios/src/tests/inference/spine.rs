@@ -8,7 +8,7 @@ use {crate::test_support::*, curios_common::fill};
 fn program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Str, List, print};
+        use /std/{Nat, Bool, Str, List, print}
         let rest(xs: List(Nat)) -> List(Nat) => match xs | [] => [] | [_, ..t] => t end;
         let head(xs: List(Nat)) -> Nat => match xs | [] => 0 | [h, ..t] => h end;
         induct Tagged: (List(Nat)) -> Type | tag(xs: List(Nat)): (xs) end
@@ -166,7 +166,7 @@ fn two_recursions_spines_that_give_an_implicit_two_values_refuse_the_call() {
 #[test]
 fn a_constructors_index_is_not_taken_from_a_recursions_spine_at_a_cons() {
     let source = r#"
-        use /std/{List, Nat, Option, Eq, print};
+        use /std/{List, Nat, Option, Eq, print}
         let flat(l: List(Option(Nat))) -> List(Nat) =>
             match l | [] => [] | [o, ..rest] => [..flat(rest), ..match o | none() => [] | some(n) => [n] end] end;
         induct Lay: (List(Option(Nat))) -> Prop

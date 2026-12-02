@@ -167,7 +167,7 @@ fn arena_erasure_handles_deep_input_on_the_default_stack() {
 #[test]
 fn a_method_call_erases_to_the_projection_it_is() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub concept Twice(A: Type): pub Type {
             twice(A) -> A,
         }
@@ -192,7 +192,7 @@ fn a_method_call_erases_to_the_projection_it_is() {
 }
 
 /// A unit of two values its erasure gives up on: `counted`, a count down by a definition the certifier judges total, and `climbed`, a count up to a bound by one it does not, reached through `outer`.
-const COUNTS: &str = "use /std/{Nat};
+const COUNTS: &str = "use /std/{Nat}
 
 let count(n: Nat, acc: Nat) -> Nat =>
     match n

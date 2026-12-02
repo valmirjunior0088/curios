@@ -1,6 +1,6 @@
 -- The rule is the free-monoid carriers', so a list's fold has it as `Nat`'s does.
-use /std/{Nat, List};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat, List}
+use /std/Bool/{True, False, Holds}
 
 let f(xs: List(Nat), h: Holds(List/len(xs) == 2)) -> False =>
     match xs

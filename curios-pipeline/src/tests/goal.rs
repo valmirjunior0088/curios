@@ -67,7 +67,7 @@ fn a_prelude_signature_is_reported_under_the_names_it_was_written_with() {
 fn pinned_through_the_expected_type_reports_the_pin() {
     // `id ? true` checked against `/std/Bool`: the turnaround pins the type argument `?` to `Bool` through the expected type (a type-level pin), and the goal report names that solution.
     let source = r#"
-        use /std/{Bool};
+        use /std/{Bool}
         let id(A : Type, a : A) -> A => a;
         let subject : /std/Bool = id(?, true);
         /std/Io/pure(())
@@ -86,7 +86,7 @@ fn pinned_through_the_expected_type_reports_the_pin() {
 fn unconstrained_goal_reports_undetermined() {
     // `let m : Nat = ? in m`: nothing constrains the value of `?`, so the goal report shows its type but no solution.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let m : Nat = ?;
         /std/Io/pure(())
     "#;
@@ -106,7 +106,7 @@ fn unconstrained_goal_reports_undetermined() {
 fn report_includes_the_local_scope() {
     // The goal sits under `x`'s binder, so the Γ frozen at its birth — just that binder — appears in the report.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(x : Nat) -> Nat => ?;
         let subject : /std/Nat = f(1);
         /std/Io/pure(())
@@ -140,7 +140,7 @@ fn goal_in_synthesis_position_reports_a_meta_type() {
 fn several_goals_report_together_in_declaration_order() {
     // Two written goals in different declarations: one elaboration reports both — in declaration order — instead of stopping at the first.
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let m : Nat = ?;
         let b : Bool = ?;
         /std/Io/pure(())
@@ -166,7 +166,7 @@ fn several_goals_report_together_in_declaration_order() {
 fn item_and_entrypoint_tail_goals_share_one_batch() {
     // A goal in a declaration and a goal in the entrypoint tail: both land in the same report.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let m : Nat = ?;
         let subject : /std/Nat = /std/Nat/add(m, ?);
         /std/Io/pure(())
@@ -185,7 +185,7 @@ fn item_and_entrypoint_tail_goals_share_one_batch() {
 fn solved_and_unsolved_goals_share_one_batch() {
     // An unconstrained goal and a solved one: the batch keeps each entry's own verdict — no solution line for the first, `? = Nat` for the second.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let id(A : Type, a : A) -> A => a;
         let m : Nat = ?;
         let subject : /std/Nat = id(?, 5);
@@ -211,7 +211,7 @@ fn solved_and_unsolved_goals_share_one_batch() {
 fn each_goal_in_a_batch_names_its_binders_as_written() {
     // Two items each bind `n`. The rename map is per report, so both goals say `n`; a batch-wide map would suffix the second `n2` — a collision with a binder from a goal this one cannot see.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let first(n : Nat) -> Nat => ?;
         let second(n : Nat) -> Nat => ?;
         /std/print("")
@@ -231,7 +231,7 @@ fn each_goal_in_a_batch_names_its_binders_as_written() {
 fn types_spell_operators_as_infix_not_witness_projections() {
     // The concept-dispatch rebuild (`a + b` ≙ a witness projection call — `elaborate_infix`) folds back to its source spelling in reports, nested operands parenthesized, and no anonymous witness name leaks.
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let claim : Eq()((1 + 2) * 3, 9) = ?;
         /std/Io/pure(())
     "#;
@@ -247,7 +247,7 @@ fn types_spell_operators_as_infix_not_witness_projections() {
 fn a_hole_where_a_congruences_function_belongs_reports_as_a_goal_with_its_obligation() {
     // Pasting the refinement above: `?f(double(p))` against `double(p) + 2` is a metavariable-headed application against a value, which has no imitation to try but no refutation either — a constant solution could exist. A survivor held up by written goals alone is the goals' own report — neither a hard `type mismatch` telling the author the program is wrong nor a postponed-conversion error: the batch names the hole, its type, and — as `? such that` lines — the conversions it has to make true, which is what tells the author `f` sends `double(p)` to `double(p) + 2`. A program with a goal in it never compiles, so the surrendered conversion is never unchecked; the classification is incomplete, not failure.
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let double(n : Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
         let double_correct(n : Nat) -> Eq()(double(n), n * 2) =>
             match n
@@ -291,7 +291,7 @@ fn typecheck_rejects_a_goal() {
     // `zonk` is included in the fast path, so a written goal is still reported — type-checking is fully validated even though lowering is skipped.
     let error = typecheck(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let m : Nat = ?;
         /std/Io/pure(())
         "#,

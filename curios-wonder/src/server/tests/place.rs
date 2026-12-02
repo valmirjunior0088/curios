@@ -28,8 +28,8 @@ fn a_members_hover_shows_it_within_its_owner() {
 #[test]
 fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
     const SELECTED: &str =
-        "use /std/{Nat, print};\nlet one: Nat = 1;\nlet two: Nat = one;\nprint(\"\")\n";
-    const GLOBBED: &str = "use /std/*;\nlet one: Nat = 1;\nprint(\"\")\n";
+        "use /std/{Nat, print}\nlet one: Nat = 1;\nlet two: Nat = one;\nprint(\"\")\n";
+    const GLOBBED: &str = "use /std/*\nlet one: Nat = 1;\nprint(\"\")\n";
     let hover = |program: &str, written: &str| {
         let offset = program.rfind(written).expect("the program writes it");
         let (answer, _) =
@@ -40,14 +40,14 @@ fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
 
     let selected = hover(SELECTED, "Nat = one");
     assert!(
-        selected.ends_with("\n\n```curios\nuse /std/{Nat, print};\n```"),
+        selected.ends_with("\n\n```curios\nuse /std/{Nat, print}\n```"),
         "{selected}"
     );
     let declared = hover(SELECTED, "one;");
     assert!(!declared.contains("use "), "{declared}");
     let globbed = hover(GLOBBED, "Nat");
     assert!(
-        globbed.ends_with("\n\n```curios\nuse /std/*;\n```"),
+        globbed.ends_with("\n\n```curios\nuse /std/*\n```"),
         "{globbed}"
     );
 }
@@ -56,7 +56,7 @@ fn a_bare_names_hover_ends_on_the_line_that_brought_it() {
 #[test]
 fn a_place_answers_alike_through_both_transports() {
     const PROGRAM: &str =
-        "use /std/{Nat, print};\nlet one: Nat = 1;\nlet two: Nat = one + 1;\nprint(\"\")\n";
+        "use /std/{Nat, print}\nlet one: Nat = 1;\nlet two: Nat = one + 1;\nprint(\"\")\n";
     let held = checked_program(PROGRAM);
 
     for (line, text) in PROGRAM.lines().enumerate() {
@@ -104,7 +104,7 @@ fn a_place_answers_alike_through_both_transports() {
 #[test]
 fn a_resolved_word_answers_alike_through_both_transports() {
     const PROGRAM: &str = "\
-use /std/{Nat, Show, print};
+use /std/{Nat, Show, print}
 struct Pair: Type {
     first: Nat,
 }
@@ -168,7 +168,7 @@ pub mod Shapes
     | red()
     end
 end
-use /Shapes/{Colour};
+use /Shapes/{Colour}
 let picked: Colour = Colour/red();
 /std/print(\"\")
 ";
@@ -332,7 +332,7 @@ fn a_place_no_file_holds_is_no_location_an_editor_is_handed() {
 /// A concept's and a type's witnesses are where they are written, read off the name at either, and a method's name, which is neither, answers none. Mutation-checked: answering where the declaration itself is written, as definition does, the concept's name answers the concept.
 #[test]
 fn a_concept_and_a_type_answer_the_witnesses_they_take_part_in() {
-    let program = "use /std/{Str};\n\npub concept Named(A: Type): pub Type {\n    name(A) -> Str,\n}\n\npub struct Point: Type {\n    x: Str,\n}\n\nsatisfy Named(Point) {\n    name = (p) => p.x,\n}\n\n/std/print(Named/name(Point { x = \"here\" }))\n";
+    let program = "use /std/{Str}\n\npub concept Named(A: Type): pub Type {\n    name(A) -> Str,\n}\n\npub struct Point: Type {\n    x: Str,\n}\n\nsatisfy Named(Point) {\n    name = (p) => p.x,\n}\n\n/std/print(Named/name(Point { x = \"here\" }))\n";
     let checked = checked_program(program);
     let head = program
         .find("Named(Point)")

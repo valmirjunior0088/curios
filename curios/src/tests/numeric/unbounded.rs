@@ -338,7 +338,7 @@ fn folded_and_executed_float_laws_hold_where_they_are_most_fragile() {
 fn a_reassociated_product_agrees_with_the_written_one() {
     let program = |combine: &str| {
         fill!(
-            "use /std/{Nat, Bool, Fmt, List, Proc};\n\
+            "use /std/{Nat, Bool, Fmt, List, Proc}\n\
              let k(n: Nat) -> Nat => match n == 1 | true => 0 | false => 65536 end;\n\
              let prod(n: Nat) -> Nat =>\n\
              match n | 0 => 1 | p + 1 => ${combine} end;\n\
@@ -440,7 +440,7 @@ fn a_folded_literal_past_the_i31_materializes_as_its_value() {
 fn a_closed_computation_folds_at_the_theory_s_width() {
     // The erased carriers are unbounded, so a fold answers what Core answers: what this demonstrates is that the fold and the theory agree.
     assert_eq!(
-        run("use /std/{Nat, Io}; /std/print(Nat/to_str(1073741824 + 1073741824))"),
+        run("use /std/{Nat, Io} /std/print(Nat/to_str(1073741824 + 1073741824))"),
         b"2147483648"
     );
 }
@@ -461,7 +461,7 @@ fn a_literal_divisor_sees_through_a_symbolic_dividend() {
     // `/` and `%` join the floor seam `+`, `-`, and `*` already share, so a literal divisor reduces against an open term. Two unconditional laws do it: the floor law peels the whole divisors a literal floor certainly carries, and the split divides out a scaled symbol when every other summand is bounded below the divisor — which is exactly the shape a base-256 encoding produces, and what makes one provably injective.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Byte, Eq, Io};
+        use /std/{Nat, Byte, Eq, Io}
         -- The split: `b` cannot carry, because its carrier bounds it at 255.
         let hi : (x : Nat, b : Byte) -> Eq()((256 * x + Byte/to_nat(b)) / 256, x) =
             (x, b) => Eq/refl();
@@ -484,7 +484,7 @@ fn a_literal_divisor_sees_through_a_symbolic_dividend() {
 fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     // Closed: the comparison reduces, so the proof is written nowhere.
     let output = run(r#"
-        use /std/{Byte, Nat, Str};
+        use /std/{Byte, Nat, Str}
         /std/print(Nat/to_str(Byte/to_nat(Nat/to_byte(72))))
         "#);
     assert_eq!(output, b"72");
@@ -493,7 +493,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Str, Option, Io, Try, Proc};
+        use /std/{Byte, Bytes, Nat, Str, Option, Io, Try, Proc}
         let entry() -> /std/Io({}) =>
             let bytes = match Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
@@ -514,7 +514,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
 
     // Past the bound the proof has no inhabitant, so the literal is refused where it is written.
     assert!(
-        typecheck_within(DEFAULT_BUDGET, "use /std/{Nat}; Nat/to_byte(256)").is_err(),
+        typecheck_within(DEFAULT_BUDGET, "use /std/{Nat} Nat/to_byte(256)").is_err(),
         "an out-of-range conversion typechecks nowhere"
     );
 }
@@ -525,7 +525,7 @@ fn nat_to_byte_inverts_to_nat_and_refuses_the_bound() {
 #[test]
 fn bytes_of_nat_is_minimal_least_significant_first() {
     let output = run(r#"
-        use /std/{Bytes, Byte, Nat, Str, List};
+        use /std/{Bytes, Byte, Nat, Str, List}
         let probe(n: Nat) -> Str =>
             let b = Bytes/of_nat(n);
             Str/concat(
@@ -545,7 +545,7 @@ fn bytes_of_nat_is_minimal_least_significant_first() {
 fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
     assert_eq!(
         run(r#"
-        use /std/{Flt, Str, Eq, Bool};
+        use /std/{Flt, Str, Eq, Bool}
         let compares_equal: Eq()(Flt/eql(+0.0, -0.0), true) = Eq/refl();
         /std/print(Str/concat(Flt/to_str(+0.0), Flt/to_str(-0.0)))
         "#),
@@ -555,7 +555,7 @@ fn the_two_zeros_stay_distinct_terms_while_comparing_equal() {
     assert!(
         typecheck(
             r#"
-        use /std/{Flt, Eq};
+        use /std/{Flt, Eq}
         let same: Eq()(+0.0, -0.0) = Eq/refl();
         /std/print("")
         "#

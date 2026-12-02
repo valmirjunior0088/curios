@@ -9,7 +9,7 @@ use super::test_support::*;
 fn a_field_of_a_payload_tuple_is_below_its_value() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Expr: Type
         | lit(Nat)
@@ -40,7 +40,7 @@ fn a_field_of_a_payload_tuple_is_below_its_value() {
 fn a_field_of_a_parameters_structure_is_below_the_parameter() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         struct Two(A: Type): Type {
             first: A,
@@ -78,7 +78,7 @@ fn a_field_of_a_parameters_structure_is_below_the_parameter() {
 fn a_field_of_a_proof_record_is_below_the_record() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         induct Even: (Nat) -> Prop
         | zero(): (0)
@@ -108,7 +108,7 @@ fn a_field_of_a_proof_record_is_below_the_record() {
 fn a_field_of_a_record_built_around_the_argument_is_no_descent() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Expr: Type
         | lit(Nat)
@@ -141,7 +141,7 @@ fn a_field_of_a_record_built_around_the_argument_is_no_descent() {
 fn a_field_of_a_binder_a_summary_bounds_is_below_what_the_binder_is_below() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Expr: Type
         | lit(Nat)
@@ -174,7 +174,7 @@ fn a_field_of_a_binder_a_summary_bounds_is_below_what_the_binder_is_below() {
 fn a_chain_of_projections_of_record_literals_is_the_field_it_reaches() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Expr: Type
         | lit(Nat)
@@ -210,7 +210,7 @@ fn a_chain_of_projections_of_record_literals_is_the_field_it_reaches() {
 fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
     control(
         r#"
-        use /std/{Bool, Eq};
+        use /std/{Bool, Eq}
 
         induct Tower: Prop
         | base()
@@ -243,7 +243,7 @@ fn a_field_of_the_proposition_matched_is_below_the_proof_it_was_taken_from() {
 fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     control(
         r#"
-        use /std/{Option};
+        use /std/{Option}
 
         struct S: Type { next: Option(S) }
 
@@ -266,7 +266,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
 fn a_record_holding_itself_through_fields_alone_is_refused() {
     let control = control(
         r#"
-        use /std/{Bool, List, Option};
+        use /std/{Bool, List, Option}
 
         struct S: Type { next: Option(S) }
 
@@ -308,7 +308,7 @@ fn a_record_holding_itself_through_fields_alone_is_refused() {
 fn the_librarys_json_encoder_is_reached_by_a_type() {
     control(
         r#"
-        use /std/{Json, Str, Bool};
+        use /std/{Json, Str, Bool}
 
         let Short(j: Json) -> /std/Bool/True =>
             match Str/length(Json/encode(j)) == 0 | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;

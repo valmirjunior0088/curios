@@ -13,7 +13,7 @@ use {
 };
 
 /// A total function, one that recurses without descending — a single-member `rec` group, since its body names itself — and a value reaching the first.
-const SOURCE: &str = "use /std/{Nat};
+const SOURCE: &str = "use /std/{Nat}
 
 pub let double(n: Nat) -> Nat => n + n;
 
@@ -23,7 +23,7 @@ pub let twice: Nat = double(2);
 ";
 
 /// Each way an item's recursion fails to descend, and each way a definition is partial with its own recursion descending: a group of two whose calls come back to where they started, a definition enclosing a group that calls itself unchanged, a definition reaching one that loops, and one calling a host row that never returns.
-const VERDICTS: &str = "use /std/{Nat, Byte, Io};
+const VERDICTS: &str = "use /std/{Nat, Byte, Io}
 
 pub let looping(n: Nat) -> Nat => sibling(n + 1)
 pub and sibling(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => looping(k) end;
@@ -40,7 +40,7 @@ pub let quits(b: Byte) -> Io(Nat) => abort(b);
 ";
 
 /// A type named by a value typed at it, a value that names neither, and a family whose one constructor takes it.
-const READING: &str = "use /std/{Nat};
+const READING: &str = "use /std/{Nat}
 
 pub let Count: Type = Nat;
 
@@ -290,7 +290,7 @@ fn the_restored_prelude_carries_a_record_covering_every_definition() {
 /// A record speaks of an item's evaluation, the functions nested in it included, and of no performance and no machinery ([`curios_anf::Role`]), so the check runs by role and by name: no function that performs a description or runs one is marked, though the crossing `Proc/args` reaches puts machinery in an item the prelude classifies total; of the definitions `subject` reaches, which the entry prints, the total one is marked with the loop it defines, and its partial one with its loop is not; and the prelude contributes marks at all. Mutation-checked: marking from no unit's record in scope fails the prelude's half, marking only the functions a name is bound to fails the nested loop's, and marking whatever the role fails the machinery's.
 #[test]
 fn a_sealed_program_marks_its_functions_from_the_certifiers_records() {
-    let source = "use /std/{Nat, List, Proc};
+    let source = "use /std/{Nat, List, Proc}
 
 let double(n: Nat) -> Nat =>
     let halve(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => halve(j, acc + 2) end;

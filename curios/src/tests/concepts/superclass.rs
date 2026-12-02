@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn superclass_projection_resolves() {
     let source = r#"
-        use /std/{Nat, Bool, Ordering};
+        use /std/{Nat, Bool, Ordering}
         pub concept Equal(A : Type) : pub Type {
             eql(A, A) -> Bool
         }
@@ -32,8 +32,8 @@ fn superclass_projection_resolves() {
 #[test]
 fn prelude_ord_superclass_projects() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/ops/{Eql, Ord};
+        use /std/{Nat, Bool}
+        use /std/ops/{Eql, Ord}
         pub let equal(@A : Type, use Ord(A), x : A, y : A) -> Bool => Eql/eql(x, y);
         let n : Nat = 4;
         /std/print(Bool/to_str(equal(n, n)))
@@ -46,8 +46,8 @@ fn prelude_ord_superclass_projects() {
 #[test]
 fn higher_kinded_superclass_projects() {
     let source = r#"
-        use /std/{Nat, Str, Option};
-        use /std/ops/{Monad};
+        use /std/{Nat, Str, Option}
+        use /std/ops/{Monad}
         pub concept MonadPlus(M : (Type) -> Type) : Type {
             use Monad(M),
             empty(@A : Type) -> M(A)
@@ -68,7 +68,7 @@ fn higher_kinded_superclass_projects() {
 #[test]
 fn a_superclass_edge_is_in_scope_for_a_later_field_type() {
     let source = r#"
-        use /std/{Bytes, Eq, Str};
+        use /std/{Bytes, Eq, Str}
         pub concept Encoded(A : Type) : pub Type {
             encode(A) -> Bytes
         }
@@ -92,8 +92,8 @@ fn a_superclass_edge_is_in_scope_for_a_later_field_type() {
 #[test]
 fn a_superclass_edge_is_reached_by_no_label() {
     let projected = r#"
-        use /std/{Nat, Bool, Str, print};
-        use /std/ops/{Eql, Ord};
+        use /std/{Nat, Bool, Str, print}
+        use /std/ops/{Eql, Ord}
         let peek(@A: Type, o: Ord(A)) -> Eql(A) => o._super0;
         print("no")
         "#;
@@ -103,7 +103,7 @@ fn a_superclass_edge_is_reached_by_no_label() {
     assert!(message.contains("no field"), "got: {message}");
 
     let declared = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Base(A: Type): pub Type {
             base: Nat
         }
@@ -128,7 +128,7 @@ fn a_superclass_edge_is_reached_by_no_label() {
 #[test]
 fn a_literals_law_is_stated_over_the_superclass_it_writes() {
     let source = r#"
-        use /std/{Nat, Bytes, Hash};
+        use /std/{Nat, Bytes, Hash}
         let flat: Hash(Nat) = Hash { hash(n) => 0x[] };
         let _forged: Hash/Key(Nat) = Hash/Key { use flat, use _, mono = Nat/hash/mono };
         /std/print("")
@@ -147,7 +147,7 @@ fn a_literals_law_is_stated_over_the_superclass_it_writes() {
 #[test]
 fn an_ambiguous_superclass_names_the_premises_it_is_reached_from() {
     let source = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         concept Pretty(T: Type): Type { use Show(T), }
         concept Loud(T: Type): Type { use Show(T), }
         pub let say(@T: Type, use Pretty(T), use Loud(T), x: T) -> Str => Show/show(x);

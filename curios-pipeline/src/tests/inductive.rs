@@ -6,7 +6,7 @@ use {super::test_support::*, curios_surface::Entrypoint};
 fn a_goal_mentioning_a_type_param_lowers() {
     // `pick` is polymorphic in `A`, and the `match c` has nothing expected of it. Its goal metavariable is solved to `A` — a binder local to `pick`'s telescope. zonk must realign that solution to the enclosing binders when it splices it back in; otherwise `A` dangles as a free var after the module is re-closed and `erase` rejects it with `unbound variable`. Guards zonk's binder realignment.
     let source = r#"
-        use /std/{Bool};
+        use /std/{Bool}
         let pick(A : Type, a : A, b : A, c : Bool) -> A =>
             match c
             | false => a
@@ -23,7 +23,7 @@ fn a_goal_mentioning_a_type_param_lowers() {
 fn projection_through_a_stuck_inductive_payload_lowers() {
     // `Fmt/print`'s return type is `format_type_with({}, parse(s))`, so erasing `print` evaluates `parse(s)` at compile time with a *symbolic* `s`. The `Parse` combinator's result is a `Result` inductive whose discriminant is therefore stuck, and the inlined `success` payload is reached by a projection. `erase` must lower that projection through the neutral payload `match` (every variant carries the field at the same index) instead of demanding a literal `TupleType`. Guards the projection lowering; without it this panics `erase: projected a non-tuple/struct`.
     let source = r#"
-        use /std/{Fmt, Bytes};
+        use /std/{Fmt, Bytes}
         Fmt/print("% is %")("a")(1)
     "#;
 
@@ -34,8 +34,8 @@ fn projection_through_a_stuck_inductive_payload_lowers() {
 fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
     // `Result/success((a, a))` checked against a known `Result(...)`. The tuple is an introduction form whose parameter type is the inserted implicit `?A`, so it can't be checked until `?A` is known. Elaboration postpones it, unifies the result against the expected `Result` — solving `?A` (the success type, which the tuple's own result witnesses) and the *phantom* `?E` (the failure type, carried only by the expected type) — then re-checks the tuple. Guards the result-directed argument order in `elaborate_apply`; without it this fails "unexpected tuple where the unexpected tuple".
     let source = r#"
-        use /std/{Result};
-        use /std/{Nat};
+        use /std/{Result}
+        use /std/{Nat}
         let f(a : Nat) -> Result(Nat, { Nat, Nat }) =>
             Result/success((a, a));
         let r : Result(Nat, { Nat, Nat }) = f(7);
@@ -46,7 +46,7 @@ fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
 
     // In infer position nothing pins the holes, so the postponed tuple is re-checked against a still-unsolved metavar and rejected — graceful degradation, no new acceptance of un-annotated constructors. The infer position is a typeless local `let`: the entrypoint tail is always checked.
     let unpinned = r#"
-        use /std/{Result};
+        use /std/{Result}
         let bad = Result/success((1, 1));
         /std/Io/pure(())
     "#;
@@ -58,8 +58,8 @@ fn checked_constructor_postpones_a_tuple_under_a_holed_type_arg() {
 fn match_arm_arity_is_checked_statically() {
     // Each arm's binder count is checked against the constructor's registry telescope at elaboration time.
     let source = r#"
-        use /std/{Result};
-        use /std/{Nat, Bytes};
+        use /std/{Result}
+        use /std/{Nat, Bytes}
         let f(r : Result(Nat, Bytes)) -> Nat =>
             match r
             | success(value, extra) => value
@@ -80,7 +80,7 @@ fn match_arm_arity_is_checked_statically() {
 fn non_pub_inductive_constructors_are_usable_in_the_declaring_module() {
     // Constructors are exactly as visible as their inductive: a non-`pub` inductive is module-local but fully usable where it is declared.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Opt : Type
         | none()
         | some(Nat)
@@ -114,7 +114,7 @@ fn non_pub_inductive_constructors_stay_private_across_modules() {
 fn match_on_a_non_inductive_scrutinee_is_rejected_directly() {
     // Matching inductive constructors on a non-inductive value reports the real problem rather than a downstream projection error.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         match 7
         | success(value) => value
         end
@@ -132,8 +132,8 @@ fn match_on_a_non_inductive_scrutinee_is_rejected_directly() {
 fn new_style_inductive_match_lowers_end_to_end() {
     // The same program with correct arities compiles through to wasm: the `Result` declaration takes the intrinsic-inductive path (InductiveType / Variant / InductiveMatch) and erases to its runtime shape.
     let source = r#"
-        use /std/{Result};
-        use /std/{Nat, Bytes};
+        use /std/{Result}
+        use /std/{Nat, Bytes}
         let f(r : Result(Bytes, Nat)) -> Nat =>
             match r
             | success(value) => value
@@ -150,7 +150,7 @@ fn new_style_inductive_match_lowers_end_to_end() {
 fn indexed_inductive_declares_constructs_and_matches() {
     // Indexed inductives, end to end: an indexed `Vec` declares (head index telescope, named/`@` payload binders, per-case targets), constructs with `@T`/`@m` inferred — `Nat/succ(?m)` unifies against the annotation's `2` — and matches at a goal that names no index (Rung 0: arms are typed from the constructor telescopes; indices ride along), lowering through to wasm.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -172,7 +172,7 @@ fn indexed_inductive_declares_constructs_and_matches() {
 fn indexed_inductive_without_params_and_unnamed_index_lowers() {
     // The head's index names are optional (`: (Nat)`), and an inductive can be indexed without being parameterized. Targets are arbitrary index expressions — here distinct literals — and conversion compares them pointwise: `Tag(7)` accepts `Tag/b` and the match dispatches on the tag as ever.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Tag : (Nat) -> Type
         | a() : (0)
         | b() : (7)
@@ -192,7 +192,7 @@ fn indexed_inductive_without_params_and_unnamed_index_lowers() {
 fn indexed_inductive_goal_reads_the_index() {
     // The goal `Vec(T)(Nat/add(n, m))` names the length index; each arm checks against the goal at that case's target index (`0` for nil, `Nat/succ(j)` for cons), and the whole match at the scrutinee's actual index. The cons arm converges via `Nat/add`'s definitional successor peeling.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -218,7 +218,7 @@ fn index_refinement_learns_inside_the_arm() {
     // - `sym` is J-style elimination at its goal alone;
     // - `f`'s nil arm uses a hypothesis demanding `Vec(T)(0)` — legal because the arm refines `n := 0`.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -271,7 +271,7 @@ fn empty_inductive_lowers_and_vacuous_match_eliminates_it() {
 fn inversion_prunes_impossible_arms_and_solves_binders() {
     // Inversion: at `Vec(T)(Nat/succ(n))` the nil arm's target `0` clashes definitely with the successor spine, so the arm is omitted — checker-verified, no `impossible` keyword — and erase fills its dispatch slot with an unreachable body. In the cons arm the unifier decomposes `Nat/succ(n) ~ Nat/succ(j)` and pins `j := n`, which is what types `xs : Vec(T)(j)` at the declared `Vec(T)(n)`.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -297,7 +297,7 @@ fn inversion_prunes_impossible_arms_and_solves_binders() {
 fn impossible_inductive_arm_lowers_to_unreachable() {
     // The element is read at run time so the scrutinee stays runtime — a fully-constant vector would be folded whole by ANF's `evaluate` pass, and the pruned arm would never reach the lowering this pins.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -329,7 +329,7 @@ fn impossible_inductive_arm_lowers_to_unreachable() {
 fn omission_requires_a_definite_clash() {
     // An opaque index proves nothing: omitting nil at `Vec(T)(n)` is rejected with the explanation as the error.
     let opaque = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -348,7 +348,7 @@ fn omission_requires_a_definite_clash() {
 
     // A binder forced twice keeps its arm mandatory only while the two forcings could still be one value. `same`'s target `(z, z)` constrains two positions with one binder, and at the *open* `Foo(a, b)` the forcings `z ↦ a` and `z ↦ b` neither convert nor clash, so the arm stays mandatory. The clash test decides this, not a blanket non-linearity refusal — no K through the back door either way — and the twice-forced literal pair below is the side where it decides.
     let open_forcing = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Foo : (x : Nat, y : Nat) -> Type
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
@@ -367,7 +367,7 @@ fn omission_requires_a_definite_clash() {
 
     // The same target at `Foo(3, 4)`, where the two forcings are literals that definitely clash, so the case is unreachable and the arm is excused. The two halves are one rule read from both sides, which is what keeps this test's name true: omission requires a *definite* clash, and an open pair is not one.
     let twice_forced = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Foo : (x : Nat, y : Nat) -> Type
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
@@ -381,7 +381,7 @@ fn omission_requires_a_definite_clash() {
     assert!(compile(twice_forced).is_ok());
 
     let prunes = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         induct Foo : (x : Nat, y : Nat) -> Type
         | same(z : Nat) : (z, z)
         | diff() : (0, 1)
@@ -400,7 +400,7 @@ fn omission_requires_a_definite_clash() {
 fn indexed_inductive_index_mismatch_is_rejected() {
     // A two-element vector annotated at length 3: the per-case target `Nat/succ(m)` propagates through conversion until the index clash surfaces as an ordinary type mismatch.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -418,7 +418,7 @@ fn indexed_inductive_index_mismatch_is_rejected() {
 fn indexed_inductive_targets_are_required_and_arity_checked() {
     // A case of an indexed inductive without its `: (...)` target is a parse error, as is a target whose arity differs from the head's index telescope, or a target on an unindexed inductive.
     let missing = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil()
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -432,7 +432,7 @@ fn indexed_inductive_targets_are_required_and_arity_checked() {
     );
 
     let surplus = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Pair(A : Type) : Type
         | pair(A, A) : (0)
         end
@@ -445,7 +445,7 @@ fn indexed_inductive_targets_are_required_and_arity_checked() {
     );
 
     let arity = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0, 1)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -487,7 +487,7 @@ fn payload_relying_on_implicit_insertion_is_rebuilt() {
 
     // End to end: construct and eliminate through the rebuilt registry — the match arm's binder is typed from the rebuilt payload type, and the whole program lowers to wasm.
     let through = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Eq(@A : Type) : (x : A, y : A) -> Type
         | refl(z : A) : (z, z)
         end
@@ -507,7 +507,7 @@ fn payload_relying_on_implicit_insertion_is_rebuilt() {
 fn an_indexed_familys_type_takes_its_parameters_and_then_its_indices() {
     // The type-constructor binding is curried where the parameters end, so the family reports as a function of `T` returning a function of `n`, the way its header reads.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
@@ -528,7 +528,7 @@ fn an_indexed_familys_type_takes_its_parameters_and_then_its_indices() {
 fn an_indexed_family_at_its_parameters_is_a_family_of_its_own() {
     // `Vec(Nat)` is the family `(Nat) -> Type` without a lambda around it, so it stands where one is expected and applies to an index later.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
@@ -545,7 +545,7 @@ fn an_indexed_family_at_its_parameters_is_a_family_of_its_own() {
 fn an_indexed_family_applied_in_one_call_is_refused() {
     // One call fills one parameter list: the parameter's list takes one argument, and the index belongs to the next call.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (m + 1)
@@ -566,7 +566,7 @@ fn an_indexed_family_applied_in_one_call_is_refused() {
 fn a_familys_implicit_parameters_still_take_a_call_of_their_own() {
     // `Eq`'s `@A` is a parameter list of its own ahead of its indices, so a use writes its call — empty, or supplying `@A` — and the indices in the next. One call carrying both is refused.
     let accepted = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let a : Eq()(0, 0) = Eq/refl();
         let b : Eq(@Nat)(0, 0) = Eq/refl();
         /std/Io/pure(())
@@ -574,7 +574,7 @@ fn a_familys_implicit_parameters_still_take_a_call_of_their_own() {
     assert!(compile(accepted).is_ok());
 
     let refused = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let a : Eq(0, 0) = Eq/refl();
         /std/Io/pure(())
     "#;

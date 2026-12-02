@@ -6,8 +6,8 @@ use {crate::test_support::*, curios_common::fill};
 fn a_descent_through_a_local_definition_is_graded_wherever_the_call_stands() {
     // The call's argument names a `let` bound before it. In the tail the walk reads it as its value; in a later binding's value it once read the binding as stored, and refused a proof the certifier accepts.
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let halved(n: Nat) -> Holds(0 <= n) =>
             match n < 2
             | true => True/qed()
@@ -29,8 +29,8 @@ fn a_descent_through_a_local_definition_is_graded_wherever_the_call_stands() {
 #[test]
 fn a_call_through_a_local_definition_that_does_not_descend_is_refused() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let grown(n: Nat) -> Holds(0 <= n) =>
             match n < 2
             | true => True/qed()
@@ -48,7 +48,7 @@ fn a_proof_reaching_two_partial_definitions_names_the_first_written() {
     let refusal = |arguments: &str| {
         error(&fill!(
             r#"
-            use /std/{Nat, Io};
+            use /std/{Nat, Io}
             pub let zeta(n: Nat) -> Nat => zeta(n);
             pub let alpha(n: Nat) -> Nat => alpha(n);
             pub let keep(_a: Nat, _b: Nat) -> /std/Bool/True => /std/Bool/True/qed();
@@ -67,8 +67,8 @@ fn a_proof_reaching_two_partial_definitions_names_the_first_written() {
 #[test]
 fn a_proof_splitting_an_applied_lambdas_binder_descends_on_what_it_stands_for() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         pub let below(n: Nat) -> True =>
             ((x: Nat) => match x | 0 => True/qed() | k + 1 => below(k) end)(n);
         pub let twice(n: Nat) -> True =>

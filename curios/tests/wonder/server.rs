@@ -475,7 +475,7 @@ fn a_lint_is_published_as_a_warning() {
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"use /std/{Bool};\n/std/print(\"\")\n"}}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"use /std/{Bool}\n/std/print(\"\")\n"}}}"#, uri));
     let published = editor.receive();
     assert!(
         published.contains(r#""message":"unused import: `Bool` is never used\n  delete it""#),

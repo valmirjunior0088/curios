@@ -9,12 +9,12 @@ fn every_hole_takes_its_value_and_a_brace_stays_single() {
 
     assert_eq!(
         crate::fill!(
-            "use /std/{${name}}; let n = ${count}; let s = ${say};",
+            "use /std/{${name}} let n = ${count}; let s = ${say};",
             name,
             count,
             say = "hi"
         ),
-        "use /std/{Str}; let n = 2; let s = hi;"
+        "use /std/{Str} let n = 2; let s = hi;"
     );
 }
 

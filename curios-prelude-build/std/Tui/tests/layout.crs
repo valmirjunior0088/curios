@@ -1,6 +1,6 @@
 -- Layout: what `Pane/Constraint/distribute` shares along an axis, and what `Pane/rows` and `Pane/cols` join.
-use /std/{Nat, Str, List, Test};
-use /std/Tui/{Style, Frame, View, Pane};
+use /std/{Nat, Str, List, Test}
+use /std/Tui/{Style, Frame, View, Pane}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
     Str/join("/", Frame/to_lines(Frame/of_view(v)));

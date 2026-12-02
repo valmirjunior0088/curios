@@ -55,16 +55,16 @@ fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std()
         write(
             &root,
             "std/Nat.crs",
-            "pub use /sys/{let Nat};\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
+            "pub use /sys/{let Nat}\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
         );
-        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False};\n");
+        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
         write(&root, "q/curios.toml", &beside("q", under));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));
         write(
             &root,
             "p/lib.crs",
-            "use /std/Nat/{NonZero};\nuse /std/Bool/{True};\n\npub let d: NonZero(0) =\n    True/qed();\n",
+            "use /std/Nat/{NonZero}\nuse /std/Bool/{True}\n\npub let d: NonZero(0) =\n    True/qed();\n",
         );
 
         root
@@ -96,13 +96,13 @@ fn a_proof_another_project_filed_over_a_package_of_one_name_is_judged_again_over
         write(
             &root,
             "base/lib.crs",
-            &fill!("use /std/{Bool};\n\npub let t: Bool =\n    ${t};\n", t),
+            &fill!("use /std/{Bool}\n\npub let t: Bool =\n    ${t};\n", t),
         );
         write(&root, "top/curios.toml", &beside("top", Some("base")));
         write(
             &root,
             "top/lib.crs",
-            "use /std/Bool/{True, Holds};\nuse /base/{t};\n\npub let d: Holds(t) =\n    True/qed();\n",
+            "use /std/Bool/{True, Holds}\nuse /base/{t}\n\npub let d: Holds(t) =\n    True/qed();\n",
         );
 
         root
@@ -131,7 +131,7 @@ fn a_proof_another_project_filed_over_a_package_of_one_name_is_judged_again_over
 /// A verdict a cabinet filed is found by the item it judged, its reads digested again where it is taken. `d` proves `NonZero(0)` while `/std` is the package `std`, where `NonZero` holds of every number, and its first filing completes its record with what it read of that package; `p` is then filed without `d`, so its object holds no `d` to adopt; once `/std` is the archived root, where `NonZero(0)` is `Bool/Holds(0 != 0)`, `d` written again is judged and not taken from that record, and is refused as a build with nothing stored refuses it.
 #[test]
 fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
-    const PROVED: &str = "use /std/Nat/{NonZero};\nuse /std/Bool/{True};\n\npub let d: NonZero(0) =\n    True/qed();\n";
+    const PROVED: &str = "use /std/Nat/{NonZero}\nuse /std/Bool/{True}\n\npub let d: NonZero(0) =\n    True/qed();\n";
     let project = |name: &str, under: Option<&str>| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
@@ -139,9 +139,9 @@ fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
         write(
             &root,
             "std/Nat.crs",
-            "pub use /sys/{let Nat};\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
+            "pub use /sys/{let Nat}\n\npub let NonZero(n: Nat) -> Prop =>\n    /sys/Bool/True;\n",
         );
-        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False};\n");
+        write(&root, "std/Bool.crs", "pub use /sys/Bool/{True, False}\n");
         write(&root, "q/curios.toml", &beside("q", under));
         write(&root, "q/lib.crs", "pub induct Q: pub Type\n| q()\nend\n");
         write(&root, "p/curios.toml", &beside("p", Some("q")));

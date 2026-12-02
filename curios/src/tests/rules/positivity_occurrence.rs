@@ -7,7 +7,7 @@ use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curi
 fn a_negative_occurrence_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Bad : pub Type
         | c(f : (False) -> Bad)
@@ -53,7 +53,7 @@ fn a_negative_occurrence_of_an_unrelated_type_is_admitted() {
 fn a_positive_but_not_strictly_positive_occurrence_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Bad2 : pub Type
         | c(f : ((False) -> False) -> Bad2)
@@ -79,7 +79,7 @@ fn a_positive_but_not_strictly_positive_occurrence_is_rejected() {
 #[test]
 fn a_nullary_arrow_codomain_is_a_strictly_positive_payload() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Susp(A : Type) : pub Type
         | now(A)
@@ -100,7 +100,7 @@ fn a_nullary_arrow_codomain_is_a_strictly_positive_payload() {
 #[test]
 fn an_io_payload_is_a_strictly_positive_occurrence() {
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
 
         induct Step(A : Type) : pub Type
         | done(A)
@@ -122,8 +122,8 @@ fn an_io_payload_is_a_strictly_positive_occurrence() {
 fn a_negative_struct_field_is_rejected() {
     control(
         r#"
-        use /std/{Option};
-        use /std/Bool/{False};
+        use /std/{Option}
+        use /std/Bool/{False}
 
         struct Consume : pub Type {
             run : (False) -> Option(Consume),

@@ -1,9 +1,9 @@
-use /std/{List, Eq, Hash};
-use /std/ops/{Ord};
-use /std/List/{Pairwise};
-use /std/Map/{Map};
-use /std/Map/internal/{Node};
-use /std/Bool/{Holds};
+use /std/{List, Eq, Hash}
+use /std/ops/{Ord}
+use /std/List/{Pairwise}
+use /std/Map/{Map}
+use /std/Map/internal/{Node}
+use /std/Bool/{Holds}
 
 --- The keys, in their type's own order: each is before every one after it, by [`pairwise`].
 pub let keys(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> List(K) =>

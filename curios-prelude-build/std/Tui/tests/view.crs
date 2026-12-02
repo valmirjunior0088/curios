@@ -1,6 +1,6 @@
 -- The view: what composes, what reads back, where its cursor stands, and what a cut keeps of a wide glyph.
-use /std/{Nat, Str, Option, Test};
-use /std/Tui/{Style, Frame, View};
+use /std/{Nat, Str, Option, Test}
+use /std/Tui/{Style, Frame, View}
 
 let shown(v: View) -> Str =>
     Str/join("/", Frame/to_lines(Frame/of_view(View/fit(v, View/width(v), View/height(v)))));

@@ -13,7 +13,7 @@ fn seeded() -> (MockHost, MockIo) {
 fn program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Show, Try, Io, Path, File, fs, Proc};
+        use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Show, Try, Io, Path, File, fs, Proc}
         let show_unit(r: Result(Io/Error, {})) -> Str =>
             match r | success(_) => "ok" | failure(e) => Show/show(e) end;
         let text(b: Bytes) -> Str =>

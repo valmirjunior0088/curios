@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_domain_nothing_pins_is_reported_as_its_parameter() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let use_it(@A : Type, a : A) -> Nat => 0;
         let z : Nat = use_it((x) => x);
         /std/print(Nat/to_str(z))
@@ -22,7 +22,7 @@ fn a_domain_nothing_pins_is_reported_as_its_parameter() {
 #[test]
 fn an_unannotated_parameter_of_a_let_bound_lambda_is_reported_by_name() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let g = (x) => x;
         /std/print(Nat/to_str(g(1)))
         "#;
@@ -37,7 +37,7 @@ fn an_unannotated_parameter_of_a_let_bound_lambda_is_reported_by_name() {
 #[test]
 fn a_postponement_reports_the_bound_its_blocker_never_discharged() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
 
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
@@ -81,7 +81,7 @@ fn a_postponement_reports_the_bound_its_blocker_never_discharged() {
 fn two_holes_held_to_one_another_report_only_the_implicit_left() {
     let report = error(
         r#"
-        use /std/{Nat, Eq, Result};
+        use /std/{Nat, Eq, Result}
         pub let probe(f: (Nat) -> Nat, x: Nat) -> Eq()(Result/map(Result/success(x), f), Result/success(f(x))) => Eq/refl();
         /std/print("ok")
         "#,
@@ -98,7 +98,7 @@ fn two_holes_held_to_one_another_report_only_the_implicit_left() {
 fn a_destructuring_nothing_types_is_refused_at_its_pattern() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let g(n: Nat) -> Nat =>
             let p = ?;
             let (a, b) = p;
@@ -119,7 +119,7 @@ fn a_destructuring_nothing_types_is_refused_at_its_pattern() {
 fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {
     let report = error(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
         let differ(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(1)) => Eq/refl();
         /std/print("unreachable")
         "#,
@@ -135,7 +135,7 @@ fn reflexivity_at_two_lambdas_that_differ_is_a_mismatch() {
 fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compared() {
     let boxed = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
@@ -151,7 +151,7 @@ fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compa
 
     let typed = error(
         r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         induct Tagged(@A : Type) : (A) -> Type
         | tag(@z : A) : (z)
         end
@@ -170,7 +170,7 @@ fn a_comparison_that_fails_at_the_drain_names_its_declaration_and_what_was_compa
 fn a_refusal_at_the_entrys_drain_is_reported_once() {
     let report = error(
         r#"
-        use /std/{Proc};
+        use /std/{Proc}
         let entry() -> /std/Io({}) =>
             let _ = Proc/exit(1)!;
             /std/print("unreachable");
@@ -191,7 +191,7 @@ fn a_refusal_at_the_entrys_drain_is_reported_once() {
 fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
     let tagged = error(
         r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         induct Tagged(@A : Type) : (A) -> Type
         | tag(@z : A) : (z)
         end
@@ -203,7 +203,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
 
     let reflexive = error(
         r#"
-        use /std/{Eq, List, Nat};
+        use /std/{Eq, List, Nat}
         let also(x : Nat, y : Nat) -> Eq()((x, x), (x, x)) => Eq/refl(@_, @(y, y));
         /std/print("unreachable")
         "#,
@@ -216,7 +216,7 @@ fn a_hidden_argument_is_held_to_the_value_its_calls_type_states() {
 fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
     let list = error(
         r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
@@ -228,7 +228,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
 
     let tuple = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
@@ -244,7 +244,7 @@ fn a_plain_argument_is_held_to_the_value_its_calls_type_states() {
 fn a_literal_inside_an_argument_is_held_to_the_value_its_calls_type_states() {
     let arm = error(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end

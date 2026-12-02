@@ -1,7 +1,7 @@
-use /std/{Str, Bytes, Byte, Nat, Int, Bool, List, Option, Result, Spell};
-use /std/time/{Timestamp, Date, DateTime, Month, Weekday, Offset, OffsetDateTime, rfc3339};
-use /std/ops/{Eql};
-use /std/Bool/{True, Holds};
+use /std/{Str, Bytes, Byte, Nat, Int, Bool, List, Option, Result, Spell}
+use /std/time/{Timestamp, Date, DateTime, Month, Weekday, Offset, OffsetDateTime, rfc3339}
+use /std/ops/{Eql}
+use /std/Bool/{True, Holds}
 
 --- Whether `b` may stand in a field value: the tab, the space, and every octet past them but DEL, obs-text included (RFC 9110 §5.5). No other control octet may, a line's end least of all.
 pub let admits(b: Byte) -> Bool =>

@@ -1,6 +1,6 @@
-use /std/{Nat, Int, Byte, Bytes, Eq, Ordering, prove};
-use /std/ops/{Ord};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Int, Byte, Bytes, Eq, Ordering, prove}
+use /std/ops/{Ord}
+use /std/Bool/{True, Holds}
 
 -- A run with every byte complemented, a byte at a time so that conversion carries it across a cons.
 let flipped(b: Bytes) -> Bytes =>

@@ -13,7 +13,7 @@ use {
 #[test]
 fn a_parameter_read_only_to_build_its_own_next_value_is_dead() {
     let source = r#"
-        use /std/{Nat, Bytes, List, Option, Proc};
+        use /std/{Nat, Bytes, List, Option, Proc}
         let count(b: Bytes, k: Nat, @seen: Bytes) -> Nat =>
             match b
             | 0x[] => k
@@ -71,7 +71,7 @@ fn answers(source: &str, expected: [&str; 4]) {
 fn recursive_arguments_keep_their_positions_and_effects() {
     answers(
         r#"
-        use /std/{Nat, List, Proc, Io};
+        use /std/{Nat, List, Proc, Io}
         let walk(n: Nat, a: Nat, unused: Nat, b: Nat) -> Nat =>
             match n
             | 0 => a * 1000 + b
@@ -100,7 +100,7 @@ fn recursive_arguments_keep_their_positions_and_effects() {
 fn a_nested_capture_survives_cleanup_and_suspension() {
     answers(
         r#"
-        use /std/{Nat, List, Proc, Io};
+        use /std/{Nat, List, Proc, Io}
         let capture(n: Nat, unused: Nat, a: Nat, b: Nat) -> (Nat) -> Nat =>
             match n
             | 0 => (x) => a * 10 + b + x

@@ -8,8 +8,8 @@ use crate::test_support::*;
 #[test]
 fn an_implicit_born_under_two_guards_is_solved_from_an_arm_inside() {
     let output = run(r#"
-        use /std/{Eq, Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         let p(x: Nat) -> Bool => x % 2 == 0;
         let q(c: Bool, y: Nat) -> Nat => match c | true => y | false => 0 end;

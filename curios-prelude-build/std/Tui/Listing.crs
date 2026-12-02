@@ -1,6 +1,6 @@
-use /std/{Nat, Str, Bool, List, Option};
-use /std/Tui/{Style, View, Pane, Key};
-use /std/Bool/{Holds};
+use /std/{Nat, Str, Bool, List, Option}
+use /std/Tui/{Style, View, Pane, Key}
+use /std/Bool/{Holds}
 
 --- Items of any type, one selected when there are any, and the first one shown: when the selection leaves the visible rows, they scroll just enough to bring it back, and a move within them leaves them still.
 pub struct Listing(A: Type): pub Type {

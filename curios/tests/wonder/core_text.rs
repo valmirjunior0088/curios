@@ -50,7 +50,7 @@ fn the_module_core_elab_prints_for_a_program_reads_back_and_checks_clean() {
 fn a_witness_the_certifier_refuses_is_named_by_the_type_it_is_declared_at() {
     let root = temporary("refused-witness");
     fs::create_dir_all(&root).unwrap();
-    let program = "use /std/{Nat, Show, print};\n\nstruct S: Type {\n    n: Nat,\n}\n\nsatisfy Show(S) {\n    show(_) => \"s\",\n}\n\nprint(Show/show(S { n = 1 }))\n";
+    let program = "use /std/{Nat, Show, print}\n\nstruct S: Type {\n    n: Nat,\n}\n\nsatisfy Show(S) {\n    show(_) => \"s\",\n}\n\nprint(Show/show(S { n = 1 }))\n";
     let dumped = curios(&root, &["wonder", "--stage", "core-elab", "-"], program);
     let (dump, stderr, code) = said(&dumped);
     assert_eq!(code, Some(0), "{stderr}");
@@ -113,7 +113,7 @@ fn dumped(root: &Path) {
     write(
         root,
         "p.crs",
-        "use /std/{Nat, print};\n\nlet double(n: Nat) -> Nat => n + n;\n\nprint(Nat/to_str(double(21)))\n",
+        "use /std/{Nat, print}\n\nlet double(n: Nat) -> Nat => n + n;\n\nprint(Nat/to_str(double(21)))\n",
     );
     let (dump, stderr, code) = said(&curios(
         root,

@@ -1,9 +1,9 @@
 mod tests;
 
-pub use /sys/{let Box};
-pub use /sys/Box/{new, get, set};
+pub use /sys/{let Box}
+pub use /sys/Box/{new, get, set}
 
-use /std/{Io};
+use /std/{Io}
 
 --- What `f` answers beside the value it leaves in `b`, given the value `b` holds: read and written with no wait between.
 pub let change(@A: Type, @B: Type, b: Box(A), f: (A) -> {A, B}) -> Io(B) =>

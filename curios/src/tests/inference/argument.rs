@@ -7,7 +7,7 @@ use crate::test_support::*;
 fn a_lambda_in_the_wrong_position_names_the_parameter_it_filled_and_the_one_it_fits() {
     let report = error(
         r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
         let bump(xs: List(Nat)) -> List(Nat) => List/map((x) => x + 1, xs);
         /std/print("ok")
         "#,
@@ -24,7 +24,7 @@ fn a_lambda_in_the_wrong_position_names_the_parameter_it_filled_and_the_one_it_f
 fn an_implicit_lambda_before_any_plain_argument_is_named_among_the_implicit_ones() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(@n: Nat, k: (Nat) -> Nat) -> Nat => k(n);
         let g: Nat = f(@(x) => x, (y) => y);
         /std/print("unreachable")
@@ -41,7 +41,7 @@ fn an_implicit_lambda_before_any_plain_argument_is_named_among_the_implicit_ones
 fn an_implicit_lambda_after_a_plain_argument_is_not_named_by_the_plain_ones_position() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(m: Nat, @n: Nat) -> Nat => m + n;
         let g: Nat = f(1, @(x) => x);
         /std/print("unreachable")
@@ -58,7 +58,7 @@ fn an_implicit_lambda_after_a_plain_argument_is_not_named_by_the_plain_ones_posi
 fn a_mismatched_implicit_argument_before_any_plain_one_is_refused_as_a_mismatch() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(@n: Nat) -> Nat => n;
         let g: Nat = f(@true);
         /std/print("unreachable")
@@ -75,7 +75,7 @@ fn a_mismatched_implicit_argument_before_any_plain_one_is_refused_as_a_mismatch(
 fn a_use_lambda_is_named_among_the_use_arguments_without_a_parameter_name() {
     let report = error(
         r#"
-        use /std/{Nat, Show};
+        use /std/{Nat, Show}
         let f(use Show(Nat), m: Nat) -> Nat => m;
         let g: Nat = f(use (x) => x, 1);
         /std/print("unreachable")
@@ -92,7 +92,7 @@ fn a_use_lambda_is_named_among_the_use_arguments_without_a_parameter_name() {
 fn a_use_lambda_in_a_leading_hidden_telescope_is_named_too() {
     let report = error(
         r#"
-        use /std/{Nat, Show, Str};
+        use /std/{Nat, Show, Str}
         let s: Str = Show/show(@_, use (x) => x, 5);
         /std/print("unreachable")
         "#,
@@ -108,7 +108,7 @@ fn a_use_lambda_in_a_leading_hidden_telescope_is_named_too() {
 fn a_missing_witness_after_a_written_one_is_named_by_its_own_position() {
     let report = error(
         r#"
-        use /std/{Nat, Show, Str};
+        use /std/{Nat, Show, Str}
         struct Foo: Type { Nat }
         let f(use Show(Nat), use Show(Foo)) -> Nat => 0;
         let mine: Show(Nat) = Show { show(_n) => "n" };
@@ -127,7 +127,7 @@ fn a_missing_witness_after_a_written_one_is_named_by_its_own_position() {
 fn an_operators_undischarged_bound_names_the_operator_and_what_establishes_it() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let halve(n: Nat) -> Nat => 7 / n;
         /std/print("unreachable")
         "#,
@@ -148,8 +148,8 @@ fn an_operators_undischarged_bound_names_the_operator_and_what_establishes_it() 
 fn a_witness_telescopes_undischarged_bound_names_the_witness() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, Show}
+        use /std/Bool/{Holds}
         struct Small(n: Nat): pub Type { Nat }
         satisfy (@n: Nat, @ok: Holds(n < 2)) -> Show(Small(n)) { show(_s) => "small" }
         let s: Str = Show/show(Small(3) { 0 });
@@ -215,7 +215,7 @@ fn a_mismatched_field_or_operand_names_its_slot() {
 
     let operand = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let bad(n: Nat) -> Nat => n + "two";
         /std/print("no")
         "#,

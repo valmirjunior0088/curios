@@ -27,7 +27,7 @@ fn a_recursion_matches_at_its_declared_result() {
 fn a_goal_over_a_compound_scrutinee_is_read_at_each_case() {
     // The goal `Vec(Nat, Nat/add(k, k))` writes the compound scrutinee, so each arm reads it with its case in the scrutinee's place: `Vec(Nat, 0)`, and `Vec(Nat, pred + 1)`.
     let source = r#"
-        use /std/{Nat, Vec, Io};
+        use /std/{Nat, Vec, Io}
         let build(n : Nat) -> Vec(Nat, n) =>
             match n
             | 0 => Vec/nil()
@@ -48,8 +48,8 @@ fn a_goal_over_a_compound_scrutinee_is_read_at_each_case() {
 #[test]
 fn operator_scrutinee_refines_a_proof_carrying_arm() {
     let source = r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{True, False};
+        use /std/{Nat, Option}
+        use /std/Bool/{True, False}
         let AtMost(a : Nat, hi : Nat) -> Prop =>
             match a <= hi
             | false => False
@@ -73,7 +73,7 @@ fn operator_scrutinee_refines_a_proof_carrying_arm() {
 #[test]
 fn a_guard_discharges_a_bound_spelled_one_reduction_away() {
     let source = r#"
-        use /std/{Nat, List, Str, Io};
+        use /std/{Nat, List, Str, Io}
         let take(l: List(Nat), n: Nat) -> List(Nat) =>
             match n <= List/length(l) | true => List/slice(l, 0, n) | false => [] end;
         /std/print(Str/concat(Nat/to_str(List/length(take([1, 2, 3], 2))), "\n"))

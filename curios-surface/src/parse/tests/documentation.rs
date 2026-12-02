@@ -107,7 +107,7 @@ fn a_documentation_comment_before_nothing_is_refused() {
 /// An import has no page and a test is not part of the interface, so a block before either is refused by name.
 #[test]
 fn a_documentation_comment_before_use_or_test_is_refused() {
-    let error = "--- lost\nuse /std/{Nat};"
+    let error = "--- lost\nuse /std/{Nat}"
         .parse::<Module>()
         .unwrap_err()
         .format();

@@ -1,7 +1,7 @@
-pub use /sys/Nat/{pow};
+pub use /sys/Nat/{pow}
 
-use /std/{Nat, Eq, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, Holds}
 
 -- By induction on `b`, each step the exponent's law at a successor.
 --- A power of a power is the power to the product of the exponents.

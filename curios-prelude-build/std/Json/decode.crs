@@ -1,4 +1,4 @@
-use /std/{Str, Bool, Char, Nat, Int, Parse, List, Result, Json};
+use /std/{Str, Bool, Char, Nat, Int, Parse, List, Result, Json}
 
 let null_value() -> Parse(Str, Json) =>
     Parse/map(Parse/str/literal("null"), (()) => Json/null());

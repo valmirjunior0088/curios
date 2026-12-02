@@ -236,7 +236,7 @@ pub let zero: Nat = 0;
 Contextual words stay identifiers outside their positions
 ================================================================================
 
-use /std/{and, concept};
+use /std/{and, concept}
 let and = Parse/and(p, q);
 satisfy(and)
 

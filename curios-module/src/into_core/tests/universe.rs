@@ -336,7 +336,7 @@ fn an_operator_in_a_dependent_type_elaborates_after_its_witness_row() {
                  add(A, A) -> A,
              }
          end
-         use /std/{Add};
+         use /std/{Add}
          pub induct One : pub Type
          | point()
          end

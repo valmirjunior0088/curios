@@ -13,8 +13,8 @@ fn refused(source: &str) -> String {
 
 /// A statement `Flt/rounded/add` makes at its rounding: its dispatch reaches an addition `/sys` declares at a path no program writes.
 const ROUNDED: &str = r#"
-    use /std/{Flt, Eq};
-    use /std/Flt/{Rounding};
+    use /std/{Flt, Eq}
+    use /std/Flt/{Rounding}
 
     pub let f(a: Flt, b: Flt) -> Eq()(Flt/rounded/add(Rounding/toward_zero(), a, b), a) =>
         Eq/refl();
@@ -24,8 +24,8 @@ const ROUNDED: &str = r#"
 fn an_abstract_witness_folds_back_to_its_operator() {
     // Under a `use Add(A)` parameter the projection is stuck on a witness that is a *binderso no amount of reduction reaches the operator: the fold must resolve it through the concept the binder's declared type names, or the report spells `a + a` as `(#6561).0(a, a)`.
     let source = r#"
-        use /std/ops/{Add};
-        use /std/{Nat, Eq};
+        use /std/ops/{Add}
+        use /std/{Nat, Eq}
         let bad(@A : Type, use Add(A), a : A) -> Eq()(a + a, a + a) => ?;
         /std/Io/pure(())
     "#;
@@ -44,8 +44,8 @@ fn an_abstract_witness_folds_back_to_its_operator() {
 fn an_abstract_witness_folds_back_in_a_mismatch_too() {
     // The mismatch path denoises by normalizing, which suffices only while the operand type is concrete. The abstract case needs the same structural fold the goal path runs.
     let source = r#"
-        use /std/ops/{Add};
-        use /std/{Nat, Eq};
+        use /std/ops/{Add}
+        use /std/{Nat, Eq}
         let bad(@A : Type, use Add(A), a : A) -> Eq()(a + a, a) => Eq/refl();
         /std/Io/pure(())
     "#;
@@ -65,7 +65,7 @@ fn an_abstract_witness_folds_back_in_a_mismatch_too() {
 fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
     let divided = refused(
         r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
 
         pub let quot(n: Nat, d: Nat, @ok: Nat/NonZero(d)) -> Nat =>
             n / d;
@@ -83,7 +83,7 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
 
     let narrowed = refused(
         r#"
-        use /std/{Nat, Byte, Bool, Eq, Io};
+        use /std/{Nat, Byte, Bool, Eq, Io}
 
         pub let narrow(n: Nat, @ok: Bool/Holds(n < 256)) -> Byte =>
             Nat/to_byte(n);
@@ -105,7 +105,7 @@ fn an_intrinsic_keeps_the_proof_its_reader_cannot_prove_again() {
 fn an_intrinsic_leaves_out_the_proof_its_reader_proves_again() {
     let divided = refused(
         r#"
-        use /std/{Nat, Bool, Eq, Io};
+        use /std/{Nat, Bool, Eq, Io}
 
         pub let claim(n: Nat, d: Nat, @positive: Bool/Holds(0 < d)) -> Eq()(n / d, 7) =>
             Eq/refl();
@@ -120,7 +120,7 @@ fn an_intrinsic_leaves_out_the_proof_its_reader_proves_again() {
 
     let narrowed = refused(
         r#"
-        use /std/{Nat, Byte, Bool, Eq, Io};
+        use /std/{Nat, Byte, Bool, Eq, Io}
 
         pub let claim(n: Nat, @small: Bool/Holds(n < 256)) -> Eq()(Nat/to_byte(n), Nat/to_byte(7)) =>
             Eq/refl();
@@ -139,7 +139,7 @@ fn an_intrinsic_leaves_out_the_proof_its_reader_proves_again() {
 fn an_intrinsic_whose_proof_was_never_found_is_written_as_its_operator() {
     let open = refused(
         r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
 
         pub let claim(a: Nat, b: Nat) -> Eq()(a / b, 7) =>
             Eq/refl();
@@ -157,7 +157,7 @@ fn an_intrinsic_whose_proof_was_never_found_is_written_as_its_operator() {
 /// Every operation that holds the proof of its bound, each in a statement whose scope proves the bound through `h` alone, over an operand `g` makes: the side its mismatch prints states the proof, and reads back as a statement over the same parameters. The division written by its operator there, as a report that drops the proof prints it, is refused.
 #[test]
 fn every_intrinsic_holding_a_proof_reads_back_with_it() {
-    const IMPORTS: &str = "use /std/{Nat, Int, Flt, Byte, Bytes, List, Bool, Eq, Io};";
+    const IMPORTS: &str = "use /std/{Nat, Int, Flt, Byte, Bytes, List, Bool, Eq, Io}";
     const DIVISOR: &str =
         "g: (Nat) -> Nat, h: (m: Nat) -> Bool/Holds(0 < g(m)), n: Nat, m: Nat, z: Nat";
     const FINITE: &str = "g: (Nat) -> Flt, h: (m: Nat) -> Bool/Holds(Flt/lt(-inf.0, g(m)) && Flt/lt(g(m), +inf.0)), m: Nat";
@@ -260,7 +260,7 @@ fn every_intrinsic_holding_a_proof_reads_back_with_it() {
     }
 
     let bare = refused(&format!(
-        "use /std/{{Nat, Bool, Eq, Io}};\npub let bare({DIVISOR}) -> Prop =>\n    Eq(@Nat)(n / g(m), z);\n\nIo/pure(())\n"
+        "use /std/{{Nat, Bool, Eq, Io}}\npub let bare({DIVISOR}) -> Prop =>\n    Eq(@Nat)(n / g(m), z);\n\nIo/pure(())\n"
     ));
     assert!(
         bare.contains("the bound of the `/` operator was not discharged"),
@@ -292,7 +292,7 @@ fn a_call_that_unfolds_to_an_operation_no_reader_writes_keeps_its_name() {
     );
     let baseline = compile_modules(&mounted(
         "lib",
-        "use /std/{Flt};\n\npub let g(a: Flt) -> Flt => a;\n",
+        "use /std/{Flt}\n\npub let g(a: Flt) -> Flt => a;\n",
     ))
     .expect("the baseline compiles");
     kept(

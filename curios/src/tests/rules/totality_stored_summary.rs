@@ -8,8 +8,8 @@ use {super::test_support::*, curios_common::fill};
 fn attack(declared: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         struct Less: Type { lt: (Nat) -> True }
 

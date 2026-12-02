@@ -1,6 +1,6 @@
-use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, Io, Program, prove};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/Bool/{True};
+use /std/{Bool, Eq, Show, Spell, Fmt, Ordering, Hash, Str, List, Io, Program, prove}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{True}
 
 --- A program that closes with `()` has done what it does by its last `!`.
 satisfy Program({}) {

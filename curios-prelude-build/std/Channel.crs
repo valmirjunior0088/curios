@@ -1,12 +1,12 @@
 mod tests;
 
 mod internal;
-use internal/{Queue};
+use internal/{Queue}
 
-use /std/{Nat, Bool, Option, Box, Io};
-use /std/Io/{Latch};
-use /std/internal/{Waiting, on_tripped, until};
-use /std/Bool/{Holds};
+use /std/{Nat, Bool, Option, Box, Io}
+use /std/Io/{Latch}
+use /std/internal/{Waiting, on_tripped, until}
+use /std/Bool/{Holds}
 
 --- The outcome of one push that does not wait: `full` passes once a take makes room, and `closed` never does.
 pub induct Push: pub Type

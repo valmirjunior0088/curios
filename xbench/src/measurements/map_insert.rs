@@ -39,7 +39,7 @@ pub fn spines_insert_slope() {
 
 /// The per-iteration loop of `spines` with the map removed: the same LCG, the same key derivation, folding a checksum instead of inserting. The pair differs only in whether the two encodings an insert builds are built — its key's, and that of the leaf it is compared with, here the key the step before derived — so the slope delta is the key construction's own price per insert.
 const KEY_ENCODED: &str = r#"
-use /std/{Str, Nat, Bytes, Hash, Option, Io};
+use /std/{Str, Nat, Bytes, Hash, Option, Io}
 
 let walk(n: Nat, x: Nat, s: Nat) -> Nat =>
     match n
@@ -68,7 +68,7 @@ entry()
 "#;
 
 const KEY_CONTROL: &str = r#"
-use /std/{Str, Nat, Bytes, Option, Io};
+use /std/{Str, Nat, Bytes, Option, Io}
 
 let walk(n: Nat, x: Nat, s: Nat) -> Nat =>
     match n

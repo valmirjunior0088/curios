@@ -1,6 +1,6 @@
-use /std/{List, Bytes, Eq, Hash, Ordering};
-use /std/ops/{Cmp, Ord};
-use /std/Bool/{True, Holds};
+use /std/{List, Bytes, Eq, Hash, Ordering}
+use /std/ops/{Cmp, Ord}
+use /std/Bool/{True, Holds}
 
 --- Lexicographic, a proper prefix first.
 pub let ord(@T: Type, use Ord(T), a: List(T), b: List(T)) -> Ordering =>

@@ -1,5 +1,5 @@
-use /std/{Nat, Str, Spell};
-use /std/ops/{Eql};
+use /std/{Nat, Str, Spell}
+use /std/ops/{Eql}
 
 --- The scheme, which decides the port when none is written and whether the connection is under TLS.
 pub induct Scheme: pub Type
@@ -9,7 +9,7 @@ pub induct Scheme: pub Type
 | https()
 end
 
-pub use Scheme/*;
+pub use Scheme/*
 
 satisfy Eql(Scheme) {
     ..

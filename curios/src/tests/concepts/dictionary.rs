@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn use_entry_fills_a_concept_field_explicitly() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Ordering};
+        use /std/{Nat, Bool, Str, Ordering}
         pub concept Eq2(A : Type) : pub Type {
             eq2(A, A) -> Bool
         }
@@ -30,8 +30,8 @@ fn use_entry_fills_a_concept_field_explicitly() {
 #[test]
 fn a_witness_never_writes_its_superclass_slot() {
     let source = r#"
-        use /std/{print, Str, Bool, Ordering};
-        use /std/ops/{Eql, Ord};
+        use /std/{print, Str, Bool, Ordering}
+        use /std/ops/{Eql, Ord}
         induct Mine: pub Type | a() | b() end
         satisfy Eql(Mine) { .. }
         satisfy Eql/Lawful(Mine) { .. }
@@ -55,8 +55,8 @@ fn a_witness_never_writes_its_superclass_slot() {
 #[test]
 fn a_superclass_reads_alike_through_the_table_and_through_a_witness() {
     let source = r#"
-        use /std/{print, Str, Bool, Ordering};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{print, Str, Bool, Ordering}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Mine: pub Type | a() | b() end
         satisfy Eql(Mine) { .. }
         satisfy Eql/Lawful(Mine) { .. }
@@ -76,7 +76,7 @@ fn a_superclass_reads_alike_through_the_table_and_through_a_witness() {
 #[test]
 fn labeled_fill_of_a_former_superclass_is_unknown() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Ordering};
+        use /std/{Nat, Bool, Str, Ordering}
         pub concept Eq4(A : Type) : pub Type {
             eq4(A, A) -> Bool
         }
@@ -100,7 +100,7 @@ fn labeled_fill_of_a_former_superclass_is_unknown() {
 #[test]
 fn misplaced_use_entries_are_errors() {
     let non_concept = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub struct Pair : pub Type { fst : Nat, snd : Nat }
         let p = Pair { use 1, snd = 2 };
         /std/print("no")
@@ -108,7 +108,7 @@ fn misplaced_use_entries_are_errors() {
     assert!(error(non_concept).contains("not a concept"));
 
     let surplus = r#"
-        use /std/{Nat, Bool, Str, Ordering};
+        use /std/{Nat, Bool, Str, Ordering}
         pub concept Eq5(A : Type) : pub Type {
             eq5(A, A) -> Bool
         }
@@ -133,7 +133,7 @@ fn misplaced_use_entries_are_errors() {
 #[test]
 fn omitted_superclass_resolves_from_a_premise() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Ordering, List};
+        use /std/{Nat, Bool, Str, Ordering, List}
         pub concept Eq6(A : Type) : pub Type {
             eq6(A, A) -> Bool
         }
@@ -165,7 +165,7 @@ fn omitted_superclass_resolves_from_a_premise() {
 #[test]
 fn concept_literal_spread_copies_superclass() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Ordering};
+        use /std/{Nat, Bool, Str, Ordering}
         pub concept Eq2(A : Type) : pub Type {
             eq2(A, A) -> Bool
         }
@@ -190,7 +190,7 @@ fn concept_literal_spread_copies_superclass() {
 #[test]
 fn concept_literal_spread_use_override() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Ordering};
+        use /std/{Nat, Bool, Str, Ordering}
         pub concept Eq2(A : Type) : pub Type {
             eq2(A, A) -> Bool
         }
@@ -213,7 +213,7 @@ fn concept_literal_spread_use_override() {
 #[test]
 fn concept_literal_spread_use_on_non_concept_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
         let p : Pair(Nat, Nat) = Pair { fst = 1, snd = 2 };
         let bad = Pair { ..p, use 1 };
@@ -227,7 +227,7 @@ fn concept_literal_spread_use_on_non_concept_rejected() {
 #[test]
 fn a_concept_group_may_name_one_anothers_dictionaries() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Later(X : Type) : pub Type | later(X) end
         concept A(T : Type) : pub Type { fa(T) -> Later(B(T)) }
         and B(T : Type) : pub Type { fb(T) -> Nat, back(T) -> Later(A(T)) }
@@ -249,7 +249,7 @@ fn a_concept_group_may_name_one_anothers_dictionaries() {
 #[test]
 fn a_concept_value_is_read_past_its_edges() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         concept Base(A : Type) : pub Type { base(A) -> Str }
         concept Over(A : Type) : pub Type { use Base(A), over(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
@@ -273,7 +273,7 @@ fn a_concept_value_is_read_past_its_edges() {
 #[test]
 fn a_position_past_a_concept_values_methods_is_out_of_bounds() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         concept Base(A : Type) : pub Type { base(A) -> Str }
         concept Over(A : Type) : pub Type { use Base(A), over(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
@@ -289,7 +289,7 @@ fn a_position_past_a_concept_values_methods_is_out_of_bounds() {
 #[test]
 fn a_concept_value_with_an_edge_is_a_metavariables_solution() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         concept Base(A : Type) : pub Type { base(A) -> Str }
         concept Over(A : Type) : pub Type { use Base(A), over(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
@@ -307,7 +307,7 @@ fn a_concept_value_with_an_edge_is_a_metavariables_solution() {
 #[test]
 fn a_concept_of_edges_alone_is_witnessed_by_an_empty_body() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         concept Left(A : Type) : pub Type { left(A) -> Str }
         concept Right(A : Type) : pub Type { right(A) -> Str }
         concept Both(A : Type) : pub Type { use Left(A), use Right(A) }
@@ -325,7 +325,7 @@ fn a_concept_of_edges_alone_is_witnessed_by_an_empty_body() {
 #[test]
 fn an_alias_of_a_concept_application_is_a_superclass_edge() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         concept Base(A : Type) : pub Type { base(A) -> Str }
         satisfy Base(Nat) { base(n) => "base" }
         let BaseNat : Type = Base(Nat);
@@ -342,7 +342,7 @@ fn an_alias_of_a_concept_application_is_a_superclass_edge() {
 #[test]
 fn a_use_field_that_is_no_concept_application_is_refused() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         concept Over(A : Type) : pub Type { use Nat, over(A) -> Str }
         /std/print("unreachable")
         "#;
@@ -358,7 +358,7 @@ fn a_use_field_that_is_no_concept_application_is_refused() {
 #[test]
 fn a_superclass_cycle_is_refused_inside_a_group() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         concept A(T : Type) : pub Type { use B(T), fa(T) -> Nat }
         and B(T : Type) : pub Type { use A(T), fb(T) -> Nat }
         /std/print("unreachable")
@@ -375,7 +375,7 @@ fn a_superclass_cycle_is_refused_inside_a_group() {
 #[test]
 fn a_superclass_cycle_apart_is_told_no_group_admits_it() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         concept A(T : Type) : pub Type { use B(T), fa(T) -> Nat }
         concept B(T : Type) : pub Type { use A(T), fb(T) -> Nat }
         /std/print("unreachable")

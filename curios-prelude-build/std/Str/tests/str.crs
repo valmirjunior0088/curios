@@ -1,5 +1,5 @@
 -- The `Str` surface: stepping, cutting and trimming at character boundaries.
-use /std/{Str, Char, Nat, Bool, Option, Show, Test};
+use /std/{Str, Char, Nat, Bool, Option, Show, Test}
 
 -- A position steps over one character of any width: `a€😀` is a 1-byte, a 3-byte and a 4-byte scalar, so `next` reads U+0061, U+20AC and U+1F600, lands at offset 8, and there is nothing past it. Each step's bound — that there is a character at the position — discharges by reduction at a literal.
 test next_steps_over_codepoints_of_every_width =>

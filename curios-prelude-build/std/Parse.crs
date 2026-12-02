@@ -2,7 +2,7 @@ mod tests;
 
 --- Why a parser refused, and where.
 pub mod Error;
-pub use Error/{let Error};
+pub use Error/{let Error}
 
 --- Parsers over bytes: the carrier whose positions lie within the input, and the primitives that read bytes.
 pub mod bytes;
@@ -10,8 +10,8 @@ pub mod bytes;
 --- Parsers over text: the carrier whose positions are boundaries of valid text, and the primitives that read characters and pieces of the input.
 pub mod str;
 
-use /std/{Result, Nat, Bool, Bytes, Str, List, Option};
-use /std/ops/{Monad};
+use /std/{Result, Nat, Bool, Bytes, Str, List, Option}
+use /std/ops/{Monad}
 
 --- What a parser asks of the carrier it reads: what a position in its bytes knows, the bytes it walks, and that the start is such a position. Sealed: `Bytes` and `Str` are the carriers, each witnessed beside its primitives.
 pub concept Input(I: Type): Type {

@@ -1,6 +1,6 @@
-use /std/{Nat, Eq};
-use /std/Nat/{Divides};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq}
+use /std/Nat/{Divides}
+use /std/Bool/{True, Holds}
 
 --- A greatest common divisor of `a` and `b`, with what makes it one: it divides both, and every common divisor divides it.
 ---

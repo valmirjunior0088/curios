@@ -7,7 +7,7 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 fn an_elimination_must_enumerate_its_constructors() {
     control(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         let f(o : Option(Nat)) -> Nat =>
             match o
@@ -30,8 +30,8 @@ fn an_elimination_must_enumerate_its_constructors() {
 fn a_truncated_difference_against_zero_is_no_clash() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{False};
+        use /std/{Nat, Eq}
+        use /std/Bool/{False}
 
         let absurd(x: Nat, y: Nat, p: Eq()(x + 1, 0)) -> False => match p end;
 
@@ -50,8 +50,8 @@ fn a_truncated_difference_against_zero_is_no_clash() {
 fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
     control(
         r#"
-        use /std/{Nat, Eq, List};
-        use /std/Bool/{False};
+        use /std/{Nat, Eq, List}
+        use /std/Bool/{False}
 
         let absurd(xs: List(Nat), p: Eq()([..xs, 1], [])) -> False => match p end;
 
@@ -70,7 +70,7 @@ fn a_concatenation_of_chunks_against_the_empty_list_is_no_clash() {
 fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
     let refusals = control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Ix: (i: Nat) -> Type
         | zero(): (0)
@@ -99,9 +99,9 @@ fn an_arm_absent_where_a_sum_may_meet_its_target_is_refused() {
 fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
     let refusals = control(
         r#"
-        use /std/{Nat, Byte, Bytes};
-        use /std/Nat/{pow};
-        use /std/Bool/{False, Holds};
+        use /std/{Nat, Byte, Bytes}
+        use /std/Nat/{pow}
+        use /std/Bool/{False, Holds}
 
         induct Ix: (i: Nat) -> Type
         | succ(k: Nat): (k + 1)
@@ -170,8 +170,8 @@ fn an_arm_absent_where_a_carriers_index_may_meet_its_target_is_refused() {
 fn an_arm_absent_where_a_carriers_index_clashes_with_its_target_is_excused() {
     assert_eq!(
         run(r#"
-            use /std/{Nat, Byte, Bytes};
-            use /std/Bool/{False};
+            use /std/{Nat, Byte, Bytes}
+            use /std/Bool/{False}
 
             induct Iz: (i: Nat) -> Type
             | zero(): (0)
@@ -197,8 +197,8 @@ fn an_arm_absent_where_a_carriers_index_clashes_with_its_target_is_excused() {
 fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
     control(
         r#"
-        use /std/{List};
-        use /std/Bool/{False};
+        use /std/{List}
+        use /std/Bool/{False}
 
         induct Pr: Type
         | a()
@@ -235,8 +235,8 @@ fn two_lists_of_proofs_that_irrelevance_holds_one_do_not_clash() {
 fn two_list_literals_apart_in_an_element_or_in_length_clash() {
     assert_eq!(
         run(r#"
-            use /std/{Nat, Eq};
-            use /std/Bool/{False};
+            use /std/{Nat, Eq}
+            use /std/Bool/{False}
 
             pub let element(e: Eq()([0], [1])) -> False => match e end;
             pub let length(e: Eq()([0], [1, 2])) -> False => match e end;
@@ -253,8 +253,8 @@ fn two_list_literals_apart_in_an_element_or_in_length_clash() {
 fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
     let refusals = control(
         r#"
-        use /std/{List, Nat, Byte, Bytes};
-        use /std/Bool/{False, Holds};
+        use /std/{List, Nat, Byte, Bytes}
+        use /std/Bool/{False, Holds}
 
         induct Pr: Type
         | a()
@@ -326,7 +326,7 @@ fn two_lists_that_meet_their_case_at_some_value_are_no_clash() {
 fn a_successor_no_arm_writes_is_refused() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let f(n: Nat) -> Nat =>
             match n
@@ -350,7 +350,7 @@ fn a_successor_no_arm_writes_is_refused() {
 fn a_string_dispatch_is_covered_only_by_a_final_arm() {
     control(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
 
         let f(s: Str) -> Nat =>
             match s
@@ -373,7 +373,7 @@ fn a_string_dispatch_is_covered_only_by_a_final_arm() {
 fn a_character_and_its_code_point_are_one_case() {
     control(
         r#"
-        use /std/{List, Nat, Str};
+        use /std/{List, Nat, Str}
 
         let f(n: Nat) -> Nat =>
             match n
@@ -397,7 +397,7 @@ fn a_character_and_its_code_point_are_one_case() {
 fn a_default_named_as_a_constructor_is_refused() {
     control(
         r#"
-        use /std/{List, Nat, Option, Str};
+        use /std/{List, Nat, Option, Str}
 
         let f(o: Option(Nat)) -> Nat =>
             match o
@@ -448,7 +448,7 @@ fn a_default_named_as_a_constructor_is_refused() {
 fn a_run_the_facts_refute_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
 
         let sum(r: Vec(Nat, 3)) -> Nat =>
             match r.list | [a, b, c] => a + b + c end;
@@ -469,8 +469,8 @@ fn a_run_the_facts_refute_is_left_unwritten() {
 fn a_dispatch_whose_other_values_the_facts_refute_needs_no_binder() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         let pick(n: Nat, @q: Holds(n < 3)) -> Nat =>
             match n
@@ -495,8 +495,8 @@ fn a_dispatch_whose_other_values_the_facts_refute_needs_no_binder() {
 fn a_constructor_the_facts_refute_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Option}
+        use /std/Bool/{Holds}
 
         let unwrap(o: Option(Nat), @q: Holds(Option/is_some(o))) -> Nat =>
             match o | some(x) => x end;
@@ -516,8 +516,8 @@ fn a_constructor_the_facts_refute_is_left_unwritten() {
 fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{False};
+        use /std/{Nat, Eq}
+        use /std/Bool/{False}
 
         struct Point: Type { x: Nat }
 
@@ -545,8 +545,8 @@ fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
 fn a_truth_value_the_facts_refute_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         let clamp(n: Nat, @q: Holds(n <= 10)) -> Nat =>
             match n > 20
@@ -569,8 +569,8 @@ fn a_truth_value_the_facts_refute_is_left_unwritten() {
 fn a_successor_the_facts_refute_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         let only(n: Nat, @q: Holds(n == 0)) -> Nat =>
             match n
@@ -593,8 +593,8 @@ fn a_successor_the_facts_refute_is_left_unwritten() {
 fn a_guard_the_facts_decide_needs_no_arm_after_it() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         let small(n: Nat, @q: Holds(n < 3)) -> Nat =>
             match n

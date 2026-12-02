@@ -1,6 +1,6 @@
-use /std/{Str, Char, Bool, Bytes, Nat, Option, Eq, prove};
-use /std/Str/{At};
-use /std/Bool/{Holds};
+use /std/{Str, Char, Bool, Bytes, Nat, Option, Eq, prove}
+use /std/Str/{At}
+use /std/Bool/{Holds}
 
 --- The first character at or after `from` that `pred` accepts, and where it is, or `none`: one walk over the bytes from `from`, which stops before it.
 pub let seek(s: Str, from: At(s), pred: (Char) -> Bool) -> Option({at: At(s), char: Char}) =>

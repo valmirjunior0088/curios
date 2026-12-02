@@ -533,11 +533,11 @@ fn shades() -> curios_document::Documentation {
                 "lib.crs",
                 concat!(
                     "pub mod tone;\n",
-                    "pub use tone/{Tone, pitch};\n",
-                    "pub use tone/Tone/{low};\n\n",
+                    "pub use tone/{Tone, pitch}\n",
+                    "pub use tone/Tone/{low}\n\n",
                     "pub induct Shade: pub Type\n| dark()\n| light()\nend\n\n",
                     "pub let other: /std/Nat =\n    1;\n\n",
-                    "pub use Shade/*;\n\n",
+                    "pub use Shade/*\n\n",
                     "pub concept Named(A: Type): pub Type {\n    name(A) -> /std/Str,\n}\n\n",
                     "satisfy Named(Shade) {\n    name(_) => \"shade\",\n}\n\n",
                     "pub let same(s: Shade) -> /std/Eq()(s, s) =>\n    /std/Eq/refl();\n",
@@ -653,10 +653,10 @@ fn a_package_documents_its_interface_for_its_consumers() {
             (
                 "lib.crs",
                 concat!(
-                    "use /std/{Nat, Option};\n\n",
+                    "use /std/{Nat, Option}\n\n",
                     "--- Geometry.\npub mod geometry;\n\n",
                     "mod hidden;\n",
-                    "pub use hidden/{unseen, Token};\n\n",
+                    "pub use hidden/{unseen, Token}\n\n",
                     "--- A shape.\n---\n--- Round or square.\n",
                     "pub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n",
                     "pub induct Secret: Type\n| hidden(Nat)\nend\n\n",
@@ -666,12 +666,12 @@ fn a_package_documents_its_interface_for_its_consumers() {
                     "let helper: Nat =\n    1;\n\n",
                     "--- Mint one.\n",
                     "pub let mint(t: Token) -> Nat =>\n    1;\n\n",
-                    "pub use geometry/{origin};\n",
+                    "pub use geometry/{origin}\n",
                 ),
             ),
             (
                 "geometry.crs",
-                "use /std/{Nat};\n\n--- Where it starts.\npub let origin: Nat =\n    0;\n",
+                "use /std/{Nat}\n\n--- Where it starts.\npub let origin: Nat =\n    0;\n",
             ),
             (
                 "hidden.crs",
@@ -878,7 +878,7 @@ fn a_signature_paints_each_word_and_name_by_what_it_is() {
             (
                 "lib.crs",
                 concat!(
-                    "use /std/{Nat, Option, Show, Eq};\n\n",
+                    "use /std/{Nat, Option, Show, Eq}\n\n",
                     "pub let seven: Nat =\n    7;\n\n",
                     "pub let pick(concept: Nat, letà: Nat) -> Nat =>\n    concept + letà;\n\n",
                     "pub let need(@A: Type, use Show(A), p: Eq()(Option/some(Nat/add(seven, 1)), Option/some(8))) -> Nat =>\n    0;\n\n",

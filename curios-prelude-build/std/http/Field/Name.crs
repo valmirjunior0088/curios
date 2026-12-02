@@ -1,6 +1,6 @@
-use /std/{Str, Bytes, Byte, Nat, Bool, Option, Spell};
-use /std/ops/{Eql};
-use /std/Bool/{Holds};
+use /std/{Str, Bytes, Byte, Nat, Bool, Option, Spell}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
 
 --- Whether `b` may stand in a token (RFC 9110 §5.6.2): a letter, a digit, or one of ``!#$%&'*+-.^_`|~``.
 pub let is_tchar(b: Byte) -> Bool =>

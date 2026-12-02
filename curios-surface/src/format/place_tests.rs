@@ -14,15 +14,15 @@ const MARKER: &str = "-- MARK";
 ///
 /// Unbound names are deliberate — formatting is syntax-only, so these need to parse and nothing more.
 const POSITIONS: [&str; 12] = [
-    "use /std/{Bool, Str, Option};\n\npub let of_str(s: Str) -> Option(Bool) =>\n    match\n    | s == \"true\" => Option/some(true)\n    | _ => Option/none()\n    end;\n",
-    "use /std/{Nat};\n\n--- Doubles.\npub let double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\nlet zero: Nat =\n    0\n--- One more.\nand one: Nat =\n    1;\n",
+    "use /std/{Bool, Str, Option}\n\npub let of_str(s: Str) -> Option(Bool) =>\n    match\n    | s == \"true\" => Option/some(true)\n    | _ => Option/none()\n    end;\n",
+    "use /std/{Nat}\n\n--- Doubles.\npub let double(n: Nat) -> Nat =>\n    n + n;\n\n--- Nothing.\nlet zero: Nat =\n    0\n--- One more.\nand one: Nat =\n    1;\n",
     "--- Shapes.\npub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n--- A point.\nstruct Point: pub Type {\n    --- Across.\n    x: Nat,\n    y: Nat,\n}\n",
-    "use /std/{Bool, Str};\n\npub let to_str(b: Bool) -> Str =>\n    let x: Str = \"y\";\n    match b | true => x | false => \"false\" end;\n",
+    "use /std/{Bool, Str}\n\npub let to_str(b: Bool) -> Str =>\n    let x: Str = \"y\";\n    match b | true => x | false => \"false\" end;\n",
     "pub induct Ordering: pub Type\n| lt()\n| eq()\n| gt()\nend\n",
-    "use /std/{Equal, Ordering};\n\npub concept Ordered(A: Type): pub Type {\n    use Equal(A),\n    cmp(A, A) -> Ordering,\n}\n",
-    "use /std/{Equal, Bool};\n\nsatisfy Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n",
+    "use /std/{Equal, Ordering}\n\npub concept Ordered(A: Type): pub Type {\n    use Equal(A),\n    cmp(A, A) -> Ordering,\n}\n",
+    "use /std/{Equal, Bool}\n\nsatisfy Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n",
     concat!(
-        "use /std/{Io, Nat};\n",
+        "use /std/{Io, Nat}\n",
         "\n",
         "let pair: Shape =\n",
         "    (\n",
@@ -53,10 +53,10 @@ const POSITIONS: [&str; 12] = [
         "            List/map(names, (name) => Str/concat(name, another_long_function_name(suffix)))));\n",
     ),
     concat!(
-        "use /std/{Io};\nuse /std/ops/{Monad};\n",
+        "use /std/{Io}\nuse /std/ops/{Monad}\n",
         "\n",
         "pub mod Inner\n",
-        "    use /std/{Nat};\n",
+        "    use /std/{Nat}\n",
         "\n",
         "    pub let one: Nat =\n",
         "        1;\n",
@@ -413,7 +413,7 @@ fn a_comment_before_a_closer_stays_at_its_members_column() {
     let source = concat!(
         "use /std/{Nat, Bool\n",
         "    -- Str,\n",
-        "};\n",
+        "}\n",
         "\n",
         "pub mod Inner\n",
         "    pub let one: Nat =\n",

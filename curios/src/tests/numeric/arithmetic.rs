@@ -6,8 +6,8 @@ use crate::test_support::*;
 #[test]
 fn sqrt_stays_folded_in_a_type_and_log2_and_gcd_are_accepted() {
     let refused = r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Str}
+        use /std/Bool/{True, Holds}
         let claim(h: Holds(Nat/sqrt(16) <= 4)) -> Nat => 0;
         /std/print(Nat/to_str(claim(True/qed())))
         "#;
@@ -20,8 +20,8 @@ fn sqrt_stays_folded_in_a_type_and_log2_and_gcd_are_accepted() {
     );
 
     let accepted = r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Str}
+        use /std/Bool/{True, Holds}
         let halved: Holds(Nat/log2(1024) <= 10) = True/qed();
         let divided: Holds(Nat/gcd(4, 6) <= 2) = True/qed();
         /std/print("ok")

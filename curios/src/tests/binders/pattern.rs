@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn constructor_pattern_matches_an_implicit_payload() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -24,7 +24,7 @@ fn constructor_pattern_matches_an_implicit_payload() {
 #[test]
 fn constructor_pattern_leaves_a_hidden_payload_out() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -42,7 +42,7 @@ fn constructor_pattern_leaves_a_hidden_payload_out() {
 #[test]
 fn constructor_pattern_of_hidden_payloads_alone_writes_none() {
     let source = r#"
-        use /std/{Nat, Str, Eq, print};
+        use /std/{Nat, Str, Eq, print}
         let flip(@x: Nat, @y: Nat, p: Eq()(x, y)) -> Eq()(y, x) =>
             match p | refl() => Eq/refl() end;
         let carried(@x: Nat, @y: Nat, p: Eq()(x, y), n: Nat) -> Nat =>
@@ -56,8 +56,8 @@ fn constructor_pattern_of_hidden_payloads_alone_writes_none() {
 #[test]
 fn a_hidden_payload_left_out_is_a_fact_in_the_arm() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         induct Positive: pub Type
         | at(n: Nat, @_: Holds(0 < n))
         end
@@ -72,7 +72,7 @@ fn a_hidden_payload_left_out_is_a_fact_in_the_arm() {
 #[test]
 fn constructor_pattern_plain_binder_never_binds_a_hidden_payload() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -94,7 +94,7 @@ fn constructor_pattern_plain_binder_never_binds_a_hidden_payload() {
 #[test]
 fn constructor_pattern_hidden_binder_past_its_run_has_no_slot() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -116,7 +116,7 @@ fn constructor_pattern_hidden_binder_past_its_run_has_no_slot() {
 #[test]
 fn constructor_pattern_rows_of_one_constructor_write_their_own_hidden_payloads() {
     let source = r#"
-        use /std/{Nat, Str, Option};
+        use /std/{Nat, Str, Option}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -138,7 +138,7 @@ fn constructor_pattern_rows_of_one_constructor_write_their_own_hidden_payloads()
 #[test]
 fn constructor_pattern_mark_on_explicit_payload_is_rejected() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)

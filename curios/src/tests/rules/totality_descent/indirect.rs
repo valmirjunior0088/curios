@@ -10,7 +10,7 @@ use {
 fn a_call_through_a_parameter_bound_function_does_not_descend() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let loop(P : Prop, n : Nat, again : (m : Nat) -> Nat, base : P) -> P =>
             match n
@@ -41,8 +41,8 @@ fn a_call_through_a_parameter_bound_function_does_not_descend() {
 #[test]
 fn the_library_recursion_on_a_bound_serves_a_proof() {
     let source = r#"
-        use /std/{Nat, Str, Char, List};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Str, Char, List}
+        use /std/Bool/{True, Holds}
         let two_more(n: Nat) -> Holds(n < n + 2) =>
             Nat/descend((k: Nat) => k, (k) => Holds(k < k + 2), (k, ih) => True/qed(), n);
         /std/print(Str/of_char(List/get(@Char, ['a', 'b', 'c'], 1, @two_more(1))))
@@ -54,7 +54,7 @@ fn the_library_recursion_on_a_bound_serves_a_proof() {
 #[test]
 fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let Shape(n: Nat) -> Type => match n | 0 => {} | _ + 1 => Nat end;
         let pick(n: Nat) -> Shape(n) =>
             Nat/descend((k: Nat) => k, Shape, (k, _) => match k | 0 => () | kp + 1 => kp end, n);
@@ -68,8 +68,8 @@ fn the_library_recursion_on_a_bound_computes_at_a_dependent_family() {
 #[test]
 fn a_hand_written_convoy_keeps_its_descent_visible() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Eq, Str};
-        use /std/Str/{Scan, step};
+        use /std/{Nat, Byte, Bytes, Eq, Str}
+        use /std/Str/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -91,8 +91,8 @@ fn a_hand_written_convoy_keeps_its_descent_visible() {
 #[test]
 fn a_let_alias_keeps_its_descent_visible() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Eq, Str};
-        use /std/Str/{Scan, step};
+        use /std/{Nat, Byte, Bytes, Eq, Str}
+        use /std/Str/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -114,8 +114,8 @@ fn a_let_alias_keeps_its_descent_visible() {
 #[test]
 fn a_proof_over_a_dependent_hypothesis_descends() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Eq, Str};
-        use /std/Str/{Scan, step};
+        use /std/{Nat, Byte, Bytes, Eq, Str}
+        use /std/Str/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -139,8 +139,8 @@ fn a_proof_over_a_dependent_hypothesis_descends() {
 fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         pub let Const(_: True) -> Prop => True;
 
@@ -167,8 +167,8 @@ fn a_member_named_only_in_its_own_goal_is_a_call_its_group_must_descend_on() {
 fn a_call_handing_back_a_lambdas_binder_does_not_descend() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         pub let again(n: Nat) -> True =>
             ((x: Nat) =>
@@ -192,7 +192,7 @@ fn a_call_handing_back_a_lambdas_binder_does_not_descend() {
 fn a_call_in_a_callback_descends_where_its_callee_applies_it_below() {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -223,7 +223,7 @@ fn a_call_in_a_callback_descends_where_its_callee_applies_it_below() {
 fn a_callback_its_callee_hands_on_is_graded_where_the_callee_applies_it() {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -256,8 +256,8 @@ fn a_callback_its_callee_hands_on_is_graded_where_the_callee_applies_it() {
 fn a_callback_handed_past_a_members_parameters_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -290,8 +290,8 @@ fn a_callback_handed_past_a_members_parameters_is_graded_as_unrelated() {
 fn a_recursion_through_a_std_callback_is_graded_alike_by_both_checkers() {
     let refusals = control(
         r#"
-        use /std/{Nat, List, Bool, Option};
-        use /std/Bool/{Holds};
+        use /std/{Nat, List, Bool, Option}
+        use /std/Bool/{Holds}
 
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
@@ -349,7 +349,7 @@ fn a_recursion_through_a_std_callback_is_graded_alike_by_both_checkers() {
 fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_for() {
     let program = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let chained(n : Nat) -> Bool =>
             ((x : Nat) => match x | 0 => false | 5 => true | _ => chained(x - 1) end)(n);
@@ -393,7 +393,7 @@ fn zero_ruled_out_of_an_applied_lambdas_binder_is_ruled_out_of_what_it_stands_fo
 fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Q : (Nat) -> Type
         | c(k : Nat) : (k)

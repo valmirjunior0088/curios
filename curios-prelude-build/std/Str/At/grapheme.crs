@@ -1,5 +1,5 @@
-use /std/{Bool, Char};
-use /std/Char/{GraphemeBreak, IndicConjunctBreak};
+use /std/{Bool, Char}
+use /std/Char/{GraphemeBreak, IndicConjunctBreak}
 
 --- What the characters up to a candidate boundary leave that a rule of UAX #29 reads past the one character before it.
 pub struct Run: Type {

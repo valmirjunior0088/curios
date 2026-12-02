@@ -1,4 +1,4 @@
-use /std/{Nat, Flt, Bool, Char, Str, Option, Parse, Toml};
+use /std/{Nat, Flt, Bool, Char, Str, Option, Parse, Toml}
 
 let dec_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '9')

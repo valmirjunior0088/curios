@@ -1,9 +1,9 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io};
-use /std/Io/{Reader};
-use /std/time/{Duration, Timestamp};
-use /std/tcp/{Socket, Listener};
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Try, Io}
+use /std/Io/{Reader}
+use /std/time/{Duration, Timestamp}
+use /std/tcp/{Socket, Listener}
 use /std/http/{Method, Url, Field, Status, Request, Response, Version, Limits, Refusal, Framing,
-    read, stream};
+    read, stream}
 
 --- How a server reads a request and ends a connection: how much of a request it takes, how long a request may take to arrive whole, and how long it reads on from a peer that has gone quiet once it has answered.
 pub struct Server: pub Type {

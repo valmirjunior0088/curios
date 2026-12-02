@@ -1,7 +1,7 @@
-use /std/{Nat, Bool, Str, Char, List, Option, Spell, prove};
-use /std/ops/{Eql};
-use /std/Char/{GraphemeBreak, EastAsianWidth};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool, Str, Char, List, Option, Spell, prove}
+use /std/ops/{Eql}
+use /std/Char/{GraphemeBreak, EastAsianWidth}
+use /std/Bool/{True, Holds}
 
 --- Whether a terminal draws `c` rather than reading it as a control: it is none of the C0 controls, DEL or the C1 controls.
 pub let printable(c: Char) -> Bool =>

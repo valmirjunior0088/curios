@@ -153,7 +153,7 @@ pub fn field_shape_census() {
 
 /// The dynamic price of one always-boxed scalar field, isolated: two folds over a resting 65 536-element list, identical but for whether the family's constructors carry a `Nat` payload — so the delta per element is the cost of reading one boxed field (the `ref.cast (ref i31)` + `i31.get_u` pair, plus the store's `ref.i31`) and nothing else. The rounds count arrives as the program's argument so nothing constant-folds; the slope between 100 and 300 rounds cancels the build and the fixed phases.
 const FOLD_BARE: &str = r#"
-use /std/{Str, Nat, List, Io};
+use /std/{Str, Nat, List, Io}
 
 induct F: Type
 | left()
@@ -193,7 +193,7 @@ entry()
 "#;
 
 const FOLD_PAYLOAD: &str = r#"
-use /std/{Str, Nat, List, Io};
+use /std/{Str, Nat, List, Io}
 
 induct F: Type
 | left(Nat)

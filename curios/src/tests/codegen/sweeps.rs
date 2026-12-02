@@ -54,7 +54,7 @@ fn recursive_callback_contexts_keep_their_distinct_operations() {
 fn a_returned_closure_and_aggregate_survive_a_suspension_between_calls() {
     answers(
         r#"
-        use /std/{Nat, List, Proc, Io};
+        use /std/{Nat, List, Proc, Io}
         induct Side: Type | left(Nat) | right(Nat) end
         let combine(n: Nat, pair: {Nat, Nat}) -> (Side) -> Nat =>
             match n

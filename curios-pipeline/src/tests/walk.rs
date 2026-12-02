@@ -11,7 +11,7 @@ use {
 };
 
 /// A value read through a witness written after it: the walk's first attempt at the value meets the witness unfinished and is voided, the witness is finished, and the value is attempted again.
-const READ_AHEAD: &str = r#"use /std/{Str};
+const READ_AHEAD: &str = r#"use /std/{Str}
 
 concept Spoken(A: Type): Type {
     spoken(A) -> Str,

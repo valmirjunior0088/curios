@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_native::test_support::*};
 fn bool_logic_and_of_str() {
     assert_eq!(
         run(r#"
-        use /std/{Bool, Str, Option, Io};
+        use /std/{Bool, Str, Option, Io}
         let entry() -> /std/Io({}) =>
             let computed = Bool/and(Bool/or(false, true), Bool/not(false));
             let parsed = match Bool/of_str("false")
@@ -25,7 +25,7 @@ fn bool_logic_and_of_str() {
 fn bool_xor_executes() {
     assert_eq!(
         run(r#"
-        use /std/{Bool, Str, Io};
+        use /std/{Bool, Str, Io}
         let entry() -> /std/Io({}) =>
             let a = Bool/xor(true, false);
             let b = Bool/xor(true, true);
@@ -41,7 +41,7 @@ fn bool_xor_executes() {
 fn bool_eql_executes() {
     assert_eq!(
         run(r#"
-        use /std/{Bool, Str, Io};
+        use /std/{Bool, Str, Io}
         let entry() -> /std/Io({}) =>
             let a = Bool/eql(true, true);
             let b = Bool/eql(true, false);
@@ -59,7 +59,7 @@ fn nat_bitwise_ops_execute() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Str, Option, Io, Try, Proc};
+        use /std/{Byte, Bytes, Nat, Str, Option, Io, Try, Proc}
         let entry() -> /std/Io({}) =>
             let bytes = match Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
@@ -91,7 +91,7 @@ fn int_bitwise_ops_execute() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Int, Str, Option, Io, Try, Proc};
+        use /std/{Byte, Bytes, Nat, Int, Str, Option, Io, Try, Proc}
         let entry() -> /std/Io({}) =>
             let bytes = match Try/run(Io/read(Proc/stdin, 16))!
                 | success(bytes(b, @_)) => b
@@ -124,7 +124,7 @@ fn infix_nat_arithmetic_respects_precedence_and_associativity() {
     // `*` binds tighter than `+`; parentheses override; `-` is left-associative. 2 + 3*4 = 14, (2+3)*4 = 20, 10-3-2 = 5, 17 % 5 = 2.
     assert_eq!(
         run(r#"
-            use /std/{Str, Nat, Io};
+            use /std/{Str, Nat, Io}
             let entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str(2 + 3 * 4))!;
                 /std/Io/pure(());
@@ -134,7 +134,7 @@ fn infix_nat_arithmetic_respects_precedence_and_associativity() {
     );
     assert_eq!(
         run(r#"
-            use /std/{Str, Nat, Io};
+            use /std/{Str, Nat, Io}
             let entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str((2 + 3) * 4))!;
                 /std/Io/pure(());
@@ -144,7 +144,7 @@ fn infix_nat_arithmetic_respects_precedence_and_associativity() {
     );
     assert_eq!(
         run(r#"
-            use /std/{Str, Nat, Io};
+            use /std/{Str, Nat, Io}
             let entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str(10 - 3 - 2))!;
                 /std/Io/pure(());
@@ -154,7 +154,7 @@ fn infix_nat_arithmetic_respects_precedence_and_associativity() {
     );
     assert_eq!(
         run(r#"
-            use /std/{Str, Nat, Io};
+            use /std/{Str, Nat, Io}
             let entry() -> /std/Io({}) =>
                 let _ = /std/print(Nat/to_str(17 % 5))!;
                 /std/Io/pure(());
@@ -169,7 +169,7 @@ fn infix_comparison_yields_a_bool_scrutinee() {
     // A comparison resolves on its operand type and yields `Bool`, usable directly as a `match` scrutinee. `2 + 2 == 4` is true; `3 < 1` is false.
     assert_eq!(
         run(r#"
-            use /std/{Str, Io};
+            use /std/{Str, Io}
             let entry() -> /std/Io({}) =>
                 let _ = (match 2 + 2 == 4
                 | true => /std/print("yes")
@@ -182,7 +182,7 @@ fn infix_comparison_yields_a_bool_scrutinee() {
     );
     assert_eq!(
         run(r#"
-            use /std/{Str, Io};
+            use /std/{Str, Io}
             let entry() -> /std/Io({}) =>
                 let _ = (match 3 < 1
                 | true => /std/print("yes")
@@ -200,7 +200,7 @@ fn infix_equality_is_overloaded_for_bool() {
     // `==` resolves at `Bool` too (`BoolEql`), so `(1 < 2) == (3 < 4)` is `true`.
     assert_eq!(
         run(r#"
-            use /std/{Str, Io};
+            use /std/{Str, Io}
             let entry() -> /std/Io({}) =>
                 let _ = (match (1 < 2) == (3 < 4)
                 | true => /std/print("yes")
@@ -218,7 +218,7 @@ fn infix_rem_on_flt_computes_fmod() {
     // `%` on `Flt` is exact `fmod` (`FltRem`), which the emitter computes in its shared `$flt/rem` helper. `5.5 % 2.0` is `1.5`, so the branch is `true`.
     assert_eq!(
         run(r#"
-            use /std/{Str, Io, Flt};
+            use /std/{Str, Io, Flt}
             let entry() -> /std/Io({}) =>
                 let _ = (match Flt/eql(5.5 % 2.0, 1.5)
                 | true => /std/print("yes")
@@ -236,7 +236,7 @@ fn infix_not_equal_on_bool_is_the_negation_of_its_equality() {
     // `bool_ != bool_` is the negation of `Eql(Bool)`'s `eql`, as `!=` is at every carrier: `xor(true == false, true)`, which is `true`.
     assert_eq!(
         run(r#"
-            use /std/{Str, Io};
+            use /std/{Str, Io}
             let entry() -> /std/Io({}) =>
                 let _ = (match true != false
                 | true => /std/print("yes")
@@ -254,7 +254,7 @@ fn infix_not_equal_on_bool_is_the_negation_of_its_equality() {
 fn infix_equality_works_on_str() {
     assert_eq!(
         run(r#"
-            use /std/{Bool, Str, Io};
+            use /std/{Bool, Str, Io}
             let entry() -> /std/Io({}) =>
                 let _ = /std/print(Bool/to_str("abc" == "abc"))!;
                 /std/Io/pure(());
@@ -269,7 +269,7 @@ fn infix_equality_works_on_str() {
 fn type_level_operator_indices_stay_convertible() {
     assert_eq!(
         run(r#"
-            use /std/{Nat, Str, Io};
+            use /std/{Nat, Str, Io}
             pub induct Le: (Nat, Nat) -> pub Prop
             | z(@n : Nat): (0, n)
             | s(@a : Nat, @b : Nat, prev : Le(a, b)): (a + 1, b + 1)
@@ -292,7 +292,7 @@ fn type_level_operator_indices_stay_convertible() {
 fn infix_equality_works_on_bytes() {
     assert_eq!(
         run(r#"
-            use /std/{Bool, Bytes, Str, Io};
+            use /std/{Bool, Bytes, Str, Io}
             let a : Bytes = Str/to_bytes("xy");
             let b : Bytes = Str/to_bytes("xz");
             let entry() -> /std/Io({}) =>

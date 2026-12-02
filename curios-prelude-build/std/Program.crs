@@ -1,6 +1,6 @@
 mod tests;
 
-use /std/{Io};
+use /std/{Io}
 
 --- What may close a program: a type whose value is executed as one.
 ---
@@ -10,4 +10,4 @@ pub concept Program(T: Type): pub Type {
     execute(T) -> Io({}),
 }
 
-pub use Program/*;
+pub use Program/*

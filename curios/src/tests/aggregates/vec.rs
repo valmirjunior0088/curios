@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_read_of_the_list_past_the_vectors_count_is_refused_by_the_bound() {
     let source = r#"
-        use /std/{Vec, List, Nat, Str};
+        use /std/{Vec, List, Nat, Str}
         let v: Vec(Nat, 2) = Vec/cons(10, Vec/cons(20, Vec/nil()));
         /std/print(Nat/to_str(List/get(v.list, 2)))
         "#;

@@ -143,7 +143,7 @@ fn an_entry_of_declarations_alone_is_refused_for_its_term_by_every_reader() {
 fn a_module_file_whose_stem_is_no_name_is_refused_for_it() {
     let root = temporary("stemless");
     fs::create_dir_all(&root).unwrap();
-    let module = "use /std/{Nat};\n\npub let double(n: Nat) -> Nat =>\n    n * 2;\n";
+    let module = "use /std/{Nat}\n\npub let double(n: Nat) -> Nat =>\n    n * 2;\n";
     write(&root, "my-file.crs", module);
     write(&root, "myfile.crs", module);
 

@@ -1,7 +1,7 @@
-pub use /sys/Nat/{le};
+pub use /sys/Nat/{le}
 
-use /std/{Nat, Eq};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq}
+use /std/Bool/{True, Holds}
 
 pub let refl(n: Nat) -> Holds(n <= n) =>
     True/qed();

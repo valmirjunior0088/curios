@@ -1,7 +1,7 @@
-use /std/{Nat, Int, Str, Bool, List, Fmt, Flt, prove};
-use /std/Flt/{Rounding, exact};
-use /std/Flt/internal/{Dyadic};
-use /std/Bool/{Holds};
+use /std/{Nat, Int, Str, Bool, List, Fmt, Flt, prove}
+use /std/Flt/{Rounding, exact}
+use /std/Flt/internal/{Dyadic}
+use /std/Bool/{Holds}
 
 pub let pow2(k: Nat) -> Nat =>
     Nat/shl(1, k);

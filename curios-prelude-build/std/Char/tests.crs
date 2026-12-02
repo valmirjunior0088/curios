@@ -1,5 +1,5 @@
 -- The `Char` surface past its scalar boundaries: the case conversions, ASCII's and the database's full mappings, the case predicates, the hexadecimal digit, the combining class, the decompositions and the primary composite, each of which builds its character with the proof that its code is a scalar value.
-use /std/{Str, Char, List, Bool, Option, Test};
+use /std/{Str, Char, List, Bool, Option, Test}
 
 -- Each conversion flips a letter at either end of the alphabet, and leaves the characters just outside it, the other case and a letter past ASCII as they are.
 test ascii_case_flips_letters_and_nothing_beside_them =>

@@ -1,6 +1,6 @@
 -- The calendar under its proofs: a day count and a date are one, leap days fall where the Gregorian calendar puts them, a date outside it is no date, a moment crosses to its date and time at an offset and back, and a date keys a map in its order.
-use /std/{Bool, Nat, Int, List, Option, Eq, Map, Test};
-use /std/time/{Timestamp, Duration, Date, Time, DateTime, Month, Weekday, Offset, OffsetDateTime};
+use /std/{Bool, Nat, Int, List, Option, Eq, Map, Test}
+use /std/time/{Timestamp, Duration, Date, Time, DateTime, Month, Weekday, Offset, OffsetDateTime}
 
 -- The date a day count names, as its fields.
 let fields(n: Int) -> {Int, Nat, Nat} =>

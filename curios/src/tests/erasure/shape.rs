@@ -8,7 +8,7 @@ use crate::test_support::*;
 #[test]
 fn a_function_written_at_a_universe_is_called_at_a_variable() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let apply(@A: Type, h: (A, Nat) -> Nat, a: A) -> Nat => h(a, 41);
         /std/print(Nat/to_str(apply((t, n) => n + 1, Nat)))
         "#;
@@ -19,8 +19,8 @@ fn a_function_written_at_a_universe_is_called_at_a_variable() {
 #[test]
 fn a_function_written_at_a_proposition_is_called_at_a_variable() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let apply(@A: Sort, h: (A, Nat) -> Nat, a: A) -> Nat => h(a, 41);
         /std/print(Nat/to_str(apply((p, n) => n + 1, True/qed())))
         "#;
@@ -31,7 +31,7 @@ fn a_function_written_at_a_proposition_is_called_at_a_variable() {
 #[test]
 fn a_function_written_at_a_variable_is_called_at_a_universe() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let make(@A: Type, a: A) -> (A, Nat) -> Nat => (b, n) => n + 1;
         /std/print(Nat/to_str(make(Nat)(Nat, 41)))
         "#;
@@ -42,7 +42,7 @@ fn a_function_written_at_a_variable_is_called_at_a_universe() {
 #[test]
 fn a_function_typed_by_a_computed_domain_is_called_at_its_stuck_form() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let Sel(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => Type end;
         let f(x: Nat, keep: (b: Sel(x), n: Nat) -> Nat, a: Sel(x)) -> Nat => keep(a, 41);
@@ -55,7 +55,7 @@ fn a_function_typed_by_a_computed_domain_is_called_at_its_stuck_form() {
 #[test]
 fn a_function_written_outside_an_arm_is_called_under_its_refinement() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let Sel(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => Type end;
         let f(x: Nat, keep: (b: Sel(x), n: Nat) -> Nat, a: Sel(x)) -> Nat =>
@@ -70,7 +70,7 @@ fn a_function_written_outside_an_arm_is_called_under_its_refinement() {
 #[test]
 fn a_tuple_built_at_a_universe_is_read_at_a_variable() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let second(@A: Type, p: {A, Nat}) -> Nat => p.1;
         /std/print(Nat/to_str(second((Nat, 41))))
         "#;
@@ -81,8 +81,8 @@ fn a_tuple_built_at_a_universe_is_read_at_a_variable() {
 #[test]
 fn a_tuple_built_at_a_proposition_is_read_at_a_variable() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let second(@A: Sort, p: {A, Nat}) -> Nat => p.1;
         /std/print(Nat/to_str(second((True/qed(), 41))))
         "#;
@@ -93,7 +93,7 @@ fn a_tuple_built_at_a_proposition_is_read_at_a_variable() {
 #[test]
 fn a_function_held_in_a_structure_is_called_at_a_variable() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         struct Runner(A: Type): Type { run: (A, Nat) -> Nat }
         let call(@A: Type, runner: Runner(A), a: A) -> Nat => runner.run(a, 41);
         /std/print(Nat/to_str(call(Runner { run = (t, n) => n + 1 }, Nat)))
@@ -105,7 +105,7 @@ fn a_function_held_in_a_structure_is_called_at_a_variable() {
 #[test]
 fn a_structure_is_its_declarations_row_where_a_reading_erases_a_field() {
     let source = r#"
-        use /std/{Nat, List, Proc};
+        use /std/{Nat, List, Proc}
         struct S(A: Sort): Type {
             x: A,
             y: Nat,
@@ -134,7 +134,7 @@ fn a_structure_is_its_declarations_row_where_a_reading_erases_a_field() {
 #[test]
 fn a_body_generic_in_a_sort_is_linked_at_the_sort_each_use_states() {
     let source = r#"
-        use /std/{Nat, Bool, Option, print};
+        use /std/{Nat, Bool, Option, print}
         let count(@A: Sort, o: Option(A)) -> Nat => match o | some(_) => 1 | none() => 0 end;
         print(Nat/to_str(count(Option/some(4)) + count(Bool/holds(true)) + count(Bool/holds(false))))
         "#;

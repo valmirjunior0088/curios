@@ -137,7 +137,7 @@ fn a_report_spells_a_row_as_its_declaration_is_reached() {
         &[
             (
                 "lib.crs",
-                "mod inner;\n\nuse /std/{Eq, Io, Nat};\n\nlet deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\nlet p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
+                "mod inner;\n\nuse /std/{Eq, Io, Nat}\n\nlet deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\nlet p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
             ),
             ("inner.crs", "pub foreign deep(Nat) -> Nat;\n"),
         ],
@@ -158,7 +158,7 @@ fn a_report_spells_a_row_as_its_declaration_is_reached() {
 fn a_report_spells_a_row_its_reader_cannot_reach_by_its_path() {
     let refusal = typecheck(
         r#"
-            use /std/{Eq, Io, Proc};
+            use /std/{Eq, Io, Proc}
             pub let p: Eq()(Proc/args(), Io/pure([])) = Eq/refl();
             /std/print("")
         "#,

@@ -1,6 +1,6 @@
-use /std/{Bool};
-use /std/ops/{Eql};
-use /std/Tui/{Color};
+use /std/{Bool}
+use /std/ops/{Eql}
+use /std/Tui/{Color}
 
 --- Two colours and six attributes. Every style is a struct update from `plain`.
 pub struct Style: pub Type {

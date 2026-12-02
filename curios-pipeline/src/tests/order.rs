@@ -19,7 +19,7 @@ const DECLARATIONS: [&str; 11] = [
 
 /// The unit whose source writes [`DECLARATIONS`] in the order `places` gives.
 fn written_in(places: [usize; 11]) -> Unit {
-    let mut source = String::from("use /std/{Nat};\n");
+    let mut source = String::from("use /std/{Nat}\n");
     for place in places {
         source.push('\n');
         source.push_str(DECLARATIONS[place]);

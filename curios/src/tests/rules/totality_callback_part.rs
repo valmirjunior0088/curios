@@ -7,8 +7,8 @@ use {super::test_support::*, curios_common::fill};
 fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_called() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let def(n: Nat, f: (Nat) -> True) -> {Nat, (Nat) -> True} =>
             (
@@ -51,7 +51,7 @@ fn a_callback_a_field_lambda_hands_on_to_a_member_is_applied_where_the_field_is_
 fn a_member_answering_another_members_record_states_what_its_fields_apply() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Tree: Type
         | leaf(Nat)
@@ -87,7 +87,7 @@ fn a_member_answering_another_members_record_states_what_its_fields_apply() {
 fn a_field_lambda_applying_a_parameters_field_states_it_as_its_own() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Tree: Type
         | leaf(Nat)
@@ -122,7 +122,7 @@ fn a_field_lambda_applying_a_parameters_field_states_it_as_its_own() {
 fn a_field_lambda_in_a_nested_record_states_what_it_applies_as_its_own() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Tree: Type
         | leaf(Nat)
@@ -157,7 +157,7 @@ fn a_field_lambda_in_a_nested_record_states_what_it_applies_as_its_own() {
 fn a_field_lambdas_summary_closes_over_the_calls_its_group_hands_the_parameter_on_through() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Tree: Type
         | leaf(Nat)
@@ -192,7 +192,7 @@ fn a_field_lambdas_summary_closes_over_the_calls_its_group_hands_the_parameter_o
 fn a_field_called_by_its_path_states_what_its_record_applied_where_it_was_answered() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         struct Handlers: Type {
             y: Nat,
@@ -225,8 +225,8 @@ fn a_field_called_by_its_path_states_what_its_record_applied_where_it_was_answer
 fn a_members_field_handed_where_its_callee_applies_it_is_the_member_at_that_path() {
     control(
         r#"
-        use /std/{List};
-        use /std/Bool/{True};
+        use /std/{List}
+        use /std/Bool/{True}
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
@@ -257,8 +257,8 @@ fn a_members_field_handed_where_its_callee_applies_it_is_the_member_at_that_path
 fn a_premises_field_read_as_a_value_that_holds_no_function_is_no_use() {
     control(
         r#"
-        use /std/{Nat, List};
-        use /std/Bool/{True};
+        use /std/{Nat, List}
+        use /std/Bool/{True}
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
@@ -298,8 +298,8 @@ fn a_premises_field_read_as_a_value_that_holds_no_function_is_no_use() {
 fn a_definition_that_applies_nothing_of_its_parameter_states_so_to_its_callers() {
     control(
         r#"
-        use /std/{Nat, List};
-        use /std/Bool/{True};
+        use /std/{Nat, List}
+        use /std/Bool/{True}
 
         induct Doc: Type | leaf() | arr(List(Doc)) end
 
@@ -339,8 +339,8 @@ fn a_definition_that_applies_nothing_of_its_parameter_states_so_to_its_callers()
 fn a_member_handed_where_its_callee_applies_it_nowhere_makes_no_call() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let ignore(f: (Nat) -> True, n: Nat) -> True => True/qed();
 
@@ -380,8 +380,8 @@ fn applying(count: usize, reached: &str) -> String {
         .collect::<String>();
     fill!(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         struct Runner: Type { go: (Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat) -> True }
 

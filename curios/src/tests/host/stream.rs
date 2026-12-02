@@ -51,7 +51,7 @@ fn io_read() {
 #[test]
 fn io_read_short_reads_and_eof() {
     let source = r#"
-        use /std/{Io, Try, Result, Proc};
+        use /std/{Io, Try, Result, Proc}
         let show(r : Result(Io/Error, Io/Chunk)) -> Io({}) =>
             match r
             | success(bytes(b, @_)) => let _ = Try/run(Io/write(Proc/stdout, b))!; /std/Io/pure(())
@@ -74,8 +74,8 @@ fn io_read_short_reads_and_eof() {
 #[test]
 fn a_rest_surfaces_a_read_failure_instead_of_a_partial_prefix() {
     let source = r#"
-        use /std/{Nat, Bytes, Bool, Result, Str, Try, Io, print};
-        use /std/Io/{Latch};
+        use /std/{Nat, Bytes, Bool, Result, Str, Try, Io, print}
+        use /std/Io/{Latch}
         let show(r : Result(Io/Error, Bytes)) -> Str =>
             match r
             | success(bytes) => Str/concat("ok:", Nat/to_str(Bytes/length(bytes)))
@@ -125,8 +125,8 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
     let stream = |answer: &str| {
         fill!(
             r#"
-            use /std/{Bytes, Bool, Str, List, Result, Try, Io, print};
-            use /std/Io/{Latch};
+            use /std/{Bytes, Bool, Str, List, Result, Try, Io, print}
+            use /std/Io/{Latch}
             struct Pieces: Type { List({Latch, Bytes}) }
             let next(ps: List({Latch, Bytes})) -> Try(Io, Io/Error, Io/Chunk) =>
                 match ps
@@ -176,7 +176,7 @@ fn a_program_s_own_stream_proves_every_chunk_holds_a_byte() {
 #[test]
 fn lines_read_across_the_chunks_a_stream_arrives_in() {
     let source = r#"
-        use /std/{Str, Bytes, Bool, Option, Result, Try, Io, print, Proc};
+        use /std/{Str, Bytes, Bool, Option, Result, Try, Io, print, Proc}
         let line(r: Result(Io/Error, Option(Bytes))) -> Str =>
             match r
             | success(some(b)) => Result/unwrap_or(Str/of_bytes(b), "?")

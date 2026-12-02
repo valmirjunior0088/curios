@@ -1,6 +1,6 @@
 -- Glyphs and lines: what a character draws as, how wide a line is, and the truncation and wrapping measured over it.
-use /std/{Nat, Str, List, Test};
-use /std/Tui/{Line};
+use /std/{Nat, Str, List, Test}
+use /std/Tui/{Line}
 
 let width(s: Str) -> Nat =>
     Line/width(Line/of_str(s));

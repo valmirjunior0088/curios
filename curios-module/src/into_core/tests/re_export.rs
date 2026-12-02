@@ -54,8 +54,8 @@ fn rejects_conflicting_use_qualifiers() {
                 pub let g : Type = Type;
             end
         end
-        use Foo/{Baz};
-        use Bar/{Baz};
+        use Foo/{Baz}
+        use Bar/{Baz}
         Type
     "#
         )
@@ -70,7 +70,7 @@ fn rejects_use_of_nonexistent_child() {
             r#"
         mod Foo
         end
-        use Foo/{Nonexistent};
+        use Foo/{Nonexistent}
         Type
     "#
         )
@@ -83,7 +83,7 @@ fn rejects_absolute_use_of_nonexistent_module() {
     assert!(
         run_err(
             r#"
-        use /{Nonexistent};
+        use /{Nonexistent}
         Type
     "#
         )
@@ -102,7 +102,7 @@ fn pub_use_exposes_qualifier() {
                 end
             end
             pub mod MyMod
-                pub use /Foo/{Bar};
+                pub use /Foo/{Bar}
             end
             MyMod/Bar/f
         "#
@@ -124,7 +124,7 @@ fn rejects_mod_that_overwrites_prior_use() {
                 pub let f : Type = Type;
             end
         end
-        use Foo/{Bar};
+        use Foo/{Bar}
         mod Bar
         end
         Type
@@ -145,9 +145,9 @@ fn use_of_pub_use_path_resolves_through_alias() {
                 end
             end
             pub mod MyMod
-                pub use /Foo/{Bar};
+                pub use /Foo/{Bar}
             end
-            use /MyMod/{Bar};
+            use /MyMod/{Bar}
             Bar/f
         "#
         ),
@@ -169,10 +169,10 @@ fn chained_pub_use_re_exports_transitively() {
                 end
             end
             pub mod B
-                pub use /A/{X};
+                pub use /A/{X}
             end
             pub mod C
-                pub use /B/{X};
+                pub use /B/{X}
             end
             C/X/f
         "#
@@ -193,10 +193,10 @@ fn chained_re_export_resolves_out_of_order() {
         lowered(
             r#"
             pub mod A
-                pub use /B/{x};
+                pub use /B/{x}
             end
             pub mod B
-                pub use /C/{x};
+                pub use /C/{x}
             end
             pub mod C
                 pub let x : Type = Type;
@@ -222,7 +222,7 @@ fn rejects_direct_and_re_export_of_same_label() {
         end
         pub mod A
             pub let x : Type = Type;
-            pub use /B/{x};
+            pub use /B/{x}
         end
         Type
     "#
@@ -244,8 +244,8 @@ fn rejects_two_globs_exposing_same_label() {
             pub let x : Type = Type;
         end
         pub mod A
-            pub use /B/*;
-            pub use /C/*;
+            pub use /B/*
+            pub use /C/*
         end
         Type
     "#
@@ -266,9 +266,9 @@ fn deep_facade_traversal_through_re_exported_module() {
                 end
             end
             pub mod A
-                pub use /B/{M};
+                pub use /B/{M}
             end
-            use /A/M/{x};
+            use /A/M/{x}
             x
         "#
         ),
@@ -289,9 +289,9 @@ fn re_exports_from_own_private_child() {
                 mod Impl
                     pub let helper : Type = Type;
                 end
-                pub use Impl/{helper};
+                pub use Impl/{helper}
             end
-            use /Facade/{helper};
+            use /Facade/{helper}
             helper
         "#
         ),
@@ -318,7 +318,7 @@ fn rejects_re_export_through_other_modules_private_child() {
             end
         end
         pub mod Facade
-            pub use /Other/Impl/{helper};
+            pub use /Other/Impl/{helper}
         end
         Type
     "#
@@ -338,9 +338,9 @@ fn re_exports_inductive_constructor_by_name() {
             end
         end
         pub mod Bar
-            pub use /Foo/U/{A};
+            pub use /Foo/U/{A}
         end
-        use /Bar/{A};
+        use /Bar/{A}
         A
     "#);
 
@@ -361,9 +361,9 @@ fn re_exports_inductive_constructors_by_glob() {
             end
         end
         pub mod Bar
-            pub use /Foo/U/*;
+            pub use /Foo/U/*
         end
-        use /Bar/{A};
+        use /Bar/{A}
         A
     "#);
 
@@ -384,7 +384,7 @@ fn opaque_inductive_constructor_namespace_cannot_be_re_exported() {
             end
         end
         pub mod Bar
-            pub use /Foo/U/*;
+            pub use /Foo/U/*
         end
         Type
     "#,
@@ -404,7 +404,7 @@ fn rejects_named_re_export_from_own_opaque_constructor_namespace() {
             pub induct U : Type
             | A()
             end
-            pub use U/{A};
+            pub use U/{A}
         end
         Type
     "#,
@@ -425,7 +425,7 @@ fn rejects_glob_re_export_from_own_opaque_constructor_namespace() {
             pub induct U : Type
             | A()
             end
-            pub use U/*;
+            pub use U/*
         end
         Type
     "#,
@@ -445,7 +445,7 @@ fn declaring_module_can_use_own_opaque_constructors_lexically() {
             pub induct U : Type
             | A()
             end
-            use U/{A};
+            use U/{A}
             pub let make : U = A();
         end
         Type
@@ -459,9 +459,9 @@ fn private_inductive_with_public_representation_can_export_constructor_facade() 
             induct U : pub Type
             | A()
             end
-            pub use U/{A};
+            pub use U/{A}
         end
-        use /Foo/{A};
+        use /Foo/{A}
         A
     "#);
 

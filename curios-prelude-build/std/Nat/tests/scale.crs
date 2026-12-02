@@ -1,7 +1,7 @@
 -- The binary scale: a number's factors of two and its odd part, the powers' lemmas, a length in bits, and a shift split at its count, across the i31 and past 64 bits.
-use /std/{Nat, Eq, prove};
-use /std/Nat/{Scale};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq, prove}
+use /std/Nat/{Scale}
+use /std/Bool/{Holds}
 
 let _forty_holds_three_factors_of_two: Eq()(Nat/trailing_zeros(40), 3) =
     Eq/refl();

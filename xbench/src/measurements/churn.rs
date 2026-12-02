@@ -11,7 +11,7 @@ const CHAIN: &str = include_str!(concat!(
 ));
 
 /// `chain` behind a dead ballast: a BALLAST_CELLS-cell chain is built and totalled before the unchanged churn phase, so the heap has already grown to hold it when the churn runs — the guest-side spelling of a pre-grown heap, valid because the pinned engine's copying heap grows and never shrinks. The ballast seed derives from K so nothing is closed enough for the optimizer to fold, and its total is folded into the printed number so the ballast cannot be dead.
-const CHAIN_BALLAST: &str = r#"use /std/{Str, Nat, Option, Io};
+const CHAIN_BALLAST: &str = r#"use /std/{Str, Nat, Option, Io}
 
 induct Chain: Type
 | nil()
@@ -114,7 +114,7 @@ const SPINES: &str = include_str!(concat!(
 ));
 
 /// `spines` behind the same dead ballast `CHAIN_BALLAST` carries: a BALLAST_CELLS-cell chain is built and drained before the unchanged insert phase, pre-growing the heap the inserts then churn inside. The ballast total is folded into the printed number so nothing is dead, and the seed derives from N so nothing folds.
-const SPINES_BALLAST: &str = r#"use /std/{Str, Nat, Bytes, Option, Map, Io};
+const SPINES_BALLAST: &str = r#"use /std/{Str, Nat, Bytes, Option, Map, Io}
 
 induct Chain: Type
 | nil()
@@ -194,7 +194,7 @@ pub fn spines_collection_decomposition() {
 }
 
 /// `spines` over a map of byte keys, `KEY` its key of `y`: the stock program's walk with the key widened, read the same way.
-const SPINES_KEYED: &str = r#"use /std/{Str, Nat, Map, Io, Bytes};
+const SPINES_KEYED: &str = r#"use /std/{Str, Nat, Map, Io, Bytes}
 
 let walk(n: Nat, i: Nat, x: Nat, m: Map(Bytes, Nat)) -> Map(Bytes, Nat) =>
     match n

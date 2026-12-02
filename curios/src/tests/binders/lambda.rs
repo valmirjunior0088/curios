@@ -8,7 +8,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn lambda_inserts_an_omitted_implicit_binder() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let id : (@A : Type, x : A) -> A = (x) => x;
         /std/print(Nat/to_str(id(5)))
         "#;
@@ -19,7 +19,7 @@ fn lambda_inserts_an_omitted_implicit_binder() {
 #[test]
 fn lambda_may_write_the_implicit_binder() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let id : (@A : Type, x : A) -> A = (@A, x) => x;
         /std/print(Nat/to_str(id(5)))
         "#;
@@ -30,7 +30,7 @@ fn lambda_may_write_the_implicit_binder() {
 #[test]
 fn lambda_inserts_an_omitted_witness_binder() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         let showit : (@A : Type, use Show(A), x : A) -> Str = (x) => Show/show(x);
         /std/print(showit(7))
         "#;
@@ -41,7 +41,7 @@ fn lambda_inserts_an_omitted_witness_binder() {
 #[test]
 fn lambda_may_write_the_witness_member() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         let showit : (@A : Type, use Show(A), x : A) -> Str = (@A, use _, x) => Show/show(x);
         /std/print(showit(7))
         "#;
@@ -52,7 +52,7 @@ fn lambda_may_write_the_witness_member() {
 #[test]
 fn lambda_plain_binder_never_binds_a_hidden_slot() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let bad : (@A : Type, x : A) -> A = (a, x) => x;
         /std/print(Nat/to_str(bad(5)))
         "#;
@@ -81,7 +81,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
     // language.md's own refused spelling: `A` binds the sole explicit slot and the rest are surplus.
     surplus(
         r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         let bad : (@A : Type, use Show(A), value : A) -> Str = (A, show, value) => Show/show(value);
         /std/print(bad(5))
         "#,
@@ -90,7 +90,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
     // One explicit parameter, one explicit binder, and still a surplus: `@A` claims nothing.
     surplus(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let bad : (x : Nat) -> Nat = (x, @A) => x;
         /std/print(Nat/to_str(bad(5)))
         "#,
@@ -103,7 +103,7 @@ fn a_lambda_binder_that_claims_no_parameter_is_named_as_surplus() {
 #[test]
 fn a_lambda_short_of_a_parameter_counts_the_explicit_ones() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let bad : (@A : Type, x : Nat, y : Nat) -> Nat = (x) => x;
         /std/print(Nat/to_str(bad(5, 6)))
         "#;
@@ -118,7 +118,7 @@ fn a_lambda_short_of_a_parameter_counts_the_explicit_ones() {
 #[test]
 fn lambda_marked_binder_on_explicit_slot_is_rejected() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let bad : (x : Nat) -> Nat = (@x) => x;
         /std/print(Nat/to_str(bad(5)))
         "#;
@@ -133,7 +133,7 @@ fn lambda_marked_binder_on_explicit_slot_is_rejected() {
 #[test]
 fn bare_reference_inserts_hidden_arguments_at_a_rigid_expectation() {
     let source = r#"
-        use /std/{Nat, Str, Option};
+        use /std/{Nat, Str, Option}
         let none_of(@A : Type) -> Option(A) =>
             Option/none();
         let x : Option(Nat) =
@@ -155,7 +155,7 @@ fn bare_reference_inserts_hidden_arguments_at_a_rigid_expectation() {
 #[test]
 fn bare_reference_keeps_its_type_at_a_hidden_expectation() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let ident(@A : Type, a : A) -> A =>
             a;
         let keep : (@A : Type, a : A) -> A =
@@ -169,7 +169,7 @@ fn bare_reference_keeps_its_type_at_a_hidden_expectation() {
 fn waiting_at(arrow: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Eq, print};
+        use /std/{Nat, Bool, Eq, print}
         let F(b: Bool) -> Type => match b
             | true => ${arrow}
             | false => Nat
@@ -194,7 +194,7 @@ fn bare_reference_waits_at_an_expectation_stuck_on_a_metavariable() {
 #[test]
 fn bare_reference_at_an_expectation_never_decided_names_what_was_never_solved() {
     let source = r#"
-        use /std/{Nat, Bool, print};
+        use /std/{Nat, Bool, print}
         let F(b: Bool) -> Type => match b
             | true => (x: Nat) -> Nat
             | false => Nat

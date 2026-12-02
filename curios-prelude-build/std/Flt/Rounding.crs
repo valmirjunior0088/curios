@@ -1,5 +1,5 @@
-use /std/{Show, Spell, Hash};
-use /std/ops/{Cmp, Ord, Eql};
+use /std/{Show, Spell, Hash}
+use /std/ops/{Cmp, Ord, Eql}
 
 --- Which representable value an inexact result becomes: one of IEEE 754's five rounding-direction attributes (§4.3).
 ---
@@ -17,7 +17,7 @@ pub induct Rounding: pub Type
 | toward_negative()
 end
 
-pub use Rounding/*;
+pub use Rounding/*
 
 satisfy Eql(Rounding) {
     ..

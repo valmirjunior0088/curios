@@ -7,7 +7,7 @@ use {super::test_support::*, curios_elab::Error};
 fn a_variable_forced_twice_is_one_equation_between_its_forcings() {
     control(
         r#"
-        use /std/{Nat, Eq, Option};
+        use /std/{Nat, Eq, Option}
 
         let injective(@x: Nat, @y: Nat, e: Eq()(Option/some(x), Option/some(y))) -> Eq()(x, y) =>
             match e | refl() => Eq/refl() end;
@@ -27,7 +27,7 @@ fn a_variable_forced_twice_is_one_equation_between_its_forcings() {
 fn an_outer_variable_forced_twice_refines_the_binders_its_forcings_name() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Two: (Nat, Nat) -> Type
         | mk(z: Nat, w: Nat): (z + 1, w + 1)
@@ -53,8 +53,8 @@ fn an_outer_variable_forced_twice_refines_the_binders_its_forcings_name() {
 fn a_cons_index_is_taken_apart_at_its_known_element() {
     control(
         r#"
-        use /std/{Eq, List};
-        use /std/List/{Member};
+        use /std/{Eq, List}
+        use /std/List/{Member}
 
         let head_is(
             @T: Type,
@@ -84,7 +84,7 @@ fn a_cons_index_is_taken_apart_at_its_known_element() {
 fn a_word_with_no_known_element_at_its_head_is_not_taken_apart() {
     control(
         r#"
-        use /std/{Nat, Eq, List};
+        use /std/{Nat, Eq, List}
 
         let tails(@x: Nat, @y: Nat, @a: List(Nat), @b: List(Nat), e: Eq()([x, ..a], [y, ..b])) -> Eq()(a, b) =>
             match e | refl() => Eq/refl() end;
@@ -105,7 +105,7 @@ fn a_word_with_no_known_element_at_its_head_is_not_taken_apart() {
 fn an_undecided_component_leaves_its_siblings_solved() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Paired(f: (Nat) -> Nat): ({Nat, Nat}) -> Type
         | mk(z: Nat): ((z, f(z)))
@@ -133,7 +133,7 @@ fn an_undecided_component_leaves_its_siblings_solved() {
 fn a_binder_forced_to_a_projection_is_solved_to_it() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Single: (Nat) -> Type
         | mk(z: Nat): (z)
@@ -161,7 +161,7 @@ fn a_binder_forced_to_a_projection_is_solved_to_it() {
 fn a_solution_does_not_reach_its_variable_through_a_refined_projection() {
     control(
         r#"
-        use /std/{Eq};
+        use /std/{Eq}
 
         pub induct Tree: pub Type
         | leaf()
@@ -191,7 +191,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_projection() {
 fn a_solution_does_not_reach_its_variable_through_a_refined_application() {
     control(
         r#"
-        use /std/{Eq};
+        use /std/{Eq}
 
         pub induct Tree: pub Type
         | leaf()
@@ -221,7 +221,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_application() {
 fn a_solution_does_not_reach_its_variable_through_a_refined_variable() {
     control(
         r#"
-        use /std/{Eq, List, Nat};
+        use /std/{Eq, List, Nat}
 
         induct Box(m: List(Nat)): (List(Nat)) -> Type
         | mk(z: List(Nat), e: Eq()(m, [2, ..z])): (z)
@@ -248,7 +248,7 @@ fn a_solution_does_not_reach_its_variable_through_a_refined_variable() {
 fn a_natural_met_against_its_own_successor_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let never(@n: Nat, e: Eq()(n, n + 1)) -> Nat => match e end;
 
@@ -267,7 +267,7 @@ fn a_natural_met_against_its_own_successor_is_impossible() {
 fn a_list_met_against_a_longer_list_holding_it_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq, List};
+        use /std/{Nat, Eq, List}
 
         let never(@l: List(Nat), @m: List(Nat), e: Eq()(l, [1, ..l])) -> Nat => match e end;
 
@@ -286,7 +286,7 @@ fn a_list_met_against_a_longer_list_holding_it_is_impossible() {
 fn a_tree_met_against_a_tree_holding_it_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Tree: Type
         | leaf()
@@ -310,7 +310,7 @@ fn a_tree_met_against_a_tree_holding_it_is_impossible() {
 fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Wrap: Prop
         | wrap(Wrap)
@@ -333,7 +333,7 @@ fn a_proof_met_against_a_constructor_holding_it_is_reachable() {
 fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let kept(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Eq()(g(n), g(m) + 1) =>
             match h | refl() => k end;
@@ -353,7 +353,7 @@ fn a_scrutinee_is_typed_in_its_own_arm_as_its_case_is() {
 fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
     control(
         r#"
-        use /std/{Nat, Eq, Bool, prove};
+        use /std/{Nat, Eq, Bool, prove}
 
         let below(g: (Nat) -> Nat, n: Nat, m: Nat, h: Eq()(g(n), g(m) + 1), k: Eq()(g(n), g(m) + 1)) -> Bool/Holds(g(m) <= g(n)) =>
             match h | refl() => prove() end;
@@ -373,7 +373,7 @@ fn a_bound_in_an_arm_follows_from_no_equation_its_scrutinee_was_declared_at() {
 fn a_struct_literal_is_taken_apart_field_by_field() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct P: Type { x: Nat, y: Nat }
 
@@ -395,7 +395,7 @@ fn a_struct_literal_is_taken_apart_field_by_field() {
 fn a_record_met_against_a_literal_holding_it_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq, Option};
+        use /std/{Nat, Eq, Option}
 
         struct W: Type { next: Option(W) }
 
@@ -416,8 +416,8 @@ fn a_record_met_against_a_literal_holding_it_is_impossible() {
 fn a_field_read_an_index_equation_names_is_solved() {
     let control = control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{True, Holds}
 
         struct P: Type { x: Nat, y: Nat }
 
@@ -462,7 +462,7 @@ fn a_field_read_an_index_equation_names_is_solved() {
 fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
     control(
         r#"
-        use /std/{Nat, Eq, List};
+        use /std/{Nat, Eq, List}
 
         struct L: Type { l: List(Nat) }
 
@@ -483,7 +483,7 @@ fn a_field_read_met_against_a_longer_list_holding_it_is_impossible() {
 fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct P: Type { x: Nat, y: Nat }
 
@@ -504,7 +504,7 @@ fn a_root_solved_after_its_field_holds_the_literals_field_to_the_value() {
 fn a_field_read_solved_to_another_is_read_through_it() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct P: Type { x: Nat, y: Nat }
 
@@ -550,7 +550,7 @@ fn a_field_read_solved_to_another_is_read_through_it() {
 fn a_case_is_solved_before_its_scrutinee_is_recorded() {
     let control = control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         induct Box: (Nat) -> Type
         | box(@k: Nat): (k)
@@ -586,9 +586,9 @@ fn a_case_is_solved_before_its_scrutinee_is_recorded() {
 fn a_field_read_is_solved_where_its_proof_is_a_call() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
-        use /std/ops/{Eql};
+        use /std/{Nat, Eq}
+        use /std/Bool/{Holds}
+        use /std/ops/{Eql}
 
         struct D: Type { nanos: Nat, other: Nat }
 
@@ -616,9 +616,9 @@ fn a_field_read_is_solved_where_its_proof_is_a_call() {
 fn an_inferred_type_argument_names_no_local_an_arm_solves() {
     let control = control(
         r#"
-        use /std/{Bool, Eq};
-        use /std/Bool/{Holds};
-        use /std/ops/{Eql};
+        use /std/{Bool, Eq}
+        use /std/Bool/{Holds}
+        use /std/ops/{Eql}
 
         struct S: Type { f0: Bool, f1: Bool }
 
@@ -664,7 +664,7 @@ fn an_inferred_type_argument_names_no_local_an_arm_solves() {
 fn two_fields_of_one_root_stand_aside() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let apart(p: {Nat, Nat}, q: {Nat, Nat}, h: Eq()(p.0, q.1)) -> Eq()(p.0, q.1) =>
             let refl() = h;
@@ -688,7 +688,7 @@ fn two_fields_of_one_root_stand_aside() {
 fn a_field_equation_is_read_in_its_own_arm_alone() {
     control(
         r#"
-        use /std/{Nat, Eq, Bool};
+        use /std/{Nat, Eq, Bool}
 
         struct P: Type { x: Nat, y: Nat }
 
@@ -720,8 +720,8 @@ fn a_field_equation_is_read_in_its_own_arm_alone() {
 fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, Eq}
+        use /std/Bool/{True}
 
         struct P: Type { x: Nat, y: Nat }
 

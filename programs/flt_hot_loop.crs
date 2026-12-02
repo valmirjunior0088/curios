@@ -1,6 +1,6 @@
 -- flt_hot_loop: N rounds of ties-to-even float arithmetic that never meets a NaN — a multiply, two adds, a square root and a divide per round on a value that stays positive — so every instruction's NaN check is taken and never fires. The instrument for what that check costs on the hot path, which `curios-emit`'s README records.
 -- N is read from the command line; output is the final value's shortest decimal.
-use /std/{Str, Nat, Flt, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Nat, Flt, List, Option, Result, Try, Io, Proc, Fmt}
 
 let run(k: Nat, x: Flt) -> Flt =>
     match k

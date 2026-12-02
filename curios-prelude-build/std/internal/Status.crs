@@ -1,5 +1,5 @@
-use /std/{Nat, List, Io, Try};
-use /std/Bool/{True, Holds};
+use /std/{Nat, List, Io, Try}
+use /std/Bool/{True, Holds}
 
 --- What a host operation answers beside its payload, read off the wire's code: what a reading of a reply decides by before it reads anything else.
 pub induct Status: pub Type

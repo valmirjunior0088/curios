@@ -364,7 +364,7 @@ fn a_map_inserts_leaf_key_is_encoded_through_a_direct_call() {
 #[test]
 fn an_unread_call_through_a_total_definitions_local_loop_is_dropped() {
     const LOCAL_LOOPS: &str = r#"
-        use /std/{Nat, List, Proc};
+        use /std/{Nat, List, Proc}
         let tally(n: Nat) -> Nat =>
             let count(k: Nat, acc: Nat) -> Nat => match k | 0 => acc | j + 1 => count(j, acc + 30011) end;
             count(n, 0);
@@ -394,7 +394,7 @@ fn an_unread_call_through_a_total_definitions_local_loop_is_dropped() {
 #[test]
 fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
     const FOLDS: &str = r#"
-        use /std/{Nat, List, Bytes, Proc};
+        use /std/{Nat, List, Bytes, Proc}
         let spin(k: Nat) -> Nat => match k | 0 => 0 | _ => spin(k + 30023) end;
         let tally(bytes: Bytes, arguments: List(Bytes)) -> Nat =>
             let unread_bytes = Bytes/fold(bytes, 0, (b, acc) => acc + 30017);
@@ -429,7 +429,7 @@ fn an_unread_fold_handed_a_pure_stepper_is_dropped() {
 #[test]
 fn an_unread_fold_inlined_into_its_one_caller_is_dropped() {
     const FOLD: &str = r#"
-        use /std/{Nat, List, Bytes, Proc};
+        use /std/{Nat, List, Bytes, Proc}
         let tally(bytes: Bytes) -> Nat =>
             let unread = Bytes/fold(bytes, 0, (b, acc) => acc + 30029);
             Bytes/length(bytes);

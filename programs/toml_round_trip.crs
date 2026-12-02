@@ -1,6 +1,6 @@
 -- Decode a TOML document of N tables built from N, encode it back, and print the encoding's length.
 -- Each table holds a string, an integer, a float, a list of booleans and a list of strings, as a configuration file's tables do. The document is built from the command line's N, so no closed term folds it away; at 800 it is about 100 KB.
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt, Toml};
+use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt, Toml}
 
 let table(i: Nat) -> Str =>
     Str/join("", [

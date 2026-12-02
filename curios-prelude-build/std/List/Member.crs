@@ -1,5 +1,5 @@
-use /std/{List, Eq};
-use /std/Bool/{False};
+use /std/{List, Eq}
+use /std/Bool/{False}
 
 --- `x` is an element of a list, as a proposition: the place it stands at is the proof.
 ---
@@ -11,7 +11,7 @@ pub induct Member(@T: Type): (T, List(T)) -> pub Prop
 | there(@x: T, @y: T, @l: List(T), rest: Member()(x, l)): (x, [y, ..l])
 end
 
-pub use Member/*;
+pub use Member/*
 
 --- An empty list has no member.
 pub let absent(@T: Type, @x: T, i: Member()(x, [])) -> False =>

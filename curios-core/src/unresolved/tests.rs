@@ -96,7 +96,7 @@ fn a_root_out_of_reach_is_refused_with_what_carries_the_name_reached_for() {
 
     assert_eq!(
         unresolved.to_string(),
-        "internal name\n  `sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat};`"
+        "internal name\n  `sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat}`"
     );
 }
 
@@ -135,6 +135,6 @@ fn the_nearest_name_and_each_way_to_reach_one_elsewhere_follow_the_refusal() {
 
     assert_eq!(
         unresolved.to_string(),
-        "unknown name\n  `Bool` is not in scope\n  did you mean `Bol`?\n  `Bool` is `/std/Bool`\n  write it absolute, or `use /std/{Bool};`"
+        "unknown name\n  `Bool` is not in scope\n  did you mean `Bol`?\n  `Bool` is `/std/Bool`\n  write it absolute, or `use /std/{Bool}`"
     );
 }

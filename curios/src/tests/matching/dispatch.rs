@@ -4,7 +4,7 @@ use {crate::test_support::*, curios_common::fill};
 
 /// A Fibonacci written by its literals and a catch-all over `n - 1` and `n - 2`, and a law of it at every `k + 2`.
 const FIBONACCI: &str = r#"
-use /std/{Eq, Nat};
+use /std/{Eq, Nat}
 
 let fib(n: Nat) -> Nat =>
     match n
@@ -30,7 +30,7 @@ fn a_dispatch_on_a_successor_a_key_may_be_stays_stuck() {
     let source = |keys: &str| {
         fill!(
             r#"
-            use /std/{Eq, Nat};
+            use /std/{Eq, Nat}
             let f(n: Nat) -> Nat => match n ${keys} | _ => 7 end;
             let past(k: Nat) -> Eq()(f(k + 2), 7) => Eq/refl();
             /std/print(Nat/to_str(f(5)))
@@ -53,7 +53,7 @@ fn a_dispatchs_catch_all_knows_its_value_is_none_of_its_keys() {
     ] {
         let source = fill!(
             r#"
-            use /std/{Bool, Nat};
+            use /std/{Bool, Nat}
             let need(n: Nat, @ok: Bool/Holds(1 < n)) -> Nat => n;
             let f(n: Nat) -> Nat => match n ${arms} end;
             /std/print(Nat/to_str(f(0) + f(5)))
@@ -69,7 +69,7 @@ fn a_dispatchs_catch_all_knows_its_value_is_none_of_its_keys() {
 #[test]
 fn a_dispatchs_catch_all_discharges_a_divisors_bound() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n: Nat) -> Nat => match n | 0 => 0 | 1 => 5 | _ => 10 / n end;
         /std/print(Nat/to_str(f(0) + f(1) + f(5)))
         "#;

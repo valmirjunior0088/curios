@@ -1,5 +1,5 @@
-use /std/{Spell, Hash, Show};
-use /std/ops/{Eql};
+use /std/{Spell, Hash, Show}
+use /std/ops/{Eql}
 
 --- Which of IEEE 754's ten classes a float falls in (§5.7.2): the kind of NaN, and for everything else its sign and whether it is an infinity, normal, subnormal or zero.
 pub induct Class: pub Type
@@ -15,7 +15,7 @@ pub induct Class: pub Type
 | positive_infinity()
 end
 
-pub use Class/*;
+pub use Class/*
 
 satisfy Eql(Class) {
     ..

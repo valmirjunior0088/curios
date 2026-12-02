@@ -1,8 +1,8 @@
-use /std/{List, Map, Hash};
-use /std/ops/{Ord};
-use /std/List/{Pairwise};
-use /std/Set/{Set};
-use /std/Bool/{Holds};
+use /std/{List, Map, Hash}
+use /std/ops/{Ord}
+use /std/List/{Pairwise}
+use /std/Set/{Set}
+use /std/Bool/{Holds}
 
 --- The elements, in their type's own order: each is before every one after it, by [`pairwise`].
 pub let to_list(@K: Type, use Hash/Key(K), s: Set(K)) -> List(K) =>

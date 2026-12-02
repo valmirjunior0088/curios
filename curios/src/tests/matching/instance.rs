@@ -8,8 +8,8 @@ fn a_result_is_typed_at_an_index_that_rules_an_arm_of_it_out() {
     let at = |index: &str| {
         fill!(
             r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         induct Tag: (Nat) -> Type
         | zero(): (0)
         | other(n: Nat): (n + 1)
@@ -35,8 +35,8 @@ fn a_result_is_typed_at_an_index_that_rules_an_arm_of_it_out() {
 
 /// `g`, whose bound a guard's arm proves by standing under it.
 const BOUNDED: &str = r#"
-    use /std/{Nat, Bool, prove};
-    use /std/Bool/{True, Holds};
+    use /std/{Nat, Bool, prove}
+    use /std/Bool/{True, Holds}
     let g(c: Bool, @ok: Holds(c)) -> Nat => 1;
     "#;
 
@@ -88,8 +88,8 @@ fn an_arms_goal_is_typed_wherever_it_is_written() {
         "#
     );
     let comparison = r#"
-        use /std/{Nat, Bool, prove};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool, prove}
+        use /std/Bool/{True, Holds}
         let positive(n: Nat, @ok: Holds(0 < n)) -> Nat => 1;
         let f(n: Nat, k: Nat) -> Holds((match 0 < n | true => positive(n, @True/qed()) | false => 0 end) <= 1) =>
             match n
@@ -100,7 +100,7 @@ fn an_arms_goal_is_typed_wherever_it_is_written() {
         "#;
     let again = fill!(
         r#"${BOUNDED}
-        use /std/{Eq};
+        use /std/{Eq}
         let h(c: Bool) -> Holds((match c | true => g(c, @True/qed()) | false => 0 end) <= 1) =>
             match c
             | false => True/qed()
@@ -165,7 +165,7 @@ fn a_result_is_typed_where_an_equation_around_an_arm_computes_to_another_case() 
 #[test]
 fn a_row_reached_at_two_leaves_is_typed_at_each() {
     let source = r#"
-        use /std/{Bool, Nat, Option};
+        use /std/{Bool, Nat, Option}
         let f(m: Option(Nat), c: Bool, d: Bool) -> Nat =>
             match (m, c)
             | (_, true) => (match d | true => 1 | false => 2 end)

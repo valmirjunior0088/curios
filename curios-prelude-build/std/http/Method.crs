@@ -1,5 +1,5 @@
-use /std/{Str, Option, Spell, Show};
-use /std/ops/{Eql};
+use /std/{Str, Option, Spell, Show}
+use /std/ops/{Eql}
 
 --- The request's method.
 pub induct Method: pub Type
@@ -12,7 +12,7 @@ pub induct Method: pub Type
 | options()
 end
 
-pub use Method/*;
+pub use Method/*
 
 satisfy Eql(Method) {
     ..

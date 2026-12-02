@@ -2,7 +2,7 @@ mod tests;
 
 --- Why a document did not decode.
 pub mod Error;
-pub use Error/{let Error};
+pub use Error/{let Error}
 
 mod build;
 
@@ -19,14 +19,14 @@ mod date_time;
 mod values;
 
 mod decode;
-pub use decode/{let decode};
+pub use decode/{let decode}
 
 mod encode;
-pub use encode/{let encode};
+pub use encode/{let encode}
 
-use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, prove};
-use /std/ops/{Eql};
-use /std/time/{Date, Time, DateTime, OffsetDateTime, rfc3339};
+use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, prove}
+use /std/ops/{Eql}
+use /std/time/{Date, Time, DateTime, OffsetDateTime, rfc3339}
 
 pub induct Toml: pub Type
 --- A string.
@@ -54,7 +54,7 @@ pub induct Toml: pub Type
 | table(Map(Str, Toml))
 end
 
-pub use Toml/*;
+pub use Toml/*
 
 --- Whether two values are one: the same case holding the same value, an array's elements in order and a table's entries alike, and a float the same bit pattern, so a `nan` a document holds equals itself and `+0.0` stands apart from `-0.0`, as a document's values are told apart: a float's `==` is IEEE's, which has no laws.
 ---

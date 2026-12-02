@@ -1,6 +1,6 @@
-use /std/{Nat, Int, Io, Hash};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/time/{Duration};
+use /std/{Nat, Int, Io, Hash}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/time/{Duration}
 
 --- A reading of the monotonic clock: nanoseconds since its origin, which two readings share only within one run.
 pub struct Instant: Type {

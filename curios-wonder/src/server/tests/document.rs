@@ -199,7 +199,7 @@ fn a_declaration_over_several_lines_folds_and_one_on_a_line_does_not() {
 /// A segment of a path that reaches a module the program declares links to where its `mod` line names it, and the mount a `use` line starts from links nowhere. Mutation-checked: with a segment linked to itself, the link at `Shapes` lands on the call.
 #[test]
 fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
-    let program = "use /std/{Nat};\n\nmod Shapes\n    use /std/{Nat};\n\n    pub let side() -> Nat => 3;\nend\n\n/std/print(Nat/to_str(Shapes/side()))\n";
+    let program = "use /std/{Nat}\n\nmod Shapes\n    use /std/{Nat}\n\n    pub let side() -> Nat => 3;\nend\n\n/std/print(Nat/to_str(Shapes/side()))\n";
     let checked = checked_program(program);
     let links = linked(program, &checked)
         .into_iter()
@@ -217,7 +217,7 @@ fn a_path_through_a_module_links_to_where_its_mod_line_names_it() {
 /// A `let`'s binder and a lambda's parameter written as a name with no type are hinted with the type they were opened at, after the name, and a `let` and a parameter that state theirs, or a match arm's binder, whose form takes none, are not. Mutation-checked: with every written binder noted as stating no type, the stated ones and the arm's are hinted too.
 #[test]
 fn a_binder_that_states_no_type_where_it_could_is_hinted_with_its_type() {
-    let program = "use /std/{Nat, List, Option};\n\npub let total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";
+    let program = "use /std/{Nat, List, Option}\n\npub let total(n: Nat, o: Option(Nat)) -> Nat =>\n    let sum = n + 1;\n    let stated: Nat = sum;\n    let held = match o | some(v) => v | none() => 0 end;\n    List/fold([1, 2], stated + held, (x, acc: Nat) => x + acc);\n\n/std/print(\"ok\")\n";
     let whole = Range {
         start: Position::new(0, 0),
         end: position_of(program, program.len()),

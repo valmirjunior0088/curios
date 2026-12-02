@@ -1,6 +1,6 @@
-use /std/{Nat, Str, List, Vec, Option, prove};
-use /std/Tui/{Style, Glyph, Line, Tile, View};
-use /std/Bool/{Holds};
+use /std/{Nat, Str, List, Vec, Option, prove}
+use /std/Tui/{Style, Glyph, Line, Tile, View}
+use /std/Bool/{Holds}
 
 --- `h` rows of `w` tiles: what a view is drawn as, and what the renderer compares from one frame to the next.
 pub let Frame(w: Nat, h: Nat) -> Type =>

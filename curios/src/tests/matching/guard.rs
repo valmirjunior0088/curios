@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_value_whose_guards_fail_goes_on_to_the_arms_after_it() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand};
+        use /std/{Nat, Option, Bytes, rand}
         let size(o: Option(Nat)) -> Nat =>
             match o
             | some(n), n > 9 => 2
@@ -31,7 +31,7 @@ fn a_value_whose_guards_fail_goes_on_to_the_arms_after_it() {
 #[test]
 fn a_bind_guard_binds_for_the_guards_after_it_and_the_body() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand};
+        use /std/{Nat, Option, Bytes, rand}
         let inner(o: Option(Option(Nat))) -> Nat =>
             match o
             | some(held), some(n) = held, n > 1 => n
@@ -53,7 +53,7 @@ fn a_bind_guard_binds_for_the_guards_after_it_and_the_body() {
 #[test]
 fn a_failed_lone_condition_is_a_fact_in_the_arms_after_it_and_a_failed_chain_is_none() {
     let lone = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let share(o: Option(Nat)) -> Nat =>
             match o
             | some(n), n == 0 => 0
@@ -65,7 +65,7 @@ fn a_failed_lone_condition_is_a_fact_in_the_arms_after_it_and_a_failed_chain_is_
     assert_eq!(run(lone), b"25");
 
     let chain = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let share(o: Option(Nat)) -> Nat =>
             match o
             | some(n), n < 5, n == 0 => 0
@@ -86,7 +86,7 @@ fn a_failed_lone_condition_is_a_fact_in_the_arms_after_it_and_a_failed_chain_is_
 fn a_value_only_a_guarded_arm_reaches_is_refused() {
     let report = error(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let f(o: Option(Nat)) -> Nat =>
             match o
             | some(n), n > 9 => 2
@@ -106,7 +106,7 @@ fn a_value_only_a_guarded_arm_reaches_is_refused() {
 fn a_guarded_arm_before_a_case_of_it_is_refused() {
     let report = error(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let f(o: Option(Nat), flag: /std/Bool) -> Nat =>
             match o
             | _, flag => 0
@@ -126,7 +126,7 @@ fn a_guarded_arm_before_a_case_of_it_is_refused() {
 #[test]
 fn guards_are_read_under_each_alternative() {
     let source = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let either(a: Option(Nat), b: Option(Nat)) -> Nat =>
             match (a, b)
             | (some(x), none()) | (none(), some(x)), x > 3 => x
@@ -142,7 +142,7 @@ fn guards_are_read_under_each_alternative() {
 #[test]
 fn a_guarded_arm_typed_once_for_several_places_falls_through_at_each() {
     let source = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let sum(a: Option(Nat), b: Option(Nat)) -> Nat =>
             match (a, b)
             | (some(x), some(y)) => x + y
@@ -163,7 +163,7 @@ fn a_guarded_arm_typed_once_for_several_places_falls_through_at_each() {
 fn a_bind_guard_that_cannot_fail_is_refused() {
     let report = error(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let f(o: Option(Nat)) -> Nat =>
             match
             | x = o => 0
@@ -182,7 +182,7 @@ fn a_bind_guard_that_cannot_fail_is_refused() {
 #[test]
 fn guards_run_at_every_level_of_a_recursion() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str, Bytes, rand};
+        use /std/{Bool, List, Nat, Str, Bytes, rand}
         let count(n: Nat) -> Nat =>
             match n
             | 0 => 0
@@ -231,7 +231,7 @@ fn guards_run_at_every_level_of_a_recursion() {
 #[test]
 fn a_guard_may_call_the_recursion_its_arm_stands_in() {
     let source = r#"
-        use /std/{Bool, Nat, Str, Bytes, rand};
+        use /std/{Bool, Nat, Str, Bytes, rand}
         let even(n: Nat) -> Bool =>
             match n
             | 0 => true
@@ -252,7 +252,7 @@ fn a_guard_may_call_the_recursion_its_arm_stands_in() {
 #[test]
 fn a_bind_guard_takes_a_recursive_call_apart() {
     let source = r#"
-        use /std/{List, Nat, Option, Str, Bytes, rand};
+        use /std/{List, Nat, Option, Str, Bytes, rand}
         let last_big(l: List(Nat)) -> Option(Nat) =>
             match l
             | [] => Option/none()
@@ -277,7 +277,7 @@ fn a_bind_guard_takes_a_recursive_call_apart() {
 #[test]
 fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
     let source = r#"
-        use /std/{Nat, Str, Bytes, rand};
+        use /std/{Nat, Str, Bytes, rand}
         let ramp(n: Nat) -> Nat =>
             match n
             | 0 => 0
@@ -310,7 +310,7 @@ fn a_chain_failing_at_a_level_falls_through_the_arms_after_it() {
 #[test]
 fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
     let source = r#"
-        use /std/{Byte, List, Nat, Str, Bytes, rand};
+        use /std/{Byte, List, Nat, Str, Bytes, rand}
         let tally(l: List(Nat)) -> {Nat, Nat} =>
             match l
             | [] => (0, 0)
@@ -348,7 +348,7 @@ fn guards_read_a_recursive_call_projected_applied_and_over_bytes() {
 #[test]
 fn a_guard_holds_a_match_and_reads_the_columns_beside_one() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str, Bytes, rand};
+        use /std/{Bool, List, Nat, Str, Bytes, rand}
         let even(n: Nat) -> Bool => match n | 0 => true | k + 1 => even(k) == false end;
         let evens(l: List(Nat)) -> Nat =>
             match l
@@ -390,8 +390,8 @@ fn a_failed_guard_at_a_step_is_a_fact_a_proof_by_induction_reads() {
     let proof = |guards: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool, Eq, prove};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, Bool, Eq, prove}
+            use /std/Bool/{True, Holds}
             let below(k: Nat, p: (Nat) -> Bool) -> Bool =>
                 match k | 0 => true | j + 1 => p(j) && below(j, p) end;
             let at(k: Nat, p: (Nat) -> Bool, n: Nat, all: Holds(below(k, p)), under: Holds(n < k)) -> Holds(p(n)) =>
@@ -425,8 +425,8 @@ fn conversion_runs_a_recursion_whose_arms_take_guards() {
     let claim = |value: &str| {
         fill!(
             r#"
-            use /std/{Nat};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
             let count(n: Nat) -> Nat =>
                 match n
                 | 0 => 0
@@ -449,7 +449,7 @@ fn conversion_runs_a_recursion_whose_arms_take_guards() {
 #[test]
 fn a_match_its_guards_flatten_converts_with_the_nested_one() {
     let source = r#"
-        use /std/{Bool, Nat, Option, Eq};
+        use /std/{Bool, Nat, Option, Eq}
         let nested(m: Option(Nat), pred: (Nat) -> Bool) -> Option(Nat) =>
             match m
             | some(a) => match pred(a) | true => Option/some(a) | false => Option/none() end
@@ -470,7 +470,7 @@ fn a_match_its_guards_flatten_converts_with_the_nested_one() {
 fn a_sequence_split_with_guards_is_held_to_coverage_and_order() {
     let uncovered = error(
         r#"
-        use /std/{Bool, Nat};
+        use /std/{Bool, Nat}
         let f(flag: Bool, n: Nat) -> Nat =>
             match n
             | 0, flag => 1
@@ -486,7 +486,7 @@ fn a_sequence_split_with_guards_is_held_to_coverage_and_order() {
 
     let misplaced = error(
         r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         let f(l: List(Nat), m: Nat) -> Nat =>
             match (l, m)
             | ([], _) => 0
@@ -508,7 +508,7 @@ fn a_sequence_split_with_guards_is_held_to_coverage_and_order() {
 #[test]
 fn a_guarded_arm_is_read_in_a_region_whose_type_holds_a_sealed_method() {
     let source = r#"
-        use /std/{Char, Nat, Option, Parse, Result, Str};
+        use /std/{Char, Nat, Option, Parse, Result, Str}
         let two_guards() -> Parse(Str, Nat) =>
             let c = Parse/str/char()!;
             match Option/some(Char/to_nat(c))

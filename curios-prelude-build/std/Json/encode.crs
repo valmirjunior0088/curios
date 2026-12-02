@@ -1,4 +1,4 @@
-use /std/{Str, Bool, Char, Nat, Int, Option, List, Json, Fmt};
+use /std/{Str, Bool, Char, Nat, Int, Option, List, Json, Fmt}
 
 -- `Int/to_str` signs every integer, which an exponent JSON writes does not need when it is positive.
 --- `e` as an exponent is written: its digits, a minus before a negative one.

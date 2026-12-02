@@ -2365,28 +2365,25 @@ pub fn print_shown_entry(
 fn print_top_use(item: TopUse) -> Printer {
     let path = pure(item.name.join());
 
-    flat([
-        match item.group {
-            UseGroup::Named(items) => use_line(
-                item.vis_pub,
-                path,
-                items
-                    .iter()
-                    .map(|item| pure(print_group_item(item)))
-                    .collect(),
-            ),
-            UseGroup::Glob => flat([
-                print_pub(item.vis_pub),
-                lead(&[Keyword::Use]),
-                path,
-                pure("/*"),
-            ]),
-        },
-        pure(";"),
-    ])
+    match item.group {
+        UseGroup::Named(items) => use_line(
+            item.vis_pub,
+            path,
+            items
+                .iter()
+                .map(|item| pure(print_group_item(item)))
+                .collect(),
+        ),
+        UseGroup::Glob => flat([
+            print_pub(item.vis_pub),
+            lead(&[Keyword::Use]),
+            path,
+            pure("/*"),
+        ]),
+    }
 }
 
-/// A `use` line naming what it brings in, without the `;` that closes it: its `pub`, the keyword, the path and the braced names.
+/// A `use` line naming what it brings in: its `pub`, the keyword, the path and the braced names.
 ///
 /// Filled rather than `listed`, because an import is a run of short interchangeable names and not a structure. `listed` is a group, so a head too wide for one line would put every name on a line of its own. The names wrap like prose instead, and each carries its own comma so the fill only ever inserts the gap.
 fn use_line(vis_pub: bool, path: Printer, names: Vec<Printer>) -> Printer {

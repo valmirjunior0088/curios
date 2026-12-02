@@ -1,5 +1,5 @@
-use /std/{List, Bool};
-use /std/Bool/{True, Holds};
+use /std/{List, Bool}
+use /std/Bool/{True, Holds}
 
 --- Whether `a` stands in `le` to the first element of `l`, as it does to an empty list's.
 pub let leads(@T: Type, le: (T, T) -> Bool, a: T, l: List(T)) -> Bool =>

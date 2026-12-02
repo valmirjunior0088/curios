@@ -22,7 +22,7 @@ fn supplied_error(source: &str) -> String {
 fn two_independent_refusals_report_both() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let _a : Nat = true;
         let _b : Nat = 1;
@@ -41,7 +41,7 @@ fn two_independent_refusals_report_both() {
 fn a_dependent_of_a_refused_declaration_reports_nothing_of_its_own() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let _a : Nat = true;
         let _b : Nat = _a + 1;
@@ -59,7 +59,7 @@ fn a_dependent_of_a_refused_declaration_reports_nothing_of_its_own() {
 fn a_dependent_through_a_constructed_type_reports_nothing_of_its_own() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Box : pub Type
         | boxed(value : true)
@@ -83,7 +83,7 @@ fn a_dependent_through_a_constructed_type_reports_nothing_of_its_own() {
 fn a_user_of_a_refused_witness_reports_nothing_of_its_own() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
 
         induct Color : pub Type
         | red()
@@ -109,7 +109,7 @@ fn a_user_of_a_refused_witness_reports_nothing_of_its_own() {
 fn a_witness_refused_before_it_registered_leaves_its_user_reporting_no_witness() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
 
         induct Color : pub Type
         | red()
@@ -134,7 +134,7 @@ fn a_witness_refused_before_it_registered_leaves_its_user_reporting_no_witness()
 fn a_test_of_a_refused_declaration_is_left_out_of_the_synthesized_tail() {
     let report = tests_error(
         r#"
-        use /std/{Nat, Test};
+        use /std/{Nat, Test}
 
         let _a : Nat = true;
 
@@ -156,7 +156,7 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
     unit.insert_root(
         "lib",
         RootKind::Ordinary,
-        "use /std/{Nat, Test};\n\ntest addition_passes =>\n    Test/assert(\"one and one are two\", 1 + 1 == 2);\n"
+        "use /std/{Nat, Test}\n\ntest addition_passes =>\n    Test/assert(\"one and one are two\", 1 + 1 == 2);\n"
             .parse()
             .expect("the unit parses"),
     );
@@ -191,7 +191,7 @@ fn a_units_tests_run_from_the_tail_of_the_program_compiled_after_it() {
 fn both_erasure_obligations_are_reported_together() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Bad(n : Nat) -> Type =>
             match n < 10
@@ -217,7 +217,7 @@ fn both_erasure_obligations_are_reported_together() {
 #[test]
 fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {
     let report = supplied_error(
-        "use /std/{Nat};\n\nlet _a : Nat = ;\nlet _b : Nat = _a;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\nlet _a : Nat = ;\nlet _b : Nat = _a;\n\n/std/print(\"\")\n",
     );
 
     assert!(report.contains("expected: a term"), "{report}");
@@ -228,7 +228,7 @@ fn a_dependent_of_a_broken_declaration_reports_nothing_of_its_own() {
 #[test]
 fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
     let report = supplied_error(
-        "use /std/{Nat};\n\nlet _a : Nat = ;\nlet _c : Nat = true;\n\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\nlet _a : Nat = ;\nlet _c : Nat = true;\n\n/std/print(\"\")\n",
     );
 
     assert!(report.contains("expected: a term"), "{report}");
@@ -243,7 +243,7 @@ fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
 #[test]
 fn a_program_that_lost_its_final_term_is_refused_by_each_broken_declaration() {
     let Err(refused) = supplied(
-        "use /std/{Nat};\n\nlet _a : Nat = (1 +;\nlet _b : Nat = 2;\nlet _c : Nat = );\n/std/print(\"\")\n",
+        "use /std/{Nat}\n\nlet _a : Nat = (1 +;\nlet _b : Nat = 2;\nlet _c : Nat = );\n/std/print(\"\")\n",
     ) else {
         panic!("the final term was taken");
     };

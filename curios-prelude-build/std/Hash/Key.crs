@@ -1,6 +1,6 @@
-use /std/{Bytes, Bool, Eq, Hash, Ordering, prove};
-use /std/ops/{Ord};
-use /std/Bool/{False, Holds};
+use /std/{Bytes, Bool, Eq, Hash, Ordering, prove}
+use /std/ops/{Ord}
+use /std/Bool/{False, Holds}
 
 --- How a key type encodes to the byte string that identifies it, with the proof that the encodings stand in the keys' own order.
 ---
@@ -15,7 +15,7 @@ pub concept Key(K: Type): pub Type {
     mono(a: K, b: K) -> Eq()(Ord/ord(a, b), Bytes/ord(Hash/hash(a), Hash/hash(b))),
 }
 
-pub use Key/*;
+pub use Key/*
 
 -- Two keys of one encoding are `eq` in the encodings' order, so in their own by `mono`, and two keys their order ties are one.
 --- Distinct keys encode distinctly.

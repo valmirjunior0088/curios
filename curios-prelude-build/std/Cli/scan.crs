@@ -1,5 +1,5 @@
-use /std/{Str, Byte, Bytes, Nat, Bool, Char, List, Option, Map};
-use /std/Cli/{Failure, Field};
+use /std/{Str, Byte, Bytes, Nat, Bool, Char, List, Option, Map}
+use /std/Cli/{Failure, Field}
 
 --- What one occurrence of an option on the line was.
 pub induct Seen: pub Type

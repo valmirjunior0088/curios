@@ -1,7 +1,7 @@
-pub use /sys/Int/{abs};
+pub use /sys/Int/{abs}
 
-use /std/{Nat, Int, Eq};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Int, Eq}
+use /std/Bool/{True, Holds}
 
 -- By [`Int/view`], whose arms are the two forms a magnitude is computed of.
 --- A magnitude widened back is the integer it was taken of, where that is zero or above.

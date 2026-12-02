@@ -18,8 +18,8 @@ fn operations(source: &str) -> Vec<String> {
 #[test]
 fn concept_method_call_matches_direct_intrinsic_codegen() {
     let through_concept = r#"
-        use /std/{Nat, List, Str, Proc};
-        use /std/ops/{Add};
+        use /std/{Nat, List, Str, Proc}
+        use /std/ops/{Add}
         pub let bump(x : Nat) -> Nat => Add/add(x, 1);
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
@@ -28,7 +28,7 @@ fn concept_method_call_matches_direct_intrinsic_codegen() {
         entry()
         "#;
     let direct = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
         pub let bump(x : Nat) -> Nat => Nat/add(x, 1);
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
@@ -44,7 +44,7 @@ fn concept_method_call_matches_direct_intrinsic_codegen() {
 #[test]
 fn a_match_with_no_head_matches_hand_nested_bool_codegen() {
     let ladder = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let n : Nat = taint;
@@ -58,7 +58,7 @@ fn a_match_with_no_head_matches_hand_nested_bool_codegen() {
         entry()
         "#;
     let nested = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let n : Nat = taint;
@@ -82,7 +82,7 @@ fn a_match_with_no_head_matches_hand_nested_bool_codegen() {
 #[test]
 fn a_bind_guard_matches_headed_catch_all_codegen() {
     let bind = r#"
-        use /std/{Option, Nat, List, Str, Proc};
+        use /std/{Option, Nat, List, Str, Proc}
         let f(o : Option(Nat)) -> Nat =>
             match
             | some(x) = o => x + 10
@@ -95,7 +95,7 @@ fn a_bind_guard_matches_headed_catch_all_codegen() {
         entry()
         "#;
     let headed = r#"
-        use /std/{Option, Nat, List, Str, Proc};
+        use /std/{Option, Nat, List, Str, Proc}
         let f(o : Option(Nat)) -> Nat =>
             match o
             | some(x) => x + 10
@@ -115,7 +115,7 @@ fn a_bind_guard_matches_headed_catch_all_codegen() {
 #[test]
 fn concept_comparison_matches_direct_intrinsic_codegen() {
     let through_concept = r#"
-        use /std/{Nat, Bool, List, Str, Proc}; use /std/ops/{Cmp};
+        use /std/{Nat, Bool, List, Str, Proc} use /std/ops/{Cmp}
         pub let small(x : Nat) -> Bool => Cmp/lt(x, 10);
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
@@ -124,7 +124,7 @@ fn concept_comparison_matches_direct_intrinsic_codegen() {
         entry()
         "#;
     let direct = r#"
-        use /std/{Nat, Bool, List, Str, Proc};
+        use /std/{Nat, Bool, List, Str, Proc}
         pub let small(x : Nat) -> Bool => Nat/lt(x, 10);
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);

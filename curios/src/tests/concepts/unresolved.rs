@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn missing_witness_is_an_error() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -24,8 +24,8 @@ fn missing_witness_is_an_error() {
 #[test]
 fn missing_witness_in_constructor_index_names_the_concept() {
     let source = r#"
-        use /std/{Nat};
-        use /std/ops/{Add};
+        use /std/{Nat}
+        use /std/ops/{Add}
         pub struct Wrap : pub Type { n : Nat }
         pub induct Foo : (w : Wrap) -> pub Type
         | mk(@w : Wrap, prev : Foo(w)) : (w + w)
@@ -44,7 +44,7 @@ fn missing_witness_in_constructor_index_names_the_concept() {
 #[test]
 fn a_missing_witness_names_a_curried_head_by_its_innermost_reference() {
     let source = r#"
-        use /std/{Nat, Bool, Fmt};
+        use /std/{Nat, Bool, Fmt}
         let s = Fmt/print("issue % -> %")(42)((x = 1, y = true));
         /std/print("unreachable")
         "#;
@@ -62,7 +62,7 @@ fn a_missing_witness_names_a_curried_head_by_its_innermost_reference() {
 #[test]
 fn a_missing_witness_names_the_argument_its_premise_is_about() {
     let source = r#"
-        use /std/{Nat, Bool, Show, Str};
+        use /std/{Nat, Bool, Show, Str}
         let f(@A : Type, use Show(A), a : A) -> Str => Show/show(a);
         let s : Str = f((x = 1, y = true));
         /std/print("unreachable")
@@ -79,8 +79,8 @@ fn a_missing_witness_names_the_argument_its_premise_is_about() {
 #[test]
 fn a_later_premise_is_named_by_its_own_position() {
     let source = r#"
-        use /std/{Nat, Str, Show};
-        use /std/ops/{Eql};
+        use /std/{Nat, Str, Show}
+        use /std/ops/{Eql}
         induct T : pub Type | t() end
         satisfy Show(T) { show(x) => "t", }
         let g(@A : Type, use Show(A), use Eql(A)) -> Str => "g";
@@ -100,7 +100,7 @@ fn a_missing_witness_over_a_nominal_type_spells_its_name() {
     // A goal is rendered as every report renders a type. A nominal declaration is a recursive group of one, and a zonked solution spells it as the `Rec` node itself until the refold gives the name back — the deferred-goal report once skipped that refold and wrote `Spell(rec #0: Type = Opaque; #0)`.
     let report = error(
         r#"
-        use /std/{Str, Spell};
+        use /std/{Str, Spell}
         induct Opaque: pub Type | o() end
         let spelled: Str = Spell/spell(Opaque/o());
         /std/print(spelled)
@@ -114,7 +114,7 @@ fn a_missing_witness_over_a_nominal_type_spells_its_name() {
 fn a_missing_premise_names_the_witness_that_needed_it() {
     let report = error(
         r#"
-        use /std/{Nat, Str, Show, List};
+        use /std/{Nat, Str, Show, List}
         struct Foo: Type { Nat }
         let s: Str = Show/show([Foo { 1 }]);
         /std/print("unreachable")
@@ -131,7 +131,7 @@ fn a_missing_premise_names_the_witness_that_needed_it() {
 // A `use` premise that lets a call take a written argument is named by that argument and stands at it: a format's place asks for a `Show` witness in a type the format computes, where no premise is written to name.
 #[test]
 fn a_premise_that_takes_an_argument_stands_at_the_argument() {
-    let source = "use /std/{Nat, Fmt};\nstruct Point: Type { x: Nat, y: Nat }\nFmt/print(\"%\\n\")(Point { x = 1, y = 2 })\n";
+    let source = "use /std/{Nat, Fmt}\nstruct Point: Type { x: Nat, y: Nat }\nFmt/print(\"%\\n\")(Point { x = 1, y = 2 })\n";
 
     let report = error(source);
     assert!(

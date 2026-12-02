@@ -1,6 +1,6 @@
 >-- A line comment.
 #^^^^^^^^^^^^^^^^^^ source.curios comment.line.double-dash.curios
->use /std/{Nat, Option, mod Syntax, let parse};
+>use /std/{Nat, Option, mod Syntax, let parse}
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^ source.curios punctuation.separator.path.curios
@@ -22,15 +22,13 @@
 #                                      ^ source.curios
 #                                       ^^^^^ source.curios entity.name.function.curios
 #                                            ^ source.curios punctuation.bracket.curios
-#                                             ^ source.curios punctuation.separator.curios
->pub use Option/*;
+>pub use Option/*
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.other.curios
 #       ^ source.curios
 #        ^^^^^^ source.curios entity.name.namespace.curios
-#              ^^ source.curios
-#                ^ source.curios punctuation.separator.curios
+#              ^^^ source.curios
 >
 >--- Nothing yet.
 #^^^^^^^^^^^^^^^^ source.curios comment.line.documentation.curios

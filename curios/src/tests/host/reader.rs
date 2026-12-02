@@ -10,7 +10,7 @@ use {
 fn reads(tail: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc};
+        use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
         let line(found: Option(Bytes)) -> Str =>
             match found | some(b) => text(b) | none() => "<end>" end;
@@ -38,8 +38,8 @@ fn reads(tail: &str) -> String {
 
 /// A stream of a program's own, whose chunks are what the program sends on its channel: a read of it waits until the program sends more, and ends once the channel is finished.
 const WIRE: &str = r#"
-    use /std/{Str, Bytes, Bool, Option, Result, Show, Try, Io, print, Channel};
-    use /std/time/{Duration};
+    use /std/{Str, Bytes, Bool, Option, Result, Show, Try, Io, print, Channel}
+    use /std/time/{Duration}
     struct Wire: Type { Channel(Bytes) }
     let next(w: Wire) -> Try(Io, Io/Error, Io/Chunk) =>
         let got = Channel/take(w.0)!;
@@ -125,7 +125,7 @@ fn a_line_a_deadline_abandons_is_read_whole_by_the_next_read() {
 #[test]
 fn a_refusal_past_the_bound_leaves_the_bytes_held() {
     let source = r#"
-        use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc};
+        use /std/{Str, Bytes, Option, Result, Show, Try, Io, print, Proc}
         let text(b: Bytes) -> Str => Result/unwrap_or(Str/of_bytes(b), "?");
         let entry() -> /std/Io({}) =>
             let input = Io/Reader/within(Proc/stdin, 4)!;
@@ -192,7 +192,7 @@ fn a_line_is_read_as_text_or_refused_where_it_is_none() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Option, Result, Show, Try, Io, print, Proc};
+        use /std/{Str, Option, Result, Show, Try, Io, print, Proc}
         let said(read: Result(Io/Error, Option(Str))) -> Str =>
             match read
             | success(some(text)) => text

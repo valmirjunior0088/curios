@@ -1,6 +1,6 @@
-use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove};
-use /std/ops/{Ord};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove}
+use /std/ops/{Ord}
+use /std/Bool/{True, Holds}
 
 -- A byte's high nibble.
 let high(x: Nat) -> Nat =>

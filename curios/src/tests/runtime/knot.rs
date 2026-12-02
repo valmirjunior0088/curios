@@ -7,7 +7,7 @@ use {crate::test_support::*, curios_common::fill};
 fn a_closure_built_by_a_call_inside_a_knot_reaches_a_later_member() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Byte, Io, rand, print};
+        use /std/{Nat, Str, Bytes, Byte, Io, rand, print}
         let wrap(f: (Nat) -> Nat) -> (Nat) -> Nat => (n) => f(n);
         let main() -> Io({}) =>
             let bs = rand/bytes(1)!;
@@ -44,7 +44,7 @@ fn an_initializer_calling_a_function_that_reads_a_later_member_forces_it_first()
         assert_eq!(
             run(&fill!(
                 r#"
-                use /std/{Nat, Str, Bytes, Byte, Io, rand, print};
+                use /std/{Nat, Str, Bytes, Byte, Io, rand, print}
                 let main() -> Io({}) =>
                     let bs = rand/bytes(1)!;
                     let base: Nat = Bytes/length(bs) + 40
@@ -68,7 +68,7 @@ fn a_member_an_arm_not_taken_reads_is_not_computed() {
     let program = |flag: &str| {
         fill!(
             r#"
-            use /std/{Bool, Nat, Bytes, Io, rand, print};
+            use /std/{Bool, Nat, Bytes, Io, rand, print}
             let main() -> Io({}) =>
                 let bs = rand/bytes(1)!;
                 let h: (Bool) -> Nat = (b) => match b | true => d | false => 7 end
@@ -104,7 +104,7 @@ fn a_stepper_a_fold_applies_inside_an_initializer_forces_what_it_reads() {
         assert_eq!(
             run(&fill!(
                 r#"
-                use /std/{Nat, Str, Bytes, Byte, List, Io, rand, print};
+                use /std/{Nat, Str, Bytes, Byte, List, Io, rand, print}
                 let main() -> Io({}) =>
                     let bs = rand/bytes(1)!;
                     let ${first}
@@ -125,7 +125,7 @@ fn a_stepper_a_fold_applies_inside_an_initializer_forces_what_it_reads() {
 fn a_member_read_through_a_closure_the_verifier_cannot_see_is_forced() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Byte, Io, Result, Parse, rand, print};
+        use /std/{Nat, Str, Bytes, Byte, Io, Result, Parse, rand, print}
         let main() -> Io({}) =>
             let bs = rand/bytes(1)!;
             let p: Parse(Bytes, Nat) = Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + size)
@@ -147,7 +147,7 @@ fn a_member_read_through_a_closure_the_verifier_cannot_see_is_forced() {
 fn a_cycle_hidden_behind_a_closure_traps_at_the_member_being_forced() {
     let error = error(
         r#"
-        use /std/{Nat, Str, Bytes, Byte, Io, Result, Parse, rand, print};
+        use /std/{Nat, Str, Bytes, Byte, Io, Result, Parse, rand, print}
         let main() -> Io({}) =>
             let bs = rand/bytes(1)!;
             let p: Parse(Bytes, Nat) = Parse/map(Parse/bytes/byte(), (b) => Byte/to_nat(b) + n)
@@ -174,7 +174,7 @@ fn a_member_reading_itself_is_refused_before_it_can_trap() {
     // The cycle the verifier can see without any summary: `p`'s initializer hands `p` to `Parse/map`, which reads it, so forcing `p` forces `p`. A direct self-read is in the cycle graph; only an *unused* member such as `rec loop = loop` is exempt.
     let error = error(
         r#"
-        use /std/{Nat, Str, Bytes, Io, Result, Parse, rand, print};
+        use /std/{Nat, Str, Bytes, Io, Result, Parse, rand, print}
         let main() -> Io({}) =>
             let bs = rand/bytes(1)!;
             let p: Parse(Bytes, Nat) = Parse/or(Parse/map(Parse/bytes/byte(), (_) => 1), Parse/map(p, (n) => n));
@@ -197,7 +197,7 @@ fn an_initializer_is_read_through_the_arm_its_constructed_scrutinee_takes() {
     let program = |scrutinee: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool};
+            use /std/{Nat, Bool}
 
             induct Tree: Type | leaf() | node(Tree, Tree) end
 

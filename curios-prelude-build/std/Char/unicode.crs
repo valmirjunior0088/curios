@@ -1,6 +1,6 @@
-use /std/{Nat, Byte, Bytes, Bool, Char, Option, Str, prove};
-use /std/Char/{Valid};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Byte, Bytes, Bool, Char, Option, Str, prove}
+use /std/Char/{Valid}
+use /std/Bool/{True, Holds}
 
 -- A run is read as the seven bytes `curios-unicode` packs it in: its first scalar in three, its last in three, least significant first, then its class's code.
 let _a_run_is_seven_bytes: Holds(/sys/unicode/run == 7) =

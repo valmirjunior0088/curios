@@ -85,7 +85,7 @@ pub mod Shapes
     | red()
     end
 end
-use /Shapes/{Colour};
+use /Shapes/{Colour}
 let picked: Colour = Colour/red();
 /std/print(\"\")";
 
@@ -382,7 +382,7 @@ fn a_files_declarations_are_listed_in_the_order_they_are_written() {
 #[test]
 fn a_place_answers_the_declaration_its_name_names() {
     const PROGRAM: &str =
-        "use /std/{Bool, print};\nlet flipped: Bool = Bool/not(true);\nprint(\"\")";
+        "use /std/{Bool, print}\nlet flipped: Bool = Bool/not(true);\nprint(\"\")";
     let offset = PROGRAM.find("not").expect("the program writes it");
     let column = offset - PROGRAM[..offset].rfind('\n').expect("on the second line");
     let answer = crate::placed(
@@ -485,9 +485,9 @@ fn a_heads_structure_is_answered() {
 /// A field of a structure a unit in scope declares answers where that unit writes it, read off the unit's own table of where its definitions are named.
 #[test]
 fn a_field_of_a_structure_in_scope_answers_where_its_unit_writes_it() {
-    const SHAPES: &str = "use /std/{Nat};\npub struct Pair: pub Type {\n    first: Nat,\n}\n";
+    const SHAPES: &str = "use /std/{Nat}\npub struct Pair: pub Type {\n    first: Nat,\n}\n";
     const READS: &str =
-        "use /std/{Nat};\nuse /shapes/{Pair};\npub let read(held: Pair) -> Nat => held.first;\n";
+        "use /std/{Nat}\nuse /shapes/{Pair}\npub let read(held: Pair) -> Nat => held.first;\n";
     let library = |mount, file, text| {
         RootSource::supplied_module(mount, &Source::held(file, text))
             .expect("the text is written as a module")
@@ -557,7 +557,7 @@ let picked: /Shapes/Colour = /Shapes/Colour/red();
 #[test]
 fn a_line_of_a_body_that_declares_nothing_answers_what_it_names() {
     let selector =
-        at("use /std/{print};\nprint(\"\")", "print}", 0, 0).expect("a name stands there");
+        at("use /std/{print}\nprint(\"\")", "print}", 0, 0).expect("a name stands there");
     assert_eq!(said(&selector).0, "/std/print");
 
     const ALONE: &str = "mod helpers\n    pub let one: /std/Nat = 1;\nend\n/std/print(\"\")";

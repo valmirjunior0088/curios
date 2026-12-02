@@ -3,7 +3,7 @@
 use {crate::test_support::*, curios_common::fill};
 
 const TWO: &str = r#"
-    use /std/{Nat, Bool, Str, Show, print};
+    use /std/{Nat, Bool, Str, Show, print}
     let first: Show(Nat) = Show { show(n) => "a" };
     let other: Show(Bool) = Show { show(b) => "b" };
     let two(@A: Type, use Show(A), @B: Type, use Show(B), a: A, b: B) -> Str =>
@@ -64,8 +64,8 @@ fn a_plain_argument_is_never_a_placeholder() {
 #[test]
 fn a_held_place_is_read_where_a_mark_opens_one_alone() {
     for source in [
-        "use /std/{Nat, print};\nlet one: _ = 1;\nprint(\"x\")\n",
-        "use /std/{Nat, print};\nlet f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
+        "use /std/{Nat, print}\nlet one: _ = 1;\nprint(\"x\")\n",
+        "use /std/{Nat, print}\nlet f: Type = (@_, x: Nat) -> Nat;\nprint(\"x\")\n",
     ] {
         let message = error(source);
         assert!(
@@ -79,7 +79,7 @@ fn a_held_place_is_read_where_a_mark_opens_one_alone() {
 #[test]
 fn a_lambdas_hidden_binders_are_written_from_the_first_of_their_run() {
     let accepted = r#"
-        use /std/{Nat, Str, Show, print};
+        use /std/{Nat, Str, Show, print}
         let plain: (@A: Type, use Show(A), A) -> Str = (x) => Show/show(x);
         let first: (@A: Type, use Show(A), A) -> Str = (@T, x) => Show/show(x);
         let both: (@A: Type, use Show(A), A) -> Str = (@T, use _, x) => Show/show(x);
@@ -89,7 +89,7 @@ fn a_lambdas_hidden_binders_are_written_from_the_first_of_their_run() {
 
     let refused = error(
         r#"
-        use /std/{Nat, Str, Show, print};
+        use /std/{Nat, Str, Show, print}
         let skips: (@A: Type, use Show(A), A) -> Str = (use _, x) => Show/show(x);
         print(skips(1))
         "#,
@@ -101,7 +101,7 @@ fn a_lambdas_hidden_binders_are_written_from_the_first_of_their_run() {
 }
 
 const BOTH: &str = r#"
-    use /std/{Nat, Str, print};
+    use /std/{Nat, Str, print}
     concept E(A: Type): pub Type { e: Nat }
     concept F(A: Type): pub Type { f: Nat }
     concept Both(A: Type): pub Type { use E(A), use F(A), both: Nat }
@@ -159,12 +159,11 @@ fn after_a_spread_an_edge_is_copied_unless_written() {
 #[test]
 fn a_plain_argument_does_not_spill_past_a_hidden_only_list() {
     assert_eq!(
-        run("use /std/{Nat, Eq, print};\nlet p: Eq()(1, 1) = Eq/refl();\nprint(\"ok\")\n"),
+        run("use /std/{Nat, Eq, print}\nlet p: Eq()(1, 1) = Eq/refl();\nprint(\"ok\")\n"),
         b"ok"
     );
 
-    let spilled =
-        error("use /std/{Nat, Eq, print};\nlet p: Eq(0, 1) = Eq/refl();\nprint(\"no\")\n");
+    let spilled = error("use /std/{Nat, Eq, print}\nlet p: Eq(0, 1) = Eq/refl();\nprint(\"no\")\n");
     assert!(
         spilled.contains("written: 2\n│  `Eq` takes 0 arguments")
             && spilled.contains("a call fills one parameter list"),

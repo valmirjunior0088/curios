@@ -1,6 +1,6 @@
-use /std/{Nat, Eq, Ordering};
-use /std/ops/{Ord};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq, Ordering}
+use /std/ops/{Ord}
+use /std/Bool/{Holds}
 
 --- Two constructors ordered by declaration position, answering `same` where they agree.
 ---

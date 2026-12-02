@@ -7,7 +7,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn pure_and_bind_sequence_a_description() {
     let source = r#"
-        use /std/{Io, print};
+        use /std/{Io, print}
         let a : Io({}) = print("a");
         let b : Io({}) = print("b");
         Io/bind(a, (_) => b)
@@ -20,7 +20,7 @@ fn pure_and_bind_sequence_a_description() {
 #[test]
 fn bang_sequences_a_description_like_an_explicit_bind() {
     let source = r#"
-        use /std/{Io, print};
+        use /std/{Io, print}
         let a : Io({}) = print("a");
         let b : Io({}) = print("b");
         let entry() -> /std/Io({}) =>
@@ -36,7 +36,7 @@ fn bang_sequences_a_description_like_an_explicit_bind() {
 #[test]
 fn bind_passes_the_action_result_to_its_continuation() {
     let source = r#"
-        use /std/{Io, Nat, print};
+        use /std/{Io, Nat, print}
         let n : Io(Nat) = Io/pure(7);
         Io/bind(n, (k) => print(Nat/to_str(k + 1)))
         "#;
@@ -50,7 +50,7 @@ fn bind_passes_the_action_result_to_its_continuation() {
 #[test]
 fn a_description_bound_once_and_forced_twice_performs_twice() {
     let source = r#"
-        use /std/{Io, print};
+        use /std/{Io, print}
         let step(_ : {}) -> Io({}) => print("x");
         let a : Io({}) = Io/bind(Io/pure(()), step);
         Io/bind(a, (_) => a)
@@ -64,7 +64,7 @@ fn a_description_bound_once_and_forced_twice_performs_twice() {
 fn a_non_io_tail_is_refused() {
     let error = typecheck(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let n : Nat = 7;
         n
         "#,
@@ -82,7 +82,7 @@ fn a_non_io_tail_is_refused() {
 fn an_io_scrutinee_is_refused() {
     let error = typecheck(
         r#"
-        use /std/{Io, print};
+        use /std/{Io, print}
         let a : Io({}) = Io/pure(());
         match a
         | true => print("t")
@@ -103,8 +103,8 @@ fn an_io_scrutinee_is_refused() {
 fn a_program_cannot_register_a_second_monad_witness_for_io() {
     let error = typecheck(
         r#"
-        use /std/{Io};
-        use /std/ops/{Monad};
+        use /std/{Io}
+        use /std/ops/{Monad}
 
         satisfy Monad(Io) {
             pure(x) => /sys/Io/pure(x),
@@ -128,8 +128,8 @@ fn a_program_cannot_register_a_second_monad_witness_for_io() {
 #[test]
 fn state_threads_through_a_bang_region() {
     let source = r#"
-        use /std/{Nat, State, print};
-        use /std/State/{change, get, set, update};
+        use /std/{Nat, State, print}
+        use /std/State/{change, get, set, update}
         pub let fresh() -> State(Nat, Nat) =>
             let n = get()!;
             let _ = set(n + 1)!;
@@ -155,7 +155,7 @@ fn state_threads_through_a_bang_region() {
 #[test]
 fn a_state_region_cannot_perform_io() {
     let source = r#"
-        use /std/{Nat, State, print};
+        use /std/{Nat, State, print}
         pub let leak() -> State(Nat, {}) =>
             let _ = print("effect")!;
             State/pure(());
@@ -176,8 +176,8 @@ fn a_state_region_cannot_perform_io() {
 #[test]
 fn a_raise_short_circuits_the_region() {
     let source = r#"
-        use /std/{Nat, Str, Result, print};
-        use /std/Result/{raise, rescue};
+        use /std/{Nat, Str, Result, print}
+        use /std/Result/{raise, rescue}
         pub let checked_div(a: Nat, b: Nat) -> Result(Str, Nat) =>
             match 0 < b
             | false => raise("division by zero")
@@ -210,7 +210,7 @@ fn a_raise_short_circuits_the_region() {
 #[test]
 fn a_result_value_sequences_in_a_result_region() {
     let source = r#"
-        use /std/{Nat, Str, Result, print};
+        use /std/{Nat, Str, Result, print}
         pub let add_pair(a: Result(Str, Nat), b: Result(Str, Nat)) -> Result(Str, Nat) =>
             let x = a!;
             let y = b!;
@@ -232,8 +232,8 @@ fn a_result_computed_from_a_settled_argument_is_read() {
     let source = |argument: &str, tail: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, Bool, Try, Io, print};
-            use /std/ops/{Monad};
+            use /std/{Str, Nat, Bool, Try, Io, print}
+            use /std/ops/{Monad}
             let Shape(b: ${argument}) -> Type =>
                 match b | ${first} => Io({}) | ${rest} => Nat end;
             let say(b: ${argument}) -> Shape(b) =>

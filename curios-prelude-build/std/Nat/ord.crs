@@ -1,6 +1,6 @@
-use /std/{Nat, Eq, Ordering};
-use /std/ops/{Cmp, Ord};
-use /std/Bool/{True};
+use /std/{Nat, Eq, Ordering}
+use /std/ops/{Cmp, Ord}
+use /std/Bool/{True}
 
 --- The order of the two.
 pub let ord(x: Nat, y: Nat) -> Ordering =>

@@ -15,7 +15,7 @@ const RAISED: u64 = 1_000;
 fn a_solution_through_a_product_is_spelled_alike_from_any_floor() {
     let modules = mounted(
         "lib",
-        "use /std/{Int, Eq};
+        "use /std/{Int, Eq}
 
 pub let magnitude_of_product(a: Int, b: Int) -> Eq()(Int/abs(a * b), Int/abs(a) * Int/abs(b)) =>
     match Int/view(a)

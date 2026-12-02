@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn tainted_packed_literals_fuse_to_flat_chunks() {
     let source = r#"
-        use /std/{Nat, List, Byte, Bytes, Str, Proc};
+        use /std/{Nat, List, Byte, Bytes, Str, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let a: Byte = match taint | 0 => 7 | _ => 9 end;
@@ -32,7 +32,7 @@ fn tainted_packed_literals_fuse_to_flat_chunks() {
 #[test]
 fn indexed_field_store_fuses_to_flat_build() {
     let source = r#"
-        use /std/{Nat, List, Str, Option, Proc};
+        use /std/{Nat, List, Str, Option, Proc}
 
         induct Box: Type
         | pack(items: List(Nat))
@@ -71,7 +71,7 @@ fn indexed_field_store_fuses_to_flat_build() {
 #[test]
 fn a_shared_tuple_field_settles_nothing() {
     let source = r#"
-        use /std/{Nat, List, Proc};
+        use /std/{Nat, List, Proc}
 
         let entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
@@ -94,7 +94,7 @@ fn a_shared_tuple_field_settles_nothing() {
 #[test]
 fn regrown_field_store_stays_lazy() {
     let source = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
 
         induct Acc: Type
         | keep(items: List(Nat))
@@ -137,7 +137,7 @@ fn regrown_field_store_stays_lazy() {
 #[test]
 fn indexed_local_concat_fuses_to_flat_build() {
     let source = r#"
-        use /std/{Nat, List, Str, Option, Proc};
+        use /std/{Nat, List, Str, Option, Proc}
         let entry() -> /std/Io({}) =>
             let taint = List/length(Proc/args()!);
             let a = [taint + 1, taint + 2];

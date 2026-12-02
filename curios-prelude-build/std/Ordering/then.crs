@@ -1,4 +1,4 @@
-use /std/{Eq, Ordering};
+use /std/{Eq, Ordering}
 
 -- An arm for each answer, where a default would do: a walk that compares its heads and goes on to its tails only where they tie, as `List/ord` does, is this match written out, so the laws below are that walk's.
 --- The first answer, and the second where the first is `eq`: how two comparisons decide in turn.

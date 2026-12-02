@@ -4,7 +4,7 @@ use crate::test_support::*;
 
 /// A program reading each carrier at a run-time value, so both `$<carrier>/read` helpers are emitted. `try_get` is the spelling because it carries its own bound — the point here is what the helper emits, not how its caller discharged the proof.
 const READS_EVERY_CARRIER: &str = r#"
-    use /std/{Nat, Byte, Bytes, List, Option, Io, Proc};
+    use /std/{Nat, Byte, Bytes, List, Option, Io, Proc}
 
     Io/bind(Proc/args(), (args) =>
         let values = List/map(args, (a) => 1);

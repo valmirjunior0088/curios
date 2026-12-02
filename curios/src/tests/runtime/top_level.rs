@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill, curios_native::test_support::*
 fn reading_boom(tail: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Io, print};
+        use /std/{Nat, Io, print}
 
         let spin(n: Nat, k: Nat) -> Nat =>
             match n < 1

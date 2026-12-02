@@ -1,7 +1,7 @@
-pub use /sys/Int/{le};
+pub use /sys/Int/{le}
 
-use /std/{Nat, Int, Eq};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Int, Eq}
+use /std/Bool/{True, Holds}
 
 -- The floors the order laws stand on, stated over abstract naturals, where the comparison decides them by comparing preimages; a law instantiates one at the naturals its hypotheses name, and the instance reduces to the comparison the law concludes.
 let floor(x: Nat, y: Nat) -> Holds(le(+0, Nat/to_int(x) + Nat/to_int(y))) =>

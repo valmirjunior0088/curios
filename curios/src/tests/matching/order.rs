@@ -5,7 +5,7 @@ use crate::test_support::*;
 /// Two matches whose arms are written in two orders are one term, so each checker converts the one to the other: with a catch-all, which reads only the constructors the arms name; with an arm for every constructor; and through the matrix form, a tuple's rows naming a constructor each.
 #[test]
 fn two_matches_whose_arms_are_written_in_two_orders_are_one_term() {
-    let source = r#"use /std/{Nat, Eq};
+    let source = r#"use /std/{Nat, Eq}
 
 pub induct Digit: pub Type
 | d0()

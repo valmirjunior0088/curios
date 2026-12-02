@@ -7,7 +7,7 @@
 use {crate::test_support::*, curios_common::fill};
 
 /// The imports every program opens with.
-const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove}; use /std/Bool/{True, False, Holds};";
+const HEADER: &str = "use /std/{Nat, Int, Bool, Byte, Bytes, Char, List, Option, Str, Eq, Io, prove} use /std/Bool/{True, False, Holds}";
 
 /// What a row asks the procedure for.
 enum Ask {
@@ -1075,16 +1075,16 @@ fn a_stage_that_runs_out_is_passed_over() {
 }
 
 /// The byte row: two hex digits make a byte, a fact scaled by a literal summed with another.
-const BYTE: &str = "use /std/{Nat, Io};
-use /std/Bool/{Holds};
+const BYTE: &str = "use /std/{Nat, Io}
+use /std/Bool/{Holds}
 let byte(a: Nat, b: Nat, p: Holds(a < 16), q: Holds(b < 16)) -> Holds(a * 16 + b < 256) => PROOF;
 Io/pure(())";
 
 #[test]
 fn a_filled_row_files_the_same_proof_every_time() {
     // One program, one certificate, one proof: the search is deterministic, so the elaborated item is the same on every run. CI runs this on each platform it builds for.
-    let omitted = "use /std/{Nat, Io, prove};
-use /std/Bool/{Holds};
+    let omitted = "use /std/{Nat, Io, prove}
+use /std/Bool/{Holds}
 let byte(a: Nat, b: Nat, p: Holds(a < 16), q: Holds(b < 16)) -> Holds(a * 16 + b < 256) => prove(@Holds(a * 16 + b < 256));
 Io/pure(())";
     let first = core_elab(omitted);
@@ -1098,8 +1098,8 @@ Io/pure(())";
 #[test]
 fn a_row_filled_on_a_retry_files_the_same_proof_every_time() {
     // `prove()` learns its proposition from the parameter it is passed to, so the bound is filled on a retry, where the two guards it follows from are restored together into one frame. They are read back in the order they were met, whatever the run, which `curios-elab`'s `a_frames_guards_are_read_back_in_the_order_they_were_recorded` holds at the store; this holds the proof it gives.
-    let pinned = "use /std/{Nat, Io, prove};
-use /std/Bool/{Holds};
+    let pinned = "use /std/{Nat, Io, prove}
+use /std/Bool/{Holds}
 let above(n: Nat, p: Holds(128 <= n)) -> Nat => n;
 let within(n: Nat, lo: Nat, hi: Nat) -> Nat =>
     match Nat/in_range(n, lo, hi)
@@ -1409,7 +1409,7 @@ fn a_hidden_argument_a_list_literal_restores_is_left_out() {
     }
 }
 
-const FRAMES: &str = "use /std/{Bool, List, Nat, Vec, Io};";
+const FRAMES: &str = "use /std/{Bool, List, Nat, Vec, Io}";
 
 /// A proof field of a term a bound names is a fact where the term stands: a row read out of a frame states its count in place as one a `let` names does, so the read of its cell holds either way. A refused bound lists the field of the row it names, and of no row it does not name.
 #[test]
@@ -1459,7 +1459,7 @@ fn a_guard_read_out_of_a_tuple_is_a_fact() {
         let row = |comparison: &str| {
             fill!(
                 r#"
-                use /std/{Nat, Bool, List};
+                use /std/{Nat, Bool, List}
 
                 let row(xs: List(Nat), i: Nat) -> Nat =>
                     let p: ${held} = ${opens}i ${comparison} List/length(xs)${closes};
@@ -1618,7 +1618,7 @@ fn a_written_goal_over_a_bound_shows_what_the_procedure_found() {
 #[test]
 fn a_vector_literal_of_another_length_is_refused_by_its_count() {
     let report =
-        error("use /std/{Vec, Nat};\nlet v: Vec(Nat, 2) = Vec { [1, 2, 3] };\n/std/print(\"ok\")");
+        error("use /std/{Vec, Nat}\nlet v: Vec(Nat, 2) = Vec { [1, 2, 3] };\n/std/print(\"ok\")");
     // False as written, it says so and stops: no search could decide it, and no proof of it is there to write.
     assert!(
         report.contains("the bound `counted` of `Vec` was not discharged")
@@ -1633,7 +1633,7 @@ fn a_vector_literal_of_another_length_is_refused_by_its_count() {
 #[test]
 fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
     let report =
-        error("use /std/{Nat};\nlet f(a: Nat, b: Nat) -> Nat => 10 / (a * b);\n/std/print(\"ok\")");
+        error("use /std/{Nat}\nlet f(a: Nat, b: Nat) -> Nat => 10 / (a * b);\n/std/print(\"ok\")");
     assert!(
         report.contains("the search finds no proof, and no values under which it fails")
             && report.contains("it reads a product of unknowns as an unknown of its own"),
@@ -1646,8 +1646,8 @@ fn a_bound_over_a_product_of_unknowns_says_the_search_read_it_as_one() {
 fn an_undischarged_bound_is_reported_with_its_reducts_arguments_evaluated() {
     let report = error(
         r#"
-        use /std/{Nat, List, print};
-        use /std/Bool/{True};
+        use /std/{Nat, List, print}
+        use /std/Bool/{True}
 
         induct Missing: (List(Nat)) -> pub Prop
         end

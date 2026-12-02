@@ -1,6 +1,6 @@
 -- A whole program through `drive`: the fold from `init` through `update`, the view it shows, and what a directive asks for.
-use /std/{Nat, Char, List, Io, Test, Tty, Tui};
-use /std/Tui/{Style, Frame, Pane, Key, Input, Event, Directive};
+use /std/{Nat, Char, List, Io, Test, Tty, Tui}
+use /std/Tui/{Style, Frame, Pane, Key, Input, Event, Directive}
 
 -- A counter: `+` and `-` change it, `q` quits, `!` asks for an `Io` that answers the count doubled.
 let counter: Tui(Nat, Nat) =

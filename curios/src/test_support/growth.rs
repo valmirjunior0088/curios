@@ -515,7 +515,9 @@ pub fn grown(growth: Growth, size: usize) -> String {
 
 /// `size` recursive families after the imports a chain spells through, `T1(A)` holding an `A` at its leaves and each `T{k}(A)` a `T{k - 1}(A)`.
 fn families(size: usize) -> String {
-    let mut families = "use /std/{Eq, Spell};\n\ninduct T1(A: Type): pub Type | leaf(A) | node(T1(A), T1(A)) end\n".to_string();
+    let mut families =
+        "use /std/{Eq, Spell}\n\ninduct T1(A: Type): pub Type | leaf(A) | node(T1(A), T1(A)) end\n"
+            .to_string();
     for link in 2..=size {
         writeln!(
             families,
@@ -537,7 +539,7 @@ fn leaves(size: usize) -> String {
 /// A whole program: `definitions`, then an entry printing `result` over `a`, the argument count.
 pub fn program(definitions: &str, result: &str) -> String {
     fill!(
-        "use /std/{Nat, Str};\n\n${definitions}\nlet entry() -> /std/Io({}) =>\n    let a = /std/List/length(/std/Proc/args()!);\n    /std/print(Str/concat(Nat/to_str(${result}), \"\\n\"));\n\nentry()\n",
+        "use /std/{Nat, Str}\n\n${definitions}\nlet entry() -> /std/Io({}) =>\n    let a = /std/List/length(/std/Proc/args()!);\n    /std/print(Str/concat(Nat/to_str(${result}), \"\\n\"));\n\nentry()\n",
         definitions,
         result,
     )

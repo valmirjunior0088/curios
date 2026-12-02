@@ -19,8 +19,8 @@ fn assert_refused_in_a_dead_arm(source: &str) {
 fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
     let error = error(
         r#"
-        use /std/{Nat, Bool, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool, print}
+        use /std/Bool/{Holds}
 
         let flag: Bool = false;
         let needs(n: Nat, @_: Holds(flag)) -> Nat => n;
@@ -41,9 +41,9 @@ fn a_bound_given_up_in_a_dead_arm_says_the_arm_is_never_taken() {
 fn a_dispatch_that_resolves_to_a_closed_comparison_records_nothing() {
     assert_refused_in_a_dead_arm(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
-        use /std/ops/{Eql};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
+        use /std/ops/{Eql}
 
         induct U: pub Type
         end
@@ -69,8 +69,8 @@ fn a_dispatch_that_resolves_to_a_closed_comparison_records_nothing() {
 fn a_guard_over_a_top_level_name_records_nothing() {
     assert_refused_in_a_dead_arm(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         let flag: Bool = false;
 
@@ -91,8 +91,8 @@ fn a_guard_over_a_top_level_name_records_nothing() {
 fn a_guard_over_a_global_projection_records_nothing() {
     assert_refused_in_a_dead_arm(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         let pair: {Bool, Nat} = (false, 0);
 
@@ -114,8 +114,8 @@ fn a_guard_over_a_global_projection_records_nothing() {
 fn a_guard_over_a_local_definition_of_a_closed_term_records_nothing() {
     assert_refused_in_a_dead_arm(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let dead(n: Nat) -> Nat =>
             let c = Nat/lt(3, 2);
@@ -135,8 +135,8 @@ fn a_guard_over_a_local_definition_of_a_closed_term_records_nothing() {
 #[test]
 fn a_guard_over_a_parameter_records_its_equation() {
     let output = run(r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         let live(b: Bool, n: Nat) -> Nat =>
             match b
@@ -168,8 +168,8 @@ fn assert_refused_under_a_contradicted_guard(source: &str) {
 fn a_guard_an_inner_case_contradicts_answers_nothing_in_that_arm() {
     assert_refused_under_a_contradicted_guard(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let dead(n: Nat) -> Nat =>
             match n < 3
@@ -192,8 +192,8 @@ fn a_guard_an_inner_case_contradicts_answers_nothing_in_that_arm() {
 fn a_guard_an_inner_boolean_case_contradicts_answers_nothing_in_that_arm() {
     assert_refused_under_a_contradicted_guard(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         let dead(flag: Bool) -> Nat =>
             match Bool/not(flag)
@@ -217,8 +217,8 @@ fn a_guard_an_inner_boolean_case_contradicts_answers_nothing_in_that_arm() {
 fn a_guard_over_a_call_an_inner_case_contradicts_answers_nothing_in_that_arm() {
     assert_refused_under_a_contradicted_guard(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let bound(n: Nat) -> Nat => match n | 0 => 7 | _ => 0 end;
 
@@ -244,8 +244,8 @@ fn a_guard_over_a_call_an_inner_case_contradicts_answers_nothing_in_that_arm() {
 fn a_guard_under_the_case_that_contradicts_it_records_nothing() {
     assert_refused_in_a_dead_arm(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let dead(n: Nat) -> Nat =>
             match n
@@ -269,8 +269,8 @@ fn a_guard_under_the_case_that_contradicts_it_records_nothing() {
 fn a_second_match_on_a_variable_an_arm_fixed_refines_nothing() {
     let error = error(
         r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let dead(n: Nat) -> Nat =>
             match n
@@ -300,8 +300,8 @@ fn a_second_match_on_a_variable_an_arm_fixed_refines_nothing() {
 fn a_contradiction_claimed_in_a_dead_arm_is_refused_as_one_that_does_not_follow() {
     let error = error(
         r#"
-        use /std/{Nat, print, prove};
-        use /std/Bool/{False};
+        use /std/{Nat, print, prove}
+        use /std/Bool/{False}
 
         let dead(n: Nat) -> Nat =>
             match n < 3
@@ -326,8 +326,8 @@ fn a_contradiction_claimed_in_a_dead_arm_is_refused_as_one_that_does_not_follow(
 #[test]
 fn a_guard_an_inner_case_agrees_with_holds_there_by_reduction() {
     let output = run(r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         let bound(n: Nat) -> Nat => match n | 0 => 1 | _ => 9 end;
 

@@ -1,5 +1,5 @@
-use /std/{List, Bool};
-use /std/Bool/{Holds};
+use /std/{List, Bool}
+use /std/Bool/{Holds}
 
 --- Whether `pred` accepts every element.
 pub let all(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>

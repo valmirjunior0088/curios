@@ -1,85 +1,85 @@
 mod tests;
 
-pub use /sys/{let Nat};
+pub use /sys/{let Nat}
 pub use /sys/Nat/{succ, eql, add, sub, mul, div, rem, gt, ge, and, or, xor, shr, to_int, to_flt,
-    to_byte};
+    to_byte}
 
 -- Proved by recursion on the numbers rather than on evidence: one more on each side of a decided comparison cancels, so the hypothesis about `a + 1` and `b + 1` already is the one about `a` and `b`.
 --- The laws of `a < b`, and its crossings with `a <= b`.
 pub mod lt;
-pub use lt/{let lt};
+pub use lt/{let lt}
 
 --- The laws of `a <= b`.
 ---
 --- Decided, so a guard already taken discharges it for free; a proof that has to recurse walks the numbers, as `lt`'s do.
 pub mod le;
-pub use le/{let le};
+pub use le/{let le}
 
 --- The smaller of two naturals, and its laws under a hypothesis.
 ---
 --- Conversion decides `min` from its operands alone: it commutes and associates, drops an operand another is at most, and pulls out a shared literal. It reads no hypothesis, so under a guard on `a <= b` these laws do the rewriting.
 pub mod min;
-pub use min/{let min};
+pub use min/{let min}
 
 --- The larger of two naturals, and its laws under a hypothesis.
 pub mod max;
-pub use max/{let max};
+pub use max/{let max}
 
 --- A power, and the laws conversion does not decide.
 ---
 --- Conversion treats `pow` at a fixed base as a morphism of its exponent: a sum in the exponent is a product, a literal is that many factors, and a power of a base it sees is at least one is at least one. The lemmas here cover the rest: a power of a power, a power of a product, and a power of a base only a hypothesis makes positive.
 pub mod pow;
-pub use pow/{let pow};
+pub use pow/{let pow}
 
 --- A left shift, and splitting its count.
 ---
 --- Conversion reads a shift as its value times a power of two and splits a count that is a sum; the lemma here splits a count at a smaller one, which only a hypothesis allows.
 pub mod shl;
-pub use shl/{let shl};
+pub use shl/{let shl}
 
 --- The exponent of the highest power of two not above a number, with the bounds that make it that.
 pub mod log2;
-pub use log2/{let log2};
+pub use log2/{let log2}
 
 --- The order of two naturals, and its laws.
 pub mod ord;
-pub use ord/{let ord};
+pub use ord/{let ord}
 
 --- A natural's encoding in the order of the numbers, with the laws that say so.
 pub mod hash;
-pub use hash/{let hash};
+pub use hash/{let hash}
 
 --- Recursion on a measure that descends, by a bound the measure fits under.
 pub mod descend;
-pub use descend/{let descend};
+pub use descend/{let descend}
 
 --- Whether a decision holds of every number below a bound, and that it then holds of each.
 pub mod all_below;
-pub use all_below/{let all_below};
+pub use all_below/{let all_below}
 
 --- Division with remainder, certified: `of` hands back the quotient and remainder `/` and `%` compute, with Euclid's identity and the remainder's bound.
 pub mod DivMod;
-pub use DivMod/{let DivMod};
+pub use DivMod/{let DivMod}
 
 --- That `d` divides `n`, with its laws beneath.
 pub mod Divides;
-pub use Divides/{let Divides};
+pub use Divides/{let Divides}
 
 --- A greatest common divisor with its proofs: it divides both operands, and every common divisor divides it.
 pub mod Gcd;
-pub use Gcd/{let Gcd};
+pub use Gcd/{let Gcd}
 
 --- That two numbers share no divisor but one, with Euclid's lemma and the reduced fraction beneath.
 pub mod Coprime;
-pub use Coprime/{let Coprime};
+pub use Coprime/{let Coprime}
 
 --- A positive number as an odd part at a binary scale, with the proof that no other pair rebuilds it.
 pub mod Scale;
-pub use Scale/{let Scale};
+pub use Scale/{let Scale}
 
-use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq};
-use /std/ops/{Eql, Add, Sub, Mul, Div, Rem};
-use /std/Bool/{True, Holds};
+use /std/{Str, Option, Char, Bool, Show, Spell, Hash, Eq}
+use /std/ops/{Eql, Add, Sub, Mul, Div, Rem}
+use /std/Bool/{True, Holds}
 
 --- That `n` is not zero, decided — what `/` and `%` on `Nat` ask of a divisor. It is `Holds(0 < n)`: a natural is not zero exactly where zero is below it, which conversion decides.
 pub let NonZero(n: Nat) -> Prop =>

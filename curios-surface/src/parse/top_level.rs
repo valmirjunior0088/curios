@@ -7,7 +7,7 @@ use {
         parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
         parse_keyword_at, parse_let_signature, parse_literal, parse_mark, parse_name,
         parse_named_premise, parse_prop, parse_terminator, parse_type, parse_word_raw,
-        parse_written_word, raised, refusing,
+        parse_written_word, raised, refusing, trimmed,
     },
     crate::{
         CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
@@ -495,7 +495,7 @@ pub fn parse_top_mod<'a>(doc: Option<Doc>, vis_pub: bool, start: Mark) -> impl P
     }
 }
 
-// Like `parse_name`, but additionally accepts an empty absolute path. The leading `/` is only consumed when followed by an identifier — so for `use /{X};` the path is empty-abs (consumes nothing) and `/` is left for `parse_use_group` to consume as its separator. Raw segments, and no trailing-whitespace consumption at all: the group separator follows the path tightly, so `use /std /{X};` is refused like any other whitespace inside a path.
+// Like `parse_name`, but additionally accepts an empty absolute path. The leading `/` is only consumed when followed by an identifier — so for `use /{X}` the path is empty-abs (consumes nothing) and `/` is left for `parse_use_group` to consume as its separator. Raw segments, and no trailing-whitespace consumption at all: the group separator follows the path tightly, so `use /std /{X}` is refused like any other whitespace inside a path.
 pub fn parse_use_path<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
     let segments = || {
         parse_word_raw
@@ -550,24 +550,23 @@ pub fn parse_use_group<'a>(state: ParserState<'a>) -> Parsed<'a, UseGroup> {
         // The path is read, so what stands here is a group or a mistake — `use` is reserved and begins no term, and the arm that dispatched it has already committed. Left to the alternatives above, a bare `use /std/Nat;` would ask for the `/` that introduces a group and never say a group was what it wanted.
         .or(commit(fail(&[
             "a `use` imports through a group, and there is no bare `use path;` form",
-            "write `use /std/{Nat};` for one name",
-            "`use /std/{Nat, Bool};` for several",
-            "or `use /std/*;` for the exported surface",
+            "write `use /std/{Nat}` for one name",
+            "`use /std/{Nat, Bool}` for several",
+            "or `use /std/*` for the exported surface",
         ])))
         .parse(state)
 }
 
-// The span reaches back to the mark the dispatch took before `pub`, as a `mod`'s does, and closes on the `;` rather than on the whitespace after it: it is what a report about the whole declaration underlines.
+// A `use` ends at its group, as an item that closes itself does. The span reaches back to the mark the dispatch took before `pub`, as a `mod`'s does, and is cut back to the group, over the blanks and comments its closer read on: it is what a report about the whole declaration underlines.
 pub fn parse_top_use<'a>(vis_pub: bool, start: Mark) -> impl Parser<'a, TopItem> {
     move |state: ParserState<'a>| {
         parse_use_path
             .and(parse_use_group)
-            .and_drop(parse_terminator("a `use`"))
             .and(mark)
             .and_drop(parse_whitespace)
             .map(move |((name, group), end)| {
                 TopItem::Use(TopUse {
-                    span: Some(start.to(&end)),
+                    span: Some(trimmed(start.to(&end))),
                     vis_pub,
                     name,
                     group,

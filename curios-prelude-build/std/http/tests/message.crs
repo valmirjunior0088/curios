@@ -1,7 +1,7 @@
 -- The messages a program makes: the method, the fields, the status, and the bytes a request and a reply are written as.
-use /std/{Str, Bytes, Int, List, Option, Result, Parse, Show, Test, Html};
-use /std/time/{Timestamp};
-use /std/http/{Method, Url, Field, Status, Request, Response, Limits};
+use /std/{Str, Bytes, Int, List, Option, Result, Parse, Show, Test, Html}
+use /std/time/{Timestamp}
+use /std/http/{Method, Url, Field, Status, Request, Response, Limits}
 
 -- A method spells as the wire does and reads back, each of the seven, and a token that is none of them is no method.
 test a_method_spells_and_reads =>

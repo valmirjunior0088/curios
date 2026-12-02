@@ -11,7 +11,7 @@ struct Edge {
     outside: &'static str,
 }
 
-const HEADER: &str = "use /std/{Nat, Int, Flt, Bool, Byte, Bytes, List, Io, Channel};";
+const HEADER: &str = "use /std/{Nat, Int, Flt, Bool, Byte, Bytes, List, Io, Channel}";
 
 const EDGES: &[Edge] = &[
     Edge {
@@ -195,8 +195,8 @@ fn a_channel_of_no_capacity_is_refused_and_one_of_capacity_one_compiles() {
 #[test]
 fn a_call_past_its_edge_under_a_hypothesis_stating_the_impossible_compiles() {
     let source = r#"
-        use /std/{Nat, Byte};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Nat, Byte}
+        use /std/Bool/{Holds, True, False}
         let below(b: Byte) -> Holds(Byte/to_nat(b) < 256) => True/qed();
         pub let absurd(h: Holds(300 < 256)) -> False => below(Nat/to_byte(300));
         /std/print("held")

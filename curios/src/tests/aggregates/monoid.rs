@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn a_recursion_on_a_lists_tail_is_a_right_fold() {
     // A `List` case split, its cons arm calling itself on the tail: `f(h, t) = f(t) * 10 + h` is non-commutative, so the result distinguishes a structural `foldr` (head is the *first* element, the call is at the tail) from a reversed walk: `[1,2,3,4]` gives `4321`, not `1234`.
     let source = r#"
-        use /std/{Str, Nat, List, Io};
+        use /std/{Str, Nat, List, Io}
         let xs : List(Nat) = [1, 2, 3, 4];
         let digits_of(l : List(Nat)) -> Nat =>
             match l
@@ -26,7 +26,7 @@ fn a_recursion_on_a_lists_tail_is_a_right_fold() {
 fn list_fold_is_a_left_loop() {
     // `List/fold` is the structural left fold, an intrinsic whose erasure is a bounded `Nat` fold over the length with one read per step. `f(h, acc) = acc * 10 + h` is non-commutative, so the result pins the order: `[1, 2, 3, 4]` folds to `1234`, the mirror of what a recursion on the tail gives.
     let source = r#"
-        use /std/{Str, Nat, List, Io};
+        use /std/{Str, Nat, List, Io}
         let digits : Nat = List/fold([1, 2, 3, 4], 0, (h, acc) => acc * 10 + h);
         let entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(digits))!;
@@ -40,7 +40,7 @@ fn list_fold_is_a_left_loop() {
 fn list_map_fills_every_slot() {
     // `List/map` emits as the shared `$list/map` helper, one fill loop: size the result from the source's length, allocate once, then write `f(src[i])` into slot `i` through the closure table. A non-identity `f` (`+1`) over `[10, 20, 30]` must fill *every* slot, not just one: `get(_, 0) + get(_, 2)` = 11 + 31 = 42.
     let source = r#"
-        use /std/{Str, Nat, List, Option, Io};
+        use /std/{Str, Nat, List, Option, Io}
         let xs : List(Nat) = List/map([10, 20, 30], (n) => Nat/add(n, 1));
         let entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(Nat/add(Option/unwrap_or(List/try_get(xs, 0), 0), Option/unwrap_or(List/try_get(xs, 2), 0))))!;
@@ -54,7 +54,7 @@ fn list_map_fills_every_slot() {
 fn list_map_distributes_over_cons() {
     // The eliminator rule that lets `List/map` stand in for a structural `foldr` in proofs: for a SYMBOLIC tail `t`, `map f (x :: t) ≡ f x :: map f t` *definitionally*. `refl` checks only because `reduce` distributes the map over the `concat` spine and maps the singleton literal — the same peel the native `List` eliminator does, so it reduces under induction without unfolding a symbolic array.
     let source = r#"
-        use /std/{Str, Eq, Nat, List, Io};
+        use /std/{Str, Eq, Nat, List, Io}
         let step(f : (Nat) -> Nat, x : Nat, t : List(Nat))
             -> Eq()(List/map([x, ..t], f), [f(x), ..List/map(t, f)]) =>
             Eq/refl();
@@ -70,7 +70,7 @@ fn list_map_distributes_over_cons() {
 fn a_recursion_on_a_packed_tail_is_a_right_fold() {
     // A `Bytes` case split, as a `List` one: the leading byte `h` is reflected as a `Nat`. Same non-commutative `foldr` probe as `a_recursion_on_a_lists_tail_is_a_right_fold`: the bytes `0x[0x01, 0x02, 0x03, 0x04]` give `4321`, not `1234`, pinning head = first byte and the call at the tail.
     let source = r#"
-        use /std/{Str, Nat, Byte, Bytes, Io};
+        use /std/{Str, Nat, Byte, Bytes, Io}
         let bytes : Bytes = 0x[0x01, 0x02, 0x03, 0x04];
         let digits_of(b : Bytes) -> Nat =>
             match b
@@ -90,7 +90,7 @@ fn a_recursion_on_a_packed_tail_is_a_right_fold() {
 fn bytes_concat_is_a_free_monoid() {
     // `peel_bytes` (core::spine) makes `Bytes` a free monoid up to *definitional* equality: concatenation associates, the empty bytestring `0x[]` is its identity, and a literal run re-segments freely — all provable by `refl` for SYMBOLIC operands, which `reduce` cannot fold. Each binding's declared type forces `convert` to peel the two `BytesConcat`s to a common normal form; without the peel these are stuck, distinct terms and `refl` would not check. A parenthesized spread operand is what keeps the two nestings apart: writing the operands flat would let the literal build one `BytesConcat` for both sides, and the `refl` would hold by syntax rather than by the peel.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Io};
+        use /std/{Str, Eq, Bytes, Io}
         let assoc(a : Bytes, b : Bytes, c : Bytes)
             -> Eq()(0x[..a, ..(0x[..b, ..c])], 0x[..(0x[..a, ..b]), ..c]) =>
             Eq/refl();
@@ -111,7 +111,7 @@ fn bytes_concat_is_a_free_monoid() {
 fn bytes_concat_leading_byte_clash_is_rejected() {
     // The dual: a leading-byte disagreement under a shared symbolic tail is a definite `Clash`, so `0x[0x01] ++ x` and `0x[0x02] ++ x` are never convertible and the `refl` is rejected. Guards `peel_bytes` against deciding unequal values equal.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Io};
+        use /std/{Str, Eq, Bytes, Io}
         let bad(x : Bytes) -> Eq()(0x[0x01, ..x], 0x[0x02, ..x]) => Eq/refl();
         let entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
@@ -129,7 +129,7 @@ fn a_literal_run_is_the_same_value_however_it_is_grouped() {
     //
     // Both carriers, because each flattens in its own representation: `Bytes` over packed runs, and `List` over element vectors whose entries are compared syntactically.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Bool, List, Io};
+        use /std/{Str, Eq, Bytes, Bool, List, Io}
         let bytes_law(rest : Bytes)
             -> Eq()(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33], ..rest], 0x[..0x[0x30, 0x31, 0x32, 0x33], ..rest]) =>
             Eq/refl();
@@ -148,7 +148,7 @@ fn a_literal_run_is_the_same_value_however_it_is_grouped() {
 fn a_regrouped_run_still_respects_its_order() {
     // The control the law above would be worthless without: regrouping preserves element order, so the peel must merge adjacent runs without becoming blind to a reordering. Two bytes swapped across the seam are a `Clash`, and the `refl` is rejected.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Io};
+        use /std/{Str, Eq, Bytes, Io}
         let bad(rest : Bytes)
             -> Eq()(0x[..0x[0x30], ..0x[0x31], ..rest], 0x[..0x[0x31, 0x30], ..rest]) => Eq/refl();
         let entry() -> /std/Io({}) =>
@@ -165,7 +165,7 @@ fn a_symbolic_run_is_the_same_value_however_it_is_grouped() {
     //
     // Stated as a program because the two checkers meet it in turn: an elaborated `refl` is certified by the certifier, so both peels are exercised, and the polymorphic fold is the shape a proof about a structural `reverse` reaches on its first inductive step.
     let source = r#"
-        use /std/{Str, Eq, Nat, Bytes, List, Io};
+        use /std/{Str, Eq, Nat, Bytes, List, Io}
         let list_law(t : List(Nat), h : Nat, g : (Nat) -> List(Nat), a : Nat, b : Nat)
             -> Eq()([..[..g(a + b), ..t], ..[h]], [..g(b + a), ..t, ..[h]]) =>
             Eq/refl();
@@ -191,7 +191,7 @@ fn a_length_and_a_window_do_not_depend_on_grouping() {
     //
     // Each law puts the *same* run on both sides under different groupings, so what is being proven is precisely that grouping is invisible. `curios-core`'s `reduce::intrinsic` tests state the same thing against the folds directly and over more shapes; this is the both-checkers half.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Byte, Nat, List, Option, Io};
+        use /std/{Str, Eq, Bytes, Byte, Nat, List, Option, Io}
         let split_length : Eq()(Bytes/length(0x[..0x[0x30, 0x31], ..0x[0x32, 0x33, 0x34]]), 5) = Eq/refl();
         let nested_length : Eq()(Bytes/length(0x[..0x[..0x[0x30], ..0x[0x31]], ..0x[0x32, 0x33, 0x34]]), 5) =
             Eq/refl();
@@ -216,8 +216,8 @@ fn a_length_and_a_window_do_not_depend_on_grouping() {
 fn a_pointwise_operation_over_runs_past_the_fusion_cap_is_the_operation_over_their_bytes() {
     // Runs past the fusion cap concatenate to a node rather than one literal, and the pointwise folds read that node's bytes, so the claim over two such runs is decided as the claim over the one run they spell, by both checkers.
     let source = r#"
-        use /std/{Str, Bool, Bytes, Io};
-        use /std/Bool/{True, Holds};
+        use /std/{Str, Bool, Bytes, Io}
+        use /std/Bool/{True, Holds}
         let run : Bytes = Bytes/replicate(65, 0);
         let flipped : Holds(Bytes/eql(Bytes/not(0x[..run, ..run]), Bytes/replicate(130, 0xFF))) =
             True/qed();
@@ -235,8 +235,8 @@ fn bytes_slice_is_a_monoid_citizen() {
     //
     // `split` is where the window's whole bound discipline is visible at once. It takes **one** hypothesis, where a `(start, end)` window would need three, because a count cannot spell a reversed range; and the fused window is passed `@total` — *the second window's own proof, unchanged*. That only type-checks because `(s + l1) + l2` and `s + (l1 + l2)` are convertible, which is the equation `peel_nat_pair` decides. The first window's bound is the one thing actually derived, and only to weaken the total.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Nat, Io};
-        use /std/Bool/{Holds};
+        use /std/{Str, Eq, Bytes, Nat, Io}
+        use /std/Bool/{Holds}
         let split(b : Bytes, s : Nat, l1 : Nat, l2 : Nat,
                   total : Holds((s + l1) + l2 <= Bytes/length(b)))
             -> Eq()(0x[
@@ -262,8 +262,8 @@ fn bytes_slice_is_a_monoid_citizen() {
 fn bytes_slice_window_seam_mismatch_is_rejected() {
     // The dual: two windows whose seam does not meet — `slice(b, s, l1)` then `slice(b, o, l2)` with `o` unrelated to `s + l1` — must NOT fuse, so the concat is not convertible to `slice(b, s, l1 + l2)` and the `refl` is rejected. Guards the fusion's seam check, which under `(start, length)` is an *arithmetic* test (`o = s + l1`) decided by the `Nat` peel rather than a shared term compared syntactically, against gluing non-adjacent slices of one base.
     let source = r#"
-        use /std/{Str, Eq, Bytes, Nat, Io};
-        use /std/Bool/{Holds};
+        use /std/{Str, Eq, Bytes, Nat, Io}
+        use /std/Bool/{Holds}
         let bad(b : Bytes, s : Nat, l1 : Nat, o : Nat, l2 : Nat,
                 w1 : Holds(s + l1 <= Bytes/length(b)), w2 : Holds(o + l2 <= Bytes/length(b)),
                 w3 : Holds(s + (l1 + l2) <= Bytes/length(b)))
@@ -281,8 +281,8 @@ fn bytes_slice_window_seam_mismatch_is_rejected() {
 fn list_slice_is_a_monoid_citizen() {
     // The `List` mirror of `bytes_slice_is_a_monoid_citizen`, count-based like it: `split` takes one hypothesis and hands the fused window the second window's own proof, `empty` drops a zero-length window, and `full` collapses the whole one.
     let source = r#"
-        use /std/{Str, Eq, List, Nat, Io};
-        use /std/Bool/{Holds};
+        use /std/{Str, Eq, List, Nat, Io}
+        use /std/Bool/{Holds}
         let split(@T : Type, a : List(T), s : Nat, l1 : Nat, l2 : Nat,
                   total : Holds((s + l1) + l2 <= List/length(a)))
             -> Eq()([
@@ -308,7 +308,7 @@ fn list_slice_is_a_monoid_citizen() {
 fn list_append_is_concat_with_a_single() {
     // A trailing element entry lowers to an append and a spread of a singleton to a concatenation — two different terms, so this is the peel doing the work rather than the two sides being spelled alike. An append rides the spine as `base ++ [e]` (`core::spine`), which is what converts them, for a symbolic base and element that `reduce` cannot fold.
     let source = r#"
-        use /std/{Str, Eq, List, Io};
+        use /std/{Str, Eq, List, Io}
         let law(@T : Type, xs : List(T), y : T)
             -> Eq()([..xs, y], [..xs, ..[y]]) =>
             Eq/refl();
@@ -324,7 +324,7 @@ fn list_append_is_concat_with_a_single() {
 fn bytes_append_is_concat_with_a_single_byte() {
     // The `Bytes` twin of `list_append_is_concat_with_a_single`: an atom splice rides the spine as `base ++ b`, so it converts to the concatenation-with-a-one-byte form by `refl` even for a symbolic base and a symbolic byte.
     let source = r#"
-        use /std/{Str, Eq, Byte, Bytes, Io};
+        use /std/{Str, Eq, Byte, Bytes, Io}
         let law(xs : Bytes, y : Byte)
             -> Eq()(0x[..xs, ..(0x[y])], 0x[..xs, y]) =>
             Eq/refl();
@@ -340,8 +340,8 @@ fn bytes_append_is_concat_with_a_single_byte() {
 fn list_slice_window_seam_mismatch_is_rejected() {
     // The dual of `bytes_slice_window_seam_mismatch_is_rejected`: two `List` windows whose seam does not meet must NOT fuse, so the concat is not convertible to the single slice and the `refl` is rejected.
     let source = r#"
-        use /std/{Str, Eq, List, Nat, Io};
-        use /std/Bool/{Holds};
+        use /std/{Str, Eq, List, Nat, Io}
+        use /std/Bool/{Holds}
         let bad(@T : Type, a : List(T), s : Nat, m : Nat, n : Nat, e : Nat,
                 sm : Holds(s <= m), ml : Holds(m <= List/length(a)),
                 ne : Holds(n <= e), el : Holds(e <= List/length(a)), se : Holds(s <= e))
@@ -361,7 +361,7 @@ fn list_slice_window_seam_mismatch_is_rejected() {
 fn bytes_len_reduces_across_a_cons_spine() {
     // The `Bytes/length` partner of the slice/get cons-reduction: length distributes over concatenation and an `append` is one byte longer, so a cons spine's length reduces to a `succ` over the tail's — `len(cons(h, t)) = succ(len t)`. `Nat/lt` then discharges the codepoint walk's bounds guard on that spine: `lt(0, succ _) = true` (the left literal is below the successor floor) and `lt(succ _, 0) = false` (the left is at least the floor). All by `refl` for a SYMBOLIC tail, the pair that lets the codepoint walk step a symbolic cons.
     let source = r#"
-        use /std/{Str, Eq, Byte, Bytes, Nat, Io};
+        use /std/{Str, Eq, Byte, Bytes, Nat, Io}
         let len(h : Byte, t : Bytes)
             -> Eq()(Bytes/length(0x[h, ..t]), Nat/add(1, Bytes/length(t))) => Eq/refl();
         let guard(h : Byte, t : Bytes)
@@ -380,7 +380,7 @@ fn bytes_len_reduces_across_a_cons_spine() {
 fn an_append_over_a_nonempty_base_still_decodes_its_first_atom() {
     // `peel_front` (`core::free_monoid`) recognises an append over any base, as `core::spine`'s two-value peel does: `append(0x[0x48], b)` — what `0x[0x48, b]` lowers to — peels its first generator and rejoins the residual, as the `BytesConcat` arm beside it does. `get` at index 0 is the sharp probe: it reduces only where the leading generator is exposed, and every appended atom here is SYMBOLIC, so nothing is literal folding. `chained` is the recursive case — adjacent atoms lower to `append(append(...))`, whose first generator sits two bases down.
     let source = r#"
-        use /std/{Str, Eq, Byte, Bytes, Bool, Option, Io};
+        use /std/{Str, Eq, Byte, Bytes, Bool, Option, Io}
         let lead : Byte = 0x48;
         let byte_head(b : Byte) -> Eq()(Bytes/try_get(0x[0x48, b], 0), Option/some(lead)) => Eq/refl();
         let chained(a : Byte, b : Byte) -> Eq()(Bytes/try_get(0x[0x48, a, b], 0), Option/some(lead)) => Eq/refl();
@@ -397,7 +397,7 @@ fn an_append_over_a_nonempty_base_still_decodes_its_first_atom() {
 fn nat_sub_peels_a_successor_spine() {
     // The subtraction twin of `NatAdd`'s successor peeling: `(s + inner) - k` reduces to `(s - k) + inner` when the literal `k` is within the successor floor `s`, even for a SYMBOLIC `inner` that `reduce` cannot fold. This is what turns the `succ e - 1` bounds the cons slice rule emits back into `e`, so a slice over a symbolic cons keeps reducing. `peel` thins the floor; `to_zero` exhausts it, leaving the bare tail.
     let source = r#"
-        use /std/{Str, Eq, Nat, Io};
+        use /std/{Str, Eq, Nat, Io}
         let peel(n : Nat) -> Eq()(Nat/sub(Nat/add(3, n), 1), Nat/add(2, n)) => Eq/refl();
         let to_zero(n : Nat) -> Eq()(Nat/sub(Nat/add(1, n), 1), n) => Eq/refl();
         let entry() -> /std/Io({}) =>
@@ -412,7 +412,7 @@ fn nat_sub_peels_a_successor_spine() {
 fn list_concat_is_a_free_monoid() {
     // `peel_list` (`curios-core`'s `spine`) makes `List` a free monoid on its elements, the twin of `bytes_concat_is_a_free_monoid`: concatenation associates, the empty array `[]` is its identity, and a literal run re-segments freely — all by `refl` for SYMBOLIC arrays (and elements), which `reduce` cannot fold. `convert` peels the two `ListConcat`s to a common normal form. A spread whose operand is itself a list literal is what keeps the two nestings apart, exactly as the parenthesized packed operand does for `Bytes`.
     let source = r#"
-        use /std/{Str, Eq, List, Io};
+        use /std/{Str, Eq, List, Io}
         let assoc(@T : Type, a : List(T), b : List(T), c : List(T))
             -> Eq()([..a, ..[..b, ..c]], [..[..a, ..b], ..c]) =>
             Eq/refl();
@@ -433,7 +433,7 @@ fn list_concat_is_a_free_monoid() {
 fn list_concat_length_clash_is_rejected() {
     // Unlike `Bytes`, a `List` element disagreement is NOT a clash (elements are terms that may be convertible) — but a literal *length* mismatch still is: `[x, y]` and `[x]` peel their shared head and leave one side longer, a definite `Clash`, so the `refl` is rejected. Exercises `peel_list`'s clash against the empty identity (the element-mismatch case instead defers to the structural arm, kept sound by `Stuck` fall-through).
     let source = r#"
-        use /std/{Str, Eq, List, Io};
+        use /std/{Str, Eq, List, Io}
         let bad(@T : Type, x : T, y : T) -> Eq()([x, y], [x]) => Eq/refl();
         let entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
@@ -462,8 +462,8 @@ entry()
 fn a_position_past_a_character_meets_the_operand_after_it() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Bytes, Char, Str, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, Bytes, Char, Str, Eq}
+        use /std/Bool/{True}
         let _past(a: Bytes, b: Bytes, c: Char)
             -> Eq()(Bytes/drop(0x[..a, ..Str/of_char(c).bytes, ..b], Bytes/length(a) + Bytes/length(Char/to_utf8(c)), @True/qed()), b) =>
             Eq/refl();

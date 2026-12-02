@@ -18,8 +18,8 @@ let small(n: Nat) -> Bool => n < 10;";
 #[test]
 fn a_type_named_through_a_higher_universe_solves_at_its_own() {
     let source = r#"
-        use /std/{Bool, Nat};
-        use /std/ops/{Eql};
+        use /std/{Bool, Nat}
+        use /std/ops/{Eql}
 
         let Pick(b: Bool) -> Type =>
             match b
@@ -52,7 +52,7 @@ fn a_result_at_a_compared_position_keeps_its_level() {
     let program = |declarations: &str, type_: &str, small: &str, big: &str, pick: &str| {
         fill!(
             r#"
-            use /std/{Bool, Nat, Str, List, Result};
+            use /std/{Bool, Nat, Str, List, Result}
             ${declarations}
             pub let small() -> ${type_} => ${small};
             pub let big() -> ${type_} => ${big};
@@ -93,7 +93,7 @@ fn a_result_at_a_compared_position_keeps_its_level() {
 #[test]
 fn a_type_former_is_sized_by_its_parts_as_they_are_written() {
     let source = r#"
-        use /std/{Nat, Bool, Str, List};
+        use /std/{Nat, Bool, Str, List}
         let over_match(A: Type, B: Type) -> Type =>
             (match true | true => A | false => B end) -> Nat;
         let pair_match(A: Type, B: Type) -> Type =>
@@ -114,7 +114,7 @@ fn a_type_former_is_sized_by_its_parts_as_they_are_written() {
 #[test]
 fn a_sort_left_to_an_implicit_closes_as_the_type_written_there() {
     let source = r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
         let lemma_inferred(A: Type, B: Type, p: Eq()(A, B)) -> Nat => 0;
         let lemma_written(A: Type, B: Type, p: Eq(@Type)(A, B)) -> Nat => 0;
         let stated_inferred(p: Eq()(Nat, Bool)) -> Nat => 0;
@@ -151,7 +151,7 @@ fn a_sort_left_to_an_implicit_closes_as_the_type_written_there() {
 #[test]
 fn a_type_over_an_open_element_is_sized_by_the_level_the_element_is_born_at() {
     let source = r#"
-        use /std/{Nat, List, Str};
+        use /std/{Nat, List, Str}
         let id(@A: Type, a: A) -> A => a;
         let first(@A: Type, x: A, pin: A) -> A => x;
         let second(@A: Type, pin: A, x: A) -> A => x;
@@ -173,8 +173,8 @@ fn a_field_is_sized_at_the_level_its_written_type_stands_at() {
         for implicit in ["@Nat, ", ""] {
             let every = fill!(EVERY_OVER, list);
             let source = fill!(
-                r#"use /std/{Nat, List, Bool};
-use /std/Bool/{Holds};
+                r#"use /std/{Nat, List, Bool}
+use /std/Bool/{Holds}
 
 ${every}
 
@@ -200,8 +200,8 @@ fn a_parameter_is_sized_at_the_level_its_written_type_stands_at() {
     for implicit in ["@Nat, ", ""] {
         let every = fill!(EVERY_OVER, list = "List");
         let source = fill!(
-            r#"use /std/{Nat, List, Bool};
-use /std/Bool/{Holds};
+            r#"use /std/{Nat, List, Bool}
+use /std/Bool/{Holds}
 
 ${every}
 
@@ -226,7 +226,7 @@ end
 #[test]
 fn a_bodys_cycle_of_levels_closes_at_its_least_solution() {
     let source = r#"
-        use /std/{Try, Io, Str, Bool, Nat};
+        use /std/{Try, Io, Str, Bool, Nat}
         let probe() -> Try(Io, Str, Bool) => Try/pure(true);
         pub let read() -> Try(Io, Str, {}) =>
             let _ = probe()!;
@@ -243,7 +243,7 @@ fn a_bodys_cycle_of_levels_closes_at_its_least_solution() {
 #[test]
 fn a_stuck_match_holds_the_levels_its_arms_reduce_to() {
     let source = r#"
-        use /std/{Nat, List, Option, Bool};
+        use /std/{Nat, List, Option, Bool}
         pub let Good(@V: Type, r: Option(List(V))) -> Prop =>
             match r | none() => Bool/True | some(l) => Bool/Holds(List/length(l) < 9) end;
         pub struct M(V: Type): pub Type { root: Option(List(V)), @ok: Good(root) }
@@ -277,7 +277,7 @@ fn a_stuck_match_holds_the_levels_its_arms_reduce_to() {
 #[test]
 fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
     let source = r#"
-        use /std/{List, Bool};
+        use /std/{List, Bool}
         pub induct Rose(V: Type): pub Type
         | leaf(v: V)
         | node(kids: List(Rose(V)))
@@ -323,7 +323,7 @@ fn a_recursive_group_holds_the_levels_its_unfolding_holds() {
 #[test]
 fn a_recursive_member_answering_no_type_holds_no_level_of_its_group() {
     let source = r#"
-        use /std/{Bool, List};
+        use /std/{Bool, List}
         pub let every(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool =>
             match l
             | [] => true

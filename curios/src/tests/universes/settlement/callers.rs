@@ -13,7 +13,7 @@ use {
 #[test]
 fn a_body_carried_level_is_minimized_rather_than_generalized() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         induct Box : pub Type
         | wrap(Type)
         end
@@ -57,7 +57,7 @@ fn a_body_carried_level_is_minimized_rather_than_generalized() {
 #[test]
 fn a_family_takes_no_level_its_instances_cannot_differ_in() {
     let source = r#"
-        use /std/{Str, List};
+        use /std/{Str, List}
         pub induct Tree: pub Type | leaf(Str) | node(List(Tree)) end
         pub induct Wrap(A: Type): pub Type | wrap(a: A, rest: List(Wrap(A))) end
         pub struct Kept: pub Type { A: Type }
@@ -79,7 +79,7 @@ fn a_family_takes_no_level_its_instances_cannot_differ_in() {
 #[test]
 fn a_field_read_through_a_definition_holds_what_its_value_holds() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         struct Config: Type { t: Type }
         let small: Config = Config { t = Nat };
         let large: Config = Config { t = Type };
@@ -111,7 +111,7 @@ fn a_field_read_through_a_definition_holds_what_its_value_holds() {
 #[test]
 fn a_definition_that_forwards_a_field_holds_what_the_field_holds() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         struct Config: Type { t: Type }
         let small: Config = Config { t = Nat };
         let get(c: Config) -> Type => c.t;
@@ -168,7 +168,7 @@ fn a_method_level_bounded_by_one_domain_is_that_domain() {
 #[test]
 fn a_witness_leaves_its_method_levels_to_its_callers() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         concept Mon(M: (Type) -> Type): pub Type {
             ret(@A: Type, A) -> M(A),
         }
@@ -190,7 +190,7 @@ fn a_witness_leaves_its_method_levels_to_its_callers() {
 #[test]
 fn an_occurrence_level_settles_at_its_argument_rather_than_generalizing() {
     let source = r#"
-        use /std/{List, Nat, Io};
+        use /std/{List, Nat, Io}
         induct Tree : pub Type
         | leaf(Nat)
         | node(List(Tree))
@@ -237,8 +237,8 @@ fn a_declarations_levels_do_not_follow_where_its_witnesses_are_written() {
     let program = |first: &str, second: &str, use_: &str| {
         fill!(
             r#"
-            use /std/{Bytes, Hash, Nat};
-            use /std/ops/{Monad};
+            use /std/{Bytes, Hash, Nat}
+            use /std/ops/{Monad}
             pub struct Box(A: Type): pub Type { value: A }
             ${first}
             ${second}
@@ -271,7 +271,7 @@ fn a_declarations_levels_do_not_follow_where_its_witnesses_are_written() {
 #[test]
 fn a_rec_result_sort_level_is_minimized_like_a_let_s() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         induct N : pub Type | z() | s(N) end
         let f(n: N) -> Type => N;
         let g(n: N) -> Type =>
@@ -315,7 +315,7 @@ fn a_rec_result_sort_level_is_minimized_like_a_let_s() {
 #[test]
 fn a_level_a_signature_holds_stays_its_callers_through_a_bound_from_the_body() {
     let source = r#"
-        use /std/{Str, List, Result};
+        use /std/{Str, List, Result}
         pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
         let all(v: Value, xs: List(Str)) -> Result(Str, List(v.A)) =>
             let read_with(w: Value, s: Str) -> Result(Str, w.A) =>
@@ -346,7 +346,7 @@ fn a_type_valued_definitions_body_level_is_its_callers() {
     let program = |use_: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, List, Result};
+            use /std/{Str, Nat, List, Result}
             pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
             pub let Holder(v: Value) -> Type => {held: Value, tag: Nat};
             pub let hold(v: Value) -> Holder(v) => (held = v, tag = 0);
@@ -386,8 +386,8 @@ fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
     let program = |body: &str| {
         fill!(
             r#"
-            use /std/{Cli, Str, Nat, List, Result, Option, Map};
-            use /std/Cli/{Value, Field, reader, option, nat, parse, help};
+            use /std/{Cli, Str, Nat, List, Result, Option, Map}
+            use /std/Cli/{Value, Field, reader, option, nat, parse, help}
             let large: Value = reader(@Type, "T", (_) => Result/success(Nat), (_) => "a type");
             let spec: List(Field) = [option("t", large, "a type")];
             let cli: Cli = Cli/declare(Cli/leaf("probe", "a probe", spec, Cli/positionals([])), Option/none());
@@ -418,7 +418,7 @@ fn the_command_line_parser_takes_a_spec_at_any_universe_instance() {
 #[test]
 fn a_weak_equation_decides_no_level_a_signature_holds() {
     let arms = r#"
-        use /std/{Str, Result};
+        use /std/{Str, Result}
         pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
         pub induct Kind: pub Type
         | one(v: Value)
@@ -437,7 +437,7 @@ fn a_weak_equation_decides_no_level_a_signature_holds() {
     assert_eq!(parameters.get("/both"), Some(&2), "{parameters:?}");
 
     let region = r#"
-        use /std/{Nat, State};
+        use /std/{Nat, State}
         let tick: State(Nat, {}) = State/update((n) => n + 1);
         pub let counted(@A: Type, a: A) -> State(Nat, A) =>
             let _ = tick!;
@@ -454,8 +454,8 @@ fn a_weak_equation_decides_no_level_a_signature_holds() {
 #[test]
 fn a_level_nothing_holds_settles_at_its_least_value() {
     let source = r#"
-        use /std/{Nat, Io, List, Option};
-        use /std/ops/{Monad};
+        use /std/{Nat, Io, List, Option}
+        use /std/ops/{Monad}
         pub concept Source(M: (Type) -> Type, S: Type): pub Type {
             pull(s: S) -> M(Nat),
         }
@@ -488,7 +488,7 @@ fn a_level_nothing_holds_settles_at_its_least_value() {
 #[test]
 fn a_declaration_under_a_key_and_an_order_over_one_carrier_is_judged_alike() {
     let source = r#"
-        use /std/{Nat, List, Map, Hash}; use /std/ops/{Ord};
+        use /std/{Nat, List, Map, Hash} use /std/ops/{Ord}
         pub let both(@K: Type, use Hash/Key(K), use Ord(K), use Ord/Lawful(K), keys: List(K)) -> List(K) =>
             let m: Map(K, Nat) = Map/of_list(List/map(keys, (k: K) => (k, 0)));
             List/sort(Map/keys(m));

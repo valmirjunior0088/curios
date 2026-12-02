@@ -10,7 +10,7 @@ use {
 fn a_negative_occurrence_behind_an_alias_is_rejected() {
     control(
         r#"
-        use /std/{Bool};
+        use /std/{Bool}
 
         let Arrow(X : Type) -> Type => (Bool) -> X;
 
@@ -39,7 +39,7 @@ fn a_negative_occurrence_behind_an_alias_is_rejected() {
 fn a_non_strict_occurrence_behind_an_alias_is_rejected() {
     control(
         r#"
-        use /std/{Bool};
+        use /std/{Bool}
 
         let Arrow(X : Type) -> Type => (Bool) -> X;
 
@@ -67,7 +67,7 @@ fn a_non_strict_occurrence_behind_an_alias_is_rejected() {
 #[test]
 fn a_field_type_bound_by_a_plain_alias_is_admitted() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Pairing : Type = {Nat, Bool};
 
@@ -85,7 +85,7 @@ fn a_field_type_bound_by_a_plain_alias_is_admitted() {
 fn a_negative_occurrence_behind_a_decided_type_level_match_is_rejected() {
     control(
         r#"
-        use /std/{Bool};
+        use /std/{Bool}
 
         let Pick(b : Bool, X : Type) -> Type =>
             match b
@@ -118,7 +118,7 @@ fn a_negative_occurrence_behind_a_decided_type_level_match_is_rejected() {
 fn an_occurrence_behind_a_stuck_type_level_match_is_read_where_its_arms_put_it() {
     control(
         r#"
-        use /std/{Bool, Nat};
+        use /std/{Bool, Nat}
 
         let Pick(b : Bool, X : Type) -> Type =>
             match b
@@ -152,7 +152,7 @@ fn an_occurrence_behind_a_stuck_type_level_match_is_read_where_its_arms_put_it()
 fn a_parameter_a_stuck_match_only_selects_on_is_unused() {
     let polarities = family_polarities(
         r#"
-        use /std/{Bool, Nat};
+        use /std/{Bool, Nat}
 
         let Pick(b : Bool, X : Type) -> Type =>
             match b
@@ -176,7 +176,7 @@ fn a_parameter_a_stuck_match_only_selects_on_is_unused() {
 fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
     control(
         r#"
-        use /std/{Option};
+        use /std/{Option}
 
         induct Void: pub Type
         end
@@ -205,7 +205,7 @@ fn a_head_carrying_a_type_into_an_arm_is_read_at_mixed() {
 fn a_list_matchs_element_type_is_read_for_its_declarations_alone() {
     control(
         r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
 
         let Head(@X: Type, l: List(X), Y: Type) -> Type =>
             match l | [] => {} | [_, .._] => Y end;
@@ -233,8 +233,8 @@ fn a_list_matchs_element_type_is_read_for_its_declarations_alone() {
 fn an_occurrence_a_sort_left_to_a_caller_would_uncover_is_refused() {
     control(
         r#"
-        use /std/{Eq};
-        use /std/Bool/{False};
+        use /std/{Eq}
+        use /std/Bool/{False}
 
         induct Bad(@A: Sort, x: A, y: A, h: Eq()(x, y)): pub Type
         | c(f: match h | refl() => (False) -> False end)
@@ -256,8 +256,8 @@ fn an_occurrence_a_sort_left_to_a_caller_would_uncover_is_refused() {
 fn a_parameter_a_sort_left_to_a_caller_would_uncover_is_read_where_the_arm_puts_it() {
     control(
         r#"
-        use /std/{Eq};
-        use /std/Bool/{True, False};
+        use /std/{Eq}
+        use /std/Bool/{True, False}
 
         induct F(@A: Sort, x: A, y: A, h: Eq()(x, y), B: Type): pub Type
         | mk(f: match h | refl() => (B) -> False end)
@@ -282,7 +282,7 @@ fn a_parameter_a_sort_left_to_a_caller_would_uncover_is_read_where_the_arm_puts_
 #[test]
 fn a_field_type_a_self_calling_rec_computes_is_admitted() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
 
         induct Labels : pub Type
         | nil()
@@ -309,7 +309,7 @@ fn a_field_type_a_self_calling_rec_computes_is_admitted() {
 #[test]
 fn a_computed_field_type_under_a_parameterized_family_is_admitted() {
     let source = r#"
-        use /std/{Str, Option};
+        use /std/{Str, Option}
 
         induct Labels : pub Type
         | nil()
@@ -335,7 +335,7 @@ fn a_computed_field_type_under_a_parameterized_family_is_admitted() {
 #[test]
 fn a_computed_field_type_that_is_a_bare_recursive_call_is_admitted() {
     let source = r#"
-        use /std/{Str};
+        use /std/{Str}
 
         induct Labels : pub Type
         | nil()
@@ -361,7 +361,7 @@ fn a_computed_field_type_that_is_a_bare_recursive_call_is_admitted() {
 #[test]
 fn a_field_type_computed_by_recursion_over_a_numeral_is_admitted() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Rep(n : Nat) -> Type =>
             match n
@@ -382,7 +382,7 @@ fn a_field_type_computed_by_recursion_over_a_numeral_is_admitted() {
 #[test]
 fn a_constructor_payload_a_self_calling_rec_computes_is_admitted() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
 
         induct Labels : pub Type
         | nil()
@@ -414,8 +414,8 @@ fn a_constructor_payload_a_self_calling_rec_computes_is_admitted() {
 #[test]
 fn a_refinement_field_over_a_self_calling_fold_is_admitted() {
     let source = r#"
-        use /std/{Bytes, Bool};
-        use /std/Bool/{True, False};
+        use /std/{Bytes, Bool}
+        use /std/Bool/{True, False}
 
         let always(b : Bytes) -> Bool =>
             match b

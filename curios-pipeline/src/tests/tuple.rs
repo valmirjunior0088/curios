@@ -23,7 +23,7 @@ fn let_bound_tuple_with_an_effectful_field_lowers() {
 fn proj_by_label_resolves_to_its_position() {
     // `.label` is elaboration-time sugar for the positional projection, so both spellings typecheck identically.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let r : { status : Nat, payload : Bytes } = (0, /std/Str/to_bytes("ok"));
         let by_label : Bytes = r.payload;
         let by_index : Bytes = r.1;
@@ -36,7 +36,7 @@ fn proj_by_label_resolves_to_its_position() {
 #[test]
 fn proj_unknown_label_names_the_available_fields() {
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let r : { status : Nat, payload : Bytes } = (0, /std/Str/to_bytes("ok"));
         let subject : /std/Bytes = r.body;
         /std/Io/pure(())
@@ -52,7 +52,7 @@ fn proj_unknown_label_names_the_available_fields() {
 #[test]
 fn duplicate_tuple_label_is_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let r : { x : Nat, x : Nat } = (0, 1);
         let subject : /std/Nat = r.x;
         /std/Io/pure(())
@@ -69,7 +69,7 @@ fn duplicate_tuple_label_is_rejected() {
 fn labels_are_part_of_type_identity() {
     // Same positional types, different label order: not convertible — this is what makes `.label` re-indexing impossible.
     let reordered = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let p : { width : Nat, height : Nat } = (640, 480);
         let q : { height : Nat, width : Nat } = p;
         let subject : /std/Nat = q.width;
@@ -79,7 +79,7 @@ fn labels_are_part_of_type_identity() {
 
     // Labeled and unlabeled spellings are distinct types too.
     let unlabeled = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let p : { width : Nat, height : Nat } = (640, 480);
         let q : { Nat, Nat } = p;
         let subject : /std/Nat = q.0;
@@ -92,7 +92,7 @@ fn labels_are_part_of_type_identity() {
 fn named_construction_checks_against_the_labels() {
     // Written names must match the expected type's labels positionally; bare fields are always accepted.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let r : { status : Nat, payload : Bytes } = (status = 0, payload = /std/Str/to_bytes("ok"));
         let mixed : { status : Nat, payload : Bytes } = (status = 0, /std/Str/to_bytes("ok"));
         let subject : /std/Nat = r.status;
@@ -101,7 +101,7 @@ fn named_construction_checks_against_the_labels() {
     assert!(typecheck(source).is_ok());
 
     let wrong_name = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let r : { status : Nat, payload : Bytes } = (code = 0, payload = /std/Str/to_bytes("ok"));
         let subject : /std/Nat = r.status;
         /std/Io/pure(())
@@ -113,7 +113,7 @@ fn named_construction_checks_against_the_labels() {
     );
 
     let unlabeled_type = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let r : { Nat, Bytes } = (status = 0, /std/Str/to_bytes("ok"));
         let subject : /std/Nat = r.0;
         /std/Io/pure(())

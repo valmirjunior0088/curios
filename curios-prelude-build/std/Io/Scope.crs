@@ -1,10 +1,10 @@
 --- Waiting for a task's answer.
 pub mod Task;
 
-use /std/{List, Option, Box, Io};
-use /std/Io/{Latch};
-use /std/Io/{let Scope, Live, Releases, Future};
-use /std/internal/{Waiting, on_tripped, until};
+use /std/{List, Option, Box, Io}
+use /std/Io/{Latch}
+use /std/Io/{let Scope, Live, Releases, Future}
+use /std/internal/{Waiting, on_tripped, until}
 
 --- How a scope ended, as each release deferred to it is told.
 pub induct Ended: pub Type

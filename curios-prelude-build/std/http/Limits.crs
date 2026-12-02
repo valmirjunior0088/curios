@@ -1,5 +1,5 @@
-use /std/{Nat, Spell};
-use /std/ops/{Eql};
+use /std/{Nat, Spell}
+use /std/ops/{Eql}
 
 --- How much of a message a reader takes before it refuses the rest, in octets.
 pub struct Limits: pub Type {

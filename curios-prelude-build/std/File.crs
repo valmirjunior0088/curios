@@ -1,6 +1,6 @@
-use /std/{Bytes, Bool, Str, Path, Try, Io, fs};
-use /std/internal/{Handle, read_to_end, temporary_path};
-use /std/Bool/{Holds};
+use /std/{Bytes, Bool, Str, Path, Try, Io, fs}
+use /std/internal/{Handle, read_to_end, temporary_path}
+use /std/Bool/{Holds}
 
 --- An open file.
 pub struct File: Type {

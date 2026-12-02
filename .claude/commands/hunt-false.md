@@ -69,8 +69,8 @@ An attack on a premise starts from a seed, a theory a probe can ask where a prem
 The snapshot's board, `<snapshot>/binaries/xboard probe <file>`, asks the board's question of a candidate on no ticket, as `xboard/README.md` states it, and a route to `False` is tried there before anything is sent. A candidate is a file written in your directory of the snapshot: a program, `.crs`; Curios/Core, `.crsc`; or a ticket, a `metadata.toml` beside the texts its witnesses name, a witness among them a history. A program written there as `f.crs`,
 
 ```crs
-use /std/{Nat};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat}
+use /std/Bool/{True, False, Holds}
 
 let f(n: Nat, h: Holds(n == 2)) -> False =>
     match n | 0 => h | k + 1 => f(k + 1, h) end;

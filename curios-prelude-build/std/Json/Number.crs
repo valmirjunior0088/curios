@@ -1,6 +1,6 @@
-use /std/{Int, Nat, Flt, Bool, Str, Option, Spell, prove};
-use /std/ops/{Eql};
-use /std/Bool/{True, Holds};
+use /std/{Int, Nat, Flt, Bool, Str, Option, Spell, prove}
+use /std/ops/{Eql}
+use /std/Bool/{True, Holds}
 
 --- Whether `mantissa · 10^exponent` is written the one way `Number` holds a number: a nonzero mantissa that ends in no zero, or zero with exponent zero.
 pub let canonical(mantissa: Int, exponent: Int) -> Bool =>

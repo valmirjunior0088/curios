@@ -17,8 +17,8 @@ use {
 
 /// Standard input copied to standard output a chunk at a time, through the `Io` read and write the standard streams serve.
 const STREAM_COPY: &str = r#"
-    use /std/{Io, Try, Proc};
-    use /std/Io/{Chunk};
+    use /std/{Io, Try, Proc}
+    use /std/Io/{Chunk}
 
     let copy() -> Io({}) =>
         let c = Try/run(Io/read(Proc/stdin, 4096))!;
@@ -34,7 +34,7 @@ const STREAM_COPY: &str = r#"
 
 /// 200,000 lines printed, each a host call: what crossing the boundary costs, beside what the host takes to answer.
 const PRINT_LOOP: &str = r#"
-    use /std/{Nat, Io, print};
+    use /std/{Nat, Io, print}
 
     let lines(n: Nat) -> Io({}) =>
         match n
@@ -49,7 +49,7 @@ const PRINT_LOOP: &str = r#"
 
 /// [`PRINT_LOOP`] crossing nothing, an `Io/pure` where each print was: what the loop costs the guest alone, so what the print loop takes beyond it is the crossing's and the host's.
 const PURE_LOOP: &str = r#"
-    use /std/{Nat, Io};
+    use /std/{Nat, Io}
 
     let lines(n: Nat) -> Io({}) =>
         match n
@@ -98,7 +98,7 @@ const PURE: Looped = Looped {
 /// A turn that reads the monotonic clock: numbers alone cross, and the host answers with no system call.
 const CLOCK: Looped = Looped {
     name: "clock",
-    imports: "use /std/time/{Instant};",
+    imports: "use /std/time/{Instant}",
     turn: "Instant/now()",
 };
 
@@ -112,7 +112,7 @@ const EMPTY_WRITE: Looped = Looped {
 /// A turn that prints a line of five bytes: what [`EMPTY_WRITE`] crosses, and a write the system takes.
 const PRINT: Looped = Looped {
     name: "print",
-    imports: "use /std/{print};",
+    imports: "use /std/{print}",
     turn: r#"print("line\n")"#,
 };
 
@@ -126,7 +126,7 @@ const READ: Looped = Looped {
 /// A turn that waits on a deadline: a handle made, waited on and closed, whose reference is left for a collection to let go of.
 const WAIT: Looped = Looped {
     name: "wait",
-    imports: "use /std/time/{Duration};",
+    imports: "use /std/time/{Duration}",
     turn: "Io/sleep(Duration/of_nanos(1))",
 };
 
@@ -148,7 +148,7 @@ fn loop_program(looped: &Looped) -> String {
 
     fill!(
         r#"
-        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc};
+        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc}
         ${imports}
 
         let turns(n: Nat) -> Io({}) =>

@@ -1,6 +1,6 @@
-use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Io, Cli};
-use /std/Cli/{Value, Field, Kind, Presence, Positional, Positionals, Command};
-use /std/Bool/{True, False, Holds};
+use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Io, Cli}
+use /std/Cli/{Value, Field, Kind, Presence, Positional, Positionals, Command}
+use /std/Bool/{True, False, Holds}
 
 --- What a parse fills and a read finds by name: an option, held at what its kind carries, or a positional, held as its place among the positionals keeps it.
 pub induct Slot: pub Type
@@ -121,7 +121,7 @@ pub and Chosen: (List(Command)) -> pub Type
 | there(@c: Command, @rest: List(Command), chosen: Chosen(rest)): ([c, ..rest])
 end
 
-pub use Parsed/*;
+pub use Parsed/*
 
 let values(@c: Command, p: Parsed(c)) -> Values(Slots(c)) =>
     match p | leaf(v) | group(v, _) => v end;

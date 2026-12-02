@@ -22,7 +22,7 @@ fn accumulation_loops_are_linear_by_construction() {
     // The design this follows from is `documentation/design/arithmetic/a-bound-is-stated-in-a-decided-proposition-and-discharged-by-reduction.md`.
     assert_eq!(
         run(r#"
-        use /std/{Bytes, Nat, Str, Io, Try, Proc};
+        use /std/{Bytes, Nat, Str, Io, Try, Proc}
         let go(i : Nat, acc : Bytes) -> Bytes =>
             match i
             | 0 => acc
@@ -45,7 +45,7 @@ fn peel_loops_are_linear_by_construction() {
     // The window (`view`) shape's whole promise, the consumption-side mirror of `accumulation_loops_are_linear_by_construction`: a naive head/tail peel over 100k bytes is O(n) with no optimizer recognition anywhere — the first read forces once, then every tail is an O(1) collapsed window and every head an O(1) read-through. The tail escapes through a fresh `Box` each step, so no compile-time pass can rescue it: a copying slice would be Θ(n²) and fail on the timeout.
     assert_eq!(
         run(r#"
-        use /std/{Byte, Bytes, Nat, Str, Box, Io};
+        use /std/{Byte, Bytes, Nat, Str, Box, Io}
         let build(i : Nat, acc : Bytes) -> Bytes =>
             match i
             | 0 => acc
@@ -80,7 +80,7 @@ fn a_collapsed_wrapper_survives_storage_and_retrieval() {
     let (system, io) = MockHost::builder().stdin_lines(["3"]).build();
     run_text(
         r#"
-        use /std/{Str, Nat, Option, List, Io};
+        use /std/{Str, Nat, Option, List, Io}
         induct Meters : Type
         | m(Nat)
         end
@@ -136,7 +136,7 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
     let (system, io) = MockHost::builder().stdin_lines(["4"]).build();
     run_text(
         r#"
-        use /std/{Str, Nat, Option, Io};
+        use /std/{Str, Nat, Option, Io}
         induct Tree : Type
         | leaf(Nat)
         | node(Nat, Tree, Tree)
@@ -181,7 +181,7 @@ fn an_immediate_leaf_tree_builds_and_sums_at_runtime() {
 fn a_nan_default_on_a_runtime_option_converges() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Flt, Str, Bytes, Option};
+        use /std/{Nat, Flt, Str, Bytes, Option}
         let entry() -> /std/Io({}) =>
             let taint = Bytes/length(/std/rand/bytes(3)!);
             let f(s : Str) -> Option(Flt) =>
@@ -199,7 +199,7 @@ fn a_nan_default_on_a_runtime_option_converges() {
 #[test]
 fn arena_pure_computation_hugs_a_host_effect() {
     let source = r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         let triangle(n : Nat) -> Nat =>
             match n
             | 0 => 0
@@ -228,7 +228,7 @@ fn arena_deferred_context_recursion_is_stack_safe_at_depth() {
     let program = |depth: u32| {
         fill!(
             r#"
-        use /std/{Nat, Str, Bytes, Io};
+        use /std/{Nat, Str, Bytes, Io}
         let count(b : Bytes) -> Nat =>
             match b
             | 0x[] => 0
@@ -268,8 +268,8 @@ fn arena_deferred_context_recursion_is_stack_safe_at_depth() {
 fn a_span_builds_its_answer_where_its_walk_stops() {
     let module = cps_optm_module(
         r#"
-        use /std/{Str, Nat, Char, Option, Result, Io};
-        use /std/Str/{At};
+        use /std/{Str, Nat, Char, Option, Result, Io}
+        use /std/Str/{At}
         let entry() -> /std/Io({}) =>
             let standard_input = /std/Io/Reader/new(/std/Proc/stdin)!;
             let input = /std/Result/unwrap_or(/std/Try/run(/std/Io/Reader/line(standard_input))!, /std/Option/none());
@@ -392,7 +392,7 @@ fn a_span_builds_its_answer_where_its_walk_stops() {
 fn a_recursion_as_deep_as_its_data_runs() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, List, Str, Io};
+        use /std/{Nat, List, Str, Io}
         induct Chain: Type
         | stop()
         | link(Chain)
@@ -417,7 +417,7 @@ fn a_recursion_as_deep_as_its_data_runs() {
 #[test]
 fn a_sequence_built_under_its_recursion_is_a_loop() {
     let source = r#"
-        use /std/{Nat, List, Str, Bytes, Io};
+        use /std/{Nat, List, Str, Bytes, Io}
         let twice(n: Nat) -> Str =>
             match n | 0 => "" | k + 1 => Str/concat("ab", twice(k)) end;
         let entry() -> /std/Io({}) =>
@@ -459,7 +459,7 @@ fn a_sequence_built_under_its_recursion_is_a_loop() {
 fn a_live_set_past_the_heap_it_was_given_stops_on_the_engines_refusal() {
     let compiled = compile(
         r#"
-        use /std/{Nat, List, Io};
+        use /std/{Nat, List, Io}
         let build(n: Nat) -> List(Nat) =>
             match n | 0 => [] | m + 1 => [n, ..build(m)] end;
         let entry() -> /std/Io({}) =>
@@ -486,7 +486,7 @@ fn a_live_set_past_the_heap_it_was_given_stops_on_the_engines_refusal() {
 fn a_numbers_text_holds_no_level_of_the_number_across_the_rest() {
     let compiled = compile(
         r#"
-        use /std/{Nat, Str, List, Proc, Io};
+        use /std/{Nat, Str, List, Proc, Io}
         let entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;
             let digits = Str/length(Nat/to_str(Nat/pow(10, List/length(arguments) * 20000)));
@@ -507,7 +507,7 @@ fn a_numbers_text_holds_no_level_of_the_number_across_the_rest() {
 fn a_recursion_with_no_end_stops_on_the_heap_it_was_given() {
     let compiled = compile(
         r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         induct Chain: Type
         | stop()
         | link(Chain)

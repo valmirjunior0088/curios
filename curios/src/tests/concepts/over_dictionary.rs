@@ -6,9 +6,9 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_concept_over_a_dictionary_states_what_holds_of_it() {
     let source = r#"
-        use /std/{Nat, Bool, Eq, Option, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, Option, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -63,9 +63,9 @@ fn a_concept_over_a_dictionary_states_what_holds_of_it() {
 #[test]
 fn the_laws_of_a_concept_take_the_laws_beneath_it_at_its_own_dictionary() {
     let source = r#"
-        use /std/{Nat, Bool, Eq, print, prove};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print, prove}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -118,7 +118,7 @@ fn the_laws_beneath_are_found_at_a_pair_through_the_slot_its_order_holds() {
     let program = |laws: &str| {
         fill!(
             r#"
-            use /std/{Bool, Eq, Ordering, print};
+            use /std/{Bool, Eq, Ordering, print}
             pub concept Same(A: Type): pub Type { same(A, A) -> Bool }
             pub concept SameLaws(A: Type, use Same(A)): pub Prop {
                 refl(a: A) -> Eq()(Same/same(a, a), Same/same(a, a)),
@@ -173,9 +173,9 @@ fn the_laws_beneath_are_found_at_a_pair_through_the_slot_its_order_holds() {
 #[test]
 fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {
     let source = r#"
-        use /std/{Nat, Bool, Bytes, Eq, print, prove};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Bytes, Eq, print, prove}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -224,7 +224,7 @@ fn a_concept_holds_a_dictionary_and_its_laws_as_superclasses() {
 #[test]
 fn the_laws_of_an_embedding_take_each_monads_laws() {
     let source = r#"
-        use /std/{Eq, print};
+        use /std/{Eq, print}
         pub concept Mon(M: (Type) -> Type): pub Type {
             pure(@A: Type, A) -> M(A),
             bind(@A: Type, @B: Type, M(A), (A) -> M(B)) -> M(B)
@@ -255,9 +255,9 @@ fn the_laws_of_an_embedding_take_each_monads_laws() {
 #[test]
 fn a_law_does_not_cross_to_another_dictionary() {
     let one = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -276,9 +276,9 @@ fn a_law_does_not_cross_to_another_dictionary() {
         "#;
 
     let another = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -317,9 +317,9 @@ fn a_law_does_not_cross_to_another_dictionary() {
 #[test]
 fn a_hand_written_dictionary_takes_its_laws_as_a_value() {
     let source = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -348,9 +348,9 @@ fn a_hand_written_dictionary_takes_its_laws_as_a_value() {
 #[test]
 fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
     let one = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -370,9 +370,9 @@ fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
         "#;
 
     let another = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -408,9 +408,9 @@ fn a_witness_over_a_dictionary_is_one_at_its_key_and_writes_none() {
 #[test]
 fn the_laws_alone_name_no_dictionary() {
     let source = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds, True}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -437,9 +437,9 @@ fn the_laws_alone_name_no_dictionary() {
 #[test]
 fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
     let source = r#"
-        use /std/{Nat, Bool, Eq, print};
-        use /std/ops/{Eql};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool, Eq, print}
+        use /std/ops/{Eql}
+        use /std/Bool/{Holds}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -484,8 +484,8 @@ fn the_laws_of_a_recursive_type_recurse_through_their_own_key() {
 #[test]
 fn a_premise_is_weighed_by_what_a_key_reads() {
     let part = r#"
-        use /std/{Nat, Bool, List, Option, print, prove};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool, List, Option, print, prove}
+        use /std/Bool/{Holds}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -511,8 +511,8 @@ fn a_premise_is_weighed_by_what_a_key_reads() {
         print(Nat/to_str(Sized/size(Option/some(3))))
         "#;
     let grows = r#"
-        use /std/{Nat, Bool, List, Option, print, prove};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool, List, Option, print, prove}
+        use /std/Bool/{Holds}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -552,8 +552,8 @@ fn a_premise_is_weighed_by_what_a_key_reads() {
 #[test]
 fn a_concept_of_dictionaries_alone_keys_no_witness() {
     let source = r#"
-        use /std/{Nat, Bool, List, Option, print, prove};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bool, List, Option, print, prove}
+        use /std/Bool/{Holds}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -587,7 +587,7 @@ fn a_concept_of_dictionaries_alone_keys_no_witness() {
 #[test]
 fn a_missing_witness_is_explained_past_a_dictionary() {
     let labeled = r#"
-        use /std/{Nat, Bool, print};
+        use /std/{Nat, Bool, print}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -604,7 +604,7 @@ fn a_missing_witness_is_explained_past_a_dictionary() {
         print(Nat/to_str(Named/name(point)))
         "#;
     let open = r#"
-        use /std/{Nat, Bool, print};
+        use /std/{Nat, Bool, print}
         pub concept Same(A: Type): pub Type {
             same(A, A) -> Bool
         }
@@ -649,9 +649,9 @@ fn laws_at_prop_are_a_superclass_are_bundled_and_leave_nothing_at_run_time() {
     let program = |laws: &str, slot: &str, witnesses: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool, List, Proc, Eq, print, prove};
-            use /std/ops/{Eql};
-            use /std/Bool/{Holds};
+            use /std/{Nat, Bool, List, Proc, Eq, print, prove}
+            use /std/ops/{Eql}
+            use /std/Bool/{Holds}
             pub concept Same(A: Type): pub Type {
                 same(A, A) -> Bool
             }

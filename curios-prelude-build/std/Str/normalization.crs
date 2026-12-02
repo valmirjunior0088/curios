@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, Char, Option, List, Str};
-use /std/Str/{Form};
+use /std/{Nat, Bool, Char, Option, List, Str}
+use /std/Str/{Form}
 
 -- What `c` decomposes to, fully, under compatibility equivalence where `compatible` and under canonical equivalence otherwise.
 let decomposed(c: Char, compatible: Bool) -> Str =>

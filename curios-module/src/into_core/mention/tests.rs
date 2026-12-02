@@ -18,8 +18,8 @@ pub mod Shapes
     pub let favourite: Colour = Colour/red();
 end
 
-use /Shapes/{Colour};
-use /Shapes/{favourite};
+use /Shapes/{Colour}
+use /Shapes/{favourite}
 
 induct Tree(Leafy: Type): pub Type
 | tip()

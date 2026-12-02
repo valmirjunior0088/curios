@@ -1,9 +1,9 @@
 --- A column and a row of a view, where the terminal's cursor is asked for.
 pub mod Point;
-pub use Point/{let Point};
+pub use Point/{let Point}
 
-use /std/{Nat, Str, Option};
-use /std/Tui/{Style, Glyph, Line};
+use /std/{Nat, Str, Option}
+use /std/Tui/{Style, Glyph, Line}
 
 --- What a terminal shows, as a description every reading folds over (what it draws, `Frame/of_view`, and where it puts the cursor, `cursor`), so the two cannot disagree.
 pub induct View: pub Type
@@ -27,7 +27,7 @@ pub induct View: pub Type
 | with_cursor(inner: View, at: Point)
 end
 
-pub use View/*;
+pub use View/*
 
 --- How many columns `v` takes.
 pub let width(v: View) -> Nat =>

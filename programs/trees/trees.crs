@@ -2,7 +2,7 @@
 -- The distinct payloads make every node structurally unique, so Curios's pure
 -- IR cannot share/CSE the two subtrees -> 2^(D+1)-1 real allocations.
 -- D is read from the command line; output is the payload sum mod 1000003 (bounded to i31).
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 induct Tree: Type
 | leaf(Nat)

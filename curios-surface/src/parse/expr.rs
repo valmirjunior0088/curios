@@ -718,7 +718,7 @@ fn written_instead_of(word: &str) -> Option<&'static str> {
         "type" | "enum" | "data" | "class" => {
             "a type is declared with `struct` or `induct`, and named with `let Name: Type = …;`"
         }
-        "import" => "a module's names are brought into scope with `use /path/{name};`",
+        "import" => "a module's names are brought into scope with `use /path/{name}`",
         "for" | "while" => {
             "a loop is a recursive function, `match n | 0 => … | k + 1 => … f(k) … end` in the body of `f`"
         }

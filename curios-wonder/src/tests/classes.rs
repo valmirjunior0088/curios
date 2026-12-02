@@ -178,7 +178,7 @@ fn a_local_read_again_is_classed_where_it_stands() {
     assert_eq!(reads, 2);
 }
 
-const WORDS: &str = r#"use /std/{Nat, Bool, Test};
+const WORDS: &str = r#"use /std/{Nat, Bool, Test}
 
 concept Sized(T: Type): Type {
     size: (value: T) -> Nat,
@@ -239,13 +239,13 @@ fn a_contextual_word_is_the_keyword_where_it_opened_a_member() {
 /// A subject that does not lower has nothing to class: its refusal stands in the answer's place.
 #[test]
 fn a_subject_that_does_not_lower_classes_nothing() {
-    assert!(classes("use /std/{Nope};\n/std/print(\"\")").is_err());
+    assert!(classes("use /std/{Nope}\n/std/print(\"\")").is_err());
 }
 
 /// A `use` line is classed where its body writes no declaration beside it: the module its path walks and the function its selector names, before the closing term's.
 #[test]
 fn a_line_of_a_body_that_declares_nothing_is_classed() {
-    let rows = classes("use /std/{print};\nprint(\"\")").expect("the program lowers");
+    let rows = classes("use /std/{print}\nprint(\"\")").expect("the program lowers");
 
     assert_eq!(
         rows,

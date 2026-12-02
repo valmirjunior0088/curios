@@ -1,9 +1,9 @@
-pub use /sys/{let Byte};
-pub use /sys/Byte/{to_nat};
+pub use /sys/{let Byte}
+pub use /sys/Byte/{to_nat}
 
-use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove};
-use /std/ops/{Cmp, Ord, Eql, And, Or};
-use /std/Bool/{True, Holds};
+use /std/{Ordering, Nat, Bool, Show, Spell, Hash, Eq, prove}
+use /std/ops/{Cmp, Ord, Eql, And, Or}
+use /std/Bool/{True, Holds}
 
 --- Whether the two are equal.
 pub let eql(a: Byte, b: Byte) -> Bool =>

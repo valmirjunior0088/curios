@@ -1,6 +1,6 @@
 -- `F(c)` was a proposition at `true` and `Nat` at `false`, so `p` and `q` were proofs only under the `true` case of the split, where conversion held `h(p)` and `h(q)` one term without reading either. The guard is the match on `h(p) == h(q)`, which stands while `c` is open, and its reduced spelling was settled inside that arm, where the comparison was `true` and the match `k(0)`. The spelling is kept with the guard's equation, which outlives the split: after it, with `c` open again, `k(0)` was answered `true`, and at `false`, where the guard says `k(1)`, that is `Holds(false)`. What the settlement read of the split was whether two locals are proofs. No proposition stands where a type is wanted now, so `F` is refused where it is declared: a type is a proposition under every case of `c` or under none.
-use /std/{Nat, Bool};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat, Bool}
+use /std/Bool/{True, False, Holds}
 
 induct Two: Prop
 | a()

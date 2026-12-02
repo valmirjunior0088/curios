@@ -8,7 +8,7 @@ use crate::test_support::*;
 #[test]
 fn a_blocks_type_reads_its_local_by_value_where_the_block_is_left() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
+        use /std/{Eq, Nat, print}
 
         let tag(z: Nat) -> Eq()(z, z) => Eq/refl();
 
@@ -31,7 +31,7 @@ fn a_blocks_type_reads_its_local_by_value_where_the_block_is_left() {
 #[test]
 fn a_recursive_blocks_type_reads_its_member_as_the_groups() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
+        use /std/{Eq, Nat, print}
 
         let tag(z: Nat) -> Eq()(z, z) => Eq/refl();
 
@@ -54,8 +54,8 @@ fn a_recursive_blocks_type_reads_its_member_as_the_groups() {
 #[test]
 fn a_block_gives_an_implicit_its_type_whichever_argument_is_read_first() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,
@@ -83,8 +83,8 @@ fn a_block_gives_an_implicit_its_type_whichever_argument_is_read_first() {
 #[test]
 fn a_solution_naming_a_blocks_local_reads_it_by_value_where_the_block_is_left() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,
@@ -112,8 +112,8 @@ fn a_solution_naming_a_blocks_local_reads_it_by_value_where_the_block_is_left() 
 #[test]
 fn a_problem_parked_in_a_block_solves_an_implicit_the_block_left_unsolved() {
     let output = run(r#"
-        use /std/{Eq, Bool, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Bool, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,
@@ -147,7 +147,7 @@ fn a_problem_parked_in_a_block_solves_an_implicit_the_block_left_unsolved() {
 #[test]
 fn an_implicit_a_block_left_unsolved_takes_a_name_the_blocks_local_stands_for() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
+        use /std/{Eq, Nat, print}
 
         let pick(@A: Type, @v: A, k: Nat) -> Eq(@A)(v, v) => Eq/refl();
         let both(@A: Type, @v: A, a: Eq(@A)(v, v), b: Eq(@A)(v, v)) -> Nat => 0;
@@ -167,8 +167,8 @@ fn an_implicit_a_block_left_unsolved_takes_a_name_the_blocks_local_stands_for() 
 #[test]
 fn an_implicit_born_in_a_block_is_solved_once_the_block_is_left() {
     let output = run(r#"
-        use /std/{Eq, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,

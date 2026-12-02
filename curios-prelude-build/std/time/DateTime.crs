@@ -1,6 +1,6 @@
-use /std/{Hash, Spell, Str, Option, Show};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/time/{Date, Time, iso8601};
+use /std/{Hash, Spell, Str, Option, Show}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/time/{Date, Time, iso8601}
 
 --- A date and a time of day, at no offset: a civil date-time, as TOML's local date-time and java.time's `LocalDateTime` are. It names no moment by itself; `OffsetDateTime` places one on the timeline.
 pub struct DateTime: pub Type {

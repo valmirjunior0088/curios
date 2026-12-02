@@ -7,7 +7,7 @@
 -- outside its own pair, so simultaneous and sequential update agree and no
 -- field is dead or loop-invariant. N is read from the command line; the seed derives from
 -- N so nothing is a closed term.
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 struct Churn: Type {
     a: Nat,

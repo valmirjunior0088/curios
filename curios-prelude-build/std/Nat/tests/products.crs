@@ -1,5 +1,5 @@
 -- A constructor parameter solved through a product whose factor order is a hash. `intro`'s `d` is still a metavariable when its field is checked, so the field's type holds `(k * c) * ?d`, and the product fold orders factors by structural hash — which a metavariable takes from its own counter-assigned identity, not from the `d` it will be solved to. The congruence once compared two monomials factor by factor in that order, so each copy below was accepted or refused by where its `?d` happened to sort: the same text refused four copies in eight. Pairing factors by identity leaves `?d` against `d` in every copy.
-use /std/{Nat, Eq};
+use /std/{Nat, Eq}
 
 induct Div(d: Nat, n: Nat): pub Prop
 | intro(k: Nat, e: Eq()(n, k * d))

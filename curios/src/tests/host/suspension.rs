@@ -46,8 +46,8 @@ fn ended(source: &str) -> (u8, Vec<u8>, Vec<u8>) {
 fn a_program_suspended_on_a_timer_wakes_into_its_rest() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io, Nat};
-        use /std/time/{Duration};
+        use /std/{Io, Nat}
+        use /std/time/{Duration}
         let entry() -> /std/Io({}) =>
             let woke = Io/bind(Io/sleep(Duration/of_millis(50)), (_) => Io/pure(7))!;
             /std/print(Nat/to_str(woke));
@@ -62,8 +62,8 @@ fn a_program_suspended_on_a_timer_wakes_into_its_rest() {
 fn a_suspension_passed_out_through_binds_resumes_into_their_continuations_in_order() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io, Nat};
-        use /std/time/{Duration};
+        use /std/{Io, Nat}
+        use /std/time/{Duration}
         let entry() -> /std/Io({}) =>
             let suspended = Io/bind(Io/sleep(Duration/zero), (_) => Io/pure(1));
             let x = Io/bind(Io/bind(suspended, (a) => Io/pure(a + 1)), (b) => Io/pure(b * 10))!;
@@ -80,7 +80,7 @@ fn a_suspension_passed_out_through_binds_resumes_into_their_continuations_in_ord
 fn a_program_suspended_on_a_filled_cell_goes_on_into_its_rest() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io};
+        use /std/{Io}
         let told(ended: Io/Scope/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let entry() -> /std/Io({}) =>
@@ -101,8 +101,8 @@ fn a_program_suspended_on_a_filled_cell_goes_on_into_its_rest() {
 fn a_program_suspended_on_an_empty_cell_alone_ends_reporting_the_deadlock() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io};
-        use /std/Io/{Future};
+        use /std/{Io}
+        use /std/Io/{Future}
         let told(ended: Io/Scope/Ended) -> Io({}) =>
             /std/print(match ended | finished() => "finished|" | cancelled() => "cancelled|" end);
         let entry() -> /std/Io({}) =>
@@ -125,8 +125,8 @@ fn a_program_suspended_on_an_empty_cell_alone_ends_reporting_the_deadlock() {
 fn a_cancel_that_suspends_part_way_runs_to_its_end() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io};
-        use /std/time/{Duration};
+        use /std/{Io}
+        use /std/time/{Duration}
         let entry() -> /std/Io({}) =>
             let release(_: Io/Scope/Ended) -> Io({}) => Io/bind(Io/sleep(Duration/zero), (_) => /std/print("abandoned|"));
             let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, release), (_) => Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
@@ -146,7 +146,7 @@ fn a_cancel_that_suspends_part_way_runs_to_its_end() {
 fn a_program_suspended_on_no_handle_runs_its_cancel_and_ends_reporting_the_deadlock() {
     let (code, output, errors) = ended(
         r#"
-        use /std/{Io};
+        use /std/{Io}
         let entry() -> /std/Io({}) =>
             let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => /std/print("abandoned|")), (_) => Io/bind(Io/select(@{}, []), (_) => /std/print("resumed|"))))!;
             /std/print("after|");
@@ -171,8 +171,8 @@ fn the_real_host_sleeps_a_suspension_on_a_timer_until_its_instant() {
     let path = report.to_str().expect("a UTF-8 temporary path");
     let source = fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try};
-        use /std/time/{Instant, Duration};
+        use /std/{Io, Str, Path, File, Try}
+        use /std/time/{Instant, Duration}
         let main() -> Try(Io, Io/Error, {}) =>
             let start = Instant/now()!;
             let _ = Io/sleep(Duration/of_millis(30))!;
@@ -206,7 +206,7 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_fifo() {
         |path: &std::path::Path| path.to_str().expect("a UTF-8 temporary path").to_string();
     let source = fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try};
+        use /std/{Io, Str, Path, File, Try}
         let main() -> Try(Io, Io/Error, {}) =>
             let (read, marked) = Io/both(Try/run(File/read_all(Path/of_str("${fifo}"))), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
             let _ = marked!;
@@ -259,8 +259,8 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_fifo() {
 fn what_a_suspension_holds_survives_the_collections_between_its_turns() {
     let (code, output, _) = ended(
         r#"
-        use /std/{Io, Nat, List};
-        use /std/time/{Duration};
+        use /std/{Io, Nat, List}
+        use /std/time/{Duration}
         let turn(n: Nat, held: List(Nat)) -> Io(Nat) =>
             match n
             | 0 => Io/pure(List/length(held))
@@ -313,8 +313,8 @@ fn a_branch_ticks_while_an_embedder_s_row_is_answered_later() {
 
     let program = compiled(
         r#"
-        use /std/{Io, Nat};
-        use /std/time/{Duration};
+        use /std/{Io, Nat}
+        use /std/time/{Duration}
         foreign fetch(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
             let tick = Io/bind(Io/sleep(Duration/of_millis(5)), (_) => /std/print("tick "));
@@ -339,7 +339,7 @@ fn the_real_host_runs_a_branch_while_another_waits_on_a_row_answered_later() {
         |path: &std::path::Path| path.to_str().expect("a UTF-8 temporary path").to_string();
     let program = compiled(&fill!(
         r#"
-        use /std/{Io, Str, Path, File, Try, Nat};
+        use /std/{Io, Str, Path, File, Try, Nat}
         foreign fetch(Nat) -> Nat;
         let main() -> Try(Io, Io/Error, {}) =>
             let (n, marked) = Io/both(fetch(3), Try/run(File/write_all(Path/of_str("${marker}"), Str/to_bytes("ran"))))!;
@@ -398,8 +398,8 @@ fn a_call_cancelled_while_its_answer_is_pending_drops_the_future() {
     let (system, io) = MockHost::builder().build();
     let program = compiled(
         r#"
-        use /std/{Io};
-        use /std/time/{Duration};
+        use /std/{Io}
+        use /std/time/{Duration}
         foreign hang(Nat) -> Nat;
         let entry() -> /std/Io({}) =>
             let came = Io/timeout(Duration/of_millis(10), hang(1))!;

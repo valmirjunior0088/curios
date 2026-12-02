@@ -370,8 +370,8 @@ impl fmt::Display for Refusals {
 }
 
 pub const AN_EMPTY_PROPOSITION_STILL_ELIMINATES_INTO_DATA: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{False};
+    use /std/{Nat}
+    use /std/Bool/{False}
 
     let ex_falso(f : False) -> Nat =>
         match f
@@ -381,8 +381,8 @@ pub const AN_EMPTY_PROPOSITION_STILL_ELIMINATES_INTO_DATA: &str = r#"
     "#;
 
 pub const A_PROPOSITION_STILL_ELIMINATES_INTO_ANOTHER_PROPOSITION: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
 
     induct Two : pub Prop
     | a()
@@ -400,7 +400,7 @@ pub const A_PROPOSITION_STILL_ELIMINATES_INTO_ANOTHER_PROPOSITION: &str = r#"
 
 /// `drop`'s `@A` is constrained by nothing — no argument mentions it and no result determines it — so every use below leaves one unsolved term metavariable exactly where the fixture plants it.
 pub const AN_UNCONSTRAINED_IMPLICIT: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     let drop(@A : Type, n : Nat) -> Nat => n;
 "#;
@@ -421,7 +421,7 @@ pub const A_SOLVED_METAVARIABLE_IN_EVERY_POSITION: &str = r#"
     "#;
 
 pub const A_NESTED_RELEVANT_CLASH_STILL_EXCUSES_AN_OMITTED_ARM: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     induct Pair : pub Type
     | mk(n : Nat)
@@ -441,8 +441,8 @@ pub const A_NESTED_RELEVANT_CLASH_STILL_EXCUSES_AN_OMITTED_ARM: &str = r#"
     "#;
 
 pub const A_CLASH_BETWEEN_TWO_FORCINGS_OF_ONE_BINDER_EXCUSES_THE_ARM: &str = r#"
-    use /std/{Eq, Nat, Option};
-    use /std/Bool/{False};
+    use /std/{Eq, Nat, Option}
+    use /std/Bool/{False}
 
     induct Color : pub Type
     | red()
@@ -475,7 +475,7 @@ pub const A_CLASH_BETWEEN_TWO_FORCINGS_OF_ONE_BINDER_EXCUSES_THE_ARM: &str = r#"
     "#;
 
 pub const A_VARIABLE_OF_THE_INDICES_FORCED_TWO_WAYS_EXCUSES_THE_ARM: &str = r#"
-    use /std/{Bool, Eq, Nat};
+    use /std/{Bool, Eq, Nat}
 
     induct Two : (a : Nat, b : Nat) -> Type
     | mk() : (0, 1)
@@ -498,8 +498,8 @@ pub const A_VARIABLE_OF_THE_INDICES_FORCED_TWO_WAYS_EXCUSES_THE_ARM: &str = r#"
     "#;
 
 pub const A_POSITIVE_SEGMENT_STILL_CLASHES_WITH_THE_EMPTY_VALUE: &str = r#"
-    use /std/{Eq, Bytes};
-    use /std/Bool/{False};
+    use /std/{Eq, Bytes}
+    use /std/Bool/{False}
 
     let absurd(b : Bytes, h : Eq()(0x[..b, 0x01], 0x[])) -> False =>
         match h end;
@@ -508,8 +508,8 @@ pub const A_POSITIVE_SEGMENT_STILL_CLASHES_WITH_THE_EMPTY_VALUE: &str = r#"
     "#;
 
 pub const A_MATCH_ON_A_PINNED_PROOF_IS_ITS_ARM_AT_THE_INDEX_UNDER_EVERY_CASE: &str = r#"
-    use /std/{Bool};
-    use /std/Bool/{True, Holds};
+    use /std/{Bool}
+    use /std/Bool/{True, Holds}
 
     induct Read: (Bool) -> Prop | mk(x: Bool): (x) end
 
@@ -530,7 +530,7 @@ pub const A_MATCH_ON_A_PINNED_PROOF_IS_ITS_ARM_AT_THE_INDEX_UNDER_EVERY_CASE: &s
 
 /// The witness's lemma at a *genuine* proposition, which must stay accepted: `all_equal` is sound, and a fix that closed the hole by refusing `Prop`-abstracted binders would take this with it.
 pub const IRRELEVANCE_STILL_IDENTIFIES_A_PROPOSITIONS_INHABITANTS: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -549,8 +549,8 @@ pub const IRRELEVANCE_STILL_IDENTIFIES_A_PROPOSITIONS_INHABITANTS: &str = r#"
     "#;
 
 pub const A_LIST_OF_EVIDENCE_IS_STILL_A_LIST: &str = r#"
-    use /std/{Nat, List, Option};
-    use /std/Bool/{True};
+    use /std/{Nat, List, Option}
+    use /std/Bool/{True}
 
     let one : List(Option(True)) = [Option/some(True/qed())];
 
@@ -558,7 +558,7 @@ pub const A_LIST_OF_EVIDENCE_IS_STILL_A_LIST: &str = r#"
     "#;
 
 pub const A_CATCH_ALL_IS_CHECKED_AT_ITS_SCRUTINEE: &str = r#"
-    use /std/{Nat, Eq};
+    use /std/{Nat, Eq}
 
     induct Three : pub Type
     | a()
@@ -576,7 +576,7 @@ pub const A_CATCH_ALL_IS_CHECKED_AT_ITS_SCRUTINEE: &str = r#"
     "#;
 
 pub const A_RECORD_OF_PROPOSITIONS_IS_A_PROPOSITION: &str = r#"
-    use /std/{Nat, Eq};
+    use /std/{Nat, Eq}
 
     struct Holder : pub Prop {
         field : {Eq()(0, 0), Eq()(1, 1)}
@@ -586,7 +586,7 @@ pub const A_RECORD_OF_PROPOSITIONS_IS_A_PROPOSITION: &str = r#"
     "#;
 
 pub const A_FUNCTION_INTO_A_PROPOSITION_IS_A_PROPOSITION: &str = r#"
-    use /std/{Nat, Eq};
+    use /std/{Nat, Eq}
 
     struct Holder : pub Prop {
         field : (A : Type) -> Eq()(0, 0)
@@ -596,7 +596,7 @@ pub const A_FUNCTION_INTO_A_PROPOSITION_IS_A_PROPOSITION: &str = r#"
     "#;
 
 pub const ETA_CONVERTS_A_FUNCTION_AND_A_RECORD_WITH_THEIR_EXPANSIONS: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     let function(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(x), g) => Eq/refl();
 
@@ -606,7 +606,7 @@ pub const ETA_CONVERTS_A_FUNCTION_AND_A_RECORD_WITH_THEIR_EXPANSIONS: &str = r#"
     "#;
 
 pub const A_LITERALS_ETA_HOLDS_WHERE_NO_TYPE_DIRECTS_IT: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     let hold(@A : Type, a : A, count : Nat) -> A =>
         match count | 0 => a | pred + 1 => a end;
@@ -650,7 +650,7 @@ pub const A_LITERALS_ETA_HOLDS_WHERE_NO_TYPE_DIRECTS_IT: &str = r#"
     "#;
 
 pub const ANY_TWO_TERMS_CONVERT_AT_A_TYPE_WITH_NO_FIELD: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     struct U: pub Type {}
 
@@ -694,7 +694,7 @@ pub const ANY_TWO_TERMS_CONVERT_AT_A_TYPE_WITH_NO_FIELD: &str = r#"
     "#;
 
 pub const ANY_TWO_TERMS_CONVERT_AT_A_STRUCT_WITH_ONE_INHABITANT: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     struct W: pub Type { u: {} }
 
@@ -735,7 +735,7 @@ pub const ANY_TWO_TERMS_CONVERT_AT_A_STRUCT_WITH_ONE_INHABITANT: &str = r#"
     "#;
 
 pub const A_GOALS_TYPE_IS_READ_FORCED: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -765,7 +765,7 @@ pub const A_GOALS_TYPE_IS_READ_FORCED: &str = r#"
     "#;
 
 pub const TWO_NEUTRALS_CONVERT_WHERE_A_LOOKUP_GIVES_THEM_A_TYPE_WITH_ONE_INHABITANT: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     struct W: pub Type { u: {} }
 
@@ -793,7 +793,7 @@ pub const TWO_NEUTRALS_CONVERT_WHERE_A_LOOKUP_GIVES_THEM_A_TYPE_WITH_ONE_INHABIT
     "#;
 
 pub const A_STUCK_ELIMINATION_IS_TYPED_BY_ITS_GOAL: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     let against_a_variable(b : Bool, c : Bool, p : Eq()(0, 0), q : Eq()(0, 0))
         -> Eq(@(Nat))((match c
@@ -822,7 +822,7 @@ pub const A_STUCK_ELIMINATION_IS_TYPED_BY_ITS_GOAL: &str = r#"
     "#;
 
 pub const A_CONSTRUCTORS_VALUE_IS_TYPED_BY_ITS_DECLARATION: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     let a_proof_built_against_one_named(b : Bool, p : Eq()(0, 0))
         -> Eq(@(Nat))((match b | true => (p, 1) | false => (p, 2) end).1,
@@ -833,7 +833,7 @@ pub const A_CONSTRUCTORS_VALUE_IS_TYPED_BY_ITS_DECLARATION: &str = r#"
     "#;
 
 pub const AN_ARMS_BINDERS_ARE_OPENED_AT_THE_TYPES_THEIR_CONSTRUCTOR_GIVES_THEM: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Two : pub Type
     | two(p : Eq()(0, 0), q : Eq()(0, 0))
@@ -848,7 +848,7 @@ pub const AN_ARMS_BINDERS_ARE_OPENED_AT_THE_TYPES_THEIR_CONSTRUCTOR_GIVES_THEM: 
     "#;
 
 pub const A_LITERALS_ETA_IS_TAKEN_AGAINST_A_STUCK_ELIMINATION: &str = r#"
-    use /std/{Eq, Nat, Bool};
+    use /std/{Eq, Nat, Bool}
 
     struct Record: pub Type { a: Nat, b: Nat }
 
@@ -910,7 +910,7 @@ pub const A_LITERALS_ETA_IS_TAKEN_AGAINST_A_STUCK_ELIMINATION: &str = r#"
     "#;
 
 pub const A_FUNCTION_INTO_A_PROPOSITION_IS_DISCHARGED_BEFORE_ETA: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -920,7 +920,7 @@ pub const A_FUNCTION_INTO_A_PROPOSITION_IS_DISCHARGED_BEFORE_ETA: &str = r#"
     "#;
 
 pub const ETA_HANDS_A_RECORDS_PROOF_COMPONENT_TO_IRRELEVANCE: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let same(g : (Nat) -> {Nat, Eq()(0, 0)}, p : Eq()(0, 0))
         -> Eq()(g, (x : Nat) => (g(x).0, p)) => Eq/refl();
@@ -929,7 +929,7 @@ pub const ETA_HANDS_A_RECORDS_PROOF_COMPONENT_TO_IRRELEVANCE: &str = r#"
     "#;
 
 pub const A_SPINE_ARGUMENT_COMPARES_AT_THE_HEADS_DOMAIN: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let ground(f : (Eq()(0, 0)) -> Nat, p : Eq()(0, 0), q : Eq()(0, 0)) -> Eq()(f(p), f(q)) =>
         Eq/refl();
@@ -938,7 +938,7 @@ pub const A_SPINE_ARGUMENT_COMPARES_AT_THE_HEADS_DOMAIN: &str = r#"
     "#;
 
 pub const A_DEFINITION_APPLIED_TO_TWO_PROOFS_CONVERTS_BEFORE_UNFOLDING: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Z: (Nat) -> pub Prop
     | mk(): (0)
@@ -952,7 +952,7 @@ pub const A_DEFINITION_APPLIED_TO_TWO_PROOFS_CONVERTS_BEFORE_UNFOLDING: &str = r
     "#;
 
 pub const TWO_CALLS_OF_ONE_DEFINITION_CONVERT_BY_THEIR_SPINES_AT_ANY_TYPE: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Z: (Nat) -> pub Prop
     | mk(): (0)
@@ -984,7 +984,7 @@ pub const TWO_CALLS_OF_ONE_DEFINITION_CONVERT_BY_THEIR_SPINES_AT_ANY_TYPE: &str 
     "#;
 
 pub const TWO_CALLS_OF_ONE_DEFINITION_CONVERT_WHEREVER_THEY_SIT: &str = r#"
-    use /std/{Eq, Nat, Bool, List};
+    use /std/{Eq, Nat, Bool, List}
 
     induct Zero: (Nat) -> pub Prop
     | zero(): (0)
@@ -1034,7 +1034,7 @@ pub const TWO_CALLS_OF_ONE_DEFINITION_CONVERT_WHEREVER_THEY_SIT: &str = r#"
     "#;
 
 pub const A_SPINES_ARGUMENTS_ARE_TYPED_UNDER_A_CURRIED_AND_A_PROJECTED_HEAD: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Z: (Nat) -> pub Prop
     | mk(): (0)
@@ -1052,8 +1052,8 @@ pub const A_SPINES_ARGUMENTS_ARE_TYPED_UNDER_A_CURRIED_AND_A_PROJECTED_HEAD: &st
     "#;
 
 pub const AN_INTRINSIC_APPLIED_TO_TWO_PROOFS_CONVERTS_AT_THEIR_PROPOSITION: &str = r#"
-    use /std/{Eq, Nat};
-    use /std/Bool/{Holds};
+    use /std/{Eq, Nat}
+    use /std/Bool/{Holds}
 
     let halve(a : Nat, b : Nat, @p : Holds(0 < b)) -> Nat => Nat/div(a, b, @p);
 
@@ -1063,7 +1063,7 @@ pub const AN_INTRINSIC_APPLIED_TO_TWO_PROOFS_CONVERTS_AT_THEIR_PROPOSITION: &str
     "#;
 
 pub const A_POLYMORPHIC_DEFINITION_APPLIED_TO_TWO_PROOFS_CONVERTS: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let h(n : Nat, e : Eq()(n, n)) -> Nat => match e | refl(@_) => 1 end;
 
@@ -1073,7 +1073,7 @@ pub const A_POLYMORPHIC_DEFINITION_APPLIED_TO_TWO_PROOFS_CONVERTS: &str = r#"
     "#;
 
 pub const A_RECURSIVE_FUNCTION_CARRYING_A_PROOF_CONVERTS_WITHOUT_UNFOLDING: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct T: pub Prop
     | t()
@@ -1087,7 +1087,7 @@ pub const A_RECURSIVE_FUNCTION_CARRYING_A_PROOF_CONVERTS_WITHOUT_UNFOLDING: &str
     "#;
 
 pub const A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct T: pub Prop
     | t()
@@ -1101,7 +1101,7 @@ pub const A_RECURSIVE_FUNCTION_MATCHING_ITS_PROOF_CONVERTS: &str = r#"
     "#;
 
 pub const A_CAST_ALONG_A_HYPOTHESIS_THE_ALGEBRA_EQUATES_IS_ITS_ARGUMENT: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let along(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, b + a), v : P(a + b))
         -> Eq()(Eq/subst(P, p, v), v) => Eq/refl();
@@ -1110,7 +1110,7 @@ pub const A_CAST_ALONG_A_HYPOTHESIS_THE_ALGEBRA_EQUATES_IS_ITS_ARGUMENT: &str = 
     "#;
 
 pub const A_CAST_ALONG_A_PROOF_WRITTEN_AS_A_REDEX_IS_ITS_ARGUMENT: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let through_a_let(P : (Nat) -> Type, a : Nat, b : Nat, p : Eq()(a + b, b + a), v : P(a + b))
         -> Eq()(Eq/subst(P, (() => let q = p; q)(), v), v) => Eq/refl();
@@ -1122,7 +1122,7 @@ pub const A_CAST_ALONG_A_PROOF_WRITTEN_AS_A_REDEX_IS_ITS_ARGUMENT: &str = r#"
     "#;
 
 pub const A_CAST_ALONG_A_LEMMA_RUNS_NONE_OF_THE_LEMMA: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     let slow(n : Nat) -> Eq()(n, n) =>
         match n
@@ -1142,7 +1142,7 @@ pub const A_CAST_ALONG_A_LEMMA_RUNS_NONE_OF_THE_LEMMA: &str = r#"
     "#;
 
 pub const AN_ARM_THAT_NAMES_A_PINNED_PAYLOAD_READS_THE_INDEX: &str = r#"
-    use /std/{Eq, Nat, Option};
+    use /std/{Eq, Nat, Option}
 
     let z_of(@a : Nat, @b : Nat, e : Eq()(a, b)) -> Nat => match e | refl(@z) => z + 1 end;
 
@@ -1163,7 +1163,7 @@ pub const AN_ARM_THAT_NAMES_A_PINNED_PAYLOAD_READS_THE_INDEX: &str = r#"
     "#;
 
 pub const AN_INFERRED_VALUE_UNDER_A_REFINED_PROOF_KEEPS_ITS_UNIVERSE_INSTANCE: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -1176,7 +1176,7 @@ pub const AN_INFERRED_VALUE_UNDER_A_REFINED_PROOF_KEEPS_ITS_UNIVERSE_INSTANCE: &
     "#;
 
 pub const A_PROOF_IS_NOT_REDUCED_TO_COMPARE_IT_WITH_ANOTHER: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -1194,7 +1194,7 @@ pub const A_PROOF_IS_NOT_REDUCED_TO_COMPARE_IT_WITH_ANOTHER: &str = r#"
     "#;
 
 pub const A_STRUCTS_FUNCTION_FIELD_MEETS_A_NEUTRAL_APPLICATION: &str = r#"
-    use /std/{Eq, Nat, State};
+    use /std/{Eq, Nat, State}
 
     let left(a: Nat, f: (Nat) -> State(Nat, Nat)) -> Eq()(State/bind(State/pure(a), f), f(a)) =>
         Eq/refl();
@@ -1203,7 +1203,7 @@ pub const A_STRUCTS_FUNCTION_FIELD_MEETS_A_NEUTRAL_APPLICATION: &str = r#"
     "#;
 
 pub const A_STRUCTS_FUNCTION_FIELD_MEETS_A_NEUTRAL_VARIABLE: &str = r#"
-    use /std/{Eq, Nat, State};
+    use /std/{Eq, Nat, State}
 
     let right(m: State(Nat, Nat)) -> Eq()(State/bind(m, (v) => State/pure(v)), m) =>
         Eq/refl();
@@ -1212,7 +1212,7 @@ pub const A_STRUCTS_FUNCTION_FIELD_MEETS_A_NEUTRAL_VARIABLE: &str = r#"
     "#;
 
 pub const TWO_STRUCT_LITERALS_COMPARE_THEIR_FUNCTION_FIELDS: &str = r#"
-    use /std/{Eq, Nat, State};
+    use /std/{Eq, Nat, State}
 
     let assoc(m: State(Nat, Nat), f: (Nat) -> State(Nat, Nat), g: (Nat) -> State(Nat, Nat))
         -> Eq()(State/bind(State/bind(m, f), g), State/bind(m, (v) => State/bind(f(v), g))) =>
@@ -1222,7 +1222,7 @@ pub const TWO_STRUCT_LITERALS_COMPARE_THEIR_FUNCTION_FIELDS: &str = r#"
     "#;
 
 pub const A_GROUP_MEMBER_IS_USED_A_LEVEL_UP_BY_ITS_SIBLING: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     let pick(@A: Type, n: Nat, x: A) -> Nat =>
         match n | 0 => 1 | k + 1 => other(k) end
@@ -1233,7 +1233,7 @@ pub const A_GROUP_MEMBER_IS_USED_A_LEVEL_UP_BY_ITS_SIBLING: &str = r#"
     "#;
 
 pub const THE_SAME_PAIR_DECLARED_APART_CERTIFIES: &str = r#"
-    use /std/{Nat};
+    use /std/{Nat}
 
     let pick(@A: Type, x: A) -> Nat => 0;
     let other(n: Nat) -> Nat => pick(Nat) + n;
@@ -1242,7 +1242,7 @@ pub const THE_SAME_PAIR_DECLARED_APART_CERTIFIES: &str = r#"
     "#;
 
 pub const A_PROOF_FIELD_DOES_NOT_DISTINGUISH_TWO_LITERALS: &str = r#"
-    use /std/{Eq, Nat, Option, Str};
+    use /std/{Eq, Nat, Option, Str}
 
     induct P : pub Prop | mk() end
     struct S : pub Type { n : Nat, p : P }
@@ -1258,7 +1258,7 @@ pub const A_PROOF_FIELD_DOES_NOT_DISTINGUISH_TWO_LITERALS: &str = r#"
     "#;
 
 pub const A_NOMINAL_STRUCTS_ETA_IS_NOT_FORFEITED_THERE: &str = r#"
-    use /std/{Eq, Nat};
+    use /std/{Eq, Nat}
 
     struct Sealed : pub Type {
         one : Eq()(0, 0),
@@ -1275,8 +1275,8 @@ pub const A_NOMINAL_STRUCTS_ETA_IS_NOT_FORFEITED_THERE: &str = r#"
 // The route no search over the term could close. The scrutinee is `f(true)` for a *parameter* `f`: nothing in it names an effect, and at the moment an arm records its equation the binder has no value to inspect, so whether `f(true)` performs one is a property of the environment rather than of the term. The caller's `(b) => Box/get(c)` has type `(Bool) -> Io(Bool)` and does not inhabit `(Bool) -> Bool`, so the *caller's argument* is refused and the derivation never reaches an arm, a refinement, or an equation. What removes the class is an effect discipline on the arrow rather than a walk over the term (see `documentation/design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md`), and [`a_parameter_headed_scrutinee_refines_again`] is what such a walk would cost.
 /// The description every fixture below takes apart, and the accepting control: `Io(False)` is built from an exit at a carrier with no constructors, so a program holding a description of a computation that yields `False` compiles and runs. What keeps it from being a proof is that nothing opens it.
 pub const A_DESCRIPTION_OF_A_CONTRADICTION_STILL_COMPILES: &str = r#"
-    use /std/{Io, Proc};
-    use /std/Bool/{False};
+    use /std/{Io, Proc}
+    use /std/Bool/{False}
 
     induct Empty : pub Type end
 
@@ -1287,8 +1287,8 @@ pub const A_DESCRIPTION_OF_A_CONTRADICTION_STILL_COMPILES: &str = r#"
     "#;
 
 pub const A_PROPOSITION_HOLDING_A_POLYMORPHIC_PROOF_IS_ADMITTED: &str = r#"
-    use /std/{Nat};
-    use /std/Bool/{True};
+    use /std/{Nat}
+    use /std/Bool/{True}
 
     induct Fine: Prop
     | c(f: (A: Prop) -> (A) -> A)

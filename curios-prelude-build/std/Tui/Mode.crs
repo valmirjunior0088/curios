@@ -1,5 +1,5 @@
-use /std/{Nat, Option, Spell};
-use /std/ops/{Eql};
+use /std/{Nat, Option, Spell}
+use /std/ops/{Eql}
 
 --- A terminal mode a session sets, named by the DEC private mode number a terminal knows it by.
 pub induct Mode: pub Type
@@ -17,7 +17,7 @@ pub induct Mode: pub Type
 | in_band_resize()
 end
 
-pub use Mode/*;
+pub use Mode/*
 
 satisfy Eql(Mode) {
     ..

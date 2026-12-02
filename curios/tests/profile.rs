@@ -85,7 +85,7 @@ fn a_run_unasked_writes_no_map() {
 }
 
 /// A program of two witnesses declared in one module, which a diagnostic names alike, by that module, and which reads each, so erasure reaches both.
-const WITNESSES: &str = r#"use /std/{Nat, Show};
+const WITNESSES: &str = r#"use /std/{Nat, Show}
 
 pub struct One: Type { value: Nat }
 pub struct Two: Type { value: Nat }

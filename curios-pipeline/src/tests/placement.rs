@@ -60,7 +60,7 @@ fn noted_above(source: &str) -> bool {
 #[test]
 fn a_payload_that_is_not_positive_is_placed_at_its_type() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Bad: pub Type
         | ok(Nat)
@@ -75,7 +75,7 @@ fn a_payload_that_is_not_positive_is_placed_at_its_type() {
 #[test]
 fn a_field_that_is_not_positive_is_placed_at_its_type() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct Bad: pub Type {
             run: (Bad) -> Nat,
@@ -90,7 +90,7 @@ fn a_field_that_is_not_positive_is_placed_at_its_type() {
 #[test]
 fn a_type_that_does_not_terminate_is_placed_at_its_name() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let loop(n: Nat) -> Type => loop(n);
 
@@ -103,7 +103,7 @@ fn a_type_that_does_not_terminate_is_placed_at_its_name() {
 #[test]
 fn a_type_holding_a_loop_it_writes_is_placed_at_the_declarations_name() {
     let source = r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
 
         let take(x: Nat, y: Vec(Nat, ((u: {}) => let spin(k: Nat) -> Nat => spin(k); spin(x))(()))) -> Nat => x;
 
@@ -115,7 +115,7 @@ fn a_type_holding_a_loop_it_writes_is_placed_at_the_declarations_name() {
 #[test]
 fn a_proof_reaching_a_partial_definition_is_placed_at_the_name_it_reaches() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let loop(P: Prop, n: Nat) -> P => loop(P, n);
 
@@ -135,7 +135,7 @@ fn a_proof_reaching_a_partial_definition_is_placed_at_the_name_it_reaches() {
 #[test]
 fn an_informative_field_of_a_proposition_is_placed_at_its_type() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct P: pub Prop {
             n: Nat,
@@ -149,7 +149,7 @@ fn an_informative_field_of_a_proposition_is_placed_at_its_type() {
 #[test]
 fn a_cycle_is_placed_at_its_first_members_name() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let f(n : Nat) -> Nat => g(n);
 
@@ -163,7 +163,7 @@ fn a_cycle_is_placed_at_its_first_members_name() {
 #[test]
 fn a_cycle_through_a_witness_is_placed_at_its_first_member() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
 
         let shown: Str = Show/show(mine());
 
@@ -185,10 +185,10 @@ fn a_cycle_through_a_witness_is_placed_at_its_first_member() {
 #[test]
 fn a_private_name_in_a_public_signature_is_placed_at_the_item_that_exposes_it() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         mod Inner
-            use /std/{Nat};
+            use /std/{Nat}
 
             struct Hidden: pub Type {
                 n: Nat,
@@ -205,10 +205,10 @@ fn a_private_name_in_a_public_signature_is_placed_at_the_item_that_exposes_it() 
 #[test]
 fn a_private_name_in_a_public_representation_is_placed_at_the_type_that_exposes_it() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         mod Inner
-            use /std/{Nat};
+            use /std/{Nat}
 
             struct Hidden: pub Type {
                 n: Nat,
@@ -237,8 +237,8 @@ fn a_conflicting_export_is_placed_at_the_selector_that_arrives_second() {
         end
 
         mod C
-            pub use /A/{x};
-            pub use /B/{y, x};
+            pub use /A/{x}
+            pub use /B/{y, x}
         end
 
         /std/print("x")
@@ -266,8 +266,8 @@ fn a_conflicting_glob_export_is_placed_at_its_path() {
         end
 
         mod C
-            pub use /A/*;
-            pub use /B/*;
+            pub use /A/*
+            pub use /B/*
         end
 
         /std/print("x")
@@ -283,7 +283,7 @@ fn a_re_export_of_a_missing_name_is_placed_at_its_selector() {
         end
 
         mod C
-            pub use /A/{x, nope};
+            pub use /A/{x, nope}
         end
 
         /std/print("x")
@@ -301,7 +301,7 @@ fn a_re_export_through_a_private_module_is_placed_at_its_path() {
         end
 
         mod B
-            pub use /A/Sealed/*;
+            pub use /A/Sealed/*
         end
 
         /std/print("x")
@@ -313,7 +313,7 @@ fn a_re_export_through_a_private_module_is_placed_at_its_path() {
 #[test]
 fn a_cycle_notes_every_member_but_the_one_it_stands_at() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let a(n: Nat) -> Nat => b(n);
 
@@ -336,7 +336,7 @@ fn a_cycle_notes_every_member_but_the_one_it_stands_at() {
 #[test]
 fn a_cycle_through_a_witness_notes_where_the_witness_is_declared() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
 
         let shown: Str = Show/show(mine());
 
@@ -364,7 +364,7 @@ fn a_cycle_through_a_witness_notes_where_the_witness_is_declared() {
 #[test]
 fn a_duplicate_witness_notes_the_one_that_stood_first() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
 
         concept Tag(A: Type): pub Type {
             tag(A) -> Str,
@@ -391,7 +391,7 @@ fn a_duplicate_witness_notes_the_one_that_stood_first() {
 #[test]
 fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let at_type(B: Type) -> Nat => 0;
         let at_prop(P: Prop) -> Nat => 0;
         pub let both(A: Sort) -> Nat => at_type(A) + at_prop(A);
@@ -405,7 +405,7 @@ fn a_sort_decided_twice_notes_the_term_that_decided_it_first() {
 #[test]
 fn a_conversion_held_up_by_a_goal_notes_the_goal() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let f(@A : Type, a : A) -> {} => ();
         let stuck(k : Nat, h : Eq()(k, 7)) -> {} => f((n : Nat) => Eq/cong(?, h));
         /std/Io/pure(())
@@ -416,7 +416,7 @@ fn a_conversion_held_up_by_a_goal_notes_the_goal() {
 #[test]
 fn a_label_imported_twice_notes_the_other_import() {
     let source = r#"
-        use /std/{Nat, print, Nat};
+        use /std/{Nat, print, Nat}
 
         print("x")
     "#;
@@ -432,7 +432,7 @@ fn a_label_imported_twice_notes_the_other_import() {
 #[test]
 fn an_import_of_a_declared_label_notes_the_declaration() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Nat: Type = /std/Bool;
 

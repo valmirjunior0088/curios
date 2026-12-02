@@ -1,7 +1,7 @@
-use /std/{Nat, Bool, Bytes, Str, List, Map, Result, Toml};
-use /std/Toml/{Error};
-use /std/Toml/Error/{Rule};
-use /std/Bool/{Holds};
+use /std/{Nat, Bool, Bytes, Str, List, Map, Result, Toml}
+use /std/Toml/{Error}
+use /std/Toml/Error/{Rule}
+use /std/Bool/{Holds}
 
 induct Seg: Type
 | plain(Str)

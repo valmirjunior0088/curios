@@ -13,8 +13,8 @@ const EVERY: &str = "let every(@T: Type, l: List(T), pred: (T) -> Bool) -> Bool 
 #[test]
 fn a_guard_at_a_structure_proves_its_fact_whichever_side_writes_the_implicit() {
     let source = fill!(
-        r#"use /std/{Nat, List, Bool};
-use /std/Bool/{True, Holds};
+        r#"use /std/{Nat, List, Bool}
+use /std/Bool/{True, Holds}
 
 pub struct Point: Type { x: Nat }
 
@@ -39,8 +39,8 @@ pub let g(l: List(Point)) -> Nat => match every(l, small) | true => written(l, @
 #[test]
 fn a_proof_field_is_filled_from_a_guard_that_writes_the_implicit_the_field_infers() {
     let source = fill!(
-        r#"use /std/{Nat, List, Bool, Option};
-use /std/Bool/{Holds};
+        r#"use /std/{Nat, List, Bool, Option}
+use /std/Bool/{Holds}
 
 ${every}
 
@@ -68,8 +68,8 @@ pub let of(chars: List(Nat)) -> Option(G) =>
 #[test]
 fn a_guard_over_another_list_proves_nothing_of_this_one() {
     let source = fill!(
-        r#"use /std/{Nat, List, Bool};
-use /std/Bool/{True, Holds};
+        r#"use /std/{Nat, List, Bool}
+use /std/Bool/{True, Holds}
 
 pub struct Point: Type { x: Nat }
 
@@ -101,8 +101,8 @@ fn a_guard_at_each_kind_of_former_proves_the_statement_that_infers_it() {
         "Io({})",
     ] {
         let source = fill!(
-            r#"use /std/{Nat, List, Bool, Option, Io};
-use /std/Bool/{True, Holds};
+            r#"use /std/{Nat, List, Bool, Option, Io}
+use /std/Bool/{True, Holds}
 
 pub induct Tree(T: Type): Type
 | leaf()
@@ -145,8 +145,8 @@ fn a_former_applied_by_substitution_is_the_node_a_written_one_is() {
         ),
     ] {
         let source = fill!(
-            r#"use /std/{Nat, List, Bool, Option};
-use /std/Bool/{True, Holds};
+            r#"use /std/{Nat, List, Bool, Option}
+use /std/Bool/{True, Holds}
 
 pub struct Box(A: Type): Type { a: A }
 

@@ -1,13 +1,13 @@
 --- How a key type encodes to the byte string that identifies it, in its own order: the concept, and the laws every key has from it.
 pub mod Key;
-pub use Key/{let Key};
+pub use Key/{let Key}
 
 --- A part's encoding escaped and closed, so it orders as the part does whatever follows it: what a derived encoding writes for every part but its last, with the law it orders by.
 pub mod delimited;
-pub use delimited/{let delimited};
+pub use delimited/{let delimited}
 
-use /std/{Nat, Byte, Bytes};
-use /std/Bool/{Holds};
+use /std/{Nat, Byte, Bytes}
+use /std/Bool/{Holds}
 
 --- How a value encodes to the bytes that identify it.
 ---
@@ -17,7 +17,7 @@ pub concept Hash(T: Type): pub Type {
     hash(T) -> Bytes,
 }
 
-pub use Hash/*;
+pub use Hash/*
 
 -- Trailing rather than leading, and that is not a preference. `Bytes/of_nat` writes its least significant byte first, so a zero byte *after* the run is a higher place worth nothing, while one before it would multiply the value by 256: padding `5` and `1280` on the wrong side gives both `0x[0,0,0,5]`, and two distinct numbers sharing an encoding is exactly what every user of this function exists to prevent. `digest` carries no law and would collide in silence.
 --- `b` ahead of enough zero bytes to reach `width`, or `b` itself when it is already that long.

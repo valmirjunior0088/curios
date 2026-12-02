@@ -1,9 +1,9 @@
 --- Whether every code of a range is a scalar value, and that a narrower range's are.
 pub mod scalars;
-pub use scalars/{let scalars};
+pub use scalars/{let scalars}
 
-use /std/{Nat, Bool, Option, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool, Option, prove}
+use /std/Bool/{True, Holds}
 
 --- That `code` is a Unicode scalar value, which is what `Char` carries: a code point up to `U+10FFFF` outside the surrogate range, the range of the one code.
 ---

@@ -1,7 +1,7 @@
 -- The pieces a reader's named reads ask for, asked over every way their bytes may arrive in two segments, and over every place they may stop.
-use /std/{Str, Bytes, Nat, Bool, List, Spell, Io, Test};
-use /std/ops/{Eql};
-use /std/Io/{Reader};
+use /std/{Str, Bytes, Nat, Bool, List, Spell, Io, Test}
+use /std/ops/{Eql}
+use /std/Io/{Reader}
 
 -- What a piece came to once its segments ran out: the piece and what followed it, a refusal, or still wanting more.
 induct Fed: pub Type

@@ -33,7 +33,7 @@ fn ended(source: &str, files: &[(&str, &str)]) -> (u8, Vec<u8>, Vec<u8>) {
 
 /// A program over a file it reads and prints the length of, closed by a description that may fail.
 const READS_A_FILE: &str = r#"
-    use /std/{Nat, Bytes, Io, Try, File, Path, print};
+    use /std/{Nat, Bytes, Io, Try, File, Path, print}
     let main() -> Try(Io, Io/Error, {}) =>
         let _ = print("before|")!;
         let held = File/read_all(Path/of_str("notes.txt"))!;
@@ -63,7 +63,7 @@ fn a_description_that_may_fail_and_does_not_ends_its_program_with_status_zero() 
 fn a_failure_of_the_programs_own_type_is_written_as_that_type_is_shown() {
     let (code, _, errors) = ended(
         r#"
-        use /std/{Str, Show, Io, Try};
+        use /std/{Str, Show, Io, Try}
         induct Broke: Type
         | broke()
         end
@@ -84,7 +84,7 @@ fn a_failure_of_the_programs_own_type_is_written_as_that_type_is_shown() {
 #[test]
 fn a_test_closes_no_program_and_is_told_where_one_is_declared() {
     let error =
-        typecheck("use /std/{Nat, Test};\nTest/assert(\"one and one are two\", 1 + 1 == 2)\n")
+        typecheck("use /std/{Nat, Test}\nTest/assert(\"one and one are two\", 1 + 1 == 2)\n")
             .expect_err("nothing executes a test");
 
     assert!(
@@ -101,7 +101,7 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
     for (choice, status, written) in [(0, 0, "usage"), (1, 1, "not_found\n")] {
         let source = fill!(
             r#"
-            use /std/{Nat, Str, Io, Try, File, Path, print};
+            use /std/{Nat, Str, Io, Try, File, Path, print}
             let read(name: Str) -> Try(Io, Io/Error, {}) =>
                 let _ = File/read_all(Path/of_str(name))!;
                 print("read");
@@ -128,7 +128,7 @@ fn the_arms_of_a_match_that_closes_a_program_are_each_executed() {
 fn a_step_that_may_fail_is_refused_in_an_io_function() {
     let error = typecheck(
         r#"
-        use /std/{Io, Try, File, Path};
+        use /std/{Io, Try, File, Path}
         let step() -> Io({}) =>
             let _ = File/read_all(Path/of_str("notes.txt"))!;
             Io/pure(());
@@ -155,7 +155,7 @@ fn a_term_nothing_executes_is_refused_as_what_closes_the_program() {
         ),
     ] {
         let source = fill!(
-            "use /std/{Nat, Io, Fmt, Show, print};\n${closing}\n",
+            "use /std/{Nat, Io, Fmt, Show, print}\n${closing}\n",
             closing
         );
         let error = typecheck(&source).expect_err("nothing executes it");
@@ -174,7 +174,7 @@ fn a_term_nothing_executes_is_refused_as_what_closes_the_program() {
 /// A description that yields a value closes no program: `Io` is executed at `{}` alone, and the refusal is the payload's.
 #[test]
 fn a_description_that_yields_a_value_closes_no_program() {
-    let error = typecheck("use /std/{Nat, Io};\nIo/pure(3)\n").expect_err("an `Io(Nat)`");
+    let error = typecheck("use /std/{Nat, Io}\nIo/pure(3)\n").expect_err("an `Io(Nat)`");
 
     assert!(
         error.contains("Nat") && error.contains("{}"),
@@ -186,7 +186,7 @@ fn a_description_that_yields_a_value_closes_no_program() {
 #[test]
 fn a_program_that_closes_with_a_pure_description_ends_with_what_its_actions_did() {
     let (code, output, errors) = ended(
-        "use /std/{Io, print};\nlet main() -> Io({}) => let _ = print(\"done\")!; Io/pure(());\nmain()\n",
+        "use /std/{Io, print}\nlet main() -> Io({}) => let _ = print(\"done\")!; Io/pure(());\nmain()\n",
         &[],
     );
 
@@ -198,7 +198,7 @@ fn a_program_that_closes_with_a_pure_description_ends_with_what_its_actions_did(
 /// A goal that closes a program is asked at the program's own type, which is what most programs close with.
 #[test]
 fn a_goal_that_closes_a_program_is_asked_at_io() {
-    let error = typecheck("use /std/{Io};\n?\n").expect_err("a goal never compiles");
+    let error = typecheck("use /std/{Io}\n?\n").expect_err("a goal never compiles");
 
     assert!(error.contains("`Io({})` expected"), "{error}");
 }
@@ -207,8 +207,8 @@ fn a_goal_that_closes_a_program_is_asked_at_io() {
 #[test]
 fn a_program_reads_a_number_and_prints_its_double() {
     const DOUBLES: &str = r#"
-        use /std/{Nat, Str, Option, Io, Try, print, Proc};
-        use /std/Io/{Reader};
+        use /std/{Nat, Str, Option, Io, Try, print, Proc}
+        use /std/Io/{Reader}
         let main() -> Try(Io, Io/Error, {}) =>
             let input = Reader/new(Proc/stdin)!;
             let line = Reader/line_text(input)!;

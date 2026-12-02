@@ -1,4 +1,4 @@
-use /std/{List, Io};
+use /std/{List, Io}
 
 --- What an `update` asks the loop to do beside the new model.
 pub induct Directive(E: Type): pub Type
@@ -16,4 +16,4 @@ pub induct Directive(E: Type): pub Type
 | quit()
 end
 
-pub use Directive/*;
+pub use Directive/*

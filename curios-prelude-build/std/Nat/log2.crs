@@ -1,5 +1,5 @@
-use /std/{Nat, Eq, prove};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{Holds}
 
 --- The exponent of the highest power of two not above `n`, and `0` at zero.
 pub let log2(n: Nat) -> Nat =>

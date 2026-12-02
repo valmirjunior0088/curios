@@ -78,7 +78,7 @@ fn a_lint_is_reported_on_stdout_with_exit_one_and_a_clean_program_exits_zero() {
     let checked = curios(
         &root,
         &["check", "-"],
-        "use /std/{Bool};\n/std/print(\"\")\n",
+        "use /std/{Bool}\n/std/print(\"\")\n",
     );
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
@@ -111,8 +111,8 @@ fn a_lint_is_reported_on_stdout_with_exit_one_and_a_clean_program_exits_zero() {
 fn several_subjects_are_checked_into_one_report() {
     let root = temporary("several");
     write(&root, "clean.crs", "/std/print(\"\")\n");
-    write(&root, "first.crs", "use /std/{Bool};\n/std/print(\"\")\n");
-    write(&root, "second.crs", "use /std/{Nat};\n/std/print(\"\")\n");
+    write(&root, "first.crs", "use /std/{Bool}\n/std/print(\"\")\n");
+    write(&root, "second.crs", "use /std/{Nat}\n/std/print(\"\")\n");
 
     let checked = curios(
         &root,
@@ -258,7 +258,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
             "\"\nname = \"shape\"\n\n[dependencies]\njson = { path = \"../json\" }\n"
         ),
     );
-    write(&root, "shape/lib.crs", "pub use /json/{mod m};\n");
+    write(&root, "shape/lib.crs", "pub use /json/{mod m}\n");
     write(
         &root,
         "app/curios.toml",
@@ -271,7 +271,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     write(
         &root,
         "app/lib.crs",
-        "use /shape/m/{x};\n\npub let count : /std/Nat = x;\n",
+        "use /shape/m/{x}\n\npub let count : /std/Nat = x;\n",
     );
     write(&root, "app/exe.crs", "/std/print(\"\")\n");
     let app = root.join("app");
@@ -350,7 +350,7 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
 /// Mutation-checked: with the step's refusal reading no mount, the first report says nothing of `/stdin/Owner`.
 #[test]
 fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stands() {
-    const MODULE: &str = "pub mod Owner\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker\n        use /{${named}};\n\n        pub let read: /std/Nat = Owner/secret;\n    end\nend\n";
+    const MODULE: &str = "pub mod Owner\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    end\nend\n";
     let root = temporary("mount");
     fs::create_dir_all(&root).unwrap();
 
@@ -360,7 +360,7 @@ fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stand
     let text = stdout(&missed);
     assert!(
         text.starts_with(
-            "unknown name\n│  `/Owner` names nothing\n│  `Owner` is `/stdin/Owner`\n│  write it absolute, or `use /stdin/{Owner};`\n│\n"
+            "unknown name\n│  `/Owner` names nothing\n│  `Owner` is `/stdin/Owner`\n│  write it absolute, or `use /stdin/{Owner}`\n│\n"
         ),
         "{text}"
     );
@@ -386,7 +386,7 @@ fn a_loose_module_reports_each_broken_item() {
     let checked = curios(
         &root,
         &["check", "-"],
-        "use /std/{Nat};\nlet a: Nat = (1 +;\npub let b: Nat = 2;\nlet c: Nat = );\npub let d: Nat = 4;\n",
+        "use /std/{Nat}\nlet a: Nat = (1 +;\npub let b: Nat = 2;\nlet c: Nat = );\npub let d: Nat = 4;\n",
     );
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);
@@ -411,7 +411,7 @@ fn a_program_that_lost_its_final_term_is_refused_with_each_broken_item() {
     let checked = curios(
         &root,
         &["check", "-"],
-        "use /std/{Nat};\nlet a: Nat = (1 +;\nlet b: Nat = 2;\nlet c: Nat = );\n/std/print(Nat/to_str(b))\n",
+        "use /std/{Nat}\nlet a: Nat = (1 +;\nlet b: Nat = 2;\nlet c: Nat = );\n/std/print(Nat/to_str(b))\n",
     );
     assert_eq!(checked.status.code(), Some(1));
     let text = stdout(&checked);

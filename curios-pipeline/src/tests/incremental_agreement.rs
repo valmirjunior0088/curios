@@ -7,7 +7,7 @@ use {super::test_support::*, curios_unit::Unit};
 /// A baseline from unrelated text keeps nothing, and the recompile is then a whole compile by another route.
 #[test]
 fn a_baseline_of_another_text_keeps_nothing_and_equals_the_whole_compile() {
-    let baseline = unit_of("use /std/{Nat};\n\npub let other: Nat = 1;\n");
+    let baseline = unit_of("use /std/{Nat}\n\npub let other: Nat = 1;\n");
 
     let incremental = recompile_over(BASE, &baseline).unwrap();
 
@@ -40,8 +40,8 @@ fn a_broken_item_withholds_its_dependents_and_reports_as_the_whole_compile_does(
 }
 
 /// A hypothesis only a proof the elaborator writes reads, in `below`, beside one nothing reads, in `idle`.
-const CREDITED: &str = "use /std/{Nat, prove};
-use /std/Bool/{Holds};
+const CREDITED: &str = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
 
 pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 
@@ -70,8 +70,8 @@ fn a_binder_a_reused_items_proof_reads_stays_credited_as_in_a_whole_compile() {
 }
 
 /// A hypothesis a proof reads in `below`, and one in `above` under it, whose statement reaches `limit`; and in each a binder nothing reads.
-const CREDITED_TWICE: &str = "use /std/{Nat, prove};
-use /std/Bool/{Holds};
+const CREDITED_TWICE: &str = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
 
 pub let limit: Nat = 7;
 
@@ -114,12 +114,12 @@ fn binder_lints_are_stored_alike_whichever_pass_decided_them() {
 /// A lint on a `use` or a `mod` line stands in a text of its module's namespace: placed over a baseline where the whole compile places it, and with the line gone, gone with it — a recompile keeps no line a lint no longer stands in, so it stores what the whole compile stores.
 #[test]
 fn a_lint_on_a_use_or_a_mod_line_is_placed_as_the_whole_compile_places_it() {
-    const LINES: &str = "use /std/{Nat};\nuse /std/{Bool};\n\nmod Dead\n    let hidden: /std/Nat = 0;\nend\n\npub let one: Nat = 1;\n";
+    const LINES: &str = "use /std/{Nat}\nuse /std/{Bool}\n\nmod Dead\n    let hidden: /std/Nat = 0;\nend\n\npub let one: Nat = 1;\n";
     let baseline = unit_of(LINES);
 
     for edited in [
         LINES.replace("= 1;", "= 2;"),
-        LINES.replace("use /std/{Bool};\n", ""),
+        LINES.replace("use /std/{Bool}\n", ""),
         LINES.replace("mod Dead\n    let hidden: /std/Nat = 0;\nend\n\n", ""),
     ] {
         answers_as_the_whole_compile_does(&edited, &baseline);
@@ -178,7 +178,7 @@ fn a_definition_total_through_an_untaken_arm_turns_partial_with_it_as_the_whole_
 /// A module a glob imports gains a member under a name the scope already holds: `y` wrote that name and no character of it changed, and what the recompile makes of it is what the whole compile does.
 #[test]
 fn a_globbed_module_gaining_a_member_is_answered_as_the_whole_compile_answers() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub mod a
     pub let one: /std/Nat = 1;
@@ -188,8 +188,8 @@ pub mod b
     pub let two: /std/Nat = 2;
 end
 
-use /lib/b/{two};
-use /lib/a/*;
+use /lib/b/{two}
+use /lib/a/*
 
 pub let y: Nat = one + two;
 ";
@@ -210,7 +210,7 @@ fn a_path_through_an_export_that_moved_is_refused_as_the_whole_compile_refuses_i
 end
 
 pub mod b
-    pub use /lib/a/{x};
+    pub use /lib/a/{x}
 
     pub let w: /std/Nat = 0;
 end
@@ -221,9 +221,9 @@ end
 
 pub let y: /std/Nat = /lib/b/x;
 ";
-    let edited = base.replace("    pub use /lib/a/{x};\n\n", "").replace(
+    let edited = base.replace("    pub use /lib/a/{x}\n\n", "").replace(
         "    pub let v: /std/Nat = 0;\n",
-        "    pub use /lib/a/{x};\n\n    pub let v: /std/Nat = 0;\n",
+        "    pub use /lib/a/{x}\n\n    pub let v: /std/Nat = 0;\n",
     );
     let baseline = unit_of(base);
 
@@ -237,7 +237,7 @@ pub let y: /std/Nat = /lib/b/x;
 /// An edit closes a cycle through a declaration its baseline trace read nothing of: `f` is made first, as nothing it read is marked, and asks for `g`, which asks for `f` again. The members are refused and `h`, which reads `g`, is withheld, as the whole compile refuses and withholds them.
 #[test]
 fn an_edit_closing_a_cycle_refuses_its_members_as_the_whole_compile_does() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub let f(n: Nat) -> Nat => n;
 

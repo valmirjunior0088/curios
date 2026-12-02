@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 fn parked_constraints_let_nested_constructor_metas_resolve() {
     // `sym2(Eq2/refl())` — the argument's fresh metas meet the domain's fresh metas as flex–flex pairs embedded under the inductive type. The pairs park in the constraint store, the output `expect` solves the domain metas against the annotation, and the wake retries the parked pairs; judged at once, the argument's `expect` would fail before the result-type unification pins everything.
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
@@ -30,7 +30,7 @@ fn parked_constraints_let_nested_constructor_metas_resolve() {
 fn a_tuple_pattern_in_a_later_parameter_waits_for_the_accumulator() {
     // `fold`'s initial accumulator is a tuple literal parked against `?A`, and the step lambda projects its *second* parameter, whose domain is that same `?A`: the lambda is postponed like one whose first domain is stuck, the call gives the tuple its shape where it completes, ahead of the lambda, and the projection meets a product.
     let source = r#"
-        use /std/{Nat, List, Str};
+        use /std/{Nat, List, Str}
         let counted: {Nat, Nat} =
             List/fold([3, 4, 5], (0, 0), (n, (sum, count)) => (sum + n, count + 1));
         let (sum, count) = counted;
@@ -44,7 +44,7 @@ fn a_tuple_pattern_in_a_later_parameter_waits_for_the_accumulator() {
 fn a_list_of_tuples_settles_before_the_lambda_that_projects_them() {
     // The literal's tuples park against the element metavariable and nothing would wake them before the lambda's body projects the element, so the lambda waits on its domain as they do, and the call shapes them where it completes, a shape being taken ahead of a lambda's check.
     let source = r#"
-        use /std/{Nat, List, Str};
+        use /std/{Nat, List, Str}
         let sums: List(Nat) = List/map([(1, 2), (3, 4)], ((a, b)) => a + b);
         /std/print(Str/join(", ", List/map(sums, Nat/to_str)))
         "#;
@@ -56,7 +56,7 @@ fn a_list_of_tuples_settles_before_the_lambda_that_projects_them() {
 fn parked_constraints_still_reject_the_unsolvable() {
     // An undecidable-at-first constraint that never resolves must still fail — at the item drain, attributed to its origin. `refl` forces both indices equal; `2` and `3` are not.
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
@@ -74,7 +74,7 @@ fn parked_constraints_still_reject_the_unsolvable() {
 fn bare_tuple_continuation_tail_infers() {
     // A bare tuple in a monadic continuation's tail, its expected type a metavariable pinned only by the *outer* apply's result unification. The in-apply postponement defers the tuple, the constraint store parks the flex–flex codomain pair across the inner apply, and the outer pin wakes both.
     let source = r#"
-        use /std/{Parse, Byte, Nat, Bytes, Io};
+        use /std/{Parse, Byte, Nat, Bytes, Io}
         let pairer : Parse(Bytes, { Byte, Byte }) =
             Parse/bind(Parse/bytes/byte(), (a) => Parse/pure((a, a)));
         let with_sugar() -> Parse(Bytes, { Byte, Byte }) =>
@@ -93,7 +93,7 @@ fn bare_tuple_continuation_tail_infers() {
 fn checking_problem_parks_until_an_outer_pin_lands() {
     // The constraint store's own window: the inner apply's output expect parks (provisional success), so the postponed tuple re-check meets a still-unsolved expected type — it parks as a *checking problem* (`ParkedWork::Checking`) behind a placeholder metavariable rather than failing as no tuple type, and the outer annotation's pin wakes it.
     let source = r#"
-        use /std/{Nat, List, Io};
+        use /std/{Nat, List, Io}
         let mk(@A : Type, a : A) -> List(A) => [a];
         let use_(@B : Type, l : List(B)) -> List(B) => l;
         let v : List({ Nat, Nat }) = use_(mk((1, 2)));
@@ -112,7 +112,7 @@ fn checking_problem_parks_until_an_outer_pin_lands() {
 #[test]
 fn postponed_lambda_projecting_by_label_elaborates() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         struct Boxed : pub Type {
             value : Nat
         }
@@ -131,7 +131,7 @@ fn postponed_lambda_projecting_by_label_elaborates() {
 #[test]
 fn an_annotated_lambda_settles_a_bare_implicit() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let use_it(@A : Type, a : A) -> Nat => 0;
         let z : Nat = use_it((n : Nat) => n + 1);
         /std/print(Nat/to_str(z))
@@ -143,7 +143,7 @@ fn an_annotated_lambda_settles_a_bare_implicit() {
 #[test]
 fn a_lambda_body_pins_its_settled_domain() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let use_it(@A : Type, a : A) -> Nat => 0;
         let z : Nat = use_it((n) => n + 1);
         /std/print(Nat/to_str(z))
@@ -155,8 +155,8 @@ fn a_lambda_body_pins_its_settled_domain() {
 fn a_typeless_local_let_still_infers_its_body() {
     // The positive control for `goal`' `let y : ? = e`: an absent annotation is the origin-less hole, and keeps the inference path — a lambda body needs it, since checking a lambda against an unsolved hole would park and never resolve.
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         let g(x : Nat) -> Nat =>
             let f = (n : Nat) => n + 1;
@@ -174,7 +174,7 @@ fn a_typeless_local_let_still_infers_its_body() {
 #[test]
 fn a_destructuring_reads_the_product_its_heads_tuple_arms_gave() {
     let source = r#"
-        use /std/{Str, List, Nat};
+        use /std/{Str, List, Nat}
         let joined(raw: List(Str)) -> Str =>
             let p = match raw | [] => ([], 0) | [_, .._] => ([], 1) end;
             let (xs, n) = p;
@@ -189,7 +189,7 @@ fn a_destructuring_reads_the_product_its_heads_tuple_arms_gave() {
 #[test]
 fn a_match_reads_the_carrier_a_destructured_field_has() {
     let source = r#"
-        use /std/{Str, List, Nat};
+        use /std/{Str, List, Nat}
         let first(raw: List(Str)) -> Str =>
             let p = match raw | [] => ([], 0) | [_, .._] => (["x"], 1) end;
             let (xs, n) = p;
@@ -206,7 +206,7 @@ fn a_match_reads_the_carrier_a_destructured_field_has() {
 #[test]
 fn reflexivity_at_a_lambda_waits_for_the_type_the_drain_settles() {
     let source = r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
         let same(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(0), (x : Nat) => g(0)) => Eq/refl();
         /std/print(Nat/to_str(1))
         "#;
@@ -218,7 +218,7 @@ fn reflexivity_at_a_lambda_waits_for_the_type_the_drain_settles() {
 #[test]
 fn a_written_argument_solves_what_its_calls_type_leaves_open() {
     let source = r#"
-        use /std/{Eq, List, Nat, Str};
+        use /std/{Eq, List, Nat, Str}
         induct Boxed(@A : Type) : (A) -> Type
         | box(z : A) : (z)
         end
@@ -247,8 +247,8 @@ fn a_written_argument_solves_what_its_calls_type_leaves_open() {
 #[test]
 fn two_stuck_calls_wait_for_the_witness_one_is_stuck_on() {
     let declarations = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         concept Refl(A: Type): Type {
             same(A, A) -> Bool,
             again(a: A) -> Holds(same(a, a)),

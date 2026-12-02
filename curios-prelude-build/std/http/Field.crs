@@ -1,15 +1,15 @@
 --- A field's name: a token.
 pub mod Name;
-pub use Name/{let Name};
+pub use Name/{let Name}
 
 --- A field's value: octets, none of them a control octet but the tab.
 pub mod Value;
-pub use Value/{let Value};
+pub use Value/{let Value}
 
-use /std/{Str, Bytes, Byte, Nat, Bool, List, Option, Spell};
-use /std/ops/{Eql};
-use /std/http/{octets};
-use /std/Bool/{Holds};
+use /std/{Str, Bytes, Byte, Nat, Bool, List, Option, Spell}
+use /std/ops/{Eql}
+use /std/http/{octets}
+use /std/Bool/{Holds}
 
 --- One field line of a message: its name and its value, each what a line can carry, so a message's fields are written as they are held.
 pub struct Field: pub Type {

@@ -17,7 +17,7 @@ fn a_catch_all_is_checked_at_its_scrutinee() {
 fn an_effectful_scrutinee_is_not_a_value() {
     control(
         r#"
-        use /std/{Box, Eq, Bool, Str};
+        use /std/{Box, Eq, Bool, Str}
 
         let entry() -> /std/Io({}) =>
             let c = Box/new(true)!;
@@ -54,7 +54,7 @@ fn an_effectful_scrutinee_is_not_a_value() {
 fn an_effect_behind_a_stuck_head_is_not_an_argument() {
     control(
         r#"
-        use /std/{Box, Eq, Bool, Str};
+        use /std/{Box, Eq, Bool, Str}
 
         let entry() -> /std/Io({}) =>
             /std/print(
@@ -93,8 +93,8 @@ fn an_effect_behind_a_stuck_head_is_not_an_argument() {
 fn an_effect_cannot_inhabit_a_pure_arrow() {
     control(
         r#"
-        use /std/{Box, Eq, Bool, Str};
-        use /std/Bool/{False};
+        use /std/{Box, Eq, Bool, Str}
+        use /std/Bool/{False}
 
         let forge(f : (Bool) -> Bool, c : Box(Bool), p : Eq()(f(true), true)) -> Str =>
             let done = Box/change(c, (_: Bool) => (false, ()));
@@ -139,8 +139,8 @@ fn a_description_of_a_contradiction_still_compiles() {
 fn a_description_is_no_empty_type() {
     control(
         r#"
-        use /std/{Proc};
-        use /std/Bool/{False};
+        use /std/{Proc}
+        use /std/Bool/{False}
 
         induct Empty : pub Type end
 
@@ -165,8 +165,8 @@ fn a_description_is_no_empty_type() {
 fn a_description_is_no_record() {
     control(
         r#"
-        use /std/{Proc};
-        use /std/Bool/{False};
+        use /std/{Proc}
+        use /std/Bool/{False}
 
         induct Empty : pub Type end
 
@@ -195,9 +195,9 @@ fn a_description_is_no_record() {
 fn a_description_cannot_be_carried_out_of_its_monad() {
     control(
         r#"
-        use /std/{Io, Proc};
-        use /std/ops/{Monad};
-        use /std/Bool/{False};
+        use /std/{Io, Proc}
+        use /std/ops/{Monad}
+        use /std/Bool/{False}
 
         induct Empty : pub Type end
 
@@ -236,7 +236,7 @@ fn a_description_cannot_be_carried_out_of_its_monad() {
 fn a_description_is_not_what_it_yields() {
     control(
         r#"
-        use /std/{Io, Eq};
+        use /std/{Io, Eq}
 
         induct Empty : pub Type end
 
@@ -257,8 +257,8 @@ fn a_description_is_not_what_it_yields() {
 fn a_description_is_taken_apart_by_no_elimination() {
     control(
         r#"
-        use /std/{Io, Bool};
-        use /std/Bool/{False};
+        use /std/{Io, Bool}
+        use /std/Bool/{False}
 
         pub induct Wrap(A: Prop): Type
         | mk(a: A)

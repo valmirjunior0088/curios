@@ -22,12 +22,12 @@ fn library(name: &str) -> (Temporary, PreparedText) {
         ),
         (
             "n.crs",
-            "use /lib/m/{C};\n\npub let through_use : Type = C/meth(@Type);\n",
+            "use /lib/m/{C}\n\npub let through_use : Type = C/meth(@Type);\n",
         ),
-        ("p.crs", "pub use /lib/m/*;\n"),
+        ("p.crs", "pub use /lib/m/*\n"),
         (
             "q.crs",
-            "use /lib/p/{C};\n\npub let through_reexport : Type = C/meth(@Type);\n",
+            "use /lib/p/{C}\n\npub let through_reexport : Type = C/meth(@Type);\n",
         ),
         (
             "r.crs",

@@ -24,7 +24,7 @@ fn a_spines_arguments_are_typed_under_a_curried_and_a_projected_head() {
 fn a_relevant_argument_past_a_curried_head_stays_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let apart(a : Nat, b : Nat, c : (Nat) -> (Nat) -> Nat, x : Eq()(c(0)(a), 0))
             -> Eq()(c(0)(a), 0) => x;
@@ -44,8 +44,8 @@ fn a_relevant_argument_past_a_curried_head_stays_apart() {
 fn a_spines_arguments_are_typed_under_a_list_read() {
     control(
         r#"
-        use /std/{Eq, List, Nat};
-        use /std/Bool/{Holds};
+        use /std/{Eq, List, Nat}
+        use /std/Bool/{Holds}
 
         let spine(
             fs : List(({}) -> Nat), xs : List({}), v : {}, i : Nat,
@@ -90,7 +90,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_at_any_type() {
 fn two_calls_that_differ_in_a_relevant_argument_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let shift(m : Nat) -> (Nat) -> Nat => (x : Nat) => x + m;
 
@@ -126,7 +126,7 @@ fn two_calls_of_one_definition_convert_wherever_they_sit() {
 fn two_calls_that_differ_in_a_relevant_argument_stay_apart_wherever_they_sit() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let halved(m : Nat) -> Nat => match m | 0 => 0 | k + 1 => k end;
 

@@ -6,8 +6,8 @@ use crate::test_support::*;
 #[test]
 fn a_colliding_key_witness_is_rejected() {
     let source = r#"
-        use /std/{Bytes, Map, Hash, Eq};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Bytes, Map, Hash, Eq}
+        use /std/ops/{Cmp, Eql, Ord}
         pub induct Side : pub Type
         | left()
         | right()
@@ -42,8 +42,8 @@ fn a_colliding_key_witness_is_rejected() {
 #[test]
 fn a_key_witness_out_of_its_order_is_rejected() {
     let source = r#"
-        use /std/{Bytes, Map, Hash, Eq};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Bytes, Map, Hash, Eq}
+        use /std/ops/{Cmp, Eql, Ord}
         pub induct Side : pub Type
         | left()
         | right()
@@ -78,8 +78,8 @@ fn a_key_witness_out_of_its_order_is_rejected() {
 #[test]
 fn a_function_under_a_key_alone_sorts_its_keys_and_states_their_order() {
     let source = r#"
-        use /std/{Nat, Int, Bool, Str, List, Map, Hash}; use /std/ops/{Ord};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Int, Bool, Str, List, Map, Hash} use /std/ops/{Ord}
+        use /std/Bool/{Holds}
         let sorted(@K: Type, use Hash/Key(K), keys: List(K)) -> List(K) =>
             List/sort(keys);
         let in_order(

@@ -1,6 +1,6 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Spell};
-use /std/ops/{Eql};
-use /std/http/{Method, Field, Status, Version, Refusal, octets};
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Spell}
+use /std/ops/{Eql}
+use /std/http/{Method, Field, Status, Version, Refusal, octets}
 
 --- How a message's body is delimited, read from its start line and its fields by RFC 9112 §6.3's rules in order.
 pub induct Framing: pub Type
@@ -14,7 +14,7 @@ pub induct Framing: pub Type
 | close()
 end
 
-pub use Framing/*;
+pub use Framing/*
 
 satisfy Eql(Framing) {
     ..

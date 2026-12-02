@@ -172,7 +172,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             },
         ),
         Shape::Handed => {
-            source.push_str("use /std/{Nat};\n\n");
+            source.push_str("use /std/{Nat}\n\n");
             source.push_str("let tower(@A: Type, _: A, n: Nat) -> Nat =>\n");
             source.push_str("    match n\n    | 0 => 0\n    | p + 1 =>\n");
             chain(&mut source, "        ", "x", lines, "(p, p)", |x| {
@@ -181,21 +181,21 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             let _ = writeln!(source, "        tower(x{lines}, p)\n    end;");
         }
         Shape::Aliases => {
-            source.push_str("use /std/{Nat};\n\n");
+            source.push_str("use /std/{Nat}\n\n");
             chain(&mut source, "", "T", lines, "Nat", |t| {
                 fill!("{${t}, ${t}}", t)
             });
             let _ = writeln!(source, "\nlet keep(x: T{lines}) -> T{lines} => x;");
         }
         Shape::Arrows => {
-            source.push_str("use /std/{Nat};\n\n");
+            source.push_str("use /std/{Nat}\n\n");
             chain(&mut source, "", "T", lines, "Nat", |t| {
                 format!("({t}) -> {t}")
             });
             let _ = writeln!(source, "\nlet keep(x: T{lines}) -> T{lines} => x;");
         }
         Shape::Fields => {
-            source.push_str("use /std/{Nat};\n\nstruct S: Type {\n    f: (() =>\n");
+            source.push_str("use /std/{Nat}\n\nstruct S: Type {\n    f: (() =>\n");
             chain(&mut source, "        ", "t", lines, "Nat", |t| {
                 fill!("{${t}, ${t}}", t)
             });
@@ -205,7 +205,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             );
         }
         Shape::TwoTowers => {
-            source.push_str("use /std/{Nat, Eq};\n\n");
+            source.push_str("use /std/{Nat, Eq}\n\n");
             chain(&mut source, "", "x", lines, "(1, 2)", |x| {
                 format!("({x}, {x})")
             });
@@ -218,7 +218,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             );
         }
         Shape::Apart => {
-            source.push_str("use /std/{Nat, Eq};\n\n");
+            source.push_str("use /std/{Nat, Eq}\n\n");
             source.push_str("let tower(g: (Nat, Nat) -> Nat, n: Nat) -> Nat =>\n");
             chain(&mut source, "    ", "x", lines, "g(n, n)", |x| {
                 format!("g({x}, {x})")
@@ -232,7 +232,7 @@ pub fn tower(shape: Shape, lines: usize) -> String {
             );
         }
         Shape::Bounded => {
-            source.push_str("use /std/{Nat, prove};\nuse /std/Bool/{Holds};\n\n");
+            source.push_str("use /std/{Nat, prove}\nuse /std/Bool/{Holds}\n\n");
             source.push_str("let tower(n: Nat) -> Nat =>\n    let x0 = n;\n");
             for index in 1..=lines {
                 let before = format!("x{}", index - 1);
@@ -271,7 +271,7 @@ pub fn chain(
 /// A tower of values as the body of `tower`: its lines from the function's `Nat`, and in a member's body from the predecessor the successor arm binds, where the member calls itself.
 fn function(source: &mut String, stands: Stands, lines: usize, body: &Body) {
     let last = format!("x{lines}");
-    source.push_str(&fill!("use /std/{${imports}};\n\n", imports = body.imports));
+    source.push_str(&fill!("use /std/{${imports}}\n\n", imports = body.imports));
     let _ = writeln!(source, "let tower({}) -> Nat =>", body.parameters);
 
     match stands {

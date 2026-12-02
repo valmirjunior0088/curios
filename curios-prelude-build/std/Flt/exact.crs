@@ -1,5 +1,5 @@
-use /std/{Flt, Nat, Int, Bool, Bytes};
-use /std/Flt/{Rounding};
+use /std/{Flt, Nat, Int, Bool, Bytes}
+use /std/Flt/{Rounding}
 
 let pow2(k: Nat) -> Nat =>
     Nat/shl(1, k);

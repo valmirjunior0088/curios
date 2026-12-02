@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_successor_pattern_takes_its_step_apart() {
     let source = r#"
-        use /std/{Eq, List, Nat, Str};
+        use /std/{Eq, List, Nat, Str}
 
         let half(n: Nat) -> Nat =>
             match n
@@ -27,7 +27,7 @@ fn a_successor_pattern_takes_its_step_apart() {
 #[test]
 fn a_binder_past_a_step_stands_for_the_value_it_leaves() {
     let source = r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let f(n: Nat) -> Nat =>
             match n
@@ -46,7 +46,7 @@ fn a_binder_past_a_step_stands_for_the_value_it_leaves() {
 #[test]
 fn a_nested_successor_pattern_takes_its_step_apart() {
     let source = r#"
-        use /std/{List, Nat, Option, Str};
+        use /std/{List, Nat, Option, Str}
 
         let f(o: Option(Nat)) -> Nat =>
             match o
@@ -66,7 +66,7 @@ fn a_nested_successor_pattern_takes_its_step_apart() {
 #[test]
 fn a_successor_row_reached_at_several_places_takes_its_step_apart() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str};
+        use /std/{Bool, List, Nat, Str}
 
         let f(b: Bool, n: Nat) -> Nat =>
             match (b, n)
@@ -91,7 +91,7 @@ fn a_step_past_a_value_no_arm_takes_names_it() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let f(n: Nat) -> Nat => match n ${arms} end;
             /std/print(Nat/to_str(f(4)))
             "#,
@@ -108,7 +108,7 @@ fn a_step_past_a_value_no_arm_takes_names_it() {
 #[test]
 fn literals_beside_a_step_refine_each_arm() {
     let source = r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let fib(n: Nat) -> Nat =>
             match n
@@ -152,7 +152,7 @@ fn literals_beside_a_step_answer_as_stated() {
     ] {
         let source = fill!(
             r#"
-            use /std/{List, Nat, Str};
+            use /std/{List, Nat, Str}
             let f(n: Nat) -> Nat => match n ${arms} end;
             /std/print(Str/join(" ", List/map([${calls}], Nat/to_str)))
             "#,
@@ -168,7 +168,7 @@ fn literals_beside_a_step_answer_as_stated() {
 #[test]
 fn a_step_past_an_exception_knows_the_exception_is_not_its_value() {
     let source = r#"
-        use /std/{Bool, Nat};
+        use /std/{Bool, Nat}
 
         let need(n: Nat, @ok: Bool/Holds(n != 7)) -> Nat => n;
 
@@ -190,7 +190,7 @@ fn a_step_past_an_exception_knows_the_exception_is_not_its_value() {
 #[test]
 fn literals_beside_a_nested_step_answer_as_stated() {
     let source = r#"
-        use /std/{List, Nat, Option, Str};
+        use /std/{List, Nat, Option, Str}
 
         let f(o: Option(Nat)) -> Nat =>
             match o
@@ -210,7 +210,7 @@ fn literals_beside_a_nested_step_answer_as_stated() {
 #[test]
 fn a_literal_row_reached_at_several_places_meets_a_step() {
     let source = r#"
-        use /std/{Bool, List, Nat, Str};
+        use /std/{Bool, List, Nat, Str}
 
         let f(b: Bool, n: Nat) -> Nat =>
             match (b, n)
@@ -235,7 +235,7 @@ fn a_literal_past_a_step_is_refused_as_unreachable() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let f(n: Nat) -> Nat => match n ${arms} end;
             /std/print(Nat/to_str(f(4)))
             "#,

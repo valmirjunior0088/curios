@@ -1,7 +1,7 @@
-use /std/{Nat, Bool, Spell};
-use /std/ops/{Eql};
-use /std/http/{Field};
-use /std/Bool/{Holds};
+use /std/{Nat, Bool, Spell}
+use /std/ops/{Eql}
+use /std/http/{Field}
+use /std/Bool/{Holds}
 
 --- Whether a reply of status `code` has no body whatever its fields say: a 1xx, 204 or 304 reply ends at its head (RFC 9112 §6.3 rule 1).
 pub let bodiless(code: Nat) -> Bool =>

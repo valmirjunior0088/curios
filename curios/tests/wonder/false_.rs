@@ -3,8 +3,8 @@
 use super::test_support::*;
 
 /// A recursion through a callback handed past a member's one parameter to the function the member answers: a fixed ticket's program witness.
-const HANDED_PAST: &str = "use /std/{Nat};
-use /std/Bool/{False};
+const HANDED_PAST: &str = "use /std/{Nat}
+use /std/Bool/{False}
 
 let hide(n: Nat, f: (Nat) -> False) -> False =>
     match n | 0 => wrap(n)(f) | k + 1 => f(k) end

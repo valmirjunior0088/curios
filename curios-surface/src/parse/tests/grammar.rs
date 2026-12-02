@@ -115,7 +115,7 @@ fn trailing_comma_accepted_in_top_level_comma_lists() {
             "foreign f(Nat, Bytes) -> Nat;",
         ),
         // Use groups.
-        ("use /std/{Nat, Bool,};", "use /std/{Nat, Bool};"),
+        ("use /std/{Nat, Bool,}", "use /std/{Nat, Bool}"),
         // Inductive parameters, indices, payload fields, and case targets.
         (
             "induct Opt(A : Type,) : pub Type | some(A,) | none() end",
@@ -160,7 +160,7 @@ fn lone_comma_is_not_an_empty_list() {
     assert!("f(,)".parse::<Term>().is_err());
     assert!("[,]".parse::<Term>().is_err());
     assert!("(,) => x".parse::<Term>().is_err());
-    assert!("use /std/{,};".parse::<Module>().is_err());
+    assert!("use /std/{,}".parse::<Module>().is_err());
 }
 
 #[test]

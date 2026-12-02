@@ -8,7 +8,7 @@ use crate::test_support::*;
 fn a_goal_in_a_local_let_annotation_is_reported() {
     // `let y : ? = e` inside a body lowers to the same bare metavariable the typeless `let y = e` does, marked as a goal. The goal takes the annotation path, where the check solves it and the report carries the solution, exactly as a top-level `let y : ? = e` is reported; the typeless let's inference path would discard it unelaborated, leaving nothing for zonk to report and a program with a `?` in it compiling.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let g(x : Nat) -> Nat =>
             let y : ? = x + 1;
@@ -25,7 +25,7 @@ fn a_goal_in_a_local_let_annotation_is_reported() {
 fn a_goal_as_a_lambda_domain_is_reported() {
     // `elaborate_func_infer` refuses a lambda whose domain nothing pins only where that domain is a silent hole: a written `?` domain is a question rather than a failure to infer, so the goal rides on, is solved by the application, and is reported with its solution.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let h = (x : ?) => x;
         let r = h(1);
@@ -41,7 +41,7 @@ fn a_goal_as_a_lambda_domain_is_reported() {
 fn a_goal_as_a_scrutinee_or_a_guard_is_reported_at_the_type_its_arms_name() {
     // A scrutinee is inferred, so a written goal there has a stand-in for its type that nothing has decided. The arms name the carrier — `true` and `false` a `Bool`, as a guard is one, `0` a `Nat`, `0x[]` a `Bytes`, `[]` a list — and the stand-in is held to it, so the goal is reported at that type rather than the match refused for a scrutinee of no carrier.
     let source = r#"
-        use /std/{Bool, Bytes, List, Nat, Option};
+        use /std/{Bool, Bytes, List, Nat, Option}
 
         let a(k: Nat) -> Nat => match ? | true => k | false => 0 end;
         let b(o: Option(Nat)) -> Nat => match o | some(k), ? => k | _ => 0 end;

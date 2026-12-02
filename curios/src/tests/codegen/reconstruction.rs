@@ -13,7 +13,7 @@ use {
     std::collections::BTreeSet,
 };
 
-const HEADER: &str = "use /std/{Nat, Io, Box, Option, List, Proc, prove}; use /std/Bool/{Holds};";
+const HEADER: &str = "use /std/{Nat, Io, Box, Option, List, Proc, prove} use /std/Bool/{Holds}";
 const EXACT: &str = r#"
 let walk(n: Nat, seed: Nat) -> {Nat, Nat} =>
     match n

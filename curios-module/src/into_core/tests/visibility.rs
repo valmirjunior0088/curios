@@ -11,7 +11,7 @@ fn descendant_reads_its_ancestors_private_binding() {
         pub mod Owner
             let helper : Type = Type;
             pub mod Worker
-                use /Owner/{helper};
+                use /Owner/{helper}
                 pub let use_it : Type = helper;
             end
         end
@@ -30,7 +30,7 @@ fn sibling_cannot_read_a_siblings_private_binding() {
                 let secret : Type = Type;
             end
             pub mod B
-                use /Owner/A/{secret};
+                use /Owner/A/{secret}
                 pub let use_it : Type = secret;
             end
         end
@@ -69,7 +69,7 @@ fn pub_inside_a_private_module_reaches_the_subtree_only() {
                 pub let helper : Type = Type;
             end
             pub mod Worker
-                use /Owner/Impl/{helper};
+                use /Owner/Impl/{helper}
                 pub let use_it : Type = helper;
             end
         end
@@ -85,7 +85,7 @@ fn pub_inside_a_private_module_reaches_the_subtree_only() {
             end
         end
         pub mod Outsider
-            use /Owner/Impl/{helper};
+            use /Owner/Impl/{helper}
         end
         Type
     "#
@@ -102,7 +102,7 @@ fn glob_does_not_import_subtree_private_bindings() {
         pub mod Owner
             let helper : Type = Type;
             pub mod Worker
-                use /Owner/*;
+                use /Owner/*
                 pub let use_it : Type = helper;
             end
         end
@@ -136,7 +136,7 @@ fn rejects_private_module_from_outside_its_declaring_subtree() {
             end
         end
         pub mod Bar
-            use /Owner/Foo/{f};
+            use /Owner/Foo/{f}
         end
         Type
     "#
@@ -153,7 +153,7 @@ fn allows_a_private_root_module_from_a_sibling() {
             pub let f : Type = Type;
         end
         pub mod Bar
-            use /{Foo};
+            use /{Foo}
         end
         Type
     "#);
@@ -166,7 +166,7 @@ fn allows_pub_root_module_via_absolute_path() {
             pub let f : Type = Type;
         end
         pub mod Bar
-            use /{Foo};
+            use /{Foo}
         end
         Type
     "#);
@@ -182,7 +182,7 @@ fn facade_may_name_what_it_re_exports_in_a_public_signature() {
             mod Impl
                 pub let Helper : Type = Type;
             end
-            pub use Impl/{Helper};
+            pub use Impl/{Helper}
             pub let build(h : Helper) -> Helper => h;
         end
         Type
@@ -199,7 +199,7 @@ fn public_signature_naming_an_unexported_subtree_item_is_rejected() {
             mod Impl
                 pub let Helper : Type = Type;
             end
-            use Impl/{Helper};
+            use Impl/{Helper}
             pub let build(h : Helper) -> Helper => h;
         end
         Type

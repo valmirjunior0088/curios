@@ -69,7 +69,7 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
         "A.crs",
         r#"
             pub mod C;
-            use /B/{x};
+            use /B/{x}
             pub let y : Type = C/z;
         "#,
     );

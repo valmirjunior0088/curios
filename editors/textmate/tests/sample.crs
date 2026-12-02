@@ -1,6 +1,6 @@
 -- A line comment.
-use /std/{Nat, Option, mod Syntax, let parse};
-pub use Option/*;
+use /std/{Nat, Option, mod Syntax, let parse}
+pub use Option/*
 
 --- Nothing yet.
 ---

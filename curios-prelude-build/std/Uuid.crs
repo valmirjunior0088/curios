@@ -1,10 +1,10 @@
 mod tests;
 
 use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Ordering, Hash, Show, Spell,
-    Fmt, Io, rand, prove};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/time/{Timestamp};
-use /std/Bool/{Holds};
+    Fmt, Io, rand, prove}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/time/{Timestamp}
+use /std/Bool/{Holds}
 
 --- A universally unique identifier (RFC 9562): sixteen bytes, laid out as the RFC lays them out, of any version and variant.
 pub struct Uuid: pub Type {

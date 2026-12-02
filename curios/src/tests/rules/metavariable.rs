@@ -20,7 +20,7 @@ fn an_inferred_value_under_a_refined_proof_keeps_its_universe_instance() {
 fn a_metavariable_does_not_survive_into_an_induct_telescope() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let drop(@A : Type, n : Nat) -> Nat => n;
 
@@ -42,7 +42,7 @@ fn a_metavariable_does_not_survive_into_an_induct_telescope() {
 fn a_metavariable_does_not_survive_into_a_struct_field() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let drop(@A : Type, n : Nat) -> Nat => n;
 
@@ -64,7 +64,7 @@ fn a_metavariable_does_not_survive_into_a_struct_field() {
 fn a_metavariable_does_not_survive_a_definitions_type() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let drop(@A : Type, n : Nat) -> Nat => n;
 
@@ -84,7 +84,7 @@ fn a_metavariable_does_not_survive_a_definitions_type() {
 fn a_metavariable_does_not_survive_the_entrypoint_body() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let drop(@A : Type, n : Nat) -> Nat => n;
 

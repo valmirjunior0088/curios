@@ -7,8 +7,8 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 fn a_goal_whose_sort_its_index_decides_is_no_goal() {
     control(
         r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True}
 
         induct Q: (Bool) -> Prop
         | qa(): (true)
@@ -36,8 +36,8 @@ fn a_goal_whose_sort_its_index_decides_is_no_goal() {
 fn two_spellings_of_one_type_forced_on_one_binder_do_not_clash() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct TEq: (Type, Type) -> Prop
         | refl(@A: Type): (A, A)
@@ -70,8 +70,8 @@ fn two_spellings_of_one_type_forced_on_one_binder_do_not_clash() {
 fn a_payload_under_a_propositions_constructor_is_not_pinned() {
     control(
         r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Eq}
+        use /std/Bool/{True, False, Holds}
 
         induct Tag: Prop
         | t(n: Nat)
@@ -109,8 +109,8 @@ fn a_payload_under_a_propositions_constructor_is_not_pinned() {
 fn a_guard_over_a_proof_match_is_settled_with_the_equations_inside_it_withheld() {
     control(
         r#"
-        use /std/{Nat, Eq, Bool};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Eq, Bool}
+        use /std/Bool/{True, False, Holds}
 
         let g(n: Nat) -> Nat => match n | 0 => 0 | j + 1 => 1 end;
 
@@ -147,8 +147,8 @@ fn a_guard_over_a_proof_match_is_settled_with_the_equations_inside_it_withheld()
 fn a_proposition_over_every_proposition_is_not_applied_at_itself() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let A: Prop = (P: Prop) -> (P) -> P;
 
@@ -169,7 +169,7 @@ fn a_proposition_over_every_proposition_is_not_applied_at_itself() {
 fn a_proposition_with_two_constructors_does_not_eliminate_into_a_universe() {
     control(
         r#"
-        use /std/Bool/{False, True};
+        use /std/Bool/{False, True}
 
         induct Two: Prop
         | a()
@@ -211,7 +211,7 @@ fn a_proposition_with_two_constructors_does_not_eliminate_into_a_universe() {
 fn a_proposition_with_one_bare_constructor_eliminates_into_a_universe() {
     assert_eq!(
         run(r#"
-        use /std/Bool/{True};
+        use /std/Bool/{True}
 
         induct One: Prop
         | it()
@@ -232,7 +232,7 @@ fn a_proposition_with_one_bare_constructor_eliminates_into_a_universe() {
 fn a_goal_computed_by_a_term_meets_the_guard() {
     control(
         r#"
-        use /std/Bool/{False, True};
+        use /std/Bool/{False, True}
 
         induct Two: Prop
         | a()
@@ -292,7 +292,7 @@ fn a_goal_computed_by_a_term_meets_the_guard() {
 fn a_tree_over_every_proposition_is_none_of_them_and_hands_back_no_label() {
     control(
         r#"
-        use /std/Bool/{True, False};
+        use /std/Bool/{True, False}
 
         induct T: Prop
         | node(A: Prop, f: (A) -> T)
@@ -328,7 +328,7 @@ fn a_tree_over_every_proposition_is_none_of_them_and_hands_back_no_label() {
 fn a_cast_fires_or_stands_alike_in_every_spelling() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let cast(P: (Nat) -> Type, @x: Nat, @y: Nat, q: Eq()(x, y), w: P(x)) -> P(y) =>
             match q | refl() => w end;
@@ -353,7 +353,7 @@ fn a_cast_fires_or_stands_alike_in_every_spelling() {
 
     let refusals = control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let cast(P: (Nat) -> Type, @x: Nat, @y: Nat, q: Eq()(x, y), w: P(x)) -> P(y) =>
             match q | refl() => w end;
@@ -428,8 +428,8 @@ fn a_cast_fires_or_stands_alike_in_every_spelling() {
 fn a_hidden_payload_no_index_pins_is_not_read_out_of_a_proof() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Nat}
+        use /std/Bool/{Holds, True, False}
 
         induct Q: (Nat, Nat) -> pub Prop
         | mk(@k: Nat, n: Nat): (k, n)
@@ -463,8 +463,8 @@ fn a_hidden_payload_no_index_pins_is_not_read_out_of_a_proof() {
 fn a_proofs_payload_is_read_by_no_tuple_slot() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Nat}
+        use /std/Bool/{Holds, True, False}
 
         let get(p: {Nat, Nat}) -> Nat => p.1;
 
@@ -489,8 +489,8 @@ fn a_proofs_payload_is_read_by_no_tuple_slot() {
 fn an_arm_the_facts_close_is_an_arm_to_the_guard() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         induct Le: (n: Nat) -> Prop
         | one(): (1)

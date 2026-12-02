@@ -1,8 +1,8 @@
-use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Map, Fmt, Cli};
+use /std/{Str, Bytes, Nat, Bool, List, Option, Result, Map, Fmt, Cli}
 use /std/Cli/{Value, Field, Presence, Positional, Positionals, Command, Failure, Reading, Carrier,
-    Values, Parsed, Chosen, scan};
-use /std/Cli/Parsed/{Presented};
-use /std/Cli/scan/{Seen, Raw};
+    Values, Parsed, Chosen, scan}
+use /std/Cli/Parsed/{Presented}
+use /std/Cli/scan/{Seen, Raw}
 
 let lifted(@A: Type, @B: Type, r: Reading(A), f: (A) -> B) -> Reading(B) =>
     match r

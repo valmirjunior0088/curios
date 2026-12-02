@@ -1,6 +1,6 @@
 -- The drawings and the widgets: each a pane, drawn at the size it is given.
-use /std/{Nat, Bool, Str, Char, Option, Test};
-use /std/Tui/{Style, Frame, View, Pane, Key, Listing, Field, Focus};
+use /std/{Nat, Bool, Str, Char, Option, Test}
+use /std/Tui/{Style, Frame, View, Pane, Key, Listing, Field, Focus}
 
 let shown(@w: Nat, @h: Nat, v: View/Sized(w, h)) -> Str =>
     Str/join("/", Frame/to_lines(Frame/of_view(v)));

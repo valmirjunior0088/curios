@@ -18,7 +18,7 @@ fn an_entry_that_describes_nothing_closes_no_program() {
 fn two_holes_held_to_one_type_report_the_implicit_a_reader_can_write() {
     // Each `Option/none()` leaves its payload type open, and `same` holds the two to one type: a pair of unsolved metavariables, which the completing term solves one as the other, the one left being the other call's. Nothing pins it, so the report names that implicit, never a rigid mismatch or an elaboration counter, and closes on writing it.
     let source = r#"
-        use /std/{Nat, Option, Io};
+        use /std/{Nat, Option, Io}
 
         let same(@A: Type, a: A, b: A) -> {} => ();
 
@@ -43,7 +43,7 @@ fn two_holes_held_to_one_type_report_the_implicit_a_reader_can_write() {
 fn an_implicit_a_bang_waits_on_is_reported_at_the_call_the_reader_wrote() {
     // `Proc/exit`'s result type is never pinned, and the `bind` the `!` is elaborated as waits on it: the completing term solves one of the two holes as the other, and leaves the one a report can name with a call the reader wrote, so the report closes on writing it there. The `bind` is no call to write into. Mutation-checked: leaving the younger hole whatever names it, the report names `/std/ops/Monad/bind`.
     let source = r#"
-        use /std/{print, Proc};
+        use /std/{print, Proc}
 
         let _ = Proc/exit(3)!;
         print("x")
@@ -61,7 +61,7 @@ fn an_implicit_a_bang_waits_on_is_reported_at_the_call_the_reader_wrote() {
 fn a_candidate_over_a_lambdas_binder_commits_and_leaves_the_implicit_to_its_own_report() {
     // `f`'s implicit meets `(n: Nat) -> Option(?X)` with `?X` never pinned and minted under the lambda's own binder. The function type binds that binder itself, so the candidate commits with `?X` riding in it, and the honest residue is the implicit nothing inferred, reported at its call.
     let source = r#"
-        use /std/{Nat, Option, Io};
+        use /std/{Nat, Option, Io}
 
         let f(@A: Type, a: A) -> {} => ();
 
@@ -84,8 +84,8 @@ fn a_candidate_over_a_lambdas_binder_commits_and_leaves_the_implicit_to_its_own_
 fn a_conversion_parked_under_refinements_notes_the_dependence() {
     // `Below/mk`'s proof checks against `Holds(?c < 0xD800)` — a match stuck on the unsolved index — and parks under the `code < 0xD800` arm's refinement. Nothing ever pins `?c`, so the survivor's report must say the goal was postponed and note the refinement dependence.
     let source = r#"
-        use /std/{Nat, Io};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Io}
+        use /std/Bool/{True, Holds}
 
         induct Below: (Nat) -> Prop
         | mk(@code: Nat, proof: Holds(code < 0xD800)): (code)
@@ -116,9 +116,9 @@ fn a_conversion_parked_under_refinements_notes_the_dependence() {
 fn a_metavariable_blocked_match_comparison_parks_until_the_index_lands() {
     // The proof argument is checked before anything pins `@b`, against `Holds(0 < Bytes/length(?b))` — a match stuck on the metavariable. The goal must park and discharge once the witness argument solves `?b`, in either argument order.
     let source = r#"
-        use /std/Str/{Valid};
-        use /std/{Nat, Byte, Bytes, Io};
-        use /std/Bool/{True, Holds};
+        use /std/Str/{Valid}
+        use /std/{Nat, Byte, Bytes, Io}
+        use /std/Bool/{True, Holds}
 
         let proof_first(@b: Bytes, nz: Holds(0 < Bytes/length(b)), w: Valid(b)) -> {} => ();
 
@@ -134,8 +134,8 @@ fn a_metavariable_blocked_match_comparison_parks_until_the_index_lands() {
 fn a_packed_literal_decomposes_against_its_folded_spine() {
     // The packed-literal view's acceptance shape: `raw(0x[])` folds to the literal `0x[1]`, so recovering the injectivity lemma's implicits needs `append(0x[], ?h) ≡ 0x[1]` and the concat suffix against the same literal — the length-directed decomposition, since no shape congruence relates `Bytes` to `BytesAppend`/`BytesConcat`.
     let source = r#"
-        use /std/{Byte, Bytes, Eq, Io};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Byte, Bytes, Eq, Io}
+        use /std/Bool/{True, False, Holds}
 
         let head_of(x: Bytes) -> Byte =>
             match x | 0x[] => 0 | 0x[h, .._] => h end;
@@ -170,8 +170,8 @@ fn a_packed_literal_decomposes_against_its_folded_spine() {
 fn a_dependent_result_action_auto_lifts_through_bang() {
     // `Future/new : (@A: Type) -> Io(Future(A))` names its binder in the result, so the auto-lift oracle can key it only by opening the declared telescope before reading the head. The `!` must insert the `Lift(Io, Try(Io, Io/Error))` embedding without an explicit `lift(...)`.
     let source = r#"
-        use /std/{Nat, Option, Io, Try};
-        use /std/Io/{Future};
+        use /std/{Nat, Option, Io, Try}
+        use /std/Io/{Future}
 
         let program() -> Try(Io, Io/Error, Nat) =>
             let f = Future/new()!;
@@ -188,7 +188,7 @@ fn a_dependent_result_action_auto_lifts_through_bang() {
 fn a_list_element_lambda_body_solves_against_the_element_metavariable() {
     // The root cause of `a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade`, reached another way: checked as a list element, `map`'s result metavariable reaches the lambda body's conversion still spelling solved metavariables whose spines carry out-of-scope binders, and the unmaterialized scope check refused the ground `Option(A)`.
     let source = r#"
-        use /std/{Option, Io};
+        use /std/{Option, Io}
 
         let probe(@A: Type, body: Io(A)) -> Io(Option(A)) =>
             Io/select([Io/bind(body, (a) => Io/pure(Option/some(a)))]);
@@ -202,8 +202,8 @@ fn a_list_element_lambda_body_solves_against_the_element_metavariable() {
 fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
     // `f`'s value type is pinned only by the later `Future/fill`, and the chain back to the `Future/new` type argument runs through solved metavariables whose spines carry the continuation binder. `solve` must materialize committed solutions before its scope analysis, or the ground candidate is refused for a name that only rides a solved spine.
     let source = r#"
-        use /std/{Option, Io, Nat};
-        use /std/Io/{Future};
+        use /std/{Option, Io, Nat}
+        use /std/Io/{Future}
         let probe() -> Io({}) =>
             let f = Future/new()!;
             let () = Future/fill(f, Option/some(1))!;
@@ -217,7 +217,7 @@ fn a_solved_metavariable_in_a_candidate_does_not_strand_the_wake_cascade() {
 fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
     // The diversion above applies only when written goals are *all* that holds a conversion up. Here the goal's congruence equation rides under a lambda binder — `f`'s implicit meets `(n: Nat) -> Eq()(?f(k), ?f(7))` whose metavariables were minted under that binder, so the containment exemption cannot commit the candidate and it postpones — and the survivor watches the goal and the implicit both, reporting as a postponement naming each by what it is: never by an id, which is elaboration state the reader cannot decode. The sides show every solved metavariable beside the open one — `?(k)`, not `?(?)` — because display materializes tolerantly.
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let f(@A : Type, a : A) -> {} => ();
         let stuck(k : Nat, h : Eq()(k, 7)) -> {} => f((n : Nat) => Eq/cong(?, h));
         /std/Io/pure(())
@@ -251,8 +251,8 @@ fn a_conversion_held_up_by_a_goal_and_an_implicit_still_reports_postponement() {
 fn lambda_argument_postpones_until_a_sibling_pins_its_domain() {
     // `with((pair) => pair.0, xs)`: the inserted implicit `?A` is the lambda's domain *and* `xs`'s element type, but `xs : List(?A)` is checked after the lambda. Elaboration must postpone the lambda (its domain is an unsolved metavar, and its body projects `pair.0`) until `xs` pins `?A`, then re-check it. Guards the lambda-domain arm of `blocked_on_metavar`; without it this fails "not a tuple". Checked at the type-check level — the inference is the point, not lowering. (`with` is local: the std maps take their collection first, which would pin `?A` before the lambda and vacate the scenario.)
     let source = r#"
-        use /std/{List};
-        use /std/{Nat};
+        use /std/{List}
+        use /std/{Nat}
         let with(@A : Type, @B : Type, f : (A) -> B, xs : List(A)) -> List(B) =>
             List/map(xs, f);
         let first(xs : List({ Nat, Nat })) -> List(Nat) =>
@@ -267,8 +267,8 @@ fn lambda_argument_postpones_until_a_sibling_pins_its_domain() {
 fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
     // `pick([], cat)`: the inserted implicit `?A` is the empty array's type *and* `combine`'s domain. The empty-array literal `[]` borrows its element type from the expected (check-only intro), so against the bare metavar `?A` it cannot elaborate. Elaboration must postpone it until the sibling `cat` grounds `?A := List(?T)`, then re-check — at which point the `List(Nat)` result pins `?T`. Exercises the array arm of `blocked_on_metavar`; without it this fails "type mismatch" eagerly. `cat` is declared here rather than taken from `/std` because concatenation is literal syntax, which cannot be passed as a value.
     let source = r#"
-        use /std/{List};
-        use /std/{Nat};
+        use /std/{List}
+        use /std/{Nat}
         let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
         let pick(@A : Type, fallback : A, combine : (A, A) -> A) -> A =>
             combine(fallback, fallback);
@@ -281,7 +281,7 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
 
     // With no sibling to ground the element type and no result type to pin it, the postponed `[]` re-checks against a bare metavar and is rejected — graceful degradation, no new acceptance.
     let unpinned = r#"
-        use /std/{List};
+        use /std/{List}
         let id(@A : Type, x : A) -> A => x;
         let bad = id([]);
         /std/Io/pure(())
@@ -294,8 +294,8 @@ fn empty_array_postpones_until_a_sibling_pins_its_element_type() {
 fn continuation_postpones_until_the_result_type_pins_its_codomain() {
     // A `!` region whose tail is `Parse/pure((x, x))` — a *bare tuplecheckable only against a known tuple type. The expected type reaches the tail solely through each bind's result metavar `?B`, which the turnaround solves *after* the continuation is checked. Elaboration must postpone the continuation lambda (its codomain `M(?B)` carries a result metavar) until `expect` grounds `?B` against the concrete `Parse(Bytes, { Byte, Byte })`, then re-check it. Guards the codomain arm of `blocked_on_metavar`; without it the tail fails "unexpected tuple where the unexpected tuple".
     let source = r#"
-        use /std/{Bytes, Parse};
-        use /std/{Byte};
+        use /std/{Bytes, Parse}
+        use /std/{Byte}
         let pair() -> Parse(Bytes, { Byte, Byte }) =>
             let x = Parse/bytes/byte()!;
             Parse/pure((x, x));
@@ -306,7 +306,7 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
 
     // The `expected_ground` gate: with no concrete result type to pin `?B`, the codomain stays a metavar, the continuation is *not* postponed, and the bare tuple is rejected — graceful degradation, no new acceptance. The unpinned region is an unannotated local lambda's body, whose result is inferred.
     let unpinned = r#"
-        use /std/{Parse};
+        use /std/{Parse}
         let bad = () =>
             let x = Parse/bytes/byte()!;
             Parse/pure((x, x));
@@ -320,8 +320,8 @@ fn continuation_postpones_until_the_result_type_pins_its_codomain() {
 fn closure_returning_a_bare_projection_lowers() {
     // A closure whose body *is* a tuple projection (`(pair) => pair.0`), handed to a higher-order function over an empty array, never constructs a tuple anywhere in the module — yet lowering must still emit the arity-1 tuple type the projection reads through. The wasm `Table` sizes its tuple types from the max arity it sees; scanning only tuple *constructions* would miss this projection-only arity and panic "`Table` lacks tuple type for arity `1`". Guards folding projection (`index + 1`) and prealloc arities into that scan.
     let source = r#"
-        use /std/{List};
-        use /std/{Nat};
+        use /std/{List}
+        use /std/{Nat}
         let mapped : List(Nat) = List/map(@{ Nat, Nat }, @Nat, [], (pair) => pair.0);
         /std/print(/std/Nat/to_str(List/length(mapped)))
     "#;
@@ -345,7 +345,7 @@ fn typeless_let_infers_a_literal_body() {
 fn typeless_let_binds_an_annotated_closure() {
     // The composite feature: a typeless local `let` binds an annotated closure. The closure's type is synthesized from its annotation (Infer-mode `elaborate_func`), the let's type is inferred from it, and `f(5)` checks and lowers all the way to wasm.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let subject : /std/Nat = let f = (x : Nat) => x;
         f(5);
         /std/Io/pure(())
@@ -358,7 +358,7 @@ fn typeless_let_binds_an_annotated_closure() {
 fn closure_annotation_must_match_the_expected_domain() {
     // In checking position the param annotation is verified against the expected function type's domain — a wrong annotation is a type mismatch.
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let f : (Nat) -> Nat = (x : Bool) => x;
         let subject : /std/Nat = f(5);
         /std/Io/pure(())
@@ -413,7 +413,7 @@ fn typecheck_accepts_a_well_typed_program() {
 #[test]
 fn a_family_applied_to_its_binder_is_solved_by_abstraction() {
     let source = r#"
-        use /std/{Bool, Nat, Option, Io};
+        use /std/{Bool, Nat, Option, Io}
 
         let fam_of(@G: (Nat) -> Type, g: (n: Nat) -> G(n)) -> Nat => 0;
         let fam(b: Bool) -> Type => Nat;
@@ -435,22 +435,22 @@ fn a_hole_nothing_solved_is_refused_where_its_term_is_written() {
     // A literal's element type and an omitted implicit are holes minted for a written term, and the report that nothing solved one stands at that term, in a declaration and in a program's tail alike. Placed by the occurrence the report's walk happens to meet, it stood at the declaration's label, a line its reader did not get wrong, and in a tail, which no declaration labels, at no place at all.
     for (source, line, term) in [
         (
-            "use /std/{Nat, Io};\nlet count: Nat =\n    let empty = [];\n    1;\nIo/pure(())\n",
+            "use /std/{Nat, Io}\nlet count: Nat =\n    let empty = [];\n    1;\nIo/pure(())\n",
             "let empty = [];",
             "[]",
         ),
         (
-            "use /std/{Nat, Option, Io};\nlet count: Nat =\n    let nothing = Option/none();\n    1;\nIo/pure(())\n",
+            "use /std/{Nat, Option, Io}\nlet count: Nat =\n    let nothing = Option/none();\n    1;\nIo/pure(())\n",
             "let nothing = Option/none();",
             "Option/none()",
         ),
         (
-            "use /std/{Io};\nlet empty = [];\nIo/pure(())\n",
+            "use /std/{Io}\nlet empty = [];\nIo/pure(())\n",
             "let empty = [];",
             "[]",
         ),
         (
-            "use /std/{Option, Io};\nlet nothing = Option/none();\nIo/pure(())\n",
+            "use /std/{Option, Io}\nlet nothing = Option/none();\nIo/pure(())\n",
             "let nothing = Option/none();",
             "Option/none()",
         ),

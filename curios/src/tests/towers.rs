@@ -65,7 +65,7 @@ fn a_sixty_line_bounded_tower_compiles() {
 /// Mutation-checked: with `reaches_description` (`curios-anf/src/optimize/evaluate/value.rs`) walking a constructor's payloads whether or not it has walked them before, neither program finishes compiling.
 #[test]
 fn a_closed_value_of_shared_parts_compiles_in_its_size() {
-    let tree = "use /std/{Nat, List, Io, Proc, print};
+    let tree = "use /std/{Nat, List, Io, Proc, print}
         induct Tree: pub Type | leaf() | node(left: Tree, right: Tree) end
         let first(tree: Tree) -> Nat => match tree | leaf() => 0 | node(_, _) => 1 end;";
 
@@ -108,7 +108,7 @@ fn a_towers_elaborated_rung_prints() {
 /// A mismatch over a tower reports: the type a sixty-line tower of pairs has is shown elided, where its print whole is one no report survives writing.
 #[test]
 fn a_mismatch_over_a_tower_reports() {
-    let mut source = String::from("use /std/{Nat};\n\nlet tower(n: Nat) -> Nat =>\n");
+    let mut source = String::from("use /std/{Nat}\n\nlet tower(n: Nat) -> Nat =>\n");
     chain(&mut source, "    ", "x", 60, "(n, n)", |before| {
         format!("({before}, {before})")
     });

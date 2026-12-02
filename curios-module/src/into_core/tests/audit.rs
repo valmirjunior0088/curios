@@ -48,7 +48,7 @@ fn a_public_name_in_a_private_module_is_told_of_the_module() {
             mod Inner
                 pub struct T : pub Type { Type }
             end
-            use Inner/{T};
+            use Inner/{T}
             pub let g(t : T) -> T => t;
         end
         Type
@@ -74,9 +74,9 @@ fn a_name_exported_into_a_private_module_is_told_of_that_one() {
                 mod Inner
                     pub struct T : pub Type { Type }
                 end
-                pub use Inner/{T};
+                pub use Inner/{T}
             end
-            use Outer/{T};
+            use Outer/{T}
             pub let g(t : T) -> T => t;
         end
         Type

@@ -1,6 +1,6 @@
-use /std/{Int, Bool, Eq, Ordering};
-use /std/ops/{Cmp, Ord};
-use /std/Bool/{True, False, Holds};
+use /std/{Int, Bool, Eq, Ordering}
+use /std/ops/{Cmp, Ord}
+use /std/Bool/{True, False, Holds}
 
 --- The order of the two.
 pub let ord(x: Int, y: Int) -> Ordering =>

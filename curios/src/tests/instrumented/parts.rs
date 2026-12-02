@@ -28,7 +28,7 @@ fn held_chain(depth: usize) -> String {
         .expect("a string takes a line");
     }
     fill!(
-        "use /std/{Nat};\n\nstruct R0: Type { go: (Nat) -> Nat }\n\nlet d0(e: (Nat) -> Nat) -> R0 => R0 { go = (k) => e(k) };\n\n${declarations}let _ = d${depth}((n) => n);\n/std/print(\"ok\")\n",
+        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n\nlet d0(e: (Nat) -> Nat) -> R0 => R0 { go = (k) => e(k) };\n\n${declarations}let _ = d${depth}((n) => n);\n/std/print(\"ok\")\n",
         declarations,
         depth,
     )
@@ -95,7 +95,7 @@ fn stored_chain(depth: usize) -> String {
     }
     let members = members.trim_end();
     fill!(
-        "use /std/{Nat};\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\nlet m0: R0 = R0 { go = (k) => k + m${depth}.size }\n${members};\n\n/std/print(Nat/to_str(m0.go(0)))\n",
+        "use /std/{Nat}\n\nstruct R0: Type { go: (Nat) -> Nat }\n${declarations}\nlet m0: R0 = R0 { go = (k) => k + m${depth}.size }\n${members};\n\n/std/print(Nat/to_str(m0.go(0)))\n",
         declarations,
         depth,
         members,

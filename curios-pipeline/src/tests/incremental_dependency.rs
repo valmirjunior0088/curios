@@ -19,9 +19,9 @@ const FILES: [(&str, &str); 5] = [
     ),
     (
         "a.crs",
-        "use /std/{Nat, Bool};\n\npub let y: Nat = /lib/b/x;\n\npub let z: Nat = 3;\n",
+        "use /std/{Nat, Bool}\n\npub let y: Nat = /lib/b/x;\n\npub let z: Nat = 3;\n",
     ),
-    ("b.crs", "pub use /lib/c/{x};\n"),
+    ("b.crs", "pub use /lib/c/{x}\n"),
     ("c.crs", "pub let x: /std/Nat = 1;\n"),
     ("d.crs", "pub let x: /std/Nat = 2;\n"),
 ];
@@ -33,7 +33,7 @@ fn a_standing_files_declaration_is_lowered_again_where_another_files_edit_moves_
     let compiled = compile_modules(&modules).expect("the unit compiles");
     let baseline = restored(&compiled);
 
-    fs::write(directory.join("b.crs"), "pub use /lib/d/{x};\n").expect("a fixture is rewritten");
+    fs::write(directory.join("b.crs"), "pub use /lib/d/{x}\n").expect("a fixture is rewritten");
     let incremental = recompile_modules(&read_from("lib", &directory), &baseline).unwrap();
     let whole = compile_modules(&read_from("lib", &directory)).unwrap();
 
@@ -96,15 +96,15 @@ fn a_file_no_edit_reached_keeps_what_its_declarations_read_without_asking_them()
 }
 
 /// A unit `/dep` and a unit `/lib` after it: `twice` and `bound` read a signature of `/dep`, `two` unfolds `double`, and `unrelated` reads nothing of it.
-const DEPENDENCY: &str = "use /std/{Nat};
+const DEPENDENCY: &str = "use /std/{Nat}
 
 pub let double(n: Nat) -> Nat => n + n;
 
 pub let limit: Nat = 4;
 ";
 
-const DEPENDENT: &str = "use /std/{Nat, Eq};
-use /dep/{double, limit};
+const DEPENDENT: &str = "use /std/{Nat, Eq}
+use /dep/{double, limit}
 
 pub let twice: Nat = double(2);
 
@@ -207,9 +207,9 @@ fn what_a_unit_records_of_another_follows_what_its_declarations_read_now() {
 /// What [`UNTAKEN`] holds of another unit: `f` names `/dep`'s `spin` in the arm no reduction takes, and `spin` is made total in `/dep`.
 #[test]
 fn a_definition_partial_only_through_another_units_name_in_an_untaken_arm_turns_total_with_it() {
-    let dependency = "use /std/{Nat};\n\npub let spin(n: Nat) -> Nat => spin(n);\n";
-    let dependent = "use /std/{Nat};
-use /dep/{spin};
+    let dependency = "use /std/{Nat}\n\npub let spin(n: Nat) -> Nat => spin(n);\n";
+    let dependent = "use /std/{Nat}
+use /dep/{spin}
 
 pub let f: Nat =
     match true
@@ -237,7 +237,7 @@ end
 ";
 
 /// `/lib` ties `Knot` through `/dep`'s `Wrap`.
-const KNOT: &str = "use /dep/{Wrap};
+const KNOT: &str = "use /dep/{Wrap}
 
 pub induct Knot: pub Type
 | knot(w: Wrap(Knot))
@@ -284,8 +284,8 @@ fn a_family_turned_negative_through_one_it_holds_is_composed_through_as_a_whole_
 /// Mutation-checked: with every erased form of a unit that moved taken to be the one an evaluation ran, `twice` is stored as the `4` it computed over the `/dep` that is gone.
 #[test]
 fn a_dependency_given_another_body_reaches_the_value_computed_over_it() {
-    let dependency = "use /std/{Nat};\n\npub let double(n: Nat) -> Nat => n + n;\n";
-    let dependent = "use /std/{Nat};\nuse /dep/{double};\n\npub let twice: Nat = double(2);\n";
+    let dependency = "use /std/{Nat}\n\npub let double(n: Nat) -> Nat => n + n;\n";
+    let dependent = "use /std/{Nat}\nuse /dep/{double}\n\npub let twice: Nat = double(2);\n";
     let before = unit_after("dep", dependency, &[]);
     let baseline = unit_after("lib", dependent, &[&before]);
     let moved = unit_after("dep", &dependency.replace("n + n", "n + n + 1"), &[]);

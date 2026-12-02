@@ -16,7 +16,7 @@ fn converts_a_function_and_a_record_with_their_expansions() {
 fn an_expansion_that_drops_its_binder_is_not_eta() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let dropped(g : (Nat) -> Nat) -> Eq()((x : Nat) => g(x), g) => Eq/refl();
 
@@ -35,7 +35,7 @@ fn an_expansion_that_drops_its_binder_is_not_eta() {
 fn an_expansion_that_swaps_its_components_is_not_eta() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let swapped(p : {Nat, Nat}) -> Eq()((p.0, p.1), p) => Eq/refl();
 
@@ -62,7 +62,7 @@ fn a_literals_eta_holds_where_no_type_directs_it() {
 fn an_expansion_that_drops_its_binder_is_not_eta_in_an_arm() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         let dropped(b : Bool, g : (Nat) -> Nat)
             -> Eq()(match b | true => (x : Nat) => g(x + 0) | false => g end,
@@ -84,7 +84,7 @@ fn an_expansion_that_drops_its_binder_is_not_eta_in_an_arm() {
 fn an_expansion_that_swaps_its_components_is_not_eta_in_an_arm() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         let swapped(b : Bool, p : {Nat, Nat})
             -> Eq()(match b | true => (p.0, p.1) | false => p end,
@@ -117,7 +117,7 @@ fn a_literals_eta_is_taken_against_a_stuck_elimination() {
 fn a_tuple_that_swaps_a_stuck_eliminations_components_is_not_its_eta() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         let apart(b : Bool, c : Bool, p : {Nat, Nat}, q : {Nat, Nat})
             -> Eq(@({Nat, Nat}))(
@@ -147,7 +147,7 @@ fn a_tuple_that_swaps_a_stuck_eliminations_components_is_not_its_eta() {
 fn a_struct_that_swaps_a_stuck_eliminations_fields_is_not_its_eta() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         struct Record: pub Type { a: Nat, b: Nat }
 
@@ -202,7 +202,7 @@ fn two_struct_literals_compare_their_function_fields() {
 fn two_distinct_recursions_do_not_convert() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let f(n : Nat) -> Nat =>
             match n
             | 0 => 0
@@ -230,8 +230,8 @@ fn two_distinct_recursions_do_not_convert() {
 fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Nat}
+        use /std/Bool/{Holds, True, False}
 
         struct S: pub Type { @k: Nat, u: {} }
 
@@ -257,7 +257,7 @@ fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
 fn a_record_holding_itself_through_a_functions_result_is_refused() {
     let control = control(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         struct Lazy(A: Type): Type { get: () -> A }
 
@@ -298,7 +298,7 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
     // A function that answers none of its arguments holds nothing, whatever it builds of itself: a `Tup(n)` holds a number and a shorter `Tup`, and no `Vect`.
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Tup(n: Nat) -> Type =>
             match n
@@ -315,7 +315,7 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
 
     let control = control(
         r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
 
         let Wind(n: Nat, X: Type) -> Type =>
             match n
@@ -341,7 +341,7 @@ fn a_record_holding_itself_through_a_recursive_function_of_types_is_refused() {
 fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
     control(
         r#"
-        use /std/{Bool, Eq, Nat};
+        use /std/{Bool, Eq, Nat}
 
         let expansion(c : Bool, n : Nat)
             -> Eq(@({Nat, Nat}))(
@@ -374,8 +374,8 @@ fn a_local_recursions_stuck_call_is_its_expansion_in_an_arm() {
 fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
     control(
         r#"
-        use /std/{Eq, Nat};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat}
+        use /std/Bool/{Holds}
 
         induct Pair: Type
         | two(a: Holds(0 < 1), b: Holds(0 < 1))
@@ -412,7 +412,7 @@ fn a_local_recursions_stuck_call_types_the_arms_of_its_elimination() {
 fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
     let control = control(
         r#"
-        use /std/{Bool, Eq, Option};
+        use /std/{Bool, Eq, Option}
 
         struct P: Type { x: Bool, y: Bool }
 
@@ -461,8 +461,8 @@ fn a_chain_through_a_struct_whose_fields_guards_fix_converts() {
 fn a_chain_through_what_guards_fix_converts_in_an_arm() {
     let control = control(
         r#"
-        use /std/{Bool, Eq, Nat};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Eq, Nat}
+        use /std/Bool/{Holds}
 
         struct P: Type { x: Bool, y: Bool }
 
@@ -564,7 +564,7 @@ fn a_chain_through_what_guards_fix_converts_in_an_arm() {
 fn a_value_at_a_type_only_its_arm_reveals_is_no_unit_there() {
     let control = control(
         r#"
-        use /std/{Eq, Nat, Option};
+        use /std/{Eq, Nat, Option}
 
         let Sel(A: Type, maybe: Option(Nat)) -> Type =>
             match maybe | some(_) => A | none() => Nat end;
@@ -602,8 +602,8 @@ fn a_value_at_a_type_only_its_arm_reveals_is_no_unit_there() {
 fn two_calls_apart_in_a_proof_are_one_where_an_arm_reveals_their_type() {
     control(
         r#"
-        use /std/{Eq, Nat, Option};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, Option}
+        use /std/Bool/{Holds}
 
         let Sel(A: Type, maybe: Option(Nat)) -> Type =>
             match maybe | some(_) => A | none() => Nat end;

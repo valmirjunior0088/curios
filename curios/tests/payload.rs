@@ -246,7 +246,7 @@ fn code(index: &str) -> String {
 }
 
 /// `app`'s library: `f` matches on `dep`'s `Code(X)` and adds to `x`, which checks while `big` fixes the index at `/std/Nat` and is refused once it fixes it at `/std/Bool`, which adds to nothing. A test beside it, so a test run has one to run.
-const ON_CODE: &str = "use /dep/{Code};
+const ON_CODE: &str = "use /dep/{Code}
 
 pub let f(X: Type, c: Code(X), x: X) -> X =>
     match c

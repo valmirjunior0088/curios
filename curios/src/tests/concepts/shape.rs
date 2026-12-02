@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_concept_resolves_on_a_tuple_value() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -24,7 +24,7 @@ fn a_concept_resolves_on_a_tuple_value() {
 #[test]
 fn a_labeled_goal_does_not_reach_the_positional_witness() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -45,7 +45,7 @@ fn a_labeled_goal_does_not_reach_the_positional_witness() {
 fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
     let report = error(
         r#"
-        use /std/{Nat, Bool, print};
+        use /std/{Nat, Bool, print}
         let z: {x: Nat, y: Nat} = (x = 1, y = 2);
         print(Bool/to_str(z == z))
         "#,
@@ -62,7 +62,7 @@ fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
 #[test]
 fn a_later_declared_tuple_witness_serves_an_earlier_use() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -80,7 +80,7 @@ fn a_later_declared_tuple_witness_serves_an_earlier_use() {
 #[test]
 fn the_unit_type_is_a_key() {
     let source = r#"
-        use /std/{Str};
+        use /std/{Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -97,7 +97,7 @@ fn the_unit_type_is_a_key() {
 #[test]
 fn a_constructor_whose_body_is_a_tuple_type_is_keyed() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         let Pair(A: Type) -> Type => {Nat, A};
         pub concept Fun(M: (Type) -> Type): pub Type {
             name() -> Str,
@@ -115,7 +115,7 @@ fn a_constructor_whose_body_is_a_tuple_type_is_keyed() {
 #[test]
 fn a_variable_head_is_still_not_a_key() {
     let source = r#"
-        use /std/{Str};
+        use /std/{Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -135,7 +135,7 @@ fn a_variable_head_is_still_not_a_key() {
 fn a_witness_keyed_on_a_function_type_cannot_be_keyed() {
     let error = error(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         concept Tag(A: Type): Type {
             name() -> Str,
         }

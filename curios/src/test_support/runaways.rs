@@ -174,7 +174,7 @@ pub fn runaway(shape: Runaway) -> String {
     };
 
     fill!(
-        "use /std/{${imports}};\n\n${definitions}\n\n${claim} Eq/refl();\n\n${reader}Io/pure(())\n",
+        "use /std/{${imports}}\n\n${definitions}\n\n${claim} Eq/refl();\n\n${reader}Io/pure(())\n",
         imports,
         definitions,
         claim,

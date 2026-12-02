@@ -10,7 +10,7 @@ use {crate::test_support::*, curios_native::test_support::*};
 #[test]
 fn an_inferred_implicit_does_not_break_a_refinement_key() {
     let source = r#"
-        use /std/{Eq, Bool, Nat, Str};
+        use /std/{Eq, Bool, Nat, Str}
 
         concept Pred(A : Type) : pub Type {
             test(A, Bool) -> Bool,
@@ -38,7 +38,7 @@ fn an_inferred_implicit_does_not_break_a_refinement_key() {
 #[test]
 fn a_matched_payload_converts_against_the_value_it_carried() {
     let source = r#"
-        use /std/{Nat, Option, Eq};
+        use /std/{Nat, Option, Eq}
 
         induct L(V : Type) : Type
         | nil()
@@ -60,7 +60,7 @@ fn a_matched_payload_converts_against_the_value_it_carried() {
 #[test]
 fn a_matched_payload_still_refuses_a_false_equation() {
     let source = r#"
-        use /std/{Nat, Option, Eq};
+        use /std/{Nat, Option, Eq}
 
         induct L(V : Type) : Type
         | nil()
@@ -89,7 +89,7 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
     let (system, io) = MockHost::builder().stdin_lines(["A"]).build();
     run_text(
         r#"
-        use /std/{Byte, Bytes, Nat, Option, Str, Io, Try, Proc};
+        use /std/{Byte, Bytes, Nat, Option, Str, Io, Try, Proc}
 
         induct L : Type
         | stop(Nat)
@@ -131,8 +131,8 @@ fn an_immediate_arm_payload_survives_arithmetic_in_a_loop() {
 fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
     let literal = error(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         induct Tag: (Nat) -> Type
         | zero(): (0)
         | other(n: Nat): (n + 1)
@@ -153,7 +153,7 @@ fn an_error_in_an_arm_the_indices_rule_out_says_the_arm_may_be_left_out() {
 
     let variable = error(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         induct Two: (a: Nat, b: Nat) -> Type
         | mk(): (0, 1)
         end

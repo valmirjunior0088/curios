@@ -31,7 +31,7 @@ fn vec_cons_with_nat_succ() {
 fn indexed_vec_append_executes() {
     // A goal naming an index, *executed*: `append`'s goal names the length index (`Vec(T)(Nat/add(n, m))`), the `cons` arm meets it through the definitional successor-peeling of `Nat/add`, and the implicit index arguments of the recursive call are solved to the arm's *first* binder. Running (not just compiling) guards the zonk realignment of multi-binder arm scopes: with the in-group order flipped, the solved indices would silently reference the wrong binder and the program would trap at runtime.
     let source = r#"
-        use /std/{Nat, Bytes, Io};
+        use /std/{Nat, Bytes, Io}
         induct Vec(T : Type) : (n : Nat) -> Type
         | nil() : (0)
         | cons(@m : Nat, x : T, xs : Vec(T)(m)) : (Nat/succ(m))
@@ -62,7 +62,7 @@ fn indexed_vec_append_executes() {
 #[test]
 fn a_packed_concatenation_is_its_parts_across_the_immediate_envelope() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Bool, Str, Option, Io};
+        use /std/{Nat, Byte, Bytes, Bool, Str, Option, Io}
 
         let front(b: Bytes) -> Bytes =>
             match b | 0x[] => 0x[] | 0x[h, ..t] => 0x[h, ..front(t)] end;
@@ -157,7 +157,7 @@ fn a_packed_run_extended_in_place_reads_as_it_was_written() {
 #[test]
 fn a_run_whose_payload_holds_room_crosses_to_a_host_as_its_run() {
     let source = r#"
-        use /std/{Bytes, Io, Try, Proc};
+        use /std/{Bytes, Io, Try, Proc}
 
         let settled(run: Bytes) -> Bytes =>
             Bytes/xor(run, Bytes/replicate(Bytes/length(run), 0x00));

@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn let_bound_unit_effect_survives_erasure() {
     // `{}` is unit, not a prop, so it is kept — a unit-typed effect must run after erasure. `/std/print` returns `{}`; binding its first call to an unused `let` must not drop the "a" write. Guards that the empty tuple stays runtime content (the `Sort::of` empty-tuple-is-`Type` rule).
     let source = r#"
-        use /std/{Io};
+        use /std/{Io}
         let entry() -> /std/Io({}) =>
             let first = /std/print("a")!;
             /std/print("b");
@@ -19,7 +19,7 @@ fn let_bound_unit_effect_survives_erasure() {
 fn erased_param_unused_is_accepted() {
     // A type-valued parameter erases (sort-driven), yet at runtime the call still behaves normally — the dropped argument never affects the relevant result.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let f : (T : Type, m : Nat) -> Nat = (T, m) => m;
         let r : Nat = f(Nat, 3);
         let entry() -> /std/Io({}) =>
@@ -34,7 +34,7 @@ fn erased_param_unused_is_accepted() {
 fn erased_param_is_dropped_at_runtime() {
     // Sort-driven erasure drops type/proof binders and their arguments. `g`'s type-valued `n` does not exist at runtime, yet `g` passes it to `h`'s type-valued `m`. This runs ONLY if both the parameter and the argument are dropped — otherwise `h(n)` would reference a variable that erase removed from `g`, a dangling runtime reference.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let h : (m : Type) -> Nat = (m) => 0;
         let g : (n : Type) -> Nat = (n) => h(n);
         let r : Nat = g(Nat);
@@ -50,7 +50,7 @@ fn erased_param_is_dropped_at_runtime() {
 fn erased_struct_field_collapses_to_bare_value() {
     // A record with a type-valued field is a newtype — the erasable field is dropped and the struct collapses to its single relevant field (bare `Nat` here). `make` fills the erasable `ghost` with its own type-valued `n`, which only works if both are dropped. Projecting `.val` off the collapsed record must still yield `val`, not `ghost`.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         struct Wrap : pub Type { val : Nat, ghost : Type }
         let make : (n : Type) -> Wrap = (n) => Wrap { val = 5, ghost = n };
         let r : Nat = make(Nat).val;
@@ -65,7 +65,7 @@ fn erased_struct_field_collapses_to_bare_value() {
 #[test]
 fn char_and_str_certificates_erase_to_their_existing_carriers() {
     let source = r#"
-        use /std/{Char, Str};
+        use /std/{Char, Str}
         let certificates = (Char/to_nat('😀'), Str/to_bytes("é😀"));
         /std/Io/pure(())
         "#;
@@ -84,7 +84,7 @@ fn char_and_str_certificates_erase_to_their_existing_carriers() {
 fn erased_tuple_field_is_a_subset_type() {
     // The anonymous Σ form of the same idea: `(val : Nat, Type)` is a subset type whose type-valued witness is dropped, collapsing to the bare relevant field. Here `make` puts its type-valued `n` in the erasable second field.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let make : (n : Type) -> { val : Nat, Type } = (n) => (5, n);
         let r : Nat = make(Nat).0;
         let entry() -> /std/Io({}) =>
@@ -99,7 +99,7 @@ fn erased_tuple_field_is_a_subset_type() {
 fn erased_definition_param_is_dropped_at_runtime() {
     // The def-form sugar `let f(n : Type) -> R => body`: `g`'s type-valued `n` is dropped and passed to `h`'s type-valued `m` (runs only if both are dropped).
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let h(m : Type) -> Nat => 0;
         let g(n : Type) -> Nat => h(n);
         let r : Nat = g(Nat);
@@ -115,7 +115,7 @@ fn erased_definition_param_is_dropped_at_runtime() {
 fn erased_inductive_payload_is_dropped_at_runtime() {
     // A type-valued constructor payload field erases — dropped from the runtime variant tuple. `make` fills the erasable `ghost` with its own type-valued `n` (runs only if both are dropped); the match binds only the relevant `val`, so its projection must skip the absent field.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         induct Boxed : Type
         | box(ghost : Type, val : Nat)
         end
@@ -136,8 +136,8 @@ fn erased_inductive_payload_is_dropped_at_runtime() {
 #[test]
 fn erased_void_discharges_to_relevant_result() {
     let source = r#"
-        use /std/{Io};
-        use /std/Bool/{False};
+        use /std/{Io}
+        use /std/Bool/{False}
         let absurd(@A : Type, c : False) -> A => match c end;
         let direct(@A : Type, c : False) -> A => match c end;
         let via_absurd(@A : Type, c : False) -> A => absurd(c);
@@ -151,7 +151,7 @@ fn erased_void_discharges_to_relevant_result() {
 fn erased_indexed_relevant_repro() {
     // A type-indexed inductive whose payload is type-valued (sort-erased): the index binder `m : Type` is dropped, yet `Box(m)` stays a well-formed type.
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         induct Box : (n : Type) -> Type
         | mk(x : Type) : (x)
         end
@@ -172,8 +172,8 @@ fn erased_indexed_relevant_repro() {
 #[test]
 fn erased_index_in_type_valued_arg() {
     let source = r#"
-        use /std/{Nat, Io};
-        use /std/Bool/{False};
+        use /std/{Nat, Io}
+        use /std/Bool/{False}
         induct Box : (n : Type) -> Type
         | mk(x : Type) : (x)
         end
@@ -191,7 +191,7 @@ fn a_dependent_proof_payload_leaves_its_constructor_a_bare_tag() {
     // The declaration mask and the application walk agree that a `(P: Prop, proof: P)` payload pair drops: the construction carries no arguments, and the emitted module verifies.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
         pub induct Box: pub Type
         | theorem(P: Prop, proof: P)
         | other(Nat)
@@ -211,8 +211,8 @@ fn a_kept_field_survives_beside_a_dependent_proof_payload() {
     // Declaration arity one, application arity one: the proposition and its proof drop on both sides of the seam while the `Nat` rides through.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Io};
-        use /std/Bool/{True};
+        use /std/{Nat, Str, Io}
+        use /std/Bool/{True}
         pub induct Rec: pub Type
         | mixed(n: Nat, @P: Prop, proof: P)
         end
@@ -228,7 +228,7 @@ fn a_function_of_only_proofs_is_called_with_nothing() {
     // A signature every parameter of which erases has runtime arity zero, and its call sites agree.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
         pub induct Box: pub Type
         | tag()
         end
@@ -245,8 +245,8 @@ fn a_function_of_only_proofs_is_called_with_nothing() {
 fn a_proof_valued_function_in_a_kept_slot_erases_and_runs() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Str}
+        use /std/Bool/{True, Holds}
         let app(P: (Nat) -> Prop, f: (k: Nat) -> P(k), n: Nat) -> P(n) => f(n);
         let pf(n: Nat) -> Holds(n <= n) => app((k) => Holds(k <= k), (k) => True/qed(), n);
         let _: Holds(3 <= 3) = pf(3);

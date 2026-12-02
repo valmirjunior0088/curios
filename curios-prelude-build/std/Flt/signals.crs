@@ -1,7 +1,7 @@
-use /std/{Flt, Nat, Int, Bool, List, Vec};
-use /std/Flt/{Rounding, Exceptions, rounded, exact, reduction};
-use /std/Flt/internal/{Dyadic};
-use /std/Bool/{True};
+use /std/{Flt, Nat, Int, Bool, List, Vec}
+use /std/Flt/{Rounding, Exceptions, rounded, exact, reduction}
+use /std/Flt/internal/{Dyadic}
+use /std/Bool/{True}
 
 --- Only the invalid operation.
 let invalid: Exceptions =

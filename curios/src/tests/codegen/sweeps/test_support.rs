@@ -1,7 +1,7 @@
 //! Runtime-dependent consumers of the optimizer's five snapshot sweeps.
 
 pub const JUMPS: &str = r#"
-use /std/{Nat, Bool, Option, List, Proc};
+use /std/{Nat, Bool, Option, List, Proc}
 let walk(n: Nat, acc: Nat) -> Nat =>
     match n
     | 0 => acc
@@ -19,7 +19,7 @@ entry()
 "#;
 
 pub const WORKERS: &str = r#"
-use /std/{Nat, List, Proc};
+use /std/{Nat, List, Proc}
 let left(n: Nat, pair: {Nat, Nat}) -> Nat =>
     match n | 0 => pair.0 + pair.1 | k + 1 => left(k, (pair.1, (pair.0 + pair.1) % 65537)) + 1 end;
 let right(n: Nat, pair: {Nat, Nat}) -> Nat =>
@@ -31,7 +31,7 @@ entry()
 "#;
 
 pub const UNCURRY_INDEPENDENT: &str = r#"
-use /std/{Nat, List, Proc};
+use /std/{Nat, List, Proc}
 let left(n: Nat) -> (Nat) -> Nat =>
     match n
     | 0 => (s) => (s * 7 + 13) % 30011
@@ -57,7 +57,7 @@ entry()
 "#;
 
 pub const CALLS: &str = r#"
-use /std/{Nat, List, Proc};
+use /std/{Nat, List, Proc}
 induct Side: Type | left(Nat) | right(Nat) end
 let left(side: Side) -> Nat =>
     let a = match side | left(x) => x | right(x) => x + 1 end;
@@ -88,7 +88,7 @@ entry()
 "#;
 
 pub const SCCS: &str = r#"
-use /std/{Nat, List, Proc};
+use /std/{Nat, List, Proc}
 let walk(op: (Nat) -> Nat, n: Nat, acc: Nat) -> Nat =>
     match n | 0 => acc | k + 1 => op(walk(op, k, (acc + n) % 65537)) end;
 let up(n: Nat) -> Nat => (n + 1) % 65537;

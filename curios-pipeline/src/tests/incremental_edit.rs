@@ -60,7 +60,7 @@ fn an_edited_body_reaches_the_value_computed_over_it() {
 /// Mutation-checked: with the items that read an item erased again marked and theirs not, `c` is stored as the value it computed over `b`'s old form.
 #[test]
 fn an_edited_value_reaches_a_value_computed_over_one_computed_over_it() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub let a: Nat = 1;
 
@@ -87,7 +87,7 @@ pub let unrelated: Nat = 7;
 /// An edited body reaches the declaration that unfolded it: `two` is checked by computing `double(1)`, so what it asked of `double`'s body is answered another way, and it is elaborated again. `four` reads `two` by its signature, which came out as it was, and is reused: the edit stops where what it changed was read.
 #[test]
 fn an_edited_body_reaches_the_declaration_that_unfolded_it_and_stops_there() {
-    let base = "use /std/{Nat, Eq};
+    let base = "use /std/{Nat, Eq}
 
 pub let double(n: Nat) -> Nat => n + n;
 
@@ -137,7 +137,7 @@ fn a_renamed_parameter_is_elaborated_again_with_its_dependents() {
 /// A signature handed to a dependent carries its binders' names into the dependent's own term — `same(f)` is elaborated to `same(@(base: Nat, exp: Nat) -> Nat, f)` — so the dependent is stored anew when they are renamed.
 #[test]
 fn a_renamed_parameter_reaches_the_dependent_that_was_handed_its_signature() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub let f(base: Nat, exp: Nat) -> Nat => base;
 
@@ -193,7 +193,7 @@ fn a_renamed_item_leaves_no_entry_under_its_old_name() {
 /// A moved declaration changes the lowering's order and nothing about any item, so everything is reused.
 #[test]
 fn an_item_moved_past_another_reuses_every_item() {
-    let moved = "use /std/{Nat};
+    let moved = "use /std/{Nat}
 
 pub let unrelated: Nat = 7;
 
@@ -218,7 +218,7 @@ pub let twice: Nat = double(2);
 /// A witness is named by what it witnesses, so one written ahead of another renames nothing: the witness after it and the declaration that resolves through that one are reused. Named by its place among its module's witnesses, the second would be another name once one is written ahead of it, and `measured`, whose term names it, would be elaborated again.
 #[test]
 fn a_witness_written_ahead_of_another_leaves_its_dependents_reused() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub concept Measured(A: Type): pub Type {
     measure(A) -> Nat,
@@ -254,7 +254,7 @@ pub let measured: Nat = Measured/measure(2);
 /// A struct literal names its declaration in the registry rather than by a variable, so an item building one asked for the declaration's entry, and is elaborated again where the entry came out another way.
 #[test]
 fn an_edited_struct_recompiles_the_items_that_construct_it() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub struct Box: pub Type { value: Nat }
 
@@ -284,7 +284,7 @@ pub let unrelated: Nat = 7;
 /// Mutation-checked: with a former's kind compared entry and all, `length` is elaborated again.
 #[test]
 fn a_type_former_elaborated_again_to_what_it_was_keeps_what_read_it() {
-    let base = "use /std/{Nat, Option};
+    let base = "use /std/{Nat, Option}
 
 pub let Same(T: Type) -> Type => T;
 
@@ -318,7 +318,7 @@ pub let length(_chain: Chain) -> Nat => 0;
 /// A family elaborated again to the entry it had keeps what read its constructors: `Chain` holds itself through `Wrapped`, so respelling `Wrapped`'s body elaborates `Chain` again, to the entry the baseline holds, and `first`, which reads its constructor `stop`, and `count`, which matches on `link`, are reused, a constructor being its family's by construction and every part of it read off the entry. A reader whose term writes `link`'s payload, by its own type or an argument solved to `link`'s type, reads `Wrapped` itself. Its twin edits `link`'s payload, which moves the family's entry, and `first` is elaborated again: a reader of a constructor reads its family too, so a moved entry reaches it whatever the constructor's note says.
 #[test]
 fn a_family_elaborated_again_to_its_entry_keeps_what_read_its_constructors() {
-    let base = "use /std/{Nat, Bool, Option};
+    let base = "use /std/{Nat, Bool, Option}
 
 pub let Same(T: Type) -> Type => T;
 
@@ -370,8 +370,8 @@ pub let count(c: Chain) -> Nat =>
 /// A field's mark is part of its declaration: hiding a field changes what a literal of the structure writes and what a position counts. An edit that moves the mark and nothing else therefore recompiles the items that read the structure, against the declaration as it now stands.
 #[test]
 fn an_edit_that_moves_a_fields_mark_alone_recompiles_the_items_that_read_the_struct() {
-    let base = "use /std/{Nat};
-use /std/Bool/{Holds};
+    let base = "use /std/{Nat}
+use /std/Bool/{Holds}
 
 pub struct Positive: pub Type { n: Nat, ok: Holds(0 < n) }
 
@@ -396,7 +396,7 @@ pub let unrelated: Nat = 7;
 // A family's variance composes through the families it holds, so an edit that turns one of their levels invariant moves the vector of every family that reaches it. Such a family mentions the edited declaration, so it is elaborated again with the items that read its entry, and the recompile carries the vector a whole compile does.
 #[test]
 fn an_edit_that_moves_a_familys_variance_recompiles_the_families_that_hold_it() {
-    let base = "use /std/{Nat, Eq};
+    let base = "use /std/{Nat, Eq}
 
 pub induct Wrap(A: Type): pub Type
 | wrap(a: A)
@@ -430,8 +430,8 @@ pub let unrelated: Nat = 7;
 /// A witness declared where none stood reaches the declaration that asked: `boxed` checks a call at `Box(Nat)`, so it asked whether `Box` is a monad's head, to embed the call where it is, and was told no. It is elaborated again once the unit declares `Monad(Box)`, and a declaration that never asked is reused.
 #[test]
 fn a_witness_declared_where_none_stood_reaches_the_declaration_that_asked() {
-    let base = "use /std/{Nat};
-    use /std/ops/{Monad};
+    let base = "use /std/{Nat}
+    use /std/ops/{Monad}
 
 pub struct Box(A: Type): pub Type { value: A }
 
@@ -467,7 +467,7 @@ pub mod b
     pub let x: /std/Nat = 2;
 end
 
-use /lib/a/{x};
+use /lib/a/{x}
 
 pub let y: /std/Nat = x;
 
@@ -479,7 +479,7 @@ pub let z: /std/Nat = 3;
 /// Mutation-checked: kept by its text alone, `y` goes on naming `/lib/a/x`, and the unit is not the one a whole compile stores.
 #[test]
 fn a_declaration_is_lowered_again_where_a_name_it_wrote_resolves_elsewhere() {
-    let edited = SHADOWED.replace("use /lib/a/{x};", "use /lib/b/{x};");
+    let edited = SHADOWED.replace("use /lib/a/{x}", "use /lib/b/{x}");
     let baseline = unit_of(SHADOWED);
 
     let incremental = recompile_over(&edited, &baseline).unwrap();
@@ -518,7 +518,7 @@ fn a_declaration_written_between_two_others_leaves_their_lowerings_kept() {
 }
 
 /// `longs` reads `Row`'s field types and `item`'s signature, both of which name `Item`, in a list literal whose element type is still to be solved.
-const TWO_NEIGHBOURS: &str = "use /std/{Str, List};
+const TWO_NEIGHBOURS: &str = "use /std/{Str, List}
 
 pub struct Item: pub Type {
     name: Str,

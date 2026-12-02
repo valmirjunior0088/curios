@@ -8,7 +8,7 @@ use {
 
 /// The program under test: it reads `x y` pairs separated by `;` from its one line of input, so no operand is a literal a folder could reach, and prints one line of results per pair, in the order [`expected`] lists them.
 const PROGRAM: &str = r#"
-use /std/{Str, Nat, Int, Flt, Byte, Bytes, List, Option, Bool, Io, print};
+use /std/{Str, Nat, Int, Flt, Byte, Bytes, List, Option, Bool, Io, print}
 
 let int(s: Str) -> Int =>
     Option/unwrap_or(Int/of_str(s), +0);

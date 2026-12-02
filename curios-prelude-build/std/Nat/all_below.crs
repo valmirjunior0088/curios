@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, Eq, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool, Eq, prove}
+use /std/Bool/{True, Holds}
 
 --- Whether `p` accepts every number below `k`.
 ---

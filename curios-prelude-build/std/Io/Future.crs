@@ -1,6 +1,6 @@
-use /std/{Option, Box, Io};
-use /std/Io/{Latch};
-use /std/internal/{on_tripped, until};
+use /std/{Option, Box, Io}
+use /std/Io/{Latch}
+use /std/internal/{on_tripped, until}
 
 --- A value filled once and read as often as asked: the value in a box, empty until the filling, beside the latch the filling trips for whatever waits on it.
 pub struct Future(A: Type): Type {

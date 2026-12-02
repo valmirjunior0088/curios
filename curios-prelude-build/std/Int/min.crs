@@ -1,7 +1,7 @@
-pub use /sys/Int/{min};
+pub use /sys/Int/{min}
 
-use /std/{Nat, Int, Eq};
-use /std/Bool/{Holds};
+use /std/{Nat, Int, Eq}
+use /std/Bool/{Holds}
 
 -- An operand beside itself raised by a natural, where the comparison decides which is the lesser by comparing preimages; a law instantiates one at the natural its hypothesis makes of a difference, and the instance reduces to the equation the law concludes.
 let raised(a: Int, n: Nat) -> Eq()(min(a, a + Nat/to_int(n)), a) =>

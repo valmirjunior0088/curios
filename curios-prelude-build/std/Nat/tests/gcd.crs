@@ -1,7 +1,7 @@
 -- The greatest common divisor where a type mentions it, at a zero, a one and equal operands, and coprimality with Euclid's lemma and the reduced fraction it serves.
-use /std/{Nat, Eq, Option, Test};
-use /std/Nat/{Divides, Gcd, Coprime};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq, Option, Test}
+use /std/Nat/{Divides, Gcd, Coprime}
+use /std/Bool/{Holds}
 
 let _a_type_computes_a_greatest_common_divisor: Eq()(Nat/gcd(1071, 462), 21) =
     Eq/refl();

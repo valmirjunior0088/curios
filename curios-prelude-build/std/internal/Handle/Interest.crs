@@ -1,4 +1,4 @@
-use /std/{Bool};
+use /std/{Bool}
 
 --- What a wait on a handle asks to be woken for: to read, to write, or either.
 pub struct Interest: pub Type {

@@ -10,7 +10,7 @@ fn refused(source: &str) -> String {
 fn a_misspelled_binder_is_offered_the_one_it_is_a_swap_from() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let f(count: Nat) -> Nat => coutn + 1;
 
@@ -27,7 +27,7 @@ fn a_misspelled_binder_is_offered_the_one_it_is_a_swap_from() {
 fn a_misspelled_declaration_is_offered_its_sibling() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let total(n: Nat) -> Nat => n;
 
@@ -46,7 +46,7 @@ fn a_misspelled_declaration_is_offered_its_sibling() {
 fn a_name_that_differs_in_case_alone_is_offered() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Total(n: Nat) -> Nat => n;
 
@@ -66,7 +66,7 @@ fn a_name_that_differs_in_case_alone_is_offered() {
 fn a_misspelled_member_names_the_module_it_stopped_in() {
     let error = refused(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         let g(n: Nat) -> Option(Nat) => Option/sme(n);
 
@@ -97,7 +97,7 @@ fn a_misspelled_module_is_offered_the_one_it_is_near_wherever_it_is_looked_up() 
     ] {
         let error = refused(&fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
 
             let p(a: Nat) -> Nat => ${path};
 
@@ -114,7 +114,7 @@ fn a_misspelled_module_is_offered_the_one_it_is_near_wherever_it_is_looked_up() 
 fn a_misspelled_selector_is_offered_the_member_it_is_near() {
     let error = refused(
         r#"
-        use /std/Nat/{to_srt};
+        use /std/Nat/{to_srt}
 
         /std/print("x")
     "#,
@@ -129,7 +129,7 @@ fn a_misspelled_selector_is_offered_the_member_it_is_near() {
 fn a_module_out_of_scope_is_told_how_to_reach_it() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let f(xs: Nat) -> Nat => List/length(xs);
 
@@ -138,7 +138,7 @@ fn a_module_out_of_scope_is_told_how_to_reach_it() {
     );
     assert!(
         error.contains(
-            "`List` is not in scope\n│  `List` is `/std/List`\n│  write it absolute, or `use /std/{List};`"
+            "`List` is not in scope\n│  `List` is `/std/List`\n│  write it absolute, or `use /std/{List}`"
         ),
         "{error}"
     );
@@ -148,7 +148,7 @@ fn a_module_out_of_scope_is_told_how_to_reach_it() {
 fn a_literals_head_that_names_nothing_is_offered_the_structure_it_is_near() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct Pair: pub Type {
             fst: Nat,
@@ -170,10 +170,10 @@ fn a_literals_head_that_names_nothing_is_offered_the_structure_it_is_near() {
 fn a_private_member_is_said_to_be_private_to_its_module() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         mod Inner
-            use /std/{Nat};
+            use /std/{Nat}
 
             let hidden: Nat = 1;
             pub let shown: Nat = 2;
@@ -192,7 +192,7 @@ fn a_private_member_is_said_to_be_private_to_its_module() {
 fn each_declaration_is_refused_for_the_name_it_wrote() {
     let error = refused(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         let f(n: Nat) -> Nat => Nat/to_srt(n);
 
@@ -219,7 +219,7 @@ fn each_declaration_is_refused_for_the_name_it_wrote() {
 fn a_name_under_a_root_out_of_reach_refuses_its_declaration_alone() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let x: /sys/Nat = 1;
 
@@ -230,7 +230,7 @@ fn a_name_under_a_root_out_of_reach_refuses_its_declaration_alone() {
     );
     assert!(
         error.contains(
-            "internal name\n│  `sys` is internal to the standard library\n│  `Nat` is `/std/Nat`\n│  write it absolute, or `use /std/{Nat};`"
+            "internal name\n│  `sys` is internal to the standard library\n│  `Nat` is `/std/Nat`\n│  write it absolute, or `use /std/{Nat}`"
         ),
         "{error}"
     );
@@ -245,7 +245,7 @@ fn a_name_under_a_root_out_of_reach_refuses_its_declaration_alone() {
 fn a_name_a_group_never_declares_is_never_read_as_its_member() {
     let error = refused(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let f(n: Nat) -> Nat => Q(n)
         and g(m: Nat) -> Nat => match m | 0 => 100 | k + 1 => f(k) end;
@@ -260,7 +260,7 @@ fn a_name_a_group_never_declares_is_never_read_as_its_member() {
 fn a_family_of_a_group_is_told_how_to_reach_a_name_its_parameter_reads() {
     let error = refused(
         r#"
-        use /std/{Bool};
+        use /std/{Bool}
 
         induct A(n: Nat): Type | mkA(other: Zed(true))
         and Zed(m: Bool): Type | mkB(other: A(0))
@@ -271,7 +271,7 @@ fn a_family_of_a_group_is_told_how_to_reach_a_name_its_parameter_reads() {
     );
     assert!(
         error.contains(
-            "`Nat` is not in scope\n│  `Nat` is `/std/Nat`\n│  write it absolute, or `use /std/{Nat};`"
+            "`Nat` is not in scope\n│  `Nat` is `/std/Nat`\n│  write it absolute, or `use /std/{Nat}`"
         ),
         "{error}"
     );

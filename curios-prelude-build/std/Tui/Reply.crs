@@ -1,6 +1,6 @@
-use /std/{Nat, Bool, Spell};
-use /std/ops/{Eql};
-use /std/Tui/{Mode};
+use /std/{Nat, Bool, Spell}
+use /std/ops/{Eql}
+use /std/Tui/{Mode}
 
 --- What a terminal answers of itself in its input: a reply to a query a session sent it.
 pub induct Reply: pub Type
@@ -12,7 +12,7 @@ pub induct Reply: pub Type
 | attributes()
 end
 
-pub use Reply/*;
+pub use Reply/*
 
 satisfy Eql(Reply) {
     ..

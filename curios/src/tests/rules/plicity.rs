@@ -9,7 +9,7 @@ use {super::test_support::*, crate::test_support::*, curios_common::Plicity, cur
 fn a_function_type_is_not_aliased_across_a_mark() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let F(b: Bool) -> Type =>
             match b
@@ -37,7 +37,7 @@ fn a_function_type_is_not_aliased_across_a_mark() {
 #[test]
 fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
     let hidden = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let stated: Eq()((@n: Nat) => n, (@n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
         /std/print("ok")
@@ -46,7 +46,7 @@ fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
 
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         let stated: Eq()((n: Nat) => n, (n: Nat) => ((x: Nat) => x)(n)) = Eq/refl();
         /std/print("ok")
@@ -74,8 +74,8 @@ fn an_equation_between_two_functions_apart_in_a_mark_is_not_stated() {
 fn a_hidden_member_reduces_at_its_own_position() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/Bool/{True, Holds}
 
         induct Tagged: Type
         | tag(a: Nat, @size: Nat, k: Nat)

@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_default_arm_is_allowed_on_an_indexed_family() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Vec(T : Type) : (n : Nat) -> pub Type
         | nil() : (0)
         | cons(@n : Nat, head : T, tail : Vec(T)(n)) : (n + 1)
@@ -29,8 +29,8 @@ fn a_default_arm_is_allowed_on_an_indexed_family() {
 #[test]
 fn a_hypothesis_typed_by_the_scrutinee_needs_no_convoy() {
     let source = r#"
-        use /std/{Nat, Byte, Bytes, Eq, Str};
-        use /std/Str/{Scan, step};
+        use /std/{Nat, Byte, Bytes, Eq, Str}
+        use /std/Str/{Scan, step}
 
         induct Utf8: (Scan, Bytes) -> Prop
         | stop(): (Scan/lead(), 0x[])
@@ -56,8 +56,8 @@ fn a_hypothesis_typed_by_the_scrutinee_needs_no_convoy() {
 #[test]
 fn a_match_over_an_expression_reaches_a_guard_behind_a_let() {
     let source = r#"
-        use /std/{Nat, Bool, Byte};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool, Byte}
+        use /std/Bool/{True, Holds}
         let ladder(c : Byte) -> Bool =>
             let m = Byte/to_nat(c);
             match m < 1 | true => true | false => match Nat/in_range(m, 3, 5) | true => true | false => true end end;
@@ -84,8 +84,8 @@ fn a_match_over_an_expression_reaches_a_guard_behind_a_let() {
 #[test]
 fn a_match_over_an_expression_reaches_an_occurrence_behind_a_definition() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
         let bounded(n : Nat, h : Holds(n < 10)) -> Holds(below(n)) =>
             match n < 5
@@ -102,7 +102,7 @@ fn a_match_over_an_expression_reaches_an_occurrence_behind_a_definition() {
 #[test]
 fn a_match_over_an_expression_specializes_a_goal_that_writes_it() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let pick(n : Nat) -> match n < 5 | true => Nat | false => Bool end =>
             match n < 5
             | true => 3
@@ -118,8 +118,8 @@ fn a_match_over_an_expression_specializes_a_goal_that_writes_it() {
 #[test]
 fn a_match_over_an_expression_refuses_an_arm_whose_goal_fails() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let below(n : Nat) -> Bool => match n < 5 | true => true | false => n < 10 end;
         let unbounded(n : Nat) -> Holds(below(n)) =>
             match n < 5
@@ -139,8 +139,8 @@ fn a_match_over_an_expression_refuses_an_arm_whose_goal_fails() {
 #[test]
 fn a_case_split_whose_goal_holds_a_proof_about_its_scrutinee_needs_no_convoy() {
     let source = r#"
-        use /std/{Nat, Bytes, List, Eq};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Bytes, List, Eq}
+        use /std/Bool/{Holds}
         let at_bytes(a : Bytes, i : Nat, q : Holds(i < Bytes/length(a)))
             -> Eq()(Bytes/get(a, i, @q), Bytes/get(a, i, @q)) =>
             match a | 0x[] => Eq/refl() | 0x[_, .._] => Eq/refl() end;
@@ -159,8 +159,8 @@ fn a_case_split_whose_goal_holds_a_proof_about_its_scrutinee_needs_no_convoy() {
 #[test]
 fn an_arms_goal_that_eliminates_its_scrutinee_is_a_result_a_match_may_store() {
     let variable = r#"
-        use /std/{Nat, Bool, prove};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool, prove}
+        use /std/Bool/{True, Holds}
         let g(c : Bool, @ok : Holds(c)) -> Nat => 1;
         let f(c : Bool, k : Nat) -> Holds((match c | true => g(c, @True/qed()) | false => 0 end) <= 1) =>
             match c
@@ -170,8 +170,8 @@ fn an_arms_goal_that_eliminates_its_scrutinee_is_a_result_a_match_may_store() {
         /std/print("held")
         "#;
     let call = r#"
-        use /std/{Nat, Bool, prove};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool, prove}
+        use /std/Bool/{True, Holds}
         let g(c : Bool, @ok : Holds(c)) -> Nat => 1;
         let f(p : (Nat) -> Bool, n : Nat, k : Nat) -> Holds((match p(n) | true => g(p(n), @True/qed()) | false => 0 end) <= 1) =>
             match p(n)
@@ -191,7 +191,7 @@ fn an_arms_goal_that_eliminates_its_scrutinee_is_a_result_a_match_may_store() {
 #[test]
 fn a_match_nothing_expects_over_a_proposition_is_decided_by_the_proofs_in_its_arms() {
     let source = r#"
-        use /std/Bool/{True};
+        use /std/Bool/{True}
         induct Two: Prop | a() | b() end
         let chosen(t: Two) -> True =>
             let r = match t | a() => True/qed() | b() => True/qed() end;
@@ -207,7 +207,7 @@ fn a_match_nothing_expects_over_a_proposition_is_decided_by_the_proofs_in_its_ar
 #[test]
 fn a_match_nothing_expects_over_a_proposition_is_refused_where_its_arms_are_data() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Two: Prop | a() | b() end
         let chosen(t: Two, n: Nat) -> Nat =>
             let r = match t | a() => n | b() => n end;
@@ -226,8 +226,8 @@ fn a_match_nothing_expects_over_a_proposition_is_refused_where_its_arms_are_data
 #[test]
 fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
     let declared = r#"
-        use /std/{Nat, List, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, List, Eq}
+        use /std/Bool/{True}
         induct In(@T: Type): (T, List(T)) -> Prop
         | here(@x: T, @l: List(T)): (x, [x, ..l])
         | there(@x: T, @y: T, @l: List(T), rest: In()(x, l)): (x, [y, ..l])
@@ -270,7 +270,7 @@ fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
 fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub induct Vec(T: Type): (Nat) -> pub Type
         | nil(): (0)
         | cons(@m: Nat, x: T, xs: Vec(T)(m)): (m + 1)
@@ -293,7 +293,7 @@ fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
 fn an_unnamed_binder_is_offered_as_no_fit() {
     let report = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub induct Tagged: Type
         | tagged(@n: Nat, v: Nat)
         end

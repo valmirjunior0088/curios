@@ -1,10 +1,10 @@
 --- Two constructors ordered by declaration position, with the laws of that order.
 pub mod by_tag;
-pub use by_tag/{let by_tag};
+pub use by_tag/{let by_tag}
 
-use /std/{List, Bool, Eq, Ordering};
-use /std/ops/{Cmp, Eql};
-use /std/Bool/{True, Holds};
+use /std/{List, Bool, Eq, Ordering}
+use /std/ops/{Cmp, Eql}
+use /std/Bool/{True, Holds}
 
 --- An order: `ord` decides `lt`, `eq` or `gt`, and its superclasses are `Eql` and `Cmp`, so a premise of `Ord` gives every comparison.
 ---
@@ -15,7 +15,7 @@ pub concept Ord(A: Type): pub Type {
     ord(A, A) -> Ordering,
 }
 
-pub use Ord/*;
+pub use Ord/*
 
 --- The laws that make an `Ord` a total order of its type, and tie its `<` and `<=` to `ord`.
 ---

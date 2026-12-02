@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn strings_compare_by_code_point_and_bytes_and_booleans_bytewise() {
     let source = r#"
-        use /std/{Str, Bytes, Bool};
+        use /std/{Str, Bytes, Bool}
         /std/print(Str/join(",", [
             Bool/to_str("a" < "b"), Bool/to_str("b" < "a"), Bool/to_str("z" < "é"),
             Bool/to_str("ab" < "abc"), Bool/to_str("" <= "a"), Bool/to_str("abc" >= "abd"),
@@ -27,8 +27,8 @@ fn a_type_compares_without_an_order() {
     let program = |last: &str| {
         fill!(
             r#"
-            use /std/{Nat, Str, Bool, print};
-            use /std/ops/{Cmp, Ord};
+            use /std/{Nat, Str, Bool, print}
+            use /std/ops/{Cmp, Ord}
             struct Task: Type { rank: Nat, id: Nat }
             satisfy Cmp(Task) {
                 lt(a, b) => a.rank < b.rank,
@@ -71,8 +71,8 @@ fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
     let program = |last: &str| {
         fill!(
             r#"
-            use /std/{Nat, Str, Bool, List, Map, print};
-            use /std/ops/{Cmp, Eql, Ord};
+            use /std/{Nat, Str, Bool, List, Map, print}
+            use /std/ops/{Cmp, Eql, Ord}
             struct Task: Type { rank: Nat, id: Nat }
             satisfy Eql(Task) { .. }
             satisfy Cmp(Task) {
@@ -108,7 +108,7 @@ fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
 #[test]
 fn lists_options_and_results_order_through_ord() {
     let source = r#"
-        use /std/{Str, Nat, List, Option, Result, Ordering, Show, Bool}; use /std/ops/{Ord};
+        use /std/{Str, Nat, List, Option, Result, Ordering, Show, Bool} use /std/ops/{Ord}
         let none: Option(Nat) = Option/none();
         let bad: Result(Str, Nat) = Result/failure("e");
         /std/print(Str/join(",", [
@@ -132,7 +132,7 @@ fn lists_options_and_results_order_through_ord() {
 #[test]
 fn maps_compare_and_show_by_their_entries() {
     let source = r#"
-        use /std/{Str, Nat, Map, Show, Bool};
+        use /std/{Str, Nat, Map, Show, Bool}
         let a: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 2)]);
         let b: Map(Str, Nat) = Map/of_list([("y", 2), ("x", 1)]);
         let c: Map(Str, Nat) = Map/of_list([("x", 1), ("y", 3)]);

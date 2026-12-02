@@ -1,5 +1,5 @@
-use /std/{Nat, prove};
-use /std/Bool/{False, Holds};
+use /std/{Nat, prove}
+use /std/Bool/{False, Holds}
 
 -- Nothing lies below a measure that a bound of zero holds.
 let none_below(m: Nat, k: Nat, below: Holds(m < k), within: Holds(k <= 0)) -> False =>

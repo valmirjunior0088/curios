@@ -8,7 +8,7 @@ use {
 #[test]
 fn read_all_reads_a_seeded_file() {
     let source = r#"
-        use /std/{File, Path, Try, Io, Proc};
+        use /std/{File, Path, Try, Io, Proc}
         let entry() -> /std/Io({}) =>
             match Try/run(File/read_all(Path/of_str("data.txt")))!
             | success(contents) => Io/bind(Try/run(Io/write(Proc/stdout, contents)), (_) => Io/pure(()))
@@ -27,7 +27,7 @@ fn read_all_reads_a_seeded_file() {
 #[test]
 fn read_all_of_a_missing_path_is_not_found() {
     let source = r#"
-        use /std/{File, Path, Try, Io};
+        use /std/{File, Path, Try, Io}
         let entry() -> /std/Io({}) =>
             match Try/run(File/read_all(Path/of_str("nope.txt")))!
             | success(_) => /std/print("contents")
@@ -63,7 +63,7 @@ fn read_all_text_answers_text_and_refuses_bytes_that_are_none() {
         (&b"ab\xffcd"[..], "not_text(2)"),
     ] {
         let source = r#"
-            use /std/{File, Path, Show, Try, Io, print};
+            use /std/{File, Path, Show, Try, Io, print}
             let entry() -> /std/Io({}) =>
                 match Try/run(File/read_all_text(Path/of_str("data.txt")))!
                 | success(text) => print(text)
@@ -81,7 +81,7 @@ fn read_all_text_answers_text_and_refuses_bytes_that_are_none() {
 #[test]
 fn a_file_opened_to_write_persists_through_its_scopes_close() {
     let source = r#"
-        use /std/{File, Path, Try, Io};
+        use /std/{File, Path, Try, Io}
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("out.txt"), File/Mode/write()), (f) => Io/write(f, /std/Str/to_bytes("written")))))!
             | success(_) => /std/print("ok")
@@ -100,7 +100,7 @@ fn a_file_opened_to_write_persists_through_its_scopes_close() {
 #[test]
 fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
     let source = r#"
-        use /std/{File, Path, Try, Io};
+        use /std/{File, Path, Try, Io}
         let entry() -> /std/Io({}) =>
             let ended = Io/scope((s) => Io/pure(s))!;
             match Try/run(File/open(ended, Path/of_str("out.txt"), File/Mode/write()))!
@@ -120,7 +120,7 @@ fn a_file_opened_into_a_scope_that_has_ended_is_closed_as_it_is_opened() {
 #[test]
 fn read_pulls_bytes_inside_the_scope() {
     let source = r#"
-        use /std/{File, Path, Str, Bytes, Try, Io, Proc};
+        use /std/{File, Path, Str, Bytes, Try, Io, Proc}
         let entry() -> /std/Io({}) =>
             let bytes = Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("lines.txt"), File/Mode/read()), (f) =>
                 let c = Io/read(f, 1024)!;
@@ -143,7 +143,7 @@ fn read_pulls_bytes_inside_the_scope() {
 #[test]
 fn a_scoped_file_reads_through_its_stream_witness_across_a_suspension() {
     let source = r#"
-        use /std/{File, Path, Str, Bytes, Try, Io, Proc};
+        use /std/{File, Path, Str, Bytes, Try, Io, Proc}
         let program: Try(Io, Io/Error, Bytes) =
             Try/scope((s) => Try/bind(File/open(s, Path/of_str("lines.txt"), File/Mode/read()), (f) =>
                 let _ = Io/yield()!;
@@ -169,7 +169,7 @@ fn a_scoped_file_reads_through_its_stream_witness_across_a_suspension() {
 #[test]
 fn a_file_opened_to_create_refuses_a_path_something_is_at() {
     let source = r#"
-        use /std/{File, Path, Try, Io, Str, Show};
+        use /std/{File, Path, Try, Io, Str, Show}
         let made() -> /std/Io(Str) =>
             match Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("lock"), File/Mode/create()), (f) => Io/write(f, Str/to_bytes("first")))))!
             | success(_) => Io/pure("made")
@@ -192,7 +192,7 @@ fn a_file_opened_to_create_refuses_a_path_something_is_at() {
 #[test]
 fn a_file_kept_open_across_collections_is_still_its_own() {
     let source = r#"
-        use /std/{File, Path, Try, Io, List, Nat, Proc};
+        use /std/{File, Path, Try, Io, List, Nat, Proc}
         let churn(n: Nat, kept: List(Nat)) -> Io(Nat) =>
             match n
             | 0 => Io/pure(List/length(kept))

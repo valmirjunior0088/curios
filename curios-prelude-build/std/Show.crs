@@ -1,8 +1,8 @@
-use /std/{Str};
+use /std/{Str}
 
 --- A value's rendering for a reader.
 pub concept Show(A: Type): pub Type {
     show(A) -> Str,
 }
 
-pub use Show/*;
+pub use Show/*

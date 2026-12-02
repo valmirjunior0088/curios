@@ -1,5 +1,5 @@
 -- Parsing through `Parse`: a text parser reads characters and pieces of its input by position, a refusal says the byte offset it stopped at, and of two refusals open to an alternative the one that reached further is reported.
-use /std/{Parse, Str, Char, List, Result, Test, Byte, Bytes, Nat};
+use /std/{Parse, Str, Char, List, Result, Test, Byte, Bytes, Nat}
 
 let shown(@A: Type, r: Result(Parse/Error, A), f: (A) -> Str) -> Str =>
     match r | success(a) => f(a) | failure(e) => Parse/Error/to_str(e) end;

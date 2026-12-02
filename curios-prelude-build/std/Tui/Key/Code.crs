@@ -1,6 +1,6 @@
-use /std/{Nat, Char, Spell};
-use /std/ops/{Eql};
-use /std/Bool/{Holds};
+use /std/{Nat, Char, Spell}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
 
 --- A character, or a named key, as the kitty keyboard protocol names them. The End key is `end_key`, since `end` is a reserved word.
 pub induct Code: pub Type
@@ -24,7 +24,7 @@ pub induct Code: pub Type
 | f(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 35))
 end
 
-pub use Code/*;
+pub use Code/*
 
 satisfy Eql(Code) {
     ..

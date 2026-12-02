@@ -1,6 +1,6 @@
-use /std/{Flt, Nat, Int, Bool, List, Option};
-use /std/Flt/{Rounding, rounded};
-use /std/Flt/internal/{Dyadic};
+use /std/{Flt, Nat, Int, Bool, List, Option}
+use /std/Flt/{Rounding, rounded}
+use /std/Flt/internal/{Dyadic}
 
 --- One term of a reduction (§9.4), read exactly: what an operand is, or what a product or a sum of two operands is before anything rounds.
 pub induct Term: pub Type

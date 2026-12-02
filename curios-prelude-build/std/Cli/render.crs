@@ -1,5 +1,5 @@
-use /std/{Str, Nat, Bool, List, Option, Cli, Fmt};
-use /std/Cli/{Command, Field, Positional, Positionals, Failure};
+use /std/{Str, Nat, Bool, List, Option, Cli, Fmt}
+use /std/Cli/{Command, Field, Positional, Positionals, Failure}
 
 let words(parts: List(Str)) -> Str =>
     Str/join(" ", List/filter(parts, (part) => part != ""));

@@ -8,7 +8,7 @@ use crate::test_support::*;
 #[test]
 fn a_nat_case_split_is_erased_under_its_successor() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let Step(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => (Nat) -> Nat end;
         let f(x: Nat, g: Step(x), m: Nat) -> Nat =>
@@ -22,7 +22,7 @@ fn a_nat_case_split_is_erased_under_its_successor() {
 #[test]
 fn a_nat_case_split_over_an_expression_is_erased_under_its_successor() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let Step(n: Nat) -> Type =>
             match n | 0 => Nat | k + 1 => (Nat) -> Nat end;
         let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) + 1 end;
@@ -37,7 +37,7 @@ fn a_nat_case_split_over_an_expression_is_erased_under_its_successor() {
 #[test]
 fn a_list_case_split_is_erased_under_its_cons() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
         let Shape(l: List(Nat)) -> Type =>
             match l | [] => Nat | [_, ..t] => (Nat) -> Nat end;
         let f(l: List(Nat), g: Shape(l)) -> Nat =>
@@ -51,7 +51,7 @@ fn a_list_case_split_is_erased_under_its_cons() {
 #[test]
 fn a_bytes_case_split_is_erased_under_its_cons() {
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let Shape(b: Bytes) -> Type =>
             match b | 0x[] => Nat | 0x[_, ..t] => (Nat) -> Nat end;
         let f(b: Bytes, g: Shape(b)) -> Nat =>

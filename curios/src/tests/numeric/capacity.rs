@@ -28,13 +28,13 @@ fn a_closed_length_past_what_a_fold_builds_is_left_to_the_runtime() {
     let doubled = |seed: &str| (0..34).fold(seed.to_string(), |inner, _| format!("d({inner})"));
     let sources = [
         r#"
-        use /std/{Nat, Bytes, print};
+        use /std/{Nat, Bytes, print}
         print(Nat/to_str(Bytes/length(Bytes/replicate(68719476736, 0))))
         "#
         .to_string(),
         fill!(
             r#"
-            use /std/{Nat, Bytes, print};
+            use /std/{Nat, Bytes, print}
             let d(b: Bytes) -> Bytes => 0x[..b, ..b];
             print(Nat/to_str(Bytes/length(${doubled})))
             "#,
@@ -42,7 +42,7 @@ fn a_closed_length_past_what_a_fold_builds_is_left_to_the_runtime() {
         ),
         fill!(
             r#"
-            use /std/{Nat, List, print};
+            use /std/{Nat, List, print}
             let d(l: List(Nat)) -> List(Nat) => [..l, ..l];
             print(Nat/to_str(List/length(${doubled})))
             "#,

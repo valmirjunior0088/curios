@@ -12,8 +12,8 @@ use {
 #[test]
 fn a_palette_index_past_the_sixteen_is_refused() {
     let source = r#"
-        use /std/{Tui};
-        use /std/Tui/{Color};
+        use /std/{Tui}
+        use /std/Tui/{Color}
         let picked: Color = Color/ansi(16);
         /std/print("unreachable")
         "#;
@@ -40,8 +40,8 @@ fn a_session_switches_the_terminal_and_restores_it_in_reverse() {
     let (system, io) = MockHost::builder().tty_size(20, 5).build();
     run_text(
         r#"
-        use /std/{Str, Try, Io, Show, Tui};
-        use /std/Tui/{Session};
+        use /std/{Str, Try, Io, Show, Tui}
+        use /std/Tui/{Session}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
             match outcome
@@ -70,8 +70,8 @@ fn a_session_sets_up_what_the_terminal_confirmed() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Try, Io, Show, Tui};
-        use /std/Tui/{Session};
+        use /std/{Str, Try, Io, Show, Tui}
+        use /std/Tui/{Session}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
             match outcome
@@ -94,8 +94,8 @@ fn a_session_without_a_terminal_is_refused_before_anything_is_written() {
     let (system, io) = MockHost::builder().build();
     run_text(
         r#"
-        use /std/{Str, Try, Io, Show, Tui};
-        use /std/Tui/{Session};
+        use /std/{Str, Try, Io, Show, Tui}
+        use /std/Tui/{Session}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) => Try/pure("inside"))))!;
             match outcome
@@ -168,8 +168,8 @@ fn a_session_carries_incomplete_input_into_its_next_read() {
         ])
         .build();
     run_text(r#"
-        use /std/{Nat, List, Option, Try, Io, print};
-        use /std/Tui/{Session};
+        use /std/{Nat, List, Option, Try, Io, print}
+        use /std/Tui/{Session}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
                 let first = Session/read(s)!;
@@ -206,9 +206,9 @@ fn a_read_dropped_while_it_waits_for_the_rest_of_a_key_keeps_what_it_decoded() {
         .stdin_chunks(vec![b"[A".to_vec()])
         .build();
     run_text(r#"
-        use /std/{Try, Io, print};
-        use /std/time/{Duration};
-        use /std/Tui/{Session};
+        use /std/{Try, Io, print}
+        use /std/time/{Duration}
+        use /std/Tui/{Session}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
                 let dropped = Io/select([
@@ -240,8 +240,8 @@ fn a_session_remembers_what_it_drew_and_the_size_it_was_told() {
     let (host, io) = MockHost::builder().tty_sizes([(4, 2), (6, 3)]).build();
     run_text(
         r#"
-        use /std/{Nat, Try, Io, print};
-        use /std/Tui/{Session, View};
+        use /std/{Nat, Try, Io, print}
+        use /std/Tui/{Session, View}
         let program() -> Io({}) =>
             let outcome = Try/run(Try/scope((scope) => Try/bind(Session/open(scope), (s) =>
                 let _ = Session/draw(s, View/fit(View/blank(4, 2), 4, 2))!;
@@ -276,8 +276,8 @@ fn resize_events_update_the_drawing_session_before_rendering() {
         .build();
     run_text(
         r#"
-        use /std/{Nat, Try, Tui, Io, print};
-        use /std/Tui/{View, Directive};
+        use /std/{Nat, Try, Tui, Io, print}
+        use /std/Tui/{View, Directive}
         let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
@@ -305,8 +305,8 @@ fn resize_events_update_the_drawing_session_before_rendering() {
 
 // A program that never quits by itself, so what ends its run is its terminal: a failure is printed by its name, and a run that ended any other way prints that it did.
 const IDLE_PROGRAM: &str = r#"
-    use /std/{Nat, Try, Show, Tui, Io, print};
-    use /std/Tui/{View, Directive};
+    use /std/{Nat, Try, Show, Tui, Io, print}
+    use /std/Tui/{View, Directive}
     let app: Tui(Nat, Nat) = Tui {
         init = (0, Directive/none()),
         update(model, event) => (model, Directive/none()),
@@ -367,9 +367,9 @@ fn a_program_outlives_the_end_of_its_input() {
         .build();
     run_text(
         r#"
-        use /std/{Nat, Try, Tui, Io, print};
-        use /std/time/{Duration};
-        use /std/Tui/{View, Directive};
+        use /std/{Nat, Try, Tui, Io, print}
+        use /std/time/{Duration}
+        use /std/Tui/{View, Directive}
         let later() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_millis(300))!;
             Io/pure(7);
@@ -403,8 +403,8 @@ fn a_quit_waits_for_the_work_its_update_asked_for() {
         .build();
     run_text(
         r#"
-        use /std/{Nat, Try, Tui, Io, print};
-        use /std/Tui/{View, Directive};
+        use /std/{Nat, Try, Tui, Io, print}
+        use /std/Tui/{View, Directive}
         let save() -> Io(Nat) =>
             let _ = print("saved")!;
             Io/pure(1);
@@ -458,8 +458,8 @@ fn a_release_gives_the_terminal_back_around_its_action() {
         .build();
     run_text(
         r#"
-        use /std/{Nat, Try, Tui, Io, print};
-        use /std/Tui/{View, Directive};
+        use /std/{Nat, Try, Tui, Io, print}
+        use /std/Tui/{View, Directive}
         let outside() -> Io(Nat) =>
             let _ = print("outside")!;
             Io/pure(5);
@@ -511,8 +511,8 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
         .build();
     run_text(
         r#"
-        use /std/{Nat, Try, Tui, Io, print};
-        use /std/Tui/{View, Directive};
+        use /std/{Nat, Try, Tui, Io, print}
+        use /std/Tui/{View, Directive}
         let app: Tui(Nat, Nat) = Tui {
             init = (0, Directive/none()),
             update(model, event) => match event
@@ -536,9 +536,9 @@ fn a_size_the_terminal_reports_reaches_update_as_an_input() {
 
 // A whole program of the widgets: a field that filters a listing, each in a bordered pane under `Pane/rows`, the keys going to whichever the focus holds. It types a letter, sits through a resize, moves the focus to the listing and down it, and saves the selection and quits in one update.
 const PICKER_PROGRAM: &str = r#"
-    use /std/{Nat, Str, List, Option, Try, Tui, Io, print};
-    use /std/ops/{Eql};
-    use /std/Tui/{Style, View, Pane, Key, Input, Event, Directive, Listing, Field, Focus};
+    use /std/{Nat, Str, List, Option, Try, Tui, Io, print}
+    use /std/ops/{Eql}
+    use /std/Tui/{Style, View, Pane, Key, Input, Event, Directive, Listing, Field, Focus}
 
     induct Part: Type
     | filter()

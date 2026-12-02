@@ -15,7 +15,7 @@ fn any_two_terms_convert_at_a_type_with_no_field() {
 fn two_neutrals_at_a_record_with_a_relevant_field_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let apart(r : {{}, {}}, s : {{}, {}}) -> Eq(@({{}, {}}))(r, s) => Eq/refl();
 
@@ -50,7 +50,7 @@ fn any_two_terms_convert_at_a_struct_with_one_inhabitant() {
 fn two_neutrals_at_a_struct_with_a_relevant_field_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         struct V: pub Type { n: {}, u: {} }
 
@@ -70,7 +70,7 @@ fn two_neutrals_at_a_struct_with_a_relevant_field_stay_apart() {
 fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat, Option};
+        use /std/{Eq, Nat, Option}
 
         struct R: pub Type { next: (Nat) -> {} }
 
@@ -90,7 +90,7 @@ fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart() {
 fn two_neutrals_at_a_struct_nested_over_a_relevant_field_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         struct Pair(A: Type): pub Type { a: A, b: A }
 
@@ -114,7 +114,7 @@ fn two_neutrals_at_a_struct_nested_over_a_relevant_field_stay_apart() {
 fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat, Option};
+        use /std/{Eq, Nat, Option}
 
         struct Left: pub Prop { right: (Nat) -> Right }
         and Right: pub Prop { left: (Nat) -> Left }
@@ -144,7 +144,7 @@ fn two_neutrals_at_structs_that_reach_each_other_stay_apart() {
 fn two_neutrals_at_a_struct_that_reaches_itself_stay_apart_inside_its_declaration() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         struct R: pub Prop {
             g: (Nat) -> R,
@@ -173,7 +173,7 @@ fn a_goals_type_is_read_forced() {
 fn two_neutrals_at_a_groups_member_with_a_relevant_field_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat, Option};
+        use /std/{Eq, Nat, Option}
 
         struct Outer: pub Prop { inner: Inner, u: Eq()(0, 0) }
         and Inner: pub Prop { n: Eq()(0, 0), outer: () -> Outer }
@@ -215,7 +215,7 @@ fn two_neutrals_convert_where_a_lookup_gives_them_a_type_with_one_inhabitant() {
 fn two_neutrals_stay_apart_where_a_lookup_gives_them_a_type_with_a_relevant_field() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         let apart(b : Bool, r : {{}, {}}, s : {{}, {}})
             -> Eq(@(Nat))((match b | true => (r, 1) | false => (r, 2) end).1,
@@ -245,7 +245,7 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
 fn a_stuck_elimination_at_a_relevant_type_stays_apart_from_a_variable() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool};
+        use /std/{Eq, Nat, Bool}
 
         let apart(b : Bool, c : Bool, m : Eq()(0, 0), n : Eq()(0, 0))
             -> Eq(@(Nat))((match c
@@ -273,7 +273,7 @@ fn a_constructors_value_is_typed_by_its_declaration() {
 fn a_constructors_value_at_a_relevant_family_stays_apart_from_a_variable() {
     control(
         r#"
-        use /std/{Eq, Nat, Bool, Option};
+        use /std/{Eq, Nat, Bool, Option}
 
         let apart(b : Bool, o : Eq()(0, 0))
             -> Eq(@(Nat))((match b | true => (o, 1) | false => (o, 2) end).1,
@@ -308,7 +308,7 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
 fn two_binders_of_an_arm_at_a_relevant_type_stay_apart() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         induct Two : pub Type
         | two(m : Eq()(0, 0), n : Eq()(0, 0))
@@ -337,8 +337,8 @@ fn two_binders_of_an_arm_at_a_relevant_type_stay_apart() {
 fn two_neutrals_at_a_struct_whose_relevant_field_is_hidden_stay_apart() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds, True, False};
+        use /std/{Nat}
+        use /std/Bool/{Holds, True, False}
 
         struct S: pub Type { @k: {}, u: {} }
 

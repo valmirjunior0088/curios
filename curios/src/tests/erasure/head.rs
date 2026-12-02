@@ -8,7 +8,7 @@ use crate::test_support::*;
 #[test]
 fn a_callee_is_typed_through_a_comparison_of_two_spellings_of_one_call() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Pick(c: Bool) -> Type =>
             match c
@@ -30,7 +30,7 @@ fn a_callee_is_typed_through_a_comparison_of_two_spellings_of_one_call() {
 #[test]
 fn a_callee_is_typed_through_an_arms_equation_met_at_another_spelling() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Pick(c: Bool) -> Type =>
             match c
@@ -56,8 +56,8 @@ fn a_callee_is_typed_through_an_arms_equation_met_at_another_spelling() {
 #[test]
 fn a_callee_is_typed_through_a_comparison_of_calls_differing_in_a_proof() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
 
         let Pick(c: Bool) -> Type =>
             match c
@@ -83,7 +83,7 @@ fn a_callee_is_typed_through_a_comparison_of_calls_differing_in_a_proof() {
 #[test]
 fn a_callee_is_typed_through_a_comparison_of_a_function_and_its_expansion() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Pick(c: Bool) -> Type =>
             match c

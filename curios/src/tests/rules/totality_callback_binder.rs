@@ -10,7 +10,7 @@ fn a_callback_applied_through_a_lambda_whose_binder_shadows_a_payload_is_graded_
  {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -46,7 +46,7 @@ fn a_callback_applied_through_a_lambda_whose_binder_shadows_a_payload_is_graded_
 fn a_callback_applied_to_a_local_that_shadows_a_payload_is_graded_at_the_locals_value() {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -82,7 +82,7 @@ fn a_callback_applied_to_a_local_that_shadows_a_payload_is_graded_at_the_locals_
 fn a_callback_applied_to_a_nested_members_parameter_that_shadows_a_payload_is_graded_as_fresh() {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -121,7 +121,7 @@ fn a_callback_applied_to_a_nested_members_parameter_that_shadows_a_payload_is_gr
 fn what_an_arm_establishes_grades_no_callback_applied_outside_it() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let upto(n : Nat, p : (Nat) -> Bool) -> Bool =>
             match n
             | 0 => false
@@ -144,7 +144,7 @@ fn what_an_arm_establishes_grades_no_callback_applied_outside_it() {
     });
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let down(n : Nat, p : (Nat) -> Bool) -> Bool =>
             match n == 0
             | false => p(n - 1) || down(n - 1, p)
@@ -171,7 +171,7 @@ fn what_an_arm_establishes_grades_no_callback_applied_outside_it() {
 fn an_arm_splitting_an_applied_lambdas_binder_grades_no_callback_applied_past_it() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let chained(n : Nat, p : (Nat) -> Bool) -> Bool =>
             ((x : Nat) => match x | 0 => false | k + 1 => p(k) || chained(k, p) end)(n);
         let deeper(n : Nat) -> Bool => chained(n, (m) => deeper(m));
@@ -198,7 +198,7 @@ fn an_arm_splitting_an_applied_lambdas_binder_grades_no_callback_applied_past_it
 fn a_callback_a_sibling_applies_is_graded_through_what_the_call_hands_the_sibling() {
     control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
         end
@@ -236,7 +236,7 @@ fn a_callback_a_sibling_applies_is_graded_through_what_the_call_hands_the_siblin
 fn each_member_of_a_group_publishes_how_it_applies_its_own_callback() {
     let group = control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
         let below(l : List(Nat), p : (List(Nat)) -> Bool) -> Bool =>
             match l
             | [] => false
@@ -293,7 +293,7 @@ fn each_member_of_a_group_publishes_how_it_applies_its_own_callback() {
 fn a_callback_applied_past_the_applications_limit_is_graded_as_fresh() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let app(a : Nat, b : Nat, c : Nat, f : (Nat, Nat, Nat, Nat, Nat) -> Bool) -> Bool =>
             match a
             | 0 => false
@@ -345,7 +345,7 @@ fn a_callback_applied_past_the_applications_limit_is_graded_as_fresh() {
 fn a_binder_that_takes_a_parameters_name_stands_for_what_it_binds() {
     let shadows = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let app(n : Nat, f : (Nat) -> Bool) -> Bool =>
             match n
             | 0 => false
@@ -384,7 +384,7 @@ fn a_binder_that_takes_a_parameters_name_stands_for_what_it_binds() {
 fn a_lambda_a_callback_answers_takes_none_of_the_callbacks_bounds() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -415,7 +415,7 @@ fn a_lambda_a_callback_answers_takes_none_of_the_callbacks_bounds() {
 fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -446,7 +446,7 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
 fn a_lambda_a_callback_hands_on_is_bounded_through_the_call_that_hands_it() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -482,7 +482,7 @@ fn a_lambda_a_callback_hands_on_is_bounded_through_the_call_that_hands_it() {
 fn a_callback_reached_through_an_indirection_takes_no_bounds() {
     let program = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -522,7 +522,7 @@ fn a_callback_reached_through_an_indirection_takes_no_bounds() {
 fn a_callback_is_bounded_by_every_application_its_callee_reaches() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -561,7 +561,7 @@ fn a_callback_is_bounded_by_every_application_its_callee_reaches() {
 fn a_lambda_a_summarized_callback_answers_takes_none_of_its_bounds() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -597,7 +597,7 @@ fn a_lambda_a_summarized_callback_answers_takes_none_of_its_bounds() {
 fn a_callback_handed_through_two_callees_is_bounded_by_each_call() {
     let program = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         induct Tr : Type
         | leaf(n : Nat)
         | node(a : Tr, b : Tr)
@@ -640,7 +640,7 @@ fn a_callback_handed_through_two_callees_is_bounded_by_each_call() {
 fn a_callback_handed_inside_an_inner_group_stands_to_the_enclosing_members_parameters() {
     let program = control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose : Type
         | node(label : Nat, children : List(Rose))
@@ -710,7 +710,7 @@ fn a_callback_handed_inside_an_inner_group_stands_to_the_enclosing_members_param
 fn a_curried_spine_is_read_whole_as_an_uncurried_call_is() {
     let program = control(
         r#"
-        use /std/{Nat, List, Bool};
+        use /std/{Nat, List, Bool}
 
         induct Rose : Type
         | node(label : Nat, children : List(Rose))

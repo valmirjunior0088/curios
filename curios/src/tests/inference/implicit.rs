@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn an_implicit_solves_against_a_reduction_through_a_let() {
     // `Eq/refl()`'s implicit must be solved against `through(x)`, whose weak-head form is a match stuck on `0 < x` with arms mentioning the `let`-bound `y`. The reducer substitutes a `let` as the certifier does, so the candidate names nothing the scope does not cover; binding `y` as a fresh context definition instead would leave a name the scope check refuses as out of scope.
     let source = r#"
-        use /std/{Nat, Eq, Str, Io};
+        use /std/{Nat, Eq, Str, Io}
 
         let through(x : Nat) -> Nat =>
             let y = x + 1;
@@ -29,7 +29,7 @@ fn an_implicit_solves_against_a_reduction_through_a_let() {
 fn implicit_inductive_type_param_executes() {
     // A `@`-marked inductive parameter is implicit at the type constructor too: `Eq2(2, 2)` infers `A` from the indices, `Eq2(@Nat, 3, 3)` pins it, and an elimination still reads every slot. Running (not just checking) also guards metavariable spines through the Π-domain close/reopen round trip: a solved implicit type-arg's solution names a sibling binder, and without the delayed substitution the two spellings of the same domain compare as distinct.
     let source = r#"
-        use /std/{Nat, Bytes, Io};
+        use /std/{Nat, Bytes, Io}
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
@@ -54,7 +54,7 @@ fn implicit_inductive_type_param_executes() {
 fn implicit_inductive_type_param_rejects_explicit_spelling() {
     // With `@A` implicit, the explicit spelling queues `Nat` into the parameter call's explicit slots, of which there are none — an error rather than a silent reinterpretation. (`Eq2(@Nat)(2, 2)` is the pinned spelling.)
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         induct Eq2(@A : Type) : (x : A, y : A) -> Type
         | refl(@z : A) : (z, z)
         end
@@ -72,7 +72,7 @@ fn implicit_inductive_type_param_rejects_explicit_spelling() {
 #[test]
 fn subst_family_inserts_implicit_in_eq() {
     let source = r#"
-        use /std/{Eq, Nat, Io};
+        use /std/{Eq, Nat, Io}
         let g(n : Nat) -> Nat => n;
         let lemma(@a : Nat, @b : Nat, p : Eq()(a, b)) -> Eq()(g(a), g(b)) =>
             Eq/subst((x) => Eq()(g(a), g(x)), p, Eq/refl());
@@ -87,7 +87,7 @@ fn subst_family_inserts_implicit_in_eq() {
 #[test]
 fn higher_kinded_implicit_infers_by_imitation() {
     let source = r#"
-        use /std/{Nat, List, Str, Io};
+        use /std/{Nat, List, Str, Io}
         pub let apply_m(@M : (Type) -> Type, @A : Type, x : M(A)) -> M(A) => x;
         let l : List(Nat) = [1, 2];
         let k : List(Nat) = apply_m(l);
@@ -101,7 +101,7 @@ fn higher_kinded_implicit_infers_by_imitation() {
 #[test]
 fn an_implicit_solves_by_spine_agreement_before_the_head_unfolds() {
     let source = r#"
-        use /std/{Nat, Bool, List, Eq, Str, Io};
+        use /std/{Nat, Bool, List, Eq, Str, Io}
         let combine(head : Bool, t : List(Bool)) -> List(Bool) =>
             match t
             | [] => match head | true => [head] | false => [] end
@@ -124,8 +124,8 @@ fn an_implicit_solves_by_spine_agreement_before_the_head_unfolds() {
 #[test]
 fn a_spine_mismatch_falls_through_to_unfolding() {
     let source = r#"
-        use /std/{Nat, Eq, Str, Io};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq, Str, Io}
+        use /std/Bool/{Holds}
         let constant(n : Nat) -> Nat => 0;
         let same : Eq()(constant(2), constant(1)) = Eq/refl();
         let entry() -> /std/Io({}) =>
@@ -141,7 +141,7 @@ fn a_spine_mismatch_falls_through_to_unfolding() {
 fn an_undetermined_value_implicit_is_reported_as_undetermined_not_undischarged() {
     // `n` is a `Nat`, not a proposition: nothing about it was ever an obligation, so the report says nothing determined it and shows its type, rather than claiming nothing discharged `Nat` — which is the wording a *bound* gets, and names a fault a reader cannot find here.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let pad(@n: Nat, x: Nat) -> Nat => x;
         /std/print(Nat/to_str(pad(1)))
         "#;
@@ -160,7 +160,7 @@ fn an_undetermined_value_implicit_is_reported_as_undetermined_not_undischarged()
 #[test]
 fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         struct Tagged: pub Type { @tag: Nat, value: Nat }
         /std/print(Nat/to_str(Tagged { value = 1 }.value))
         "#;
@@ -178,8 +178,8 @@ fn an_undetermined_hidden_field_is_reported_as_an_uninferred_field() {
 #[test]
 fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
     let output = run(r#"
-        use /std/{Bytes, Nat, Eq, print, prove};
-        use /std/Bool/{True, Holds};
+        use /std/{Bytes, Nat, Eq, print, prove}
+        use /std/Bool/{True, Holds}
 
         let hop(@b: Bytes, some: Holds(0 < Bytes/length(b))) -> Nat =>
             match b
@@ -204,8 +204,8 @@ fn a_solution_whose_reduct_does_not_recheck_is_committed_as_written() {
 #[test]
 fn a_solution_met_at_a_stuck_operand_is_the_call_as_written() {
     let program = r#"
-        use /std/{Nat, Io};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Io}
+        use /std/Bool/{Holds}
 
         let f(k: Nat) -> Nat =>
             match k
@@ -234,7 +234,7 @@ fn a_solution_met_at_a_stuck_operand_is_the_call_as_written() {
 fn a_solution_holding_a_call_of_a_recursive_function_names_the_function() {
     let elaborated = core_elab(
         r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
 
         struct Q(n: Nat): Type {
             count: Nat,
@@ -272,7 +272,7 @@ fn a_solution_holding_a_call_of_a_recursive_function_names_the_function() {
 fn a_solution_met_against_a_projection_off_a_local_definition_is_that_projection() {
     let elaborated = core_elab(
         r#"
-        use /std/{Nat, Eq, Io};
+        use /std/{Nat, Eq, Io}
 
         struct P: Type {
             a: Nat,
@@ -312,8 +312,8 @@ fn a_solution_holding_a_call_whose_body_holds_a_proof_the_elaborator_wrote_is_th
     typecheck_within(
         2_000_000,
         r#"
-        use /std/{Nat, Eq, Io, prove};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq, Io, prove}
+        use /std/Bool/{Holds}
 
         struct Scale(n: Nat): Type {
             count: Nat,
@@ -365,8 +365,8 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
     typecheck_within(
         2_000_000,
         r#"
-        use /std/{Nat, Eq, Io, prove};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Eq, Io, prove}
+        use /std/Bool/{Holds}
 
         struct Scale(n: Nat): Type {
             count: Nat,
@@ -411,7 +411,7 @@ fn a_local_recursive_function_elaborated_again_is_itself() {
 #[test]
 fn a_lists_unknown_tail_is_solved_to_what_the_other_side_has_left() {
     let source = r#"
-        use /std/{Nat, List, Eq, Str, Io};
+        use /std/{Nat, List, Eq, Str, Io}
 
         induct Swapped(@T : Type) : (List(T), List(T)) -> Prop
         | swap(@x : T, @y : T, @l : List(T)) : ([y, x, ..l], [x, y, ..l])
@@ -458,7 +458,7 @@ fn a_lists_unknown_tail_is_solved_to_what_the_other_side_has_left() {
 fn a_list_shorter_than_its_constructors_index_is_refused() {
     let refusal = error(
         r#"
-        use /std/{Nat, List, Io};
+        use /std/{Nat, List, Io}
 
         induct Swapped(@T : Type) : (List(T), List(T)) -> Prop
         | swap(@x : T, @y : T, @l : List(T)) : ([y, x, ..l], [x, y, ..l])
@@ -479,8 +479,8 @@ fn a_list_shorter_than_its_constructors_index_is_refused() {
 fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
     let refusal = error(
         r#"
-        use /std/{Eq, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,
@@ -508,8 +508,8 @@ fn a_candidate_rejected_where_its_implicit_was_born_is_reported_as_one() {
     );
 
     let output = run(r#"
-        use /std/{Eq, Nat, print};
-        use /std/Bool/{Holds};
+        use /std/{Eq, Nat, print}
+        use /std/Bool/{Holds}
 
         struct Le(z: Nat): Type {
             low: Nat,

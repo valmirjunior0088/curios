@@ -203,7 +203,6 @@ fn a_missing_semicolon_is_refused_where_it_is_written() {
             (1, 19),
             "a `let`",
         ),
-        ("use /std/{Nat}\n\n-- next\n()", (1, 15), "a `use`"),
         (
             "test t => Test/assert(true)\n\n-- next\nlet b: Nat = 2;\nb",
             (1, 28),
@@ -234,12 +233,9 @@ fn a_missing_semicolon_is_refused_where_it_is_written() {
         );
     }
 
-    for source in [
-        "pub let a: Nat = 1\n-- the end\n;\na",
-        "use /std/{Nat} -- one name\n;\n()",
-    ] {
-        source.parse::<Entrypoint>().unwrap();
-    }
+    "pub let a: Nat = 1\n-- the end\n;\na"
+        .parse::<Entrypoint>()
+        .unwrap();
 }
 
 /// A text whose declarations close it is refused at its end for the term a program closes with, rather than as a term the end of the input stood in place of, and says where declarations alone belong; a broken declaration standing last is still refused as itself.

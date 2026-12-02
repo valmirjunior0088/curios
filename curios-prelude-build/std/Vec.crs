@@ -1,8 +1,8 @@
 mod tests;
 
-use /std/{Nat, List, Eq, Show, Spell, Fmt, prove};
-use /std/ops/{Eql};
-use /std/Bool/{False, Holds};
+use /std/{Nat, List, Eq, Show, Spell, Fmt, prove}
+use /std/ops/{Eql}
+use /std/Bool/{False, Holds}
 
 --- That `l` holds exactly `n` elements.
 pub let Counted(@T: Type, l: List(T), n: Nat) -> Prop =>

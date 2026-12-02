@@ -1,5 +1,5 @@
 -- How a group chooses its command: its own options before the word, the command the word names after it, and the handler of the command the line chose run on its parse.
-use /std/{Cli, Str, Bool, Option, List, Map, Box, Io, Test};
+use /std/{Cli, Str, Bool, Option, List, Map, Box, Io, Test}
 
 let deps: Cli =
     Cli/declare(

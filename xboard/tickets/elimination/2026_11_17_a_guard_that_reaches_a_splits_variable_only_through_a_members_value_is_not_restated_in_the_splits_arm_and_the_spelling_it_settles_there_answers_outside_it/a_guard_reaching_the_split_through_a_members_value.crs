@@ -1,6 +1,6 @@
 -- `g` is a member of a local group whose body captures `h`, `p` and `q`, and `m` splits on a guard comparing `g(0)` with `g(1)`, naming none of them, so the split on `c` restates nothing of it; a settlement of the guard inside the split's `true` arm unfolds `g` and reads `p` and `q` as units, where `h(p)` and `h(q)` are one, and settles the guard's spelling as `k(0)`, which answers `true` after the split with `c` open. At `false`, the guard is `k(1)`, `true`, and what `m` proves is `Holds(k(0))`, `Holds(0 == 1)`.
-use /std/{Nat, Bool};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat, Bool}
+use /std/Bool/{True, False, Holds}
 
 let F(c: Bool) -> Type =>
     match c | true => {} | false => Nat end;

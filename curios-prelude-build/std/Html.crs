@@ -1,10 +1,10 @@
 mod tests;
 
 mod parse;
-pub use parse/{decode, unescape};
+pub use parse/{decode, unescape}
 
-use /std/{Str, Char, Bool, List, Option, Spell, Show, Fmt};
-use /std/ops/{Eql};
+use /std/{Str, Char, Bool, List, Option, Spell, Show, Fmt}
+use /std/ops/{Eql}
 
 --- An HTML tree: an element with its attributes and children, written `<name></name>`; a void element, written `<name/>`; text; a comment; or a run of trees standing as one. Text is written escaped, so no value placed in it can be read as markup. The tree's shape is the author's: no element name is consulted, so whether an element should be void is theirs to know.
 pub induct Html: pub Type
@@ -19,7 +19,7 @@ pub induct Html: pub Type
 | fragment(List(Html))
 end
 
-pub use Html/*;
+pub use Html/*
 
 --- An attribute: a name with a value, or a name alone.
 pub induct Attr: pub Type
@@ -29,7 +29,7 @@ pub induct Attr: pub Type
 | flag(Str)
 end
 
-pub use Attr/*;
+pub use Attr/*
 
 satisfy Eql(Attr) {
     ..

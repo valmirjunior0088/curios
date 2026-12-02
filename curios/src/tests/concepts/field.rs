@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_concept_field_may_carry_a_type() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Sized(A : Type) : pub Type {
             Carrier : Type,
             pick() -> Type,
@@ -35,7 +35,7 @@ fn a_concept_field_may_carry_a_type() {
 #[test]
 fn a_higher_kinded_type_field_projects_through_an_explicit_dictionary() {
     let source = r#"
-        use /std/{Nat, Option, Str};
+        use /std/{Nat, Option, Str}
         pub concept Named(M : (Type) -> Type) : pub Type {
             Carrier : Type,
         }
@@ -52,8 +52,8 @@ fn a_higher_kinded_type_field_projects_through_an_explicit_dictionary() {
 #[test]
 fn two_calls_of_a_method_under_a_stated_precondition_are_one_atom() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         pub concept Guarded(A : Type) : pub Type {
             Ok(A) -> Prop,
             step(a : A) -> A,

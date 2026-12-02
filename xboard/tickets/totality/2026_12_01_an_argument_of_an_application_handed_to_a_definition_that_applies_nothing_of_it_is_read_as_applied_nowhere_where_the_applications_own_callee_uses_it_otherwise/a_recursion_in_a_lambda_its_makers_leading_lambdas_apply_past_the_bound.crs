@@ -1,6 +1,6 @@
 -- The same recursion where `drive` does apply a field of `run`'s record, `go`, which uses `f` nowhere. `run`'s leading lambdas apply `f` at sixty-five argument lists, past the bound a summary keeps, so their summary states nothing of `f`, and the lambda is walked by what the part at `go` states alone: applied nowhere. At sixty-four the recursion is counted.
-use /std/{Eq, Nat, Bool};
-use /std/Bool/{True, False, Holds, xor};
+use /std/{Eq, Nat, Bool}
+use /std/Bool/{True, False, Holds, xor}
 
 struct Runner: Type {
     all: Bool,

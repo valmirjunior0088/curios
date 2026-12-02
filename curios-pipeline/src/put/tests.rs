@@ -6,8 +6,8 @@ use {
 };
 
 /// A recursion through a callback handed past a member's one parameter to the function the member answers: the program witness of a fixed ticket, which the elaborator refuses by an erasure obligation it reports, and the certifier by its own walk over what the elaborator built.
-const HANDED_PAST: &str = "use /std/{Nat};
-use /std/Bool/{False};
+const HANDED_PAST: &str = "use /std/{Nat}
+use /std/Bool/{False}
 
 let hide(n: Nat, f: (Nat) -> False) -> False =>
     match n | 0 => wrap(n)(f) | k + 1 => f(k) end
@@ -21,7 +21,7 @@ spin(0)
 ";
 
 /// A recursion graded below its argument by what a payload returns of its scrutinee: the program witness of a fixed ticket, which the elaborator refuses while it builds the module.
-const PAYLOAD_RETURNS: &str = "use /std/Bool/{False};
+const PAYLOAD_RETURNS: &str = "use /std/Bool/{False}
 
 induct Bad: Prop
 | c(f: (A: Prop) -> (A) -> A)
@@ -130,7 +130,7 @@ fn core_text_is_put_to_the_certifier_alone() {
 fn a_subject_that_does_not_read_is_put_to_no_checker() {
     assert!(
         program(
-            "use /std/{Nope};
+            "use /std/{Nope}
 0
 "
         )

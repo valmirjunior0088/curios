@@ -20,7 +20,7 @@ const SUBJECTS: &[(&str, &str)] = &[
     (
         "values and a proof",
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
         let count : Nat = 3;
         let flag : Bool = true;
         let same : Eq()(1, 1) = Eq/refl();
@@ -31,7 +31,7 @@ const SUBJECTS: &[(&str, &str)] = &[
     (
         "an indexed family and its inhabitant",
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let pair : Vec(Nat, 2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
         let length : Nat = 2;
         /std/print(Nat/to_str(length))
@@ -40,7 +40,7 @@ const SUBJECTS: &[(&str, &str)] = &[
     (
         "a structure and a concept witness",
         r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         struct Point : pub Type { x : Nat, y : Nat }
         let origin : Point = Point { x = 0, y = 0 };
         let shown : Str = Show/show(origin.x);
@@ -185,12 +185,12 @@ const GRAFTS: &[(&str, &str, &str)] = &[
     (
         "a vector of the wrong length",
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let subject : Vec(Nat, 2) = Vec/cons(1, Vec/cons(2, Vec/nil()));
         /std/print("donor")
         "#,
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let subject : Vec(Nat, 3) = Vec/cons(1, Vec/cons(2, Vec/cons(3, Vec/nil())));
         /std/print("host")
         "#,
@@ -198,12 +198,12 @@ const GRAFTS: &[(&str, &str, &str)] = &[
     (
         "an equation between the wrong pair",
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let subject : Eq()(1, 1) = Eq/refl();
         /std/print("donor")
         "#,
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let subject : Eq()(2, 2) = Eq/refl();
         /std/print("host")
         "#,

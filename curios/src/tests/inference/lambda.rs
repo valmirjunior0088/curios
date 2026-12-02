@@ -8,7 +8,7 @@ use {crate::test_support::*, curios_common::fill};
 fn program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Int, Byte, Bool, List, Str, Show, print};
+        use /std/{Nat, Int, Byte, Bool, List, Str, Show, print}
         let id(@A: Type, a: A) -> A => a;
         let first(@A: Type, x: A, pin: A) -> A => x;
         let second(@A: Type, pin: A, x: A) -> A => x;

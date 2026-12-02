@@ -14,7 +14,7 @@ fn nullary_closure_survives_erasure_and_codegen() {
     // A nullary closure stored in an inductive field and called indirectly through `call_indirect` — the erasure and codegen path that needs `clsr_arities`. Zero-arity closures survive it, which is what lets the suspension/continuation thunks drop their dummy unit argument (`() -> T` rather than `({}) -> T`). The suspension carries a *description* rather than performing on the way through: `force` walks the `later` closure to the `now` payload, and the write happens where that payload is forced, so the output still proves the closure was reached and called.
     assert_eq!(
         run(r#"
-        use /std/{Str, Io};
+        use /std/{Str, Io}
         induct Susp(A : Type) : Type
         | now(A)
         | later(() -> Susp(A))
@@ -63,7 +63,7 @@ fn end_to_end() {
 #[test]
 fn local_binders_shadow_module_bindings_without_leaking() {
     let source = r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         mod Foo
             pub let go : /std/Nat = 7;
             pub let shadowed : /std/Nat =
@@ -131,7 +131,7 @@ fn curried_function() {
 fn folds_constant_arg_through_let_function() {
     // `let f(x) = Nat/add(x, 1); f(3)` must fold end-to-end to a literal `4`. The observation point is the host call that consumes it rather than main's return continuation: a program's tail is a description yielding unit, so no user value reaches that continuation at all. `proc_exit` is the shortest host operation, reached here through the narrowing to its `Byte` that the literal discharges, and its operand is erased at the construction site, so a surviving `NatAdd` would mean the fold did not happen.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(x : Nat) -> Nat => Nat/add(x, 1);
         /std/Proc/exit(Nat/to_byte(f(3)))
         "#;
@@ -170,7 +170,7 @@ fn folds_constant_arg_through_let_function() {
 fn nested_local_rec_runs_correctly() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io};
+        use /std/{Nat, Str, Bytes, Io}
         let f(n : Nat) -> Nat =>
             (() => let go(i : Nat) -> Nat =>
                 match i
@@ -191,7 +191,7 @@ fn nested_local_rec_runs_correctly() {
 fn local_rec_calls_enclosing_rec_member() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io};
+        use /std/{Nat, Str, Bytes, Io}
         let f(n : Nat) -> Nat =>
             (() => let go(i : Nat) -> Nat =>
                 match i
@@ -212,7 +212,7 @@ fn local_rec_calls_enclosing_rec_member() {
 fn self_referential_value_rec_never_forced_compiles_and_runs() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io};
+        use /std/{Nat, Str, Bytes, Io}
         let make(n : Nat) -> Nat =>
             let loop : Nat = loop;
             n;
@@ -229,7 +229,7 @@ fn self_referential_value_rec_never_forced_compiles_and_runs() {
 fn recursive_group_signature_reduces_concrete_type_family() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, Io};
+        use /std/{Nat, Str, Bytes, Io}
         let entry() -> /std/Io({}) =>
             let taint = Bytes/length(/std/rand/bytes(3)!);
             let T(n : Nat) -> Type =>
@@ -254,7 +254,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
     let (system, io) = MockHost::builder().args([b"program".as_slice()]).build();
     run_text(
         r#"
-        use /std/{Nat, Bool, Str, List, Proc, Io};
+        use /std/{Nat, Bool, Str, List, Proc, Io}
 
         induct Thing(E: Type): pub Type
         | nothing()
@@ -315,7 +315,7 @@ fn a_padded_variant_survives_a_split_join_at_run_time() {
 fn a_closure_whose_arity_a_value_decides_is_called_at_each() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Bool, Str, List};
+        use /std/{Nat, Bool, Str, List}
         let Shape(b : Bool) -> Type =>
             match b | true => (Nat) -> Nat | false => (Nat, Nat) -> Nat end;
         let pick(b : Bool) -> Shape(b) =>

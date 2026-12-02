@@ -1,6 +1,6 @@
 -- The same flaw with the datum a stuck `match`'s goal rather than a parameter: `Phant`'s parameter classifies `Mix(Nat)` first, so the goal `Other(Nat)` of `Sel`'s `match` on `Pick(k, T)` stands as data and the `T` in `Pick`'s arm is read past.
-use /std/{Nat};
-use /std/Bool/{False};
+use /std/{Nat}
+use /std/Bool/{False}
 
 induct E: Type
 end

@@ -1,5 +1,5 @@
-use /std/{Nat, Flt, Bool, Str, List, Option};
-use /std/Tui/{Style, Line, Pane};
+use /std/{Nat, Flt, Bool, Str, List, Option}
+use /std/Tui/{Style, Line, Pane}
 
 -- The row a reading stands on, counted from the bottom of `h` rows that span `lo` to `hi`: the nearest one, the end row for a reading past either end, and none for a reading no row is nearest to.
 let level(p: Flt, lo: Flt, hi: Flt, h: Nat) -> Option(Nat) =>

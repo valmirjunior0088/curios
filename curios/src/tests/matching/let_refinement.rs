@@ -9,7 +9,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_let_bound_scrutinee_is_refined_through_its_definition() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let f(x: Nat) -> Nat =>
             let y: Nat = x;
             match y
@@ -28,7 +28,7 @@ fn a_let_bound_scrutinee_is_refined_through_its_definition() {
 #[test]
 fn a_let_bound_boolean_scrutinee_is_refined_through_its_definition() {
     let source = r#"
-        use /std/{Bool, Eq, Str};
+        use /std/{Bool, Eq, Str}
         let f(b: Bool) -> Str =>
             let c: Bool = b;
             match c
@@ -44,7 +44,7 @@ fn a_let_bound_boolean_scrutinee_is_refined_through_its_definition() {
 #[test]
 fn a_let_bound_inductive_scrutinee_is_refined_through_its_definition() {
     let source = r#"
-        use /std/{Nat, Eq, Option};
+        use /std/{Nat, Eq, Option}
         let f(o: Option(Nat)) -> Nat =>
             let p: Option(Nat) = o;
             match p
@@ -59,7 +59,7 @@ fn a_let_bound_inductive_scrutinee_is_refined_through_its_definition() {
 #[test]
 fn a_chain_of_lets_is_refined_to_its_end() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let f(x: Nat) -> Nat =>
             let y: Nat = x;
             let z: Nat = y;
@@ -79,7 +79,7 @@ fn a_chain_of_lets_is_refined_to_its_end() {
 #[test]
 fn a_let_bound_expression_scrutinee_is_refined_through_its_definition() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let count(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => count(k) + 1 end;
         let f(x: Nat) -> Nat =>
             let y: Nat = count(x);
@@ -96,8 +96,8 @@ fn a_let_bound_expression_scrutinee_is_refined_through_its_definition() {
 #[test]
 fn a_projection_of_a_let_bound_scrutinee_is_refined_through_its_definition() {
     let source = r#"
-        use /std/{Nat, Char, Str, List};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Char, Str, List}
+        use /std/Bool/{True, Holds}
 
         let pair(n: Nat, g: (Nat) -> {Nat, Nat}) -> Nat =>
             let p = g(n);
@@ -138,7 +138,7 @@ fn a_projection_of_a_let_bound_scrutinee_is_refined_through_its_definition() {
 fn a_guard_meets_itself_through_a_definition_that_binds_its_operand() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Byte, Bool, Eq};
+        use /std/{Nat, Byte, Bool, Eq}
         let outside(c: Byte, lo: Nat, hi: Nat) -> Bool =>
             let n = Byte/to_nat(c);
             match | Bool/not(Nat/in_range(n, lo, hi)) => false | _ => true end;
@@ -158,7 +158,7 @@ fn a_guard_meets_itself_through_a_definition_that_binds_its_operand() {
 fn a_guard_over_a_let_meets_itself_spelled_over_the_value() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Byte, Bool, Eq};
+        use /std/{Nat, Byte, Bool, Eq}
         let outside(c: Byte, lo: Nat, hi: Nat) -> Bool =>
             match | Bool/not(Nat/in_range(Byte/to_nat(c), lo, hi)) => false | _ => true end;
         let _inside(c: Byte, lo: Nat, hi: Nat) -> Nat =>
@@ -178,7 +178,7 @@ fn a_guard_over_a_let_meets_itself_spelled_over_the_value() {
 fn a_guard_over_a_let_meets_a_definition_that_binds_its_own() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Byte, Bool, Eq};
+        use /std/{Nat, Byte, Bool, Eq}
         let outside(c: Byte, lo: Nat, hi: Nat) -> Bool =>
             let n = Byte/to_nat(c);
             match | Bool/not(Nat/in_range(n, lo, hi)) => false | _ => true end;
@@ -205,8 +205,8 @@ fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     ] {
         let source = fill!(
             r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Str}
+        use /std/Bool/{Holds, True}
 
         let ranged(m : Nat) -> Str =>
             ${guard}
@@ -230,8 +230,8 @@ fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
 fn a_nested_projection_of_a_let_bound_scrutinee_is_refined_through_its_definition() {
     assert_eq!(
         run(r#"
-            use /std/{Nat, Char};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, Char}
+            use /std/Bool/{True, Holds}
 
             let nested(n: Nat, g: (Nat) -> {{Nat, Nat}, Nat}) -> Nat =>
                 let p = g(n);

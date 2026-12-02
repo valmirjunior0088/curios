@@ -10,8 +10,7 @@ use {
     curios_common::fill,
 };
 
-const IMPORTS: &str =
-    "use /std/{Nat, Int, Bool, List, Eq, Io, prove}; use /std/Bool/{Holds, True};";
+const IMPORTS: &str = "use /std/{Nat, Int, Bool, List, Eq, Io, prove} use /std/Bool/{Holds, True}";
 
 /// Three recursive definitions over a list of any element type. Every written call of one takes a universe level of its own, so one call written twice is two spellings apart in an instance, which no unfolding settles. A predicate, a wrapper of it and an alias of `Nat` give the respellings of an argument no implicit takes part in; a family indexed by a truth value is the index a respelling is put at, and a pair of naturals the projection one is spelled through; a proof stuck on a binder, a struct and a family each bounding a field, and a division's bound give the proofs one is spelled through; a structure over a natural, and a structure, a family and an indexed family over a proof, give the types one is spelled in; a match on a call's result, that call behind a definition and a match in another's arm give the guards that meet a second match's scrutinee only where one of the two is unfolded; and a guard whose spelling is a case of another's gives two equations an arm's solution restates together.
 const DEFINITIONS: &str =
@@ -1087,8 +1086,8 @@ fn a_comparison_guards_dual_is_answered_only_at_a_total_order() {
     let guarded = |imports: &str, binders: &str, dual: &str, less: &str| {
         fill!(
             r#"
-            use /std/{${imports}, Io};
-            use /std/Bool/{True, Holds};
+            use /std/{${imports}, Io}
+            use /std/Bool/{True, Holds}
             let cell(${binders}) -> {} =>
                 match ${less} | true => () | false => let _: Holds(${dual}) = True/qed(); () end;
             Io/pure(())
@@ -1127,8 +1126,8 @@ fn a_comparison_guards_dual_is_answered_only_at_a_total_order() {
 fn a_guard_reading_an_expression_through_its_binders_types_is_settled_again_under_an_arm_on_it() {
     let program = |inner: &str| {
         fill!(
-            "use /std/{Nat, Bool, Io};
-use /std/Bool/{Holds, True};
+            "use /std/{Nat, Bool, Io}
+use /std/Bool/{Holds, True}
 let F(b: Bool) -> Type => match b | true => {} | false => Nat end;
 let cell(c: Nat, d: Nat, e: (Nat) -> Bool, k: (Nat) -> Bool, h: (F(e(c))) -> Nat, p: F(e(c)), q: F(e(c))) -> {} =>
     match (match h(p) == h(q) | true => k(0) | false => k(1) end)
@@ -1150,7 +1149,7 @@ Io/pure(())",
 
 /// The definitions the index tests read: a predicate written two ways and a family indexed below a constructor.
 const INDEXED: &str = r#"
-use /std/{Nat, Bool, List, Option, Io};
+use /std/{Nat, Bool, List, Option, Io}
 let all(@T: Type, l: List(T), p: (T) -> Bool) -> Bool => match l | [] => true | [h, ..t] => match p(h) | true => all(t, p) | false => false end end;
 let small(n: Nat) -> Bool => n < 10;
 let tiny(n: Nat) -> Bool => small(n);

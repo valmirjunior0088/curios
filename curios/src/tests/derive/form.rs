@@ -5,7 +5,7 @@ use crate::test_support::*;
 #[test]
 fn the_stages_show_the_transient_and_its_expansion() {
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Spell(Tree) { .. }
         print(Spell/spell(Tree/leaf(1)))
@@ -27,16 +27,16 @@ fn the_stages_show_the_transient_and_its_expansion() {
 #[test]
 fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is() {
     let derived = r#"
-        use /std/{Nat, Hash};
-        use /std/Bool/{False, Holds};
+        use /std/{Nat, Hash}
+        use /std/Bool/{False, Holds}
         induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Hash(Tree) { .. }
         let _apart(h: Holds(Hash/hash(Tree/leaf(1)) == Hash/hash(Tree/leaf(2)))) -> False => h;
         /std/print("")
         "#;
     let written = r#"
-        use /std/{Nat, Hash};
-        use /std/Bool/{False, Holds};
+        use /std/{Nat, Hash}
+        use /std/Bool/{False, Holds}
         induct Tree: Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Hash(Tree) {
             hash(t) => match t
@@ -68,7 +68,7 @@ fn a_derived_body_reaching_a_proof_is_held_to_termination_as_its_written_body_is
 #[test]
 fn a_proposition_is_no_key_of_a_derived_witness() {
     let source = r#"
-        use /std/ops/{Eql};
+        use /std/ops/{Eql}
         induct Two: Prop | a() | b() end
         satisfy Eql(Two) { .. }
         /std/print("")
@@ -84,7 +84,7 @@ fn a_proposition_is_no_key_of_a_derived_witness() {
 #[test]
 fn an_ineligible_key_is_refused_by_its_shape() {
     let concept = r#"
-        use /std/{Nat, Str, Spell};
+        use /std/{Nat, Str, Spell}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -100,7 +100,7 @@ fn an_ineligible_key_is_refused_by_its_shape() {
     );
 
     let type_valued = r#"
-        use /std/{Str, Spell};
+        use /std/{Str, Spell}
         induct Holder: pub Type | holds(Prop) end
         satisfy Spell(Holder) { .. }
         /std/print("")
@@ -113,7 +113,7 @@ fn an_ineligible_key_is_refused_by_its_shape() {
 
     // A key the refusal must *name*: an unparameterized family whose own constructors mention it unfolds to its recursion block, and the site printed three lines of `rec #0: Type = R; #0` where the author wrote `R`. The struct and parameterized cases above never showed it, because neither reduces to one.
     let recursive = r#"
-        use /std/{Str, Spell};
+        use /std/{Str, Spell}
         induct R: pub Type | node(R, Type) | leaf() end
         satisfy Spell(R) { .. }
         /std/print("")
@@ -129,12 +129,12 @@ fn an_ineligible_key_is_refused_by_its_shape() {
 #[test]
 fn a_private_representation_refuses_the_derivation_outside_its_module() {
     let source = r#"
-        use /std/{Nat, Str, Spell};
+        use /std/{Nat, Str, Spell}
         mod Guard
-            use /std/{Nat};
+            use /std/{Nat}
             pub induct Secret: Type | s(Nat) end
         end
-        use Guard/{Secret};
+        use Guard/{Secret}
         satisfy Spell(Secret) { .. }
         /std/print("")
         "#;
@@ -173,7 +173,7 @@ fn a_missing_premise_is_advised_as_its_reader_spells_the_concept() {
 #[test]
 fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
     let premise = r#"
-        use /std/{Str, Spell};
+        use /std/{Str, Spell}
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy (@A: Type) -> Spell(Box(A)) { .. }
         /std/print("")
@@ -185,7 +185,7 @@ fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
     );
 
     let unwitnessed = r#"
-        use /std/{Str, Spell};
+        use /std/{Str, Spell}
         induct Opaque: pub Type | o() end
         induct Holder: pub Type | holds(inner: Opaque) end
         satisfy Spell(Holder) { .. }
@@ -205,7 +205,7 @@ fn a_missing_payload_witness_names_the_payload_and_the_premise_to_add() {
 #[test]
 fn a_derived_witness_lowers_to_the_derive_transient() {
     let source = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         induct Point: pub Type | origin() end
         induct Wrap(A: Type): pub Type | wrap(A) end
         satisfy Show(Point) { .. }
@@ -227,7 +227,7 @@ fn a_derived_witness_lowers_to_the_derive_transient() {
 #[test]
 fn a_concept_without_a_derivation_is_refused_by_name() {
     let standard = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         induct Point: pub Type | origin() end
         satisfy Show(Point) { .. }
         /std/print("")
@@ -239,7 +239,7 @@ fn a_concept_without_a_derivation_is_refused_by_name() {
     );
 
     let own = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -253,7 +253,7 @@ fn a_concept_without_a_derivation_is_refused_by_name() {
     );
 
     let premised = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         induct Wrap(A: Type): pub Type | wrap(A) end
         satisfy (@A: Type, use Show(A)) -> Show(Wrap(A)) { .. }
         /std/print("")
@@ -269,7 +269,7 @@ fn a_concept_without_a_derivation_is_refused_by_name() {
 #[test]
 fn the_signature_refusals_fire_on_a_derived_witness_as_on_a_written_one() {
     let orphan = r#"
-        use /std/{Bool}; use /std/ops/{Ord};
+        use /std/{Bool} use /std/ops/{Ord}
         satisfy Ord(Bool) { .. }
         /std/print("")
         "#;
@@ -284,7 +284,7 @@ fn the_signature_refusals_fire_on_a_derived_witness_as_on_a_written_one() {
     assert!(rendered.contains("satisfy Ord(Bool) { .. }"), "{rendered}");
 
     let duplicate = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -308,7 +308,7 @@ fn the_signature_refusals_fire_on_a_derived_witness_as_on_a_written_one() {
 #[test]
 fn a_parameterized_head_is_refused_as_a_written_witness_is() {
     let written = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         induct Tree(A: Type): pub Type | leaf(A) end
         satisfy Show(Tree) {
             show(t) => "",
@@ -316,7 +316,7 @@ fn a_parameterized_head_is_refused_as_a_written_witness_is() {
         /std/print("")
         "#;
     let derived = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         induct Tree(A: Type): pub Type | leaf(A) end
         satisfy Show(Tree) { .. }
         /std/print("")
@@ -340,9 +340,9 @@ fn a_parameterized_head_is_refused_as_a_written_witness_is() {
 #[test]
 fn a_sealed_concept_refuses_a_derived_witness_outside_its_module() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         mod Guard
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             pub concept Tag(A : Type) : Type {
                 tag(A) -> Str
             }
@@ -350,7 +350,7 @@ fn a_sealed_concept_refuses_a_derived_witness_outside_its_module() {
                 tag(n) => Nat/to_str(n)
             }
         end
-        use Guard/{Tag};
+        use Guard/{Tag}
         satisfy Tag(Str) { .. }
         /std/print("no")
         "#;

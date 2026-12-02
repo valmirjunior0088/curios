@@ -17,7 +17,7 @@ fn a_reserved_keyword_cannot_name_a_declaration() {
 
 #[test]
 fn a_reserved_keyword_cannot_name_a_use_selector() {
-    let error = "use /std/{end};".parse::<Module>().unwrap_err();
+    let error = "use /std/{end}".parse::<Module>().unwrap_err();
     assert!(
         error.format().contains("`end` is a reserved keyword"),
         "{}",
@@ -52,7 +52,7 @@ fn a_word_that_begins_with_a_digit_cannot_name_a_declaration() {
         ("induct 3d : Type\nend", "3d"),
         ("struct 1st : Type { n : Type }", "1st"),
         ("mod 2d\nend", "2d"),
-        ("use /std/{5};", "5"),
+        ("use /std/{5}", "5"),
     ] {
         let error = source.parse::<Module>().unwrap_err();
         assert!(
@@ -102,7 +102,7 @@ fn a_parenthesized_number_is_a_term_where_no_arrow_follows() {
 fn a_path_takes_no_segment_that_begins_with_a_digit() {
     for (source, path) in [
         ("let x : Nat = Shapes/2d/area;", "Shapes/2d/area"),
-        ("use /std/2d/{x};", "std/2d"),
+        ("use /std/2d/{x}", "std/2d"),
     ] {
         let error = source.parse::<Module>().unwrap_err();
         assert!(

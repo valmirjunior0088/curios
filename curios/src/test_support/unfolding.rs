@@ -19,7 +19,7 @@ pub enum Inner {
 /// A grammar of `rules` rules in the `/std/Json/decode` idiom: each rule is a top-level `Parse` description built from explicit binds over the two rules before it. The value graph is intentional: this fixture tests sharing of descriptions.
 pub fn grammar(rules: usize, inner: Inner) -> String {
     let mut source = String::from(
-        "use /std/{Str, Nat, Byte, Bytes, Bool, List, Option, Result, Parse, Io};\n\n\
+        "use /std/{Str, Nat, Byte, Bytes, Bool, List, Option, Result, Parse, Io}\n\n\
          let ws: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => b == 0x20);\n\
          let dig: Parse(Bytes, Bytes) = Parse/bytes/take_while((b) => 0x30 <= Byte/to_nat(b));\n\
          let eq: Parse(Bytes, Bytes) = Parse/map(Parse/bytes/literal(\"=\"), (_) => Str/to_bytes(\"=\"));\n\n",
@@ -168,7 +168,7 @@ pub fn consumer(suffix: &str, consumed: Consumed) -> String {
 /// A web of `rules` predicate definitions consumed as `consumed` says, with each definition naming the one before it once or twice.
 pub fn predicates(rules: usize, consumed: Consumed, twice: bool) -> String {
     let mut source = String::from(
-        "use /std/{Str, Nat, Bool, Eq};\n\n\
+        "use /std/{Str, Nat, Bool, Eq}\n\n\
          let Pred: Type = (x: Nat) -> Bool;\n\
          let both(p: Pred, q: Pred) -> Pred => (x) => p(x) && q(x);\n\
          let anyof(p: Pred, q: Pred) -> Pred => (x) => p(x) || q(x);\n\
@@ -216,7 +216,7 @@ pub fn compile_only(source: &str) -> Result<(), String> {
 
 /// The [`predicates`] web carried over `Nat` — `+` for `both`, `*` for `anyof`, remainders for the leaves — and proved at `Eq()(top(n), 0)`. Each rule names the one before it twice, as the `twice` arm of [`predicates`] does.
 pub fn numerics(rules: usize) -> String {
-    let mut source = numeric_web(rules, "use /std/{Str, Nat, Eq};\n\n");
+    let mut source = numeric_web(rules, "use /std/{Str, Nat, Eq}\n\n");
     source.push_str(
         "let probe(n: Nat, e: Eq()(top(n), 0)) -> Str =>\n    match e | refl(@z) => \"y\" end;\n\n",
     );

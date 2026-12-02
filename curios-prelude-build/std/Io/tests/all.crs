@@ -1,5 +1,5 @@
 -- `all`: an answer for each action it was given, counted by the list of actions whatever they do.
-use /std/{Io, List, Nat};
+use /std/{Io, List, Nat}
 
 -- An action that never answers.
 let spin(n: Nat) -> Io(Nat) =>

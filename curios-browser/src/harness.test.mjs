@@ -40,7 +40,7 @@ const stopped = async (source, hooks, pattern) => {
 };
 
 const BYTE = `
-use /std/{Byte, Nat, print};
+use /std/{Byte, Nat, print}
 foreign byte(Byte) -> Byte;
 let main() -> /std/Io({}) =>
     let b = byte(7)!;
@@ -49,7 +49,7 @@ main()
 `;
 
 const FLAG = `
-use /std/{print};
+use /std/{print}
 foreign flag() -> Bool;
 let main() -> /std/Io({}) =>
     let b = flag()!;
@@ -58,7 +58,7 @@ main()
 `;
 
 const PAIR = `
-use /std/{Nat, Str, print};
+use /std/{Nat, Str, print}
 foreign pair(Nat, Bytes) -> {code: Nat, ok: Bool};
 let main() -> /std/Io({}) =>
     let r = pair(1, 0x[])!;
@@ -67,7 +67,7 @@ main()
 `;
 
 const SPLIT = `
-use /std/{Bytes, List, Nat, Str, print};
+use /std/{Bytes, List, Nat, Str, print}
 foreign split(Bytes) -> {head: Bytes, count: Nat, rest: List(Bytes)};
 let main() -> /std/Io({}) =>
     let r = split(0x[1, 2, 3])!;
@@ -94,7 +94,7 @@ main()
 `;
 
 const LISTS = `
-use /std/{Nat, Str, List, print};
+use /std/{Nat, Str, List, print}
 foreign lists() -> List(Nat);
 let main() -> /std/Io({}) =>
     let l = lists()!;
@@ -103,7 +103,7 @@ main()
 `;
 
 const OPTIONS = `
-use /std/{Nat, Str, Option, print};
+use /std/{Nat, Str, Option, print}
 foreign maybe(Option(Nat), Option(Bytes)) -> Option(Nat);
 let main() -> /std/Io({}) =>
     let a = maybe(Option/some(5), Option/none())!;
@@ -113,7 +113,7 @@ main()
 `;
 
 const OPTIONAL_REFERENCES = `
-use /std/{Str, Option, print};
+use /std/{Str, Option, print}
 foreign made(Nat) -> Option(Handle);
 foreign pass(Option(Handle)) -> Option(Handle);
 foreign word(Option(Bytes)) -> Option(Bytes);
@@ -132,7 +132,7 @@ main()
 `;
 
 const KEEP = `
-use /std/{Io, Proc};
+use /std/{Io, Proc}
 foreign keep(Bytes) -> Bytes;
 foreign poke() -> {};
 let main() -> /std/Try(Io, Io/Error, {}) =>
@@ -150,7 +150,7 @@ abort(3)
 `;
 
 const WRITE = `
-use /std/{Io, Show, Try, print};
+use /std/{Io, Show, Try, print}
 foreign token() -> Handle;
 let main() -> /std/Io({}) =>
     let h = token()!;
@@ -163,7 +163,7 @@ main()
 `;
 
 const DIRECTION = `
-use /std/{Io, Show, Str, Try, Result, print};
+use /std/{Io, Show, Str, Try, Result, print}
 foreign input() -> Handle;
 foreign output() -> Handle;
 foreign token() -> Handle;
@@ -246,7 +246,7 @@ test("compile hands back the program beside the foreign rows it reaches as plain
 test("a refusal is thrown as its report's runs, each in the role the terminal paints it", () => {
   const roles = ["bold", "dim", "troubled", "aside"];
   // One the parser refuses, and one elaboration refuses.
-  for (const source of ["let = ;", "use /std/{print};\n\nprint(1)"]) {
+  for (const source of ["let = ;", "use /std/{print}\n\nprint(1)"]) {
     let thrown;
     try {
       compile(source);
@@ -608,7 +608,7 @@ test("a stream used against its direction fails with EBADF, and a handle this ho
 
 test("an open a page denies answers its failure and no handle", async () => {
   const { stdout, trap } = await execute(`
-use /std/{File, Path, Show, Try, print};
+use /std/{File, Path, Show, Try, print}
 let main() -> /std/Io({}) =>
     let r = Try/run(Try/scope((s) => File/open(s, Path/of_str("a"), File/Mode/read())))!;
     match r | success(_) => print("opened") | failure(e) => print(Show/show(e)) end;
@@ -621,7 +621,7 @@ main()
 
 test("the working directory a page has none of is denied as the bytes it would be", async () => {
   const { stdout, trap } = await execute(`
-use /std/{Proc, Show, Try, print};
+use /std/{Proc, Show, Try, print}
 let main() -> /std/Io({}) =>
     let r = Try/run(Proc/cwd())!;
     match r | success(_) => print("here") | failure(e) => print(Show/show(e)) end;
@@ -634,7 +634,7 @@ main()
 
 test("listing a directory is denied rather than refused", async () => {
   const { stdout } = await execute(`
-use /std/{Try, Show, Path, print};
+use /std/{Try, Show, Path, print}
 let main() -> /std/Io({}) =>
     let r = Try/run(/std/fs/list(Path/of_str(".")))!;
     match r | success(_) => print("listed") | failure(e) => print(Show/show(e)) end;
@@ -647,7 +647,7 @@ main()
 test("a program that reads its arguments is refused by the row, which has none to hand it", async () => {
   await stopped(
     `
-use /std/{List, Nat, print};
+use /std/{List, Nat, print}
 let main() -> /std/Io({}) =>
     let args = /std/Proc/args()!;
     print(Nat/to_str(List/length(args)));
@@ -660,7 +660,7 @@ main()
 
 test("random bytes are exactly as many as were asked for, past one Web Crypto call", async () => {
   const { stdout } = await execute(`
-use /std/{Bytes, Nat, print};
+use /std/{Bytes, Nat, print}
 let main() -> /std/Io({}) =>
     let b = /std/rand/bytes(70000)!;
     print(Nat/to_str(Bytes/length(b)));
@@ -673,7 +673,7 @@ main()
 test("a recursion a million calls deep finishes on V8's stack, its frames past the budget on the heap", async () => {
   // The depth is read off the host, so no stage folds the recursion away; a page's stack holds a few thousand of these frames.
   const { stdout, exitCode, trap } = await execute(`
-use /std/{Bytes, Nat, Str, Json, print};
+use /std/{Bytes, Nat, Str, Json, print}
 let step(n: Nat) -> Nat =>
     match n | 0 => 0 | m + 1 => (step(m) * 3 + 1) % 1000003 end;
 let ping(n: Nat) -> Nat =>
@@ -704,8 +704,8 @@ test("the monotonic clock answers the nanoseconds within a second, a reading jus
   );
 
   const { stdout } = await execute(`
-use /std/{Int, print};
-use /std/time/{Instant, Duration};
+use /std/{Int, print}
+use /std/time/{Instant, Duration}
 let main() -> /std/Io({}) =>
     let a = Instant/now()!;
     let b = Instant/now()!;
@@ -734,7 +734,7 @@ main()
 
 test("a program that finishes its standard output writes nothing more there, and a print after it ends the program saying why", async () => {
   const { stdout, stderr, exitCode } = await execute(`
-use /std/{Try, Io, Proc, print};
+use /std/{Try, Io, Proc, print}
 let main() -> /std/Io({}) =>
     let _ = print("before")!;
     let _ = Try/run(Io/finish(Proc/stdout))!;
@@ -761,8 +761,8 @@ test("a program suspended on a timer wakes into its rest, and the event loop run
 
   const { exitCode } = await execute(
     `
-use /std/{Io, Nat, Str, print};
-use /std/time/{Instant, Duration};
+use /std/{Io, Nat, Str, print}
+use /std/time/{Instant, Duration}
 let main() -> /std/Io({}) =>
     let _ = print("slept ")!;
     let start = Instant/now()!;
@@ -779,7 +779,7 @@ main()
 
 test("a program suspended on no handle runs its cancel, reports the deadlock and ends with code 1", async () => {
   const { exitCode, stdout, stderr } = await execute(`
-use /std/{Io, print};
+use /std/{Io, print}
 let main() -> /std/Io({}) =>
     let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => print("abandoned")), (_) => Io/bind(Io/select(@{}, []), (_) => print("resumed"))))!;
     print("after");
@@ -794,8 +794,8 @@ test("a hook's promise answers its row later, and the rest of the program runs w
   const { exitCode, stdout } = await execute(
     `
 foreign fetch(Nat) -> Nat;
-use /std/{Io, Nat, print};
-use /std/time/{Duration};
+use /std/{Io, Nat, print}
+use /std/time/{Duration}
 let main() -> /std/Io({}) =>
     let tick = Io/bind(Io/sleep(Duration/of_millis(5)), (_) => print("tick "));
     let (n, _) = Io/both(fetch(3), tick)!;
@@ -821,8 +821,8 @@ test("a call cancelled while its hook's promise is pending aborts the hook's sig
   const { exitCode, stdout } = await execute(
     `
 foreign hang(Nat) -> Nat;
-use /std/{Io, print};
-use /std/time/{Duration};
+use /std/{Io, print}
+use /std/time/{Duration}
 let main() -> /std/Io({}) =>
     let came = Io/timeout(Duration/of_millis(10), hang(1))!;
     print(match came | some(_) => "came" | none() => "timed out" end);
@@ -844,7 +844,7 @@ main()
 });
 
 const INTERLEAVED = `
-use /std/{print, print_err};
+use /std/{print, print_err}
 let main() -> /std/Io({}) =>
     let _ = print("one ")!;
     let _ = print_err("two ")!;
@@ -912,8 +912,8 @@ test("a deadlock cancellation that suspends finishes its cleanup before reportin
   const heard = [];
   const outcome = await execute(
     `
-use /std/{Io, print};
-use /std/time/{Duration};
+use /std/{Io, print}
+use /std/time/{Duration}
 let release(_: Io/Scope/Ended) -> Io({}) =>
     let _ = print("closing ")!;
     let _ = Io/sleep(Duration/of_millis(10))!;

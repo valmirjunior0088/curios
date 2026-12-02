@@ -21,7 +21,7 @@ By the end they have **resolved, with no help from you, a refusal that would hav
 Write this to `.learn/first.crs`, show it, and hand them the run, which is the whole of the first turn:
 
 ```crs
-use /std/{Nat, List, Fmt};
+use /std/{Nat, List, Fmt}
 
 let pick(xs: List(Nat), i: Nat) -> Nat =>
     match i <= List/length(xs) | true => List/get(xs, i) | false => 0 end;

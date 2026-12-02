@@ -1,6 +1,6 @@
 -- A URL read into its parts and written back, and its components encoded and decoded.
-use /std/{Str, List, Option, Result, Eq, Test};
-use /std/http/{Url};
+use /std/{Str, List, Option, Result, Eq, Test}
+use /std/http/{Url}
 
 -- A URL reads into its parts; the fragment is dropped, the port is the scheme's when unwritten, and the path is `/` when empty.
 test a_url_reads_into_its_parts =>

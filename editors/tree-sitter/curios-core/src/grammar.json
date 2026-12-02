@@ -462,10 +462,6 @@
               "name": "use_glob"
             }
           ]
-        },
-        {
-          "type": "STRING",
-          "value": ";"
         }
       ]
     },

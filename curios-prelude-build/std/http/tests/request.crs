@@ -1,6 +1,6 @@
 -- A request as a server reads it: the head, the framing its fields state, the body, and where it is addressed.
-use /std/{Str, Nat, Option, Result, Test};
-use /std/http/{Method, Url, Request, Response, Limits, Refusal, Field};
+use /std/{Str, Nat, Option, Result, Test}
+use /std/http/{Method, Url, Request, Response, Limits, Refusal, Field}
 
 let read(s: Str) -> Result(Refusal, Request) =>
     Request/of_bytes(Limits/server, Url/Scheme/http(), Str/to_bytes(s));

@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_struct_under_a_premise_is_built_read_and_witnessed() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Show, print};
+        use /std/{Nat, Bool, Str, Show, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -40,7 +40,7 @@ fn a_struct_under_a_premise_is_built_read_and_witnessed() {
 #[test]
 fn an_inductive_under_a_premise_is_built_and_matched() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -70,7 +70,7 @@ fn an_inductive_under_a_premise_is_built_and_matched() {
 #[test]
 fn a_struct_under_a_premise_is_destructured_and_updated() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -97,8 +97,8 @@ fn a_struct_under_a_premise_is_destructured_and_updated() {
 #[test]
 fn a_type_under_a_premise_derives() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Spell, print};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Str, Spell, print}
+        use /std/ops/{Eql}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -131,7 +131,7 @@ fn a_type_under_a_premise_derives() {
 #[test]
 fn two_dictionaries_make_two_types() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -165,7 +165,7 @@ fn two_dictionaries_make_two_types() {
 #[test]
 fn a_type_at_the_registered_dictionary_prints_as_written() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -192,7 +192,7 @@ fn a_type_at_the_registered_dictionary_prints_as_written() {
 #[test]
 fn a_literal_head_and_a_witness_head_take_a_calls_marks() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         pub struct Box(@A: Type): pub Type {
             value: A
         }
@@ -214,7 +214,7 @@ fn a_literal_head_and_a_witness_head_take_a_calls_marks() {
 #[test]
 fn a_literal_head_is_held_to_the_formers_marks() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         pub struct Box(@A: Type): pub Type {
             value: A
         }
@@ -233,7 +233,7 @@ fn a_literal_head_is_held_to_the_formers_marks() {
 #[test]
 fn a_type_naming_another_dictionary_is_read_under_it() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Show, print};
+        use /std/{Nat, Bool, Str, Show, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -280,7 +280,7 @@ fn a_type_naming_another_dictionary_is_read_under_it() {
 #[test]
 fn a_premise_is_named_through_the_witness_that_builds_a_dictionary() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Option, print};
+        use /std/{Nat, Bool, Str, Option, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -324,7 +324,7 @@ fn a_premise_is_named_through_the_witness_that_builds_a_dictionary() {
 #[test]
 fn a_dictionary_no_witness_builds_names_no_premise() {
     let source = r#"
-        use /std/{Nat, Bool, Option, print};
+        use /std/{Nat, Bool, Option, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -364,7 +364,7 @@ fn a_dictionary_no_witness_builds_names_no_premise() {
 #[test]
 fn two_dictionaries_in_one_call_are_refused() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Show, print};
+        use /std/{Nat, Bool, Str, Show, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -395,7 +395,7 @@ fn two_dictionaries_in_one_call_are_refused() {
 #[test]
 fn a_premise_over_a_stuck_key_waits_for_the_argument_that_gives_it() {
     let source = r#"
-        use /std/{Nat, Bool, Str, List, print};
+        use /std/{Nat, Bool, Str, List, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -429,7 +429,7 @@ fn a_premise_over_a_stuck_key_waits_for_the_argument_that_gives_it() {
 #[test]
 fn a_call_runs_under_the_dictionary_an_argument_names_wherever_its_key_is_fixed() {
     let source = r#"
-        use /std/{Nat, Bool, Str, print};
+        use /std/{Nat, Bool, Str, print}
         pub concept Key(K: Type): pub Type {
             same(K, K) -> Bool
         }
@@ -480,7 +480,7 @@ fn a_call_runs_under_the_dictionary_an_argument_names_wherever_its_key_is_fixed(
 #[test]
 fn a_superclass_is_the_registered_dictionary_whatever_a_field_names() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         pub concept Hashy(K: Type): pub Type {
             code(K) -> Nat
         }

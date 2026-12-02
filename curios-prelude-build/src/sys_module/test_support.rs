@@ -16,10 +16,10 @@ const FIXTURE_STD: &str = r#"
         pub let Nat : Type = Type;
         pub let add : Type = Type;
     end
-    pub use Nat/{let Nat};
+    pub use Nat/{let Nat}
     pub mod Bool
         pub let Holds : Type = Type;
-        pub use /sys/Bool/{True};
+        pub use /sys/Bool/{True}
     end
     pub mod Shape
         pub concept Shape(A : Type) : pub Type {
@@ -27,7 +27,7 @@ const FIXTURE_STD: &str = r#"
         }
     end
     mod Hidden
-        pub use /sys/{Handle};
+        pub use /sys/{Handle}
     end
 "#;
 

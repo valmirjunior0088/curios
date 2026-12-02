@@ -1,5 +1,5 @@
 -- `Vec` beyond its carrier: its list read by `List`'s readers under the vector's count, the list round trip, `replicate`, `zip`, and its witnesses.
-use /std/{Vec, List, Nat, Str, Bool, Test};
+use /std/{Vec, List, Nat, Str, Bool, Test}
 
 -- The bound is decided, so a literal index inside the length discharges by reduction, and the vector's own count is what carries that bound onto the list underneath.
 test a_literal_index_inside_the_length_reads_the_list_under_the_vectors_count =>

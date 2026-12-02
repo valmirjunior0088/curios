@@ -1,7 +1,7 @@
-pub use /sys/Bool/{and};
+pub use /sys/Bool/{and}
 
-use /std/{Bool};
-use /std/Bool/{True, Holds};
+use /std/{Bool}
+use /std/Bool/{True, Holds}
 
 -- By cases on `a`, since `&&` reduces at each.
 --- Two decisions that hold, as one: `a && b` holds where `a` does and `b` does.

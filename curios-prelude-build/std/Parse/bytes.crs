@@ -1,6 +1,6 @@
-use /std/{Result, Nat, Byte, Bytes, Char, Str, Bool, Option, Parse, Fmt, prove};
-use /std/Parse/{Of, At, Pos, Input, Error};
-use /std/Bool/{True, Holds};
+use /std/{Result, Nat, Byte, Bytes, Char, Str, Bool, Option, Parse, Fmt, prove}
+use /std/Parse/{Of, At, Pos, Input, Error}
+use /std/Bool/{True, Holds}
 
 --- A bytes parser walks its input as it is, and its positions lie within it.
 satisfy Input(Bytes) {

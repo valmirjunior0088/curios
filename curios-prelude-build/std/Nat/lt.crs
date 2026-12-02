@@ -1,7 +1,7 @@
-pub use /sys/Nat/{lt};
+pub use /sys/Nat/{lt}
 
-use /std/{Nat, Bool, Eq};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool, Eq}
+use /std/Bool/{True, Holds}
 
 --- A bound whose two sides differ is strict: `a <= b` and `a == b` failing give `a < b`.
 ---

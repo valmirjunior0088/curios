@@ -7,7 +7,7 @@ use crate::test_support::*;
 #[test]
 fn an_enumeration_spells_as_its_constructor_paths() {
     let source = r#"
-        use /std/{Str, Spell, print};
+        use /std/{Str, Spell, print}
         induct Color: pub Type | red() | green() end
         satisfy Spell(Color) { .. }
         let entry() -> /std/Io({}) =>
@@ -24,7 +24,7 @@ fn an_enumeration_spells_as_its_constructor_paths() {
 fn payloads_spell_through_their_own_witnesses() {
     // Carriers, a string, and nesting through `List` — every payload resolves its own `Spell`, exactly as a written `Spell/spell(x)` would.
     let source = r#"
-        use /std/{Nat, Str, Bool, List, Spell, print};
+        use /std/{Nat, Str, Bool, List, Spell, print}
         induct Shape: pub Type | dot(Nat) | tag(Str, Bool) | many(List(Nat)) end
         satisfy Spell(Shape) { .. }
         let entry() -> /std/Io({}) =>
@@ -46,7 +46,7 @@ fn payloads_spell_through_their_own_witnesses() {
 fn a_parameterized_family_spells_under_its_premise() {
     // The telescope's `use Spell(A)` is what spells the payload; the implicit parameter is omitted from the text, since the re-parsed call infers it.
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         induct Box(A: Type): pub Type | boxed(A) end
         satisfy (@A: Type, use Spell(A)) -> Spell(Box(A)) { .. }
         let entry() -> /std/Io({}) =>
@@ -63,7 +63,7 @@ fn a_parameterized_family_spells_under_its_premise() {
 fn a_recursive_family_spells_through_its_own_entry_and_re_parses() {
     // The recursive payload resolves through the witness's own table entry, and the spelled text is a program: written back as the absolute-path literal it spells to, it denotes the same value.
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Spell(Tree) { .. }
         let entry() -> /std/Io({}) =>
@@ -82,7 +82,7 @@ fn a_recursive_family_spells_through_its_own_entry_and_re_parses() {
 #[test]
 fn a_mutual_group_derives_as_one() {
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         induct Tree: pub Type | leaf(Nat) | forest(Forest)
         and Forest: pub Type | nil() | cons(Tree, Forest)
         end
@@ -101,7 +101,7 @@ fn a_mutual_group_derives_as_one() {
 fn a_struct_spells_as_its_literal() {
     // Labeled always where the field has a label — the literal grammar reads `x = 1` — and positional for the one unlabeled field of a newtype-like struct.
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         struct Point: pub Type { x: Nat, y: Nat }
         struct Meters: pub Type { Nat }
         satisfy Spell(Point) { .. }
@@ -119,7 +119,7 @@ fn a_struct_spells_as_its_literal() {
 #[test]
 fn a_tuple_payload_spells_as_its_literal() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Spell, print};
+        use /std/{Nat, Bool, Str, Spell, print}
         induct Pair: pub Type | pair({Nat, Bool}) end
         satisfy Spell(Pair) { .. }
         print(Spell/spell(Pair/pair((1, true))))
@@ -132,7 +132,7 @@ fn a_tuple_payload_spells_as_its_literal() {
 fn a_proof_payload_spells_as_a_goal() {
     // Evidence erases and has no literal; the written goal is the one thing that re-parses at a proposition, and a reader fills it in.
     let source = r#"
-        use /std/{Nat, Str, Eq, Spell, print};
+        use /std/{Nat, Str, Eq, Spell, print}
         induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
         satisfy Spell(Certified) { .. }
         print(Spell/spell(Certified/cert(1, Eq/refl())))
@@ -145,7 +145,7 @@ fn a_proof_payload_spells_as_a_goal() {
 fn an_indexed_family_spells_each_constructor() {
     // The implicit index payload is bound by the arm and written under its mark, as a call may write it, so the text reads back at the index it states; each arm is checked at its own target indices as a written match's would be.
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
+        use /std/{Nat, Str, Spell, print}
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
@@ -161,8 +161,8 @@ fn an_indexed_family_spells_each_constructor() {
 #[test]
 fn the_renderers_spell_a_call_and_a_record() {
     let source = r#"
-        use /std/{Str, print};
-        use /std/Spell/{call, record};
+        use /std/{Str, print}
+        use /std/Spell/{call, record}
         let entry() -> /std/Io({}) =>
             let _ = print(call("/Tree/leaf", []))!;
             let _ = print("\n")!;
@@ -186,7 +186,7 @@ fn the_renderers_spell_a_call_and_a_record() {
 #[test]
 fn a_tuple_spells_as_its_literal() {
     let source = r#"
-        use /std/{Nat, Bool, Str, Spell, print};
+        use /std/{Nat, Bool, Str, Spell, print}
         let entry() -> /std/Io({}) =>
             let _ = print(Spell/spell(()))!;
             let _ = print("\n")!;

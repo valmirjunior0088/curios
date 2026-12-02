@@ -12,7 +12,7 @@ use {
 };
 
 /// A program of a kept structure, a sealed concept whose method is noted, a family and a concept whose representations are public, a definition not known to terminate, a proof, and a witness the compiler writes.
-const FACTS: &str = "use /std/{Nat, Eq};
+const FACTS: &str = "use /std/{Nat, Eq}
 
 --- A shade, kept.
 struct Shade: Type {
@@ -275,7 +275,7 @@ fn a_refusals_place_is_asked_as_it_was_printed() {
     write(
         &root,
         "a/b.crs",
-        "use /std/{Nat, Str};\n\npub let count: Nat = 1;\n\npub let shown: Str = count;\n",
+        "use /std/{Nat, Str}\n\npub let count: Nat = 1;\n\npub let shown: Str = count;\n",
     );
 
     let checked = stdout(&curios(&root, &["check"], ""));
@@ -587,7 +587,7 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
     write(
         &root,
         "lib.crs",
-        "pub mod util;\npub mod word;\npub use word/{let word};\n",
+        "pub mod util;\npub mod word;\npub use word/{let word}\n",
     );
     write(
         &root,
@@ -1100,7 +1100,7 @@ fn a_bare_name_is_answered_with_the_line_that_brought_it() {
     write(
         &root,
         "brought.crs",
-        "use /std/{Nat};\nuse /std/{Bool, print};\n\npub let same(n: Nat) -> Bool =>\n    n == n;\n\npub let twice(n: Nat) -> Bool =>\n    same(n);\n\nprint(\"\")\n",
+        "use /std/{Nat}\nuse /std/{Bool, print}\n\npub let same(n: Nat) -> Bool =>\n    n == n;\n\npub let twice(n: Nat) -> Bool =>\n    same(n);\n\nprint(\"\")\n",
     );
     let at = |place: &str| stdout(&curios(&root, &["wonder", "--at", place], ""));
 

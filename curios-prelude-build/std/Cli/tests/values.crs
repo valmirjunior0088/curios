@@ -1,5 +1,5 @@
 -- What each kind of argument reads into, read back by name at the type the declaration decides, and what stands for one the line leaves out.
-use /std/{Cli, Str, Nat, Int, Bool, Option, List, Map, Path, Test};
+use /std/{Cli, Str, Nat, Int, Bool, Option, List, Map, Path, Test}
 
 induct Format: Type
 | json()

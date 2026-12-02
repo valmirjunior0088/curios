@@ -14,7 +14,7 @@ use {
 #[test]
 fn concept_witness_resolves_through_wrapper() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -32,7 +32,7 @@ fn concept_witness_resolves_through_wrapper() {
 #[test]
 fn explicit_use_argument_overrides() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -52,7 +52,7 @@ fn explicit_use_argument_overrides() {
 #[test]
 fn prelude_show_resolves() {
     let source = r#"
-        use /std/{Nat, Show};
+        use /std/{Nat, Show}
         let n : Nat = 42;
         /std/print(Show/show(n))
         "#;
@@ -64,8 +64,8 @@ fn prelude_show_resolves() {
 #[test]
 fn prelude_eql_resolves() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool}
+        use /std/ops/{Eql}
         let a : Nat = 5;
         let b : Nat = 5;
         /std/print(Bool/to_str(Eql/eql(a, b)))
@@ -78,7 +78,7 @@ fn prelude_eql_resolves() {
 #[test]
 fn multi_param_witnesses_share_a_first_head() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Into(A : Type, B : Type) : pub Type {
             into(A) -> B
         }
@@ -100,7 +100,7 @@ fn multi_param_witnesses_share_a_first_head() {
 #[test]
 fn open_parameter_does_not_infer_from_the_witness() {
     let source = r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Into(A : Type, B : Type) : pub Type {
             into(A) -> B
         }
@@ -127,7 +127,7 @@ fn open_parameter_does_not_infer_from_the_witness() {
 #[test]
 fn an_open_key_no_witness_agrees_with_reports_no_witness() {
     let source = r#"
-        use /std/{Bool, Nat, Str};
+        use /std/{Bool, Nat, Str}
         pub concept Into(A : Type, B : Type) : pub Type {
             into(A) -> B
         }
@@ -149,8 +149,8 @@ fn an_open_key_no_witness_agrees_with_reports_no_witness() {
 #[test]
 fn syn_add_concept_resolves_everywhere() {
     let source = r#"
-        use /std/{Nat, Str};
-        use /std/ops/{Add};
+        use /std/{Nat, Str}
+        use /std/ops/{Add}
         struct Point : pub Type { x : Nat, y : Nat }
         satisfy Add(Point) {
             add(a, b) => Point { x = Nat/add(a.x, b.x), y = Nat/add(a.y, b.y) }
@@ -168,8 +168,8 @@ fn syn_add_concept_resolves_everywhere() {
 #[test]
 fn eql_and_cmp_resolve_across_intrinsics() {
     let source = r#"
-        use /std/{Nat, Int, Bool, Str};
-        use /std/ops/{Cmp, Eql};
+        use /std/{Nat, Int, Bool, Str}
+        use /std/ops/{Cmp, Eql}
         let a : Bool = Eql/eql(2, 2);
         let b : Bool = Eql/eql("abc", "abc");
         let c : Bool = Cmp/lt(+1, +2);
@@ -184,7 +184,7 @@ fn eql_and_cmp_resolve_across_intrinsics() {
 #[test]
 fn forward_declared_witness_resolves() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Eqx(A : Type) : pub Type {
             eqx(A, A) -> Bool
         }
@@ -202,7 +202,7 @@ fn forward_declared_witness_resolves() {
 #[test]
 fn a_witness_spelled_through_a_name_for_its_type_is_keyed_at_the_type() {
     let source = r#"
-        use /std/{Nat, Show, Str};
+        use /std/{Nat, Show, Str}
         pub struct Box: pub Type { value: Nat }
         let Alias: Type = Box;
         let shown: Str = Show/show(Box { value = 1 });
@@ -217,7 +217,7 @@ fn a_witness_spelled_through_a_name_for_its_type_is_keyed_at_the_type() {
 #[test]
 fn a_constructor_a_goal_computes_is_keyed_by_the_former_it_computes() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Box(S : Type, A : Type) : Type | box(s : S, a : A) end
         concept Tag(F : (Type) -> Type) : Type {
             tag : Nat
@@ -244,7 +244,7 @@ fn a_constructor_a_goal_computes_is_keyed_by_the_former_it_computes() {
 #[test]
 fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         let subject: Str = Show/show(5);
         /std/print(subject)
         "#;
@@ -275,7 +275,7 @@ fn a_method_called_by_its_path_is_the_projection_off_its_witness() {
 #[test]
 fn a_method_passed_as_a_value_is_its_field_of_the_witness_its_use_resolves() {
     let source = r#"
-        use /std/{Nat, Str, Show, List};
+        use /std/{Nat, Str, Show, List}
         let shown: List(Str) = List/map([1, 2, 3], Show/show);
         /std/print(Str/join(", ", shown))
         "#;

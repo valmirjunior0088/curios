@@ -1,6 +1,6 @@
 -- The renderer: what a first frame writes, what a diff writes and skips, and that what it writes takes a terminal to the frame it was asked for.
-use /std/{Nat, Byte, Str, Bytes, List, Option, Result, Test, Tui};
-use /std/Tui/{Style, Line, Glyph, Frame, View};
+use /std/{Nat, Byte, Str, Bytes, List, Option, Result, Test, Tui}
+use /std/Tui/{Style, Line, Glyph, Frame, View}
 
 let esc: Str =
     Result/unwrap_or(Str/of_bytes(0x[0x1B]), "");

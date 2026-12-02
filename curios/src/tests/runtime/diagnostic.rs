@@ -5,7 +5,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn uses_source_binder_names() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> Nat => n;
         let bad : Nat = f;
         bad
@@ -23,7 +23,7 @@ fn uses_source_binder_names() {
 #[test]
 fn disambiguates_shadowed_binders() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> ((n : Nat) -> Nat) => (k : Nat) => n;
         let bad : Nat = f;
         bad
@@ -41,7 +41,7 @@ fn disambiguates_shadowed_binders() {
 #[test]
 fn shortens_global_names() {
     let source = r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let bad(n : Nat, v : Vec(Nat, n)) -> Nat => v;
         bad
         "#;
@@ -65,7 +65,7 @@ fn shortens_global_names() {
 #[test]
 fn collapses_witness_dispatch_in_index() {
     let source = r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let bad(@n : Nat) -> Vec(Nat, n) => Vec/cons(0, Vec/nil());
         bad
         "#;
@@ -85,7 +85,7 @@ fn collapses_witness_dispatch_in_index() {
 #[test]
 fn spells_index_arithmetic_infix() {
     let source = r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
         let bad(@n : Nat, @m : Nat, v : Vec(Nat, n), w : Vec(Nat, m)) -> Vec(Nat, n) =>
             Vec/cons(0, Vec/append(v, w));
         bad
@@ -102,7 +102,7 @@ fn spells_index_arithmetic_infix() {
 #[test]
 fn parenthesizes_a_reduced_successor_operand() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let claim(n: Nat, k: Nat) -> Eq()(n - (k + 1), 0) => Eq/refl();
         claim
         "#;
@@ -122,7 +122,7 @@ fn parenthesizes_a_reduced_successor_operand() {
 #[test]
 fn keeps_the_name_of_a_stalled_unfolding() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let double(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => double(p) + 2 end;
         let claim(n: Nat) -> Eq()(double(n), n * 2) => Eq/refl();
         claim
@@ -147,7 +147,7 @@ fn keeps_the_name_of_a_stalled_unfolding() {
 #[test]
 fn keeps_the_call_of_a_method_whose_unfolding_stalls() {
     let source = r#"
-        use /std/{Nat, Eq, Ordering}; use /std/ops/{Ord};
+        use /std/{Nat, Eq, Ordering} use /std/ops/{Ord}
         let claim(a: Nat, b: Nat) -> Eq()(Ord/ord(a, b), Ordering/eq()) => Eq/refl();
         claim
         "#;
@@ -169,7 +169,7 @@ fn names_a_family_in_a_report_raised_on_a_reduct() {
     let report = |declaration: &str| {
         error(&fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             induct Sized(T: Type): (length: Nat) -> pub Type
             | empty(): (0)
             end

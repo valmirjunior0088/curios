@@ -205,7 +205,7 @@ impl Case {
         match self {
             Self::Loose => {
                 write(root, "Part.crs", "pub let value: /std/Nat = 1;\n");
-                let text = "use /std/{Nat};\n\nmod Part;\n\n/std/print(Nat/to_str(Part/value))\n";
+                let text = "use /std/{Nat}\n\nmod Part;\n\n/std/print(Nat/to_str(Part/value))\n";
                 write(root, "main.crs", text);
 
                 Laid {
@@ -244,7 +244,7 @@ impl Case {
                     write(
                         root,
                         &format!("M{module}.crs"),
-                        &fill!("use /std/{Nat, Eq};\n${declarations}", declarations),
+                        &fill!("use /std/{Nat, Eq}\n${declarations}", declarations),
                     );
                 }
                 let document = root.join("M0.crs");

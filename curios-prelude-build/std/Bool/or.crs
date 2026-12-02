@@ -1,7 +1,7 @@
-pub use /sys/Bool/{or};
+pub use /sys/Bool/{or}
 
-use /std/{Bool};
-use /std/Bool/{True, Holds};
+use /std/{Bool}
+use /std/Bool/{True, Holds}
 
 -- By cases on `a`, since `||` reduces at each.
 --- A disjunction from its first decision: `a || b` holds where `a` does.

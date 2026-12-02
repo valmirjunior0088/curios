@@ -5,7 +5,7 @@ use crate::test_support::*;
 #[test]
 fn an_undeclared_cycle_is_refused_with_the_way_out() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> Nat => g(n);
         let g(n : Nat) -> Nat => f(n);
         /std/print("unreachable")
@@ -63,13 +63,13 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
     let cases = [
         (
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let alone(n: Nat) -> Nat => n
             and generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
             "#,
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let alone(n: Nat) -> Nat => n;
             let generic(A: Type, n: Nat) -> Nat => alone(n);
             /std/print(Nat/to_str(generic(Nat, 1)))
@@ -100,7 +100,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
         ),
         (
             r#"
-            use /std/{Show};
+            use /std/{Show}
             induct A: pub Type | a() end
             induct B: pub Type | b() end
             satisfy Show(A) {
@@ -112,7 +112,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
             /std/print(Show/show(B/b()))
             "#,
             r#"
-            use /std/{Show};
+            use /std/{Show}
             induct A: pub Type | a() end
             induct B: pub Type | b() end
             satisfy Show(A) {
@@ -151,7 +151,7 @@ fn a_top_level_group_that_is_no_cycle_is_refused_naming_its_parts() {
 #[test]
 fn a_value_that_reads_itself_is_refused_at_the_erase_boundary() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let xs : Nat = xs + 1;
         /std/print(Nat/to_str(xs))
         "#;
@@ -174,7 +174,7 @@ fn a_value_that_reads_itself_is_refused_at_the_erase_boundary() {
 #[test]
 fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> Nat =>
             let m : Nat = m + 1;
             m;
@@ -196,7 +196,7 @@ fn a_local_value_that_reads_itself_is_refused_at_the_erase_boundary() {
 #[test]
 fn a_shadowing_rebinding_is_refused_as_a_self_reference() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> Nat =>
             let n = n + 1;
             n;

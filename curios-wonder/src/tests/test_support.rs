@@ -31,7 +31,7 @@ pub fn mounted_project(name: &str) -> Temporary {
             &root,
             &format!("{directory}/lib.crs"),
             &fill!(
-                "use /std/{Str};\n\npub let said: Str =\n    \"${package}\";\n",
+                "use /std/{Str}\n\npub let said: Str =\n    \"${package}\";\n",
                 package
             ),
         );

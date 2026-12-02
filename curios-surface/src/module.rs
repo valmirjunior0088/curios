@@ -85,7 +85,7 @@ impl TopUse {
     }
 }
 
-/// The tail of a `use` path: a braced list of named items (`use m/{a, mod b};`) or the glob `use m/*;`, which imports everything the module publicly exposes.
+/// The tail of a `use` path: a braced list of named items (`use m/{a, mod b}`) or the glob `use m/*`, which imports everything the module publicly exposes.
 #[derive(Debug, Clone, PartialEq)]
 #[curios_archive::archived]
 pub enum UseGroup {

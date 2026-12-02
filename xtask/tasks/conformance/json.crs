@@ -1,6 +1,6 @@
 -- JSONTestSuite's documents, decoded by `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, and an `i_` one, which a parser is free to decide, either way. The one argument is the directory the cases stand in; every case answered otherwise is named, and the program fails where any is.
-use /std/{Str, List, Option, Result, Try, Io, Proc, Fmt, Json, Path, File, fs, Bool, Bytes};
-use /std/ops/{Monad};
+use /std/{Str, List, Option, Result, Try, Io, Proc, Fmt, Json, Path, File, fs, Bool, Bytes}
+use /std/ops/{Monad}
 
 --- Whether `bytes` read as one JSON document: bytes that are no UTF-8 are no text, and refused where they would become text.
 let reads(bytes: Bytes) -> Bool =>

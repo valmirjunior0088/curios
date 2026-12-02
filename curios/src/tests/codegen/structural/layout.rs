@@ -179,7 +179,7 @@ fn raw_wasm_validates_and_executes_without_binaryen() {
 #[test]
 fn packed_unary_payload_declines_the_immediate_encoding() {
     let nat_family = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
 
         induct Gauge: Type
         | tiny(Nat)
@@ -196,7 +196,7 @@ fn packed_unary_payload_declines_the_immediate_encoding() {
         entry()
         "#;
     let bytes_family = r#"
-        use /std/{Nat, List, Bytes, Str, Proc};
+        use /std/{Nat, List, Bytes, Str, Proc}
 
         induct Gauge: Type
         | tiny(Bytes)
@@ -236,7 +236,7 @@ fn packed_unary_payload_declines_the_immediate_encoding() {
 #[test]
 fn a_two_way_dispatch_is_a_branch_not_a_table() {
     let source = r#"
-        use /std/{Nat, Bool, List, Str, Proc};
+        use /std/{Nat, Bool, List, Str, Proc}
 
         induct Pair : Type
         | left(Nat)
@@ -277,7 +277,7 @@ fn a_two_way_dispatch_is_a_branch_not_a_table() {
 #[test]
 fn a_tuple_is_read_at_its_own_final_type() {
     let source = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
 
         induct Chain : Type
         | stop()
@@ -340,7 +340,7 @@ fn a_tuple_is_read_at_its_own_final_type() {
 #[test]
 fn a_rope_is_entered_through_its_final_shapes() {
     let source = r#"
-        use /std/{Str, Char, Nat, List, Bytes, Proc};
+        use /std/{Str, Char, Nat, List, Bytes, Proc}
 
         let entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
@@ -379,7 +379,7 @@ fn a_rope_is_entered_through_its_final_shapes() {
 #[test]
 fn a_read_in_a_loop_keeps_the_run_it_last_resolved() {
     let wat = wat(r#"
-        use /std/{Str, Char, Nat, List, Proc};
+        use /std/{Str, Char, Nat, List, Proc}
 
         let entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
@@ -432,7 +432,7 @@ fn a_read_in_a_loop_keeps_the_run_it_last_resolved() {
 #[test]
 fn a_list_fold_walks_its_list_through_a_window() {
     let source = r#"
-        use /std/{Nat, List, Proc};
+        use /std/{Nat, List, Proc}
 
         let entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
@@ -477,7 +477,7 @@ fn a_list_fold_walks_its_list_through_a_window() {
 #[test]
 fn a_window_walk_holds_its_end_and_length_in_words_read_unsigned() {
     let source = r#"
-        use /std/{Str, Bytes, Byte, Nat, List, Proc};
+        use /std/{Str, Bytes, Byte, Nat, List, Proc}
 
         let entry() -> /std/Io({}) =>
             let n = List/length(Proc/args()!);
@@ -520,7 +520,7 @@ fn a_window_walk_holds_its_end_and_length_in_words_read_unsigned() {
 #[test]
 fn a_monomorphic_slot_carries_its_own_type() {
     let source = r#"
-        use /std/{Nat, List, Str, Proc};
+        use /std/{Nat, List, Str, Proc}
 
         induct Chain : Type
         | stop()

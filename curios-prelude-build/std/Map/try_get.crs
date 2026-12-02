@@ -1,8 +1,8 @@
-use /std/{Nat, Bool, Option, List, Vec, Eq, Hash, Bytes, Map, prove};
-use /std/List/{Member};
-use /std/Map/internal/{Node};
-use /std/Map/digits/{digit, small};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat, Bool, Option, List, Vec, Eq, Hash, Bytes, Map, prove}
+use /std/List/{Member}
+use /std/Map/internal/{Node}
+use /std/Map/digits/{digit, small}
+use /std/Bool/{True, False, Holds}
 
 --- The value at `key`, or `none`.
 pub let try_get(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V), key: K) -> Option(V) =>

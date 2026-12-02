@@ -1,5 +1,5 @@
-use /std/{Nat, Show, Spell, Fmt};
-use /std/ops/{Eql};
+use /std/{Nat, Show, Spell, Fmt}
+use /std/ops/{Eql}
 
 --- The terminal's size in cells: `w` columns by `h` rows, as a view's size is.
 pub struct Size: pub Type {

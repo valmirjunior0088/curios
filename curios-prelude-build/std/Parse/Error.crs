@@ -1,5 +1,5 @@
-use /std/{Str, Nat, Bool, Show, Spell, Fmt};
-use /std/ops/{Eql};
+use /std/{Str, Nat, Bool, Show, Spell, Fmt}
+use /std/ops/{Eql}
 
 --- Why a parser refused.
 pub struct Error: pub Type {

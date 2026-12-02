@@ -186,7 +186,7 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
         &[
             ("lib.crs", "pub mod a;\npub mod b;\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
-            ("b.crs", "pub use /lib/a/*;\n"),
+            ("b.crs", "pub use /lib/a/*\n"),
         ],
     );
     let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
@@ -255,12 +255,12 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
                 ("m.crs", first),
                 (
                     "n.crs",
-                    "use /lib/m/{C};\n\npub let through_use : Type = C/meth(@Type);\n",
+                    "use /lib/m/{C}\n\npub let through_use : Type = C/meth(@Type);\n",
                 ),
-                ("p.crs", "pub use /lib/m/{C};\n"),
+                ("p.crs", "pub use /lib/m/{C}\n"),
                 (
                     "q.crs",
-                    "use /lib/p/{C};\n\npub let through_reexport : Type = C/meth(@Type);\n",
+                    "use /lib/p/{C}\n\npub let through_reexport : Type = C/meth(@Type);\n",
                 ),
                 ("r.crs", "pub let absolute : Type = /lib/m/C/meth(@Type);\n"),
             ],
@@ -320,7 +320,7 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
         &[
             ("lib.crs", "pub mod a;\npub mod b;\n"),
             ("a.crs", "pub let x: Type = Type;\n\npub let y: Type = x;\n"),
-            ("b.crs", "pub use /lib/a/{y};\n"),
+            ("b.crs", "pub use /lib/a/{y}\n"),
         ],
     );
     let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
@@ -700,7 +700,7 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
     let (reexported, whole) = rewritten(
         &root,
         "b.crs",
-        "pub use /lib/a/{y};\n\npub let z: Type = Type;\n",
+        "pub use /lib/a/{y}\n\npub let z: Type = Type;\n",
         &private,
     );
     same_unit(&reexported, &whole);
@@ -758,7 +758,7 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
     let (third, third_whole) = lowered_over(
         &root,
         "b.crs",
-        "pub use /lib/a/{w};\n\npub let z: Type = Type;\n",
+        "pub use /lib/a/{w}\n\npub let z: Type = Type;\n",
         &second,
     );
     assert!(!made(&second), "nothing asked for the second unit's paths");

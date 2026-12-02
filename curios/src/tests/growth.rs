@@ -21,7 +21,7 @@ fn printed_lines(size: usize) -> String {
         .map(|line| fill!("let () = print(\"line ${line}\\n\")!;\n", line))
         .collect::<String>();
     fill!(
-        "use /std/{print};\n\n${lines}print(\"line ${size}\\n\")\n",
+        "use /std/{print}\n\n${lines}print(\"line ${size}\\n\")\n",
         lines,
         size,
     )
@@ -176,7 +176,7 @@ fn literal_arms(size: usize) -> String {
         .collect::<String>();
     program(
         &fill!(
-            "use /std/Bool/{Holds};\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match code\n${arms}    | _, Nat/in_range(code, 100, 900) => take(code - 99)\n    | _ => 0\n    end;\n",
+            "use /std/Bool/{Holds}\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match code\n${arms}    | _, Nat/in_range(code, 100, 900) => take(code - 99)\n    | _ => 0\n    end;\n",
             arms,
         ),
         "pick(a)",
@@ -302,7 +302,7 @@ fn a_closure_capturing_past_the_engine_s_fields_spills_its_environment() {
     let captured = joined((0..width).map(|index| format!("x{index}")), " + ");
     let source = program(
         &fill!(
-            "use /std/{List};\n\nlet apply(gs: List((Nat) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(n) | [] => n end;\n\nlet f(a: Nat) -> Nat =>\n${lets}    apply([(n: Nat) => n + ${captured}, (n: Nat) => n], a);\n",
+            "use /std/{List}\n\nlet apply(gs: List((Nat) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(n) | [] => n end;\n\nlet f(a: Nat) -> Nat =>\n${lets}    apply([(n: Nat) => n + ${captured}, (n: Nat) => n], a);\n",
             lets,
             captured,
         ),
@@ -321,7 +321,7 @@ fn a_signature_past_the_engine_s_parameters_or_results_spills_into_a_struct() {
     let arguments = joined((0..width).map(|index| format!("n + {index}")), ", ");
     let parameters = program(
         &fill!(
-            "use /std/{List};\n\nlet apply(gs: List((${arrow}) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(${arguments}) | [] => n end;\n\nlet f(a: Nat) -> Nat => apply([(${typed}) => x0 + x${last}, (${typed}) => x1], a);\n",
+            "use /std/{List}\n\nlet apply(gs: List((${arrow}) -> Nat), n: Nat) -> Nat => match gs | [g, .._] => g(${arguments}) | [] => n end;\n\nlet f(a: Nat) -> Nat => apply([(${typed}) => x0 + x${last}, (${typed}) => x1], a);\n",
             arrow,
             arguments,
             typed,

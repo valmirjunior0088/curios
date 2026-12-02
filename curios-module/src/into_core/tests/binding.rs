@@ -64,7 +64,7 @@ fn use_shorthand_resolves_qualifier() {
                     pub let f : Type = Type;
                 end
             end
-            use Foo/{Bar};
+            use Foo/{Bar}
             Bar/f
         "#
         ),

@@ -1,5 +1,5 @@
 -- The argument names no variable the arm was handed but the payload: what is graded is the application, whatever it is applied to.
-use /std/Bool/{False};
+use /std/Bool/{False}
 
 induct Bad: Prop
 | c(f: (A: Prop) -> (A) -> A)

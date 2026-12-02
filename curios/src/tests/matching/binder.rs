@@ -12,7 +12,7 @@ fn answers(function: &str, calls: &[&str]) -> [Vec<u8>; 2] {
         .join(" + ");
 
     ["0", "Bytes/length(rand/bytes(0)!)"].map(|zero| {
-        run(&fill!("use /std/{Bool, Bytes, List, Nat, Option, rand};\n${function}\nlet main() -> /std/Io({}) => let z = ${zero};\n/std/print(Nat/to_str(${answer}));\nmain()\n", function, zero, answer))
+        run(&fill!("use /std/{Bool, Bytes, List, Nat, Option, rand}\n${function}\nlet main() -> /std/Io({}) => let z = ${zero};\n/std/print(Nat/to_str(${answer}));\nmain()\n", function, zero, answer))
     })
 }
 
@@ -163,7 +163,7 @@ fn a_binder_row_is_under_no_case_inversion_rules_out() {
 #[test]
 fn a_row_rests_on_its_own_case_under_cases_it_does_not_state() {
     let function = r#"
-        use /std/Bool/{Holds};
+        use /std/Bool/{Holds}
         let g(c: Bool, @ok: Holds(c)) -> Nat => 1;
         let f(p: {Option(Nat), Bool}) -> Nat =>
             match p
@@ -189,7 +189,7 @@ fn a_row_rests_on_its_own_case_under_cases_it_does_not_state() {
 #[test]
 fn a_binder_the_arms_before_it_leave_one_case_rests_on_that_case() {
     let function = r#"
-        use /std/Bool/{Holds};
+        use /std/Bool/{Holds}
         let positive(n: Nat, @ok: Holds(0 < n)) -> Nat => n;
         let past_one(n: Nat, @ok: Holds(1 < n)) -> Nat => n;
         let off(b: Bool, @ok: Holds(Bool/not(b))) -> Nat => 7;
@@ -208,7 +208,7 @@ fn a_binder_the_arms_before_it_leave_one_case_rests_on_that_case() {
 fn a_binder_reached_at_several_cases_rests_on_none_of_them() {
     let source = |arms: &str| {
         fill!(
-            "use /std/{Bool, Nat};\n\nlet h(n: Nat) -> Bool => match n | 0 => true | _ + 1 => true end;\nlet pin(n: Nat, @ok: Bool/Holds(h(n))) -> Nat => n;\nlet f(n: Nat) -> Nat => ${arms};\n\n/std/print(Nat/to_str(f(5)))\n",
+            "use /std/{Bool, Nat}\n\nlet h(n: Nat) -> Bool => match n | 0 => true | _ + 1 => true end;\nlet pin(n: Nat, @ok: Bool/Holds(h(n))) -> Nat => n;\nlet f(n: Nat) -> Nat => ${arms};\n\n/std/print(Nat/to_str(f(5)))\n",
             arms
         )
     };
@@ -249,7 +249,7 @@ fn a_value_no_arm_matches_is_reported_as_its_pattern() {
         ),
     ] {
         let source = fill!(
-            "use /std/{Bool, Bytes, List, Nat, Option};\nlet f(${signature}) -> Nat =>\n    ${arms};\n/std/print(\"\")\n",
+            "use /std/{Bool, Bytes, List, Nat, Option}\nlet f(${signature}) -> Nat =>\n    ${arms};\n/std/print(\"\")\n",
             signature,
             arms
         );
@@ -267,15 +267,15 @@ fn a_value_no_arm_matches_is_reported_as_its_pattern() {
 fn an_arm_no_value_reaches_is_refused() {
     for (source, arm) in [
         (
-            "use /std/{Nat, Option};\n\nlet f(m: Option(Option(Nat))) -> Nat =>\n    match m\n    | some(_) => 0\n    | some(some(x)) => x\n    | none() => 1\n    end;\n\n/std/print(Nat/to_str(f(Option/none())))\n",
+            "use /std/{Nat, Option}\n\nlet f(m: Option(Option(Nat))) -> Nat =>\n    match m\n    | some(_) => 0\n    | some(some(x)) => x\n    | none() => 1\n    end;\n\n/std/print(Nat/to_str(f(Option/none())))\n",
             "│  6 │     | some(some(x)) => x\n│    │       ^^^^^^^^^^^^^",
         ),
         (
-            "use /std/{Bool, Nat};\n\nlet f(b: Bool) -> Nat =>\n    match b\n    | true => 1\n    | false => 0\n    | _ => 2\n    end;\n\n/std/print(Nat/to_str(f(true)))\n",
+            "use /std/{Bool, Nat}\n\nlet f(b: Bool) -> Nat =>\n    match b\n    | true => 1\n    | false => 0\n    | _ => 2\n    end;\n\n/std/print(Nat/to_str(f(true)))\n",
             "│  7 │     | _ => 2\n│    │       ^",
         ),
         (
-            "use /std/{Nat, Option};\n\nlet f(o: Option(Nat)) -> Nat =>\n    match o\n    | x => 0\n    | some(y) => y\n    end;\n\n/std/print(Nat/to_str(f(Option/some(3))))\n",
+            "use /std/{Nat, Option}\n\nlet f(o: Option(Nat)) -> Nat =>\n    match o\n    | x => 0\n    | some(y) => y\n    end;\n\n/std/print(Nat/to_str(f(Option/some(3))))\n",
             "│  6 │     | some(y) => y\n│    │       ^^^^^^^",
         ),
     ] {
@@ -291,7 +291,7 @@ fn an_arm_no_value_reaches_is_refused() {
 #[test]
 fn two_arms_that_meet_are_refused_with_the_value_they_share() {
     let source = r#"
-        use /std/{Bool, Nat};
+        use /std/{Bool, Nat}
         let f(p: Bool, q: Bool) -> Nat =>
             match (p, q) | (true, _) => 1 | (_, true) => 2 | (false, false) => 3 end;
         /std/print(Nat/to_str(f(true, true)))
@@ -308,7 +308,7 @@ fn two_arms_that_meet_are_refused_with_the_value_they_share() {
 #[test]
 fn a_struct_pattern_names_the_structure_of_its_scrutinee() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         struct A: Type { x: Nat }
         struct B: Type { x: Nat }
         let f(a: A) -> Nat =>
@@ -327,7 +327,7 @@ fn a_struct_pattern_names_the_structure_of_its_scrutinee() {
 #[test]
 fn a_tuple_written_at_the_head_is_matched_value_by_value() {
     let function = r#"
-        use /std/Bool/{Holds};
+        use /std/Bool/{Holds}
         let g(c: Bool, @ok: Holds(c)) -> Nat => 1;
         let f(m: Option(Nat), c: Bool) -> Nat =>
             match (m, c)
@@ -355,7 +355,7 @@ fn a_struct_pattern_names_its_structure_at_every_binder() {
     let program = |function: &str| {
         fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             struct A: Type { x: Nat }
             struct B: Type { x: Nat }
             ${function}
@@ -390,7 +390,7 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
     let program = |function: &str| {
         fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             ${function}
             /std/print(Nat/to_str(f((1, 2, 3))))
             "#,
@@ -440,7 +440,7 @@ fn a_tuple_pattern_takes_apart_every_field_of_its_tuple() {
 #[test]
 fn the_pattern_of_no_fields_takes_apart_the_unit_alone() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let at_let(u: {}) -> Nat => let () = u; 1;
         let at_parameter((): {}) -> Nat => 2;
         let at_lambda(u: {}) -> Nat => let g: ({}) -> Nat = (()) => 3; g(u);
@@ -459,7 +459,7 @@ fn the_pattern_of_no_fields_takes_apart_the_unit_alone() {
         ("let f(n: Nat) -> Nat => match n | () => 0 end;", "match"),
     ] {
         let error = error(&fill!(
-            "use /std/{Nat};\n${written}\n/std/print(Nat/to_str(f(1)))\n",
+            "use /std/{Nat}\n${written}\n/std/print(Nat/to_str(f(1)))\n",
             written
         ));
         assert!(
@@ -480,7 +480,7 @@ fn a_pattern_of_the_wrong_shape_is_refused_whatever_arm_reads_it() {
     let program = |pattern: &str| {
         fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             struct A: Type { x: Nat }
             struct B: Type { x: Nat }
             let f(a: A, t: {Nat, Nat, Nat}) -> Nat =>
@@ -513,7 +513,7 @@ fn a_pattern_of_the_wrong_shape_is_refused_whatever_arm_reads_it() {
 #[test]
 fn a_binder_beside_zero_alone_is_the_successors_arm() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let defaulted(n: Nat) -> Nat => match n | 0 => 5 | _ => 7 end;
         let peeled(n: Nat) -> Nat => match n | 0 => 5 | _ + 1 => 7 end;
         let same(n: Nat) -> Eq()(defaulted(n), peeled(n)) => Eq/refl();

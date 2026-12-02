@@ -1,7 +1,7 @@
-use /std/{Nat, List, Char, Spell};
-use /std/ops/{Eql};
-use /std/Char/{unicode};
-use /std/Bool/{True, Holds};
+use /std/{Nat, List, Char, Spell}
+use /std/ops/{Eql}
+use /std/Char/{unicode}
+use /std/Bool/{True, Holds}
 
 --- A character's `East_Asian_Width` class (UAX #11). A terminal gives `wide` and `fullwidth` characters two columns and the rest one, which is how `/std/Tui` counts a glyph's columns.
 pub induct EastAsianWidth: pub Type
@@ -15,7 +15,7 @@ pub induct EastAsianWidth: pub Type
 | narrow()
 end
 
-pub use EastAsianWidth/*;
+pub use EastAsianWidth/*
 
 satisfy Eql(EastAsianWidth) {
     ..

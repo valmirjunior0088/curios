@@ -1,6 +1,6 @@
-use /std/{Nat, Int, Eq, Ordering, Hash, Spell, Str, Option, Show};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/time/{Date, Time, DateTime, Offset, Timestamp, iso8601};
+use /std/{Nat, Int, Eq, Ordering, Hash, Spell, Str, Option, Show}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/time/{Date, Time, DateTime, Offset, Timestamp, iso8601}
 
 --- A date and a time of day at an offset from UTC: RFC 3339's `date-time`, a moment that keeps the offset it was written with.
 pub struct OffsetDateTime: pub Type {

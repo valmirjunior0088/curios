@@ -6,8 +6,8 @@ use {super::test_support::*, crate::*, curios_common::About, curios_core::LintKi
 #[test]
 fn a_hypothesis_only_a_proof_in_the_result_type_reads_is_used() {
     let unit = unit_of(
-        "use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+        "use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 pub let halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 ",
@@ -21,8 +21,8 @@ pub let halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 /// Mutation-checked: with the refusal handed out before the kept records' credits join, `ok` is reported.
 #[test]
 fn a_kept_declarations_proof_reads_its_hypothesis_beside_a_refusal() {
-    let accepted = "use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+    let accepted = "use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 let _halves(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 
@@ -52,7 +52,7 @@ let _other(n: Nat) -> Nat => n;
 /// A program refused for `_bad` reports what the record of each declaration it filed holds, worded as an accepted check words it: `_one`'s `_` binds `{}`, which its record's class says.
 #[test]
 fn a_refused_program_words_its_declarations_sites_by_what_they_bind() {
-    let source = "use /std/{Nat};
+    let source = "use /std/{Nat}
 
 let _one(_: {}) -> Nat => 1;
 
@@ -80,8 +80,8 @@ let _bad: Nat = \"s\";
 #[test]
 fn a_proof_in_a_group_members_type_credits_that_member() {
     let unit = unit_of(
-        "use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+        "use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 pub let first(n: Nat, idle: Nat) -> Nat =>
     let _ = second;
@@ -100,8 +100,8 @@ pub and second(n: Nat, ok: Holds(0 < n)) -> {Nat, Eq()(10 / n, 10 / n)} => (firs
 #[test]
 fn a_declaration_holding_anothers_type_is_credited_nothing_by_it() {
     let unit = unit_of(
-        "use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+        "use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 pub let lemma(n: Nat, ok: Holds(0 < n)) -> Eq()(10 / n, 10 / n) => Eq/refl();
 
@@ -121,8 +121,8 @@ pub let holder(m: Nat, idle: Nat) -> Nat =>
 #[test]
 fn a_wildcard_a_proof_reads_is_used() {
     let unit = unit_of(
-        "use /std/{Bytes, Nat, prove};
-use /std/Bool/{Holds};
+        "use /std/{Bytes, Nat, prove}
+use /std/Bool/{Holds}
 
 pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t))) =>
     let _ = Bytes/to_nat/below(t);
@@ -137,7 +137,7 @@ pub let bounded(t: Bytes) -> Holds(Bytes/to_nat(t) < Nat/pow(256, Bytes/length(t
 #[test]
 fn an_action_bound_and_never_run_is_reported() {
     let unit = unit_of(
-        "use /std/{Io, print};
+        "use /std/{Io, print}
 
 pub let greet() -> Io({}) =>
     let _ = print(\"never printed\\n\");
@@ -157,7 +157,7 @@ pub let greet() -> Io({}) =>
 #[test]
 fn a_test_bound_and_never_run_is_reported() {
     let unit = unit_of(
-        "use /std/{Test};
+        "use /std/{Test}
 
 pub let dropped() -> Test({}) =>
     let failed = Test/assert(\"it fails\", false);
@@ -177,7 +177,7 @@ pub let dropped() -> Test({}) =>
 #[test]
 fn a_fallible_action_bound_and_never_run_is_an_action() {
     let unit = unit_of(
-        "use /std/{Io, File, Path, print};
+        "use /std/{Io, File, Path, print}
 
 pub let greet() -> Io({}) =>
     let read = File/read_all_text(Path/of_str(\"notes.txt\"));
@@ -197,8 +197,8 @@ pub let greet() -> Io({}) =>
 #[test]
 fn a_description_of_the_units_own_monad_bound_before_its_witness_is_an_action() {
     let unit = unit_of(
-        "use /std/{Nat};
-        use /std/ops/{Monad};
+        "use /std/{Nat}
+        use /std/ops/{Monad}
 
 pub struct Steps(A: Type): pub Type {
     value: A,
@@ -227,7 +227,7 @@ satisfy Monad(Steps) {
 #[test]
 fn a_value_bound_and_never_read_is_deleted() {
     let unit = unit_of(
-        "use /std/{Nat};
+        "use /std/{Nat}
 
 pub let count() -> Nat =>
     let unread = [1, 2, 3];
@@ -247,7 +247,7 @@ pub let count() -> Nat =>
 #[test]
 fn a_binder_of_unit_nothing_reads_is_told_to_write_unit() {
     let unit = unit_of(
-        "use /std/{Nat};
+        "use /std/{Nat}
 
 pub let one(done: {}) -> Nat => 1;
 ",
@@ -263,7 +263,7 @@ pub let one(done: {}) -> Nat => 1;
 #[test]
 fn a_wildcard_of_unit_is_told_to_write_unit_wherever_it_stands() {
     let unit = unit_of(
-        "use /std/{Io, Nat, Result, Str, print};
+        "use /std/{Io, Nat, Result, Str, print}
 
 pub let run() -> Io({}) =>
     let _ = print(\"one\\n\")!;
@@ -302,7 +302,7 @@ pub let first(p: {Nat, {}}) -> Nat =>
 #[test]
 fn a_wildcard_of_anything_else_is_never_reported() {
     let unit = unit_of(
-        "use /std/{Nat, Option};
+        "use /std/{Nat, Option}
 
 pub let second(p: {Nat, Nat}) -> Nat =>
     let (_, b) = p;
@@ -327,7 +327,7 @@ pub let whole(u: {}) -> Nat =>
 /// A default renaming the name its match's head is, `| m =>` under `match n`, is reported where it is written, by the head it renames, and so is a match's one arm binding the whole value, which takes nothing apart; both are checked again over the unit the first check kept, from the record its declaration was filed with: the lowering decides it, and the declaration's record holds it. A default under a head that is an expression is the one name of the value it binds, and no rename.
 #[test]
 fn a_default_renaming_its_head_is_reported_and_one_naming_a_value_is_not() {
-    let source = "use /std/{Nat};
+    let source = "use /std/{Nat}
 
 let _renamed(n: Nat) -> Nat =>
     match n
@@ -372,7 +372,7 @@ let _lone(n: Nat) -> Nat =>
 /// A default named as a constructor is refused at the binder it is about, and the refusal speaks for that binder: no `unused-binder` lint stands beside it with another way out.
 #[test]
 fn a_binder_a_refusal_names_is_refused_there_and_linted_no_further() {
-    let source = "use /std/{Nat, Option};
+    let source = "use /std/{Nat, Option}
 
 let pick(o: Option(Nat)) -> Nat =>
     match o | some(x) => x | none => 0 end;
@@ -401,8 +401,8 @@ let pick(o: Option(Nat)) -> Nat =>
 /// A match of one arm the facts left of `n > 20`, the `true` case refuted, whose body reads nothing the `false` case states: reported at its head, in a record a check over the kept unit reuses.
 #[test]
 fn a_match_whose_one_arm_reads_nothing_its_case_states_is_reported_at_its_head() {
-    let source = "use /std/{Nat};
-use /std/Bool/{Holds};
+    let source = "use /std/{Nat}
+use /std/Bool/{Holds}
 
 pub let capped(n: Nat, ok: Holds(n <= 10)) -> Nat =>
     match n > 20
@@ -446,8 +446,8 @@ pub let capped(n: Nat, ok: Holds(n <= 10)) -> Nat =>
 #[test]
 fn a_lone_arm_whose_body_rests_on_its_case_or_reads_its_binder_is_kept() {
     let unit = unit_of(
-        "use /std/{Nat, Eq};
-use /std/Bool/{Holds};
+        "use /std/{Nat, Eq}
+use /std/Bool/{Holds}
 
 pub let less(a: Nat, b: Nat, ok: Holds(a < b)) -> Eq()(a < b, true) =>
     match a < b
@@ -468,8 +468,8 @@ pub let pred(n: Nat, ok: Holds(0 < n)) -> Nat =>
 #[test]
 fn a_lone_arm_reported_reports_none_of_its_binders() {
     let unit = unit_of(
-        "use /std/{Nat};
-use /std/Bool/{Holds};
+        "use /std/{Nat}
+use /std/Bool/{Holds}
 
 pub let one(n: Nat, ok: Holds(0 < n)) -> Nat =>
     match n

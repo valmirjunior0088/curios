@@ -1,8 +1,8 @@
 mod tests;
 
-use /std/{Result, List, Io, Program, Show, Str, print_err, Proc, Vec};
-use /std/ops/{Monad};
-use /std/Io/{Future};
+use /std/{Result, List, Io, Program, Show, Str, print_err, Proc, Vec}
+use /std/ops/{Monad}
+use /std/Io/{Future}
 
 --- An `M(Result(E, A))` sequenced so that a failure stops the region.
 pub struct Try(M: (Type) -> Type, E: Type, A: Type): Type {

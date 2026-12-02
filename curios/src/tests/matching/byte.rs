@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_byte_is_dispatched_on_its_literals() {
     let source = r#"
-        use /std/{Byte, List, Nat, Str};
+        use /std/{Byte, List, Nat, Str}
         let kind(b: Byte) -> Nat =>
             match b
             | 0 => 0
@@ -24,7 +24,7 @@ fn a_byte_is_dispatched_on_its_literals() {
 #[test]
 fn a_packed_run_takes_a_bytes_literals() {
     let source = r#"
-        use /std/{Bytes, Nat};
+        use /std/{Bytes, Nat}
         let escapes(b: Bytes) -> Nat =>
             match b
             | 0x[] => 0
@@ -49,7 +49,7 @@ fn a_bytes_dispatch_refuses_what_no_byte_is() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Byte, Nat};
+            use /std/{Byte, Nat}
             let f(b: Byte) -> Nat => match b ${arms} end;
             /std/print(Nat/to_str(f(0)))
             "#,
@@ -63,7 +63,7 @@ fn a_bytes_dispatch_refuses_what_no_byte_is() {
 #[test]
 fn a_literal_over_an_integer_names_what_a_literal_takes_apart() {
     let source = r#"
-        use /std/{Int, Nat};
+        use /std/{Int, Nat}
         let f(i: Int) -> Nat => match i | 0 => 1 | _ => 2 end;
         /std/print(Nat/to_str(f(+0)))
         "#;
@@ -81,8 +81,8 @@ fn a_literal_over_an_integer_names_what_a_literal_takes_apart() {
 #[test]
 fn a_bytes_arm_knows_the_byte_it_took() {
     let source = r#"
-        use /std/{Bool, Byte, Eq, Nat, Str};
-        use /std/Bool/{Holds};
+        use /std/{Bool, Byte, Eq, Nat, Str}
+        use /std/Bool/{Holds}
         let at(b: Byte, @same: Eq()(b, 0x41)) -> Nat => 1;
         let known(b: Byte) -> Nat => match b | 0x41 => at(b, @Eq/refl()) | _ => 0 end;
         let need(b: Byte, @ok: Holds(b != 0x41)) -> Nat => 2;
@@ -97,8 +97,8 @@ fn a_bytes_arm_knows_the_byte_it_took() {
 #[test]
 fn a_dispatch_on_a_byte_takes_the_arm_its_keys_tests_decide() {
     let source = r#"
-        use /std/{Byte, Bytes, Eq, Nat};
-        use /std/Bool/{Holds};
+        use /std/{Byte, Bytes, Eq, Nat}
+        use /std/Bool/{Holds}
         let escaped(b: Bytes) -> Bytes =>
             match b
             | 0x[] => 0x[]

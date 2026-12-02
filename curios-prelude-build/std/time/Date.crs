@@ -1,7 +1,7 @@
-use /std/{Nat, Int, Bool, List, Option, Hash, Spell, Str, Show, prove};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/time/{Month, Weekday, iso8601};
-use /std/Bool/{Holds};
+use /std/{Nat, Int, Bool, List, Option, Hash, Spell, Str, Show, prove}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/time/{Month, Weekday, iso8601}
+use /std/Bool/{Holds}
 
 --- Whether `year` is a leap year of the proleptic Gregorian calendar: four divides it, and a hundred does not unless four hundred does.
 pub let is_leap(year: Int) -> Bool =>

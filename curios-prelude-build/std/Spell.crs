@@ -1,4 +1,4 @@
-use /std/{Str, List, Fmt};
+use /std/{Str, List, Fmt}
 
 --- How a value spells as text.
 pub concept Spell(A: Type): pub Type {
@@ -6,7 +6,7 @@ pub concept Spell(A: Type): pub Type {
     spell(A) -> Str,
 }
 
-pub use Spell/*;
+pub use Spell/*
 
 --- How a constructor application spells: the head, then its arguments in parentheses.
 pub let call(head: Str, args: List(Str)) -> Str =>

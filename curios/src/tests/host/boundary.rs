@@ -72,7 +72,7 @@ fn a_status_no_failure_is_named_by_is_carried_as_its_number() {
 fn a_write_the_host_answers_would_block_is_handed_on_by_a_flush() {
     let code = failing(
         r#"
-        use /std/{Io, Try, Proc};
+        use /std/{Io, Try, Proc}
         let entry() -> /std/Io({}) =>
             let r = Try/run(Io/write(Proc/stdout, 0x[0x41]))!;
             match r | success(_) => Proc/exit(@{}, 0) | failure(_) => Proc/exit(@{}, 7) end;
@@ -92,7 +92,7 @@ fn an_io_never_performed_asks_the_host_nothing() {
     let (host, io) = MockHost::builder().build();
     let compiled = compile(
         r#"
-        use /std/{Io};
+        use /std/{Io}
         let unused: Io({}) = /std/print("performed");
         /std/print("done")
         "#,
@@ -110,7 +110,7 @@ fn an_io_never_performed_asks_the_host_nothing() {
 fn a_program_cannot_name_a_row_the_library_declares() {
     let refusal = typecheck(
         r#"
-        use /std/Proc/{proc_args};
+        use /std/Proc/{proc_args}
         /std/print("unread")
         "#,
     )

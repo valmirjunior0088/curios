@@ -1,6 +1,6 @@
 -- The TOML codec: documents decoded and re-encoded, the refusals pinned to their reasons and their places, and floats pinned to their bits.
-use /std/{Toml, Str, Map, Flt, Bool, Bytes, Byte, Char, Nat, Result, Spell, Test};
-use /std/Bool/{True, Holds};
+use /std/{Toml, Str, Map, Flt, Bool, Bytes, Byte, Char, Nat, Result, Spell, Test}
+use /std/Bool/{True, Holds}
 
 -- `ch` repeated `k` times: a digit run too long for a reader to count.
 let run_of(ch: Str, k: Nat) -> Str =>

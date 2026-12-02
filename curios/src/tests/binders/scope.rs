@@ -8,7 +8,7 @@ use crate::test_support::*;
 #[test]
 fn lambda_annotation_names_an_earlier_binder() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let flip : (@A : Type, s : A, t : A, q : Eq()(s, t)) -> Eq()(t, s) =
             (@A, s : A, t : A, q : Eq()(s, t)) =>
                 match q
@@ -24,7 +24,7 @@ fn lambda_annotation_names_an_earlier_binder() {
 #[test]
 fn func_type_and_lambda_accept_the_same_dependent_telescope() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let apply(f : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat) -> Nat =>
             f(7, 7, Eq/refl());
         let written : (s : Nat, t : Nat, q : Eq()(s, t)) -> Nat =
@@ -38,7 +38,7 @@ fn func_type_and_lambda_accept_the_same_dependent_telescope() {
 #[test]
 fn lambda_annotation_names_a_tuple_pattern_leaf() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let first : (pair : {Nat, Nat}, q : Eq()(pair.0, pair.1)) -> Nat =
             ((lo, hi), q : Eq()(lo, hi)) => lo;
         /std/print(Nat/to_str(first((4, 4), Eq/refl())))
@@ -50,7 +50,7 @@ fn lambda_annotation_names_a_tuple_pattern_leaf() {
 #[test]
 fn lambda_annotation_names_a_struct_pattern_leaf() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         struct Span : pub Type {
             lo : Nat,
             hi : Nat,
@@ -66,7 +66,7 @@ fn lambda_annotation_names_a_struct_pattern_leaf() {
 #[test]
 fn an_earlier_binder_shadows_a_module_binding_in_a_later_annotation() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let T : Type = Bool;
         let identity : (T : Type, value : T) -> T = (T, value : T) => value;
         /std/print(Nat/to_str(identity(Nat, 3)))
@@ -78,8 +78,8 @@ fn an_earlier_binder_shadows_a_module_binding_in_a_later_annotation() {
 #[test]
 fn a_definition_takes_a_bound_it_never_names() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         let positive(n: Nat, @_: Holds(0 < n)) -> Nat => n;
         let twice(n: Nat, @_: Holds(0 < n)) -> Nat => positive(n) + positive(n);
         let second(_: Nat, n: Nat) -> Nat => n;
@@ -93,8 +93,8 @@ fn a_definition_takes_a_bound_it_never_names() {
 #[test]
 fn a_payload_takes_an_unnamed_implicit_member() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         induct Positive: pub Type
         | at(n: Nat, @_: Holds(0 < n))
         end
@@ -110,8 +110,8 @@ fn a_payload_takes_an_unnamed_implicit_member() {
 fn an_unnamed_member_is_reached_by_no_name() {
     let payload = error(
         r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         induct Positive: pub Type
         | at(Nat, Holds(0 < _0))
         end
@@ -122,7 +122,7 @@ fn an_unnamed_member_is_reached_by_no_name() {
 
     let field = error(
         r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         struct Meters: pub Type { Nat }
         let m: Meters = Meters { 4 };
         print(Nat/to_str(m._0))
@@ -139,7 +139,7 @@ fn an_unnamed_member_is_reached_by_no_name() {
 fn a_foreign_declarations_operands_have_no_names() {
     let message = error(
         r#"
-        use /std/{Nat, Bytes, Str, print};
+        use /std/{Nat, Bytes, Str, print}
         foreign frobnicate(Nat, Bytes) -> Nat;
         let f: Str = frobnicate;
         print("no")

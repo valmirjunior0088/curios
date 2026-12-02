@@ -1,6 +1,6 @@
-use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Tty};
-use /std/Tui/{Key, Input, Reply, Mode};
-use /std/Bool/{Holds};
+use /std/{Nat, Str, Char, Byte, Bytes, Bool, List, Option, Tty}
+use /std/Tui/{Key, Input, Reply, Mode}
+use /std/Bool/{Holds}
 
 let at(b: Bytes, i: Nat) -> Option(Nat) =>
     Option/map(Bytes/try_get(b, i), Byte/to_nat);

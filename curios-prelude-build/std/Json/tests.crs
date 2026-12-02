@@ -1,6 +1,6 @@
 -- The JSON codec: escapes, the refusals the grammar names, the numbers RFC 8259 spells and the ones it does not, and that a number is finite.
-use /std/{Json, Str, Flt, Bool, List, Int, Option, Test};
-use /std/Bool/{True, Holds};
+use /std/{Json, Str, Flt, Bool, List, Int, Option, Test}
+use /std/Bool/{True, Holds}
 
 -- The document decoded and re-encoded, or the refusal that stopped it.
 let decoded(input: Str) -> Str =>

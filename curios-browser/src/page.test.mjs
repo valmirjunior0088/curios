@@ -375,7 +375,7 @@ test("a test page served by the command answers its word through its gateway, po
       gateway,
       answers: { double: "twice" },
     }),
-    "app/lib.crs": `use /std/{Nat, Test};\n\n${DOUBLE}\ntest doubling => Test/equal(double(21)!, 42);\n\ntest halving => Test/equal(double(1)!, 3);\n`,
+    "app/lib.crs": `use /std/{Nat, Test}\n\n${DOUBLE}\ntest doubling => Test/equal(double(21)!, 42);\n\ntest halving => Test/equal(double(1)!, 3);\n`,
     "app/exe.crs": DOUBLED,
     "app/web/dom.js": gateway,
   });

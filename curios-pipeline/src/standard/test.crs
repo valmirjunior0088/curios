@@ -1,4 +1,4 @@
-use /std/{Nat, Str, Bytes, List, Option, Io, Proc, Spell, Test};
+use /std/{Nat, Str, Bytes, List, Option, Io, Proc, Spell, Test}
 
 -- What the test program's runner is handed of what a test found, one check that failed a call: the text `/std/Test`'s `Spell` writes of a failure, which the runner reads back as Curios. The runner answers it, and nothing else does.
 foreign report(Bytes) -> {};

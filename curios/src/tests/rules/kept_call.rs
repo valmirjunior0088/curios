@@ -19,7 +19,7 @@ fn steps_to(declared: &str, binders: &str, left: &str, right: &str, apart: &[&st
     let claim = claimed(binders, left, right);
     let accepted = control(
         &fill!(
-            "use /std/{Nat, Bool, Eq};\nuse /std/ops/{Cmp, Eql, Ord};\n${declared}\n${claim}\n/std/print(\"ok\")\n",
+            "use /std/{Nat, Bool, Eq}\nuse /std/ops/{Cmp, Eql, Ord}\n${declared}\n${claim}\n/std/print(\"ok\")\n",
             declared,
             claim,
         ),
@@ -141,9 +141,9 @@ fn laws_stand_in_a_witness_of_their_own_over_a_constructor_of_one_payload() {
     let own = "neg(y) => Eq/cong(Expr/neg, Lawful/eq(x, y, h))";
     let source = fill!(
         r#"
-use /std/{Nat, Bool, Eq};
-use /std/ops/{Eql};
-use /std/Bool/{Holds};
+use /std/{Nat, Bool, Eq}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
 
 induct Expr: pub Type
 | lit(Nat)

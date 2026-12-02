@@ -9,7 +9,7 @@ use {
 // `sys` is the trusted intrinsic substrate, reachable only from the standard library. A user entrypoint that names it — through a `use` or a bare term reference — is rejected at resolution; the `/std` wrappers are the door.
 #[test]
 fn rejects_sys_use_from_user_code() {
-    let error = lower_with_prelude("use /sys/{Nat}; Nat/add(1, 2)").unwrap_err();
+    let error = lower_with_prelude("use /sys/{Nat} Nat/add(1, 2)").unwrap_err();
     assert!(
         error.contains("internal to the standard library"),
         "unexpected error: {error}"
@@ -43,7 +43,7 @@ fn rejects_relative_sys_reference_in_term() {
 
 #[test]
 fn rejects_relative_sys_use() {
-    let error = lower_with_prelude("use sys/{Nat}; Nat/add(1, 2)").unwrap_err();
+    let error = lower_with_prelude("use sys/{Nat} Nat/add(1, 2)").unwrap_err();
     assert!(
         error.contains("internal to the standard library"),
         "unexpected error: {error}"
@@ -52,7 +52,7 @@ fn rejects_relative_sys_use() {
 
 #[test]
 fn rejects_relative_sys_glob() {
-    let error = lower_with_prelude("use sys/*; Nat/add(1, 2)").unwrap_err();
+    let error = lower_with_prelude("use sys/* Nat/add(1, 2)").unwrap_err();
     assert!(
         error.contains("internal to the standard library"),
         "unexpected error: {error}"
@@ -62,7 +62,7 @@ fn rejects_relative_sys_glob() {
 // The interface (`pub use`) phase guards too: a user module cannot launder `sys` into its own public surface.
 #[test]
 fn rejects_sys_pub_use_reexport_from_user_code() {
-    let error = lower_with_prelude("pub mod Foo\n    pub use /sys/{Nat};\nend\nType").unwrap_err();
+    let error = lower_with_prelude("pub mod Foo\n    pub use /sys/{Nat}\nend\nType").unwrap_err();
     assert!(
         error.contains("internal to the standard library"),
         "unexpected error: {error}"
@@ -87,7 +87,7 @@ fn a_name_under_the_closed_root_is_offered_the_paths_that_carry_it() {
     let error = lower_with_prelude("let n: /sys/Nat = Type; Type").unwrap_err();
     assert!(
         error.contains(
-            "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat};`"
+            "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat}`"
         ),
         "unexpected error: {error}"
     );
@@ -96,7 +96,7 @@ fn a_name_under_the_closed_root_is_offered_the_paths_that_carry_it() {
     let error = lower_with_prelude("let n: Type = /sys/Nat/add; Type").unwrap_err();
     assert!(
         error.contains(
-            "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat};`"
+            "`sys` is internal to the standard library\n  `Nat` is `/std/Nat`\n  write it absolute, or `use /std/{Nat}`"
         ),
         "unexpected error: {error}"
     );
@@ -115,25 +115,25 @@ fn does_not_offer_a_path_through_a_private_module() {
 // **A type re-exported out of a closed root carries its constructors with it.** The `use` naming it was vetted against the facade where it was written, so walking into what it holds is reaching through that facade rather than past it: the guard answers for the reach an author spelled, not for where the library keeps the declaration. Closing `/sys` without this left `True/qed` and `Verdict/passed` unwritable by any spelling at all.
 #[test]
 fn allows_a_constructor_of_a_type_re_exported_out_of_a_closed_root() {
-    assert!(lower_with_prelude("use /std/{Bool}; Bool/True/qed()").is_ok());
+    assert!(lower_with_prelude("use /std/{Bool} Bool/True/qed()").is_ok());
 }
 
 // The same declaration reached through its `/std` facade resolves, which is the door every consumer goes through.
 #[test]
 fn allows_a_closed_root_declaration_through_its_std_facade() {
-    assert!(lower_with_prelude("use /std/Bool/{True}; Type").is_ok());
+    assert!(lower_with_prelude("use /std/Bool/{True} Type").is_ok());
 }
 
 // **The desugaring never spells the root it reaches.** An operator lowers to a witness projection built from an already-resolved identity, so closing `/sys` to authors costs it nothing — the property that makes this tier affordable, checked here rather than argued.
 #[test]
 fn allows_an_operator_whose_concept_lives_in_the_closed_root() {
-    assert!(lower_with_prelude("use /std/{Nat}; let n: Nat = 1 + 1; Type").is_ok());
+    assert!(lower_with_prelude("use /std/{Nat} let n: Nat = 1 + 1; Type").is_ok());
 }
 
 // The same intrinsic reached through its `/std` wrapper resolves: `std` is privileged to reference `sys`, and re-exports it.
 #[test]
 fn allows_sys_reference_through_std_wrapper() {
-    assert!(lower_with_prelude("use /std/{Nat}; Nat/add(1, 2)").is_ok());
+    assert!(lower_with_prelude("use /std/{Nat} Nat/add(1, 2)").is_ok());
 }
 
 // A user program cannot declare its own top-level `std`, `pub` or not — it would collide with the embedded standard library mounted at the same name.
@@ -220,7 +220,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
 // The pair the undeclared-dependency refusal needs. A prefix a unit did not declare is *mounted* — discoverable, resolvable, owning real names — and the reference to it is what fails, naming the prefix; the same reference succeeds once the unit declares it. Either half alone proves nothing: the first could pass because the fixture is broken, the second because the rule never ran.
 #[test]
 fn refuses_a_prefix_the_unit_did_not_declare() {
-    let error = lower_declaring(&[], "use /std/Nat/{Nat}; Nat").unwrap_err();
+    let error = lower_declaring(&[], "use /std/Nat/{Nat} Nat").unwrap_err();
     assert!(
         error.contains("`std` is mounted by this compilation")
             && error.contains("it is no declared dependency of this unit"),
@@ -230,5 +230,5 @@ fn refuses_a_prefix_the_unit_did_not_declare() {
 
 #[test]
 fn reaches_a_prefix_the_unit_declared() {
-    assert!(lower_declaring(&["std"], "use /std/Nat/{Nat}; Nat").is_ok());
+    assert!(lower_declaring(&["std"], "use /std/Nat/{Nat} Nat").is_ok());
 }

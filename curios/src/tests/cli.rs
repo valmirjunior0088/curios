@@ -10,7 +10,7 @@ use {
 fn against(body: &str) -> String {
     error(&fill!(
         r#"
-        use /std/{Cli, Bool, Option, Io, print};
+        use /std/{Cli, Bool, Option, Io, print}
 
         let deps: Cli =
             Cli/declare(
@@ -79,7 +79,7 @@ fn a_dispatch_that_leaves_a_command_out_is_refused_naming_it() {
 fn a_duplicate_name_is_refused_where_it_is_written_by_its_problem() {
     let refused = error(
         r#"
-        use /std/{Cli, Option, print};
+        use /std/{Cli, Option, print}
 
         let twice: Cli =
             Cli/declare(
@@ -106,7 +106,7 @@ fn a_duplicate_name_is_refused_where_it_is_written_by_its_problem() {
 fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {
     let refused = error(
         r#"
-        use /std/{Cli, Option, print};
+        use /std/{Cli, Option, print}
 
         let deps: Cli =
             Cli/declare(
@@ -136,7 +136,7 @@ fn a_problem_beneath_a_group_refuses_the_group_where_it_is_written() {
 fn a_command_line_changed_into_one_with_problems_is_refused() {
     let accepted = compile(
         r#"
-        use /std/{Cli, Option, print};
+        use /std/{Cli, Option, print}
 
         let serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
 
@@ -147,7 +147,7 @@ fn a_command_line_changed_into_one_with_problems_is_refused() {
 
     let refused = error(
         r#"
-        use /std/{Cli, Option, print};
+        use /std/{Cli, Option, print}
 
         let serve: Cli = Cli { command = Cli/leaf("serve", "Serve", [], Cli/positionals([])), version = Option/none() };
         let changed: Cli = Cli { ..serve, command = Cli/leaf("serve", "Serve", [Cli/flag("help", "Mine")], Cli/positionals([])) };
@@ -162,7 +162,7 @@ fn a_command_line_changed_into_one_with_problems_is_refused() {
 fn serve() -> Compiled {
     compile(
         r#"
-        use /std/{Cli, Nat, Str, Option, print};
+        use /std/{Cli, Nat, Str, Option, print}
 
         let serve: Cli =
             Cli/declare(
@@ -294,7 +294,7 @@ fn a_non_utf8_variable_is_refused_by_its_name() {
 fn deps() -> Compiled {
     compile(
         r#"
-        use /std/{Cli, Str, Option, Io, print};
+        use /std/{Cli, Str, Option, Io, print}
 
         let deps: Cli =
             Cli/declare(
@@ -368,7 +368,7 @@ fn a_refusal_inside_a_command_names_the_path_that_reaches_it() {
 fn a_declaration_with_problems_ends_the_program_with_one_before_the_line_is_read() {
     let compiled = compile(
         r#"
-        use /std/{Cli, Option, print};
+        use /std/{Cli, Option, print}
 
         Cli/try_main(
             Cli/leaf("serve", "Serve", [Cli/flag("help", "Mine")], Cli/positionals([])),

@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn a_character_realizes_at_the_expected_carrier() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Int, Byte, Bool, Char, Str, Io, Show, print};
+        use /std/{Nat, Int, Byte, Bool, Char, Str, Io, Show, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let n: Nat = 'a';
         let b: Byte = 'a';
@@ -28,7 +28,7 @@ fn a_character_realizes_at_the_expected_carrier() {
 fn an_operator_pins_a_character_operand_from_context() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         let n: Nat = 'a' + 1;
         /std/print(Str/concat(Nat/to_str(n), "\n"))
         "#),
@@ -41,7 +41,7 @@ fn an_operator_pins_a_character_operand_from_context() {
 fn an_operator_between_characters_is_decided_at_char() {
     assert_eq!(
         run(r#"
-        use /std/{Bool, Char, Str, print};
+        use /std/{Bool, Char, Str, print}
         print(Str/concat(Bool/to_str('a' == 'b'), Bool/to_str('a' < 'b')))
         "#),
         b"falsetrue"
@@ -49,7 +49,7 @@ fn an_operator_between_characters_is_decided_at_char() {
 
     let report = error(
         r#"
-        use /std/{Char, Nat};
+        use /std/{Char, Nat}
         let sum = 'a' + 'b';
         /std/print("unreachable")
         "#,
@@ -64,7 +64,7 @@ fn an_operator_between_characters_is_decided_at_char() {
 fn a_packed_literal_takes_character_atoms() {
     assert_eq!(
         run(r#"
-        use /std/{Bytes, Str, Result, Io};
+        use /std/{Bytes, Str, Result, Io}
         /std/print(Result/unwrap_or(Str/of_bytes(0x['H', 'i', '\n']), ""))
         "#),
         b"Hi\n"
@@ -75,7 +75,7 @@ fn a_packed_literal_takes_character_atoms() {
 fn a_character_does_not_realize_at_flt_or_bool() {
     let report = error(
         r#"
-        use /std/{Flt, Io};
+        use /std/{Flt, Io}
         let f: Flt = 'a';
         /std/print("")
         "#,
@@ -84,7 +84,7 @@ fn a_character_does_not_realize_at_flt_or_bool() {
 
     let report = error(
         r#"
-        use /std/{Bool, Io};
+        use /std/{Bool, Io}
         let z: Bool = 'a';
         /std/print("")
         "#,
@@ -96,7 +96,7 @@ fn a_character_does_not_realize_at_flt_or_bool() {
 fn a_character_past_the_byte_range_is_refused() {
     let report = error(
         r#"
-        use /std/{Byte, Io};
+        use /std/{Byte, Io}
         let b: Byte = '€';
         /std/print("")
         "#,
@@ -108,7 +108,7 @@ fn a_character_past_the_byte_range_is_refused() {
 fn a_character_dispatches_as_a_nat_literal() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Char, Str, Io};
+        use /std/{Nat, Char, Str, Io}
         let name(c: Char) -> Str =>
             match Char/to_nat(c)
             | '\n' => "newline"
@@ -133,7 +133,7 @@ fn a_character_dispatches_as_a_nat_literal() {
 fn a_character_pattern_nests_inside_a_constructor() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Option, Str, Io};
+        use /std/{Nat, Option, Str, Io}
         let m: Option(Nat) = Option/some(120);
         match m
         | some('x') => /std/print("the letter x\n")
@@ -149,7 +149,7 @@ fn a_character_pattern_nests_inside_a_constructor() {
 #[test]
 fn a_character_case_joins_successor_peeling() {
     let source = r#"
-        use /std/{List, Nat, Str};
+        use /std/{List, Nat, Str}
         let f(n: Nat) -> Nat =>
             match n
             | 'a' => 0
@@ -166,7 +166,7 @@ fn a_character_case_joins_successor_peeling() {
 fn a_character_dispatch_requires_a_default() {
     let report = error(
         r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         let f(n: Nat) -> Nat => match n | 'a' => 0 end;
         /std/print("")
         "#,
@@ -178,10 +178,10 @@ fn a_character_dispatch_requires_a_default() {
 #[test]
 fn character_literals_do_not_coerce_to_numeric_domains() {
     for source in [
-        "use /std/{Nat}; let n : Nat = 'a'; n",
-        "use /std/{Byte}; let b : Byte = 'a'; b",
-        "use /std/{Char, Nat}; let c : Char = 'a'; c == 97",
-        "use /std/{Char, Byte}; let c : Char = 'a'; c == (0x61 : Byte)",
+        "use /std/{Nat} let n : Nat = 'a'; n",
+        "use /std/{Byte} let b : Byte = 'a'; b",
+        "use /std/{Char, Nat} let c : Char = 'a'; c == 97",
+        "use /std/{Char, Byte} let c : Char = 'a'; c == (0x61 : Byte)",
     ] {
         error(source);
     }

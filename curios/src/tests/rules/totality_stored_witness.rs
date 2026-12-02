@@ -8,7 +8,7 @@ use {super::test_support::*, curios_common::fill};
 fn witnesses(declared: &str, key: &str, rank: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Eq, List};
+        use /std/{Nat, Bool, Eq, List}
 
         concept Below(A: Type): Type { below(A, A) -> Bool }
 

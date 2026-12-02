@@ -1,6 +1,6 @@
 -- The control for `rng_state.crs`: the same LCG sum with the seed threaded as an ordinary parameter. Identical arithmetic, identical output, no monad.
 -- N is read from the command line; output is the sum mod 1000003.
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 let run(k: Nat, s: Nat, acc: Nat) -> Nat =>
     match k

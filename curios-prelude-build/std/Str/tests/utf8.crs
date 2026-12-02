@@ -1,5 +1,5 @@
 -- UTF-8 validity, and the scalar boundaries `Char` admits.
-use /std/{Str, Char, Nat, Bool, Bytes, List, Test};
+use /std/{Str, Char, Nat, Bool, Bytes, List, Test}
 
 -- Whether `of_bytes` refuses these bytes, which is what every rejection below asks.
 let rejected(bytes: Bytes) -> Bool =>

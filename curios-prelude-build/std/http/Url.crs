@@ -1,11 +1,11 @@
 --- A URL's scheme, `http` or `https`, and the port it implies.
 pub mod Scheme;
-pub use Scheme/{let Scheme};
+pub use Scheme/{let Scheme}
 
-use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt};
-use /std/ops/{Eql};
-use /std/http/{Field};
-use /std/Bool/{True, False, Holds};
+use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt}
+use /std/ops/{Eql}
+use /std/http/{Field}
+use /std/Bool/{True, False, Holds}
 
 --- Where a request goes. A fragment is the client's and is dropped.
 pub struct Url: pub Type {

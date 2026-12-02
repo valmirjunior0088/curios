@@ -8,7 +8,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_tuple_argument_no_caller_pins_settles_to_its_product() {
     let source = r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         let swallow(@A : Type, a : A) -> Nat => 0;
         let n : Nat = swallow((1, 2));
         let entry() -> /std/Io({}) =>
@@ -24,7 +24,7 @@ fn a_tuple_argument_no_caller_pins_settles_to_its_product() {
 #[test]
 fn a_tuple_literal_synthesizes_when_its_expected_type_never_gains_structure() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let y : ? = (1, true);
         /std/print("ok\n")
         "#;
@@ -40,7 +40,7 @@ fn a_tuple_literal_synthesizes_when_its_expected_type_never_gains_structure() {
 #[test]
 fn a_one_field_tuple_literal_synthesizes_against_a_written_goal() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let y : ? = (1,);
         /std/print("ok\n")
         "#;
@@ -58,7 +58,7 @@ fn a_one_field_tuple_literal_synthesizes_against_a_written_goal() {
 #[test]
 fn a_settled_tuple_reports_the_obligation_it_unblocked() {
     let source = r#"
-        use /std/{Bool, Show, Str};
+        use /std/{Bool, Show, Str}
         let s : Str = Show/show((x = true, y = false));
         /std/print("ok\n")
         "#;
@@ -74,7 +74,7 @@ fn a_settled_tuple_reports_the_obligation_it_unblocked() {
 #[test]
 fn a_written_tuple_type_still_checks_the_literal_against_itself() {
     let source = r#"
-        use /std/{Nat, Bool, Io};
+        use /std/{Nat, Bool, Io}
         let id(@A : Type, a : A) -> A => a;
         let z : {Nat, Bool} = id((1, true));
         /std/print(Nat/to_str(z.0))
@@ -87,7 +87,7 @@ fn a_written_tuple_type_still_checks_the_literal_against_itself() {
 #[test]
 fn a_tuple_payload_waits_for_the_index_that_types_it() {
     let source = r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
         let Count(L : Labels) -> Type =>
             match L
@@ -106,7 +106,7 @@ fn a_tuple_payload_waits_for_the_index_that_types_it() {
 #[test]
 fn a_payload_stuck_on_a_rigid_index_is_refused_at_the_literal() {
     let source = r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
         let Count(L : Labels) -> Type =>
             match L
@@ -130,7 +130,7 @@ fn a_payload_stuck_on_a_rigid_index_is_refused_at_the_literal() {
 #[test]
 fn a_settled_index_measures_the_literal_against_the_type_it_computes() {
     let source = r#"
-        use /std/{Nat, Str, Io};
+        use /std/{Nat, Str, Io}
         induct Labels : pub Type | nil() | cons(Str, Labels) end
         let Count(L : Labels) -> Type =>
             match L
@@ -153,7 +153,7 @@ fn a_settled_index_measures_the_literal_against_the_type_it_computes() {
 #[test]
 fn a_labeled_literal_synthesizes_with_its_labels() {
     let source = r#"
-        use /std/{Nat, Bool, Io};
+        use /std/{Nat, Bool, Io}
         let z = (a = 1, b = true);
         /std/print(Nat/to_str(z.a))
         "#;
@@ -165,7 +165,7 @@ fn a_labeled_literal_synthesizes_with_its_labels() {
 #[test]
 fn a_synthesized_labeled_product_reports_its_labels() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let y : ? = (a = 1, b = true);
         /std/print("ok\n")
         "#;
@@ -181,7 +181,7 @@ fn a_synthesized_labeled_product_reports_its_labels() {
 #[test]
 fn a_tuple_argument_settles_inside_an_inferred_call() {
     let source = r#"
-        use /std/{Nat, Bool, Io};
+        use /std/{Nat, Bool, Io}
         let id(@A : Type, a : A) -> A => a;
         let z = id((1, true));
         /std/print(Nat/to_str(z.0))
@@ -194,7 +194,7 @@ fn a_tuple_argument_settles_inside_an_inferred_call() {
 #[test]
 fn an_inferred_call_commits_to_the_product_as_a_bare_literal_does() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let id(@A : Type, a : A) -> A => a;
         let z = id((1, true));
         let w : {a: Nat, b: Bool} = z;
@@ -213,8 +213,8 @@ fn an_inferred_call_commits_to_the_product_as_a_bare_literal_does() {
 fn program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Int, Byte, Bool, List, Str, Show, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Int, Byte, Bool, List, Str, Show, print}
+        use /std/Bool/{True, Holds}
         let id(@A: Type, a: A) -> A => a;
         let g(@A: Type, x: A, pin: A) -> Nat => 0;
         let first(@A: Type, x: A, pin: A) -> A => x;

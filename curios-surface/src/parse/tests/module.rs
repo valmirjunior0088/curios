@@ -37,7 +37,7 @@ fn a_path_admits_no_whitespace_and_division_requires_it() {
 #[test]
 fn parse_module_roundtrip() {
     let m = r#"
-        use Bar/{x};
+        use Bar/{x}
         pub let x : Type = Type;
         let f : Type = Type;
     "#
@@ -86,8 +86,8 @@ fn parse_nested_module() {
 #[test]
 fn parse_entrypoint_roundtrip() {
     let entrypoint = r#"
-        use Foo/{x};
-        use Bar/{x};
+        use Foo/{x}
+        use Bar/{x}
         pub let f : Type = Type;
         let x : Type = Type;
         f
@@ -169,7 +169,7 @@ fn a_sort_left_to_a_caller_parses_as_its_word() {
 #[test]
 fn use_brace_group() {
     assert_eq!(
-        "use /std/{Bin, List};".parse::<Module>().unwrap().items,
+        "use /std/{Bin, List}".parse::<Module>().unwrap().items,
         vec![TopItem::Use(TopUse {
             span: None,
             vis_pub: false,
@@ -185,7 +185,7 @@ fn use_brace_group() {
 #[test]
 fn use_brace_group_kinds() {
     assert_eq!(
-        "use /std/{mod Bin, let Nat, List};"
+        "use /std/{mod Bin, let Nat, List}"
             .parse::<Module>()
             .unwrap()
             .items,
@@ -205,7 +205,7 @@ fn use_brace_group_kinds() {
 #[test]
 fn use_brace_group_empty() {
     assert_eq!(
-        "use /std/{};".parse::<Module>().unwrap().items,
+        "use /std/{}".parse::<Module>().unwrap().items,
         vec![TopItem::Use(TopUse {
             span: None,
             vis_pub: false,
@@ -228,7 +228,7 @@ fn an_unclosed_use_group_is_reported_as_a_missing_brace() {
 #[test]
 fn parse_use_glob() {
     assert_eq!(
-        "use /sys/Nat/*;".parse::<Module>().unwrap().items,
+        "use /sys/Nat/*".parse::<Module>().unwrap().items,
         vec![TopItem::Use(TopUse {
             span: None,
             vis_pub: false,
@@ -361,7 +361,7 @@ fn a_malformed_pub_item_is_reported_in_a_program_too() {
 fn a_declaration_below_the_tail_is_refused_as_one() {
     for head in [
         "mod Foo\nend",
-        "use /std/{Nat};",
+        "use /std/{Nat}",
         "pub let y : /std/Nat = 2;",
         "induct Shape : Type | none() end",
         "struct P : Type { /std/Nat }",
@@ -421,10 +421,10 @@ fn a_misspelled_keyword_is_reported_against_the_word() {
     assert!(report.contains("^^^^"), "{report}");
 }
 
-/// A `use` selector is spanned over its word, and the declaration over `use` through `;` — the two things a report about an import can underline.
+/// A `use` selector is spanned over its word, and the declaration over `use` through its group — the two things a report about an import can underline.
 #[test]
-fn a_use_selector_spans_its_word_and_the_declaration_spans_through_the_semicolon() {
-    let module = "use /std/{ Nat , mod Bool, let List };\n\nuse /std/Nat/* ;\n"
+fn a_use_selector_spans_its_word_and_the_declaration_spans_through_its_group() {
+    let module = "use /std/{ Nat , mod Bool, let List }\n\nuse /std/Nat/*\n"
         .parse::<Module>()
         .unwrap();
     let [TopItem::Use(named), TopItem::Use(glob)] = module.items.as_slice() else {
@@ -442,9 +442,9 @@ fn a_use_selector_spans_its_word_and_the_declaration_spans_through_the_semicolon
     let text = |span: &Span| span.source.text()[span.start..span.end].to_string();
     assert_eq!(
         text(named.span.as_ref().unwrap()),
-        "use /std/{ Nat , mod Bool, let List };"
+        "use /std/{ Nat , mod Bool, let List }"
     );
-    assert_eq!(text(glob.span.as_ref().unwrap()), "use /std/Nat/* ;");
+    assert_eq!(text(glob.span.as_ref().unwrap()), "use /std/Nat/*");
 }
 
 /// What stands past a program's final term is refused as what it is, where it stands: a second term as one too many and a `;` as closing no term, each saying what a program closes with. A documentation block there documents nothing, and what begins no term at all is still the token the end of input was expected in place of.

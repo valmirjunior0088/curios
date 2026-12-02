@@ -14,8 +14,8 @@ use {
 
 /// One exchange with `example.com:80` — a request written whole and the reply read to its end through a reader — its reply written out or its failure printed by name.
 const EXCHANGE: &str = r#"
-    use /std/{Str, Bytes, Show, Try, Io, Proc};
-    use /std/tcp/{Socket};
+    use /std/{Str, Bytes, Show, Try, Io, Proc}
+    use /std/tcp/{Socket}
     let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
         let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
         let r = Io/Reader/new(c)!;
@@ -123,8 +123,8 @@ fn a_peer_that_resets_reads_as_connection_reset() {
 fn read_one_chunk(open: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io, Proc};
-        use /std/tcp/{Socket};
+        use /std/{Str, Bytes, Show, Try, Io, Proc}
+        use /std/tcp/{Socket}
         let program() -> Io({}) =>
             let r = Try/run(Try/scope((scope) =>
                 let s = ${open}!;
@@ -168,8 +168,8 @@ fn connect_tls_upgrades_and_reads() {
 fn echo_server(listener: &str, prefix: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io};
-        use /std/tcp/{Listener, Socket};
+        use /std/{Str, Bytes, Show, Try, Io}
+        use /std/tcp/{Listener, Socket}
         let handler(c: Socket) -> Io({}) =>
             let r = Try/run(Io/read(c, 64))!;
             match r
@@ -236,8 +236,8 @@ fn serve_tls_handles_a_scripted_inbound_connection() {
 #[test]
 fn listen_and_accept_serve_one_connection_by_hand() {
     let source = r#"
-        use /std/{Str, Bytes, Result, Show, Try, Io};
-        use /std/tcp/{Listener, Socket};
+        use /std/{Str, Bytes, Result, Show, Try, Io}
+        use /std/tcp/{Listener, Socket}
         let session() -> Try(Io, Io/Error, {}) =>
             Try/scope((s) =>
                 let l = Listener/listen(s, "0.0.0.0", 8080)!;
@@ -265,7 +265,7 @@ fn listen_and_accept_serve_one_connection_by_hand() {
 
 /// `http/perform` against `example.com:80`, the status, content type and body printed, or the failure's arm.
 const HTTP_GET: &str = r#"
-    use /std/{Str, Nat, Option, Result, Try, http, Io};
+    use /std/{Str, Nat, Option, Result, Try, http, Io}
     let program() -> Io({}) =>
         let r = Try/run(http/perform(http/get(http/Url/lit("http://example.com/"))))!;
         match r
@@ -455,7 +455,7 @@ fn a_foreign_flt_may_stand_before_another_result() {
 #[test]
 fn a_foreign_record_may_answer_references_in_any_slot() {
     let source = r#"
-        use /std/{Bytes, List, Nat, Str};
+        use /std/{Bytes, List, Nat, Str}
         foreign split(Bytes) -> {head: Bytes, count: Nat, rest: List(Bytes)};
         let entry() -> /std/Io({}) =>
             let r = split(0x[1, 2, 3])!;
@@ -533,7 +533,7 @@ fn a_list_of_scalars_crosses_flat_in_both_directions() {
 #[test]
 fn an_option_crosses_both_ways() {
     let source = r#"
-        use /std/{Bool, Bytes, Option, Str, Io};
+        use /std/{Bool, Bytes, Option, Str, Io}
         foreign succ(Option(Nat)) -> Option(Nat);
         foreign shout(Option(Bytes)) -> {seen: Bool, text: Option(Bytes)};
         let entry() -> /std/Io({}) =>
@@ -574,7 +574,7 @@ fn an_option_crosses_both_ways() {
 #[test]
 fn an_option_of_a_handle_crosses_both_ways() {
     let source = r#"
-        use /std/{Bool, Option, Io};
+        use /std/{Bool, Option, Io}
         foreign made(Nat) -> Option(Handle);
         foreign pass(Option(Handle)) -> Option(Handle);
         let entry() -> /std/Io({}) =>
@@ -627,7 +627,7 @@ fn an_option_of_a_handle_crosses_both_ways() {
 #[test]
 fn a_list_element_past_the_wire_is_refused() {
     let source = r#"
-        use /std/{Nat, Bytes, Option, Io};
+        use /std/{Nat, Bytes, Option, Io}
         foreign nats(List(Nat)) -> List(Nat);
         let entry() -> /std/Io({}) =>
             let v = /std/Proc/env("CURIOS_UNSET_LIST")!;

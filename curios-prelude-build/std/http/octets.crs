@@ -1,5 +1,5 @@
-use /std/{Bytes, Byte, Nat, Bool, Option};
-use /std/Bool/{Holds};
+use /std/{Bytes, Byte, Nat, Bool, Option}
+use /std/Bool/{Holds}
 
 --- Whether `b` is optional whitespace, a space or a tab (RFC 9110 §5.6.3): the whitespace a field line's value and a list's members are trimmed of, and no other.
 pub let is_ows(b: Byte) -> Bool =>

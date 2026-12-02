@@ -452,7 +452,7 @@ fn printer(root: &Path) -> std::path::PathBuf {
     .expect("write the manifest");
     fs::write(
         package.join("exe.crs"),
-        r#"use /std/{List, print, print_err};
+        r#"use /std/{List, print, print_err}
 let entry() -> /std/Io({}) =>
     let arguments = /std/Proc/args()!;
     match List/try_get(arguments, 1)
@@ -549,8 +549,8 @@ fn a_branch_ticks_while_another_reads_standard_input() {
     .expect("write the manifest");
     fs::write(
         package.join("exe.crs"),
-        r#"use /std/{Io, Nat, Str, Bytes, Try, Proc};
-use /std/time/{Duration};
+        r#"use /std/{Io, Nat, Str, Bytes, Try, Proc}
+use /std/time/{Duration}
 let ticks(n: Nat) -> Io({}) =>
     match n
     | 0 => Io/pure(())

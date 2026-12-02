@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_local_recursive_definition_computes_in_a_type_where_it_is_declared() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let through(n : Nat) -> Nat =>
             let go(k : Nat) -> Nat => match k | 0 => 0 | p + 1 => go(p) + 2 end;
             let halve(k : Nat) -> Nat => match 0 < k | true => halve(k / 2) + 1 | false => 0 end;
@@ -27,8 +27,8 @@ fn a_local_recursive_definition_computes_in_a_type_where_it_is_declared() {
 #[test]
 fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
     let source = r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, Eq}
+        use /std/Bool/{True}
         let top(n : Nat) -> (Nat) -> Nat =>
             match n | 0 => (x) => x | p + 1 => (x) => top(p)(x) + 1 end;
         let nested(n : Nat) -> (Nat) -> Nat =>
@@ -54,7 +54,7 @@ fn a_recursive_call_applied_past_its_parameters_computes_in_a_type() {
 #[test]
 fn an_indexed_family_at_its_parameters_is_a_relation() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let diagonal(R: (Nat, Nat) -> Prop) -> Prop => (n: Nat) -> R(n, n);
         let _reflexive: diagonal(Eq(@Nat)) = (n) => Eq/refl();
         /std/print("ok")
@@ -69,7 +69,7 @@ fn an_indexed_family_at_its_parameters_is_a_relation() {
 #[test]
 fn a_rec_group_over_a_dependent_family_closes_without_expanding_its_own_members() {
     let source = r#"
-        use /std/{Nat, Str, List};
+        use /std/{Nat, Str, List}
 
         induct Shape: pub Type
         | leaf() | node(a: List(Shape))
@@ -135,7 +135,7 @@ fn no_judgment_inside_a_group_reads_a_member_withheld_from_it() {
     let bounded = |member: &str, groups: &str| {
         let error = error(&fill!(
             r#"
-            use /std/{Nat, List};
+            use /std/{Nat, List}
             ${groups}
             /std/print("")
             "#,
@@ -173,8 +173,8 @@ fn a_member_known_before_its_cycle_closes_is_read_by_value() {
     let source = |read: &str| {
         fill!(
             r#"
-            use /std/{Nat, List};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, List}
+            use /std/Bool/{True, Holds}
             let need(n: Nat, p: Holds(n == 0)) -> Nat => n;
             let g(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => h(k) end
             and h(n: Nat) -> Nat => match n | 0 => 0 | _ + 1 => ${read} end;
@@ -194,7 +194,7 @@ fn a_member_typed_at_a_sibling_reads_it_by_value() {
     let program = |group: &str| {
         fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let outer(n: Nat) -> Nat =>
                 let T(m: Nat) -> Type => match m | 0 => Nat | k + 1 => T(k) end
                 ${group}
@@ -222,7 +222,7 @@ fn a_member_typed_at_a_sibling_reads_it_by_value() {
 #[test]
 fn a_group_signature_reads_its_members_bodies() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let outer(taint: Nat) -> Nat =>
             let T(n: Nat) -> Type => match n | 0 => Nat | k + 1 => T(k) end
             and val: T(2) = taint
@@ -239,8 +239,8 @@ fn a_group_signature_reads_its_members_bodies() {
 fn a_group_member_type_cannot_fold_to_a_proposition() {
     let error = error(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/Bool/{True, Holds}
         let T(n: Nat) -> Type => match n | 0 => Holds(true) | k + 1 => T(k) end
         and val: T(2) = True/qed();
         /std/print("")
@@ -260,7 +260,7 @@ fn a_slot_reached_from_its_own_solution_is_judged() {
     let program = |groups: &str, tail: &str| {
         fill!(
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let id(@A: Type, a: A) -> A => a;
             ${groups}
             /std/print(Nat/to_str(${tail}))
@@ -311,7 +311,7 @@ fn two_members_met_again_where_one_takes_a_constructor_apart_convert() {
     let program = |claim: &str| {
         fill!(
             r#"
-            use /std/{Nat, List, Eq};
+            use /std/{Nat, List, Eq}
             induct T: Type | nil() | leaf(n: Nat) | node(kids: List(T)) end
             let first(t: T) -> Nat =>
                 match t | nil() => 0 | leaf(n) => n | node(kids) => first_in(kids) end

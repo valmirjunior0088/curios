@@ -8,8 +8,8 @@ use {
 
 /// A signature that instantiates `/std/List/zip` twice: the declared result type spells the global at the levels of `A` and `B`, while `zip_len`'s instantiated result — captured into `Eq/trans`'s solved middle term — carries an inlined copy of the same group at the levels of `a`'s and `b`'s `List` types, related to the former only by cumulativity. `same` is an identity whose universe instance is what pulls the two spellings apart.
 const TWO_INSTANCES_OF_ZIP: &str = r#"
-    use /std/{Nat, List, Eq, Io};
-    use /std/Bool/{True, False, Holds};
+    use /std/{Nat, List, Eq, Io}
+    use /std/Bool/{True, False, Holds}
     let same(@T: Type, l: List(T)) -> List(T) => l;
     let zero_not_succ(@n: Nat, e: Eq()(0, n + 1)) -> False =>
         Eq/subst((m: Nat) => Holds(Nat/eql(0, m)), e, True/qed());
@@ -36,7 +36,7 @@ const TWO_INSTANCES_OF_ZIP: &str = r#"
 #[test]
 fn a_refined_scrutinee_carries_the_family_universe_levels() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         induct L(A: Type): pub Type
         | nil()
         | cons(A, L(A))
@@ -63,7 +63,7 @@ fn a_solution_naming_its_own_group_is_stamped_with_the_groups_instance() {
     for payload in ["Eq()(a, a)", "same2()(a, a)", "Eq(@Wit)(a, a)"] {
         let source = fill!(
             r#"
-            use /std/{Eq};
+            use /std/{Eq}
             pub let same2(@A : Type) -> (x : A, y : A) -> Prop => (x, y) => Eq(@A)(x, y);
             induct Wit : pub Type
             | base()
@@ -97,7 +97,7 @@ fn a_family_whose_payload_resolves_through_a_later_witness_reads_its_final_teles
     let program = |family: &str, carrier: &str| {
         fill!(
             r#"
-            use /std/{Nat, Str};
+            use /std/{Nat, Str}
             pub concept Sized(T: Type): pub Type { Carrier: Type }
             ${family}
             pub struct Later: pub Type { inner: Holder(Str) }
@@ -138,7 +138,7 @@ fn a_bare_former_passed_as_a_family_takes_an_instance_at_each_payload() {
     let through = |declarations: &str, family: &str, small: &str, large: &str| {
         fill!(
             r#"
-            use /std/{Nat, Io, List};
+            use /std/{Nat, Io, List}
             ${declarations}
             let through(F: (Type) -> Type, x: F(Nat), y: F(Type)) -> Nat => 0;
             let probe(n: Nat) -> Nat => through(${family}, ${small}, ${large});
@@ -173,7 +173,7 @@ fn an_ordinary_function_passed_bare_takes_an_instance_at_each_argument() {
     let through = |function: &str| {
         fill!(
             r#"
-            use /std/{Nat, Eq};
+            use /std/{Nat, Eq}
             let const_nat(A: Type, x: A) -> Nat => 0;
             let witness() -> Eq()(const_nat(Nat, 0), const_nat(Nat, 0)) => Eq/refl();
             let through(G: (A: Type, x: A) -> Nat, p: Eq()(G(Nat, 0), G(Nat, 0)), q: Eq()(G(Type, Nat), G(Type, Nat))) -> Nat => 0;
@@ -192,7 +192,7 @@ fn an_ordinary_function_passed_bare_takes_an_instance_at_each_argument() {
 #[test]
 fn a_former_passed_at_its_familys_level_is_the_node_one_written_at_zero_is() {
     let source = r#"
-        use /std/{Nat, Bool, Io};
+        use /std/{Nat, Bool, Io}
         let small(n: Nat) -> Io(Nat) => Io/pure(n);
         let Both(F: (Type) -> Type) -> Type => {F(Nat), F(Type)};
         let first(x: Both(Io)) -> Io(Nat) => x.0;
@@ -214,7 +214,7 @@ fn a_former_passed_at_its_familys_level_is_the_node_one_written_at_zero_is() {
 #[test]
 fn a_definition_carries_the_levels_its_value_holds() {
     let source = r#"
-        use /std/{Nat, Str, Io, Result};
+        use /std/{Nat, Str, Io, Result}
         pub let const_nat(A: Type, x: A) -> Nat => 0;
         pub let Act(A: Type) -> Type => Io(A);
         pub struct Value: pub Type { A: Type, read: (Str) -> Result(Str, A) }
@@ -240,7 +240,7 @@ fn a_definition_carries_the_levels_its_value_holds() {
 #[test]
 fn a_definition_whose_levels_outrun_the_budget_is_refused_where_it_is_declared() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let spin(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => spin(k) end;
         pub let Pick(n: Nat, _A: Type) -> Type => match n | 0 => Nat | _k + 1 => Nat end;
         pub let D(A: Type) -> Type => Pick(spin(50000), A);
@@ -260,7 +260,7 @@ fn a_case_equation_read_at_another_instance_holds_the_two_to_one() {
     let program = |inhabitant: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool, Eq};
+            use /std/{Nat, Bool, Eq}
             let U: Type = Type;
             let even_at(A: Type, n: Nat) -> Bool =>
                 match n
@@ -290,8 +290,8 @@ fn a_case_equation_read_at_another_instance_holds_its_sorts_to_one() {
     let program = |binder: &str, proof: &str, passed: &str| {
         fill!(
             r#"
-            use /std/{Nat, Bool, Eq};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, Bool, Eq}
+            use /std/Bool/{True, Holds}
             induct Out: Type
             | added()
             | other()
@@ -320,8 +320,8 @@ fn a_case_equation_read_at_another_instance_holds_its_sorts_to_one() {
 
 /// A recursive definition over a family whose level only sizes its parameter: nothing ties the level a written call takes to another call's.
 const EVEN: &str = r#"
-    use /std/{Bool, Io};
-    use /std/Bool/{Holds};
+    use /std/{Bool, Io}
+    use /std/Bool/{Holds}
     induct Tree(K: Type): Type | tip(K) | join(Tree(K), Tree(K)) end
     let even(@K: Type, t: Tree(K)) -> Bool =>
         match t | tip(_) => true | join(l, r) => even(l) && even(r) end;
@@ -357,7 +357,7 @@ fn a_statement_is_one_with_itself_written_again_under_an_operator() {
 #[test]
 fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_budget() {
     let source = r#"
-        use /std/{Eq, Spell, Str};
+        use /std/{Eq, Spell, Str}
         induct Tree(A: Type): pub Type | leaf(A) | node(Tree(A), Tree(A)) end
         satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) { .. }
         let shown(@A: Type, use Spell(A), t: Tree(A)) -> Str => Spell/spell(t);
@@ -376,7 +376,7 @@ fn a_derived_witness_compared_through_a_definition_elaborates_within_a_small_bud
 fn a_recursive_witness_compared_through_a_definition_is_certified_within_a_small_budget() {
     let witnesses = [
         r#"
-        use /std/{Eq, Spell, Str};
+        use /std/{Eq, Spell, Str}
         induct Tree(A: Type): pub Type | leaf(A) | node(Tree(A), Tree(A)) end
         satisfy (@A: Type, use Spell(A)) -> Spell(Tree(A)) {
             spell(t) =>
@@ -391,7 +391,7 @@ fn a_recursive_witness_compared_through_a_definition_is_certified_within_a_small
         /std/print("ok")
         "#,
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
         pub concept Sized(A: Type): pub Type {
             size(A) -> Nat,
         }

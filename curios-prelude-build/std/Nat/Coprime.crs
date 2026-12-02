@@ -1,6 +1,6 @@
-use /std/{Nat, Eq, Option, prove};
-use /std/Nat/{Divides, Gcd};
-use /std/Bool/{Holds};
+use /std/{Nat, Eq, Option, prove}
+use /std/Nat/{Divides, Gcd}
+use /std/Bool/{Holds}
 
 --- That `a` and `b` share no divisor but one: their greatest common divisor is `1`.
 pub let Coprime(a: Nat, b: Nat) -> Prop =>

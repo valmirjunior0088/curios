@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_bool_is_taken_apart_by_its_numerals() {
     let source = r#"
-        use /std/{Bool, Eq, List, Nat, Str};
+        use /std/{Bool, Eq, List, Nat, Str}
         let bit(b: Bool) -> Nat => match b | 0 => 0 | 1 => 1 end;
         let mixed(b: Bool) -> Nat => match b | 0 => 10 | true => 11 end;
         let both(b: Bool, c: Bool) -> Nat => match (b, c) | (0, 0) => 1 | (_, 1) => 2 | (1, 0) => 3 end;
@@ -51,7 +51,7 @@ fn a_numeral_pattern_is_refused_where_its_column_has_no_value_it_spells() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Bool, Byte, Nat};
+            use /std/{Bool, Byte, Nat}
             ${declaration}
             /std/print("ok")
             "#,
@@ -68,7 +68,7 @@ fn a_numeral_pattern_is_refused_where_its_column_has_no_value_it_spells() {
 #[test]
 fn an_int_is_taken_apart_by_its_signed_keys() {
     let source = r#"
-        use /std/{Eq, Int, List, Nat, Str};
+        use /std/{Eq, Int, List, Nat, Str}
         let name(i: Int) -> Str => match i | -1 => "minus one" | +0 => "zero" | +2 => "two" | _ => "other" end;
         let at(i: Int, @same: Eq()(i, -1)) -> Nat => 1;
         let known(i: Int) -> Nat => match i | -1 => at(i, @Eq/refl()) | _ => 0 end;
@@ -112,7 +112,7 @@ fn an_int_column_refuses_what_no_signed_key_spells() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Int, Nat};
+            use /std/{Int, Nat}
             ${declaration}
             /std/print("ok")
             "#,

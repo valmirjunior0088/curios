@@ -269,9 +269,9 @@ fn every_conformance_case_normalizes_through_the_library_as_the_database_states(
         .collect::<Vec<_>>();
     assert!(cases.len() > 10_000, "only {} cases", cases.len());
     let program = r#"
-        use /std/{Str, List, Bool, Spell, Io, Proc, Try, print};
-        use /std/Str/{Form};
-        use /std/Io/{Reader, Error};
+        use /std/{Str, List, Bool, Spell, Io, Proc, Try, print}
+        use /std/Str/{Form}
+        use /std/Io/{Reader, Error}
 
         let all_become(columns: List(Str), form: Form, expected: Str) -> Bool =>
             Bool/not(List/any(columns, (column) => Bool/not(Str/normalize(column, form) == expected)));
@@ -346,7 +346,7 @@ fn every_conformance_case_segments_through_the_library_as_the_database_states() 
         .join(",\n        ");
     let program = fill!(
         r#"
-        use /std/{Str, List, Bool, Spell, print};
+        use /std/{Str, List, Bool, Spell, print}
 
         let cases: List({Str, List(Str)}) =
             [
@@ -369,8 +369,8 @@ fn every_conformance_case_segments_through_the_library_as_the_database_states() 
 fn answering(head: &str, answer: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Str, Char, Option, Io, Try, Proc, print};
-        use /std/Io/{Reader};
+        use /std/{Nat, Str, Char, Option, Io, Try, Proc, print}
+        use /std/Io/{Reader}
         ${head}
 
         ${answer}
@@ -453,7 +453,7 @@ fn answered_otherwise(
 
 /// What `/std/Char` answers of a scalar's properties, as [`answering`] takes it.
 const PROPERTIES: [&str; 2] = [
-    "use /std/{Spell};\nuse /std/Char/{GraphemeBreak, IndicConjunctBreak, EastAsianWidth};",
+    "use /std/{Spell}\nuse /std/Char/{GraphemeBreak, IndicConjunctBreak, EastAsianWidth}",
     r#"
     let answer(c: Char) -> Str =>
         Str/join(" ", [
@@ -505,7 +505,7 @@ fn the_library_reads_every_property_as_the_database_does_at_every_run_s_edges() 
 
 /// What `/std/Char` maps a scalar to, each mapping's scalars in decimal, as [`answering`] takes it.
 const MAPPINGS: [&str; 2] = [
-    "use /std/{List};",
+    "use /std/{List}",
     r#"
     let spelled(s: Str) -> Str =>
         Str/join(",", List/map(Str/to_list(s), (m) => Nat/to_str(Char/to_nat(m))));

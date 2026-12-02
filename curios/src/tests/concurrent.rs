@@ -15,8 +15,8 @@ fn a_read_waits_and_resumes_across_a_chunk_boundary() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Bytes, Show, Try, Io, Proc};
-        use /std/tcp/{Socket};
+        use /std/{Str, Bytes, Show, Try, Io, Proc}
+        use /std/tcp/{Socket}
         let exchange(c: Socket) -> Try(Io, Io/Error, Bytes) =>
             let () = Io/write(c, Str/to_bytes("GET /\r\n\r\n"))!;
             let r = Io/Reader/new(c)!;
@@ -41,7 +41,7 @@ fn a_stream_read_sequences_into_a_write() {
     let (system, io) = MockHost::builder().stdin_lines(["hello"]).build();
     run_text(
         r#"
-        use /std/{Io, Try, Proc};
+        use /std/{Io, Try, Proc}
         let program() -> Io({}) =>
             let r = Try/run(Io/read(Proc/stdin, 1024))!;
             match r
@@ -62,7 +62,7 @@ fn a_stream_read_sequences_into_a_write() {
 fn a_scope_answers_with_its_body_after_the_child_it_joins() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let child() -> Io(Nat) =>
             let _ = Io/yield()!;
             let _ = /std/print("child;")!;
@@ -86,7 +86,7 @@ fn a_scope_answers_with_its_body_after_the_child_it_joins() {
 fn a_scope_inside_a_child_of_another_composes() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         let leaf() -> Io(Nat) =>
             let _ = Io/yield()!;
             Io/pure(3);
@@ -113,7 +113,7 @@ fn a_scope_inside_a_child_of_another_composes() {
 fn all_answers_in_the_order_of_its_actions() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, List, Io};
+        use /std/{Str, Nat, List, Io}
         let program() -> Io({}) =>
             let rs = Io/all([
                 Io/bind(/std/print("a;"), (_) => Io/pure(1)),
@@ -132,8 +132,8 @@ fn race_cancels_a_started_loser_and_runs_its_release_before_answering() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Nat, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Nat, Io}
+        use /std/time/{Duration}
         let slow() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(60))!;
             let _ = /std/print("slow;")!;
@@ -158,7 +158,7 @@ fn constructing_a_read_performs_no_effect() {
     let (system, io) = MockHost::builder().stdin_lines(["hello"]).build();
     run_text(
         r#"
-        use /std/{Str, Io, Try, Proc};
+        use /std/{Str, Io, Try, Proc}
         let discarded: Try(Io, Io/Error, Io/Chunk) = Io/read(Proc/stdin, 100);
         let entry() -> /std/Io({}) =>
             let r = Try/run(Io/read(Proc/stdin, 100))!;
@@ -181,8 +181,8 @@ fn a_scope_cancels_a_child_still_waiting_when_its_body_answers() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Io, Channel};
-        use /std/time/{Duration};
+        use /std/{Str, Io, Channel}
+        use /std/time/{Duration}
         let child(started: Channel({})) -> Io({}) =>
             let _ = Channel/try_push(started, ())!;
             let _ = Io/sleep(Duration/of_secs(1000))!;
@@ -209,8 +209,8 @@ fn join_all_holds_the_body_until_every_child_has_ended() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Int, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Int, Io}
+        use /std/time/{Duration}
         let child(seconds: Int, mark: Str) -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(seconds))!;
             /std/print(mark);
@@ -234,7 +234,7 @@ fn join_all_holds_the_body_until_every_child_has_ended() {
 fn a_brackets_release_runs_when_its_body_completes() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Io};
+        use /std/{Str, Io}
         let program: Io({}) =
             Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => /std/print("closed;")), (_) => /std/print("body;")));
         program
@@ -248,7 +248,7 @@ fn a_brackets_release_runs_when_its_body_completes() {
 fn a_brackets_release_runs_once() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Io};
+        use /std/{Str, Io}
         let program() -> Io({}) =>
             let _ = Io/scope((scope) => Io/bind(Io/Scope/defer(scope, (_) => /std/print("closed;")), (_) => /std/print("body;")))!;
             /std/print("after;");
@@ -263,7 +263,7 @@ fn heterogeneous_existential_task_list_through_a_generic_map() {
     // An `List` of existential-boxed tasks of DIFFERENT result types, mapped by a generic HOF whose body does an indirect closure call on a continuation pulled out of the box. The arity-1 closure definition is inlined away by the specializer, leaving the `call_indirect` with no surviving definition — the codegen path that needs the call-site arity among `clsr_arities`.
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, List, Io};
+        use /std/{Str, Nat, List, Io}
         induct Susp(A : Type) : Type
         | now(A)
         | later(() -> Susp(A))
@@ -293,8 +293,8 @@ fn sleep_waits_until_the_clock_passes_the_deadline() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Io}
+        use /std/time/{Duration}
         let program() -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(5))!;
             /std/print("woke;");
@@ -312,8 +312,8 @@ fn both_wakes_its_sleepers_in_deadline_order() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Io}
+        use /std/time/{Duration}
         let mark(m: Str) -> Io({}) =>
             /std/print(m);
         let program() -> Io({}) =>
@@ -335,8 +335,8 @@ fn timeout_answers_some_when_the_body_finishes_first() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Nat, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Nat, Io}
+        use /std/time/{Duration}
         let program() -> Io({}) =>
             let r = Io/timeout(Duration/of_secs(5), Io/pure(42))!;
             match r
@@ -357,8 +357,8 @@ fn timeout_cancels_the_body_and_runs_its_release_before_answering_none() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Nat, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Nat, Io}
+        use /std/time/{Duration}
         let body() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(50))!;
             let _ = /std/print("body;")!;
@@ -385,8 +385,8 @@ fn race_of_two_sleeps_answers_the_earlier_and_cancels_the_later() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Nat, Io};
-        use /std/time/{Duration};
+        use /std/{Str, Nat, Io}
+        use /std/time/{Duration}
         let quick() -> Io(Nat) =>
             let _ = Io/sleep(Duration/of_secs(2))!;
             let _ = /std/print("quick;")!;
@@ -412,7 +412,7 @@ fn a_selection_over_no_actions_at_the_top_is_a_deadlock() {
     let (system, io) = MockHost::builder().build();
     let _ = run_text(
         r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         let stuck() -> Io(Nat) =>
             Io/select(@Nat, []);
         let entry() -> /std/Io({}) =>
@@ -431,8 +431,8 @@ fn a_notification_wakes_its_waiter_and_one_sent_before_anyone_waits_is_kept() {
     let (system, io) = ticking();
     run_text(
         r#"
-        use /std/{Str, Io, Channel};
-        use /std/time/{Duration};
+        use /std/{Str, Io, Channel}
+        use /std/time/{Duration}
         let notifier(s: Channel({})) -> Io({}) =>
             let _ = Io/sleep(Duration/of_secs(1))!;
             let _ = /std/print("notify ")!;
@@ -460,7 +460,7 @@ fn a_notification_wakes_its_waiter_and_one_sent_before_anyone_waits_is_kept() {
 fn a_selection_keeps_the_value_of_the_take_it_did_not_choose() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Option, Io, Channel};
+        use /std/{Str, Nat, Option, Io, Channel}
         let shown(o: Option(Nat)) -> Str =>
             match o | some(n) => Nat/to_str(n) | none() => "none" end;
         let left(t: Channel/Take(Nat)) -> Str =>
@@ -489,8 +489,8 @@ fn a_selection_keeps_the_value_of_the_take_it_did_not_choose() {
 fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Option, Io, print, Channel};
-        use /std/Io/{Future};
+        use /std/{Nat, Option, Io, print, Channel}
+        use /std/Io/{Future}
         let feeder(s: Channel({Nat, Future({})})) -> Io({}) =>
             let ack = Future/new()!;
             let _ = Channel/push(s, (7, ack))!;
@@ -521,7 +521,7 @@ fn a_sender_waits_for_acknowledgement_after_its_message_is_taken() {
 fn a_closed_channel_drains_before_it_ends() {
     assert_eq!(
         run(r#"
-        use /std/{Str, Nat, Bool, Option, Io, Channel};
+        use /std/{Str, Nat, Bool, Option, Io, Channel}
         let shown(o: Option(Nat)) -> Str =>
             match o | some(n) => Nat/to_str(n) | none() => "end" end;
         let said(b: Bool) -> Str =>

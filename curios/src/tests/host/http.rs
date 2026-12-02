@@ -9,7 +9,7 @@ use {
 /// A program that makes one message and performs nothing.
 fn making(message: &str) -> String {
     fill!(
-        "use /std/{Str, http};\nuse /std/http/{Url, Request, Response};\nlet _ = ${message};\n/std/print(\"\")",
+        "use /std/{Str, http}\nuse /std/http/{Url, Request, Response}\nlet _ = ${message};\n/std/print(\"\")",
         message
     )
 }
@@ -53,9 +53,9 @@ fn a_message_no_wire_carries_is_refused_where_it_is_written() {
 
 /// A server over one connection: it accepts it, answers it as `http/Server/answer` does under the default bounds, and closes it. Its handler answers the method, the path and how many octets of content arrived, fails where the path is `/fail`, and dates its own reply where it is `/dated`. `Listener/serve` is not what runs it: the scripted host's accept fails once its connections are spent, which ends that loop under a connection still parked.
 const SERVER: &str = r#"
-    use /std/{Str, Bytes, Nat, Show, Try, Io};
-    use /std/tcp/{Listener, Socket};
-    use /std/http/{Server, Request, Response, Url};
+    use /std/{Str, Bytes, Nat, Show, Try, Io}
+    use /std/tcp/{Listener, Socket}
+    use /std/http/{Server, Request, Response, Url}
     let handler(r: Request) -> Try(Io, Io/Error, Response) =>
         let said =
             Response/of_text(
@@ -366,8 +366,8 @@ fn a_reply_is_written_finished_and_read_past_before_the_close(server: &Compiled)
 
 /// A client that asks `example.com` with `GET` and `head.example` with `HEAD`, and says of each what came of it on a line of its own: the status and the content, or the failure with what it carries.
 const CLIENT: &str = r#"
-    use /std/{Str, Bytes, Nat, Option, Result, Show, Try, http, Io};
-    use /std/http/{Method, Url, Request};
+    use /std/{Str, Bytes, Nat, Option, Result, Show, Try, http, Io}
+    use /std/http/{Method, Url, Request}
     let text(b: Bytes) -> Str =>
         Result/unwrap_or(Str/of_bytes(b), "not text");
     let told(method: Method, url: Url) -> Io(Str) =>

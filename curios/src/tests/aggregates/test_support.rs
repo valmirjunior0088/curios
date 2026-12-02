@@ -41,7 +41,7 @@ pub const LIST: Carrier = Carrier {
 /// Each read is of a run built for it, so the upward walk meets every node unread and the downward one does too: a read that flattened the run for the one would otherwise hide what the other answers.
 pub fn reads_in_every_shape(carrier: &Carrier) -> String {
     r#"
-    use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Try, Proc};
+    use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Try, Proc}
 
     let at(run: %RUN%, i: Nat) -> Nat =>
         %AT%;
@@ -125,7 +125,7 @@ pub fn extends_in_place(carrier: &Carrier) -> String {
     );
     fill!(
         r#"
-    use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Try, Proc};
+    use /std/{Nat, Byte, Bytes, Bool, List, Option, Str, Io, print, Try, Proc}
 
     let at(run: ${run}, i: Nat) -> Nat =>
         ${at};

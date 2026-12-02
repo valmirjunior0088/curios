@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_char_is_dispatched_on_its_characters() {
     let source = r#"
-        use /std/{Char, List, Nat, Str};
+        use /std/{Char, List, Nat, Str}
         let spacing(c: Char) -> Nat =>
             match c
             | ' ' | '\t' => 0
@@ -24,7 +24,7 @@ fn a_char_is_dispatched_on_its_characters() {
 #[test]
 fn a_string_is_dispatched_on_its_strings() {
     let source = r#"
-        use /std/{List, Nat, Str};
+        use /std/{List, Nat, Str}
         let command(name: Str) -> Nat =>
             match name
             | "" => 0
@@ -49,7 +49,7 @@ fn a_string_is_dispatched_on_its_strings() {
 #[test]
 fn a_string_pattern_nests_where_a_pattern_does() {
     let source = r#"
-        use /std/{List, Nat, Option, Str};
+        use /std/{List, Nat, Option, Str}
         let flag(o: Option(Str)) -> Nat =>
             match o
             | some("--help") => 1
@@ -123,7 +123,7 @@ fn a_text_dispatch_refuses_what_its_type_does_not_take() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Bytes, Char, Int, Nat, Str};
+            use /std/{Bytes, Char, Int, Nat, Str}
             ${declaration}
             /std/print("ok")
             "#,

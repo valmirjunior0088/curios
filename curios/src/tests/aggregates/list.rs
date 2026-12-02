@@ -6,7 +6,7 @@ use {super::test_support::*, crate::test_support::*, curios_native::test_support
 #[test]
 fn each_runs_its_effects_in_element_order() {
     let source = r#"
-        use /std/{Nat, List, Io};
+        use /std/{Nat, List, Io}
         List/each([1, 2, 3], (x: Nat) => /std/print(Nat/to_str(x)))
         "#;
 

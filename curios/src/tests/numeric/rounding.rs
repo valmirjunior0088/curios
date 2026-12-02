@@ -106,8 +106,8 @@ fn every_direction_executes_as_the_model_rounds() {
     let naturals = NATURALS.join(",\n            ");
     let source = fill!(
         r#"
-        use /std/{Nat, Int, Flt, Bytes, List, Io, Try, Proc};
-        use /std/Flt/{Rounding, rounded};
+        use /std/{Nat, Int, Flt, Bytes, List, Io, Try, Proc}
+        use /std/Flt/{Rounding, rounded}
         let entry() -> /std/Io({}) =>
             let one = Nat/to_flt(Bytes/length(/std/rand/bytes(3)!)) / +3.0;
             let zero = Bytes/length(/std/rand/bytes(0)!);
@@ -213,8 +213,8 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
         .join(", ");
     let source = fill!(
         r#"
-        use /std/{Flt, Str, Bytes, List, Io, Option, Try, Proc};
-        use /std/Flt/{Rounding, rounded};
+        use /std/{Flt, Str, Bytes, List, Io, Option, Try, Proc}
+        use /std/Flt/{Rounding, rounded}
         let entry() -> /std/Io({}) =>
             let unread = Str/repeat("0", Bytes/length(/std/rand/bytes(0)!));
             let cases: List(Str) = List/map([${cases}], (s) => Str/concat(s, unread));
@@ -417,8 +417,8 @@ fn every_exception_is_raised_as_ieee_defines_it() {
     let scalings = SCALINGS.map(|n| format!("{n:+}")).join(", ");
     let source = fill!(
         r#"
-        use /std/{Nat, Int, Flt, Bytes, Byte, List, Io, Bool, Try, Proc};
-        use /std/Flt/{Rounding, Exceptions, signals};
+        use /std/{Nat, Int, Flt, Bytes, Byte, List, Io, Bool, Try, Proc}
+        use /std/Flt/{Rounding, Exceptions, signals}
         let entry() -> /std/Io({}) =>
             let one = Nat/to_flt(Bytes/length(/std/rand/bytes(3)!)) / +3.0;
             let tick = Nat/to_byte(Bytes/length(/std/rand/bytes(1)!) % 256);

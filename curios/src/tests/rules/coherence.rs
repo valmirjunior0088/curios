@@ -9,7 +9,7 @@ use {
 fn duplicate_witness_is_an_error() {
     control(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -74,14 +74,14 @@ fn a_duplicate_across_two_modules_names_both() {
             }
         end
         mod B
-            use /A/{T, C};
+            use /A/{T, C}
         end
         /std/Io/pure(())
         "#,
         b"",
     )
     .refused(&[
-        ("            use /A/{T, C};\n", "            use /A/{T, C};\n            satisfy C(T) {\n                f(x) => x\n            }\n"),
+        ("            use /A/{T, C}\n", "            use /A/{T, C}\n            satisfy C(T) {\n                f(x) => x\n            }\n"),
     ])
     .by_elaborator_in("/B/witness~/A/C(/A/T)", |error| {
         matches!(error, Error::DuplicateWitness { concept, key, first, second, .. } if *concept == global("/A/C") && pinned_key(key) == "/A/T" && *first == Qualifier::from(["A"]) && *second == Qualifier::from(["B"]))
@@ -93,8 +93,8 @@ fn a_duplicate_across_two_modules_names_both() {
 fn orphan_witness_is_rejected() {
     control(
         r#"
-        use /std/{Bool};
-        use /std/ops/{Add};
+        use /std/{Bool}
+        use /std/ops/{Add}
         induct Mine : pub Type | m() end
         satisfy Add(Mine) { add(a, b) => a }
         let n : Bool = true;
@@ -117,7 +117,7 @@ fn orphan_witness_is_rejected() {
 fn a_standard_library_witness_cannot_be_shadowed() {
     control(
         r#"
-        use /std/{Bool, Show, Str};
+        use /std/{Bool, Show, Str}
         induct Mine : pub Type | m() end
         satisfy Show(Mine) {
             show(b) => "shadow"
@@ -139,7 +139,7 @@ fn a_standard_library_witness_cannot_be_shadowed() {
 #[test]
 fn witness_for_a_locally_owned_type_is_not_an_orphan() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         pub struct Wrapper : pub Type { inner : Nat }
         satisfy Show(Wrapper) {
             show(w) => Nat/to_str(w.inner)
@@ -156,8 +156,8 @@ fn witness_for_a_locally_owned_type_is_not_an_orphan() {
 fn parametric_witnesses_over_one_family_still_collide() {
     control(
         r#"
-        use /std/{Nat, Str};
-        use /std/ops/{Monad};
+        use /std/{Nat, Str}
+        use /std/ops/{Monad}
         induct Box(S : Type, A : Type) : Type
         | wrap(A)
         end
@@ -185,7 +185,7 @@ fn parametric_witnesses_over_one_family_still_collide() {
 fn a_witness_spelled_through_a_name_for_a_type_collides_with_the_types_own() {
     control(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         concept Named(A : Type) : pub Type { name() -> Str }
         let N : Type = Nat;
         satisfy Named(N) { name() => "alias" }
@@ -206,7 +206,7 @@ fn a_witness_spelled_through_a_name_for_a_type_collides_with_the_types_own() {
 fn a_group_member_with_a_taken_key_is_a_duplicate() {
     control(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         pub concept Show(A : Type) : pub Type {
             show(A) -> Str
         }
@@ -229,7 +229,7 @@ fn a_group_member_with_a_taken_key_is_a_duplicate() {
 fn a_duplicate_tuple_shape_is_refused() {
     control(
         r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -253,7 +253,7 @@ fn a_duplicate_tuple_shape_is_refused() {
 fn a_tuple_witness_for_a_standard_concept_is_an_orphan() {
     control(
         r#"
-        use /std/{Show, Nat, Bool, Str};
+        use /std/{Show, Nat, Bool, Str}
         pub concept Display(A: Type): pub Type {
             show(A) -> Str,
         }
@@ -277,7 +277,7 @@ fn a_tuple_witness_for_a_standard_concept_is_an_orphan() {
 #[test]
 fn a_tuple_witness_for_an_entry_concept_registers() {
     let source = r#"
-        use /std/{Nat, Bool, Str};
+        use /std/{Nat, Bool, Str}
         pub concept Tag(A: Type): pub Type {
             tag(A) -> Str,
         }
@@ -296,7 +296,7 @@ fn a_tuple_witness_for_an_entry_concept_registers() {
 fn a_witness_head_with_nothing_written_is_the_application() {
     control(
         r#"
-        use /std/{Nat, Str};
+        use /std/{Nat, Str}
         concept Show(A : Type) : pub Type { show(A) -> Str }
         satisfy Show(Nat) { show(n : Nat) => "" }
         /std/print("ok")

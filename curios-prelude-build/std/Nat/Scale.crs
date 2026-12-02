@@ -1,5 +1,5 @@
-use /std/{Nat, Eq, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, Holds}
 
 --- A positive `n` as an odd number at a binary scale: `n` is `2 * half + 1` shifted left by `count`.
 ---

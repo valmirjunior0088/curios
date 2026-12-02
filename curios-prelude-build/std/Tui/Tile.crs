@@ -1,6 +1,6 @@
-use /std/{List};
-use /std/ops/{Eql};
-use /std/Tui/{Glyph, Style};
+use /std/{List}
+use /std/ops/{Eql}
+use /std/Tui/{Glyph, Style}
 
 --- One column of a row of the screen: a glyph in its style, or the second column of the wide glyph before it.
 pub induct Tile: pub Type
@@ -10,7 +10,7 @@ pub induct Tile: pub Type
 | continuation()
 end
 
-pub use Tile/*;
+pub use Tile/*
 
 satisfy Eql(Tile) {
     ..

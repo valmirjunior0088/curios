@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, List, Path, Try, Io};
-use /std/internal/{Handle, Status};
+use /std/{Nat, Bool, List, Path, Try, Io}
+use /std/internal/{Handle, Status}
 
 --- An open serial port.
 pub struct Serial: Type {

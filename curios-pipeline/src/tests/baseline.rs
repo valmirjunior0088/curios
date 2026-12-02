@@ -10,7 +10,7 @@ use {
     std::cell::Cell,
 };
 
-const BASE: &str = "use /std/{Nat};\n\npub let answer: Nat = 42;\n";
+const BASE: &str = "use /std/{Nat}\n\npub let answer: Nat = 42;\n";
 
 /// A cache that hits with `hit`, answers a miss with `baseline` or else with whatever it was offered, and records what it is handed.
 struct Stub {
@@ -191,7 +191,7 @@ fn an_offered_baseline_is_taken_by_a_cache_and_by_nothing_else() {
 }
 
 /// A program of two declarations and a final term that reads both.
-const PROGRAM: &str = "use /std/{Nat};
+const PROGRAM: &str = "use /std/{Nat}
 
 let double(n: Nat) -> Nat => n + n;
 
@@ -341,7 +341,7 @@ fn a_program_whose_unit_a_cache_hands_back_is_judged_at_the_term_that_closes_it(
 /// A program holding a refused declaration reports the refusal and what its final term says beside it, in one batch, as it did when a program was compiled whole: the term rides in the walk of the declarations.
 #[test]
 fn a_refused_declaration_is_reported_beside_what_the_final_term_says() {
-    let source = "use /std/{Nat};
+    let source = "use /std/{Nat}
 
 let wrong: Nat = \"a\";
 

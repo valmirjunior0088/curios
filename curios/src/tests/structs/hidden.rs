@@ -6,8 +6,8 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_hidden_field_is_filled_where_the_value_is_built_and_a_fact_where_it_is_read() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
         let below(p: Positive) -> Nat => halve(p.n);
@@ -21,7 +21,7 @@ fn a_hidden_field_is_filled_where_the_value_is_built_and_a_fact_where_it_is_read
 #[test]
 fn a_hidden_field_is_inferred_or_written_under_its_mark() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
@@ -42,7 +42,7 @@ fn a_hidden_field_is_inferred_or_written_under_its_mark() {
 #[test]
 fn a_hidden_field_takes_no_position_where_the_value_is_read() {
     let source = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
@@ -64,8 +64,8 @@ fn a_hidden_field_takes_no_position_where_the_value_is_read() {
 #[test]
 fn a_pattern_writes_a_hidden_field_under_its_mark() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         struct Sized: pub Type { @len: Nat, items: Nat }
         let halve(n: Nat, @_: Holds(0 < n)) -> Nat => n / 2;
@@ -81,7 +81,7 @@ fn a_pattern_writes_a_hidden_field_under_its_mark() {
 // What `pattern`, written over a `Sized`, is refused with.
 fn refused_pattern(pattern: &str) -> String {
     error(&fill!(
-        "use /std/{Nat, Str, print};
+        "use /std/{Nat, Str, print}
         struct Sized: pub Type { @len: Nat, items: Nat }
         let read(s: Sized) -> Nat => let ${pattern} = s; 0;
         print(Nat/to_str(read(Sized { items = 1 })))",
@@ -118,8 +118,8 @@ fn a_patterns_hidden_field_past_its_run_has_no_slot() {
 #[test]
 fn a_hidden_field_nothing_fills_is_refused_at_the_literal() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @positive: Holds(0 < n) }
         let first(m: Nat) -> Nat => Positive { n = m }.n;
         print(Nat/to_str(first(1)))
@@ -143,7 +143,7 @@ fn a_hidden_field_nothing_fills_is_refused_at_the_literal() {
 #[test]
 fn a_hidden_fields_entry_is_held_to_its_mark_its_run_and_its_name() {
     let prelude = r#"
-        use /std/{Nat, Str, print};
+        use /std/{Nat, Str, print}
         induct Vec(T: Type): (n: Nat) -> pub Type
         | nil(): (0)
         | cons(@n: Nat, head: T, tail: Vec(T)(n)): (n + 1)
@@ -171,8 +171,8 @@ fn a_hidden_fields_entry_is_held_to_its_mark_its_run_and_its_name() {
 #[test]
 fn a_spread_fills_a_hidden_field_anew() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
         let p: Positive = Positive { n = 4 };
         let q: Positive = Positive { ..p, n = 9 };
@@ -188,8 +188,8 @@ fn a_spread_fills_a_hidden_field_anew() {
 #[test]
 fn a_spread_does_not_carry_a_bound_its_override_breaks() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
         let p: Positive = Positive { n = 4 };
         print(Nat/to_str(Positive { ..p, n = 0 }.n))
@@ -206,8 +206,8 @@ fn a_spread_does_not_carry_a_bound_its_override_breaks() {
 #[test]
 fn a_derived_spelling_leaves_a_hidden_field_out() {
     let source = r#"
-        use /std/{Nat, Str, Spell, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, Spell, print}
+        use /std/Bool/{Holds}
         struct Positive: pub Type { n: Nat, @ok: Holds(0 < n) }
         satisfy Spell(Positive) { .. }
         print(Spell/spell(Positive { n = 4 }))
@@ -220,8 +220,8 @@ fn a_derived_spelling_leaves_a_hidden_field_out() {
 #[test]
 fn a_hidden_field_between_two_plain_ones_moves_neither_position() {
     let source = r#"
-        use /std/{Nat, Str, print};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str, print}
+        use /std/Bool/{Holds}
         struct Mid: pub Type { a: Nat, @ok: Holds(0 < a), b: Nat }
         let m: Mid = Mid { a = 1, b = 20 };
         let Mid { first, second } = m;

@@ -91,9 +91,9 @@ fn input(unit: &Unit, name: &str) -> Digest {
     )
 }
 
-const FIRST: &str = "use /std/{Nat};\n\npub let base: Nat = 1;\n\npub let next: Nat = base;\n";
+const FIRST: &str = "use /std/{Nat}\n\npub let base: Nat = 1;\n\npub let next: Nat = base;\n";
 
-const EDITED: &str = "use /std/{Nat};\n\npub let base: Nat = 2;\n\npub let next: Nat = base;\n";
+const EDITED: &str = "use /std/{Nat}\n\npub let base: Nat = 2;\n\npub let next: Nat = base;\n";
 
 /// An edit undone elaborates, erases and judges nothing: the declaration it made again is lowered as it was first and every part and binding read stands, so its item is read out of the cabinet, then its erased form and the one of the declaration that read its value, and its verdict is a record the cabinet holds, complete before the unit is filed; the unit comes out as a whole compile of the first text.
 #[test]
@@ -125,8 +125,8 @@ fn an_edit_undone_takes_what_it_made_from_the_cabinet() {
 }
 
 /// A declaration whose hypothesis `p` only the proof `prove` stands for reads.
-const PROVED: &str = "use /std/{Nat, prove};
-use /std/Bool/{Holds};
+const PROVED: &str = "use /std/{Nat, prove}
+use /std/Bool/{Holds}
 
 pub let below(i: Nat, n: Nat, p: Holds(i < n)) -> Holds(i <= n) => prove();
 ";
@@ -158,13 +158,13 @@ fn a_declaration_taken_from_the_cabinet_keeps_what_its_proofs_read() {
 }
 
 const ALIASED: &str =
-    "use /std/{Int, Nat};\n\npub let Number: Type = Nat;\n\npub let one: Number = 1;\n";
+    "use /std/{Int, Nat}\n\npub let Number: Type = Nat;\n\npub let one: Number = 1;\n";
 
 const RESPELLED: &str =
-    "use /std/{Int, Nat};\n\npub let Number: Type = Nat;\n\npub let one: Number = 0 + 1;\n";
+    "use /std/{Int, Nat}\n\npub let Number: Type = Nat;\n\npub let one: Number = 0 + 1;\n";
 
 const RETYPED: &str =
-    "use /std/{Int, Nat};\n\npub let Number: Type = Int;\n\npub let one: Number = 1;\n";
+    "use /std/{Int, Nat}\n\npub let Number: Type = Int;\n\npub let one: Number = 1;\n";
 
 /// A candidate whose reads moved is passed over: the declaration is lowered as it was first, so the cabinet holds a candidate of it, but what it read of the alias is another body now, so it is elaborated, as a whole compile elaborates it.
 #[test]
@@ -189,7 +189,7 @@ fn a_candidate_that_read_a_part_since_moved_is_passed_over() {
 }
 
 /// A library whose `longs` calls `items`, the parameter of `items` named `s` as `longs`' own is.
-const ROWS: &str = "use /std/{Str, List};
+const ROWS: &str = "use /std/{Str, List}
 
 pub struct Item: pub Type {
     name: Str,

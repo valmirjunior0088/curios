@@ -7,7 +7,7 @@ use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curi
 fn a_list_beside_a_proof_of_its_length_is_strict_in_its_element() {
     control(
         r#"
-        use /std/{Nat, List, Eq};
+        use /std/{Nat, List, Eq}
 
         struct Box(T: Type): pub Type { items: List(T), k: Nat, @ok: Eq()(List/length(items), k) }
 
@@ -32,7 +32,7 @@ fn a_list_beside_a_proof_of_its_length_is_strict_in_its_element() {
 fn a_family_holds_a_vector_of_itself() {
     control(
         r#"
-        use /std/{Nat, Vec};
+        use /std/{Nat, Vec}
 
         induct Rose: pub Type
         | tip()
@@ -55,7 +55,7 @@ fn a_family_holds_a_vector_of_itself() {
 fn a_proposition_a_stuck_match_computes_over_a_list_is_read_past_its_element() {
     control(
         r#"
-        use /std/{Nat, List, Option, Bool};
+        use /std/{Nat, List, Option, Bool}
 
         let Good(@V: Type, r: Option(List(V))) -> Prop =>
             match r | none() => Bool/True | some(l) => Bool/Holds(List/length(l) < 9) end;
@@ -82,7 +82,7 @@ fn a_proposition_a_stuck_match_computes_over_a_list_is_read_past_its_element() {
 #[test]
 fn a_predicate_written_with_a_callback_is_read_past_its_binder() {
     let source = r#"
-        use /std/{List, Bool};
+        use /std/{List, Bool}
 
         struct C(T: Type): pub Type { items: List(T), @ok: Bool/Holds(List/any(items, (x) => true)) }
 
@@ -101,7 +101,7 @@ fn a_predicate_written_with_a_callback_is_read_past_its_binder() {
 fn a_parameter_answering_a_type_is_read_past_in_a_datum() {
     let polarities = family_polarities(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         pub let Measure(@G: (Nat) -> Type, k: Nat) -> Nat =>
             match k | 0 => 0 | m + 1 => Measure(@G, m) end;
@@ -119,7 +119,7 @@ fn a_parameter_answering_a_type_is_read_past_in_a_datum() {
 fn what_is_no_datum_is_read_as_before() {
     let polarities = family_polarities(
         r#"
-        use /std/{Nat, List, Eq};
+        use /std/{Nat, List, Eq}
 
         pub struct Variable(T: Type): pub Type { A: Type, f: (@X: Type) -> A, @ok: Eq()(f(@T), f(@T)) }
 
@@ -152,7 +152,7 @@ fn what_is_no_datum_is_read_as_before() {
 fn a_value_a_proof_casts_to_a_variable_it_equates_with_a_sort_carries_the_type_parameter() {
     let polarities = family_polarities(
         r#"
-        use /std/{Eq};
+        use /std/{Eq}
 
         pub induct E: pub Type
         end
@@ -213,7 +213,7 @@ fn a_proof_datum_equating_a_variable_with_a_sort_leaves_the_value_it_casts_read(
 fn a_parameter_answering_a_type_read_past_in_a_datum_is_read_where_else_it_stands() {
     let polarities = family_polarities(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         pub induct E: pub Type
         end

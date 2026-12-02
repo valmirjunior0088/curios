@@ -10,7 +10,7 @@ use {crate::test_support::*, curios_common::fill};
 #[test]
 fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right() {
     let source = r#"
-        use /std/{Eq, Bool, Nat, Str};
+        use /std/{Eq, Bool, Nat, Str}
 
         let g(n : Nat) -> Bool => n == 7;
         let h(n : Nat) -> Bool => n == 7;
@@ -34,8 +34,8 @@ fn a_boolean_refinement_reaches_an_occurrence_spelled_differently_on_its_right()
 #[test]
 fn the_false_arm_of_a_comparison_proves_its_dual() {
     let source = r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Option}
+        use /std/Bool/{True, Holds}
 
         let at_least(n : Nat, m : Nat) -> Option(Holds(m <= n)) =>
             match n < m
@@ -55,8 +55,8 @@ fn the_false_arm_of_a_comparison_proves_its_dual() {
 #[test]
 fn the_false_arm_of_a_comparison_proves_its_dual_across_the_successor_seam() {
     let source = r#"
-        use /std/{Nat, Int, Option};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Int, Option}
+        use /std/Bool/{True, Holds}
 
         let above(n : Nat) -> Option(Holds(5 <= n)) =>
             match n <= 4
@@ -85,8 +85,8 @@ fn the_false_arm_of_a_comparison_proves_its_dual_across_the_successor_seam() {
 #[test]
 fn a_zero_check_and_the_order_it_rules_out_prove_each_other() {
     let source = r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Option}
+        use /std/Bool/{True, Holds}
 
         let positive(n : Nat) -> Option(Holds(0 < n)) =>
             match n == 0
@@ -115,8 +115,8 @@ fn a_zero_check_and_the_order_it_rules_out_prove_each_other() {
 #[test]
 fn an_implicit_is_solved_through_a_comparison_against_zero() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/Bool/{True, Holds}
 
         let same(@a : Nat, h : Holds(a == 0)) -> Nat => a;
         let apart(@a : Nat, h : Holds(a != 0)) -> Nat => a;
@@ -135,8 +135,8 @@ fn an_implicit_is_solved_through_a_comparison_against_zero() {
 #[test]
 fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
     let source = r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Option}
+        use /std/Bool/{True, Holds}
 
         let past(n : Nat) -> Option(Holds(6 <= n)) =>
             match n <= 4
@@ -159,8 +159,8 @@ fn the_false_arm_of_a_comparison_proves_nothing_one_step_past_its_dual() {
 #[test]
 fn the_dead_arm_of_a_dispatched_guard_proves_its_dual() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/Bool/{True, Holds}
 
         let nested(cp : Nat) -> Nat =>
             match cp % 4096 / 64 <= 63
@@ -179,8 +179,8 @@ fn the_dead_arm_of_a_dispatched_guard_proves_its_dual() {
 #[test]
 fn a_guard_answers_its_definition_one_unfolding_down() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
 
         let small(n : Nat) -> Bool => n < 10;
 
@@ -199,8 +199,8 @@ fn a_guard_answers_its_definition_one_unfolding_down() {
 #[test]
 fn a_field_checked_before_its_struct_parameter_is_inferred_meets_the_guard() {
     let source = r#"
-        use /std/{Nat, Bool, Option};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool, Option}
+        use /std/Bool/{True, Holds}
 
         let small(n : Nat) -> Bool => n < 10;
 
@@ -224,8 +224,8 @@ fn a_field_checked_before_its_struct_parameter_is_inferred_meets_the_guard() {
 #[test]
 fn a_guard_whose_definition_is_a_match_answers_that_match() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
 
         let between(n : Nat) -> Bool =>
             match n >= 3 | true => n <= 9 | false => false end;
@@ -250,7 +250,7 @@ fn a_guard_whose_definition_is_a_match_answers_that_match() {
 #[test]
 fn a_guard_discharges_a_bound_across_the_successor_seam() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
 
         let one_at(@T : Type, l : List(T), i : Nat) -> List(T) =>
             match i < List/length(l)
@@ -267,7 +267,7 @@ fn a_guard_discharges_a_bound_across_the_successor_seam() {
 #[test]
 fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
     let source = r#"
-        use /std/{Nat, List, Option};
+        use /std/{Nat, List, Option}
 
         let get_at(@T : Type, l : List(T), i : Nat) -> Option(T) =>
             match i + 1 <= List/length(l)
@@ -287,7 +287,7 @@ fn a_bound_below_a_length_is_decided_by_the_successor_guard() {
 #[test]
 fn a_bound_the_guards_do_not_imply_is_still_stuck() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
 
         let chunk(@T : Type, n : Nat, k : Nat, l : List(T), i : Nat) -> List(T) =>
             match i < n
@@ -314,8 +314,8 @@ fn a_bound_the_guards_do_not_imply_is_still_stuck() {
 #[test]
 fn a_guards_fact_holds_under_a_match_on_a_variable_it_names() {
     let source = r#"
-        use /std/{Nat, List, Str};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, List, Str}
+        use /std/Bool/{Holds, True}
 
         let first_or(xs : List(Nat), i : Nat) -> Str =>
             match i < List/length(xs)
@@ -341,8 +341,8 @@ fn a_guards_fact_holds_under_a_match_on_a_variable_it_names() {
 fn an_arms_goal_takes_the_case_where_an_operator_spells_the_scrutinee() {
     let elaborated = core_elab(
         r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let g(a: Nat, b: Nat, @ok: Holds(a <= b)) -> Nat => 1;
         let f(a: Nat, b: Nat, k: Nat) -> Holds((match a <= b | true => g(a, b, @True/qed()) | false => 0 end) <= 1) =>
             match a <= b
@@ -371,8 +371,8 @@ fn a_projections_fact_holds_under_a_match_on_a_variable_it_names() {
     for (answer, read, value) in READ {
         let source = fill!(
             r#"
-            use /std/{Nat};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
 
             let restated(i: Nat, g: (Nat) -> ${answer}) -> Nat =>
                 match g(i)${read}
@@ -403,8 +403,8 @@ fn a_projections_fact_answers_another_spelling_of_its_base() {
     for (answer, read, value) in READ {
         let source = fill!(
             r#"
-            use /std/{Nat};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
 
             let respelled(i: Nat, g: (Nat) -> ${answer}) -> Nat =>
                 match g(i)${read}
@@ -431,8 +431,8 @@ fn a_form_an_outer_arm_alone_rids_of_a_binder_is_refused_where_it_is_written() {
     for (answer, read, _) in READ {
         let error = error(&fill!(
             r#"
-            use /std/{Nat};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
 
             let filtered(n: Nat, b: Nat, c: Nat, p: (Nat) -> ${answer}, f: (Nat) -> Nat) -> Nat =>
                 match p(n)${read}
@@ -468,8 +468,8 @@ fn an_arm_on_a_projection_a_solution_closes_proves_nothing() {
     ] {
         let error = error(&fill!(
             r#"
-            use /std/{Nat, Eq};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat, Eq}
+            use /std/Bool/{True, Holds}
 
             let closed(${binders}) -> Nat =>
                 match ${scrutinee}
@@ -497,8 +497,8 @@ fn an_arm_on_a_projection_a_solution_closes_proves_nothing() {
 
 /// What the fixtures below are typed by: `F(n)` takes a proof second where `n` is `0` and a number where it is not, and a value of `Tag(n)` says which `n` is.
 const TYPED_BY_A_VARIABLE: &str = r#"
-use /std/{Nat, Bool};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool}
+use /std/Bool/{True, Holds}
 
 induct Tag: (n: Nat) -> pub Type
 | zero(): (0)

@@ -1,5 +1,5 @@
 -- `/std/Channel`: what a channel holds against what it was made with, and its finish, read as values go in and out.
-use /std/{Bool, Channel, Nat, Option, Test};
+use /std/{Bool, Channel, Nat, Option, Test}
 
 -- The value a take found, where it found one.
 let found(@A: Type, taken: Channel/Take(A)) -> Option(A) =>

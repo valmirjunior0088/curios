@@ -5,9 +5,9 @@ use {crate::test_support::*, curios_native::test_support::*};
 #[test]
 fn opaque_inductive_is_usable_through_declaring_module_api() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub mod Secret
-            use /std/{Nat};
+            use /std/{Nat}
             pub induct T : Type
             | wrap(Nat)
             end
@@ -26,9 +26,9 @@ fn opaque_inductive_is_usable_through_declaring_module_api() {
 #[test]
 fn opaque_inductive_empty_elimination_is_private() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub mod Secret
-            use /std/{Nat};
+            use /std/{Nat}
             pub induct T : Type
             | wrap(Nat)
             end
@@ -49,7 +49,7 @@ fn opaque_inductive_empty_elimination_is_private() {
 #[test]
 fn tuple_match_target_projects_fields() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(p : { Nat, Nat }) -> Nat =>
             match p
             | (x, y) => x + y
@@ -64,7 +64,7 @@ fn tuple_match_target_projects_fields() {
 #[test]
 fn struct_match_target_projects_fields() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
         let f(p : Pair(Nat, Nat)) -> Nat =>
             match p
@@ -80,9 +80,9 @@ fn struct_match_target_projects_fields() {
 #[test]
 fn struct_arm_privacy_is_enforced() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod Celsius
-            use /std/{Nat};
+            use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
         end
@@ -102,7 +102,7 @@ fn struct_arm_privacy_is_enforced() {
 #[test]
 fn effectful_match_scrutinee_runs_once() {
     let source = r#"
-        use /std/{File, Path, Try, Io};
+        use /std/{File, Path, Try, Io}
         let entry() -> /std/Io({}) =>
             match Try/run(Try/scope((s) => Try/bind(File/open(s, Path/of_str("log.txt"), File/Mode/append()), (f) => Io/write(f, /std/Str/to_bytes("x")))))!
             | success(_) => /std/print("ok")
@@ -123,7 +123,7 @@ fn effectful_match_scrutinee_runs_once() {
 #[test]
 fn inductive_match_catch_all_covers_unenumerated_constructors() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand};
+        use /std/{Option, Nat, Bytes, rand}
         let f(o : Option(Nat)) -> Nat =>
             match o
             | some(x) => x + 10
@@ -144,7 +144,7 @@ fn inductive_match_catch_all_covers_unenumerated_constructors() {
 fn an_arm_naming_no_constructor_is_told_which_there_are() {
     let nullary = error(
         r#"
-        use /std/{Nat, Ordering};
+        use /std/{Nat, Ordering}
         let f(o : Ordering) -> Nat => match o | less() => 0 end;
         /std/print(Nat/to_str(f(Ordering/lt())))
         "#,
@@ -157,7 +157,7 @@ fn an_arm_naming_no_constructor_is_told_which_there_are() {
 
     let payloads = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Sized(T : Type) : (length : Nat) -> pub Type
         | empty() : (0)
         | push(@n : Nat, head : T, tail : Sized(T)(n)) : (n + 1)
@@ -177,7 +177,7 @@ fn an_arm_naming_no_constructor_is_told_which_there_are() {
 fn a_match_with_no_arms_over_a_carrier_says_what_it_eliminates() {
     let error = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let f(n : Nat) -> Nat => match n end;
         /std/print(Nat/to_str(f(1)))
         "#,
@@ -193,7 +193,7 @@ fn a_match_with_no_arms_over_a_carrier_says_what_it_eliminates() {
 #[test]
 fn a_family_reached_through_an_alias_of_its_former_is_matched() {
     let source = r#"
-        use /std/{Nat, Option, print};
+        use /std/{Nat, Option, print}
         let Opt: (Type) -> Type = Option;
         let unwrap(o: Opt(Nat)) -> Nat => match o | some(x) => x | none() => 0 end;
         print(Nat/to_str(unwrap(Option/some(5)) + unwrap(Option/none())))
@@ -206,7 +206,7 @@ fn a_family_reached_through_an_alias_of_its_former_is_matched() {
 #[test]
 fn an_indexed_family_is_built_and_matched_at_its_two_calls() {
     let source = r#"
-        use /std/{Nat, print};
+        use /std/{Nat, print}
         induct Tag(T: Type): (n: Nat) -> pub Type
         | only(x: T): (0)
         end

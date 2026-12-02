@@ -1,8 +1,8 @@
-use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, prove};
-use /std/Flt/{Rounding, exact};
-use /std/Flt/internal/{Dyadic};
-use /std/Flt/digits/{pow2, div_mod};
-use /std/Bool/{Holds};
+use /std/{Nat, Int, Str, Char, Bool, Option, Result, Parse, Flt, prove}
+use /std/Flt/{Rounding, exact}
+use /std/Flt/internal/{Dyadic}
+use /std/Flt/digits/{pow2, div_mod}
+use /std/Bool/{Holds}
 
 --- The number a run of decimal digits spells, `0` for an empty one.
 pub let decimal_value(run: Str) -> Nat =>

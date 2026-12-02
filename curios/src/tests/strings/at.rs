@@ -21,7 +21,7 @@ fn a_position_is_where_rust_places_a_char_boundary() {
     for text in TEXTS {
         let source = fill!(
             r#"
-            use /std/{Str, Nat, List, Option};
+            use /std/{Str, Nat, List, Option}
 
             let text: Str = "${text}";
             let bit(k: Nat) -> Str =>
@@ -53,7 +53,7 @@ fn text_divides_at_a_position_as_rust_splits_it() {
     for text in TEXTS {
         let source = fill!(
             r#"
-            use /std/{Str, Nat, List, Option};
+            use /std/{Str, Nat, List, Option}
 
             let text: Str = "${text}";
             let cut(k: Nat) -> Str =>
@@ -89,7 +89,7 @@ fn stepping_reads_each_character_where_rust_does() {
     for text in TEXTS {
         let source = fill!(
             r#"
-            use /std/{Str, Nat, Option, Char};
+            use /std/{Str, Nat, Option, Char}
 
             let text: Str = "${text}";
             let mark(at: Str/At(text), char: Char) -> Str =>
@@ -135,7 +135,7 @@ fn text_between_two_positions_is_rusts_slice() {
     for text in TEXTS {
         let source = fill!(
             r#"
-            use /std/{Str, Nat, List, Option};
+            use /std/{Str, Nat, List, Option}
 
             let text: Str = "${text}";
             let positions: List(Str/At(text)) =
@@ -182,7 +182,7 @@ fn a_position_keeps_its_place_across_a_concatenation() {
         .join(", ");
     let source = fill!(
         r#"
-        use /std/{Str, Nat, List, Option, Bytes};
+        use /std/{Str, Nat, List, Option, Bytes}
 
         let texts: List(Str) = [${texts}];
         let offsets(s: Str) -> List(Nat) => List/range(0, Bytes/length(s.bytes) + 1);

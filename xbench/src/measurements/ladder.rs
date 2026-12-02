@@ -246,7 +246,7 @@ pub fn walk_mirror_attribution_measurements() {
 
 /// One decoder over an input its second line of standard input sizes, so nothing about the document is closed and no evaluation folds the walk away.
 const DECODER_DOUBLING: &str = r#"
-use /std/{Str, Nat, Byte, Bytes, Parse, Result, List, Option, Json, Html};
+use /std/{Str, Nat, Byte, Bytes, Parse, Result, List, Option, Json, Html}
 
 let token_walk: Parse(Bytes, List(Bytes)) =
     Parse/sep_by0(Parse/bytes/take_while((b) => Byte/to_nat(b) != ','), Parse/bytes/expect(','));

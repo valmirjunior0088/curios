@@ -6,7 +6,7 @@ use {
 };
 
 const STATING: &str = r#"
-    use /std/{Flt, Bool, Nat, Option, List, Proc, Str};
+    use /std/{Flt, Bool, Nat, Option, List, Proc, Str}
     let scale(stated_flt : Flt, stated_flag : Bool) -> Flt =>
         match stated_flag | true => stated_flt * +2.0 | false => stated_flt end;
     let poly(A : Type, poly_value : A) -> A => poly_value;

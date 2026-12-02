@@ -1,5 +1,5 @@
 -- The screens a command answers with: the help its declaration renders into, and the refusal a bad line prints. Both are `Str`, so what they are is what a test can compare.
-use /std/{Cli, Str, Option, Test};
+use /std/{Cli, Str, Option, Test}
 
 let serve: Cli =
     Cli/declare(

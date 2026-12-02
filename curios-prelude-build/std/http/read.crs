@@ -1,7 +1,7 @@
-use /std/{Bytes, Byte, Nat, Bool, Option, Result, prove};
-use /std/http/{Limits, Refusal, Framing, Field};
-use /std/Io/{Reader};
-use /std/Bool/{Holds};
+use /std/{Bytes, Byte, Nat, Bool, Option, Result, prove}
+use /std/http/{Limits, Refusal, Framing, Field}
+use /std/Io/{Reader}
+use /std/Bool/{Holds}
 
 let is(b: Bytes, i: Nat, byte: Nat) -> Bool =>
     match Bytes/try_get(b, i)

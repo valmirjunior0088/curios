@@ -9,7 +9,7 @@ fn flt_of_str_returns_option() {
     // The bounded `to_nat` over a *computed* subject: discharging `NonNeg` here runs `Flt/of_str`'s decimal narrowing at elaboration time, which is what a decided bound over a computed subject costs. It is affordable because the universe-erased projection a `Nat` comparison takes is memoized — see `curios-core`'s `Mode::ErasingUniverses`. Written the direct way deliberately, so this is the fixture that notices if it stops being affordable.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Flt, Str, Option, Io};
+        use /std/{Nat, Flt, Str, Option, Io}
         let entry() -> /std/Io({}) =>
             let whole = Flt/to_nat(Option/unwrap_or(Flt/of_str("12.0"), +0.0));
             let half = Flt/to_nat(Flt/mul(Option/unwrap_or(Flt/of_str(".5"), +0.0), +2.0));
@@ -52,8 +52,8 @@ fn a_timestamp_reads_the_wall_clock_into_one_count_and_shows_in_utc() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Int, Bool, Show};
-        use /std/time/{Timestamp, Duration};
+        use /std/{Str, Int, Bool, Show}
+        use /std/time/{Timestamp, Duration}
         let entry() -> /std/Io({}) =>
             let a = Timestamp/now()!;
             let b = Timestamp/now()!;
@@ -101,16 +101,11 @@ fn clock_mono_reads_scripted_elapsed() {
 #[test]
 fn a_handle_wrapper_is_built_only_beneath_its_module() {
     let wrappers = [
-        ("use /std/tcp/{Socket};", "Socket", "Socket { h }", true),
-        ("use /std/{Proc};", "Proc/Input", "Proc/Input { h }", false),
+        ("use /std/tcp/{Socket}", "Socket", "Socket { h }", true),
+        ("use /std/{Proc}", "Proc/Input", "Proc/Input { h }", false),
+        ("use /std/{Proc}", "Proc/Output", "Proc/Output { h }", false),
         (
-            "use /std/{Proc};",
-            "Proc/Output",
-            "Proc/Output { h }",
-            false,
-        ),
-        (
-            "use /std/{Option, Proc};",
+            "use /std/{Option, Proc}",
             "Proc/Child",
             "Proc/Child { handle = h, stdin = Option/none(), stdout = Option/none(), stderr = Option/none() }",
             true,

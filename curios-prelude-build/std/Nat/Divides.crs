@@ -1,5 +1,5 @@
-use /std/{Nat, Eq, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, Holds}
 
 --- That `d` divides `n`: some multiple of `d` is `n`.
 pub induct Divides(d: Nat, n: Nat): pub Prop
@@ -7,7 +7,7 @@ pub induct Divides(d: Nat, n: Nat): pub Prop
 | intro(k: Nat, e: Eq()(n, k * d))
 end
 
-pub use Divides/*;
+pub use Divides/*
 
 pub let refl(d: Nat) -> Divides(d, d) =>
     Divides/intro(1, Eq/refl());

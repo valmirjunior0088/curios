@@ -4,7 +4,7 @@ use crate::test_support::*;
 
 /// The declarations every claim below is stated over: a `File`'s `Io/close` called through two definitions, and through one over an operand that converts with its binder without being it.
 const CALLS: &str = r#"
-    use /std/{Eq, Io, File};
+    use /std/{Eq, Io, File}
     let id(f: File) -> File => f;
     let one(f: File) -> Io({}) => Io/close(f);
     let two(f: File) -> Io({}) => Io/close(f);

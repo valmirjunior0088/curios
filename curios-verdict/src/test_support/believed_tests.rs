@@ -49,7 +49,7 @@ fn refused_as_partial(verdicts: &[Refusal]) -> bool {
 
 /// `loop` is a group generic in a sort that answers a `Box`, data at every assignment, so it may loop and its walk files it partial under its own spelling; read at `Prop` at `False`, its value's field is a proof.
 const PARTIAL_AT_A_SORT_LEFT_TO_A_CALLER: &str = "\
-use /std/{Nat};
+use /std/{Nat}
 
 pub struct Box(A: Sort): pub Type {
     a: A,
@@ -175,7 +175,7 @@ let /lib/p :
 /// `/app/p` unfolds `/mid/m`, a unit that does not move, into `/lib/c`, which an edit moves: both bodies were read by `p`'s judgment, so the read of `/lib` is asked again. Mutation-checked: with `read_stands` answering that every read of a unit in scope stands, the step builds.
 #[test]
 fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judged_again() {
-    let lib = |value: u8| fill!("use /std/{Nat};\n\npub let c: Nat = ${value};\n", value);
+    let lib = |value: u8| fill!("use /std/{Nat}\n\npub let c: Nat = ${value};\n", value);
     let mut history = History::new();
     history
         .step("lib", WrittenIn::Program, &lib(0))
@@ -184,7 +184,7 @@ fn a_proof_unfolding_through_a_unit_that_did_not_move_into_one_that_did_is_judge
         .step(
             "mid",
             WrittenIn::Program,
-            "use /std/{Nat};\nuse /lib/{c};\n\npub let m: Nat = c;\n",
+            "use /std/{Nat}\nuse /lib/{c}\n\npub let m: Nat = c;\n",
         )
         .expect("the middle unit builds");
     history
@@ -671,7 +671,7 @@ fn session_library(edited: bool) -> String {
     };
 
     fill!(
-        "use /std/Bool/{False, True};\n\npub let Q: Prop = True;\n\npub let t: Q = True/qed();\n\npub let filler: Prop = ${filler};\n",
+        "use /std/Bool/{False, True}\n\npub let Q: Prop = True;\n\npub let t: Q = True/qed();\n\npub let filler: Prop = ${filler};\n",
         filler
     )
 }
@@ -908,8 +908,8 @@ struct /u/R: #{level = u + 1} Type { field: #{level = u} Type }
 
 /// The carrier the summary histories below build on: `N`, whose successor is a constructor, so a call that unfolds to its own successor converts with `N/s` of itself in one step, and `no_fix`, which takes an `n` equal to its own successor to `False`.
 const SUCCESSOR: &str = "\
-use /std/{Nat, Eq, prove};
-use /std/Bool/{False, Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{False, Holds}
 
 pub induct N: pub Type
 | z()
@@ -935,8 +935,8 @@ fn applying(below: bool) -> &'static str {
     match below {
         true => {
             "\
-use /std/{Nat};
-use /base/{N};
+use /std/{Nat}
+use /base/{N}
 
 pub let apply(x: Nat, k: (Nat) -> N) -> N =>
     match x
@@ -947,8 +947,8 @@ pub let apply(x: Nat, k: (Nat) -> N) -> N =>
         }
         false => {
             "\
-use /std/{Nat};
-use /base/{N};
+use /std/{Nat}
+use /base/{N}
 
 pub let apply(x: Nat, k: (Nat) -> N) -> N =>
     match x
@@ -962,9 +962,9 @@ pub let apply(x: Nat, k: (Nat) -> N) -> N =>
 
 /// `/app/loop`, which recurses through the callback `/lib/apply` is handed: total while `apply` applies `k` below `x`, and `loop(0)` is `N/s(loop(0))` once it applies `k` at `0`.
 const LOOPING_THROUGH_APPLY: &str = "\
-use /std/{Nat};
-use /base/{N};
-use /lib/{apply};
+use /std/{Nat}
+use /base/{N}
+use /lib/{apply}
 
 pub let loop(x: Nat) -> N =>
     apply(x, (y) => N/s(loop(y)));
@@ -1036,8 +1036,8 @@ fn applying_field(below: bool) -> &'static str {
     match below {
         true => {
             "\
-use /std/{Nat};
-use /base/{N};
+use /std/{Nat}
+use /base/{N}
 
 pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
     match x
@@ -1048,8 +1048,8 @@ pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
         }
         false => {
             "\
-use /std/{Nat};
-use /base/{N};
+use /std/{Nat}
+use /base/{N}
 
 pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
     match x
@@ -1063,9 +1063,9 @@ pub let apply(x: Nat, k: {(Nat) -> N}) -> N =>
 
 /// `/app/loop`, which recurses through the field of the record `/lib/apply` is handed, as [`LOOPING_THROUGH_APPLY`] recurses through the callback itself.
 const LOOPING_THROUGH_APPLY_FIELD: &str = "\
-use /std/{Nat};
-use /base/{N};
-use /lib/{apply};
+use /std/{Nat}
+use /base/{N}
+use /lib/{apply}
 
 pub let loop(x: Nat) -> N =>
     apply(x, ((y) => N/s(loop(y)),));
@@ -1118,7 +1118,7 @@ fn forwarding(identity: bool) -> String {
 
     fill!(
         "\
-use /base/{N};
+use /base/{N}
 
 pub let fwd(n: N) -> N =>
     ${body};
@@ -1206,7 +1206,7 @@ pub let each(x: N, k: (N) -> N) -> N =>
 
 /// `apply` applies `k` to `Down/down(p)` in the arm that takes `x` to `s(p)`, which its grader reads through the witness the call resolved.
 const APPLYING_THROUGH_A_WITNESS: &str = "\
-use /base/{N, Down};
+use /base/{N, Down}
 
 pub let apply(x: N, k: (N) -> N) -> N =>
     match x
@@ -1217,7 +1217,7 @@ pub let apply(x: N, k: (N) -> N) -> N =>
 
 /// `apply` applies `k` in a lambda it hands `each`, whose binder stands to `x` as `each`'s summary says each application of its callback does.
 const APPLYING_THROUGH_EACH: &str = "\
-use /base/{N, each};
+use /base/{N, each}
 
 pub let apply(x: N, k: (N) -> N) -> N =>
     match x
@@ -1228,8 +1228,8 @@ pub let apply(x: N, k: (N) -> N) -> N =>
 
 /// `loop` recursing through `/lib/apply` at `N`.
 const LOOPING_THROUGH_APPLY_AT_N: &str = "\
-use /base/{N};
-use /lib/{apply};
+use /base/{N}
+use /lib/{apply}
 
 pub let loop(x: N) -> N =>
     apply(x, (y) => N/s(loop(y)));

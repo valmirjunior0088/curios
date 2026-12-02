@@ -7,8 +7,8 @@ use super::test_support::*;
 fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
     let control = control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         induct Box : Type
         | hold(g : (Nat) -> True)
@@ -61,8 +61,8 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
 fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
     control(
         r#"
-        use /std/{Nat, Option, Bool};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Option, Bool}
+        use /std/Bool/{Holds}
 
         let h(n: Nat, f: (Nat) -> Option(Bool)) -> Option(Bool) =>
             match n
@@ -96,8 +96,8 @@ fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
 fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_both_summaries() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let at(m: Nat, g: (Nat) -> True) -> True =>
             match m | 0 => g(m) | i + 1 => match i | 0 => at(i, g) | _ + 1 => g(m) end end;
@@ -128,8 +128,8 @@ fn a_callback_eta_expanded_into_another_definitions_callback_is_graded_through_b
 fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let at(@g: (Nat) -> True, m: Nat) -> True => g(m);
 
@@ -159,8 +159,8 @@ fn an_implicit_callback_handed_to_another_definition_is_graded_as_unrelated() {
 fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let h(n: Nat, f: (Nat) -> True, g: (Nat) -> True) -> True =>
             match n
@@ -188,8 +188,8 @@ fn a_callback_handed_to_a_member_at_another_place_is_graded_as_unrelated() {
 fn a_callback_a_member_answers_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let h(n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -222,8 +222,8 @@ fn a_callback_a_member_answers_is_graded_as_unrelated() {
 fn a_closure_handed_in_its_callbacks_own_place_is_counted_where_it_is_written() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let h(n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -252,8 +252,8 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
 {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -287,8 +287,8 @@ fn a_callback_handed_to_a_member_at_a_place_its_leading_lambdas_bind_is_graded_w
 fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat}
+        use /std/Bool/{True, Holds}
 
         let hide(@A: Type, n: Nat, @_: Holds(0 == 0), f: (Nat) -> True) -> True =>
             match n
@@ -321,8 +321,8 @@ fn a_callback_handed_past_a_members_hidden_and_plain_parameters_is_graded_as_unr
 fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let hide(n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -357,8 +357,8 @@ fn a_callback_handed_past_a_members_parameters_through_a_let_is_graded_as_unrela
 fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let at(h: (Nat) -> True, x: Nat) -> True => h(x);
 
@@ -394,8 +394,8 @@ fn a_member_applied_in_part_relates_its_unfilled_places_to_nothing() {
 fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         concept Relay(A: Type): Type {
             relay(A, (Nat) -> True) -> True,
@@ -436,8 +436,8 @@ fn a_callback_handed_to_a_witness_method_is_graded_as_unrelated() {
 fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
     let aligned = control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let hide(@_: Type, n: Nat, f: (Nat) -> True) -> True =>
             match n
@@ -483,7 +483,7 @@ fn a_callback_is_handed_on_at_the_place_core_counts_hidden_binders_included() {
 fn a_callback_handed_to_a_definition_of_no_group_is_graded_where_it_applies_it() {
     control(
         r#"
-        use /std/{Nat, Bool, Option};
+        use /std/{Nat, Bool, Option}
 
         induct Tree: Type
         | leaf(Nat)
@@ -517,7 +517,7 @@ fn a_callback_handed_to_a_definition_of_no_group_is_graded_where_it_applies_it()
 fn a_member_handed_to_a_list_map_is_called_below_the_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -547,7 +547,7 @@ fn a_member_handed_to_a_list_map_is_called_below_the_list() {
 fn a_lambda_handed_to_a_list_fold_binds_its_element_below_the_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -577,7 +577,7 @@ fn a_lambda_handed_to_a_list_fold_binds_its_element_below_the_list() {
 fn a_callback_handed_at_two_places_is_applied_wherever_either_is() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let both(m: Nat, g1: (Nat) -> Bool, g2: (Nat) -> Bool) -> Bool =>
             match m | 0 => false | k + 1 => g1(k) || g2(m) end;
@@ -607,7 +607,7 @@ fn a_callback_handed_at_two_places_is_applied_wherever_either_is() {
 fn a_callback_typed_by_an_alias_is_summarized_as_a_function_typed_one() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let Fn: Type = (Nat) -> Bool;
 
@@ -636,7 +636,7 @@ fn a_callback_typed_by_an_alias_is_summarized_as_a_function_typed_one() {
 fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))
@@ -666,7 +666,7 @@ fn a_lambda_handed_to_a_list_fold_binds_its_accumulator_below_nothing() {
 fn a_local_member_recurring_through_a_callback_is_graded_against_its_own_parameters() {
     let program = control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | node(label: Nat, children: List(Rose))
@@ -724,7 +724,7 @@ fn a_local_member_recurring_through_a_callback_is_graded_against_its_own_paramet
 fn a_callback_applied_through_an_applied_lambda_or_a_match_publishes_nothing() {
     let control = control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let h(n: Nat, f: (Nat) -> Bool) -> Bool =>
             match n | 0 => false | k + 1 => f(k) end;

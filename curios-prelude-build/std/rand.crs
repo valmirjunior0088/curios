@@ -1,7 +1,7 @@
 mod tests;
 
-use /std/{Nat, Bytes, List, Io, prove};
-use /std/Bool/{Holds};
+use /std/{Nat, Bytes, List, Io, prove}
+use /std/Bool/{Holds}
 
 --- So many random bytes.
 foreign rand_bytes(Nat) -> Bytes;

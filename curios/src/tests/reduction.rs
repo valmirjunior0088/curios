@@ -28,7 +28,7 @@ fn a_literal_mentioned_in_several_types_is_folded_once() {
         let types = vec![format!("Eq()(Str/length(\"{literal}\"), 300)"); uses].join(", ");
         let proofs = vec!["Eq/refl()"; uses].join(", ");
         fill!(
-            "use /std/{Str, Eq, Nat};\n\nlet q: {${types}} = (${proofs},);\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Eq, Nat}\n\nlet q: {${types}} = (${proofs},);\n\n/std/print(\"ok\")\n",
             types,
             proofs
         )
@@ -58,7 +58,7 @@ fn an_items_verdict_is_the_same_compiled_alone_and_after_its_neighbours() {
     let neighbour = format!("let _a: {first} = Eq/refl();\n\n");
     let program = |neighbours: &str| {
         fill!(
-            "use /std/{Str, Eq};\n\n${neighbours}let _b: {${first}, ${second}} = (Eq/refl(), Eq/refl(),);\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Eq}\n\n${neighbours}let _b: {${first}, ${second}} = (Eq/refl(), Eq/refl(),);\n\n/std/print(\"ok\")\n",
             neighbours,
             first,
             second
@@ -160,7 +160,7 @@ fn ascii_refinement(n: usize) -> String {
 
     fill!(
         r#"
-        use /std/{Bytes, Byte, Nat, Bool, Eq};
+        use /std/{Bytes, Byte, Nat, Bool, Eq}
         let all_ascii(b : Bytes) -> Bool =>
             match b
             | 0x[] => true
@@ -205,7 +205,7 @@ fn an_oversized_construction_is_refused_before_it_is_allocated() {
     let shift = |amount: u64| {
         fill!(
             r#"
-            use /std/{Nat, Bytes, Str};
+            use /std/{Nat, Bytes, Str}
             let big : Nat = Nat/shl(1, ${amount});
             let b : Bytes = Str/to_bytes("0123456789");
             let rest : Bytes = Bytes/drop(b, big);
@@ -254,7 +254,7 @@ fn paired_fold(width: usize, paired: bool) -> String {
     match paired {
         true => fill!(
             r#"
-            use /std/{Nat, Byte, Bytes, Eq};
+            use /std/{Nat, Byte, Bytes, Eq}
             let go(x: Bytes, c: Byte) -> {Bytes, Byte} =>
                 match x
                 | 0x[] => (0x[], c)
@@ -271,7 +271,7 @@ fn paired_fold(width: usize, paired: bool) -> String {
         ),
         false => fill!(
             r#"
-            use /std/{Nat, Byte, Bytes, Eq};
+            use /std/{Nat, Byte, Bytes, Eq}
             let go(x: Bytes, c: Byte) -> Bytes =>
                 match x
                 | 0x[] => 0x[]
@@ -332,7 +332,7 @@ fn a_packed_fold_costs_linearly_in_its_length() {
     let program = |bytes: usize| {
         let literal = "0123456789".repeat(bytes / 10);
         fill!(
-            "use /std/{Str, Bytes, Nat, Eq};\n\nlet counted: Eq()(Bytes/fold(Str/to_bytes(\"${literal}\"), 0, (_, n) => n + 1), ${bytes}) = Eq/refl();\n\n/std/print(\"ok\")\n",
+            "use /std/{Str, Bytes, Nat, Eq}\n\nlet counted: Eq()(Bytes/fold(Str/to_bytes(\"${literal}\"), 0, (_, n) => n + 1), ${bytes}) = Eq/refl();\n\n/std/print(\"ok\")\n",
             literal,
             bytes
         )
@@ -356,7 +356,7 @@ fn a_bytes_walk_is_run_once_however_many_follow_it() {
         let literal = "ab,".repeat(tokens);
         let total = 2 * tokens;
         fill!(
-            "use /std/{Parse, Result, Eq, Byte, Bytes, Str, Nat};\n\nlet token() -> Parse(Bytes, Nat) =>\n    let run = Parse/bytes/take_while((b) => Byte/to_nat(b) != ',')!;\n    let _ = Parse/bytes/expect(',')!;\n    Parse/pure(Bytes/length(run));\n\nlet tokens(count: Nat, acc: Nat) -> Parse(Bytes, Nat) =>\n    match count\n    | 0 => Parse/pure(acc)\n    | k + 1 =>\n        let n = token()!;\n        tokens(k, acc + n)\n    end;\n\nlet walked: Eq()(Parse/run(tokens(${tokens}, 0), Str/to_bytes(\"${literal}\")), Result/success(${total})) = Eq/refl();\n\n/std/print(\"ok\")\n",
+            "use /std/{Parse, Result, Eq, Byte, Bytes, Str, Nat}\n\nlet token() -> Parse(Bytes, Nat) =>\n    let run = Parse/bytes/take_while((b) => Byte/to_nat(b) != ',')!;\n    let _ = Parse/bytes/expect(',')!;\n    Parse/pure(Bytes/length(run));\n\nlet tokens(count: Nat, acc: Nat) -> Parse(Bytes, Nat) =>\n    match count\n    | 0 => Parse/pure(acc)\n    | k + 1 =>\n        let n = token()!;\n        tokens(k, acc + n)\n    end;\n\nlet walked: Eq()(Parse/run(tokens(${tokens}, 0), Str/to_bytes(\"${literal}\")), Result/success(${total})) = Eq/refl();\n\n/std/print(\"ok\")\n",
             tokens,
             literal,
             total
@@ -384,7 +384,7 @@ fn parse_claim(letters: usize, claim: impl FnOnce(&str) -> String) -> String {
     ));
 
     fill!(
-        "use /std/{Str, Parse, Result, Bool, Eq};\nuse /std/Bool/{Holds, True};\n\nlet ok(r: Result(Parse/Error, {})) -> Bool =>\n    match r\n    | success(_) => true\n    | failure(_) => false\n    end;\n\n${claim}\n\n/std/print(\"ok\")\n",
+        "use /std/{Str, Parse, Result, Bool, Eq}\nuse /std/Bool/{Holds, True}\n\nlet ok(r: Result(Parse/Error, {})) -> Bool =>\n    match r\n    | success(_) => true\n    | failure(_) => false\n    end;\n\n${claim}\n\n/std/print(\"ok\")\n",
         claim
     )
 }
@@ -463,7 +463,7 @@ fn an_equation_costs_what_its_decision_costs() {
 /// A published item's binders state whether they bind a proof, each asked at its declared type under the binders before it: a function's proof does, and its type parameter, its number and a value at the type parameter do not; of two `let`s, the equation does and the sum does not.
 #[test]
 fn a_published_binder_states_whether_it_binds_a_proof() {
-    let source = "use /std/{Nat, Eq};\nuse /std/Bool/{Holds};\n\nlet through(A: Type, n: Nat, h: Holds(0 <= n), x: A) -> Nat =>\n    let twice = n + n;\n    let same: Eq()(n, n) = Eq/refl();\n    twice;\n\n/std/print(\"ok\")\n";
+    let source = "use /std/{Nat, Eq}\nuse /std/Bool/{Holds}\n\nlet through(A: Type, n: Nat, h: Holds(0 <= n), x: A) -> Nat =>\n    let twice = n + n;\n    let same: Eq()(n, n) = Eq/refl();\n    twice;\n\n/std/print(\"ok\")\n";
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
     let program = typecheck_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none())
         .expect("the program elaborates within the default budget")
@@ -501,7 +501,7 @@ fn a_published_binder_states_whether_it_binds_a_proof() {
 /// `checked` is no recursive member's call: it eliminates the lemma, so taking it to a weak-head value runs the lemma's induction, `steps` deep, where a recursive call alone would stay folded.
 fn proof_argument_claim(steps: usize, proof: &str) -> String {
     fill!(
-        "use /std/{Nat, Eq};\n\nlet lemma(n: Nat) -> Eq()(n, n) =>\n    match n\n    | 0 => Eq/refl()\n    | k + 1 => match lemma(k) | refl() => Eq/refl() end\n    end;\n\nlet checked(n: Nat) -> Eq()(n, n) =>\n    match lemma(n) | refl() => Eq/refl() end;\n\nlet through(n: Nat, h: Eq()(n, n)) -> Nat => n;\n\nlet _claim: Eq()(through(${steps}, ${proof}), ${steps}) = Eq/refl();\n\n/std/print(\"ok\")\n",
+        "use /std/{Nat, Eq}\n\nlet lemma(n: Nat) -> Eq()(n, n) =>\n    match n\n    | 0 => Eq/refl()\n    | k + 1 => match lemma(k) | refl() => Eq/refl() end\n    end;\n\nlet checked(n: Nat) -> Eq()(n, n) =>\n    match lemma(n) | refl() => Eq/refl() end;\n\nlet through(n: Nat, h: Eq()(n, n)) -> Nat => n;\n\nlet _claim: Eq()(through(${steps}, ${proof}), ${steps}) = Eq/refl();\n\n/std/print(\"ok\")\n",
         steps,
         proof
     )
@@ -539,7 +539,7 @@ fn url_literal(characters: usize) -> String {
     assert_eq!(literal.len(), characters);
 
     fill!(
-        "use /std/http/{Url};\n\nlet home: Url =\n    Url/lit(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
+        "use /std/http/{Url}\n\nlet home: Url =\n    Url/lit(\"${literal}\");\n\n/std/print(Url/to_str(home))\n",
         literal
     )
 }
@@ -574,8 +574,8 @@ fn a_url_literal_read_as_text_costs_a_type_what_its_length_does() {
 fn a_recursion_through_an_intrinsics_operand_runs_at_constant_native_depth() {
     assert_eq!(
         run(r#"
-            use /std/{Nat};
-            use /std/Bool/{True, Holds};
+            use /std/{Nat}
+            use /std/Bool/{True, Holds}
 
             pub let sum(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => sum(k) + 1 end;
             pub let x: Holds(sum(20000) == 20000) = True/qed();

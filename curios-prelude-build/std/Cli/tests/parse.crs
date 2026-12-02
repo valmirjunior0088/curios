@@ -1,5 +1,5 @@
 -- The token grammar, row by row: one declaration, many lines, each read to one string whichever way it went.
-use /std/{Cli, Str, Nat, Bool, Option, List, Map, Test};
+use /std/{Cli, Str, Nat, Bool, Option, List, Map, Test}
 
 let serve: Cli =
     Cli/declare(

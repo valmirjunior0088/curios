@@ -1,5 +1,5 @@
 -- What a declaration is refused for, as `checked` reports it at run time: the same problems `declare` is refused by where it is written.
-use /std/{Cli, Str, Option, List, Show, Test};
+use /std/{Cli, Str, Option, List, Show, Test}
 
 let problems(command: Cli/Command, version: Option(Str)) -> Str =>
     match Cli/checked(command, version)

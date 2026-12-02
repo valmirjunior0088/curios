@@ -1,5 +1,5 @@
-use /std/{List, Eq};
-use /std/List/{Member};
+use /std/{List, Eq}
+use /std/List/{Member}
 
 --- One list is the other rearranged: the same elements, each as many times.
 ---
@@ -20,7 +20,7 @@ pub induct Permutation(@T: Type): (List(T), List(T)) -> pub Prop
     second: Permutation()(m, n)): (l, n)
 end
 
-pub use Permutation/*;
+pub use Permutation/*
 
 pub let refl(@T: Type, l: List(T)) -> Permutation()(l, l) =>
     match l

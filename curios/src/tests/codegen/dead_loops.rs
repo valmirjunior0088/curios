@@ -35,7 +35,7 @@ fn holds(module: &Module, name: &str) -> bool {
 
 /// A walk that applies what it is handed, its answer bound by a `let` nothing reads, through a field of a record and through a parameter. Each is called from one place and becomes a loop there.
 const WALKS: &str = r#"
-    use /std/{Nat, List, Proc, Fmt};
+    use /std/{Nat, List, Proc, Fmt}
     pub struct Ops: pub Type {
         f: (Nat) -> Nat,
     }
@@ -80,7 +80,7 @@ fn a_total_walk_nothing_reads_leaves_no_loop() {
 fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
     let module = optimized(
         r#"
-        use /std/{Nat, Proc, List};
+        use /std/{Nat, Proc, List}
         let f(k: (Nat) -> Nat, n: Nat) -> Nat =>
             let go(m: Nat, acc: Nat) -> Nat => match m | 0 => acc | p + 1 => go(p, k(acc)) end;
             go(n, 1);
@@ -101,7 +101,7 @@ fn a_total_walk_whose_partial_step_cycles_through_a_total_loop_stays() {
 fn a_walk_not_known_to_terminate_stays() {
     let module = optimized(
         r#"
-        use /std/{Nat, List, Proc};
+        use /std/{Nat, List, Proc}
         let settle(n: Nat) -> Nat => match n | 0 => 0 | 1 => 1 | _ => settle(match n % 2 | 0 => n / 2 | _ => 3 * n + 1 end) end;
         let entry() -> /std/Io({}) =>
             let arguments = Proc/args()!;

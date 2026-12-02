@@ -1,9 +1,9 @@
-use /std/{List, Option, Eq, Hash, Map};
-use /std/ops/{Ord};
-use /std/List/{Member};
-use /std/Map/internal/{Node};
-use /std/Map/least/{Among};
-use /std/Bool/{False, Holds};
+use /std/{List, Option, Eq, Hash, Map}
+use /std/ops/{Ord}
+use /std/List/{Member}
+use /std/Map/internal/{Node}
+use /std/Map/least/{Among}
+use /std/Bool/{False, Holds}
 
 --- The entry of the greatest key, or `none` of the empty map: the one of the last twig that holds any, at every branch down.
 pub let greatest(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Option({K, V}) =>

@@ -1,6 +1,6 @@
-use /std/{Nat, Bytes, Eq, Ordering, prove};
-use /std/ops/{Ord};
-use /std/Bool/{True, False, Holds};
+use /std/{Nat, Bytes, Eq, Ordering, prove}
+use /std/ops/{Ord}
+use /std/Bool/{True, False, Holds}
 
 -- How many bytes follow a number's first.
 let rank(n: Nat) -> Nat =>

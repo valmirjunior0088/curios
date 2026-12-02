@@ -78,7 +78,7 @@ fn run(module: &Module, n: &str) -> (u8, Vec<u8>) {
 fn program(definitions: &str, result: &str) -> String {
     fill!(
         r#"
-        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+        use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
         ${definitions}
         let execute() -> Try(Io, Str, {}) =>
             let arguments = Proc/args()!;

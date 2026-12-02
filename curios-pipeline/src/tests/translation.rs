@@ -90,7 +90,7 @@ fn type_(source: &str, name: &str) -> String {
 #[test]
 fn a_call_is_written_with_its_name_as_the_reader_reaches_it() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let subject: Nat = Nat/add(1, 2);
     "#;
 
@@ -103,7 +103,7 @@ fn a_call_is_written_with_its_name_as_the_reader_reaches_it() {
 #[test]
 fn an_operator_is_written_as_the_operator() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let subject(n: Nat) -> Nat => n * 2 + 1;
     "#;
 
@@ -116,8 +116,8 @@ fn an_operator_is_written_as_the_operator() {
 #[test]
 fn an_operator_that_takes_a_bound_is_written_without_its_proof() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         pub let subject(n: Nat, d: Nat, @positive: Holds(0 < d)) -> Nat => n / d + n % d;
     "#;
 
@@ -130,7 +130,7 @@ fn an_operator_that_takes_a_bound_is_written_without_its_proof() {
 #[test]
 fn a_function_type_keeps_its_marks_and_its_names() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
         pub let subject: (@A: Type, xs: List(A), Nat) -> List(A) = (@A, xs, _) => xs;
     "#;
 
@@ -146,7 +146,7 @@ fn a_function_type_keeps_its_marks_and_its_names() {
 #[test]
 fn a_tuple_and_its_type_are_written_with_their_labels() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         pub let subject: {count: Nat, done: Bool} = (count = 3, done = true);
     "#;
 
@@ -159,7 +159,7 @@ fn a_tuple_and_its_type_are_written_with_their_labels() {
 #[test]
 fn a_tuples_projection_is_written_by_its_place() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         pub let subject(pair: {count: Nat, done: Bool}) -> Bool => pair.done;
     "#;
 
@@ -170,8 +170,8 @@ fn a_tuples_projection_is_written_by_its_place() {
 #[test]
 fn a_structures_projection_is_written_by_its_label_or_its_plain_place() {
     let source = r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str}
+        use /std/Bool/{Holds}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str, Str }
         pub let labelled(wide: Wide) -> Str => wide.b;
         pub let placed(wide: Wide) -> Str => wide.2;
@@ -191,8 +191,8 @@ fn a_structures_projection_is_written_by_its_label_or_its_plain_place() {
 #[test]
 fn a_structures_literal_is_written_with_its_hidden_field_under_its_mark() {
     let source = r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Str}
+        use /std/Bool/{Holds}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
         pub let subject(n: Nat, below: (k: Nat) -> Holds(k < 10)) -> Wide =>
             Wide { n, @small = below(n), "x" };
@@ -207,8 +207,8 @@ fn a_structures_literal_is_written_with_its_hidden_field_under_its_mark() {
 #[test]
 fn a_hidden_proof_elaboration_fills_again_is_left_out() {
     let source = r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{Holds, True};
+        use /std/{Nat, Str}
+        use /std/Bool/{Holds, True}
         pub struct Wide: pub Type { a: Nat, @small: Holds(a < 10), b: Str }
         pub induct Positive: pub Type
         | at(n: Nat, @_: Holds(0 < n))
@@ -228,8 +228,8 @@ fn a_hidden_proof_elaboration_fills_again_is_left_out() {
 #[test]
 fn a_proof_left_out_ahead_of_a_written_hidden_member_holds_its_place() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
         pub let pinned(@_: Holds(0 < 1), @A: Type, value: A) -> A => value;
         pub let subject: Nat = pinned(@_, @Nat, 3);
     "#;
@@ -240,7 +240,7 @@ fn a_proof_left_out_ahead_of_a_written_hidden_member_holds_its_place() {
 #[test]
 fn a_nominal_type_and_a_constructor_are_written_with_their_marks() {
     let source = r#"
-        use /std/{Nat, Option, Eq};
+        use /std/{Nat, Option, Eq}
         pub let chosen: Option(Nat) = Option/some(3);
         pub let equal: Eq(@Nat)(3, 3) = Eq/refl(@Nat, @3);
     "#;
@@ -259,7 +259,7 @@ fn a_nominal_type_and_a_constructor_are_written_with_their_marks() {
 #[test]
 fn a_match_on_a_constructor_is_written_as_its_patterns() {
     let source = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         pub let subject(chosen: Option(Nat)) -> Nat =>
             match chosen
             | some(n) => n + 1
@@ -276,7 +276,7 @@ fn a_match_on_a_constructor_is_written_as_its_patterns() {
 #[test]
 fn a_match_on_a_truth_value_is_written_as_its_two_arms() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         pub let subject(flag: Bool) -> Nat => match flag | true => 1 | false => 0 end;
     "#;
 
@@ -289,7 +289,7 @@ fn a_match_on_a_truth_value_is_written_as_its_two_arms() {
 #[test]
 fn a_match_over_a_number_is_written_as_its_two_shapes() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let subject(n: Nat) -> Nat => match n | 0 => 0 | p + 1 => p + 2 end;
     "#;
 
@@ -302,7 +302,7 @@ fn a_match_over_a_number_is_written_as_its_two_shapes() {
 #[test]
 fn a_match_over_a_list_is_written_as_its_two_shapes() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
         pub let subject(xs: List(Nat)) -> Nat => match xs | [] => 0 | [x, ..rest] => x end;
     "#;
 
@@ -315,7 +315,7 @@ fn a_match_over_a_list_is_written_as_its_two_shapes() {
 #[test]
 fn a_local_binding_is_written_as_a_let() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let subject(n: Nat) -> Nat =>
             let twice: Nat = n + n;
             twice * twice;
@@ -330,7 +330,7 @@ fn a_local_binding_is_written_as_a_let() {
 #[test]
 fn literals_are_written_as_the_grammar_spells_them() {
     let source = r#"
-        use /std/{Nat, Str, List, Bytes};
+        use /std/{Nat, Str, List, Bytes}
         pub let text: Str = "body";
         pub let items: List(Nat) = [1, 2, 3];
         pub let bytes: Bytes = 0x[0x48, 0x69];
@@ -344,7 +344,7 @@ fn literals_are_written_as_the_grammar_spells_them() {
 #[test]
 fn a_dispatch_by_value_is_written_with_its_fallthrough() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let subject(n: Nat) -> Nat => match n | 1 => 10 | 2 => 20 | _ => 0 end;
     "#;
 
@@ -358,7 +358,7 @@ fn a_dispatch_by_value_is_written_with_its_fallthrough() {
 #[test]
 fn a_lambda_handed_to_a_call_is_written_where_it_stands() {
     let source = r#"
-        use /std/{Nat, List};
+        use /std/{Nat, List}
         pub let subject(xs: List(Nat)) -> List(Nat) => List/map(xs, (x) => x + 1);
     "#;
 
@@ -372,7 +372,7 @@ fn a_lambda_handed_to_a_call_is_written_where_it_stands() {
 #[test]
 fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
     let source = r#"
-        use /std/{Str, Show};
+        use /std/{Str, Show}
         pub let subject(@A: Type, use Show(A), x: A) -> Str => Show/show(x);
     "#;
 
@@ -389,7 +389,7 @@ fn a_witness_binder_is_written_unnamed_and_restored_where_it_is_used() {
 #[test]
 fn a_witness_resolution_would_not_restore_is_written() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         pub let loud: Show(Nat) = Show { (n) => "n" };
         pub let subject(n: Nat) -> Str => Show/show(@Nat, use loud, n);
     "#;
@@ -401,7 +401,7 @@ fn a_witness_resolution_would_not_restore_is_written() {
 #[test]
 fn a_witness_resolution_restores_is_left_out() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         pub let subject(n: Nat) -> Str => Show/show(n);
     "#;
 

@@ -1,6 +1,6 @@
 -- `def`'s field lambda hands its record `e` on to `app`, which applies `e.0` at `n`, so the summary of `def`'s leading lambdas states `e.0(k)` alone, below `n`, as the applications of `e`'s field: `spin(c)` in the record `spin` hands `def` is graded below `n`, and `spin(0)` is `h(def(0, …), 0)`, which is `app(0, …)`, which is `spin(0)` again.
-use /std/{Nat};
-use /std/Bool/{False};
+use /std/{Nat}
+use /std/Bool/{False}
 
 let def(n: Nat, e: {(Nat) -> False}) -> {Nat, (Nat) -> False} =>
     (

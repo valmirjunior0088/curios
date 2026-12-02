@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_condition_guard_may_stand_before_a_bind_guard() {
     let source = r#"
-        use /std/{Bool, Nat, Option};
+        use /std/{Bool, Nat, Option}
         let pick(prefer_fresh : Bool, cached : Option(Nat), fresh : Nat) -> Nat =>
             match
             | prefer_fresh && fresh > 0 => fresh
@@ -23,7 +23,7 @@ fn a_condition_guard_may_stand_before_a_bind_guard() {
 #[test]
 fn the_first_arm_whose_guards_pass_is_taken() {
     let source = r#"
-        use /std/{Nat, Bytes, rand};
+        use /std/{Nat, Bytes, rand}
         let entry() -> /std/Io({}) =>
             let z = Bytes/length(rand/bytes(0)!);
             let n = Nat/add(z, 2);
@@ -45,7 +45,7 @@ fn the_first_arm_whose_guards_pass_is_taken() {
 #[test]
 fn a_match_with_no_head_of_only_a_default_takes_it() {
     let source = r#"
-        use /std/{Nat, Bytes, rand};
+        use /std/{Nat, Bytes, rand}
         let entry() -> /std/Io({}) =>
             let z = Bytes/length(rand/bytes(0)!);
             let result =
@@ -63,7 +63,7 @@ fn a_match_with_no_head_of_only_a_default_takes_it() {
 #[test]
 fn a_match_with_no_head_reads_its_arms_from_the_top() {
     let source = r#"
-        use /std/{Nat, Option, Bytes, rand};
+        use /std/{Nat, Option, Bytes, rand}
         let pick(x: Nat, o: Option(Nat)) -> Nat =>
             match
             | x == 0 => 0
@@ -87,7 +87,7 @@ fn a_match_with_no_head_reads_its_arms_from_the_top() {
 #[test]
 fn a_bind_guard_binds_where_its_pattern_matches_and_falls_through_where_it_misses() {
     let source = r#"
-        use /std/{Option, Nat, Bytes, rand};
+        use /std/{Option, Nat, Bytes, rand}
         let f(o : Option(Nat)) -> Nat =>
             match
             | some(x) = o => x + 10
@@ -106,7 +106,7 @@ fn a_bind_guard_binds_where_its_pattern_matches_and_falls_through_where_it_misse
 #[test]
 fn a_bind_guard_refutable_at_two_places_shares_one_fallthrough() {
     let source = r#"
-        use /std/{Option, List, Nat, Bytes, rand};
+        use /std/{Option, List, Nat, Bytes, rand}
         let f(o : Option(List(Nat))) -> Nat =>
             match
             | some([h, ..t]) = o => h + 1
@@ -129,7 +129,7 @@ fn a_bind_guard_refutable_at_two_places_shares_one_fallthrough() {
 #[test]
 fn the_arms_after_a_nested_bind_guard_are_typed_at_the_matchs_type() {
     let source = r#"
-        use /std/{Int, Option};
+        use /std/{Int, Option}
         let g(m : Option(Option(Int))) -> Int =>
             match | some(some(x)) = m => x | _ => 0 end;
         /std/print(Int/to_str(g(Option/some(Option/some(-7))) + g(Option/some(Option/none())) + g(Option/none())))
@@ -142,8 +142,8 @@ fn the_arms_after_a_nested_bind_guard_are_typed_at_the_matchs_type() {
 #[test]
 fn the_arms_after_a_failed_condition_learn_it_and_after_a_missed_bind_nothing() {
     let condition = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let learned(b: Bool) -> Nat =>
             match
             | b => 1
@@ -154,8 +154,8 @@ fn the_arms_after_a_failed_condition_learn_it_and_after_a_missed_bind_nothing() 
     assert_eq!(run(condition), b"0");
 
     let bind = r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
         let unlearned(b: Bool) -> Nat =>
             match
             | true = b => 1
@@ -176,7 +176,7 @@ fn the_arms_after_a_failed_condition_learn_it_and_after_a_missed_bind_nothing() 
 #[test]
 fn a_match_with_no_head_closes_a_program_in_each_arm() {
     let source = r#"
-        use /std/{Nat, print};
+        use /std/{Nat, print}
         let n: Nat = 3;
         match
         | n > 2 => print("big")

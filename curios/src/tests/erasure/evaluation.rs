@@ -6,8 +6,8 @@ use crate::test_support::*;
 #[test]
 fn proof_bound_as_a_statement_does_not_run_its_certificate() {
     let source = r#"
-        use /std/{Nat, Eq};
-        use /std/Nat/{le};
+        use /std/{Nat, Eq}
+        use /std/Nat/{le}
         let a : Nat = 6;
         let b : Nat = 7;
         let p : Eq()(a + (b - a), b) = le/add_sub_cancel(a, b, le/add_r(a, 1));
@@ -20,10 +20,10 @@ fn proof_bound_as_a_statement_does_not_run_its_certificate() {
 #[test]
 fn a_let_bound_proof_leaves_no_computation_behind() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc};
-        use /std/Bool/{True};
-        use /std/Nat/{le};
-        use /std/Bool/{Holds};
+        use /std/{Nat, List, Io, Proc}
+        use /std/Bool/{True}
+        use /std/Nat/{le}
+        use /std/Bool/{Holds}
         let use_it(a: Nat, b: Nat, _p: Holds(a <= b)) -> Nat => a + b;
         Io/bind(Proc/args(), (args) =>
             let n = List/length(args);
@@ -41,10 +41,10 @@ fn a_let_bound_proof_leaves_no_computation_behind() {
 #[test]
 fn a_top_level_proof_does_not_run_before_the_program() {
     let source = r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True};
-        use /std/Nat/{le};
-        use /std/Bool/{Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True}
+        use /std/Nat/{le}
+        use /std/Bool/{Holds}
         let p: Holds(300 <= 301) = le/trans(@300, @300, @301, le/refl(300), True/qed());
         print("ok")
         "#;
@@ -60,7 +60,7 @@ fn a_top_level_proof_does_not_run_before_the_program() {
 #[test]
 fn an_unused_total_value_leaves_no_computation_behind() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc};
+        use /std/{Nat, List, Io, Proc}
         let count(a: Nat, b: Nat) -> Nat =>
             match a | 0 => b | ap + 1 => count(ap, b + 1) end;
         Io/bind(Proc/args(), (args) =>
@@ -79,7 +79,7 @@ fn an_unused_total_value_leaves_no_computation_behind() {
 #[test]
 fn an_unused_partial_value_is_still_computed() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc};
+        use /std/{Nat, List, Io, Proc}
         let count(a: Nat, b: Nat) -> Nat =>
             match a | 0 => b | _ + 1 => count(a, b + 1) end;
         Io/bind(Proc/args(), (args) =>
@@ -98,8 +98,8 @@ fn an_unused_partial_value_is_still_computed() {
 #[test]
 fn proof_in_an_erased_position_is_not_evaluated() {
     let source = r#"
-        use /std/{Nat, Eq};
-        use /std/Nat/{le};
+        use /std/{Nat, Eq}
+        use /std/Nat/{le}
         let a : Nat = 6;
         let b : Nat = 7;
         let consume(x : Nat, y : Nat, p : Eq()(x + (y - x), y)) -> Nat => 42;
@@ -137,8 +137,8 @@ fn a_trivial_program_retains_none_of_the_parser_web() {
 fn an_unused_parser_built_through_a_witness_method_is_pruned() {
     let cps = cps_optm(
         r#"
-        use /std/{Parse, Bytes, Nat};
-        use /std/ops/{Monad};
+        use /std/{Parse, Bytes, Nat}
+        use /std/ops/{Monad}
         let unused: Parse(Bytes, Nat) =
             Monad/bind(Parse/pure(@Bytes, use _, @Nat, 7), (n: Nat) => Parse/pure(n + 1));
         /std/print("hi")
@@ -152,8 +152,8 @@ fn an_unused_parser_built_through_a_witness_method_is_pruned() {
 #[test]
 fn a_recursion_on_a_bound_is_fused_with_its_step() {
     let source = r#"
-        use /std/{Nat, List, Io, Proc};
-        use /std/Bool/{True};
+        use /std/{Nat, List, Io, Proc}
+        use /std/Bool/{True}
         let sum_to(n: Nat) -> Nat =>
             Nat/descend(
                 (k: Nat) => k,

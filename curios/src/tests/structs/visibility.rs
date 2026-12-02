@@ -6,9 +6,9 @@ use crate::test_support::*;
 #[test]
 fn struct_private_construction_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod Celsius
-            use /std/{Nat};
+            use /std/{Nat}
             pub struct Celsius : Type { Nat }
         end
         let c : Celsius/Celsius = Celsius/Celsius { 42 };
@@ -26,9 +26,9 @@ fn struct_private_construction_rejected() {
 #[test]
 fn struct_private_projection_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod Celsius
-            use /std/{Nat};
+            use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
         end
@@ -47,9 +47,9 @@ fn struct_private_projection_rejected() {
 #[test]
 fn pub_signature_exposing_private_sibling_is_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod M
-            use /std/{Nat};
+            use /std/{Nat}
             struct Secret : Type { Nat }
             pub let f(s : Secret) -> Nat => 1;
         end
@@ -67,13 +67,13 @@ fn pub_signature_exposing_private_sibling_is_rejected() {
 #[test]
 fn pub_signature_exposing_private_child_module_is_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod M
             mod Inner
-                use /std/{Nat};
+                use /std/{Nat}
                 pub struct T : pub Type { n : Nat }
             end
-            use Inner/{T};
+            use Inner/{T}
             pub let g(t : T) -> T => t;
         end
         /std/print("no")
@@ -92,9 +92,9 @@ fn pub_signature_exposing_private_child_module_is_rejected() {
 #[test]
 fn pub_concept_with_private_superclass_is_rejected() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         mod M
-            use /std/{Bool};
+            use /std/{Bool}
             concept Hidden(A : Type) : pub Type {
                 h(A) -> Bool
             }
@@ -117,9 +117,9 @@ fn pub_concept_with_private_superclass_is_rejected() {
 #[test]
 fn sealed_pub_concept_with_private_superclass_is_accepted() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         mod M
-            use /std/{Bool};
+            use /std/{Bool}
             concept Hidden(A : Type) : Type {
                 h(A) -> Bool
             }
@@ -138,7 +138,7 @@ fn sealed_pub_concept_with_private_superclass_is_accepted() {
 #[test]
 fn pub_inductive_with_private_payload_type_is_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod M
             induct Secret : Type
             | mk()
@@ -161,9 +161,9 @@ fn pub_inductive_with_private_payload_type_is_rejected() {
 #[test]
 fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
     let hidden = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod M
-            use /std/{Nat};
+            use /std/{Nat}
             struct Secret : pub Type { n : Nat }
             pub struct Opaque : Type { Secret }
             pub let mk() -> Opaque => Opaque { Secret { n = 1 } };
@@ -174,9 +174,9 @@ fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
     assert_eq!(run(hidden), b"ok");
 
     let exposed = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod M
-            use /std/{Nat};
+            use /std/{Nat}
             struct Secret : pub Type { n : Nat }
             pub struct Open : pub Type { s : Secret }
         end
@@ -193,13 +193,13 @@ fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
 #[test]
 fn struct_private_representation_open_in_descendant() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod Celsius
-            use /std/{Nat};
+            use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub mod Build
-                use /std/{Nat};
-                use /Celsius/{Celsius};
+                use /std/{Nat}
+                use /Celsius/{Celsius}
                 pub let of_nat(n : Nat) -> Celsius => Celsius { n };
                 pub let to_nat(c : Celsius) -> Nat => c.0;
             end
@@ -214,15 +214,15 @@ fn struct_private_representation_open_in_descendant() {
 #[test]
 fn struct_private_representation_closed_to_siblings() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         mod Owner
             pub mod Celsius
-                use /std/{Nat};
+                use /std/{Nat}
                 pub struct Celsius : Type { Nat }
             end
             pub mod Other
-                use /std/{Nat};
-                use /Owner/Celsius/{Celsius};
+                use /std/{Nat}
+                use /Owner/Celsius/{Celsius}
                 pub let of_nat(n : Nat) -> Celsius => Celsius { n };
             end
         end
@@ -240,17 +240,17 @@ fn struct_private_representation_closed_to_siblings() {
 #[test]
 fn opaque_inductive_is_eliminable_in_a_descendant() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         mod Flag
-            use /std/{Nat, Bool};
+            use /std/{Nat, Bool}
             pub induct Flag : Type
             | on()
             | off()
             end
             pub let on : Flag = Flag/on();
             pub mod Read
-                use /std/{Nat};
-                use /Flag/{Flag};
+                use /std/{Nat}
+                use /Flag/{Flag}
                 pub let to_nat(f : Flag) -> Nat =>
                     match f
                     | on() => 42
@@ -268,8 +268,8 @@ fn opaque_inductive_is_eliminable_in_a_descendant() {
 #[test]
 fn async_future_plumbing_is_not_reachable_from_user_code() {
     let source = r#"
-        use /std/{Nat, Box, Option};
-        use /std/Io/{Future};
+        use /std/{Nat, Box, Option}
+        use /std/Io/{Future}
         let _held(f: Future(Nat)) -> Box(Option(Nat)) => f.0;
         /std/print("no")
         "#;
@@ -286,11 +286,11 @@ fn async_future_plumbing_is_not_reachable_from_user_code() {
 fn a_sys_operation_the_library_does_not_name_is_out_of_reach() {
     for (source, module) in [
         (
-            "use /std/{Io};\nlet _x = Io/Io/advance;\n/std/print(\"no\")",
+            "use /std/{Io}\nlet _x = Io/Io/advance;\n/std/print(\"no\")",
             "Io",
         ),
         (
-            "use /std/{Flt};\nlet _x = Flt/Flt/ties_to_away/add;\n/std/print(\"no\")",
+            "use /std/{Flt}\nlet _x = Flt/Flt/ties_to_away/add;\n/std/print(\"no\")",
             "Flt",
         ),
     ] {
@@ -302,7 +302,7 @@ fn a_sys_operation_the_library_does_not_name_is_out_of_reach() {
     }
 
     let source = r#"
-        use /std/{Option, Nat, Io};
+        use /std/{Option, Nat, Io}
         let _x = Option/some(1);
         let _y: Io(Nat) = Io/pure(1);
         let _z = /std/Bool/True/qed();
@@ -315,8 +315,8 @@ fn a_sys_operation_the_library_does_not_name_is_out_of_reach() {
 #[test]
 fn a_public_signature_may_hold_a_string_literal_and_a_written_qed() {
     let source = r#"
-        use /std/{Eq};
-        use /std/Bool/{True};
+        use /std/{Eq}
+        use /std/Bool/{True}
         pub let same: Eq()("a", "a") = Eq/refl();
         pub let shown: Eq()(True/qed(), True/qed()) = Eq/refl();
         /std/print("held")

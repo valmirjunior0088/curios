@@ -4,9 +4,9 @@ use {crate::test_support::*, curios_common::fill};
 
 /// The names these programs use.
 const NAMES: &str = r#"
-use /std/{Nat, Bool, Str, List, Eq, print};
-use /std/Bool/{Holds, True};
-use /std/ops/{Eql};
+use /std/{Nat, Bool, Str, List, Eq, print}
+use /std/Bool/{Holds, True}
+use /std/ops/{Eql}
 "#;
 
 // --- `Eql/Lawful`: the laws of an equality, in a witness of their own. ---
@@ -198,7 +198,7 @@ fn a_payload_without_laws_is_reported_against_the_payload() {
 fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
     let report = error(&fill!(
         r#"${NAMES}
-        use /std/{Vec};
+        use /std/{Vec}
         struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }
         satisfy Eql(Sized) { eql(a, b) => a.len == b.len }
         satisfy Eql/Lawful(Sized) { .. }
@@ -216,8 +216,8 @@ fn laws_over_a_payload_two_values_read_at_two_types_are_refused_by_name() {
 
     let report = error(&fill!(
         r#"${NAMES}
-        use /std/{Vec, Ordering};
-        use /std/ops/{Cmp, Ord};
+        use /std/{Vec, Ordering}
+        use /std/ops/{Cmp, Ord}
         struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }
         satisfy Eql(Sized) { eql(a, b) => a.len == b.len }
         satisfy Cmp(Sized) { lt(a, b) => a.len < b.len, le(a, b) => a.len <= b.len }
@@ -289,9 +289,9 @@ fn laws_an_equality_breaks_are_refused_where_they_are_declared() {
 
 /// The names the programs over an order use, and functions that read each law of one at variables, where only the proof answers.
 const ORDERED: &str = r#"
-use /std/{Nat, Bool, Str, List, Eq, Ordering, print};
-use /std/Bool/{Holds, True};
-use /std/ops/{Cmp, Eql, Ord};
+use /std/{Nat, Bool, Str, List, Eq, Ordering, print}
+use /std/Bool/{Holds, True}
+use /std/ops/{Cmp, Eql, Ord}
 let flipped(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) =>
     Ord/Lawful/flips(a, b);
 let across(
@@ -658,10 +658,10 @@ fn laws_an_order_breaks_are_refused_where_they_are_declared() {
     let program = |ord: &str, flips: &str, carries: &str, tied: &str| {
         fill!(
             r#"
-            use /std/{Bool, Eq, print};
-            use /std/{Ordering};
-            use /std/Bool/{True};
-            use /std/ops/{Cmp, Eql, Ord};
+            use /std/{Bool, Eq, print}
+            use /std/{Ordering}
+            use /std/Bool/{True}
+            use /std/ops/{Cmp, Eql, Ord}
             induct Side: Type | left() | right() end
             satisfy Eql(Side) { .. }
             satisfy Eql/Lawful(Side) { .. }
@@ -751,9 +751,9 @@ fn laws_an_order_breaks_are_refused_where_they_are_declared() {
     let lawless = |laws: &str| {
         fill!(
             r#"
-            use /std/{Bool, Eq, print};
-            use /std/{Ordering};
-            use /std/ops/{Cmp, Eql, Ord};
+            use /std/{Bool, Eq, print}
+            use /std/{Ordering}
+            use /std/ops/{Cmp, Eql, Ord}
             induct Side: Type | left() | right() end
             satisfy Eql(Side) { .. }
             satisfy Eql/Lawful(Side) { .. }

@@ -18,7 +18,7 @@ fn a_function_into_a_proposition_is_discharged_before_eta() {
 fn a_function_into_a_type_is_not_discharged_uncompared() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let same(g : (Nat) -> Eq()(0, 0), h : (Nat) -> Eq()(0, 0)) -> Eq()(g, h) => Eq/refl();
 
@@ -49,7 +49,7 @@ fn hands_a_records_proof_component_to_irrelevance() {
 fn still_compares_a_records_relevant_component() {
     control(
         r#"
-        use /std/{Eq, Nat};
+        use /std/{Eq, Nat}
 
         let same(p : {Nat, Eq()(0, 0)}) -> Eq()(p, (p.0, p.1)) => Eq/refl();
 

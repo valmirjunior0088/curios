@@ -4,7 +4,7 @@ use crate::test_support::*;
 
 /// `pick`'s second arm, `(_, none())`, is written at two leaves of the match, `(some(_), none())` and `(none(), none())`, and reads only `n`: a sum of forty products of `n` modulo primes, each product reduced modulo `65537`. Its input is the count of the program's arguments plus seven, so each leaf is reached by a run.
 const SHARED: &str = r#"
-    use /std/{Nat, List, Option, Proc};
+    use /std/{Nat, List, Option, Proc}
     let half(n: Nat) -> Option(Nat) => match n % 2 | 0 => Option/some(n) | _ => Option/none() end;
     let third(n: Nat) -> Option(Nat) => match n % 3 | 0 => Option/some(n) | _ => Option/none() end;
     let pick(a: Option(Nat), b: Option(Nat), n: Nat) -> Nat =>
@@ -21,7 +21,7 @@ const SHARED: &str = r#"
 
 /// `pick`'s second arm binds `x` at two positions, `(some(x), none())` and `(none(), some(x))`, so its two leaves read two values: the sum of `SHARED`'s forty products, over `x`.
 const ALTERNATIVES: &str = r#"
-    use /std/{Nat, List, Option, Proc};
+    use /std/{Nat, List, Option, Proc}
     let half(n: Nat) -> Option(Nat) => match n % 2 | 0 => Option/some(n) | _ => Option/none() end;
     let third(n: Nat) -> Option(Nat) => match n % 3 | 0 => Option/some(n) | _ => Option/none() end;
     let pick(a: Option(Nat), b: Option(Nat), n: Nat) -> Nat =>

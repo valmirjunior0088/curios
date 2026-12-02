@@ -128,7 +128,6 @@ module.exports = grammar({
         "use",
         optional(field("path", $.path)),
         choice($.use_group, $.use_glob),
-        ";",
       ),
 
     // `/{` and `/*` are single tokens: after a path, a lone `/` would be read as one more segment.

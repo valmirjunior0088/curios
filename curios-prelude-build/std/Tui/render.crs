@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, Str, Bytes, List, Vec, Option};
-use /std/Tui/{Style, Glyph, Tile, Frame, View, Mode, ansi};
+use /std/{Nat, Bool, Str, Bytes, List, Vec, Option}
+use /std/Tui/{Style, Glyph, Tile, Frame, View, Mode, ansi}
 
 struct Pen: Type {
     out: Bytes,

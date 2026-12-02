@@ -1,25 +1,25 @@
 mod tests;
 
-pub use /sys/{let Flt};
+pub use /sys/{let Flt}
 pub use /sys/Flt/{add, sub, mul, div, fma, rem, min, max, eql, lt, gt, le, ge, neg, abs, sqrt,
     round, floor, ceil, trunc, nearest, copysign, to_nat, to_int, mantissa, exponent, to_le_bytes,
-    of_le_bytes};
+    of_le_bytes}
 
 --- IEEE 754's rounding directions.
 pub mod Rounding;
-pub use Rounding/{let Rounding};
+pub use Rounding/{let Rounding}
 
 --- IEEE 754's five exceptions, as a value.
 pub mod Exceptions;
-pub use Exceptions/{let Exceptions};
+pub use Exceptions/{let Exceptions}
 
 --- IEEE 754's ten classes.
 pub mod Class;
-pub use Class/{let Class};
+pub use Class/{let Class}
 
 --- IEEE 754's floating-point environment: the rounding direction and the raised exceptions, as a monad.
 pub mod Env;
-pub use Env/{let Env};
+pub use Env/{let Env}
 
 --- The operations that round, each in the direction its first argument names.
 pub mod rounded;
@@ -32,23 +32,23 @@ mod exact;
 
 --- What `Flt`'s own modules share and no program sees: a `pub` inside it reaches all of `Flt` and no further.
 mod internal;
-use internal/{Dyadic};
+use internal/{Dyadic}
 
 --- The terms §9.4's reductions add and multiply, read exactly.
 mod reduction;
 
 --- The shortest digits that read back as a float, and the digits a precision keeps, laid out as text.
 mod digits;
-use digits/{pow2, render, to_str_significant_in};
+use digits/{pow2, render, to_str_significant_in}
 
 --- The text a float is read from: the grammar `of_str`, `of_decimal` and `of_hex_str` read.
 mod grammar;
-use grammar/{of_decimal_in, of_str_in, of_hex_str_in};
+use grammar/{of_decimal_in, of_str_in, of_hex_str_in}
 
 use /std/{Nat, Byte, Int, Str, Char, Bool, Option, Bytes, List, Ordering, Show, Spell, Fmt, Hash,
-    Vec, Eq, prove};
-use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp};
-use /std/Bool/{True, Holds};
+    Vec, Eq, prove}
+use /std/ops/{Add, Sub, Mul, Div, Rem, Eql, Cmp}
+use /std/Bool/{True, Holds}
 
 --- That `b` is eight bytes long, decided.
 pub let EightBytes(b: Bytes) -> Prop =>

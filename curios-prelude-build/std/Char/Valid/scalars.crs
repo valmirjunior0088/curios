@@ -1,5 +1,5 @@
-use /std/{Nat, Bool};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Bool}
+use /std/Bool/{True, Holds}
 
 --- Whether every code from `min` to `max` is a scalar value: the range lies wholly below the surrogates, or wholly above them and at most `U+10FFFF`. For a single code it is `Char/Valid`.
 pub let scalars(min: Nat, max: Nat) -> Bool =>

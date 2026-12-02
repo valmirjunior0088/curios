@@ -1,5 +1,5 @@
-use /std/{Bool, Spell, Hash};
-use /std/ops/{Eql};
+use /std/{Bool, Spell, Hash}
+use /std/ops/{Eql}
 
 --- Which of IEEE 754's five exceptions an operation raised (§7), as a value: the exceptions an operation raises are computed beside its result rather than set in hidden state, so a type can say what raised them.
 pub struct Exceptions: pub Type {

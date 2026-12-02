@@ -1,6 +1,6 @@
-use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove};
-use /std/ops/{Ord};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove}
+use /std/ops/{Ord}
+use /std/Bool/{True, Holds}
 
 --- Whether `a` and `b` part at a byte where `a`'s is the smaller, neither running out before it.
 ---

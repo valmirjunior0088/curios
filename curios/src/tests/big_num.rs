@@ -40,7 +40,7 @@ fn flt_to_str_matches_rust_shortest_format() {
         .join(", ");
     let source = fill!(
         r#"
-        use /std/{Str, Flt, List};
+        use /std/{Str, Flt, List}
         /std/print(Str/join("|", [${array}]))
         "#,
         array
@@ -98,7 +98,7 @@ fn flt_of_str_matches_rust_parse() {
         .join(", ");
     let source = fill!(
         r#"
-        use /std/{Str, Flt, List, Option};
+        use /std/{Str, Flt, List, Option}
         /std/print(Str/join("|", [${array}]))
         "#,
         array

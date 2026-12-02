@@ -1,6 +1,6 @@
 -- Push, then read the first: one append and one indexed read of the first element per step, over a list that grows to N. The read falls in the part built before the step, so the node it meets has a child never flattened at every second step, and the read flattens it: where a flattening copies its whole run, the program's time grows with the square of N, and where it writes into the room the run's first piece left, it copies the elements appended since.
 -- N is read from the command line; output is N times the first element, 75, mod 1000003. `rope_push_peek.crs` is the control: the same appends and the same arithmetic, each read the element just appended.
-use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 let run(k: Nat, s: Nat, built: List(Nat), acc: Nat) -> Nat =>
     match k

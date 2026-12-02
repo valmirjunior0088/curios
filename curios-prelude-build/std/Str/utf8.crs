@@ -1,6 +1,6 @@
-use /std/{Byte, Bytes, Bool, Char, Eq, Nat, prove};
-use /std/Str/{Class, Scan};
-use /std/Bool/{True, Holds};
+use /std/{Byte, Bytes, Bool, Char, Eq, Nat, prove}
+use /std/Str/{Class, Scan}
+use /std/Bool/{True, Holds}
 
 --- What `c` begins.
 pub let classify(c: Byte) -> Class =>

@@ -2,7 +2,7 @@
 -- The digit-parsing rungs never leave the ASCII arm of `/std/Str/fold`, so the reads of a character's continuation bytes execute zero times there. This fixture walks 1-, 2-, 3- and 4-byte characters so those reads run once per continuation byte and their share is measurable rather than absent.
 -- The text is derived from the command line rather than written as a literal, so closed-term evaluation cannot fold the walk away.
 -- N is read from the command line so the loop survives constant folding; output stays bounded well inside i31.
-use /std/{Str, Char, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+use /std/{Str, Char, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 let loop(k: Nat, text: Str, acc: Nat) -> Nat =>
     match k

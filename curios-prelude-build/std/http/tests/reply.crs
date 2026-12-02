@@ -1,6 +1,6 @@
 -- A reply as a client reads it: the head, the framing its fields and the request's method state, and the body.
-use /std/{Str, Bytes, Nat, Option, Result, Test};
-use /std/http/{Method, Response, Limits, Refusal, Field};
+use /std/{Str, Bytes, Nat, Option, Result, Test}
+use /std/http/{Method, Response, Limits, Refusal, Field}
 
 let read(method: Method, s: Str) -> Result(Refusal, Response) =>
     Response/of_bytes(Limits/client, method, Str/to_bytes(s));

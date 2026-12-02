@@ -20,7 +20,7 @@ fn the_description_schedules_every_rung() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Test};
+        use /std/{Nat, Str, Io, Test}
         let double(n: Nat) -> Nat => n * 2;
         test a_bool => Test/assert("one and one are two", 1 + 1 == 2);
         test doubling => Test/equal(double(21), 42);
@@ -44,7 +44,7 @@ fn try_runs_a_fallible_action_and_fails_with_the_error_shown() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Try, Path, fs, Test};
+        use /std/{Nat, Str, Io, Try, Path, fs, Test}
         let exists() -> Try(Io, Io/Error, Test({})) =>
             let here = fs/exists(Path/of_str("data"))!;
             Try/pure(Test/assert("the file is absent", here == false));
@@ -65,7 +65,7 @@ fn an_index_argument_selects_one_test() {
     // The runner's protocol: argv[1] names the test to run, which reports what it found and writes nothing of it, since whoever selected it names it, says how it ended and presents what it found. An index the program does not hold is reported as a failure naming it, so a run that reports nothing is one that held.
     let (module, foreigns) = test_program(
         r#"
-        use /std/{Nat, Test};
+        use /std/{Nat, Test}
         test first => Test/assert("the first test holds", true);
         test second => Test/equal(1 + 1, 3);
         ()
@@ -113,7 +113,7 @@ fn spelled_strings_are_quoted_and_escaped() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Str, Test};
+        use /std/{Str, Test}
         test newline => Test/equal("a\n", "a");
         ()
         "#
@@ -128,7 +128,7 @@ fn a_conjunction_takes_the_weakest_rung_and_reports_every_failure() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Test};
+        use /std/{Nat, Str, Io, Test}
         let counter() -> Test({}) =>
             let _ = /std/print("performed\n")!;
             Test/assert("the counter ran", true);
@@ -150,7 +150,7 @@ fn a_failure_is_reported_under_every_step_that_reached_it() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Test};
+        use /std/{Nat, Test}
         test nested =>
             Test/step("parsing", Test/step("headers", Test/all([Test/equal(1, 1), Test/equal(2, 3)])));
         ()
@@ -166,7 +166,7 @@ fn a_declared_test_applied_to_a_table_is_one_test() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, List, Io, Test};
+        use /std/{Nat, Str, List, Io, Test}
         let add_commutes(n: Nat, m: Nat) -> Test({}) =>
             Test/assert("addition commutes", n + m == m + n);
         let small(n: Nat) -> Test({}) =>
@@ -188,7 +188,7 @@ fn a_description_is_matched_only_by_its_own_module() {
     // `Test`'s representation is private to `/std/Test`: a consumer builds descriptions through the combinators and cannot eliminate one.
     let report = error(
         r#"
-        use /std/{Io, Test};
+        use /std/{Io, Test}
         let t: Test({}) = Test/assert("it holds", true);
         match t | success(_) => /std/print("leaked\n") | _ => /std/print("hidden\n") end
         "#,
@@ -203,7 +203,7 @@ fn a_description_is_matched_only_by_its_own_module() {
 fn numerals_and_booleans_spell_as_their_literals() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Int, Bool, Str, Io, Spell, print};
+        use /std/{Nat, Int, Bool, Str, Io, Spell, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let i: Int = 3;
         let entry() -> /std/Io({}) =>
@@ -225,7 +225,7 @@ fn numerals_and_booleans_spell_as_their_literals() {
 fn floats_and_their_non_finite_values_spell_as_literals() {
     assert_eq!(
         run(r#"
-        use /std/{Flt, Str, Io, Spell, print};
+        use /std/{Flt, Str, Io, Spell, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(2.5))!;
@@ -251,7 +251,7 @@ fn floats_and_their_non_finite_values_spell_as_literals() {
 fn text_spells_quoted_and_escaped() {
     assert_eq!(
         run(r#"
-        use /std/{Char, Str, Io, Spell, print};
+        use /std/{Char, Str, Io, Spell, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let entry() -> /std/Io({}) =>
             let _ = line(Spell/spell('c'))!;
@@ -268,7 +268,7 @@ fn text_spells_quoted_and_escaped() {
 fn sequences_spell_as_their_bracketed_literals() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Bytes, List, Io, Spell, print};
+        use /std/{Nat, Str, Bytes, List, Io, Spell, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(0x[72, 255]))!;
@@ -285,7 +285,7 @@ fn structural_values_spell_as_type_qualified_constructor_paths() {
     // The declaration lives at `/sys/Option`, while its derived spelling is `Option/some`, through the public facade.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Option, Result, Ordering, Io, Spell, print};
+        use /std/{Nat, Str, Option, Result, Ordering, Io, Spell, print}
         let line(s: Str) -> Io({}) => print(Str/concat(s, "\n"));
         let entry() -> /std/Io({}) =>
             let _ = line(Spell/spell(Option/some(3)))!;
@@ -305,7 +305,7 @@ fn a_structural_fixture_compares_and_spells() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Option, Test};
+        use /std/{Nat, Option, Test}
         test options => Test/equal(Option/some(3), Option/some(4));
         ()
         "#
@@ -319,7 +319,7 @@ fn a_test_declaration_compiles_beside_the_entry() {
     // A `test` declaration is an ordinary definition of kind `Test` — the program's authored entry still runs, and the unreferenced test rides through elaboration, certification and erasure without disturbing it.
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Io, Test};
+        use /std/{Nat, Str, Io, Test}
         test the_answer_holds =>
             Test/assert("the answer holds", 42 == 42);
         /std/print("ran\n")
@@ -333,7 +333,7 @@ fn a_test_body_is_checked_against_the_description_type() {
     // The declared type is `() -> /std/Test({})` whatever the body: a `Nat` body is a type error at the declaration, not a value the runner later chokes on.
     let error = tests_error(
         r#"
-        use /std/{Nat, Str, Io, Test};
+        use /std/{Nat, Str, Io, Test}
         test nope =>
             42;
         /std/print("ran\n")
@@ -346,7 +346,7 @@ fn a_test_body_is_checked_against_the_description_type() {
 #[test]
 fn a_test_program_is_judged_and_a_build_holds_none_of_its_tests() {
     let source = r#"
-        use /std/{Nat, List, Test};
+        use /std/{Nat, List, Test}
         test judged =>
             let r(n: Nat) -> Nat =>
                 match n
@@ -373,7 +373,7 @@ fn a_test_body_sequences_assertions_and_lifted_io() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Io, Test, print};
+        use /std/{Nat, Io, Test, print}
         test t =>
             let n = Test/pure(21)!;
             let _ = Test/assert("twenty-one doubles to forty-two", n * 2 == 42)!;
@@ -403,9 +403,9 @@ fn declared_tests_schedule_through_the_synthesized_tail() {
     assert_eq!(
         run_tests_program(
             r#"
-        use /std/{Nat, Str, Io, Eq, Test};
+        use /std/{Nat, Str, Io, Eq, Test}
         mod checks
-            use /std/{Nat, Test};
+            use /std/{Nat, Test}
             test addition_holds => Test/assert("one and one are two", 1 + 1 == 2);
         end
         test the_answer_holds => Test/assert("twenty-one doubled is forty-two", 21 * 2 == 42);
@@ -428,18 +428,18 @@ fn a_unit_with_no_tests_builds_no_program() {
 fn a_selection_schedules_the_tests_at_or_under_any_of_its_prefixes() {
     // A whole segment at a time: `/Map` selects `/Map` and what is under it, and never `/MapBuilder`. What the tail does not schedule is still declared, and each prefix that selects nothing is named, for a selection meeting nothing to be refused with the paths nearest it.
     let entrypoint = r#"
-        use /std/{Test};
+        use /std/{Test}
         test Map => Test/assert("it holds", true);
         mod Map
-            use /std/{Test};
+            use /std/{Test}
             test inner => Test/assert("it holds", true);
         end
         mod MapBuilder
-            use /std/{Test};
+            use /std/{Test}
             test beside => Test/assert("it holds", true);
         end
         mod Set
-            use /std/{Test};
+            use /std/{Test}
             test member => Test/assert("it holds", true);
         end
         ()
@@ -505,7 +505,7 @@ fn a_selection_schedules_the_tests_at_or_under_any_of_its_prefixes() {
 fn the_ordinary_program_holds_no_test_the_test_program_keeps() {
     // The same unit compiles to two programs: the ordinary one is built and holds none of its tests, and the test program's is tested and its tail references every one, which is what keeps them.
     let source = r#"
-        use /std/{Nat, Str, Io, Test};
+        use /std/{Nat, Str, Io, Test}
         test the_answer_holds => Test/assert("the answer holds", 42 == 42);
         /std/print("ran\n")
         "#;
@@ -521,7 +521,7 @@ fn a_test_program_schedules_only_the_tested_units_tests() {
         unit.insert_root(
             prefix,
             RootKind::Ordinary,
-            format!("use /std/{{Test}};\n\ntest {test} =>\n    Test/assert(\"it holds\", true);\n")
+            format!("use /std/{{Test}}\n\ntest {test} =>\n    Test/assert(\"it holds\", true);\n")
                 .parse()
                 .expect("the unit parses"),
         );
@@ -549,10 +549,9 @@ fn a_test_program_schedules_only_the_tested_units_tests() {
         ["/library/the_library_holds"]
     );
 
-    let program =
-        "use /std/{Test};\ntest the_program_holds => Test/assert(\"it holds\", true);\n()"
-            .parse::<Entrypoint>()
-            .expect("the program parses");
+    let program = "use /std/{Test}\ntest the_program_holds => Test/assert(\"it holds\", true);\n()"
+        .parse::<Entrypoint>()
+        .expect("the program parses");
     let built = [
         unit("dependency", "the_dependency_holds"),
         unit("library", "the_library_holds"),
@@ -568,7 +567,7 @@ fn a_test_program_schedules_only_the_tested_units_tests() {
 fn a_test_that_waits_on_nothing_exits_one_beside_the_deadlock_line() {
     let (module, foreigns) = test_program(
         r#"
-        use /std/{Io, Test};
+        use /std/{Io, Test}
         test waits_forever =>
             let _ = Io/select(@{}, [])!;
             Test/pure(());
@@ -591,7 +590,7 @@ fn a_test_that_waits_on_nothing_exits_one_beside_the_deadlock_line() {
 #[test]
 fn a_test_compilation_names_the_runner_no_more_than_a_build_does() {
     let source = r#"
-        use /std/{Io, Test};
+        use /std/{Io, Test}
         let schedule() -> Io({}) => /test/main([]);
         test holds => Test/pure(());
         ()

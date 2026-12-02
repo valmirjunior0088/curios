@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, Str, Bytes, List, Byte, Fmt};
-use /std/Tui/{Color, Style, Mode};
+use /std/{Nat, Bool, Str, Bytes, List, Byte, Fmt}
+use /std/Tui/{Color, Style, Mode}
 
 --- `ESC [` and `body`.
 pub let csi(body: Str) -> Bytes =>

@@ -102,7 +102,7 @@ fn every_goal_is_its_own_record_at_its_own_occurrence() {
 /// A lint is a record of its own severity, located at the word it is about, rendered as any report is.
 #[test]
 fn a_lint_is_its_own_record_at_the_word() {
-    let reports = of("use /std/{Bool};\n/std/print(\"\")");
+    let reports = of("use /std/{Bool}\n/std/print(\"\")");
     let [report] = reports.as_slice() else {
         panic!("one lint, got {reports:?}");
     };
@@ -123,11 +123,11 @@ fn a_lint_is_its_own_record_at_the_word() {
 /// The lowering decides a lint, so a program that lowers reports its lints beside whatever elaboration then said — after it, since the verdict is what a reader acts on first.
 #[test]
 fn lints_are_reported_after_a_goal_and_after_an_error() {
-    let reports = of("use /std/{Bool};\nlet _m : /std/Nat = ?;\n/std/print(\"\")");
+    let reports = of("use /std/{Bool}\nlet _m : /std/Nat = ?;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Goal, Severity::Lint]);
 
-    let reports = of("use /std/{Bool};\nlet _m : /std/Nat = true;\n/std/print(\"\")");
+    let reports = of("use /std/{Bool}\nlet _m : /std/Nat = true;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Error, Severity::Lint]);
 }
@@ -135,7 +135,7 @@ fn lints_are_reported_after_a_goal_and_after_an_error() {
 /// A binder only a proof the elaborator wrote reads is used: `p` is read by the proof `prove` stands for and `q` by nothing, and that holds beside an error elsewhere as beside none.
 #[test]
 fn a_binder_only_a_proof_the_elaborator_wrote_reads_is_not_reported() {
-    let credited = "use /std/{Nat, prove}; use /std/Bool/{Holds};\nlet _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => prove();\n";
+    let credited = "use /std/{Nat, prove} use /std/Bool/{Holds}\nlet _f(i: Nat, n: Nat, p: Holds(i < n), q: Holds(i < 3)) -> Holds(i <= n) => prove();\n";
     let lints = |source: &str| {
         of(source)
             .into_iter()
@@ -164,7 +164,7 @@ fn a_telescopes_binder_nothing_reads_is_not_reported() {
 /// A program that does not lower has nothing to read lints off: the error alone.
 #[test]
 fn a_program_that_does_not_lower_reports_the_error_alone() {
-    let reports = of("use /std/{Nope};\nlet x : /std/Nat = 1;\n/std/print(\"\")");
+    let reports = of("use /std/{Nope}\nlet x : /std/Nat = 1;\n/std/print(\"\")");
     let severities = reports.iter().map(|r| r.severity).collect::<Vec<_>>();
     assert_eq!(severities, [Severity::Error]);
 }
@@ -176,7 +176,7 @@ fn a_library_reports_its_own_lints() {
     write(
         &root,
         "b/lib.crs",
-        "use /std/{Nat, Bool};\n\npub let one : Nat = 1;\n",
+        "use /std/{Nat, Bool}\n\npub let one : Nat = 1;\n",
     );
     let diagnostics = diagnostics(
         DEFAULT_BUDGET,
@@ -206,7 +206,7 @@ fn a_refused_library_reports_its_lints_beside_the_refusal() {
     write(
         &root,
         "b/lib.crs",
-        "use /std/{Nat, Bool};\n\npub let one : Nat = \"a\";\n",
+        "use /std/{Nat, Bool}\n\npub let one : Nat = \"a\";\n",
     );
     let diagnostics = diagnostics(
         DEFAULT_BUDGET,
@@ -242,7 +242,7 @@ fn a_library_reports_an_ill_typed_test_without_compiling_a_tail() {
     write(
         &root,
         "b/lib.crs",
-        "use /std/{Test};\n\ntest broken =>\n    Test/assert(\"it holds\", \"no\");\n",
+        "use /std/{Test}\n\ntest broken =>\n    Test/assert(\"it holds\", \"no\");\n",
     );
     let diagnostics = diagnostics(
         DEFAULT_BUDGET,
@@ -301,7 +301,7 @@ fn a_goal_beside_a_refusal_keeps_its_goal_severity() {
 #[test]
 fn a_withheld_witness_leaves_its_consumers_silent() {
     let reports = of(concat!(
-        "use /std/{Nat, Show, Str};\n\n",
+        "use /std/{Nat, Show, Str}\n\n",
         "pub struct Meters: pub Type { Nat }\n\n",
         "pub let label(m: Meters) -> Str => ;\n\n",
         "satisfy Show(Meters) {\n    show(m) => label(m),\n}\n\n",

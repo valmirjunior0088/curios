@@ -1,6 +1,6 @@
 -- `loops(true)` is the negation of itself: it calls itself inside a lambda handed to `make`, which calls the lambda through `keep`, a use `make`'s summary states nothing of. `make`'s record is handed to `read`, which reads a field of it and applies nothing, and the lambda is then walked as applied nowhere, so the recursion in it is never counted and `loops` is taken as total. `case` rewrites `loops(c)` at a `c` that holds, `step` states `loops(c)` equal to its negation, and `no` refutes that.
-use /std/{Eq, Nat, Bool};
-use /std/Bool/{True, False, Holds, xor};
+use /std/{Eq, Nat, Bool}
+use /std/Bool/{True, False, Holds, xor}
 
 struct Held: Type {
     value: Bool,

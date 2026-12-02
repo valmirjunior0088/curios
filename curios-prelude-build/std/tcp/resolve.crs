@@ -1,5 +1,5 @@
-use /std/{Str, Nat, Bytes, Try, Io};
-use /std/internal/{Status};
+use /std/{Str, Nat, Bytes, Try, Io}
+use /std/internal/{Status}
 
 --- Look this host and port up: `ok` beside every address found, or the status of the failure. The host answers it later, so the call suspends while the lookup runs.
 foreign dns_lookup(Bytes, Nat) -> {status: Nat, addresses: List(Bytes)};

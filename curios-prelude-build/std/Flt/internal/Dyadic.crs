@@ -1,6 +1,6 @@
-use /std/{Flt, Nat, Int, Bool, Option, Str, Show, Spell, Fmt};
-use /std/ops/{Add, Sub, Mul, Eql};
-use /std/Flt/{Rounding, exact};
+use /std/{Flt, Nat, Int, Bool, Option, Str, Show, Spell, Fmt}
+use /std/ops/{Add, Sub, Mul, Eql}
+use /std/Flt/{Rounding, exact}
 
 --- A dyadic rational, `mantissa · 2^exponent`. Every finite float's exact value is one, and so is every sum, difference and product of them, so the arithmetic here never rounds; `to_flt` is the one way back to a float.
 ---

@@ -1,4 +1,4 @@
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 -- Values newest on top. Taking the top leaves the queue no reference to it, where the rest of a `List` is a window that keeps the whole payload it was cut from.
 induct Stack(A: Type): Type

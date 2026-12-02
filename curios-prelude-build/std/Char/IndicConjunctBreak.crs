@@ -1,7 +1,7 @@
-use /std/{Nat, List, Char, Spell};
-use /std/ops/{Eql};
-use /std/Char/{unicode};
-use /std/Bool/{True, Holds};
+use /std/{Nat, List, Char, Spell}
+use /std/ops/{Eql}
+use /std/Char/{unicode}
+use /std/Bool/{True, Holds}
 
 --- A character's `Indic_Conjunct_Break` class: what rule GB9c of UAX #29 reads to keep a conjunct in one cluster.
 pub induct IndicConjunctBreak: pub Type
@@ -15,7 +15,7 @@ pub induct IndicConjunctBreak: pub Type
 | extend()
 end
 
-pub use IndicConjunctBreak/*;
+pub use IndicConjunctBreak/*
 
 satisfy Eql(IndicConjunctBreak) {
     ..

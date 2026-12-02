@@ -7,7 +7,7 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 fn a_proposition_may_not_carry_informative_fields() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Bad : pub Prop {
             value : Eq()(0, 0)
@@ -26,8 +26,8 @@ fn a_proposition_may_not_carry_informative_fields() {
     });
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         struct Hid : pub Type { @n : Nat, Holds(n == n) }
 
@@ -50,8 +50,8 @@ fn a_proposition_may_not_carry_informative_fields() {
 fn a_proposition_concept_may_not_carry_informative_methods() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         concept Bad(A : Type) : pub Prop {
             get(A) -> True,
@@ -72,7 +72,7 @@ fn a_proposition_concept_may_not_carry_informative_methods() {
 fn a_proposition_concept_may_not_carry_an_informative_superclass() {
     control(
         r#"
-        use /std/{Show};
+        use /std/{Show}
 
         concept Carry(A : Type) : pub Type {
             use Show(A),
@@ -95,7 +95,7 @@ fn a_proposition_concept_may_not_carry_an_informative_superclass() {
 fn a_proposition_may_not_carry_a_type_field() {
     control(
         r#"
-        use /std/{Eq};
+        use /std/{Eq}
 
         struct Bad : pub Prop {
             carried : Eq()(0, 0)
@@ -122,8 +122,8 @@ fn a_proposition_may_not_carry_a_type_field() {
 fn a_list_of_proofs_is_not_a_proposition() {
     control(
         r#"
-        use /std/{List, Option};
-        use /std/Bool/{True};
+        use /std/{List, Option}
+        use /std/Bool/{True}
 
         induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
 
@@ -174,7 +174,7 @@ fn a_record_of_propositions_is_a_proposition() {
 fn the_empty_record_is_not_a_proposition() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Holder : pub Prop {
             field : {Eq()(0, 0), Eq()(1, 1)}
@@ -201,7 +201,7 @@ fn a_function_into_a_proposition_is_a_proposition() {
 fn a_function_into_a_type_is_not_a_proposition() {
     control(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Holder : pub Prop {
             field : (A : Type) -> Eq()(0, 0)
@@ -225,8 +225,8 @@ fn a_function_into_a_type_is_not_a_proposition() {
 fn a_declaration_into_prop_may_not_hand_a_relevant_value_back() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq};
-        use /std/Bool/{True};
+        use /std/{Nat, Bool, Eq}
+        use /std/Bool/{True}
 
         pub let P(b : Bool) -> Prop =>
             match b
@@ -258,7 +258,7 @@ fn a_declaration_into_prop_may_not_hand_a_relevant_value_back() {
 fn a_payload_quantifying_over_its_own_propositions_sort_is_refused() {
     control(
         r#"
-        use /std/Bool/{True, False};
+        use /std/Bool/{True, False}
 
         induct Bad: Prop
         | c(f: (A: Prop) -> (A) -> A)
@@ -284,8 +284,8 @@ fn a_payload_quantifying_over_its_own_propositions_sort_is_refused() {
 fn a_large_payload_pinned_by_an_index_is_refused() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct I: (f: (A: Type) -> (A) -> A) -> Type
         | c(@f: (A: Type) -> (A) -> A): (f)
@@ -312,7 +312,7 @@ fn a_large_payload_pinned_by_an_index_is_refused() {
 fn a_proof_payload_of_a_data_family_counts_at_its_level() {
     control(
         r#"
-        use /std/Bool/{True, False};
+        use /std/Bool/{True, False}
 
         induct T: Type
         | c(f: (A: Prop) -> (A) -> A)
@@ -351,8 +351,8 @@ fn a_proposition_holding_a_polymorphic_proof_is_admitted_at_its_level() {
 fn a_struct_proposition_quantifying_over_its_own_sort_is_refused() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True, False};
+        use /std/{Nat}
+        use /std/Bool/{True, False}
 
         struct Bad: Prop
         { f: (A: Prop) -> (A) -> A }

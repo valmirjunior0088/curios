@@ -199,7 +199,7 @@ fn an_interior_comment_survives_and_forces_a_break() {
 /// A comment between two items is no blank line: what stacks around it stays stacked.
 #[test]
 fn a_comment_between_two_uses_does_not_part_them() {
-    let source = "use /std/{Nat};\n-- why\nuse /std/{Bool};\n\nlet n: Nat =\n    1;\n\nn\n";
+    let source = "use /std/{Nat}\n-- why\nuse /std/{Bool}\n\nlet n: Nat =\n    1;\n\nn\n";
     assert_eq!(formatted(source), source);
 }
 

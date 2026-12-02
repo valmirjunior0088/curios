@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_run_matches_the_lists_it_spells() {
     let source = r#"
-        use /std/{List, Nat, Str};
+        use /std/{List, Nat, Str}
         let shape(l: List(Nat)) -> Nat =>
             match l
             | [] => 0
@@ -24,7 +24,7 @@ fn a_run_matches_the_lists_it_spells() {
 #[test]
 fn an_element_is_taken_apart_as_a_payload_is() {
     let source = r#"
-        use /std/{List, Nat, Option, Str};
+        use /std/{List, Nat, Option, Str}
         let present(l: List(Option(Nat))) -> List(Nat) =>
             match l
             | [] => []
@@ -41,7 +41,7 @@ fn an_element_is_taken_apart_as_a_payload_is() {
 #[test]
 fn a_natural_element_splits_as_induction() {
     let source = r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         let zeros(l: List(Nat)) -> Nat =>
             match l
             | [] => 0
@@ -58,7 +58,7 @@ fn a_natural_element_splits_as_induction() {
 #[test]
 fn a_run_of_one_is_an_exception_to_an_open_run() {
     let source = r#"
-        use /std/{List, Nat, Option};
+        use /std/{List, Nat, Option}
         let last(l: List(Nat)) -> Option(Nat) =>
             match l
             | [] => Option/none()
@@ -75,7 +75,7 @@ fn a_run_of_one_is_an_exception_to_an_open_run() {
 #[test]
 fn a_rest_two_elements_down_is_smaller_than_the_list() {
     let source = r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         let pairs(l: List(Nat)) -> Nat =>
             match l
             | [a, b, ..rest] => a * b + pairs(rest)
@@ -91,7 +91,7 @@ fn a_rest_two_elements_down_is_smaller_than_the_list() {
 #[test]
 fn two_runs_that_meet_are_refused_at_the_run_they_share() {
     let source = r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         let f(l: List(Nat)) -> Nat =>
             match l
             | [0, .._] => 0
@@ -112,7 +112,7 @@ fn two_runs_that_meet_are_refused_at_the_run_they_share() {
 #[test]
 fn a_closed_run_an_open_one_covers_is_unreachable() {
     let source = r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
         let f(l: List(Nat)) -> Nat =>
             match l
             | [a, .._] => a
@@ -135,7 +135,7 @@ fn a_run_no_arm_matches_is_reported_as_a_run() {
     for (source, missing) in [
         (
             r#"
-            use /std/{List, Nat};
+            use /std/{List, Nat}
             let f(l: List(Nat)) -> Nat =>
                 match l
                 | [] => 0
@@ -147,7 +147,7 @@ fn a_run_no_arm_matches_is_reported_as_a_run() {
         ),
         (
             r#"
-            use /std/{List, Nat, Option};
+            use /std/{List, Nat, Option}
             let f(l: List(Option(Nat))) -> Nat =>
                 match l
                 | [] => 0
@@ -167,7 +167,7 @@ fn a_run_no_arm_matches_is_reported_as_a_run() {
 #[test]
 fn a_run_takes_guards_alternatives_and_a_bind() {
     let source = r#"
-        use /std/{List, Nat, Str};
+        use /std/{List, Nat, Str}
         let gap(l: List(Nat)) -> Nat =>
             match l
             | [a, b], a < b => b - a
@@ -189,7 +189,7 @@ fn a_run_takes_guards_alternatives_and_a_bind() {
 #[test]
 fn a_packed_run_reads_its_bytes_from_the_front() {
     let source = r#"
-        use /std/{Byte, Bytes, Nat};
+        use /std/{Byte, Bytes, Nat}
         let second(b: Bytes) -> Nat =>
             match b
             | 0x[_, s, .._] => Byte/to_nat(s)

@@ -180,7 +180,7 @@ fn a_facade_re_export_keeps_the_private_module_it_reaches_into() {
         lints(
             r#"
         pub mod Api
-            pub use /Impl/{f};
+            pub use /Impl/{f}
         end
         mod Impl
             pub let f : Type = Type;

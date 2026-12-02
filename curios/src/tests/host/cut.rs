@@ -19,7 +19,7 @@ const PASSES: usize = 16;
 fn raced(imports: &str, action: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, List, Try, Io, Proc, print};
+        use /std/{Nat, List, Try, Io, Proc, print}
         ${imports}
         let action() -> Try(Io, Io/Error, {}) =>
             ${action};
@@ -77,7 +77,7 @@ fn swept(imports: &str, action: &str, host: impl Fn() -> MockHostBuilder, ends: 
 #[test]
 fn a_file_is_closed() {
     swept(
-        "use /std/{File, Path};",
+        "use /std/{File, Path}",
         &opening(r#"File/open(s, Path/of_str("data.txt"), File/Mode/read())"#),
         || MockHost::builder().files([("data.txt", "x")]),
         true,
@@ -88,7 +88,7 @@ fn a_file_is_closed() {
 #[test]
 fn a_file_opened_into_a_scope_that_has_ended_is_closed() {
     swept(
-        "use /std/{File, Path};",
+        "use /std/{File, Path}",
         r#"
             let ended = Try/scope((s) => Try/pure(s))!;
             let _ = File/open(ended, Path/of_str("data.txt"), File/Mode/read())!;
@@ -102,7 +102,7 @@ fn a_file_opened_into_a_scope_that_has_ended_is_closed() {
 #[test]
 fn a_terminal_is_closed() {
     swept(
-        "use /std/{Tty};",
+        "use /std/{Tty}",
         &opening("Tty/open(s)"),
         || MockHost::builder().tty_size(80, 24),
         true,
@@ -112,7 +112,7 @@ fn a_terminal_is_closed() {
 #[test]
 fn a_connection_is_closed() {
     swept(
-        "use /std/tcp/{Socket};",
+        "use /std/tcp/{Socket}",
         &opening(r#"Socket/connect(s, "example.com", 80)"#),
         || MockHost::builder().net([("example.com:80", "pong")]),
         true,
@@ -123,7 +123,7 @@ fn a_connection_is_closed() {
 #[test]
 fn a_connection_that_waits_at_each_step_is_closed() {
     swept(
-        "use /std/tcp/{Socket};",
+        "use /std/tcp/{Socket}",
         &opening(r#"Socket/connect(s, "example.com", 80)"#),
         || {
             MockHost::builder()
@@ -138,8 +138,8 @@ fn a_connection_that_waits_at_each_step_is_closed() {
 
 /// A connection made in a scope that answers at once, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the scope wherever it waits by then.
 const CONNECTION_CUT: &str = r#"
-    use /std/{Nat, List, Try, Io, Proc};
-    use /std/tcp/{Socket};
+    use /std/{Nat, List, Try, Io, Proc}
+    use /std/tcp/{Socket}
     let connected() -> Io({}) =>
         Io/bind(
             Try/run(Try/scope((s) => Try/bind(Socket/connect(s, "example.com", 80), (_) => Try/pure(())))),
@@ -188,7 +188,7 @@ fn a_connection_whose_courtesy_is_cut_is_still_closed() {
 #[test]
 fn a_tls_connection_is_closed() {
     swept(
-        "use /std/tcp/{Socket};",
+        "use /std/tcp/{Socket}",
         &opening(r#"Socket/connect_tls(s, "secure.example", 443)"#),
         || MockHost::builder().net([("secure.example:443", "pong")]),
         true,
@@ -198,7 +198,7 @@ fn a_tls_connection_is_closed() {
 #[test]
 fn a_listener_is_closed() {
     swept(
-        "use /std/tcp/{Listener};",
+        "use /std/tcp/{Listener}",
         &opening(r#"Listener/listen(s, "0.0.0.0", 8080)"#),
         MockHost::builder,
         true,
@@ -208,7 +208,7 @@ fn a_listener_is_closed() {
 #[test]
 fn an_accepted_connection_is_closed() {
     swept(
-        "use /std/tcp/{Listener};",
+        "use /std/tcp/{Listener}",
         &opening(r#"Try/bind(Listener/listen(s, "0.0.0.0", 8080), (l) => Listener/accept(s, l))"#),
         || MockHost::builder().inbound(["ping"]),
         true,
@@ -219,7 +219,7 @@ fn an_accepted_connection_is_closed() {
 #[test]
 fn served_connections_are_closed() {
     swept(
-        "use /std/tcp/{Listener};",
+        "use /std/tcp/{Listener}",
         r#"Listener/serve("0.0.0.0", 8080, (_) => Io/bind(Io/yield(), (()) => Io/yield()))"#,
         || MockHost::builder().inbound(["ping", "pong"]),
         true,
@@ -228,9 +228,9 @@ fn served_connections_are_closed() {
 
 /// A server over `serve` whose handler waits an hour, beside a branch that yields a pass for each argument after the program's name and then answers, which drops the server wherever it waits by then.
 const SERVER_CUT: &str = r#"
-    use /std/{Nat, List, Try, Io, Proc};
-    use /std/tcp/{Listener, Socket};
-    use /std/time/{Duration};
+    use /std/{Nat, List, Try, Io, Proc}
+    use /std/tcp/{Listener, Socket}
+    use /std/time/{Duration}
     let handler(c: Socket) -> Io({}) =>
         Io/sleep(Duration/of_secs(3600));
     let served() -> Io({}) =>
@@ -267,7 +267,7 @@ fn a_server_cut_at_any_pass_leaves_no_connection_open() {
 #[test]
 fn served_tls_connections_and_their_configuration_are_closed() {
     swept(
-        "use /std/{Str};\n        use /std/tcp/{Listener};",
+        "use /std/{Str}\n        use /std/tcp/{Listener}",
         r#"Listener/serve_tls(
                 "0.0.0.0",
                 8443,
@@ -282,7 +282,7 @@ fn served_tls_connections_and_their_configuration_are_closed() {
 #[test]
 fn a_serial_port_is_closed() {
     swept(
-        "use /std/{Serial, Path};",
+        "use /std/{Serial, Path}",
         &opening(r#"Serial/open(s, Path/of_str("/dev/ttyUSB0"), Serial/config(115200))"#),
         || MockHost::builder().serial([("/dev/ttyUSB0", vec!["OK\r\n"])]),
         true,
@@ -311,7 +311,7 @@ fn a_child_is_ended_and_its_pipes_are_closed() {
 #[test]
 fn a_sleep_leaves_no_deadline() {
     swept(
-        "use /std/time/{Duration};",
+        "use /std/time/{Duration}",
         "Try/scope((_) => Io/bind(Io/sleep(Duration/of_millis(5)), (()) => Io/pure(())))",
         MockHost::builder,
         false,

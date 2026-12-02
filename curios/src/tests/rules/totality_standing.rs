@@ -7,7 +7,7 @@ use super::test_support::*;
 fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let f(n: Nat) -> Bool =>
             let u = n;
@@ -41,7 +41,7 @@ fn a_lambda_applied_to_a_let_bound_local_stands_for_what_the_let_stands_for() {
 fn zero_ruled_out_of_a_binder_standing_for_a_successor_is_ruled_out_of_no_parameter() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let f(n : Nat) -> Bool =>
             ((x : Nat) => match x | 0 => false | _ => f(n - 1) end)(n);
@@ -67,7 +67,7 @@ fn zero_ruled_out_of_a_binder_standing_for_a_successor_is_ruled_out_of_no_parame
 fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let g(n : Nat) -> Bool =>
             ((x : Nat) =>
@@ -93,7 +93,7 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
     });
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let h(n : Nat) -> Bool =>
             ((x : Nat) =>
@@ -124,7 +124,7 @@ fn what_an_arm_establishes_of_an_applied_lambdas_binder_leaves_with_the_arm() {
 fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Q: (Nat) -> Type
         | c(k: Nat): (k)
@@ -163,7 +163,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
 fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         induct Q: (Nat) -> Type
         | c(k: Nat): (k)

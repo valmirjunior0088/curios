@@ -9,7 +9,7 @@ use {super::test_support::*, curios_common::fill};
 fn a_witness_handed_on_inside_another_descends_where_each_applies_what_it_is_handed() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell};
+        use /std/{Nat, Bool, Str, List, Spell}
 
         induct Doc: Type
         | num(Nat)
@@ -44,7 +44,7 @@ fn a_witness_handed_on_inside_another_descends_where_each_applies_what_it_is_han
 fn a_witness_handed_on_through_a_pair_and_an_option_descends() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Option, Spell};
+        use /std/{Nat, Bool, Str, List, Option, Spell}
 
         induct Doc: Type
         | num(Nat)
@@ -79,7 +79,7 @@ fn a_witness_handed_on_through_a_pair_and_an_option_descends() {
 fn a_witness_that_hands_itself_on_publishes_how_it_applies_its_own_premise() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell};
+        use /std/{Nat, Bool, Str, List, Spell}
 
         induct Rose(A: Type): Type
         | rose(A, List(Rose(A)))
@@ -122,7 +122,7 @@ fn a_witness_that_hands_itself_on_publishes_how_it_applies_its_own_premise() {
 fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, List, Spell};
+        use /std/{Nat, Bool, Str, List, Spell}
 
         struct Held(A: Type): Type {
             item: A,
@@ -166,7 +166,7 @@ fn a_witness_between_that_applies_its_premise_to_what_it_built_does_not_descend(
 fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         struct Handlers: Type {
             y: Nat,
@@ -201,7 +201,7 @@ fn a_record_handed_on_states_what_it_applied_where_it_was_answered() {
 fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
     control(
         r#"
-        use /std/{Nat, Eq, List, Ordering}; use /std/ops/{Ord};
+        use /std/{Nat, Eq, List, Ordering} use /std/ops/{Ord}
 
         concept Order(A: Type): pub Type {
             cmp(A, A) -> Ordering,
@@ -277,7 +277,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
 fn a_law_taking_its_containers_law_apart_descends() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq, List};
+        use /std/{Nat, Bool, Eq, List}
 
         concept Order(A: Type): pub Type {
             ord(A, A) -> Bool,
@@ -338,7 +338,7 @@ fn a_law_taking_its_containers_law_apart_descends() {
 fn a_witness_that_recurses_through_its_own_method_publishes_how_it_applies_its_premise() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, Spell};
+        use /std/{Nat, Bool, Str, Spell}
 
         induct Chain(A: Type): Type
         | end_()
@@ -386,7 +386,7 @@ fn a_witness_that_recurses_through_its_own_method_publishes_how_it_applies_its_p
 fn a_family_nested_through_a_recursive_family_derives_a_lawful_witness() {
     control(
         r#"
-        use /std/ops/{Eql};
+        use /std/ops/{Eql}
 
         induct Chain(A: Type): Type
         | end_()
@@ -425,7 +425,7 @@ fn a_family_nested_through_a_recursive_family_derives_a_lawful_witness() {
 fn a_witness_that_hands_its_premise_on_at_another_place_publishes_nothing_of_it() {
     control(
         r#"
-        use /std/{Nat, Bool, Str, Spell};
+        use /std/{Nat, Bool, Str, Spell}
 
         induct Alt(A: Type, B: Type): Type
         | stop()
@@ -474,8 +474,8 @@ fn a_witness_that_hands_its_premise_on_at_another_place_publishes_nothing_of_it(
 fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
     control(
         r#"
-        use /std/{Nat, List};
-        use /std/Bool/{True};
+        use /std/{Nat, List}
+        use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
         struct Outer(A: Type): Type { inner: Inner(A) }
@@ -511,8 +511,8 @@ fn a_field_of_a_parameter_handed_on_is_applied_where_its_callee_applies_it() {
 fn a_witness_whose_superclass_is_built_from_its_premise_publishes_how_it_applies_it() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq, List};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Eq, List}
+        use /std/ops/{Eql}
 
         concept Order(A: Type): pub Type {
             use Eql(A),
@@ -579,8 +579,8 @@ fn a_witness_whose_superclass_is_built_from_its_premise_publishes_how_it_applies
 fn a_definition_held_at_a_field_is_called_through_its_parts() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq, List, Str};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool, Eq, List, Str}
+        use /std/ops/{Eql}
 
         concept Order(A: Type): pub Type {
             use Eql(A),
@@ -657,8 +657,8 @@ fn a_definition_held_at_a_field_is_called_through_its_parts() {
 fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends() {
     control(
         r#"
-        use /std/{Nat, List};
-        use /std/Bool/{True};
+        use /std/{Nat, List}
+        use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
         struct Outer(A: Type): Type { inner: Inner(A), go: ({}) -> True }
@@ -700,8 +700,8 @@ fn a_record_recursing_through_a_slot_that_holds_an_applied_definition_descends()
 fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
     control(
         r#"
-        use /std/{Nat, List};
-        use /std/Bool/{True};
+        use /std/{Nat, List}
+        use /std/Bool/{True}
 
         struct Inner(A: Type): Type { step: (A) -> True }
         struct Outer(A: Type): Type { inner: Inner(A), go: (A) -> True }
@@ -743,8 +743,8 @@ fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
 fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_parts() {
     let control = control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         struct Inner: Type { step: (Nat) -> True }
 
@@ -778,8 +778,8 @@ fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_pa
 fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         struct Inner: Type { step: (Nat) -> True }
 
@@ -825,8 +825,8 @@ fn a_definition_applied_in_a_record_a_field_lambda_answers_is_graded_by_its_summ
         control(
             &fill!(
                 r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         struct Inner: Type { step: (Nat) -> True }
 
@@ -869,8 +869,8 @@ const READS_LOOPS: &str = "
 #[test]
 fn an_argument_its_own_call_states_nothing_of_is_walked_as_any_term() {
     let program = format!(
-        "use /std/{{Nat, Bool, print}};
-        use /std/Bool/{{True, xor}};
+        "use /std/{{Nat, Bool, print}}
+        use /std/Bool/{{True, xor}}
 
         struct Held: Type {{ value: Bool }}
 
@@ -939,8 +939,8 @@ fn an_argument_its_own_call_applies_past_the_bound_is_walked_as_any_term() {
     };
     let program = |count: usize| {
         format!(
-            "use /std/{{Nat, Bool, print}};
-        use /std/Bool/{{True, xor}};
+            "use /std/{{Nat, Bool, print}}
+        use /std/Bool/{{True, xor}}
 
         struct Runner: Type {{ all: Bool, one: Bool, go: (Nat) -> Bool }}
 

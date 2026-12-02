@@ -1,5 +1,5 @@
-use /std/{Bool, Option, Eq, Map, Hash, Set};
-use /std/Bool/{False};
+use /std/{Bool, Option, Eq, Map, Hash, Set}
+use /std/Bool/{False}
 
 --- Whether `k` is an element.
 pub let has(@K: Type, use Hash/Key(K), s: Set(K), k: K) -> Bool =>

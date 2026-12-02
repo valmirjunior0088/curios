@@ -113,9 +113,9 @@ pub mod Nat;
 mod Internal
     pub let value: Nat = 1;
 end
-use /std/{Nat, mod Syntax, let parse};
-pub use Option/*;
-use /{X};
+use /std/{Nat, mod Syntax, let parse}
+pub use Option/*
+use /{X}
 
 --------------------------------------------------------------------------------
 

@@ -15,7 +15,7 @@ use {
 /// Mutation-checked: with a new declaration stored after every other, the unit is stored in another order than the whole compile's.
 #[test]
 fn a_declaration_new_to_the_unit_is_stored_where_the_order_puts_it() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub let beta: Nat = 1;
 
@@ -56,7 +56,7 @@ fn a_recompile_over_a_recompile_holds_each_name_where_its_module_does() {
 /// A lowering numbers a declaration's universe metavariables and holes from zero, so an item inserted ahead renumbers none after it: their lowerings are kept, what each asked stands, and they are reused.
 #[test]
 fn inserting_a_polymorphic_item_leaves_the_items_after_it_unchanged() {
-    let base = "use /std/{Nat};
+    let base = "use /std/{Nat}
 
 pub let apply(@A: Type, f: (A) -> A, a: A) -> A => f(a);
 
@@ -95,7 +95,7 @@ fn assert_placed(unit: &Unit) {
 }
 
 /// Six declarations, a family among them: `b` reads `a`, `d` matches on `T` and reads `b`, and `e` reads `d`.
-const PLACED: &str = "use /std/{Nat};
+const PLACED: &str = "use /std/{Nat}
 
 pub let a: Nat = 1;
 
@@ -152,7 +152,7 @@ fn a_chain_of_recompiles_holds_each_name_where_its_module_does() {
 /// Declarations written one at a time between the same two, each recompiled over the unit before, until no place is left between them and the module's items are placed apart again, each kept item standing where the baseline held another or none: every name is held where its module holds it, the unit is stored as the whole compile of its text, and a program naming a declaration kept through it compiles.
 #[test]
 fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
-    let mut text = "use /std/{Nat};\n\npub let a: Nat = 1;\n\npub let b: Nat = 2;\n".to_string();
+    let mut text = "use /std/{Nat}\n\npub let a: Nat = 1;\n\npub let b: Nat = 2;\n".to_string();
     let mut unit = unit_of(&text);
     for step in (0..24).rev() {
         text = text.replace(
@@ -167,7 +167,7 @@ fn a_unit_whose_items_are_placed_apart_again_keeps_every_erased_form() {
         unit = next;
     }
     let program = entrypoint_of(
-        "use /std/{Io, Nat};\nuse /lib/{a_23};\n\nlet named: Nat = a_23 + 1;\n\nIo/pure(())",
+        "use /std/{Io, Nat}\nuse /lib/{a_23}\n\nlet named: Nat = a_23 + 1;\n\nIo/pure(())",
     );
 
     let compiled = with_prelude(|prelude| {

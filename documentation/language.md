@@ -43,7 +43,7 @@ A documentation comment begins with `--- `, or is a bare `---`, an empty line of
 A block takes lines of its own, so `---` cannot follow code. A block before anything not listed above is refused, `use` and `test` included, and so are a second block before one declaration and `---` glued to what follows it, `----` included.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 --- Twice the input.
 ---
@@ -152,7 +152,7 @@ String escapes are `\n`, `\t`, `\r`, `\\`, `\"`, and `\u{…}` as in a character
 A block string spans lines. It opens with `"""` and a newline, blanks allowed between the two, and closes with a newline, optional blanks and `"""`. Its value is the lines between, joined by newlines, with no newline before the first or after the last.
 
 ```crs
-use /std/{Str};
+use /std/{Str}
 
 pub let page: Str =
     """
@@ -183,7 +183,7 @@ A list literal builds a `List(T)`. Its entries are elements and spreads: a sprea
 A non-empty literal may infer `T` from its elements. An empty one takes its type from where it stands, such as an annotation:
 
 ```crs
-use /std/{List, Nat};
+use /std/{List, Nat}
 
 pub let empty: List(Nat) =
     [];
@@ -224,7 +224,7 @@ Only the `0x` and the `[` are glued, and the prefix is the literal's alone: a [h
 `Sort` is a sort the declaration leaves to each caller: `Prop` at a use that hands it a proposition, and `Type` at one that hands it a type. It is written in the signature of a top-level `let`, `induct` or `struct`, and a use states it by inference, as it states a level. It is refused in a body, a local definition, a `concept` or a `satisfy`, and as the sort of an `induct` or a `struct` after its `:`, which is `Type` or `Prop`.
 
 ```crs
-use /std/{Eq};
+use /std/{Eq}
 
 pub let keep(@A: Sort, a: A) -> A =>
     a;
@@ -382,7 +382,7 @@ A hidden binder the body does not name may be left out: it is inserted from the 
 A local `let` binds a value in the term after its `;`.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub let sum: Nat =
     let x = 2;
@@ -393,7 +393,7 @@ pub let sum: Nat =
 A local function is written with its parameters and its result type, as a top-level one is:
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub let five: Nat =
     let increment(n: Nat) -> Nat => n + 1;
@@ -405,7 +405,7 @@ The parameters of a `let` or a `satisfy` are a signature, written as a [function
 A binder may be an irrefutable tuple, structure or constructor pattern:
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub struct Point: pub Type {
     x: Nat,
@@ -427,7 +427,7 @@ So `let n: Nat = n + 1;` names the binding it declares, not an outer `n`, and is
 The binders of a `let`, a lambda and a function's parameters take nested tuple, structure and constructor patterns.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub struct Point: pub Type {
     loc: {Nat, Nat},
@@ -455,7 +455,7 @@ A structure pattern writes its fields where its literal would write them, and ma
 A constructor pattern `tag(p, …)` holds its value to that one case, as a match's lone arm does: its payloads bind, an index the case solves refines what follows, and a value whose type has another case the facts in scope do not rule out is refused as a match missing that arm is, naming the case. It is written where a match of one arm would be:
 
 ```crs
-use /std/{Eq};
+use /std/{Eq}
 
 pub let symmetric(@A: Type, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>
     let refl() = p;
@@ -527,7 +527,7 @@ Why: [A bound is stated in a decided proposition and discharged by reduction](de
 `action!` sequences: each one is a call of `/std/ops/Monad/bind(action, continuation)` in the monad of its region.
 
 ```crs
-use /std/{Nat, Byte, Bytes, Parse};
+use /std/{Nat, Byte, Bytes, Parse}
 
 pub let parser() -> Parse(Bytes, Nat) =>
     let a = Parse/bytes/byte()!;
@@ -548,8 +548,8 @@ An action of another monad than its region's is lifted through the `Monad/Lift` 
 Every operation that touches the host — writing to a handle, reading a clock, calling a `foreign` function, exiting — answers an `Io(T)`: a description of a computation that yields a `T`, not the `T`, which only a program's final term performs ([Declarations and modules](#declarations-and-modules)). A host operation that can fail answers a `Try(M, E, A)` over its base monad, `Try(Io, Io/Error, File)` for `File/open`, and `!` sequences it in a `Try` region. Why: [Effects are descriptions, and the carrier has no eliminator](design/theory/effects-are-descriptions-and-the-carrier-has-no-eliminator.md).
 
 ```crs
-use /std/{File, Path, Bytes, Try, Io};
-use /std/Io/{Reader};
+use /std/{File, Path, Bytes, Try, Io}
+use /std/Io/{Reader}
 
 pub let contents() -> Try(Io, Io/Error, Bytes) =>
     Try/scope((s) =>
@@ -567,8 +567,8 @@ pub let contents() -> Try(Io, Io/Error, Bytes) =>
 For a monad `Job` that wraps a description, with its `Monad` witness, the embedding of `Io` is one line, and with it declared an `Io` action sequences in a `Job` region, the `!` inserting the lift:
 
 ```crs
-use /std/{Io, print};
-use /std/ops/{Monad};
+use /std/{Io, print}
+use /std/ops/{Monad}
 
 pub struct Job(A: Type): pub Type {
     Io(A),
@@ -605,7 +605,7 @@ An arm may be left out where its constructor's indices cannot meet the scrutinee
 An inductive pattern names a constructor and gives a pattern for each plain payload.
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let or_zero(option: Option(Nat)) -> Nat =>
     match option | some(value) => value | none() => 0 end;
@@ -614,7 +614,7 @@ pub let or_zero(option: Option(Nat)) -> Nat =>
 A constructor is named bare, in the namespace of the scrutinee's type: `Option/some(n)` is refused as a pattern. A pattern is written as the call that builds the value: each plain payload takes a pattern, in order, and an implicit (`@`) payload is left out, or written under `@` before the plain payload it precedes, where the arm names it. Two arms of one constructor may write different hidden payloads. A pattern takes no witness payload, so `use` is refused in one.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub induct Vector(T: Type): (length: Nat) -> pub Type
 | nil(): (0)
@@ -631,7 +631,7 @@ pub let length(@T: Type, @n: Nat, vector: Vector(T)(n)) -> Nat =>
 A pattern nests inside a constructor's, a tuple's or a structure's field and in a run's element ([List case split](#list-case-split)), and parentheses group one. A successor's predecessor and an open run's rest are binders, so `[a, ..[b, ..t]]` is written `[a, b, ..t]`. Why: [Patterns are compiled where their types are known](design/surface/patterns-are-compiled-where-their-types-are-known.md).
 
 ```crs
-use /std/{List, Nat, Option};
+use /std/{List, Nat, Option}
 
 pub let first_or_zero(value: Option(List(Nat))) -> Nat =>
     match value
@@ -648,7 +648,7 @@ A tuple pattern `(p, q)` and a structure pattern `Point { x, y = q }` take a val
 A tuple written as the scrutinee, `match (left, right)`, is matched column by column, from the left, each of its values a scrutinee of its own.
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let sum(left: Option(Nat), right: Option(Nat)) -> Nat =>
     match (left, right)
@@ -663,7 +663,7 @@ pub let sum(left: Option(Nat), right: Option(Nat)) -> Nat =>
 A `Bool` match has a `true` arm and a `false` arm in either order, or one of them followed by the bare `_` of [The arm that cannot fail](#the-arm-that-cannot-fail).
 
 ```crs
-use /std/{Bool, Str};
+use /std/{Bool, Str}
 
 pub let answer(condition: Bool) -> Str =>
     match condition | true => "yes" | false => "no" end;
@@ -674,7 +674,7 @@ pub let answer(condition: Bool) -> Str =>
 A `Nat` is taken apart by its literals, its successors and a binder. A literal is the successors it builds over zero, and a successor arm binds a predecessor before a `+` and a step of one or more: `p + 2` takes the value apart two successors deep, so `p` is the value less two. The `+` takes whitespace on both sides, as an operator does: `pred+1` is no successor pattern, and `p + 0` is the binder `p`.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub let induction(P: (Nat) -> Type, base: P(0), step: (k: Nat, P(k)) -> P(k + 1), n: Nat) -> P(n) =>
     match n
@@ -686,7 +686,7 @@ pub let induction(P: (Nat) -> Type, base: P(0), step: (k: Nat, P(k)) -> P(k + 1)
 Literals and successor arms meet as every pattern does ([Binders beside patterns](#binders-beside-patterns)): a literal a successor arm takes is an exception written before it, as `7` is in `| 0 => … | 1 => … | 7 => … | p + 2 => …`, and a value a step leaves below it is another arm's, so `| 0 => … | p + 2 => …` leaves `1` to no arm and is refused. An arm that writes a binder takes every other value, and knows its value is none of the literals written before it. A match whose only literal is `0` is a case split: its arm that writes a binder is the successor's, so `| 0 => … | _ => …` is `| 0 => … | _ + 1 => …`.
 
 ```crs
-use /std/{Nat, Str};
+use /std/{Nat, Str}
 
 pub let name(tag: Nat) -> Str =>
     match tag | 0 => "first" | 1 => "second" | _ => "otherwise" end;
@@ -699,7 +699,7 @@ A numeral pattern takes its type from its column as a [numeral](#numeric-literal
 An `Int` is dispatched on its keys, each written with its sign, beside an arm that writes a binder, which takes every other value and knows its value is none of the keys. A numeral without a sign and a character are no `Int`'s key, and are refused naming the key a reader means: `| 1 =>` as `+1`, and `| 'a' =>` as `+97`. With no arm past the keys, the value named as matched by none is the key of least magnitude no arm writes, the nonnegative first.
 
 ```crs
-use /std/{Int, Str};
+use /std/{Int, Str}
 
 pub let classify(i: Int) -> Str =>
     match i | -1 => "minus one" | +0 => "zero" | _ => "otherwise" end;
@@ -708,7 +708,7 @@ pub let classify(i: Int) -> Str =>
 A `Byte` is dispatched on its values, each a numeral from `0` through `255` or a character whose code point fits a byte, as a [packed literal](#packed-literals)'s constant entries are, beside an arm that writes a binder. Each arm knows the byte it took and the arm past the keys knows the byte is none of them, as an `Int`'s do. Its `0` is a literal like any other, and a byte takes no successor pattern.
 
 ```crs
-use /std/{Byte, Nat};
+use /std/{Byte, Nat}
 
 pub let class(b: Byte) -> Nat =>
     match b | 0 => 0 | '\n' => 1 | _ => 2 end;
@@ -719,7 +719,7 @@ pub let class(b: Byte) -> Nat =>
 A `Char` is dispatched on character literals and a `Str` on string literals, beside an arm that writes a binder, which takes every other value.
 
 ```crs
-use /std/{Char, Nat, Str};
+use /std/{Char, Nat, Str}
 
 pub let spacing(c: Char) -> Nat =>
     match c | ' ' | '\t' => 0 | '\n' => 1 | _ => 2 end;
@@ -737,7 +737,7 @@ A floating-point literal is no pattern: a pattern tests a value's identity, whic
 A list pattern is a run, written as the [list literal](#list-literals) that builds the value: `[]`, `[a, b]` for a list of exactly those elements, and `[a, b, ..rest]` for a list they begin. Each element is a pattern at the element's type. The rest stands last, after one element at least, and is a name or `_`.
 
 ```crs
-use /std/{List, Nat, Option};
+use /std/{List, Nat, Option}
 
 pub let sum(values: List(Nat)) -> Nat =>
     match values | [] => 0 | [head, ..tail] => head + sum(tail) end;
@@ -764,7 +764,7 @@ A run takes its elements from the front, so a rest written before an element is 
 A `Bytes` pattern is a [run](#list-case-split) under the bracket `0x[`, as the [packed literal](#packed-literals) is, with every rule of a list's, each element a pattern at `Byte`, a byte's literals among them ([Number patterns](#number-patterns)).
 
 ```crs
-use /std/{Byte, Bytes, Nat};
+use /std/{Byte, Bytes, Nat}
 
 pub let total(bytes: Bytes) -> Nat =>
     match bytes
@@ -791,7 +791,7 @@ pub let escapes(bytes: Bytes) -> Nat =>
 A binder — a name or `_` — may stand wherever a pattern may, beside the patterns other arms write in its place.
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let inner_or(value: Option(Option(Nat))) -> Nat =>
     match value
@@ -814,7 +814,7 @@ Why: [Patterns are compiled where their types are known](design/surface/patterns
 An arm may write several patterns before its `=>`, each after a bar of its own, and is taken by a value any of them matches.
 
 ```crs
-use /std/{Bool, Char};
+use /std/{Bool, Char}
 
 pub let is_space(c: Char) -> Bool =>
     match Char/to_nat(c)
@@ -826,7 +826,7 @@ pub let is_space(c: Char) -> Bool =>
 Every alternative binds the same names, and the body reads each as the alternative that matched binds it. A name may stand at a different place in each alternative, and its type may differ. A name one alternative binds and another does not is refused.
 
 ```crs
-use /std/{Bool, Html, Str};
+use /std/{Bool, Html, Str}
 
 pub let named(h: Html, name: Str) -> Bool =>
     match h
@@ -844,7 +844,7 @@ Alternatives stand at the top of an arm, and no pattern holds them: `some('a' | 
 An arm may write guards after its patterns, each after a comma: a `Bool` term, which passes where it is `true`, or `pattern = term`, which passes where the term's value matches the pattern. An arm is taken by a value its pattern matches where every guard passes. Its guards run from the left, each only where the ones before it passed, and the names a bind guard binds are in scope in the guards after it and in the body.
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let size(value: Option(Nat)) -> Nat =>
     match value
@@ -865,7 +865,7 @@ A bind guard whose pattern cannot fail is refused: a binding with no case to tes
 A final arm whose pattern takes nothing apart that could fail — most often a bare `_` — takes every value the arms before it leave.
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let or_zero(option: Option(Nat)) -> Nat =>
     match option | some(value) => value | _ => 0 end;
@@ -878,7 +878,7 @@ After arms that each take the scrutinee itself apart — constructors, `true` an
 A `match` that writes no scrutinee is guards alone: each arm is a list of guards, the arms are tried from the top, and the final arm is `| _ =>`, which is required.
 
 ```crs
-use /std/{Bool, Map, Nat, Str};
+use /std/{Bool, Map, Nat, Str}
 
 pub let found(condition: Bool, map: Map(Str, Nat), key: Str) -> Nat =>
     match
@@ -903,7 +903,7 @@ A `/std/Test({})` closes no program: a test is [declared](#test-declarations) an
 Each tail of the final term closes the program: a tail is reached through a local `let`, and through a `match` to each of its arms, so two arms may close one program at two types. A written goal is asked at `Io({})`. A program's function keeps its own result type and is called as the final term, which `/std/Program` performs with no `Program/execute` written:
 
 ```crs
-use /std/{Io, Try, File, Path, print};
+use /std/{Io, Try, File, Path, print}
 
 let main() -> Try(Io, Io/Error, {}) =>
     let text = File/read_all_text(Path/of_str("notes.txt"))!;
@@ -921,7 +921,7 @@ That is also what tells an item from the final term: in a program, a top-level `
 A top-level value is computed the first time the program reads it, once, and not at all where nothing reads it, as a recursive value is: a program that never reads a value whose computation does not end runs to its end, and one that reads it stops where it reads it. Why: [A top-level value is computed where its unit is compiled](design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md).
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub let zero: Nat =
     0;
@@ -940,7 +940,7 @@ A top-level definition is in scope of its own body, and definitions that name on
 A `test` declaration names a check: a description of type `/std/Test({})`, built with that module's combinators. `curios test` runs a unit's tests, module by module in the order they are declared, and is the only build that compiles them ([`curios test`](usage.md#test)).
 
 ```crs
-use /std/{Nat, Eq, Test};
+use /std/{Nat, Eq, Test}
 
 test the_answer_holds =>
     Test/assert("twenty-one doubled is forty-two", 21 * 2 == 42);
@@ -973,13 +973,13 @@ A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe
 
 ### Imports and re-exports
 
-`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat};`. A group with no path, `use /{Name};`, imports from the compilation root, which is how a program's nested module reaches a root declaration; a library's or a loose module's reaches its own through its mount, `use /<package>/{Name};`. `pub use` re-exports what it imports.
+`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat}`. A group with no path, `use /{Name}`, imports from the compilation root, which is how a program's nested module reaches a root declaration; a library's or a loose module's reaches its own through its mount, `use /<package>/{Name};`. `pub use` re-exports what it imports.
 
 ```text
-use /std/{Nat, Bool};
-pub use Option/*;
-use /std/Nat/{Lt};
-use /{Owner};
+use /std/{Nat, Bool}
+pub use Option/*
+use /std/Nat/{Lt}
+use /{Owner}
 ```
 
 A `use` takes effect where it is written: the items after it see what it imports, and the items before it do not. A module's own declarations have no such order and are in scope throughout it.
@@ -987,8 +987,8 @@ A `use` takes effect where it is written: the items after it see what it imports
 In a group, a bare name imports both a module and a value of that name, where both exist. `mod Name` imports only the module, and `let Name` only the value.
 
 ```text
-pub use List/{let List};
-use Package/{mod Syntax, let parse};
+pub use List/{let List}
+use Package/{mod Syntax, let parse}
 ```
 
 ### Visibility
@@ -1026,7 +1026,7 @@ One rule has five spellings, which differ in what a later member carries and wha
 A local group's first member may be a pattern; every later one is a name that states its type, since a body naming the binding cannot give it one.
 
 ```crs
-use /std/{Bool, Nat};
+use /std/{Bool, Nat}
 
 pub let parity(input: Nat) -> Bool =>
     let even(n: Nat) -> Bool => match n | 0 => true | p + 1 => odd(p) end
@@ -1054,7 +1054,7 @@ Parameters follow the name, each named, and a list holds at least one: a family 
 The result is a sort, or an index telescope and a sort:
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub induct Sized(T: Type): (length: Nat) -> pub Type
 | empty(): (0)
@@ -1067,7 +1067,7 @@ A family with both is a function of its parameters answering a function of its i
 An index may be named or bare — `(length: Nat)` and `(Nat)` are both well-formed — and never takes `@`. An index's name is not in scope in the constructors: it shows in the family's printed signature, and a later index may depend on it, which is what makes the result a telescope rather than a list of types.
 
 ```crs
-use /std/{Nat, Vec};
+use /std/{Nat, Vec}
 
 pub induct Tagged: (size: Nat, contents: Vec(Nat, size)) -> pub Type
 | tag(@size: Nat, @contents: Vec(Nat, size)): (size, contents)
@@ -1104,7 +1104,7 @@ pub struct Pair(A: Type, B: Type): pub Type {
 A structure of one unlabeled field wraps it, and is projected with `.0`.
 
 ```crs
-use /std/{Nat};
+use /std/{Nat}
 
 pub struct Meters: pub Type {
     Nat,
@@ -1118,8 +1118,8 @@ Parameters are written as an inductive's are: plain, `@`, or a premise `use Conc
 A field is plain or hidden, and a label is a name of its own: `_` labels no field, in a structure or a tuple type. A hidden field is written under `@` with its label, `@label: type`, and takes no position among the plain fields an author writes: a literal and a pattern leave it out or write it under its mark, `@label = …` or alone from the first of its run, a projection `.N` and a pattern's positional fields count only the plain ones, and a projection reads it by its label. Why: [A hidden member takes no position](design/theory/a-hidden-member-takes-no-position.md).
 
 ```crs
-use /std/{Nat, Vec};
-use /std/Bool/{Holds};
+use /std/{Nat, Vec}
+use /std/Bool/{Holds}
 
 pub struct Positive: pub Type {
     n: Nat,
@@ -1137,7 +1137,7 @@ A field takes no `use` member, since a structure's premise is a `use` parameter,
 Structures whose fields name one another are one group, joined by `and`; a lone structure may name itself in its fields with nothing said ([Recursive groups](#recursive-groups)). Either holds itself through a family, as `Node` below holds `Edge` through an `Option`: a structure that reaches itself through its fields, its tuples' components and, declared at `Type`, its functions' results alone is refused, and is declared as an `induct` ([Strict positivity modulo polarity](design/theory/strict-positivity-modulo-polarity.md)).
 
 ```crs
-use /std/{Nat, Option};
+use /std/{Nat, Option}
 
 pub struct Node: pub Type {
     value: Nat,
@@ -1194,7 +1194,7 @@ A concept is an interface shaped as a record, a witness is a registered value of
 A concept has parameters, possibly none, a representation sort, and a list of fields. The sort follows a structure's rule: `: pub Type` declares an *unsealed* concept, and `: Type` a *sealed* one, whose representation is private to its module's subtree, so only there may a witness be declared, a concept value be written, updated or taken apart. Resolution, `use` parameters and a method called by its path work alike for both, and the concept's name has its own visibility.
 
 ```crs
-use /std/{Str};
+use /std/{Str}
 
 pub concept Show(A: Type): pub Type {
     show(A) -> Str,
@@ -1217,7 +1217,7 @@ Concepts whose methods' types name one another's dictionaries are one group, joi
 The fields are a telescope: a field's type may name the fields before it. In a method's call such a name is the matching field of the resolved witness, so the call's type constrains that witness's own implementations.
 
 ```crs
-use /std/{Eq};
+use /std/{Eq}
 
 pub concept Idem(A: Type): pub Type {
     op(A) -> A,
@@ -1230,8 +1230,8 @@ A field whose type is a proposition about the fields before it is a law. A witne
 A field whose result is a sort is a type each witness chooses. `Div`'s `Ok(A) -> Prop` is how each carrier states its own division precondition, and a witness supplies it as any other field:
 
 ```crs
-use /std/{Nat};
-use /std/ops/{Rem};
+use /std/{Nat}
+use /std/ops/{Rem}
 
 pub struct Hours: pub Type {
     Nat,
@@ -1246,8 +1246,8 @@ satisfy Rem(Hours) {
 A field written `use` is a superclass, unnamed. Its type reduces to a concept application, as a `use` parameter's does, so an alias of one is a superclass too. A field takes no `@`: a concept's hidden members are its superclasses.
 
 ```crs
-use /std/{Ordering};
-use /std/ops/{Cmp, Eql};
+use /std/{Ordering}
+use /std/ops/{Cmp, Eql}
 
 pub concept Ord(A: Type): pub Type {
     use Eql(A),
@@ -1265,7 +1265,7 @@ A concept at `Prop` has proof-irrelevant witnesses, which leave nothing at run t
 `satisfy` registers a witness, which has no name. Its type is a concept application, written as any call is — `satisfy Named(@Nat) { … }` over `concept Named(@A: Type)` — and its body supplies the concept's fields, or holds `..` alone, for the compiler to write them ([Derived witnesses](#derived-witnesses)).
 
 ```crs
-use /std/{Nat, Show};
+use /std/{Nat, Show}
 
 pub struct Meters: pub Type {
     Nat,
@@ -1279,7 +1279,7 @@ satisfy Show(Meters) {
 A witness may take implicit parameters and require other witnesses, in a telescope separated from the concept application by `->`. It takes no explicit parameter.
 
 ```crs
-use /std/{List, Show, Str};
+use /std/{List, Show, Str}
 
 pub struct Bag(A: Type): pub Type {
     List(A),
@@ -1295,7 +1295,7 @@ A witness is keyed by its concept and by the head of each of the concept's argum
 Witnesses that resolve through one another are one group, joined by `and` ([Recursive groups](#recursive-groups)). A lone witness may resolve through its own key with nothing said, and its superclasses read through that key as the registered witnesses once its recursion is known to descend, as a group's members' do ([Concepts resolve with global coherence](design/surface/concepts-resolve-with-global-coherence.md)). A method written by another method of its witness — `le(a, b) = Bool/not(b < a)` — reads that method alone, so only a method that reaches itself makes its witness recursive.
 
 ```crs
-use /std/{Nat, Show, Str};
+use /std/{Nat, Show, Str}
 
 pub induct Tree: pub Type
 | leaf(Nat)
@@ -1323,8 +1323,8 @@ A concept with no parameter has no registered witness: a value of it is supplied
 A second dictionary for an unsealed concept at the same key is an ordinary concept value, supplied explicitly; a sealed concept refuses the literal outside its module. Laws held by a concept of their own are a value of it in the same way, over the dictionary they are of: the reversed order below takes its comparisons, its order and each of its laws from `Nat`'s, with the operands swapped, and `List/sort` takes the laws beside it.
 
 ```crs
-use /std/{Eq, List, Nat};
-use /std/ops/{Cmp, Ord};
+use /std/{Eq, List, Nat}
+use /std/ops/{Cmp, Ord}
 
 pub let descending(values: List(Nat)) -> List(Nat) =>
     let compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
@@ -1346,8 +1346,8 @@ A witness whose body is `..` alone is derived: the compiler writes its body from
 `Spell`, `Eql`, `Eql/Lawful`, `Cmp`, `Ord`, `Ord/Lawful`, `Hash` and `Hash/Key` derive; every other concept refuses the form by name, and a written witness stays the norm. A derived `Eql/Lawful` proves its laws of the comparison a derivation writes, so it is derived beside an `Eql` that computes it, derived or written. A derived `Cmp` reads the `Ord` of its own key, which holds it, so the two are declared as one group, and a derived `Ord/Lawful` proves its laws of the order a derivation writes, beside an `Ord` that computes it. A derived `Hash/Key` proves its law of the order and the encoding a derivation writes, so it is derived beside a derived `Ord` and `Hash`, and its type keys a `Map` and fills a `Set`. `Eql`, `Eql/Lawful`, `Ord`, `Ord/Lawful` and `Hash/Key` compare two values, so each refuses a payload whose type reads an earlier one that the two need not share. They share one that an index of their type fixes.
 
 ```crs
-use /std/{Nat, Spell};
-use /std/ops/{Cmp, Eql, Ord};
+use /std/{Nat, Spell}
+use /std/ops/{Cmp, Eql, Ord}
 
 pub struct Point: pub Type {
     x: Nat,
@@ -1406,7 +1406,7 @@ In an update, a spread copies the superclasses from the base. A `use value` afte
 A witness parameter is written `use Concept(args)` in a function type or a definition's parameters. It has no name, and joins the witnesses the body resolves from, which are the `use` members in scope. Its type reduces to a concept application; any other type is refused where the parameter is declared, and a proof to be discharged is an `@` parameter instead. A dictionary a program names is an ordinary value — a `let`, or a plain or `@` parameter of the concept's type — and fills a witness slot through `use value`.
 
 ```crs
-use /std/{List, Show, Str};
+use /std/{List, Show, Str}
 
 pub let join(@A: Type, use Show(A), values: List(A)) -> Str =>
     List/fold(values, "", (value, result) => Str/concat(result, Show/show(value)));
@@ -1424,7 +1424,7 @@ join(@_, use custom_show, [1, 2, 3])
 A `struct`, an `induct` or a concept may take `use Concept(args)` among its parameters, and the dictionary it is applied at is then an argument of the type.
 
 ```crs
-use /std/{Bool};
+use /std/{Bool}
 
 pub concept Key(K: Type): pub Type {
     same(K, K) -> Bool,
@@ -1444,9 +1444,9 @@ The parameter has no name. Where the type is written, the slot is a call's: `Slo
 A concept over a dictionary states what holds of it, apart from the operations it is about: its fields read the dictionary's methods, and it holds no copy of them. Laws are declared at `Prop`, where every field is a proposition, so an operation among them is refused. Its witness at a type is declared at the dictionary resolution finds there and writes none, the dictionary being no part of its key, so one stands at each type. A method of it is called with the dictionary found first and the witness after, and a signature that reads it names the dictionary's concept beside it, since the concept alone names no dictionary.
 
 ```crs
-use /std/{Bool, Eq, Nat};
-use /std/Bool/{Holds};
-use /std/ops/{Eql};
+use /std/{Bool, Eq, Nat}
+use /std/Bool/{Holds}
+use /std/ops/{Eql}
 
 pub concept Same(A: Type): pub Type {
     same(A, A) -> Bool,
@@ -1516,7 +1516,7 @@ A tuple type's labels are part of it, so nothing is invented, dropped or moved: 
 Propositional equality, `Eq`, is an ordinary indexed inductive proposition of `/std/Eq`. Its proofs use the constructors, functions and `match` forms of any inductive; `Eq` has no syntax of its own.
 
 ```crs
-use /std/{Eq};
+use /std/{Eq}
 
 pub let sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
     match proof | refl() => Eq/refl() end;
@@ -1525,7 +1525,7 @@ pub let sym(@A: Type, @x: A, @y: A, proof: Eq()(x, y)) -> Eq()(y, x) =>
 `a == b` and `Eq()(a, b)` are two things. `a == b` is a `Bool` the program computes as it runs, so it is written only at a type with an `Eql` witness, which says how two of its values are compared. `Eq()(a, b)` is a proposition the compiler checks and erases before the program runs, so nothing is compared at run time and it is stated at any type, functions and types among them. `twice == ((n: Nat) => n + n)` is refused, for want of an `Eql((n: Nat) -> Nat)` witness, yet `Eq/refl()` proves the same two equal, both reducing to one term, and a function may take an equation between two functions as an argument its caller proves:
 
 ```crs
-use /std/{Eq, Nat};
+use /std/{Eq, Nat}
 
 pub let twice(n: Nat) -> Nat =>
     n + n;
@@ -1541,13 +1541,13 @@ Against `(n: Nat) => n + 1`, the same `Eq/refl()` is refused, the two reducing t
 
 ### Bounds from the facts in scope
 
-A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds};`. `Holds(b)` is the proposition that the decision `b` holds: it reduces to `True`, proved by `True/qed()`, where `b` is `true`, and to the empty `False` where it is not.
+A bound is stated and proved in `/std/Bool`'s vocabulary, which a program imports by name: `use /std/Bool/{True, False, Holds}`. `Holds(b)` is the proposition that the decision `b` holds: it reduces to `True`, proved by `True/qed()`, where `b` is `true`, and to the empty `False` where it is not.
 
 A bound that reduction does not decide is proved by the compiler where it follows from the facts in scope — the hypotheses, their proof fields and the guards of the arms around it — by linear arithmetic. Why: [A bound that follows from the facts in scope is proved by the elaborator](design/arithmetic/a-bound-that-follows-from-the-facts-in-scope-is-proved-by-the-elaborator.md).
 
 ```crs
-use /std/{List, Nat};
-use /std/Bool/{Holds};
+use /std/{List, Nat}
+use /std/Bool/{Holds}
 
 pub let get(
     xs: List(Nat),
@@ -1562,8 +1562,8 @@ pub let get(
 `prove`, imported loose from `/std` as `print` is, reaches the same proof where no bound asks for it. It states a fact a term needs, its proposition written or set by the expected type, and at `False` it is the contradiction a match with no arms takes apart. A case of a match the facts rule out takes no arm at all: the same proof closes it where it stands.
 
 ```crs
-use /std/{Nat};
-use /std/Bool/{Holds};
+use /std/{Nat}
+use /std/Bool/{Holds}
 
 pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
     match n | 0 => 10 | 1 => 11 | 2 => 12 end;
@@ -1572,8 +1572,8 @@ pub let pick(n: Nat, q: Holds(n < 3)) -> Nat =>
 An equation at a type whose `==` has laws, one with witnesses of `Eql` and of `Eql/Lawful`, is proved as its decision is: `prove()` at `Eq()(a, b)` asks for `Holds(a == b)` from the facts in scope and crosses the laws to the equation. Where a type has an `Eql` and no laws, as one that compares a single field, the equation is refused and the refusal names the laws it wants. A program writes the equation's proof as `prove()` where the expected type names both sides, and as `prove(@Eq()(a, b))` where nothing does — the equation `Eq/subst` or `Eq/cong` rewrites along, or a `let` with no type. `Eql/Lawful/eq` is written by name only where the decision lies beyond what the facts state, as a conjunct of a conjunction that only a match arm's reduct holds.
 
 ```crs
-use /std/{Eq, Str, prove};
-use /std/Bool/{Holds};
+use /std/{Eq, Str, prove}
+use /std/Bool/{Holds}
 
 pub let same(a: Str, b: Str, h: Holds(a == b)) -> Eq()(a, b) =>
     prove();
@@ -1608,5 +1608,5 @@ A bound the facts do not imply is refused, the report naming the facts it read a
 | `satisfy C(args) { ... }` | Registered witness, which has no name |
 | `satisfy C(args) { .. }` | Derived witness — the compiler writes the body |
 | `satisfy (@A: Type, use C(A)) -> D(args) { ... }` | Witness under a telescope |
-| `use /std/{Nat};` / `use /std/*;` / `use /{Name};` | Import a group, what a module exports, or a name of the compilation root |
+| `use /std/{Nat}` / `use /std/*` / `use /{Name}` | Import a group, what a module exports, or a name of the compilation root |
 | `… and …` | [Recursive group](#recursive-groups) — `let`, `induct`, `struct`, `concept` or `satisfy` |

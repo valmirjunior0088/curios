@@ -1,6 +1,6 @@
 -- `run`'s field calls itself with its arguments permuted, so the applications it makes of `e` close to more than the 64 matrices a summary holds, and the field's summary states nothing of `e`. It states nothing of its other parameters either, so it is filed nowhere, where the summary of `run`'s leading lambdas, which apply `e` nowhere, is filed and says so. A call through the field reaches no part the summary files, so it is read as a call of the leading lambdas alone: the lambda `spin` hands `run` is applied nowhere, its body is never walked, and `spin(0)` is `run(…).go(0, …)`, which is `spin(0)` again.
-use /std/{Nat};
-use /std/Bool/{False};
+use /std/{Nat}
+use /std/Bool/{False}
 
 struct Runner: Type {
     go: (Nat, Nat, Nat, Nat, Nat, Nat) -> False,

@@ -1,8 +1,8 @@
-pub use Result/{failure, success};
+pub use Result/{failure, success}
 
-use /std/{Bool, Eq, Show, Spell, Fmt, Option, Ordering};
-use /std/ops/{Cmp, Ord, Eql, Monad};
-use /std/Bool/{True};
+use /std/{Bool, Eq, Show, Spell, Fmt, Option, Ordering}
+use /std/ops/{Cmp, Ord, Eql, Monad}
+use /std/Bool/{True}
 
 --- Success or failure, the failure's type first.
 pub induct Result(E: Type, A: Type): pub Type

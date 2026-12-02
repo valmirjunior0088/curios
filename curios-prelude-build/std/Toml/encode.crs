@@ -1,6 +1,6 @@
-use /std/{Nat, Int, Flt, Bool, Char, Str, List, Map, Option, Toml, Fmt};
-use /std/time/{rfc3339, iso8601};
-use /std/Toml/scan/{is_bare_char};
+use /std/{Nat, Int, Flt, Bool, Char, Str, List, Map, Option, Toml, Fmt}
+use /std/time/{rfc3339, iso8601}
+use /std/Toml/scan/{is_bare_char}
 
 let bare_ok(s: Str) -> Bool =>
     Bool/not(Str/is_empty(s)) && Str/fold(s, true, (c, ok) => ok && is_bare_char(c));

@@ -1,7 +1,7 @@
-use /std/{Bytes, Byte, Str, Nat, Bool, List, Option, Result, Spell, Fmt};
-use /std/ops/{Eql};
-use /std/http/{Method, Url, Field, Version, Limits, Refusal, Framing, read, syntax};
-use /std/Bool/{Holds};
+use /std/{Bytes, Byte, Str, Nat, Bool, List, Option, Result, Spell, Fmt}
+use /std/ops/{Eql}
+use /std/http/{Method, Url, Field, Version, Limits, Refusal, Framing, read, syntax}
+use /std/Bool/{Holds}
 
 --- What is sent: the method, where to, the headers and the body.
 pub struct Request: pub Type {

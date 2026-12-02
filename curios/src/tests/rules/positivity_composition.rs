@@ -8,7 +8,7 @@ use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curi
 #[test]
 fn recursion_through_a_covariant_intrinsic_is_admitted() {
     let source = r#"
-        use /std/{List};
+        use /std/{List}
 
         induct Tree : pub Type
         | leaf()
@@ -30,7 +30,7 @@ fn recursion_through_a_covariant_intrinsic_is_admitted() {
 fn a_negative_occurrence_under_a_covariant_intrinsic_is_rejected() {
     control(
         r#"
-        use /std/{List, Bool};
+        use /std/{List, Bool}
 
         induct Bad : pub Type
         | c(List((Bool) -> Bad))
@@ -56,7 +56,7 @@ fn a_negative_occurrence_under_a_covariant_intrinsic_is_rejected() {
 #[test]
 fn recursion_through_an_anonymous_tuple_is_admitted() {
     let source = r#"
-        use /std/{List, Nat};
+        use /std/{List, Nat}
 
         induct Doc : pub Type
         | atom(Nat)
@@ -76,7 +76,7 @@ fn recursion_through_an_anonymous_tuple_is_admitted() {
 fn recursion_through_an_invariant_intrinsic_is_rejected() {
     control(
         r#"
-        use /std/{Box, List};
+        use /std/{Box, List}
 
         induct Knot : pub Type
         | tie(List(Knot))
@@ -97,7 +97,7 @@ fn recursion_through_an_invariant_intrinsic_is_rejected() {
 fn a_negative_occurrence_borrowed_through_another_declaration_is_rejected() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Sink(A : Type) : pub Type
         | drain(f : (Nat) -> A)
@@ -128,7 +128,7 @@ fn a_negative_occurrence_borrowed_through_another_declaration_is_rejected() {
 fn a_non_strict_occurrence_borrowed_through_another_declaration_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Twice(A : Type) : pub Type
         | mk(f : (False) -> A)
@@ -158,7 +158,7 @@ fn a_non_strict_occurrence_borrowed_through_another_declaration_is_rejected() {
 #[test]
 fn recursion_through_a_struct_into_a_parameterized_inductive_is_admitted() {
     let source = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         induct Node(V : Type) : pub Type
         | leaf(key : Nat, value : V)
@@ -188,7 +188,7 @@ fn recursion_through_a_struct_into_a_parameterized_inductive_is_admitted() {
 fn a_negative_occurrence_borrowed_through_a_struct_parameter_is_rejected() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct Sink(A : Type) : pub Type { f : (Nat) -> A }
 
@@ -217,7 +217,7 @@ fn a_negative_occurrence_borrowed_through_a_struct_parameter_is_rejected() {
 fn a_non_strict_occurrence_borrowed_through_a_struct_parameter_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         struct Twice(A : Type) : pub Type { f : (False) -> A }
 
@@ -245,7 +245,7 @@ fn a_non_strict_occurrence_borrowed_through_a_struct_parameter_is_rejected() {
 #[test]
 fn a_self_mentioning_parameter_needs_the_fixpoint_to_settle() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Rose(A : Type) : pub Type
         | tip(A)
@@ -290,7 +290,7 @@ fn a_mutually_recursive_group_reaching_itself_through_a_thunk_is_admitted() {
 fn a_negative_cycle_through_a_mutual_group_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Left : Type
         | wrap(Right)
@@ -319,7 +319,7 @@ fn a_negative_cycle_through_a_mutual_group_is_rejected() {
 fn a_declaration_recursing_through_a_type_former_parameter_is_refused() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Mu(F : (Type) -> Type) : pub Type
         | fix(F(Nat))
@@ -348,8 +348,8 @@ fn a_declaration_recursing_through_a_type_former_parameter_is_refused() {
 fn a_negative_occurrence_borrowed_through_a_sealed_concept_is_rejected() {
     control(
         r#"
-        use /std/{Option};
-        use /std/Bool/{False};
+        use /std/{Option}
+        use /std/Bool/{False}
 
         concept Refute(A : Type) : Type { refute(False) -> Option(A) }
 
@@ -376,8 +376,8 @@ fn a_negative_occurrence_borrowed_through_a_sealed_concept_is_rejected() {
 fn a_negative_occurrence_through_a_superclass_field_is_rejected() {
     control(
         r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{False};
+        use /std/{Nat, Option}
+        use /std/Bool/{False}
 
         concept Refute(A : Type) : pub Type { refute(False) -> Option(A) }
 
@@ -404,7 +404,7 @@ fn a_negative_occurrence_through_a_superclass_field_is_rejected() {
 fn a_negative_occurrence_a_generic_witness_chooses_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Sq(A : Type) : pub Prop
         | sq(a : A)
@@ -439,8 +439,8 @@ fn a_negative_occurrence_a_generic_witness_chooses_is_rejected() {
 fn a_negative_occurrence_in_the_dictionary_a_premise_takes_is_rejected() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         concept Fam(A : Type) : pub Type { Carrier : Prop }
 
@@ -472,7 +472,7 @@ fn a_negative_occurrence_in_the_dictionary_a_premise_takes_is_rejected() {
 fn a_negative_occurrence_projected_from_a_record_is_rejected() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Sq(A : Type) : pub Prop
         | sq(a : A)
@@ -505,9 +505,9 @@ fn a_negative_occurrence_projected_from_a_record_is_rejected() {
 fn a_negative_occurrence_a_derived_witness_selects_is_rejected() {
     control(
         r#"
-        use /std/{Bool};
-        use /std/Bool/{True, False};
-        use /std/ops/{Eql};
+        use /std/{Bool}
+        use /std/Bool/{True, False}
+        use /std/ops/{Eql}
 
         induct Tag : pub Type | a() | b() end
 

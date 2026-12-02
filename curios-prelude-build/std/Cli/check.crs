@@ -1,5 +1,5 @@
-use /std/{Str, Char, Bool, List, Option, Cli};
-use /std/Cli/{Command, Field, Positional, Positionals, Problem, Spelled, text_of};
+use /std/{Str, Char, Bool, List, Option, Cli}
+use /std/Cli/{Command, Field, Positional, Positionals, Problem, Spelled, text_of}
 
 -- A character a name may hold: printable, and no space.
 let printable(c: Char) -> Bool =>

@@ -1,13 +1,13 @@
 --- How a child ended: with an exit code, or by a signal.
 pub mod Exit;
-pub use Exit/{let Exit};
+pub use Exit/{let Exit}
 
 --- A child this process started: starting it, the pipes to its streams, waiting for it, and ending it.
 pub mod Child;
-pub use Child/{let Child};
+pub use Child/{let Child}
 
-use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io};
-use /std/internal/{Handle, Status, read_to_end};
+use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}
+use /std/internal/{Handle, Status, read_to_end}
 
 --- How a child's standard stream is wired: shared with this process, piped to the parent, or attached to the null device.
 pub induct Stdio: pub Type

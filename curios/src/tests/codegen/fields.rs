@@ -14,7 +14,7 @@ use {
 #[test]
 fn a_runtime_dependent_tuple_width_is_split_into_fields() {
     let source = r#"
-        use /std/{Bool, Nat, List, Proc};
+        use /std/{Bool, Nat, List, Proc}
         let Shape(b: Bool) -> Type =>
             match b | true => {Nat, Nat} | false => {Nat, Nat, Nat} end;
         let make(b: Bool, n: Nat) -> Shape(b) =>
@@ -112,7 +112,7 @@ fn a_runtime_dependent_tuple_width_is_split_into_fields() {
 #[test]
 fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
     let source = r#"
-        use /std/{Nat, Bytes, List, Option, Proc};
+        use /std/{Nat, Bytes, List, Option, Proc}
         let walk(b: Bytes, k: Nat) -> Nat =>
             match b
             | 0x[] => k
@@ -160,7 +160,7 @@ fn an_unread_construction_in_an_exit_arm_leaves_the_loop_its_window() {
 #[test]
 fn a_walk_through_a_step_its_decoder_calls_twice_keeps_its_window() {
     let source = r#"
-        use /std/{Nat, Bytes, Byte, List, Option, Proc};
+        use /std/{Nat, Bytes, Byte, List, Option, Proc}
         let decode(@R: Type, b: Bytes, done: R, step: (Nat, Bytes) -> R) -> R =>
             match b
             | 0x[] => done

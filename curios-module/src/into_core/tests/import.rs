@@ -13,7 +13,7 @@ fn private_use_does_not_expose_qualifier() {
             end
         end
         pub mod MyMod
-            use /Foo/{Bar};
+            use /Foo/{Bar}
         end
         MyMod/Bar/f
     "#
@@ -28,7 +28,7 @@ fn imports_binding_by_path() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/{x};
+        use /Foo/{x}
         x
     "#);
 }
@@ -41,7 +41,7 @@ fn rejects_use_of_private_binding() {
         pub mod Foo
             let x : Type = Type;
         end
-        use /Foo/{x};
+        use /Foo/{x}
         x
     "#
         )
@@ -56,9 +56,9 @@ fn pub_use_re_exports_binding() {
             pub let x : Type = Type;
         end
         pub mod Bar
-            pub use /Foo/{x};
+            pub use /Foo/{x}
         end
-        use /Bar/{x};
+        use /Bar/{x}
         x
     "#);
 }
@@ -70,7 +70,7 @@ fn pub_use_binding_aliases_to_canonical_path() {
             pub let x : Type = Type;
         end
         pub mod Bar
-            pub use /Foo/{x};
+            pub use /Foo/{x}
         end
         Bar/x
     "#);
@@ -84,7 +84,7 @@ fn rejects_use_followed_by_local_let_of_same_name() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/{x};
+        use /Foo/{x}
         let x : Type = Type;
         x
     "#
@@ -104,8 +104,8 @@ fn rejects_two_imports_of_same_name() {
         pub mod Bar
             pub let x : Type = Type;
         end
-        use /Foo/{x};
-        use /Bar/{x};
+        use /Foo/{x}
+        use /Bar/{x}
         x
     "#
         )
@@ -120,8 +120,8 @@ fn relative_use_imports_binding() {
             pub let x : Type = Type;
         end
         pub mod Bar
-            use /{Foo};
-            use Foo/{x};
+            use /{Foo}
+            use Foo/{x}
             pub let y : Type = x;
         end
         Bar/y
@@ -136,7 +136,7 @@ fn rejects_use_of_unknown_item() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/{nope};
+        use /Foo/{nope}
         Type
     "#
         )
@@ -164,7 +164,7 @@ fn an_unknown_group_member_is_located_at_the_member() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Foo/{nonesuch};
+        use /Foo/{nonesuch}
         Type
     "#,
     );
@@ -181,7 +181,7 @@ fn an_unknown_group_path_is_located_at_the_path() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use /Nonesuch/{x};
+        use /Nonesuch/{x}
         Type
     "#,
     );
@@ -198,7 +198,7 @@ fn brace_group_imports_all_labels() {
             pub let x : Type = Type;
             pub let y : Type = Type;
         end
-        use /Foo/{x, y};
+        use /Foo/{x, y}
         x
     "#);
     run(r#"
@@ -206,7 +206,7 @@ fn brace_group_imports_all_labels() {
             pub let x : Type = Type;
             pub let y : Type = Type;
         end
-        use /Foo/{x, y};
+        use /Foo/{x, y}
         y
     "#);
 }
@@ -220,7 +220,7 @@ fn glob_imports_all_public_bindings() {
                 pub let x : Type = Type;
                 pub let y : Type = Type;
             end
-            use /Foo/*;
+            use /Foo/*
             x
         "#
         ),
@@ -243,7 +243,7 @@ fn glob_imports_child_modules_as_qualifiers() {
                 pub let f : Type = Type;
             end
         end
-        use /Foo/*;
+        use /Foo/*
         Bar/f
     "#);
 }
@@ -266,7 +266,7 @@ fn an_unresolved_qualifier_names_the_modules_it_could_mean() {
     );
     assert!(
         report.contains(
-            "`Worker` is not in scope\n  `Worker` is `/Owner/Worker`\n  write it absolute, or `use /Owner/{Worker};`"
+            "`Worker` is not in scope\n  `Worker` is `/Owner/Worker`\n  write it absolute, or `use /Owner/{Worker}`"
         ),
         "reported {report}"
     );
@@ -288,7 +288,7 @@ fn an_unresolved_struct_name_names_the_binding_it_could_mean() {
     );
     assert!(
         report.contains(
-            "`Point` is not in scope\n  `Point` is `/Shapes/Point`\n  write it absolute, or `use /Shapes/{Point};`"
+            "`Point` is not in scope\n  `Point` is `/Shapes/Point`\n  write it absolute, or `use /Shapes/{Point}`"
         ),
         "reported {report}"
     );
@@ -304,7 +304,7 @@ fn glob_skips_private_child_modules() {
                 pub let f : Type = Type;
             end
         end
-        use /Foo/*;
+        use /Foo/*
         Bar/f
     "#
         )
@@ -318,7 +318,7 @@ fn relative_use_glob_imports_from_qualifier() {
         pub mod Foo
             pub let x : Type = Type;
         end
-        use Foo/*;
+        use Foo/*
         x
     "#);
 }
@@ -333,10 +333,10 @@ fn pub_use_glob_re_exports_all_public_labels() {
             end
         end
         pub mod Mine
-            pub use /Foo/*;
+            pub use /Foo/*
         end
-        use /Mine/{Bar};
-        use /Mine/{x};
+        use /Mine/{Bar}
+        use /Mine/{x}
         Bar/f
     "#);
 }
@@ -349,7 +349,7 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
     let src = r#"
         pub mod Outer
             pub mod M
-                use /Outer/{N};
+                use /Outer/{N}
                 pub let f: Type = Type;
                 pub let g: Type = Type;
                 pub let inner: Type = N/h;
@@ -359,9 +359,9 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
             end
         end
         let before: Type = Type;
-        use Outer/{M, N};
+        use Outer/{M, N}
         let after: Type = Type;
-        use Outer/M/{g};
+        use Outer/M/{g}
         Type
     "#;
     let unit = crate::into_core::into_core_unit(
@@ -424,5 +424,5 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
 // Without a prelude in scope nothing claims `/std`, so the user's own `mod std` is an ordinary, unreserved entry-rooted module, not a collision.
 #[test]
 fn user_own_mod_std_without_prelude_is_not_a_collision() {
-    run("mod std\n    pub let x : Type = Type;\nend\nuse std/{x};\nx");
+    run("mod std\n    pub let x : Type = Type;\nend\nuse std/{x}\nx");
 }

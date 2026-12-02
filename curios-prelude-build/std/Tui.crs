@@ -2,84 +2,84 @@ mod tests;
 
 --- A terminal colour, in the four forms a terminal understands.
 pub mod Color;
-pub use Color/{let Color};
+pub use Color/{let Color}
 
 --- How a tile is painted: two colours and six attributes.
 pub mod Style;
-pub use Style/{let Style};
+pub use Style/{let Style}
 
 --- One grapheme cluster as a terminal draws it, printable by proof, in one column or two.
 pub mod Glyph;
-pub use Glyph/{let Glyph};
+pub use Glyph/{let Glyph}
 
 --- A row of glyphs: text as a terminal draws it, and the truncation and wrapping measured over it.
 pub mod Line;
-pub use Line/{let Line};
+pub use Line/{let Line}
 
 --- One column of a row of the screen: a glyph in its style, or the second column of a wide one.
 pub mod Tile;
-pub use Tile/{let Tile};
+pub use Tile/{let Tile}
 
 --- What a view is drawn as: its rows of tiles, with its size in its type.
 pub mod Frame;
-pub use Frame/{let Frame};
+pub use Frame/{let Frame}
 
 --- What a terminal is to show, the algebra that composes one, and where it asks for the cursor.
 pub mod View;
-pub use View/{let View};
+pub use View/{let View}
 
 --- A view of whatever size it is given: the layouts that share an axis among panes, and the drawings that fill their room.
 pub mod Pane;
-pub use Pane/{let Pane};
+pub use Pane/{let Pane}
 
 --- A key as a program sees it: a code and the modifiers held with it.
 pub mod Key;
-pub use Key/{let Key};
+pub use Key/{let Key}
 
 --- A terminal mode a session sets, by the number a terminal knows it by.
 pub mod Mode;
-pub use Mode/{let Mode};
+pub use Mode/{let Mode}
 
 --- What a terminal sends its program, and the decoder that reads it from the terminal's bytes.
 pub mod Input;
-pub use Input/{let Input};
+pub use Input/{let Input}
 
 --- What a terminal answers of itself, read from its input beside what it sends its program.
 pub mod Reply;
-pub use Reply/{let Reply};
+pub use Reply/{let Reply}
 
 --- What reaches a program's `update`.
 pub mod Event;
-pub use Event/{let Event};
+pub use Event/{let Event}
 
 mod ansi;
 
 --- Two frames of one size into the bytes that carry the terminal from the first to the second.
 mod render;
-pub use render/{let render};
+pub use render/{let render}
 
 --- The terminal taken and given back, and what a program with a loop of its own writes it over.
 pub mod Session;
-pub use Session/{let Session};
+pub use Session/{let Session}
 
 --- Items of any type, one of them selected, and the rows they are shown from.
 pub mod Listing;
-pub use Listing/{let Listing};
+pub use Listing/{let Listing}
 
 --- A single line of text being edited.
 pub mod Field;
-pub use Field/{let Field};
+pub use Field/{let Field}
 
 --- Which of a program's parts holds the keys.
 pub mod Focus;
-pub use Focus/{let Focus};
+pub use Focus/{let Focus}
 
 --- What an `update` asks the loop to do beside the new model.
 pub mod Directive;
-pub use Directive/{let Directive};
+pub use Directive/{let Directive}
 
-use /std/{Nat, Bool, List, Option, Result, Io, Try, Tty, Channel};
-use /std/time/{Duration};
+use /std/{Nat, Bool, List, Option, Result, Io, Try, Tty, Channel}
+use /std/time/{Duration}
 
 --- A program the loop drives: a model, how an event changes it, and what it looks like.
 pub struct Tui(M: Type, E: Type): pub Type {

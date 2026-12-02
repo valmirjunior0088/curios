@@ -121,8 +121,8 @@ fn two_types_nested_alike_are_told_apart_inside_their_budget() {
 
 /// A proof whose guards meet an arm on an expression at every step: `/std`'s former `Int/DivMod/unique`, which splits an integer by its sign and bounds both splits through the elaborator's procedure, every bound a match on a comparison inside the arms of the ones before it.
 const A_PROOF_WHOSE_GUARDS_EVERY_ARM_SETTLES_AGAIN: &str = r#"
-    use /std/{Nat, Int, Eq, prove, Bool, Io};
-    use /std/ops/{Eql};
+    use /std/{Nat, Int, Eq, prove, Bool, Io}
+    use /std/ops/{Eql}
 
     struct DivMod(n: Int, d: Nat): Type {
         quotient: Int,
@@ -197,8 +197,8 @@ fn a_proof_whose_guards_every_arm_settles_again_answers_inside_its_budget() {
 ///
 /// What an acceptance between the two would be: the arm excused at an equation `zero(2000)` inhabits, and `_absurd(zero(2000))` a closed inhabitant of `False`. The three budgets are the three refusals the sweep finds — reduction out of steps, conversion out of steps, and the arm demanded — so an acceptance window opening anywhere between them fails here.
 const A_CLASH_OVER_AN_EQUATION_A_LEMMA_INHABITS: &str = r#"
-    use /std/{Nat, Eq, Io};
-    use /std/Bool/{False};
+    use /std/{Nat, Eq, Io}
+    use /std/Bool/{False}
 
     let countdown(n : Nat) -> Nat =>
         match n
@@ -233,7 +233,7 @@ fn a_clash_the_budget_cannot_finish_is_not_concluded() {
 
 /// Two independent recursions, reduced in one declaration.
 const TWO_RECURSIONS_COLD: &str = r#"
-    use /std/{Nat, Eq, Io};
+    use /std/{Nat, Eq, Io}
 
     let f(n : Nat) -> Nat =>
         match n
@@ -254,7 +254,7 @@ const TWO_RECURSIONS_COLD: &str = r#"
 
 /// The same, under a declaration that has already reduced one of the two.
 const TWO_RECURSIONS_WARMED: &str = r#"
-    use /std/{Nat, Eq, Io};
+    use /std/{Nat, Eq, Io}
 
     let f(n : Nat) -> Nat =>
         match n

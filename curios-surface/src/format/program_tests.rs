@@ -9,26 +9,26 @@ use {
 #[test]
 fn a_program_normalizes_to_the_canonical_shape() {
     // Top-level `=` always breaks; exactly one blank line between items; the tail closes the file.
-    let source = "use /std/{Nat};\nlet double(n : Nat) -> Nat => n + n;\n\n\n\ndouble(21)\n";
+    let source = "use /std/{Nat}\nlet double(n : Nat) -> Nat => n + n;\n\n\n\ndouble(21)\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat};\n\nlet double(n: Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n"
+        "use /std/{Nat}\n\nlet double(n: Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n"
     );
 }
 
 #[test]
 fn a_module_file_without_a_tail_formats() {
-    let source = "use /std/{Nat};\nlet one : Nat = 1;";
+    let source = "use /std/{Nat}\nlet one : Nat = 1;";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat};\n\nlet one: Nat =\n    1;\n"
+        "use /std/{Nat}\n\nlet one: Nat =\n    1;\n"
     );
 }
 
 /// A byte-order mark at a file's head is no part of the program and a carriage return is a blank, so the formatter writes neither: `format --check` reports a file that leads with a mark as it reports one whose lines end in a carriage return.
 #[test]
 fn a_leading_byte_order_mark_is_not_written_back() {
-    let source = "use /std/{Nat};\n\nlet one: Nat =\n    1;\n";
+    let source = "use /std/{Nat}\n\nlet one: Nat =\n    1;\n";
 
     assert_eq!(formatted(&format!("\u{FEFF}{source}")), source);
     assert_eq!(formatted(&source.replace('\n', "\r\n")), source);
@@ -55,7 +55,7 @@ fn a_garbled_tail_is_refused_where_the_compiler_refuses_it() {
 #[test]
 fn a_derived_witness_keeps_its_dots_on_a_line_of_their_own() {
     // The derived block is always broken, alone and inside a mixed group, as a block of one entry is: the dots sit one level in, and take no comma since they are no entry.
-    let source = "use /std/{Nat, Bool, Spell, Equal};\n\nsatisfy Spell(Nat) {\n    ..\n}\n\nsatisfy Spell(Bool) {\n    ..\n}\nand Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n";
+    let source = "use /std/{Nat, Bool, Spell, Equal}\n\nsatisfy Spell(Nat) {\n    ..\n}\n\nsatisfy Spell(Bool) {\n    ..\n}\nand Equal(Bool) {\n    eql = eql,\n    neq = xor,\n}\n";
     assert_eq!(formatted(source), source);
     assert_eq!(formatted(&source.replace("{\n    ..\n}", "{ .. }")), source);
 }
@@ -69,24 +69,24 @@ fn foreign_declarations_are_canonical_as_written() {
 
 #[test]
 fn formatting_is_idempotent() {
-    let source = "use /std/{Nat};\n\nlet double(n : Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n";
+    let source = "use /std/{Nat}\n\nlet double(n : Nat) -> Nat =>\n    n + n;\n\ndouble(21)\n";
     let once = formatted(source);
     assert_eq!(formatted(&once), once);
 }
 
 #[test]
 fn a_use_keeps_the_separation_it_was_written_with() {
-    let source = "use /std/{Nat};\n\n\nuse /std/{Bool};\nuse /std/{Str};\nlet a : Nat = 1;\na\n";
+    let source = "use /std/{Nat}\n\n\nuse /std/{Bool}\nuse /std/{Str}\nlet a : Nat = 1;\na\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Nat};\n\nuse /std/{Bool};\nuse /std/{Str};\n\nlet a: Nat =\n    1;\n\na\n"
+        "use /std/{Nat}\n\nuse /std/{Bool}\nuse /std/{Str}\n\nlet a: Nat =\n    1;\n\na\n"
     );
 }
 
 /// A facade's lines stack under its `mod`, and the imports written apart after the last facade stay apart from it.
 #[test]
 fn imports_written_apart_from_a_facade_stay_apart() {
-    let source = "mod a;\npub use a/{let a};\n\nmod b;\n\nuse /std/{Nat};\nuse /std/{Bool};\n\nlet n: Nat =\n    1;\n\nn\n";
+    let source = "mod a;\npub use a/{let a}\n\nmod b;\n\nuse /std/{Nat}\nuse /std/{Bool}\n\nlet n: Nat =\n    1;\n\nn\n";
     assert_eq!(formatted(source), source);
 }
 
@@ -105,7 +105,7 @@ fn blank_lines_normalize_to_exactly_one_between_items() {
 #[test]
 fn an_overflowing_telescope_dedents_its_closer() {
     let source = concat!(
-        "use /std/{Show, Str};\n\n",
+        "use /std/{Show, Str}\n\n",
         "pub concept Rendering(Alphabet: Type, Beta: Type, Gamma: Type, Delta: Type, Epsilon: Type, Zeta: Type): pub Type {\n",
         "    render(Alphabet) -> Str,\n",
         "}\n\n",
@@ -141,13 +141,13 @@ fn an_overflowing_telescope_dedents_its_closer() {
 #[test]
 fn a_witness_head_breaks_its_telescope_before_its_application() {
     let source = concat!(
-        "use /std/{Io};\nuse /std/ops/{Monad};\n\n",
+        "use /std/{Io}\nuse /std/ops/{Monad}\n\n",
         "satisfy (@M: (Type) -> Type, @E: Type, use Monad(M), use Monad/Lift(Io, M)) -> Monad/Lift(Io, (A: Type) => Carrier(M, E, A)) {\n",
         "    lift(@A, m) => m,\n",
         "}\n",
     );
     let output = concat!(
-        "use /std/{Io};\nuse /std/ops/{Monad};\n\n",
+        "use /std/{Io}\nuse /std/ops/{Monad}\n\n",
         "satisfy (\n",
         "    @M: (Type) -> Type,\n",
         "    @E: Type,\n",
@@ -166,7 +166,7 @@ fn an_inline_module_keeps_the_blank_lines_between_its_items() {
     // One rule separates module items, and a file and an inline `mod … end` share it: an inline printer joining its items with a single line would eat every blank line written inside one on the first run while the file around it kept its own.
     let source = concat!(
         "pub mod Inner\n",
-        "    use /std/{Nat};\n",
+        "    use /std/{Nat}\n",
         "\n",
         "    pub let one: Nat =\n",
         "        1;\n",
@@ -175,7 +175,7 @@ fn an_inline_module_keeps_the_blank_lines_between_its_items() {
         "        2;\n",
         "end\n",
         "\n",
-        "pub use Inner/{let one};\n",
+        "pub use Inner/{let one}\n",
     );
 
     assert_eq!(formatted(source), source);
@@ -203,17 +203,17 @@ fn every_source_in_the_tree_formats_without_refusal() {
 /// A block string literal is laid out by the formatter: its lines and its closer at the opener's column where the opener begins its line, as under a `let`, wherever the author left them, and the value unchanged because the closer's column is what a reader strips.
 #[test]
 fn a_block_string_literal_takes_the_canonical_indentation() {
-    let source = "use /std/{Str};\n\nlet page: Str =\n    \"\"\"\n          <p>\n            x\n          </p>\n          \"\"\";\n\npage\n";
+    let source = "use /std/{Str}\n\nlet page: Str =\n    \"\"\"\n          <p>\n            x\n          </p>\n          \"\"\";\n\npage\n";
     assert_eq!(
         formatted(source),
-        "use /std/{Str};\n\nlet page: Str =\n    \"\"\"\n    <p>\n      x\n    </p>\n    \"\"\";\n\npage\n"
+        "use /std/{Str}\n\nlet page: Str =\n    \"\"\"\n    <p>\n      x\n    </p>\n    \"\"\";\n\npage\n"
     );
 }
 
 /// A literal keeps the spelling it was written in, where any other spelling of its value reads back alike: a decimal its sign and exponent, a character's and a string's escapes — an escape is often written because its character is hard to see or to type — and a block's lines theirs. A character no reader sees, typed raw, is the one spelling the formatter changes, to its escape.
 #[test]
 fn a_literal_keeps_the_spelling_it_was_written_in() {
-    let source = "use /std/{Flt, Char, Str};\n\nlet half: Flt =\n    0.5;\n\nlet big: Flt =\n    1.0e9;\n\nlet small: Flt =\n    -2.5e-3;\n\nlet signed: Flt =\n    +4.0;\n\nlet accent: Char =\n    '\\u{301}';\n\nlet letters: Str =\n    \"\\u{41}\\t\\u{200B}\";\n\nlet kind(c: Char) -> Str =>\n    match c | '\\u{41}' => \"a\" | _ => \"b\" end;\n\nhalf\n";
+    let source = "use /std/{Flt, Char, Str}\n\nlet half: Flt =\n    0.5;\n\nlet big: Flt =\n    1.0e9;\n\nlet small: Flt =\n    -2.5e-3;\n\nlet signed: Flt =\n    +4.0;\n\nlet accent: Char =\n    '\\u{301}';\n\nlet letters: Str =\n    \"\\u{41}\\t\\u{200B}\";\n\nlet kind(c: Char) -> Str =>\n    match c | '\\u{41}' => \"a\" | _ => \"b\" end;\n\nhalf\n";
     assert_eq!(formatted(source), source);
 
     assert_eq!(

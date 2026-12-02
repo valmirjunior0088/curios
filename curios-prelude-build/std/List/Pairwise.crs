@@ -1,7 +1,7 @@
-use /std/{List, Bool, Eq};
-use /std/ops/{Ord};
-use /std/List/{Member, ordered};
-use /std/Bool/{True, Holds};
+use /std/{List, Bool, Eq}
+use /std/ops/{Ord}
+use /std/List/{Member, ordered}
+use /std/Bool/{True, Holds}
 
 --- Every element of a list stands in `le` to every element after it.
 ---
@@ -16,7 +16,7 @@ pub induct Pairwise(@T: Type, le: (T, T) -> Bool): (List(T)) -> pub Prop
     rest: Pairwise(le)(l)): ([x, ..l])
 end
 
-pub use Pairwise/*;
+pub use Pairwise/*
 
 --- The first element stands in `le` to every later one.
 pub let head(

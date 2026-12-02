@@ -571,7 +571,7 @@ fn an_answer_past_a_modules_memory_names_the_module_and_the_export() {
 fn a_modules_recursion_from_a_deep_frame_stops_on_the_engines_trap() {
     let refusal = run_against(
         r#"
-        use /std/{Io, List, Nat};
+        use /std/{Io, List, Nat}
         foreign spin() -> Nat;
         let entry() -> /std/Io({}) =>
             let numbers = List/range(0, 2000000);

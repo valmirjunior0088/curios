@@ -1,7 +1,7 @@
 -- `/std/Try`: actions that may fail run side by side, the first failure answering for all of them.
-use /std/{Bool, Io, List, Nat, Option, Result, Str, Test, Try};
-use /std/Io/{Latch};
-use /std/time/{Duration};
+use /std/{Bool, Io, List, Nat, Option, Result, Str, Test, Try}
+use /std/Io/{Latch}
+use /std/time/{Duration}
 
 -- The failure of `outcome`, where it failed.
 let failed_with(@A: Type, outcome: Result(Str, A)) -> Option(Str) =>

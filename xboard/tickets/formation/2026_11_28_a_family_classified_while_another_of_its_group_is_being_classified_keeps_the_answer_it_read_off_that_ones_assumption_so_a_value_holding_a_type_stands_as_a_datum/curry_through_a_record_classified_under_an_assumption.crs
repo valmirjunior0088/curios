@@ -1,6 +1,6 @@
 -- The same flaw through a group of records: `SMix` holds a type in `t` and an `SOther` in `o`, and `SOther` holds an `SMix`. `G`'s first parameter classifies `SMix(Nat)` first, so `SOther(Nat)` stands as data though the record it holds stores `T`.
-use /std/{Nat, Option};
-use /std/Bool/{False};
+use /std/{Nat, Option}
+use /std/Bool/{False}
 
 struct SMix(T: Type): Type {
     x: Option(T),

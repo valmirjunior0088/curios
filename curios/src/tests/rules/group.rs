@@ -8,8 +8,8 @@ use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 #[test]
 fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
     let read_in_a_body = r#"
-        use /std/{Bool, print};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Bool, print}
+        use /std/Bool/{True, False, Holds}
 
         pub let outer(_: Bool) -> Holds(true) =>
             let Flip(b: Bool) -> Prop => match b | false => True | true => False end
@@ -23,8 +23,8 @@ fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
     assert_eq!(run(read_in_a_body), b"ok");
 
     let stated_in_a_signature = r#"
-        use /std/{Bool, print};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Bool, print}
+        use /std/Bool/{True, False, Holds}
 
         pub let outer(_: Bool) -> Holds(true) =>
             let Flip(b: Bool) -> Prop => match b | false => True | true => False end
@@ -41,8 +41,8 @@ fn a_member_known_to_terminate_is_read_by_value_in_its_groups_bodies() {
 #[test]
 fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
     let source = r#"
-        use /std/{Bool, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, print}
+        use /std/Bool/{True, Holds}
 
         pub let outer(_: Bool) -> Bool =>
             let b: Bool = true
@@ -61,8 +61,8 @@ fn a_member_of_a_group_that_owes_no_descent_is_read_once_known_to_terminate() {
 fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() {
     control(
         r#"
-        use /std/{Bool, Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Bool, Nat, print}
+        use /std/Bool/{True, Holds}
 
         pub let outer(_: Nat) -> Bool =>
             let b(n: Nat) -> Bool => match n | 0 => true | k + 1 => b(k) end
@@ -88,7 +88,7 @@ fn a_member_on_a_cycle_that_does_not_descend_stands_for_nothing_in_its_bodies() 
 fn a_group_listing_itself_is_refused_for_not_descending() {
     control(
         r#"
-        use /std/{List, Nat, print};
+        use /std/{List, Nat, print}
 
         pub let outer(n: Nat) -> Nat =>
             let b: Type = List(Nat);
@@ -112,8 +112,8 @@ fn a_group_listing_itself_is_refused_for_not_descending() {
 #[test]
 fn two_members_reading_each_other_below_their_arguments_stand() {
     let source = r#"
-        use /std/{Nat, print};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, print}
+        use /std/Bool/{True, Holds}
 
         pub let outer(n: Nat) -> Nat =>
             let T(m: Nat) -> Type => match m | 0 => Nat | k + 1 => T(k) end
@@ -131,8 +131,8 @@ fn two_members_reading_each_other_below_their_arguments_stand() {
 fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
     control(
         r#"
-        use /std/{Nat, Bool};
-        use /std/Bool/{True, Holds};
+        use /std/{Nat, Bool}
+        use /std/Bool/{True, Holds}
 
         let f(c: Bool) -> Nat =>
             let g(i: Nat) -> Nat =>

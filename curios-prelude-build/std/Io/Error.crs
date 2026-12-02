@@ -1,4 +1,4 @@
-use /std/{Nat, Show, Fmt};
+use /std/{Nat, Show, Fmt}
 
 --- Why a host operation failed: a named status, or `other` with the errno it carries.
 pub induct Error: pub Type
@@ -32,7 +32,7 @@ pub induct Error: pub Type
 | other(Nat)
 end
 
-pub use Error/*;
+pub use Error/*
 
 satisfy Show(Error) {
     show(e) =>

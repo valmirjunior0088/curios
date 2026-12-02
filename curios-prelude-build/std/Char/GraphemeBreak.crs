@@ -1,7 +1,7 @@
-use /std/{Nat, List, Char, Spell};
-use /std/ops/{Eql};
-use /std/Char/{unicode};
-use /std/Bool/{True, Holds};
+use /std/{Nat, List, Char, Spell}
+use /std/ops/{Eql}
+use /std/Char/{unicode}
+use /std/Bool/{True, Holds}
 
 --- A character's `Grapheme_Cluster_Break` class: what segmenting text into extended grapheme clusters reads (UAX #29).
 pub induct GraphemeBreak: pub Type
@@ -35,7 +35,7 @@ pub induct GraphemeBreak: pub Type
 | lvt()
 end
 
-pub use GraphemeBreak/*;
+pub use GraphemeBreak/*
 
 satisfy Eql(GraphemeBreak) {
     ..

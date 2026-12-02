@@ -18,7 +18,7 @@ fn a_flattening_writes_every_element_where_it_stands() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Nat, List, Io};
+        use /std/{Str, Nat, List, Io}
 
         let leaning(k: Nat, acc: List(Nat)) -> List(Nat) =>
             match k | 0 => acc | m + 1 => leaning(m, [..acc, m]) end;
@@ -113,7 +113,7 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
         .build();
     run_text(
         r#"
-        use /std/{Str, Nat, List, Bytes, Byte, Io, Proc, Option};
+        use /std/{Str, Nat, List, Bytes, Byte, Io, Proc, Option}
 
         let weigh(b: Bytes, acc: Nat) -> Nat =>
             match b | 0x[] => acc | 0x[h, ..t] => weigh(t, (acc * 31 + Byte/to_nat(h)) % 1000003) end;
@@ -180,7 +180,7 @@ fn a_read_in_a_loop_answers_whatever_shape_each_turn_hands_it() {
 fn a_run_built_from_a_window_and_read_once_holds_no_room() {
     let compiled = compile(
         r#"
-        use /std/{Str, Nat, Bytes, List, Io};
+        use /std/{Str, Nat, Bytes, List, Io}
         let entry() -> /std/Io({}) =>
             let arguments = /std/Proc/args()!;
             let mib =

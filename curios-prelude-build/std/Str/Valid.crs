@@ -1,7 +1,7 @@
-use /std/Str/{Class, Scan};
-use /std/Str/utf8/{classify, step, scan_from, begins_scalars_of, continues, two, three, four};
-use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, prove};
-use /std/Bool/{True, False, Holds};
+use /std/Str/{Class, Scan}
+use /std/Str/utf8/{classify, step, scan_from, begins_scalars_of, continues, two, three, four}
+use /std/{Bool, Byte, Bytes, Char, Eq, Nat, Option, Str, prove}
+use /std/Bool/{True, False, Holds}
 
 --- That a class asks its continuation bytes for a range inside `0x80..=0xBF`.
 let class_continues(k: Class) -> Bool =>

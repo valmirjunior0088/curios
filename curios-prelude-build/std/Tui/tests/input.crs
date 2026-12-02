@@ -1,6 +1,6 @@
 -- The input decoder: the legacy encoding and the kitty protocol's, the replies a terminal sends of itself, and what a chunk boundary leaves.
-use /std/{Nat, Bytes, Bool, List, Test, Tty};
-use /std/Tui/{Key, Input, Reply, Mode};
+use /std/{Nat, Bytes, Bool, List, Test, Tty}
+use /std/Tui/{Key, Input, Reply, Mode}
 
 let inputs(b: Bytes) -> List(Input) =>
     Input/decode(b).inputs;

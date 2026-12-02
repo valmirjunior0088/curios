@@ -17,7 +17,7 @@ use {
 fn a_dispatch_that_does_not_enumerate_zero_licenses_no_decrease() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n
@@ -54,7 +54,7 @@ fn a_dispatch_that_does_not_enumerate_zero_licenses_no_decrease() {
 fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n > 0
@@ -80,7 +80,7 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
     });
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match 0 < n
@@ -106,7 +106,7 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
     });
     control(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
 
         let guard(n : Nat) -> Bool => n > 0;
 
@@ -136,7 +136,7 @@ fn a_boolean_guard_that_does_not_exclude_zero_licenses_no_decrease() {
 
 /// A recursion whose arm is guarded by `${guard}`, a negated comparison.
 const A_DESCENT_UNDER_A_NEGATED_GUARD: &str = r#"
-    use /std/{Nat, Bool};
+    use /std/{Nat, Bool}
 
     let Down(n : Nat) -> Type =>
         match ${guard}
@@ -179,7 +179,7 @@ fn a_negated_comparison_licenses_the_decrease_its_dual_does() {
 fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n
@@ -205,7 +205,7 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
     });
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat, k : Nat) -> Type =>
             match n
@@ -242,7 +242,7 @@ fn an_arithmetic_decrease_needs_a_literal_operand_that_shrinks() {
 fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n > 0
@@ -271,7 +271,7 @@ fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
     });
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n > 0
@@ -311,7 +311,7 @@ fn a_nonzero_fact_does_not_escape_the_arm_that_established_it() {
 fn a_sort_reached_through_an_alias_still_needs_descent() {
     control(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         let U : Type = Type;
 
@@ -345,8 +345,8 @@ fn a_sort_reached_through_an_alias_still_needs_descent() {
 #[test]
 fn a_call_through_a_constructor_payload_descends() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{Holds};
+        use /std/{Nat}
+        use /std/Bool/{Holds}
 
         induct Accessible(@A : Type, R : (A, A) -> Prop) : (A) -> Prop
         | intro(@x : A, below : (y : A, r : R(y, x)) -> Accessible(R)(y)) : (x)
@@ -371,7 +371,7 @@ fn a_call_through_a_constructor_payload_descends() {
 #[test]
 fn a_halving_walk_descends_on_its_span_halved_and_stands_in_a_type() {
     let source = r#"
-        use /std/{Str, Eq, List};
+        use /std/{Str, Eq, List}
 
         let _in_a_type: Eq()(Str/repeat("ab", 2), "abab") = Eq/refl();
         let _summed: Eq()(List/balanced(5, 0, (i, _) => i + 1, (l, r) => l + r), 15) = Eq/refl();
@@ -387,7 +387,7 @@ fn a_halving_walk_descends_on_its_span_halved_and_stands_in_a_type() {
 fn a_subtraction_by_zero_licenses_no_decrease() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n
@@ -418,7 +418,7 @@ fn a_subtraction_by_zero_licenses_no_decrease() {
 fn a_subtraction_past_the_layer_a_successor_arm_peels_descends() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match n
@@ -449,7 +449,7 @@ fn a_subtraction_past_the_layer_a_successor_arm_peels_descends() {
 fn a_guard_with_no_head_that_does_not_exclude_zero_licenses_no_decrease() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Down(n : Nat) -> Type =>
             match
@@ -480,8 +480,8 @@ fn a_guard_with_no_head_that_does_not_exclude_zero_licenses_no_decrease() {
 fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True, False};
+        use /std/{Nat}
+        use /std/Bool/{True, False}
 
         let swap(x : Nat, y : Nat) -> True =>
             match x
@@ -510,7 +510,7 @@ fn a_recursion_that_hands_its_arguments_on_exchanged_does_not_descend() {
 fn an_element_read_at_an_index_is_below_its_list() {
     control(
         r#"
-        use /std/{Nat, Bool, List};
+        use /std/{Nat, Bool, List}
 
         induct Rose: Type
         | rose(Nat, List(Rose))

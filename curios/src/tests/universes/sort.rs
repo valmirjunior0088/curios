@@ -6,8 +6,8 @@ use {super::test_support::*, crate::test_support::*, curios_common::fill};
 #[test]
 fn one_definition_serves_a_number_and_a_proof() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let keep(@A: Sort, a: A) -> A => a;
         let proof: True = keep(True/qed());
         /std/print(Nat/to_str(keep(41) + 1))
@@ -20,7 +20,7 @@ fn one_definition_serves_a_number_and_a_proof() {
 #[test]
 fn each_written_sort_is_a_parameter_of_its_declaration() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let none(@A: Type, a: A) -> A => a;
         let one(@A: Sort, a: A) -> A => a;
         let two(@A: Sort, @B: Sort, a: A, b: B) -> A => a;
@@ -37,7 +37,7 @@ fn each_written_sort_is_a_parameter_of_its_declaration() {
 #[test]
 fn two_written_sorts_a_declaration_identifies_are_one_parameter() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         let cast(@A: Sort, @B: Sort, e: Eq()(A, B), a: A) -> B => match e | refl() => a end;
         /std/print(Nat/to_str(cast(Eq/refl(), 5)))
         "#;
@@ -50,8 +50,8 @@ fn two_written_sorts_a_declaration_identifies_are_one_parameter() {
 #[test]
 fn a_family_over_a_sort_holds_a_number_and_a_proof() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         induct Maybe(A: Sort): pub Type
         | some(A)
         | none()
@@ -71,8 +71,8 @@ fn a_family_over_a_sort_holds_a_number_and_a_proof() {
 #[test]
 fn a_predicate_into_a_sort_serves_data_and_proofs() {
     let source = r#"
-        use /std/{Nat, Eq, prove};
-        use /std/Bool/{True, False, Holds};
+        use /std/{Nat, Eq, prove}
+        use /std/Bool/{True, False, Holds}
         let carry(@A: Type, @x: A, @y: A, P: (A) -> Sort, p: Eq()(x, y), v: P(x)) -> P(y) =>
             match p | refl() => v end;
         let none_below(m: Nat, k: Nat, below: Holds(m < k), within: Holds(k <= 0)) -> False =>
@@ -106,8 +106,8 @@ fn a_predicate_into_a_sort_serves_data_and_proofs() {
 #[test]
 fn a_recursive_definition_leaves_a_sort_to_its_caller() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         let after(@A: Sort, n: Nat, a: A) -> A =>
             match n
             | 0 => a
@@ -124,8 +124,8 @@ fn a_recursive_definition_leaves_a_sort_to_its_caller() {
 #[test]
 fn a_call_at_one_sort_nests_in_a_call_at_the_other() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
         induct Maybe(A: Sort): pub Type
         | some(A)
         | none()
@@ -211,7 +211,7 @@ fn a_sort_two_terms_decide_apart_is_refused_as_decided_twice() {
     ] {
         let report = error(&fill!(
             r#"
-            use /std/{Nat, Bool};
+            use /std/{Nat, Bool}
             induct Two: pub Prop
             | a()
             | b()
@@ -238,7 +238,7 @@ fn a_sort_two_terms_decide_apart_is_refused_as_decided_twice() {
     // The first term is shown as the report's second place, wherever its check was recorded as the decision: the `A` handed to `at_type`, under the one handed to `at_prop`.
     let report = error(
         r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         let at_type(B: Type) -> Nat => 0;
         let at_prop(P: Prop) -> Nat => 0;
         pub let both(A: Sort) -> Nat => at_type(A) + at_prop(A);
@@ -266,7 +266,7 @@ fn a_sort_is_written_where_a_caller_states_it() {
         (
             "a body",
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let g: Nat = ((A: Sort) => 1)(Nat);
             /std/print("")
             "#,
@@ -274,7 +274,7 @@ fn a_sort_is_written_where_a_caller_states_it() {
         (
             "a local definition",
             r#"
-            use /std/{Nat};
+            use /std/{Nat}
             let f(n: Nat) -> Nat =>
                 let id(@A: Sort, a: A) -> A => a;
                 id(n);
@@ -284,7 +284,7 @@ fn a_sort_is_written_where_a_caller_states_it() {
         (
             "a concept",
             r#"
-            use /std/{Str};
+            use /std/{Str}
             concept Named(A: Sort): pub Type {
                 name(A) -> Str,
             }
@@ -294,7 +294,7 @@ fn a_sort_is_written_where_a_caller_states_it() {
         (
             "a witness",
             r#"
-            use /std/{Str, Show};
+            use /std/{Str, Show}
             induct Wrap(A: Type): pub Type
             | wrap(A)
             end
@@ -343,7 +343,7 @@ fn a_tuple_type_over_two_sorts_left_to_a_caller_is_refused() {
 
     // Over one sort left to a caller and a type, the tuple is a type whatever the caller states.
     let one_sort = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let beside(@A: Sort, a: A, n: Nat) -> {A, Nat} => (a, n);
         /std/print(Nat/to_str(beside(1, 41).1 + 1))
         "#;
@@ -355,7 +355,7 @@ fn a_tuple_type_over_two_sorts_left_to_a_caller_is_refused() {
 fn a_value_at_a_sort_left_to_a_caller_is_known_neither_proof_nor_data() {
     let not_irrelevant = error(
         r#"
-        use /std/{Eq};
+        use /std/{Eq}
         let same(@A: Sort, a: A, b: A) -> Eq()(a, b) => Eq/refl();
         /std/print("")
         "#,
@@ -364,7 +364,7 @@ fn a_value_at_a_sort_left_to_a_caller_is_known_neither_proof_nor_data() {
 
     let partial = error(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let spin(@A: Sort, n: Nat) -> A => spin(n);
         /std/print("")
         "#,
@@ -399,8 +399,8 @@ fn a_declaration_leaves_a_bounded_number_of_sorts() {
 #[test]
 fn the_library_holds_proofs_where_it_holds_data() {
     let source = r#"
-        use /std/{Nat, List, Option, Eq, Box};
-        use /std/Bool/{True};
+        use /std/{Nat, List, Option, Eq, Box}
+        use /std/Bool/{True}
         let proofs: List(True) = [True/qed(), True/qed()];
         let found: Option(True) = Option/some(True/qed());
         let same: Eq()(True/qed(), True/qed()) = Eq/refl();

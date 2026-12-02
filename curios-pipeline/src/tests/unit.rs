@@ -280,7 +280,7 @@ fn a_units_paths_are_listed_once_for_every_report_over_it() {
 #[test]
 fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
     let lib = mounted("lib", "pub mod deep\n    pub let x: /std/Nat = 1;\nend");
-    let facade = mounted("facade", "pub use /lib/deep/{x};");
+    let facade = mounted("facade", "pub use /lib/deep/{x}");
     let reader = mounted("reader", "pub let read: /std/Nat = /facade/x;");
     let units = compile_in_order(&[&lib, &facade, &reader]);
     let x = Global::Authored(Qualifier::from(["lib", "deep", "x"]));
@@ -318,7 +318,7 @@ fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
 /// `/lib/a/x` is written four ways, its own path and three re-exports, and the lowering reaches the modules exporting it through tables it walks in a hash's order. The paths a report is handed for a name are listed its own first and then by path, so sixteen compilations hand over one list; in the order they were reached, two would agree one time in six.
 #[test]
 fn a_name_exported_along_several_paths_is_listed_the_same_every_time() {
-    let source = "pub mod a\n    pub let x: /std/Nat = 1;\nend\npub mod b\n    pub use /lib/a/{x};\nend\npub mod c\n    pub use /lib/a/{x};\nend\npub mod d\n    pub use /lib/a/{x};\nend";
+    let source = "pub mod a\n    pub let x: /std/Nat = 1;\nend\npub mod b\n    pub use /lib/a/{x}\nend\npub mod c\n    pub use /lib/a/{x}\nend\npub mod d\n    pub use /lib/a/{x}\nend";
 
     for _ in 0..16 {
         let unit = unit_of(source);
@@ -452,7 +452,7 @@ fn an_item_kept_as_it_was_stored_archives_again_to_its_stored_bytes() {
     }
 }
 
-const LABELLED: &str = "use /std/{Nat, Str};
+const LABELLED: &str = "use /std/{Nat, Str}
 
 pub let double(n: Nat) -> Nat => n + n;
 
@@ -460,8 +460,8 @@ pub let label(s: Nat) -> Str => \"x\";
 ";
 
 /// `has` unfolds `double` and hands `label` to `List/map`, whose element type is solved to the `Str` that `label`'s text writes.
-const READS_A_TERM: &str = "use /std/{Eq, List, Str};
-use /dep/{double, label};
+const READS_A_TERM: &str = "use /std/{Eq, List, Str}
+use /dep/{double, label}
 
 pub let has: {Eq()(double(1), 2), List(Str)} = (Eq/refl(), List/map([1], label));
 ";
@@ -488,7 +488,7 @@ fn a_unit_is_stored_alike_however_one_in_its_scope_was_come_by() {
         .split_once("pub let stuck")
         .expect("the scan declares `stuck`");
     let app = [
-        "use /std/{Nat, Eq};\nuse /std/Bool/{False};\nuse /dep/{Scan, step, from, from_bad, interrupted};\n\npub let stuck",
+        "use /std/{Nat, Eq}\nuse /std/Bool/{False}\nuse /dep/{Scan, step, from, from_bad, interrupted}\n\npub let stuck",
         stuck,
     ]
     .concat();

@@ -1,5 +1,5 @@
-use /std/{Nat, Eq, prove};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq, prove}
+use /std/Bool/{True, Holds}
 
 --- `n` divided by `d`: the quotient and remainder, with Euclid's identity and the remainder's bound beside them.
 pub struct DivMod(n: Nat, d: Nat): pub Type {

@@ -1,11 +1,11 @@
-use /std/{Str, List, Map, Parse, Toml};
-use /std/Toml/{Error};
-use /std/Toml/build/{inline_fold};
-use /std/Toml/scan/{trivia, ws};
-use /std/Toml/strings/{str_basic, str_literal, str_ml_basic, str_ml_literal};
-use /std/Toml/keys/{key_dotted};
-use /std/Toml/numbers/{flt_number, flt_special, int_value};
-use /std/Toml/date_time/{date_time_value};
+use /std/{Str, List, Map, Parse, Toml}
+use /std/Toml/{Error}
+use /std/Toml/build/{inline_fold}
+use /std/Toml/scan/{trivia, ws}
+use /std/Toml/strings/{str_basic, str_literal, str_ml_basic, str_ml_literal}
+use /std/Toml/keys/{key_dotted}
+use /std/Toml/numbers/{flt_number, flt_special, int_value}
+use /std/Toml/date_time/{date_time_value}
 
 let str_basic_value() -> Parse(Str, Toml) =>
     Parse/map(Parse/or(str_ml_basic(), str_basic()), (s) => Toml/str(s));

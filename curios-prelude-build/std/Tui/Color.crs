@@ -1,6 +1,6 @@
-use /std/{Nat, Byte};
-use /std/ops/{Eql};
-use /std/Bool/{Holds};
+use /std/{Nat, Byte}
+use /std/ops/{Eql}
+use /std/Bool/{Holds}
 
 --- The terminal's default, one of the sixteen the palette names, one of the 256-colour cube, or a direct 24-bit triple.
 pub induct Color: pub Type
@@ -14,7 +14,7 @@ pub induct Color: pub Type
 | rgb(Byte, Byte, Byte)
 end
 
-pub use Color/*;
+pub use Color/*
 
 satisfy Eql(Color) {
     ..

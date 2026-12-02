@@ -1,5 +1,5 @@
-use /std/{Bool, Eq};
-use /std/Bool/{Holds};
+use /std/{Bool, Eq}
+use /std/Bool/{Holds}
 
 --- Equality as a decision, which `==` dispatches through, and `!=` as its negation.
 ---
@@ -9,7 +9,7 @@ pub concept Eql(A: Type): pub Type {
     eql(A, A) -> Bool,
 }
 
-pub use Eql/*;
+pub use Eql/*
 
 --- The laws that hold an `Eql` to `Eq`, so that `a == b` under it holds exactly where `a` and `b` are one value.
 ---

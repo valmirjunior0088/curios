@@ -110,7 +110,7 @@ fn record() -> Documentation {
                         &["shapes", "Shape", "Shape"],
                         &["circle", "square"],
                     )),
-                    // `pub use Shape/*;`, which exposes the constructors at `/shapes/circle` and `/shapes/square`.
+                    // `pub use Shape/*`, which exposes the constructors at `/shapes/circle` and `/shapes/square`.
                     Entry::Exposure(ExposureLine {
                         owner: Qualifier::from(["shapes", "Shape", "Shape"]),
                         names: vec!["circle".to_string(), "square".to_string()],

@@ -16,12 +16,12 @@ mod parse;
 pub mod Parsed;
 pub use Parsed/{let Parsed, Slot, Held, Carrier, option_slots, slots, Slots, Values, Chosen, Lookup,
     Has, Unknown, get, Entry, read_flag, read_count, read, read_many, HasIn, NamedIn, HasCommand,
-    Named, Handler, on, Uncovered, Covered, dispatch};
+    Named, Handler, on, Uncovered, Covered, dispatch}
 
 use /std/{Str, Bytes, Nat, Int, Flt, Bool, Char, List, Option, Result, Map, Io, Show, Fmt, Proc,
-    Path, print, print_err};
-use /std/ops/{Eql};
-use /std/Bool/{True};
+    Path, print, print_err}
+use /std/ops/{Eql}
+use /std/Bool/{True}
 
 --- How an argument is read, from the bytes the host handed over: a reader of text decodes them first and refuses bytes that are no text, and a path takes them as they are.
 pub struct Value: pub Type {
@@ -265,7 +265,7 @@ pub induct Command: pub Type
 | group(name: Str, about: Str, options: List(Field), commands: List(Command))
 end
 
-pub use Command/*;
+pub use Command/*
 
 --- The word a command is chosen by.
 pub let name(c: Command) -> Str =>

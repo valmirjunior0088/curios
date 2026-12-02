@@ -4,7 +4,7 @@ pub induct Eq(@A: Sort): (A, A) -> pub Prop
 | refl(@z: A): (z, z)
 end
 
-pub use Eq/*;
+pub use Eq/*
 
 --- Symmetry.
 pub let sym(@A: Sort, @x: A, @y: A, p: Eq()(x, y)) -> Eq()(y, x) =>

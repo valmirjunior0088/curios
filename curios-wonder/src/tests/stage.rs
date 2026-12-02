@@ -35,7 +35,7 @@ fn rung(name: &str, text: &str) -> Result<(String, crate::Rendering), crate::Ref
     reached.map(|rendering| (handed, rendering))
 }
 
-const REFUSED_LATER: &str = "use /std/{Nat};\nlet x : Nat = true;\n/std/print(\"ok\\n\")";
+const REFUSED_LATER: &str = "use /std/{Nat}\nlet x : Nat = true;\n/std/print(\"ok\\n\")";
 
 /// A rung the driver emitted is an answer, and a failure *after* it does not unmake one. Asking for `core` on a program that fails to elaborate is asking what the lowering produced, which is most of the reason to ask at all.
 #[test]
@@ -71,7 +71,7 @@ fn a_rung_of_a_program_that_compiles_carries_no_diagnostics() {
 /// A library has the rungs a unit has, each reprinting what the unit holds of it, and no rung past them: from `anf` on a program's entry roots what is rendered.
 #[test]
 fn a_library_is_reprinted_at_a_units_rungs_and_no_other() {
-    const LIBRARY: &str = "use /std/{Nat};\npub let answer: Nat = 42;\n";
+    const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 42;\n";
     let file = Path::new("answers.crs");
     let overlay = Overlay::of([(file.to_path_buf(), LIBRARY.to_string())]);
     let rung = |name: &str| {
@@ -99,7 +99,7 @@ fn a_library_is_reprinted_at_a_units_rungs_and_no_other() {
 /// A library's `core` rung is its lowering, made over the units before it: the library is lowered and compiled nowhere, and what is printed is the lowering, its marks of what nothing has checked yet among it.
 #[test]
 fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
-    const LIBRARY: &str = "use /std/{Nat};\npub let answer: Nat = 40 + 2;\n";
+    const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 40 + 2;\n";
     let file = Path::new("answers.crs");
     let overlay = Overlay::of([(file.to_path_buf(), LIBRARY.to_string())]);
     let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
@@ -127,7 +127,7 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
 }
 
 /// A program of two declarations, `twice` holding a lambda and `other` beside it.
-const TWO: &str = "use /std/{Nat};\n\nlet twice(n: Nat) -> Nat =>\n    let step = (k: Nat) => k + n;\n    step(step(n));\n\nlet other(n: Nat) -> Nat => n + 1;\n\n/std/print(\"ok\\n\")\n";
+const TWO: &str = "use /std/{Nat}\n\nlet twice(n: Nat) -> Nat =>\n    let step = (k: Nat) => k + n;\n    step(step(n));\n\nlet other(n: Nat) -> Nat => n + 1;\n\n/std/print(\"ok\\n\")\n";
 
 /// The declaration at `path`'s part of the rung `name` of `program`, asked the way the one-shot transport asks.
 fn part(name: &str, program: &str, path: &[&str]) -> Result<String, crate::Refusal> {
@@ -165,7 +165,7 @@ fn a_programs_own_declaration_is_its_part_of_each_rung_a_unit_has() {
 /// A library's own declaration answers as a program's does, off the library's lowering and its elaborated module.
 #[test]
 fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
-    const LIBRARY: &str = "use /std/{Nat};\npub let answer: Nat = 42;\npub let other: Nat = 7;\n";
+    const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 42;\npub let other: Nat = 7;\n";
     for name in ["text", "core", "core-elab"] {
         let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
             .expect("the text is written as a module");
@@ -204,7 +204,7 @@ fn a_declaration_in_scope_is_its_units_elaborated_part_and_has_no_core() {
 }
 
 /// A program reading `n` from its arguments, so nothing folds away: `count` a tail recursion the optimizer makes a loop of in its caller, and `fib` a recursion of two calls, which stays a function of its own.
-const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt};
+const RECURSIONS: &str = "use /std/{Str, Nat, List, Option, Result, Try, Io, Proc, Fmt}
 
 let count(k: Nat, acc: Nat) -> Nat =>
     match k | 0 => acc | p + 1 => count(p, acc + p) end;

@@ -10,4 +10,4 @@ pub induct Form: pub Type
 | nfkd()
 end
 
-pub use Form/*;
+pub use Form/*

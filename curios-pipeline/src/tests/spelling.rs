@@ -226,7 +226,7 @@ fn library_modules() -> BTreeSet<String> {
 fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
     with_prelude(|prelude| {
         let text = Predecessors::over(prelude).text();
-        let source = "mod M\n    pub mod Inner\n        pub let x: Type = Type;\n    end\n    let above: Type = Type;\n    pub use Inner/{x};\n    let below: Type = Type;\nend\n/std/print(\"\")\n";
+        let source = "mod M\n    pub mod Inner\n        pub let x: Type = Type;\n    end\n    let above: Type = Type;\n    pub use Inner/{x}\n    let below: Type = Type;\nend\n/std/print(\"\")\n";
         let lowered =
             into_core_with_prelude(&entrypoint_of(source), &RootSource::none(), &text, &SYNTAX)
                 .unwrap_or_else(|error| panic!("the program lowers: {}", error.format()));
@@ -352,7 +352,7 @@ fn a_reader_with_no_import_is_given_paths_that_resolve() {
 
 #[test]
 fn a_reader_under_a_glob_is_given_the_shortest_names_that_resolve() {
-    let counted = held(&Reader::at_the_root("use /std/*;"), None);
+    let counted = held(&Reader::at_the_root("use /std/*"), None);
 
     assert!(counted.spelled > 1000, "{counted:?}");
     assert!(counted.relative > 1000, "{counted:?}");
@@ -364,7 +364,7 @@ fn a_reader_importing_one_module_is_given_names_through_it() {
     let modules = library_modules();
     let mut through = 0;
     for module in &modules {
-        let reader = Reader::at_the_root(&fill!("use /std/{${module}};", module));
+        let reader = Reader::at_the_root(&fill!("use /std/{${module}}", module));
         let imported = Qualifier::from(["std", module.as_str()]);
 
         through += held(&reader, Some(&imported)).relative;
@@ -380,7 +380,7 @@ fn a_reader_importing_one_module_is_given_names_through_it() {
 
 #[test]
 fn a_reader_in_a_nested_module_is_given_names_that_resolve_there() {
-    let reader = Reader::nested("    use /std/{Nat, Str, List, Option};");
+    let reader = Reader::nested("    use /std/{Nat, Str, List, Option}");
     let counted = held(&reader, None);
 
     assert!(counted.spelled > 1000, "{counted:?}");

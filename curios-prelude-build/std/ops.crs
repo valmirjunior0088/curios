@@ -1,18 +1,18 @@
 --- A total order, over an `Eql` and its laws and a `Cmp`: what sorting and ordered collections ask for, the three-way answer it gives, and the laws a theorem may ask of a comparator, each named once.
 pub mod Ord;
-pub use Ord/{let Ord};
+pub use Ord/{let Ord}
 
 --- Equality as a decision, which `==` dispatches through, and the laws that hold one to `Eq`.
 pub mod Eql;
-pub use Eql/{let Eql};
+pub use Eql/{let Eql}
 
 --- Sequencing: the concept postfix `!` is a call to, in the monad of its region.
 ---
 --- A region's monad is read from the region's type, never from an action sequenced in it. An action of another monad reaches the region through `Monad/Lift`.
 pub mod Monad;
-pub use Monad/{let Monad};
+pub use Monad/{let Monad}
 
-use /std/{Bool};
+use /std/{Bool}
 
 --- The comparisons `<` and `<=` dispatch through, and `>` and `>=` through them with their operands swapped.
 ---

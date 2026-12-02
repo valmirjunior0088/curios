@@ -23,7 +23,7 @@ fn stores(source: &str, read: &str, loops: &[(&str, &str)]) {
 fn pair(stored: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         struct Less: Type { lt: (Nat) -> Bool }
 
@@ -79,7 +79,7 @@ fn a_field_that_stores_a_member_is_the_member_where_it_is_read() {
 fn a_stored_member_is_read_through_each_record_that_holds_it() {
     stores(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         struct Less: Type { lt: (Nat) -> Bool }
 
@@ -124,7 +124,7 @@ fn a_stored_member_is_read_through_each_record_that_holds_it() {
 fn a_member_stored_applied_is_handed_its_holders_parameters() {
     stores(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         struct Less: Type { lt: (Nat) -> Bool }
 
@@ -157,7 +157,7 @@ fn a_member_stored_applied_is_handed_its_holders_parameters() {
 fn answering_a_record_calls_the_leading_lambdas_of_what_it_stores() {
     stores(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
@@ -185,7 +185,7 @@ fn answering_a_record_calls_the_leading_lambdas_of_what_it_stores() {
 fn fields_that_name_each_others_members_are_terms_their_records_run() {
     stores(
         r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
@@ -211,7 +211,7 @@ fn fields_that_name_each_others_members_are_terms_their_records_run() {
 fn a_field_of_a_member_is_stored_as_the_parts_under_it() {
     stores(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         struct Less: Type { lt: (Nat) -> Bool }
 
@@ -255,7 +255,7 @@ fn wide(fields: usize) -> String {
         .join(", ");
     fill!(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct Big: Type { ${declared} }
 
@@ -306,7 +306,7 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
         stores(
             &fill!(
                 r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
@@ -334,7 +334,7 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
         stores(
             &fill!(
                 r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Thunk: Type { go: () -> Nat, size: Nat }
 
@@ -359,7 +359,7 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
         stores(
             &fill!(
                 r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
 
         struct Fun: Type { go: (Nat) -> Nat, size: Nat }
 
@@ -392,7 +392,7 @@ fn a_field_that_stores_a_function_is_the_function_where_it_is_applied() {
 fn what_a_stored_function_answers_escapes() {
     stores(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         struct Less: Type { lt: (Nat) -> Bool }
 

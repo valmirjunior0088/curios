@@ -1,6 +1,6 @@
 -- The same recursion with `loops` itself handed to `make`, no lambda around it: a bare member in the argument's place is walked as the lambda is.
-use /std/{Eq, Nat, Bool};
-use /std/Bool/{True, False, Holds, xor};
+use /std/{Eq, Nat, Bool}
+use /std/Bool/{True, False, Holds, xor}
 
 struct Held: Type {
     value: Bool,

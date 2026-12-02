@@ -1,14 +1,14 @@
 --- Two answers taken in turn, the second where the first is `eq`, with the laws of that step.
 pub mod then;
-pub use then/{let then};
+pub use then/{let then}
 
 --- Whether three answers chain, which makes an order built of steps transitive.
 pub mod chains;
-pub use chains/{let chains};
+pub use chains/{let chains}
 
-use /std/{Bool, Eq, Hash, Show, Spell};
-use /std/ops/{Cmp, Ord, Eql};
-use /std/Bool/{False};
+use /std/{Bool, Eq, Hash, Show, Spell}
+use /std/ops/{Cmp, Ord, Eql}
+use /std/Bool/{False}
 
 --- The three-way answer a comparison gives.
 pub induct Ordering: pub Type
@@ -20,7 +20,7 @@ pub induct Ordering: pub Type
 | gt()
 end
 
-pub use Ordering/*;
+pub use Ordering/*
 
 --- The answer with the operands swapped.
 pub let flip(r: Ordering) -> Ordering =>

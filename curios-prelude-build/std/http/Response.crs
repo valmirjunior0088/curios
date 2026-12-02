@@ -1,7 +1,7 @@
-use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Parse, Json, Html, Spell, Fmt};
-use /std/ops/{Eql};
-use /std/http/{Method, Url, Field, Status, Version, Limits, Refusal, Framing, read, syntax};
-use /std/Bool/{Holds};
+use /std/{Bytes, Str, Nat, Bool, List, Option, Result, Parse, Json, Html, Spell, Fmt}
+use /std/ops/{Eql}
+use /std/http/{Method, Url, Field, Status, Version, Limits, Refusal, Framing, read, syntax}
+use /std/Bool/{Holds}
 
 --- What came back: the status, the headers and the body.
 ---

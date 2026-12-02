@@ -10,8 +10,8 @@ use {
 fn a_recursive_proposition_over_a_tree_is_read_by_its_unfolding() {
     control(
         r#"
-        use /std/{Bool};
-        use /std/Bool/{False};
+        use /std/{Bool}
+        use /std/Bool/{False}
 
         induct Tree(V: Type): pub Type
         | tip(v: V)
@@ -43,7 +43,7 @@ fn a_recursive_proposition_over_a_tree_is_read_by_its_unfolding() {
 #[test]
 fn a_mutual_pair_over_a_list_of_trees_is_read_by_its_unfolding() {
     let source = r#"
-        use /std/{List, Bool};
+        use /std/{List, Bool}
 
         induct Rose(V: Type): pub Type
         | leaf(v: V)
@@ -73,7 +73,7 @@ fn a_mutual_pair_over_a_list_of_trees_is_read_by_its_unfolding() {
 fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
     control(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
 
         induct Void: pub Type
         end
@@ -103,7 +103,7 @@ fn a_group_closed_over_the_declarations_parameter_is_read_by_its_unfolding() {
 fn a_definition_wrapping_its_own_call_left_of_an_arrow_reads_its_parameter_both_ways() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let R(X: Type, n: Nat) -> Type =>
             match n | 0 => X | k + 1 => {Nat, R(X, k)} end;
@@ -132,7 +132,7 @@ fn a_definition_wrapping_its_own_call_left_of_an_arrow_reads_its_parameter_both_
 #[test]
 fn a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container() {
     let predicate = r#"
-        use /std/{List, Bool};
+        use /std/{List, Bool}
 
         let AllSmall(@X: Type, l: List(X)) -> Prop =>
             match l | [] => Bool/True | [_, ..rest] => AllSmall(rest) end;
@@ -155,7 +155,7 @@ fn a_predicate_over_a_list_of_the_family_itself_is_held_through_a_container() {
 fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unfoldings_down() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Void: pub Type
         end
@@ -189,7 +189,7 @@ fn a_recursion_rotating_its_parameters_reaches_the_family_negatively_several_unf
 fn a_group_nested_in_a_member_reads_the_members_parameter_through_its_own_summary() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Void: pub Type
         end
@@ -222,7 +222,7 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
 {
     control(
         r#"
-        use /std/{List, Bool, Nat};
+        use /std/{List, Bool, Nat}
 
         let AllSmall(@X: Type, l: List(X)) -> Prop =>
             match l | [] => Bool/True | [_, ..rest] => AllSmall(rest) end;
@@ -255,7 +255,7 @@ fn a_predicate_handing_the_parameter_it_passes_over_to_another_reads_its_argumen
 #[test]
 fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     let bare = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct S(X: Type): pub Type {
             n: Nat,
@@ -274,7 +274,7 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     assert_eq!(run(bare), b"bare tail");
 
     let stuck = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         struct S(X: Type): pub Type {
             n: Nat,
@@ -294,7 +294,7 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
     assert_eq!(run(stuck), b"stuck tail");
 
     let definition = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let Outer(X: Type, n: Nat) -> Type =>
             let Inner(k: Nat) -> Type => match k | 0 => X | j + 1 => {Nat, Inner(j)} end;
@@ -316,7 +316,7 @@ fn a_block_whose_tail_re_sticks_is_read_by_its_tail() {
 #[test]
 fn a_binder_typed_through_a_local_recursion_is_classified() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         pub let f(n: Nat) -> Type =>
             let a(k: Nat) -> Type => match k | 0 => Nat | s + 1 => a(s) end;
             a(n);

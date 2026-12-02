@@ -1,4 +1,4 @@
-use /std/{Str, Bytes, Ordering};
+use /std/{Str, Bytes, Ordering}
 
 --- Code-point order.
 pub let ord(a: Str, b: Str) -> Ordering =>

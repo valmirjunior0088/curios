@@ -1,7 +1,7 @@
 -- Euclid's layer at the boundaries its statements name: a zero dividend, a divisor of one, a dividend below its divisor, an exact multiple with its neighbours, and a multiple by a divisor no literal names.
-use /std/{Nat, Eq};
-use /std/Nat/{Divides, DivMod};
-use /std/Bool/{True, Holds};
+use /std/{Nat, Eq}
+use /std/Nat/{Divides, DivMod}
+use /std/Bool/{True, Holds}
 
 let _a_zero_dividend_has_a_zero_quotient_and_remainder: {
     quotient: Eq()(0, 0 / 7),

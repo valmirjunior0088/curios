@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn a_channel_preserves_fifo_across_takes_and_a_finish() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Str, Io, print, Channel};
+        use /std/{Nat, Str, Io, print, Channel}
         let pushed(p: Channel/Push) -> Io({}) =>
             print(match p | taken() => "taken " | full() => "full " | closed() => "closed " end);
         let taken(t: Channel/Take(Nat)) -> Io({}) =>
@@ -35,7 +35,7 @@ fn a_channel_preserves_fifo_across_takes_and_a_finish() {
 fn evidence_payloads_still_occupy_storage() {
     assert_eq!(
         run(r#"
-        use /std/{Nat, Eq, Option, Box, Io, print, Channel};
+        use /std/{Nat, Eq, Option, Box, Io, print, Channel}
         let entry() -> /std/Io({}) =>
             let proof = Box/new(@Option(Eq()(1, 1)), Option/some(Eq/refl()))!;
             let _ = print(match Box/get(proof)! | some(_) => "proof " | none() => "missing " end)!;
@@ -53,7 +53,7 @@ fn evidence_payloads_still_occupy_storage() {
 fn type_payloads_still_occupy_storage() {
     assert_eq!(
         run(r#"
-        use /std/{Box, Nat, Io, print, Channel};
+        use /std/{Box, Nat, Io, print, Channel}
         Io/bind(Box/new(@Type, Nat), (b) =>
         Io/bind(Box/get(b), (_) =>
         Io/bind(print("type "), (_) =>

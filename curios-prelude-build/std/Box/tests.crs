@@ -1,5 +1,5 @@
 -- `/std/Box`: a change answers beside the value it leaves, and changes made from branches that wait between them are each kept.
-use /std/{Box, Io, Nat, Test};
+use /std/{Box, Io, Nat, Test}
 
 -- What the function answers is the change's answer, and what it leaves is what the box holds after.
 test a_change_answers_what_its_function_answers_and_keeps_what_it_leaves =>

@@ -10,7 +10,7 @@ fn a_function_computing_a_type_may_be_written_inside_its_annotation() {
         "let chosen() -> Option(Type) => Monad/bind(Option/some(Nat), (T) => Option/some(T)); Option/unwrap_or(chosen(), Nat)",
     ] {
         let source = fill!(
-            "use /std/{Nat, Option};\nuse /std/ops/{Monad};\nlet x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
+            "use /std/{Nat, Option}\nuse /std/ops/{Monad}\nlet x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
             body
         );
         assert_eq!(run(&source), b"7", "{body}");
@@ -20,7 +20,7 @@ fn a_function_computing_a_type_may_be_written_inside_its_annotation() {
 #[test]
 fn a_bang_in_an_annotation_keeps_the_annotations_expected_type() {
     let error = typecheck(
-        "use /std/{Nat, Io, Option};\nlet main() -> Io({}) => let x: Option/some(Nat)! = 7; Io/pure(()); main()",
+        "use /std/{Nat, Io, Option}\nlet main() -> Io({}) => let x: Option/some(Nat)! = 7; Io/pure(()); main()",
     )
     .expect_err("an annotation keeps its type expectation");
     assert!(
@@ -34,7 +34,7 @@ fn a_bang_in_an_annotation_keeps_the_annotations_expected_type() {
 fn an_io_description_of_a_type_is_no_type() {
     let error = typecheck(
         r#"
-        use /std/{Nat, Io};
+        use /std/{Nat, Io}
         let x: (() =>
             let chosen() -> Io(Type) =>
                 let T = Io/pure(Nat)!;
@@ -56,7 +56,7 @@ fn an_io_description_of_a_type_is_no_type() {
 fn a_monadic_type_computation_that_does_not_descend_stays_folded() {
     let error = typecheck(
         r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let chosen(n: Nat) -> Option(Type) =>
             let T = Option/some(Nat)!;
             chosen(n);

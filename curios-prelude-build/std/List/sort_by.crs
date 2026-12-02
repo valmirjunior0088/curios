@@ -1,7 +1,7 @@
-use /std/{List, Bool, Option, Eq, Ordering};
-use /std/ops/{Ord};
-use /std/List/{Member, Permutation, Pairwise};
-use /std/Bool/{True, Holds};
+use /std/{List, Bool, Option, Eq, Ordering}
+use /std/ops/{Ord}
+use /std/List/{Member, Permutation, Pairwise}
+use /std/Bool/{True, Holds}
 
 -- `a` and `b` merged behind `acc`, an element of `a` first where `ord` ties the two heads.
 --

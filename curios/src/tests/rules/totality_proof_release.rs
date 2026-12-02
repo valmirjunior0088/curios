@@ -277,8 +277,8 @@ fn a_proof_at_a_concept_method_head_is_rejected() {
 fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
     control(
         r#"
-        use /std/{Nat, Str};
-        use /std/Bool/{True, False};
+        use /std/{Nat, Str}
+        use /std/Bool/{True, False}
 
         let f(n : Nat) -> True =>
             (() => let g(m : Nat) -> True => True/qed(); g)()(n);
@@ -318,8 +318,8 @@ fn a_proof_looping_through_a_projected_inner_group_is_rejected() {
 #[test]
 fn a_proof_projecting_an_inner_group_that_does_not_call_back_is_accepted() {
     let source = r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let outer(n : Nat) -> True =>
             match n
@@ -339,7 +339,7 @@ fn a_proof_projecting_an_inner_group_that_does_not_call_back_is_accepted() {
 fn a_loop_written_in_a_type_argument_is_refused() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct F : pub Type
         | stop()
@@ -394,8 +394,8 @@ fn a_loop_written_in_a_type_argument_is_refused() {
 fn a_partial_argument_to_an_erased_call_is_still_reached() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let spin(n : Nat) -> Nat => n;
 
@@ -438,7 +438,7 @@ fn a_partial_argument_to_an_erased_call_is_still_reached() {
 fn a_partial_argument_to_a_proof_constructor_is_still_reached() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         let spin(n : Nat) -> Nat => n;
 
@@ -483,8 +483,8 @@ fn a_partial_argument_to_a_proof_constructor_is_still_reached() {
 fn a_partial_erased_scrutinee_is_still_reached() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let spin(n : Nat) -> Nat => n;
 
@@ -528,8 +528,8 @@ fn a_partial_erased_scrutinee_is_still_reached() {
 fn a_partial_scrutinee_under_an_erased_binding_is_still_reached() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         let spin(n : Nat) -> Nat => n;
 
@@ -574,8 +574,8 @@ fn a_partial_scrutinee_under_an_erased_binding_is_still_reached() {
 fn a_partial_proof_cannot_arrive_through_witness_resolution() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{True};
+        use /std/{Nat}
+        use /std/Bool/{True}
 
         concept Trivial(A : Type) : pub Prop {
             fact(A) -> True,
@@ -620,8 +620,8 @@ fn a_partial_proof_cannot_arrive_through_witness_resolution() {
 fn a_proof_reaching_a_partial_prelude_definition_is_rejected() {
     control(
         r#"
-        use /std/{Json, Str, Option};
-        use /std/Bool/{True};
+        use /std/{Json, Str, Option}
+        use /std/Bool/{True}
 
         let p : True =
             match Option/to_result(Option/some("x"), 0)
@@ -662,7 +662,7 @@ fn a_proof_reaching_a_partial_prelude_definition_is_rejected() {
 fn a_proof_naming_its_own_groups_member_is_read_as_reduced_by_the_members_name() {
     control(
         r#"
-        use /std/{Nat, Bool, Eq};
+        use /std/{Nat, Bool, Eq}
 
         induct Tree: Type | leaf() | node(Tree, Tree) end
 
@@ -684,7 +684,7 @@ fn a_proof_naming_its_own_groups_member_is_read_as_reduced_by_the_members_name()
 #[test]
 fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
     let source = r#"
-        use /std/{Nat, List, Io, Vec};
+        use /std/{Nat, List, Io, Vec}
 
         let spin(n: Nat) -> Io(Nat) => Io/bind(Io/yield(), (()) => spin(n));
 
@@ -712,7 +712,7 @@ fn a_proof_carrying_a_loop_its_reduction_discards_is_accepted() {
 fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
     control(
         r#"
-        use /std/Bool/{False};
+        use /std/Bool/{False}
 
         induct Empty: Type
         end
@@ -757,8 +757,8 @@ fn a_total_proof_handed_a_folded_loop_at_an_empty_type_is_refused_by_name() {
 fn a_match_stuck_on_a_folded_loop_at_an_instance_no_case_builds_is_refused_by_name() {
     control(
         r#"
-        use /std/{Nat};
-        use /std/Bool/{False};
+        use /std/{Nat}
+        use /std/Bool/{False}
 
         induct F: (n: Nat) -> Type
         | c(): (0)

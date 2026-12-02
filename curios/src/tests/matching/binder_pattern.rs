@@ -6,7 +6,7 @@ use crate::test_support::*;
 #[test]
 fn a_constructor_pattern_binds_its_payloads_and_refines_what_follows() {
     let source = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         induct Pair: Type | pair(Nat, Nat) end
         let sum(p: Pair) -> Nat =>
             let pair(a, b) = p;
@@ -25,7 +25,7 @@ fn a_constructor_pattern_binds_its_payloads_and_refines_what_follows() {
 #[test]
 fn a_constructor_pattern_whose_value_has_another_case_is_refused_naming_it() {
     let source = r#"
-        use /std/{Nat, Option};
+        use /std/{Nat, Option}
         let got(o: Option(Nat)) -> Nat =>
             let some(x) = o;
             x;
@@ -39,8 +39,8 @@ fn a_constructor_pattern_whose_value_has_another_case_is_refused_naming_it() {
 #[test]
 fn a_constructor_pattern_whose_other_case_the_facts_refute_binds() {
     let source = r#"
-        use /std/{Nat, Option};
-        use /std/Bool/{Holds};
+        use /std/{Nat, Option}
+        use /std/Bool/{Holds}
         let got(o: Option(Nat), @q: Holds(Option/is_some(o))) -> Nat =>
             let some(x) = o;
             x;
@@ -53,7 +53,7 @@ fn a_constructor_pattern_whose_other_case_the_facts_refute_binds() {
 #[test]
 fn a_let_that_states_its_result_defines_a_function_and_one_that_omits_it_is_refused() {
     let defined = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let main() -> /std/Io({}) =>
             let one() -> Nat => 1;
             /std/print(Nat/to_str(one()));
@@ -62,7 +62,7 @@ fn a_let_that_states_its_result_defines_a_function_and_one_that_omits_it_is_refu
     assert_eq!(run(defined), b"1");
 
     let omitted = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let main() -> /std/Io({}) =>
             let double(n: Nat) = n + n;
             /std/print(Nat/to_str(double(1)));

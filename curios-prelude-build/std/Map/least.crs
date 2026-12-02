@@ -1,8 +1,8 @@
-use /std/{List, Option, Eq, Hash, Map};
-use /std/ops/{Ord};
-use /std/List/{Member};
-use /std/Map/internal/{Node};
-use /std/Bool/{True, False, Holds};
+use /std/{List, Option, Eq, Hash, Map}
+use /std/ops/{Ord}
+use /std/List/{Member}
+use /std/Map/internal/{Node}
+use /std/Bool/{True, False, Holds}
 
 --- The entry of the least key, or `none` of the empty map: the one of the first twig that holds any, at every branch down.
 pub let least(@K: Type, use Hash/Key(K), @V: Type, m: Map(K, V)) -> Option({K, V}) =>

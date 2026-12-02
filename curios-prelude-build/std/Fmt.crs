@@ -1,6 +1,6 @@
 mod tests;
 
-use /std/{Str, Char, Bool, Show, Spell, Io};
+use /std/{Str, Char, Bool, Show, Spell, Io}
 
 --- A parsed format string: literal pieces, and the places an argument goes — shown at a `%`, spelled at a `#`.
 pub induct Fmt: pub Type

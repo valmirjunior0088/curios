@@ -6,7 +6,7 @@ use crate::test_support::*;
 fn prop_irrelevance_equates_distinct_proofs() {
     // Definitional proof irrelevance: `Le` is a strict proposition, so any two proofs of `Le(a, b)` are convertible — `same` checks at `Same()(p, q)` even though `p` and `q` are distinct binders. Without the `Prop` short-circuit in `convert`, `same : Same()(p, p)` would not check against `Same()(p, q)`. `Same` is the equation between two proofs, which `/std/Eq`, an equation between two values of a type, does not state.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         induct Same(@P: Prop): (P, P) -> pub Prop | same(@p: P): (p, p) end
         induct Le: (Nat, Nat) -> pub Prop
         | z(@n : Nat): (0, n)
@@ -27,7 +27,7 @@ fn prop_irrelevance_equates_distinct_proofs() {
 fn data_is_not_proof_irrelevant() {
     // The bound on irrelevance: `Nat` is data, not a proposition, so distinct values are never equated — `refl` at `Eq()(x, y)` for unequal `x`, `y` is rejected. Guards the `Prop` short-circuit against over-firing on non-props.
     let source = r#"
-        use /std/{Str, Eq, Nat, Io};
+        use /std/{Str, Eq, Nat, Io}
         let bad(x : Nat, y : Nat) -> Eq()(x, y) => Eq/refl();
         let entry() -> /std/Io({}) =>
             let _ = /std/print("ok")!;
@@ -41,7 +41,7 @@ fn data_is_not_proof_irrelevant() {
 fn large_elimination_of_a_prop_is_rejected() {
     // The large-elimination guard: `Le` is a multi-constructor proposition, so matching it into `Nat` (data) would observe which constructor it was, breaking irrelevance — rejected. The permitted cases (empty `False` via `absurd`, singleton `Eq` via `subst`, and prop→prop) are exercised by std.
     let source = r#"
-        use /std/{Str, Nat, Io};
+        use /std/{Str, Nat, Io}
         induct Le: (Nat, Nat) -> pub Prop
         | z(@n : Nat): (0, n)
         | s(@a : Nat, @b : Nat, prev : Le(a, b)): (a + 1, b + 1)

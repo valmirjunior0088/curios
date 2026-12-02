@@ -33,7 +33,7 @@ fn declaration(elaborated: &str, name: &str) -> String {
 #[test]
 fn a_witness_reading_another_of_its_methods_is_no_group() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         concept Same(A: Type): Type { same(A, A) -> Bool, apart(A, A) -> Bool, }
         pub struct Box: pub Type { value: Nat }
         satisfy Same(Box) {
@@ -55,8 +55,8 @@ fn a_witness_reading_another_of_its_methods_is_no_group() {
 #[test]
 fn a_parameterized_witness_reading_another_of_its_methods_is_no_group() {
     let source = r#"
-        use /std/{Nat, Bool};
-        use /std/ops/{Eql};
+        use /std/{Nat, Bool}
+        use /std/ops/{Eql}
         concept Same(A: Type): Type { same(A, A) -> Bool, apart(A, A) -> Bool, }
         pub struct Wrap(A: Type): pub Type { value: A }
         satisfy (@A: Type, use Eql(A)) -> Same(Wrap(A)) {
@@ -78,7 +78,7 @@ fn a_parameterized_witness_reading_another_of_its_methods_is_no_group() {
 #[test]
 fn a_method_reading_one_that_recurses_stays_in_its_group() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         concept Same(A: Type): Type { same(A, A) -> Bool, apart(A, A) -> Bool, }
         induct Chain: pub Type | end_of() | link(Nat, Chain) end
         satisfy Same(Chain) {
@@ -106,7 +106,7 @@ fn a_method_reading_one_that_recurses_stays_in_its_group() {
 #[test]
 fn a_witness_resolves_through_its_own_entry() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct Tree : pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Show(Tree) {
             show(t) =>
@@ -126,7 +126,7 @@ fn a_witness_resolves_through_its_own_entry() {
 #[test]
 fn a_witness_recurses_through_another_formers_witness() {
     let source = r#"
-        use /std/{Nat, Str, List, Show};
+        use /std/{Nat, Str, List, Show}
         induct Rose : pub Type | rose(Nat, List(Rose)) end
         satisfy Show(Rose) {
             show(r) =>
@@ -145,7 +145,7 @@ fn a_witness_recurses_through_another_formers_witness() {
 #[test]
 fn a_witness_naming_a_later_witness_is_ordered_not_refused() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct P : pub Type | p(Nat) end
         induct Q : pub Type | q(Nat) end
         satisfy Show(P) { show(x) => match x | p(n) => Show/show(Q/q(n)) end, }
@@ -160,7 +160,7 @@ fn a_witness_naming_a_later_witness_is_ordered_not_refused() {
 #[test]
 fn two_witnesses_resolving_each_other_are_refused_with_the_way_out() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) { show(x) => match x | a(n) => Nat/to_str(n) | ab(y) => Show/show(y) end, }
         satisfy Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
@@ -193,7 +193,7 @@ fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_
     let program = |first: &str, second: &str| {
         fill!(
             r#"
-            use /std/{Nat, Show, Str};
+            use /std/{Nat, Show, Str}
             pub struct Box: pub Type { value: Nat }
             ${first}
             ${second}
@@ -230,7 +230,7 @@ fn a_definition_and_the_witness_it_resolves_to_are_refused_as_a_cycle_in_either_
 #[test]
 fn mutual_recursion_hoisted_into_one_group_is_admitted() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
         let show_a(x : A) -> Str =>
             match x | a(n) => Nat/to_str(n) | ab(y) => show_b(y) end
@@ -248,7 +248,7 @@ fn mutual_recursion_hoisted_into_one_group_is_admitted() {
 #[test]
 fn a_witness_group_resolves_its_members_through_the_table() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct A : pub Type | a(Nat) | ab(B) and B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) { show(x) => match x | a(n) => Nat/to_str(n) | ab(y) => Show/show(y) end, }
         and Show(B) { show(x) => match x | b(n) => Nat/to_str(n) | ba(y) => Show/show(y) end, }
@@ -262,7 +262,7 @@ fn a_witness_group_resolves_its_members_through_the_table() {
 #[test]
 fn a_parameterized_witness_group_resolves_under_its_premises() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct Tree(A : Type) : pub Type | node(A, Forest(A))
         and Forest(A : Type) : pub Type | nil() | cons(Tree(A), Forest(A)) end
         satisfy (@A : Type, use Show(A)) -> Show(Tree(A)) {
@@ -281,7 +281,7 @@ fn a_parameterized_witness_group_resolves_under_its_premises() {
 #[test]
 fn a_group_member_also_resolves_through_its_own_entry() {
     let source = r#"
-        use /std/{Nat, Str, Show};
+        use /std/{Nat, Str, Show}
         induct A : pub Type | a(Nat) | aa(A) | ab(B) and B : pub Type | b(Nat) | ba(A) end
         satisfy Show(A) {
             show(x) => match x | a(n) => Nat/to_str(n) | aa(y) => Str/concat("(", Str/concat(Show/show(y), ")")) | ab(y) => Show/show(y) end,
@@ -295,7 +295,7 @@ fn a_group_member_also_resolves_through_its_own_entry() {
 
 /// Over a mutual `Tree` and `Forest`, a concept `Law` whose law reads its superclass `Base`, a witness of each declared as one group, and `Law(Forest)`'s `same` reading its own law at `${rest}`.
 const LAWS: &str = r#"
-use /std/{Nat, Eq, print};
+use /std/{Nat, Eq, print}
 induct Tree: pub Type | leaf(Nat) | node(Forest) and Forest: pub Type | nil() | cons(Tree, Forest) end
 pub concept Base(A: Type): pub Type { size(a: A) -> Nat, }
 pub concept Law(A: Type): pub Type { use Base(A), same(a: A) -> Eq()(Base/size(a), Base/size(a)), }
@@ -347,8 +347,8 @@ fn a_read_through_a_member_not_known_to_terminate_is_refused_naming_the_member()
 #[test]
 fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
     let source = r#"
-        use /std/{Nat, Str, Hash, Map, Ordering, Eq, print};
-        use /std/ops/{Cmp, Eql, Ord};
+        use /std/{Nat, Str, Hash, Map, Ordering, Eq, print}
+        use /std/ops/{Cmp, Eql, Ord}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         satisfy Eql(Tree) { .. }
         satisfy Eql/Lawful(Tree) { .. }
@@ -400,7 +400,7 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
 #[test]
 fn a_witness_reads_its_own_method_through_its_entry_as_written() {
     let source = r#"
-        use /std/{Bool, Ordering, Eq, print};
+        use /std/{Bool, Ordering, Eq, print}
         induct Two: pub Type | low() | high() end
         concept Order(A: Type): pub Type {
             ord(A, A) -> Ordering,
@@ -427,7 +427,7 @@ fn a_witness_reads_its_own_method_through_its_entry_as_written() {
 #[test]
 fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
     let source = r#"
-        use /std/{Nat, Eq, print};
+        use /std/{Nat, Eq, print}
         induct Tree: pub Type | leaf(Nat) | node(Tree, Tree) end
         pub concept Base(A: Type): pub Type { size(a: A) -> Nat, }
         pub concept Law(A: Type): pub Type { use Base(A), same(a: A) -> Eq()(Base/size(a), Base/size(a)), }
@@ -456,7 +456,7 @@ fn a_lone_witness_not_known_to_terminate_reads_nothing_through_its_entry() {
 #[test]
 fn a_witnesss_call_over_a_constructor_is_its_siblings_call_over_the_payload() {
     let group = r#"
-        use /std/{Nat, Eq};
+        use /std/{Nat, Eq}
         pub induct Tree: pub Type | leaf(Nat) | node(Forest)
         and Forest: pub Type | nil() | cons(Tree, Forest) end
         pub concept Size(T: Type): pub Type { size(T) -> Nat }

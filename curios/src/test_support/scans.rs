@@ -9,7 +9,7 @@ pub fn guard_chain(size: usize) -> String {
         .collect::<String>();
     program(
         &fill!(
-            "use /std/Bool/{Holds};\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
+            "use /std/Bool/{Holds}\n\nlet take(n: Nat, @from: Holds(1 <= n), @to: Holds(n <= 1000)) -> Nat => n;\n\nlet pick(code: Nat) -> Nat =>\n    match\n${arms}    | _ => 0\n    end;\n",
             arms,
         ),
         "pick(a)",

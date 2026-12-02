@@ -6,7 +6,7 @@ use super::test_support::*;
 fn arguments_can_all_be_supplied_explicitly() {
     // Every implicit slot can be overridden positionally with a call-site `@` — including an inductive constructor's parameters, which are implicit by default — and the fully-supplied call compiles end-to-end.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Opt(A : Type) : Type
         | some(A)
         | none()
@@ -26,7 +26,7 @@ fn arguments_can_all_be_supplied_explicitly() {
 fn argument_is_inserted_and_inferred() {
     // An `@`-marked inductive parameter makes the constructor's type argument implicit, so the call site writes no holes at all.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Opt(A : Type) : Type
         | some(A)
         | none()
@@ -45,7 +45,7 @@ fn argument_is_inserted_and_inferred() {
 fn interleaved_implicit_with_partial_override() {
     // `T` is overridden positionally with `@`, `U` (interleaved after an explicit binder) is inferred from `y`.
     let source = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
         let subject : /std/Nat = std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
@@ -58,13 +58,13 @@ fn interleaved_implicit_with_partial_override() {
 fn a_hidden_argument_is_written_before_the_plain_one_it_precedes() {
     // One walk matches written arguments to slots: an `@`-argument is written in its run, before the plain argument that run precedes, so one written after the plain arguments has no slot left to fill.
     let at_first = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
         let subject : /std/Nat = std/Bytes/length(second(@Nat, 1, /std/Str/to_bytes("abc")));
         /std/Io/pure(())
     "#;
     let at_last = r#"
-        use /std/{Nat, Bytes};
+        use /std/{Nat, Bytes}
         let second(@T : Type, x : T, @U : Type, y : U) -> U => y;
         let subject : /std/Nat = std/Bytes/length(second(1, /std/Str/to_bytes("abc"), @Nat));
         /std/Io/pure(())
@@ -84,7 +84,7 @@ fn a_hidden_argument_is_written_before_the_plain_one_it_precedes() {
 fn trailing_implicit_is_pinned_by_the_expected_type() {
     // The proof-argument shape: the implicit trails every explicit binder and is mentioned only in the result type, so nothing but the result-directed turnaround can pin it.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         induct Opt(A : Type) : Type
         | some(A)
         | none()
@@ -105,8 +105,8 @@ fn trailing_implicit_is_pinned_by_the_expected_type() {
 fn an_all_implicit_parameter_list_takes_a_call_of_its_own() {
     // The curried `bind` shape: `(@A, @B) -> (Id(A), (A) -> Id(B)) -> Id(B)`. The hidden list is its own call — empty here, `bind(@A, @B)` in the witness — and the plain arguments are the next call's, both through a direct call and the `!` sugar (which sequences through the user's `Monad(Id)` witness).
     let source = r#"
-        use /std/{Nat};
-        use /std/ops/{Monad};
+        use /std/{Nat}
+        use /std/ops/{Monad}
         induct Id(A : Type) : Type
         | wrap(A)
         end
@@ -146,7 +146,7 @@ fn an_all_implicit_parameter_list_takes_a_call_of_its_own() {
 fn plain_arguments_do_not_pass_through_an_all_implicit_parameter_list() {
     // A call fills one parameter list: the hidden list's call takes no plain argument, so the pair meant for the next list arrives one call too early.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let pair : (@A : Type) -> (A, A) -> Nat = (@A) => (a, b) => 0;
         let subject : /std/Nat = pair(1, 2);
         /std/Io/pure(())
@@ -164,7 +164,7 @@ fn plain_arguments_do_not_pass_through_an_all_implicit_parameter_list() {
 fn uninferred_implicit_names_the_binder_and_function() {
     // Nothing mentions `T` outside the binder itself, so unification can never pin it; the report must name the hole, not a bare metavar id.
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let cast(x : Nat, @T : Type) -> Nat => x;
         let subject : /std/Nat = cast(5);
         /std/Io/pure(())
@@ -186,7 +186,7 @@ fn uninferred_implicit_names_the_binder_and_function() {
 #[test]
 fn surplus_implicit_arguments_are_rejected() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
         let id(@T : Type, x : T) -> T => x;
         id(@Nat, @Nat, 1)
     "#;
@@ -203,8 +203,8 @@ fn surplus_implicit_arguments_are_rejected() {
 fn bare_polymorphic_function_inserts_implicits_in_value_position() {
     // Passing a bare `cat : (@T, List T, List T) -> List T` where an explicit `(List Nat, List Nat) -> List Nat` is expected: the check turnaround (`insert_implicits_on_check`) inserts the implicit `@T` and eta-expands over the explicit binders, so no hand-written `(l, r) => cat(l, r)` wrapper is needed. Lowers end-to-end — the eta-expansion is an ordinary closure over a saturated call.
     let source = r#"
-        use /std/{List};
-        use /std/{Nat};
+        use /std/{List}
+        use /std/{Nat}
         let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
         let pairwise(f : (List(Nat), List(Nat)) -> List(Nat), a : List(Nat)) -> List(Nat) =>
             f(a, a);
@@ -219,8 +219,8 @@ fn bare_polymorphic_function_inserts_implicits_in_value_position() {
 fn polymorphic_value_assignment_keeps_its_implicit() {
     // The guard arm: when the *expected* type also leads with an implicit binder, implicit-eta must not fire — the polymorphic function is assigned as-is, implicit intact, and stays applicable at a chosen instance. Without the expected-not-implicit gate this would wrongly eta-expand and fail to convert against the implicit-leading annotation.
     let source = r#"
-        use /std/{List};
-        use /std/{Nat};
+        use /std/{List}
+        use /std/{Nat}
         let cat(@T : Type, a : List(T), b : List(T)) -> List(T) => [..a, ..b];
         let g : (@T : Type, List(T), List(T)) -> List(T) = cat;
         let result : List(Nat) = g(@Nat, [1], [2]);

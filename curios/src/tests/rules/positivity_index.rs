@@ -8,7 +8,7 @@ use {super::test_support::*, crate::test_support::*, curios_core::Polarity, curi
 #[test]
 fn an_indexed_family_recursing_at_a_computed_index_is_admitted() {
     let source = r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Run : (n : Nat) -> pub Type
         | stop() : (0)
@@ -30,7 +30,7 @@ fn an_indexed_family_recursing_at_a_computed_index_is_admitted() {
 #[test]
 fn recursion_beside_a_propositional_equality_over_the_declaration_is_admitted() {
     let source = r#"
-        use /std/{Eq};
+        use /std/{Eq}
 
         induct Wit : pub Type
         | base()
@@ -50,7 +50,7 @@ fn recursion_beside_a_propositional_equality_over_the_declaration_is_admitted() 
 fn a_self_reference_in_an_index_binder_type_does_not_elaborate() {
     control(
         r#"
-        use /std/{Nat};
+        use /std/{Nat}
 
         induct Foo : (x : Nat) -> pub Type
         end
@@ -112,7 +112,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
         ),
         (
             r#"
-            use /std/Bool/{False};
+            use /std/Bool/{False}
 
             induct A: pub Type
             | mk()
@@ -146,7 +146,7 @@ fn a_family_is_indexed_by_nothing_that_holds_it() {
 #[test]
 fn a_recursive_occurrence_in_an_index_target_is_admitted() {
     let source = r#"
-        use /std/{Nat, Bool};
+        use /std/{Nat, Bool}
         
         induct Bad : (t : Type) -> pub Type
         | c() : ((Bad(Nat)) -> Bool)
@@ -182,7 +182,7 @@ fn what_fills_a_parameter_a_case_targets_is_read_as_an_index() {
         control(
             &format!(
                 r#"
-        use /std/{{Nat}};
+        use /std/{{Nat}}
 
         induct Never : pub Type
         end

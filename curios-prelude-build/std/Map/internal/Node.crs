@@ -1,8 +1,8 @@
-use /std/{Bytes, Nat, Bool, Option, List, Vec, Eq, Hash, Ordering, prove};
-use /std/ops/{Ord, Eql};
-use /std/List/{Member, Pairwise};
-use /std/Map/digits/{digit, small, crit, Parting, parting, Apart, turned, reheaded, before};
-use /std/Bool/{True, False, Holds};
+use /std/{Bytes, Nat, Bool, Option, List, Vec, Eq, Hash, Ordering, prove}
+use /std/ops/{Ord, Eql}
+use /std/List/{Member, Pairwise}
+use /std/Map/digits/{digit, small, crit, Parting, parting, Apart, turned, reheaded, before}
+use /std/Bool/{True, False, Holds}
 
 --- A trie's node: nothing, a key with its value, or a branch at the position its keys first differ at, holding sixteen twigs, the one at each digit holding the keys with that digit there.
 pub induct Node(K: Type, V: Type): pub Type
@@ -11,7 +11,7 @@ pub induct Node(K: Type, V: Type): pub Type
 | branch(at: Nat, twigs: Vec(Node(K, V), 16))
 end
 
-pub use Node/*;
+pub use Node/*
 
 --- The encoding of the first key of the first twig that holds any; nothing where none does.
 pub let first_in(@K: Type, use Hash/Key(K), @V: Type, l: List(Node(K, V))) -> Bytes =>

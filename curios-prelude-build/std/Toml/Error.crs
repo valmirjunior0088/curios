@@ -1,5 +1,5 @@
-use /std/{Str, List, Parse, Show, Spell, Fmt};
-use /std/ops/{Eql};
+use /std/{Str, List, Parse, Show, Spell, Fmt}
+use /std/ops/{Eql}
 
 --- A table-construction rule a document breaks; `invariant` is a state the builder cannot reach, named so that it is reported rather than swallowed if it ever is.
 pub induct Rule: pub Type
@@ -31,7 +31,7 @@ pub induct Rule: pub Type
 | invariant(Str)
 end
 
-pub use Rule/*;
+pub use Rule/*
 
 satisfy Eql(Rule) {
     ..
@@ -53,7 +53,7 @@ pub induct Error: pub Type
 | rule(List(Str), Rule)
 end
 
-pub use Error/*;
+pub use Error/*
 
 let rule_message(r: Rule) -> Str =>
     match r
