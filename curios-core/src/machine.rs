@@ -1182,31 +1182,32 @@ impl Machine {
                 stated,
             } => {
                 if let Subterm::Variant(ctor) = &*scrutinee {
-                    if let Some((_, arm)) = cases
-                        .iter()
-                        .find(|(candidate, _)| candidate == &ctor.tag)
-                        .filter(|(_, arm)| arm.arity() == ctor.payload.len())
-                    {
-                        let written = host.payload_proofs(&ctor.name, &ctor.tag);
-                        return self.args(
-                            host,
-                            Args {
-                                originals: ctor.payload.clone(),
-                                written,
-                                done: Vec::with_capacity(ctor.payload.len()),
-                                next: 0,
-                                item_demand: Demand::Whnf,
-                                catch: true,
-                                finish: Finish::Arm {
-                                    body: arm.body().clone(),
-                                    demand,
+                    match cases.iter().find(|(candidate, _)| candidate == &ctor.tag) {
+                        Some((_, arm)) if arm.arity() == ctor.payload.len() => {
+                            let written = host.payload_proofs(&ctor.name, &ctor.tag);
+                            return self.args(
+                                host,
+                                Args {
+                                    originals: ctor.payload.clone(),
+                                    written,
+                                    done: Vec::with_capacity(ctor.payload.len()),
+                                    next: 0,
+                                    item_demand: Demand::Whnf,
+                                    catch: true,
+                                    finish: Finish::Arm {
+                                        body: arm.body().clone(),
+                                        demand,
+                                    },
                                 },
-                            },
-                        );
-                    }
-
-                    if let Some(default) = default {
-                        return Ok(Step::Eval(default, demand));
+                            );
+                        }
+                        // The constructor's own arm, whose binders are not as many as its payload: the match is stuck, as the reducers' is, the catch-all being the arm of the constructors no arm names.
+                        Some(_) => {}
+                        None => {
+                            if let Some(default) = default {
+                                return Ok(Step::Eval(default, demand));
+                            }
+                        }
                     }
                 }
 

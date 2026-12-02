@@ -1023,19 +1023,19 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
             stated,
         } => {
             if let Subterm::Variant(Variant { tag, payload, .. }) = &*forced {
-                // The arm's binders must match the payload it is opened at. `check_arm` establishes that, but only once typing reaches the elimination — and a `match` standing in a type position is reduced *before* anything types it, which is the ordering typing itself depends on. `Scope::open` asserts, so an arm that does not match would abort the walk; it is left stuck instead.
-                if let Some((_, arm)) = cases
-                    .iter()
-                    .find(|(candidate, _)| candidate == tag)
-                    .filter(|(_, arm)| arm.arity() == payload.len())
-                {
-                    let refs = payload.iter().collect::<Vec<_>>();
-                    return Step::Continue(arm.open(&refs));
-                }
-
-                // A constructor with no arm of its own takes the catch-all, which binds nothing.
-                if let Some(default) = &default {
-                    return Step::Continue(default.clone());
+                match cases.iter().find(|(candidate, _)| candidate == tag) {
+                    // The arm's binders must match the payload it is opened at. `check_arm` establishes that, but only once typing reaches the elimination — and a `match` standing in a type position is reduced *before* anything types it, which is the ordering typing itself depends on. `Scope::open` asserts, so an arm that does not match would abort the walk; the match is left stuck instead, the catch-all being the arm of the constructors no arm names and so none of this one's.
+                    Some((_, arm)) if arm.arity() == payload.len() => {
+                        let refs = payload.iter().collect::<Vec<_>>();
+                        return Step::Continue(arm.open(&refs));
+                    }
+                    Some(_) => {}
+                    // A constructor with no arm of its own takes the catch-all, which binds nothing.
+                    None => {
+                        if let Some(default) = &default {
+                            return Step::Continue(default.clone());
+                        }
+                    }
                 }
             }
 
