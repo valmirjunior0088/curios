@@ -90,6 +90,32 @@ fn an_operations_bound_is_reported_at_the_operation_inside_a_chain() {
     }
 }
 
+// A value that reads itself outside a lambda is reported in one text whichever stage meets it: the elaborator where the value is a proof, which erasure deletes and so never reads, and erasure where it is data. Each notes the value's declaration and stands at the read that reaches it.
+#[test]
+fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
+    for (source, place) in [
+        (
+            "use /std/Bool/{True};\nlet v: True = v;\n/std/print(\"\")\n",
+            "│  2 │ let v: True = v;\n│    │               ^",
+        ),
+        (
+            "use /std/{Nat};\nlet v: Nat = v;\n/std/print(Nat/to_str(v))\n",
+            "│  3 │ /std/print(Nat/to_str(v))\n│    │                       ^",
+        ),
+    ] {
+        let report = error(source);
+        assert!(
+            report.contains("evaluation cycle\n│  `v` evaluates itself as it is initialized\n│  a value may mention itself only under a lambda\n│  there it is computed the first time it is read\n"),
+            "expected the words:\n{report}"
+        );
+        assert!(
+            report.contains("├─ `v` is declared here"),
+            "expected the note:\n{report}"
+        );
+        assert!(report.contains(place), "expected the place:\n{report}");
+    }
+}
+
 // A goal stands where its `?` was written, which its birth records, whatever term it is later read in: the whole argument of a method named by its path, hidden or not, and a structure former's parameter, whose call is made as what it reduces to. Read off the term it was met in, each stood at the definition holding it.
 #[test]
 fn a_goal_stands_where_its_question_mark_was_written() {

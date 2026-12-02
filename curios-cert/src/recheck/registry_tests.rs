@@ -1,9 +1,6 @@
 //! Index targets the walk checks rather than believes, and the scheme a registry may declare apart from its type former.
 
-use {
-    super::test_support::*, crate::*, curios_analysis::test_support::*, curios_common::fill,
-    curios_surface::Spelling,
-};
+use {super::test_support::*, crate::*, curios_common::fill};
 
 /// `Indexed(i : Nat) : Type`, whose one case, not defined, targets `${target}`.
 const INDEXED: &str = r#"
@@ -68,19 +65,18 @@ fn a_registry_index_target_of_a_real_term_is_accepted() {
 ///
 /// Clause 8 of `check_induct_decl`, in `check_constructed`, is what refuses it: every index target must inhabit the index telescope at the family's parameters, which *checks* the target instead of scanning past it — partiality is not syntactic, so establishing it takes typing the registry rather than reading it — and typing `rec p : Held = p` against `Held` is what puts `check_group`'s gate in front of it.
 ///
-/// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the diagnostic, because this module declares two families and "does not descend" reaching the verdict list from either would otherwise read as a pass.
+/// The control is [`a_real_proof_in_a_registry_index_target_is_accepted`], the same declaration aimed at a genuine `qed()`: what establishes the target must refuse a diverging proof without refusing an ordinary one. The assertion pins the refusing item as well as the error, because this module declares two families and a `NotDescending` reaching the verdict list from either would otherwise read as a pass.
 #[test]
 fn a_partial_proof_in_a_registry_index_target_is_refused() {
     let target = "#{node = Rec}\n    (let p: #{node = InductType} /Held() = p;\n    p)";
     let verdicts = text_refusals(&fill!(INDEXED_BY_PROOF, target));
 
     assert!(
-        refuses(&verdicts, Some("Indexed"), |error| {
-            error
-                .rendered(&Spelling::new(&SYNTAX))
-                .contains("does not descend")
-        }),
-        "the certifier accepted a non-descending proof standing as a constructor's index target: {verdicts:?}",
+        refuses(&verdicts, Some("Indexed"), |error| matches!(
+            error,
+            Error::NotDescending { .. }
+        )),
+        "a non-descending proof standing as a constructor's index target is not refused as one: {verdicts:?}",
     );
 }
 

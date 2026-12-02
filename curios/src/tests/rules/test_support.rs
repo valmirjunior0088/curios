@@ -52,17 +52,30 @@ impl Control {
 
         refused(&source)
     }
+
+    /// The control itself put to both checkers with `budget` to spend, where it runs under the default one: what they refuse it with there, and `None` where both take it. For a rule whose claim stands at a budget's edge, the budget being the one thing the refusal turns on.
+    pub fn refused_within(&self, budget: u64) -> Option<Refusals> {
+        let refusals = examined(budget, &self.source);
+
+        (!refusals.elaborator.is_empty() || !refusals.certifier.is_empty()).then_some(refusals)
+    }
 }
 
 /// Put `source` to both checkers at the program contract: what they refused it with, which must be something. Private, so a refusal is put only as derived from its control.
 fn refused(source: &str) -> Refusals {
+    let refusals = examined(DEFAULT_BUDGET, source);
+    assert!(
+        !refusals.elaborator.is_empty() || !refusals.certifier.is_empty(),
+        "admitted"
+    );
+
+    refusals
+}
+
+/// What both checkers say of `source` at the program contract with `budget` to spend, which may be nothing.
+fn examined(budget: u64, source: &str) -> Refusals {
     let entrypoint = source.parse::<Entrypoint>().expect("the program parses");
-    let refusals = match examine_with_prelude(
-        DEFAULT_BUDGET,
-        &entrypoint,
-        &RootSource::none(),
-        EntryTail::Program,
-    ) {
+    match examine_with_prelude(budget, &entrypoint, &RootSource::none(), EntryTail::Program) {
         Err(Refused {
             error: Some(error),
             reported,
@@ -91,13 +104,7 @@ fn refused(source: &str) -> Refusals {
             judged: true,
             reported: None,
         },
-    };
-    assert!(
-        !refusals.elaborator.is_empty() || !refusals.certifier.is_empty(),
-        "admitted"
-    );
-
-    refusals
+    }
 }
 
 /// The declaration an absolute path names, as an error carries it.
@@ -205,6 +212,11 @@ impl Refusals {
         );
 
         self
+    }
+
+    /// Whether the certifier judged the program, which it does wherever the elaborator built it a module: a refusal is then the certifier's, or an obligation the elaborator reported.
+    pub fn judged(&self) -> bool {
+        self.judged
     }
 
     /// The elaborator's refusal of the program says `said` where it prints.

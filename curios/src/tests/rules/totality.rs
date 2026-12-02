@@ -1,8 +1,6 @@
 //! A partial definition at an erased position, however it is reached, and what does not count as descent.
 
-use {
-    super::test_support::*, crate::test_support::*, curios_analysis::Erased, curios_common::fill,
-};
+use {super::test_support::*, curios_analysis::Erased, curios_common::fill};
 
 /// A proof read off a `Type`-sorted carrier `build` makes, reached four ways: directly, through a witness, through a higher-order argument and through a field. Each refusal has `build` call itself, the box at `False`; the certifier's local gate does not fire there — `Box` is neither a proposition nor a sort — so these are the class the erasure obligations in `curios-cert` exist for.
 const BUILT_DIRECT: &str = r#"
@@ -300,7 +298,7 @@ const KNOT: &str = r#"
         print("ok")
         "#;
 
-/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is, in erasure's words: erasure refuses the twin whose method answers a `Nat` in the same words, so the rule reads alike whichever stage meets it first. Mutation-checked: with `reads_itself` answering no, `r` is refused as reaching a definition not known to terminate.
+/// A value that reads itself outside a lambda is refused, where a proof reaches it, as the evaluation cycle it is: the rule erasure holds of the twin whose method answers a `Nat`, held here where erasure, which deletes the proof, never reads it. What each stage says of the cycle is a report's claim (`tests::reports`). Mutation-checked: with `reads_itself` answering no, `r` is refused as reaching a definition not known to terminate.
 #[test]
 fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
     let proof = (
@@ -312,14 +310,6 @@ fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
     control(KNOT, b"ok")
         .refused(&[proof])
         .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluatesItself { name } if *name == global("/w")));
-
-    let report = error(&KNOT.replacen(proof.0, proof.1, 1));
-
-    assert!(
-        report.contains("evaluation cycle")
-            && report.contains("`w` evaluates itself as it is initialized"),
-        "{report}"
-    );
 }
 
 // An application of a payload is a child of its constructor, which is true of a value that is a finite tree (`curios-analysis`'s `totality`), the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursive binding is not known to terminate, so the proof that reaches it is refused at `x`, and the descent is never asked of it. The control applies `down` to nothing in particular.

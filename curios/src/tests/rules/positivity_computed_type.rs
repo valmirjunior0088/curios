@@ -438,9 +438,9 @@ fn a_refinement_field_over_a_self_calling_fold_is_admitted() {
     assert_eq!(run(source), b"certified");
 }
 
-// A family the analysis cannot finish reading is refused for the budget, and so is nothing declared after it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. At no budget of the ladder is that the report: each accepts the program or names the budget.
+// A family the analysis cannot finish reading is refused for the budget, whichever checker is short of it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. At each budget of the ladder both checkers take the program, or the elaborator refuses a declaration for its budget and none for its positivity, or the certifier, judging what the elaborator built, refuses `Wrap` for its own. What the certifier then says of `Outer`, which reads a family it filed no vector for, is not held here.
 #[test]
-fn a_family_read_under_a_short_budget_is_never_refused_as_not_positive() {
+fn a_family_read_under_a_short_budget_is_refused_for_the_budget() {
     let aliases = (1..=12)
         .map(|k| format!("let W{k}(A: Type) -> Type => W{}(W{}(A));\n", k - 1, k - 1))
         .collect::<String>();
@@ -448,16 +448,34 @@ fn a_family_read_under_a_short_budget_is_never_refused_as_not_positive() {
         "struct Box(A: Type): pub Type { held: A }\nlet W0(A: Type) -> Type => A;\n${aliases}induct Wrap(A: Type): Type | wrap(Box(W12(A))) end\ninduct Outer: Type | leaf() | node(Wrap(Outer)) end\n/std/print(\"ok\")\n",
         aliases
     );
+    let program = control(&source, b"ok");
 
-    let mut short = 0;
+    let (mut elaborator, mut certifier) = (0, 0);
     for budget in (4..=20).map(|step| step * 2_000) {
-        if let Err(report) = typecheck_within(budget, &source) {
-            assert!(
-                !report.contains("not strictly positive") && report.contains("budget"),
-                "at a budget of {budget}:\n{report}"
-            );
-            short += 1;
+        let Some(refusals) = program.refused_within(budget) else {
+            continue;
+        };
+        refusals.not_by_elaborator(|error| {
+            !matches!(
+                error,
+                Error::ReduceExhausted { .. } | Error::ConvertExhausted { .. }
+            )
+        });
+        match refusals.judged() {
+            true => {
+                refusals.by_certifier_in("/Wrap", |error| {
+                    matches!(
+                        error,
+                        curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
+                    )
+                });
+                certifier += 1;
+            }
+            false => elaborator += 1,
         }
     }
-    assert!(short > 0, "no budget of the ladder is short of the program");
+    assert!(
+        elaborator > 0 && certifier > 0,
+        "the ladder holds a budget each checker is short at: {elaborator} and {certifier}"
+    );
 }
