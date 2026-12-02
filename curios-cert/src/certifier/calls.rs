@@ -39,8 +39,6 @@ pub struct Calls {
     partial: usize,
     /// For each group checked, whether each member's signature or body enclosed a group of its own that does not descend.
     members_enclosing: HashMap<Keyed<RecGroup>, Vec<bool>>,
-    /// The definitions whose check enclosed a group that does not descend.
-    definitions_enclosing: HashSet<Global>,
     /// Whether the next judgment types the head of an application spine, which is part of the call the spine makes rather than a call of its own.
     spine_head: bool,
     /// Whether the lambdas the next check opens are a member body's leading lambdas, whose binders are the member's parameters.
@@ -951,18 +949,8 @@ impl Certifier<'_> {
             .unwrap_or(true)
     }
 
-    /// Whether the definition `name`'s check enclosed a group that does not descend.
-    pub(crate) fn definition_encloses_partial(&self, name: &Global) -> bool {
-        self.calls.definitions_enclosing.contains(name)
-    }
-
     /// How many groups that do not descend this walk has typed so far — compared before and after a check to learn whether it enclosed one.
     pub(crate) fn partial_groups(&self) -> usize {
         self.calls.partial
-    }
-
-    /// The definition `name`'s check enclosed a group that does not descend.
-    pub(crate) fn note_enclosing_partial(&mut self, name: &Global) {
-        self.calls.definitions_enclosing.insert(*name);
     }
 }

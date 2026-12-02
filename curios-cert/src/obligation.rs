@@ -34,11 +34,6 @@ pub fn group_unfounded(certifier: &Certifier, group: &RecGroup, members: usize) 
         || (0..members).any(|index| certifier.member_encloses_partial(group, index))
 }
 
-/// [`group_unfounded`] of a `let`: it encloses a group that does not descend.
-pub fn definition_unfounded(certifier: &Certifier, name: &Global) -> bool {
-    certifier.definition_encloses_partial(name)
-}
-
 /// Whether a term calls a host row that diverges — partial in itself, with no name to blame.
 ///
 /// Post-order over the term's DAG on the shared [`Term::walk`] driver. The memo is structural and caller-owned, carried across the whole module rather than per walk — definitions share subterms heavily, and a node settled for one is settled for all.
@@ -60,110 +55,149 @@ fn calls_a_diverging_row(term: &Term, memo: &mut HashMap<Term, bool>) -> bool {
     )
 }
 
-/// The verdicts on the definitions not known to terminate, as a walk comes to know them: the environment's, then each judged item's as it is classified.
+/// The verdict on every name a walk reads, as it comes to know them: the environment's, then each item's as the walk settles it.
 ///
 /// What an environment already answers for is read rather than recomputed: a name of a unit in scope is classified as the certifier's record of that unit classifies it, asked where a judgment reaches the name, and of a module's items only the judged ones are classified — the walk's own answer to which are new, the rest being the environment's own. That is what keeps a compile from re-analyzing the standard library, and from copying its classification.
 ///
 /// **Reading the environment is load-bearing rather than an optimization.** A definition is partial where anything it *mentions* is, and the already-judged items are not carried inside the module, so nothing else in a walk knows that a partial definition, a parser of `/std/Json/decode`, is partial. A user proof reaching it would then be read against a set the name is absent from and pass as total, which is exactly the identification type totality and proof totality exist to prevent.
+///
+/// **No name is read here that nothing answers for.** Every name an item or the entry reaches is read for its verdict before it is judged ([`Totals::outside`]), and one with none refuses it there; an item so refused never enters the environment. So every name a position names or a reduction reaches afterwards is an item's own, settled before its positions are read, one an earlier item settled, or one a unit in scope holds, and a miss is a construction bug, read as one.
 pub struct Totals<'g> {
     /// The units in scope, whose records answer for their own definitions.
     scope: &'g Globals<'g>,
-    /// What this walk classified short of `Total`: the items it judged and the verdicts it adopted.
-    classified: BTreeMap<Global, Totality>,
+    /// The verdict on every name this walk has settled, `Total` among them: what it judged, what it adopted and what it took from a cabinet.
+    settled: BTreeMap<Global, Totality>,
     /// Which terms call a diverging host row, carried across every item the walk classifies: definitions share subterms heavily, and a node settled for one is settled for all.
     memo: HashMap<Term, bool>,
 }
 
+/// What a read of [`Totals`] that misses a name is.
+const READ: &str =
+    "every name a position or a reduction reaches was read where its item reached it";
+
 impl<'g> Totals<'g> {
-    /// What `globals` holds classified, read where it stands, every unit's record answering for each name it holds, and nothing this walk has classified yet.
+    /// What `globals` holds classified, read where it stands, every unit's record answering for each name it holds, and nothing this walk has settled yet.
     pub fn seeded(globals: &'g Globals<'g>) -> Self {
         Self {
             scope: globals,
-            classified: BTreeMap::new(),
+            settled: BTreeMap::new(),
             memo: HashMap::new(),
         }
     }
 
-    /// The verdict on `name`, as far as the walk has come: its own classification, the baseline's record where `certifier` reads `name` as a declaration it does not visit, or the record of the unit in scope that defines it; `Total` where none of them classifies it short of that.
+    /// The verdict on `name`, a name a position names or a reduction reaches ([`Totals::verdict`]), which has one by the time it is read: see [`Totals`].
     pub fn totality(&self, certifier: &Certifier, name: &Global) -> Totality {
-        self.classified
-            .get(name)
-            .copied()
-            .or_else(|| certifier.passed_totality(name))
-            .or_else(|| self.scope.totality(name))
-            .unwrap_or(Totality::Total)
+        self.verdict(certifier, name).expect(READ)
     }
 
-    /// Whether `name` is not known to terminate, as far as the walk has come ([`Totals::totality`]).
+    /// Whether `name` is not known to terminate ([`Totals::totality`]).
     pub fn partial(&self, certifier: &Certifier, name: &Global) -> bool {
         !self.totality(certifier, name).is_total()
     }
 
+    /// The verdict on `name`, as far as the walk has come: its own, the baseline's record where `certifier` reads `name` as a declaration it does not visit, or the record of the unit in scope that holds it. `None` where none of them answers for it.
+    fn verdict(&self, certifier: &Certifier, name: &Global) -> Option<Totality> {
+        self.settled
+            .get(name)
+            .copied()
+            .or_else(|| certifier.passed_totality(name))
+            .or_else(|| self.scope.totality(name))
+    }
+
     /// Take `totality` for `name` on the word of an earlier walk's record: a definition whose verdict this walk adopts.
     pub fn adopt(&mut self, name: Global, totality: Totality) {
-        if !totality.is_total() {
-            self.classified.insert(name, totality);
+        self.settled.insert(name, totality);
+    }
+
+    /// The declarations of `mentioned`, what an item's or the entry's terms mention, that are not its `own` and are not known to terminate, each read as a mention no rule may have typed is ([`Certifier::read_verdict`]). A declaration nothing answers for refuses it, as one no declaration is registered for: a rule refuses such a name where it types it, and only an arm no reduction takes, which no rule types, holds one past them. The name of a registry entry a construction heads is none of these: the walk registers every entry first, and no verdict is asked of one ([`Term::first_declaration`]).
+    ///
+    /// Asked before the item is judged, so one it refuses never enters the environment (see [`Totals`]).
+    pub fn outside(
+        &self,
+        certifier: &Certifier,
+        mentioned: &BTreeSet<Global>,
+        own: &[Global],
+    ) -> Result<BTreeSet<Global>, Error> {
+        let mut partial = BTreeSet::new();
+        for name in mentioned.iter().filter(|name| !own.contains(name)) {
+            certifier.read_verdict(name);
+            let verdict = self
+                .verdict(certifier, name)
+                .ok_or(Error::Undeclared(*name))?;
+            if !verdict.is_total() {
+                partial.insert(*name);
+            }
+        }
+
+        Ok(partial)
+    }
+
+    /// Record `item`, which [`Totals::outside`] refused before it was judged, as not known to terminate: every name it declares `Partial`, as a definition whose classification is unknown is. A refused walk files no record, so the verdict reaches no further than what the walk reports.
+    pub fn refused(&mut self, item: &Item) {
+        for name in item.declared_names() {
+            self.settled.insert(name, Totality::Partial);
         }
     }
 
-    /// Classify a judged `item`.
+    /// Classify a judged `item`, recording a verdict for every name it declares: what it reaches outside itself not known to terminate is `outside` ([`Totals::outside`]), and `unfounded` says whether its recursion does not descend — its group does not, or a definition it holds encloses a group that does not, as its check found.
     ///
-    /// Asked as the item's check ends, so what its check enclosed was noted as it went, and after every definition it mentions outside itself was classified: the walk judges an item after the items it reaches, and what a judged item mentions of the environment its unit's record answers for. So one pass over the item settles it, its members closed over one another where it is a group.
-    pub fn classify(&mut self, certifier: &Certifier, item: &Item) {
-        let mut mentions = BTreeMap::new();
-        self.locally(certifier, item, &mut mentions);
-        self.close(certifier, &mentions);
-    }
+    /// A former and a constructor are `Total`, each being made of an entry the walk accepted. A definition is `Unfounded` where the item's recursion is, a sibling reaching the loop through the group's own spelling as readily as by its name; `Partial` where it calls a host row that diverges, the row being no recursion a checker could unfold, or mentions a name of `outside`; and the item's definitions are then closed over one another.
+    pub fn classify(&mut self, item: &Item, outside: &BTreeSet<Global>, unfounded: bool) {
+        if let Item::Nominal(_) = item {
+            for name in item.declared_names() {
+                self.settled.insert(name, Totality::Total);
+            }
+            return;
+        }
 
-    /// Classify each definition of `item`, which this walk checked, that is partial on its own account, and record what each mentions: what its check enclosed was noted as it went.
-    ///
-    /// The item's recursion is one: where its group does not descend, or a definition it holds encloses a group that does not, every definition it holds is `Unfounded`, a sibling reaching the loop through the group's own spelling as readily as by its name. A definition that calls a host row that diverges is `Partial`, the row being no recursion a checker could unfold.
-    fn locally(
-        &mut self,
-        certifier: &Certifier,
-        item: &Item,
-        mentions: &mut BTreeMap<Global, BTreeSet<Global>>,
-    ) {
         let definitions = item.definitions();
-        let unfounded = match item {
-            Item::Rec(rec) => group_unfounded(certifier, rec.group(), definitions.len()),
-            Item::Let(definition) => definition_unfounded(certifier, &definition.name),
-            Item::Nominal(_) => false,
-        };
-
-        let own = item.declared_names();
-        for definition in definitions {
-            if unfounded {
-                self.classified.insert(definition.name, Totality::Unfounded);
+        let names = definitions
+            .iter()
+            .map(|definition| definition.name)
+            .collect::<Vec<_>>();
+        let mut verdicts = Vec::with_capacity(definitions.len());
+        let mut siblings = Vec::with_capacity(definitions.len());
+        for definition in &definitions {
+            let mentioned = definition.mentions();
+            let verdict = if unfounded {
+                Totality::Unfounded
             } else if calls_a_diverging_row(&definition.body, &mut self.memo)
                 || calls_a_diverging_row(&definition.type_, &mut self.memo)
+                || mentioned.iter().any(|name| outside.contains(name))
             {
-                self.classified.insert(definition.name, Totality::Partial);
-            }
-            let mentioned = definition.mentions();
-            for name in mentioned.iter().filter(|name| !own.contains(name)) {
-                certifier.read_verdict(name);
-            }
-            mentions.insert(definition.name, mentioned);
+                Totality::Partial
+            } else {
+                Totality::Total
+            };
+            verdicts.push(verdict);
+            siblings.push(
+                (0..names.len())
+                    .filter(|index| mentioned.contains(&names[*index]))
+                    .collect::<Vec<_>>(),
+            );
+        }
+        close(&mut verdicts, &siblings);
+
+        for (name, verdict) in names.into_iter().zip(verdicts) {
+            self.settled.insert(name, verdict);
         }
     }
+}
 
-    /// Close the verdicts over `mentions`: a definition that mentions a partial one is `Partial`, iterated until nothing joins.
-    fn close(&mut self, certifier: &Certifier, mentions: &BTreeMap<Global, BTreeSet<Global>>) {
-        loop {
-            let mut changed = false;
-            for (name, reached) in mentions {
-                if self.classified.contains_key(name) {
-                    continue;
-                }
-                if reached.iter().any(|other| self.partial(certifier, other)) {
-                    self.classified.insert(*name, Totality::Partial);
-                    changed = true;
-                }
+/// Close one item's `verdicts` over `siblings`, each definition's the places among them of the definitions it mentions: a definition that mentions a partial one is `Partial`, iterated until nothing joins.
+fn close(verdicts: &mut [Totality], siblings: &[Vec<usize>]) {
+    loop {
+        let mut changed = false;
+        for (index, mentioned) in siblings.iter().enumerate() {
+            if verdicts[index].is_total()
+                && mentioned.iter().any(|other| !verdicts[*other].is_total())
+            {
+                verdicts[index] = Totality::Partial;
+                changed = true;
             }
-            if !changed {
-                break;
-            }
+        }
+        if !changed {
+            break;
         }
     }
 }

@@ -968,7 +968,7 @@ impl<'s> Certifier<'s> {
         self.globals.applications(name).cloned()
     }
 
-    /// The verdict on `name`, which a definition being classified mentions: a read of its signature, as typing a mention is, and the one read of a name mentioned where no rule types, an arm no reduction takes.
+    /// A read of the verdict on `name`, which an item or the entry reaches outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)): a read of its signature, as typing a mention is, and the one read of a name mentioned where no rule types, an arm no reduction takes.
     pub(crate) fn read_verdict(&self, name: &Global) {
         self.reads.signature(name);
     }

@@ -90,8 +90,8 @@ use {
         Adopting, Certifier, Error, Filed, Globals, PositionVerdicts, Stated, Totals, Unvisited,
         bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
         check_induct_decl, check_positions, check_rec_group, check_struct_decl, define_as_stated,
-        definition_unfounded, group_unfounded, held_digest, read_digest, state_definition,
-        state_rec_group, stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
+        group_unfounded, held_digest, read_digest, state_definition, state_rec_group,
+        stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -986,6 +986,28 @@ pub fn verdicts_visiting<'s>(
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
         curios_tracing::profile!("certify_declaration", group = %item.keyed());
 
+        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here and never enters the environment.
+        let own = item.declared_names();
+        let mut mentioned = BTreeSet::new();
+        item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
+        let outside = match totals.outside(certifier, &mentioned, &own) {
+            Ok(outside) => outside,
+            Err(error) => {
+                verdicts.push(Refusal {
+                    name: item_name,
+                    error,
+                });
+                totals.refused(item);
+                let item_reads = certifier.take_reads();
+                for name in &own {
+                    reads.insert(*name, item_reads.clone());
+                    judged.push(*name);
+                }
+                settled.extend(own);
+                continue;
+            }
+        };
+
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.
         certifier.restore_budget();
         let marked = stated_marks(certifier, item);
@@ -993,7 +1015,7 @@ pub fn verdicts_visiting<'s>(
             certifier.restate_induct(&name, &declaration);
         }
 
-        let item = match marked {
+        let (item, unfounded) = match marked {
             Item::Let(definition) => {
                 let before = certifier.partial_groups();
                 let outcome = check_definition(
@@ -1004,10 +1026,8 @@ pub fn verdicts_visiting<'s>(
                     &definition.body,
                     &definition.universe_context,
                 );
-                // Whether the definition holds a group that does not descend, noted where the group was typed — see `Certifier::definition_encloses_partial`.
-                if certifier.partial_groups() > before {
-                    certifier.note_enclosing_partial(&definition.name);
-                }
+                // Whether the definition encloses a group that does not descend, counted where the group was typed: it is `Unfounded` for it, refused or not, and unfolds to nothing.
+                let unfounded = certifier.partial_groups() > before;
 
                 let (proof, value_sort) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
@@ -1031,7 +1051,7 @@ pub fn verdicts_visiting<'s>(
                             &definition.name,
                             &definition.type_,
                             &definition.body,
-                            definition_unfounded(certifier, &definition.name),
+                            unfounded,
                             None,
                             &definition.universe_context,
                         ) {
@@ -1045,11 +1065,13 @@ pub fn verdicts_visiting<'s>(
                     }
                 };
 
-                Item::Let(Box::new(Definition {
+                let item = Item::Let(Box::new(Definition {
                     proof,
                     value_sort,
                     ..*definition
-                }))
+                }));
+
+                (item, unfounded)
             }
             Item::Rec(mut rec) => {
                 let members = rec
@@ -1099,11 +1121,12 @@ pub fn verdicts_visiting<'s>(
                         vec![false; members.len()]
                     }
                 };
+                let unfounded = group_unfounded(certifier, rec.group(), members.len());
                 for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
                     definition.proof = proof;
                 }
 
-                Item::Rec(rec)
+                (Item::Rec(rec), unfounded)
             }
             // A nominal declaration defines nothing to judge: each former is made of its entry, which is judged below, and defined as made ahead of the entries that may name it.
             Item::Nominal(nominals) => {
@@ -1125,13 +1148,13 @@ pub fn verdicts_visiting<'s>(
                     }
                 }
 
-                item
+                (item, false)
             }
         };
         let item = &item;
 
-        // The item's classification. Every definition it mentions was judged before it and is classified already, so the set its positions are read against below is closed where they are read.
-        totals.classify(certifier, item);
+        // The item's classification, what it reaches outside itself read before it was judged, so the set its positions are read against below is closed where they are read.
+        totals.classify(item, &outside, unfounded);
 
         // A group is judged as one item, so each of its members read what the group did; and what the classification read of what it mentions is the item's too.
         let item_reads = certifier.take_reads();
@@ -1219,10 +1242,20 @@ pub fn verdicts_visiting<'s>(
     certifier.restore_budget();
     let entry = entry.map(|entry| stated_entrypoint(certifier, entry));
     if let Some(entry) = &entry {
-        let checked = match &entry.type_ {
-            Some(type_) => check_entrypoint(certifier, &entry.body, type_),
-            None => Err(Error::UntypedEntry),
-        };
+        // What the entry mentions is read as an item's is, before it is judged.
+        let mut mentioned = BTreeSet::new();
+        for term in [Some(&entry.body), entry.type_.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            mentioned.extend(term.mentions().declarations().copied());
+        }
+        let checked = totals
+            .outside(certifier, &mentioned, &[])
+            .and_then(|_| match &entry.type_ {
+                Some(type_) => check_entrypoint(certifier, &entry.body, type_),
+                None => Err(Error::UntypedEntry),
+            });
         if let Err(error) = checked {
             verdicts.push(Refusal { name: None, error });
         }
@@ -1869,7 +1902,7 @@ fn put(definitions: &mut Definitions, place: usize, item: Item) {
     }
 }
 
-/// What adopting one item's verdict files: the refusals met on the way, each name's reads as the baseline's record holds them, the verdict that record holds of each name it calls partial, and the polarity vector of each registry entry the item declares.
+/// What adopting one item's verdict files: the refusals met on the way, each name's reads and verdict as the baseline's record holds them, and the polarity vector of each registry entry the item declares.
 struct Adopted {
     refusals: Vec<Refusal>,
     reads: Vec<(Global, Reads)>,
@@ -1905,9 +1938,7 @@ fn adopt(
 
     for (name, (totality, reads)) in names.into_iter().zip(certified) {
         adopted.reads.push((name, (*reads).clone()));
-        if !totality.is_total() {
-            adopted.totalities.push((name, *totality));
-        }
+        adopted.totalities.push((name, *totality));
         if item.nominal(&name).is_some() {
             let vector = baseline
                 .certification

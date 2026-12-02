@@ -200,20 +200,10 @@ pub fn read_digest(
     name: &Global,
     body: bool,
 ) -> Result<Option<String>, String> {
-    let Some(held) = globals.held(name) else {
-        return Ok(None);
-    };
-    let read = Readable {
-        held,
-        family: globals.induct_decl(name),
-        record: globals.struct_decl(name),
-        totality: globals.totality(name).unwrap_or(Totality::Total),
-        polarities: globals.polarities(name),
-        variances: globals.variances(name),
-        applications: globals.applications(name),
-    };
-
-    read.digest(body).map(Some)
+    match globals.holding(name) {
+        Some(unit) => part_digest(unit, name, body),
+        None => Ok(None),
+    }
 }
 
 /// [`read_digest`] of `name` as `module` holds it where `places` says, under the verdict `totality` and the vectors `polarities` and `variances`: what a walk reads of a declaration of its own unit, as it settled it or as the baseline holds it. `Ok(None)` where the module holds no such name.
@@ -509,7 +499,7 @@ impl<'a> Adopting<'a> {
 
     /// Record how `item`, judged by this walk where `module` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `totality` is the walk's classification of a name once the item is classified, and `polarities` and `variances` the vectors it has filed.
     ///
-    /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it: a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
+    /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
     pub fn judged(
         &mut self,
         (definitions, places): (&Definitions, &Places),
@@ -520,7 +510,6 @@ impl<'a> Adopting<'a> {
         applications: &BTreeMap<Global, Applications>,
     ) {
         let baseline = self.baseline;
-        let certification = baseline.certification;
         for name in item.declared_names() {
             let now = |body| {
                 let verdict = (
@@ -533,17 +522,7 @@ impl<'a> Adopting<'a> {
                     .ok()
                     .flatten()
             };
-            let then = |body| {
-                let verdict = (
-                    certification.totality(&name).unwrap_or_default(),
-                    certification.polarities(&name),
-                    certification.variances(&name),
-                    certification.applications(&name),
-                );
-                held_digest(baseline.definitions, baseline.places, &name, verdict, body)
-                    .ok()
-                    .flatten()
-            };
+            let then = |body| part_digest(baseline, &name, body).ok().flatten();
             let alike = |body| now(body).is_some_and(|now| Some(now) == then(body));
             let stood = Stood {
                 signature: alike(false),

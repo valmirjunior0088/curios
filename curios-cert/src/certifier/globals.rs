@@ -258,7 +258,7 @@ impl<'s> Globals<'s> {
     }
 
     /// The unit here that declares `name`, read as its walk filed it.
-    fn holding(&self, name: &Global) -> Option<Filed<'s>> {
+    pub(crate) fn holding(&self, name: &Global) -> Option<Filed<'s>> {
         self.mounted
             .iter()
             .find(|mounted| mounted.holds(name))

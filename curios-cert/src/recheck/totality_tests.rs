@@ -267,3 +267,112 @@ fn a_carried_units_unfounded_definition_unfolds_to_nothing() {
     assert!(globals.held(&sink).expect("in scope").value.is_none());
     assert!(globals.held(&reaches()).expect("in scope").value.is_some());
 }
+
+/// `Pick`, a family whose cases a value tells apart, and `early : Nat`, a match on `Pick/l()` whose `r` arm, which no reduction takes and no rule types, holds `${arm}`.
+const AN_ARM_NO_REDUCTION_TAKES: &str = r#"
+induct /Pick: pub Type
+| l()
+| r()
+end
+
+let /early: #NatType =
+    #{goal = #NatType}
+    match
+        #{node = Variant}
+        /Pick/l()
+    | l() =>
+        0
+    | r() =>
+        ${arm}
+    end;
+"#;
+
+/// `late`, a definition whose recursion does not descend.
+const LATE: &str = r#"
+let /late: #NatType =
+    #{node = Rec}
+    (let x: #NatType = x;
+    x);
+"#;
+
+/// Whether `verdicts` refuse the declaration `name` at the root, or the closing term where it is `None`, as one naming `missing`, for which no declaration is registered.
+fn refuses_as_undeclared(verdicts: &[Refusal], name: Option<&str>, missing: &str) -> bool {
+    refuses(
+        verdicts,
+        name,
+        |error| matches!(error, Error::Undeclared(undeclared) if *undeclared == global(missing)),
+    )
+}
+
+/// A name in an arm no reduction takes is typed by no rule, and is read for its verdict alone, so where nothing declares it nothing answers for it, and the definition holding it is refused as naming no declaration, as a rule typing the name would refuse it. Mutation-checked: with a miss read as `Total` where an item's names are read, `early` stands, recorded total.
+#[test]
+fn a_name_nothing_declares_in_an_arm_no_reduction_takes_is_refused() {
+    let arm = "/nowhere";
+    let verdicts = text_refusals(&fill!(AN_ARM_NO_REDUCTION_TAKES, arm));
+
+    assert!(
+        refuses_as_undeclared(&verdicts, Some("early"), "nowhere"),
+        "a name nothing declares was taken in an arm no reduction takes: {verdicts:?}",
+    );
+}
+
+/// A definition the module declares after the one whose untyped arm names it has no verdict there either: `late` does not descend, and read as total it would leave `early` recorded `Total` while it names a definition that does not end. Mutation-checked as [`a_name_nothing_declares_in_an_arm_no_reduction_takes_is_refused`] is.
+#[test]
+fn a_later_definition_in_an_arm_no_reduction_takes_is_refused() {
+    let arm = "/late";
+    let early = fill!(AN_ARM_NO_REDUCTION_TAKES, arm);
+    let verdicts = text_refusals(&fill!("${early}${LATE}", early, LATE));
+
+    assert!(
+        refuses_as_undeclared(&verdicts, Some("early"), "late"),
+        "a later definition was read in an arm no reduction takes before it was classified: {verdicts:?}",
+    );
+}
+
+/// The entry reads what it reaches as an item does, before it is judged. Its arm that no reduction takes names `nowhere`, which nothing declares. Mutation-checked: with the entry judged unread, it stands.
+#[test]
+fn a_name_nothing_declares_in_an_arm_of_the_entry_is_refused() {
+    let verdicts = text_refusals(
+        r#"
+induct /Pick: pub Type
+| l()
+| r()
+end
+
+#{goal = #NatType}
+match
+    #{node = Variant}
+    /Pick/l()
+| l() =>
+    0
+| r() =>
+    /nowhere
+end
+: #NatType
+"#,
+    );
+
+    assert!(
+        refuses_as_undeclared(&verdicts, None, "nowhere"),
+        "the entry took a name nothing declares in an arm no reduction takes: {verdicts:?}",
+    );
+}
+
+/// A family's former and its constructors are settled by the walk that accepts its entry, and recorded `Total`, being made of that entry, by the walk's own verdict and never by a lookup's answer for a name it holds none for. Mutation-checked: with a nominal item's names left unrecorded, reading the record's verdict on them is a construction bug.
+#[test]
+fn a_familys_former_and_constructors_are_recorded_total() {
+    let walked = text_certified(VOUCHED);
+    assert_eq!(walked.refusals(), Vec::new(), "the family is accepted");
+
+    for qualifier in [
+        Qualifier::from(["Vouched"]),
+        Qualifier::from(["Vouched", "qed"]),
+    ] {
+        let name = Global::Authored(qualifier);
+        assert_eq!(
+            walked.certification().totality(&name),
+            Some(Totality::Total),
+            "{name:?}",
+        );
+    }
+}
