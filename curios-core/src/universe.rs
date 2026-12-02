@@ -302,11 +302,14 @@ impl Quality {
         })
     }
 
-    /// This quality at an instance: a parameter as the quality `arguments` states for it, and anything else as it stands. A parameter past the instance's width is left, for the reader that refuses an open sort to meet.
-    pub fn instantiate(&self, arguments: &[Quality]) -> Quality {
+    /// This quality at an instance: a parameter as the quality `arguments` states for it, and anything else as it stands. A parameter past the instance's width is refused, as [`Level::instantiate`] refuses a level's: left, it would name the reader's own parameter of that index.
+    pub fn instantiate(&self, arguments: &[Quality]) -> Result<Quality, UniverseError> {
         match self {
-            Quality::Param(param) => arguments.get(param.0).copied().unwrap_or(*self),
-            _ => *self,
+            Quality::Param(param) => arguments
+                .get(param.0)
+                .copied()
+                .ok_or(UniverseError::EscapingQuality),
+            _ => Ok(*self),
         }
     }
 }
@@ -613,6 +616,8 @@ impl UniverseContext {
 pub enum UniverseError {
     OffsetOverflow,
     EscapingLevel,
+    /// A sort parameter past the arguments of the instance it is read at.
+    EscapingQuality,
     InstanceArity {
         expected: usize,
         got: usize,

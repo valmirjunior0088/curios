@@ -390,31 +390,42 @@ pub fn substitute_universe_metas<B: Bound>(
     })
 }
 
-/// [`rewrite_universe_levels`] with each quality parameter of `value` as `qualities` states it beside the levels: the one walk that reads a declaration at an instance or at an assignment, after which no parameter is left.
+/// [`rewrite_universe_levels`] with each quality parameter of `value` as `qualities` states it beside the levels: the one walk that reads a declaration at an instance or at an assignment, after which no parameter is left. The first refusal of either hook is the result.
 fn state_universes<B: Bound, E: 'static>(
     value: &B,
     levels: impl FnMut(&Level) -> Result<Level, E> + 'static,
-    qualities: impl FnMut(&Quality) -> Quality + 'static,
+    qualities: impl FnMut(&Quality) -> Result<Quality, E> + 'static,
 ) -> Result<B, E> {
-    let mut levels = levels;
+    let (mut levels, mut qualities) = (levels, qualities);
     let error = Rc::new(RefCell::new(None));
-    let error_for_visit = Rc::clone(&error);
+    let (error_for_levels, error_for_qualities) = (Rc::clone(&error), Rc::clone(&error));
     let unchanged: Unchanged = |_, _| None;
     let mut visit = Visit::rewriting_levels_shared(
         unchanged,
         Box::new(move |level| {
-            if error_for_visit.borrow().is_some() {
+            if error_for_levels.borrow().is_some() {
                 return level.clone();
             }
             match levels(level) {
                 Ok(level) => level,
                 Err(found) => {
-                    *error_for_visit.borrow_mut() = Some(found);
+                    *error_for_levels.borrow_mut() = Some(found);
                     level.clone()
                 }
             }
         }),
-        Qualities::Rewritten(Box::new(qualities)),
+        Qualities::Rewritten(Box::new(move |quality| {
+            if error_for_qualities.borrow().is_some() {
+                return *quality;
+            }
+            match qualities(quality) {
+                Ok(quality) => quality,
+                Err(found) => {
+                    *error_for_qualities.borrow_mut() = Some(found);
+                    *quality
+                }
+            }
+        })),
     );
     let rewritten = value.traverse(&mut visit);
     match error.borrow_mut().take() {
@@ -424,23 +435,21 @@ fn state_universes<B: Bound, E: 'static>(
 }
 
 /// `value` with each of its declaration's quality parameters as the quality `qualities` states for it, its levels left as they are: the declaration at one assignment of the sorts it leaves open.
+///
+/// An assignment is one of [`Quality::assignments`] of its declaration's own count, or an instance's sorts that count was checked against, and a declaration naming a sort past that count is refused before anything reads it at one (`curios-cert`'s `open_sort`), so a parameter an assignment states no sort for is a construction bug, and refused as one.
 pub fn instantiate_qualities<B: Bound>(value: &B, qualities: &[Quality]) -> B {
     let qualities = qualities.to_vec();
-    let instantiated: Result<B, std::convert::Infallible> = state_universes(
+    state_universes(
         value,
         |level| Ok(level.clone()),
         move |quality| quality.instantiate(&qualities),
-    );
-
-    match instantiated {
-        Ok(instantiated) => instantiated,
-        Err(never) => match never {},
-    }
+    )
+    .expect("an assignment states a sort for each parameter its declaration leaves open")
 }
 
 /// Substitute a scheme's own universe parameters by `arguments`: its level parameters by the levels the instance states, and its quality parameters by the qualities.
 ///
-/// A level parameter the instance supplies is replaced by the level it states, and every other level is left as it stands: a closed term names no parameter past its declaration's count, and an instance states every one of them (`curios-cert`'s `universe_escape` and `Certifier::check_instance`).
+/// A parameter the instance states no argument for is refused, a level's as [`Level::instantiate`] refuses it and a sort's as [`Quality::instantiate`] does: left as it stands, it would name the reader's own parameter of that index. A closed term names no parameter past its declaration's count, and an instance states every one of them (`curios-cert`'s `universe_escape` and `Certifier::check_instance`), so a refusal here is a reader that took an instance unchecked.
 ///
 /// Instance arity is the owning `UniverseContext`'s contract, checked against its declared `parameter_count` where the instance is typed.
 pub fn instantiate_universes<B: Bound>(
@@ -448,23 +457,12 @@ pub fn instantiate_universes<B: Bound>(
     arguments: &Universes,
 ) -> Result<B, UniverseError> {
     let levels = arguments.levels.clone();
-    let instantiate = move |level: &Level| {
-        level.substitute(|head| match head {
-            LevelHead::Param(UniverseParam(index)) => levels.get(index).cloned(),
-            LevelHead::Meta(_) => None,
-        })
-    };
-
-    // A quality parameter is bound by the top-level declaration alone, as a level parameter is.
-    match arguments.qualities.is_empty() {
-        true => rewrite_universe_levels(value, instantiate),
-        false => {
-            let qualities = arguments.qualities.clone();
-            state_universes(value, instantiate, move |quality| {
-                quality.instantiate(&qualities)
-            })
-        }
-    }
+    let qualities = arguments.qualities.clone();
+    state_universes(
+        value,
+        move |level| level.instantiate(&levels),
+        move |quality| quality.instantiate(&qualities),
+    )
 }
 
 pub fn universe_metas<B: Bound>(value: &B) -> BTreeSet<UniverseMetaId> {

@@ -2065,6 +2065,9 @@ fn universe_error_written(error: &UniverseError, level: impl Fn(&Level) -> Strin
         UniverseError::EscapingLevel => {
             "a universe metavariable or parameter escaped its scope".to_string()
         }
+        UniverseError::EscapingQuality => {
+            "a sort parameter escaped the instance it is read at".to_string()
+        }
         UniverseError::InstanceArity { expected, got } => {
             format!("universe instance has {got} arguments but its scheme expects {expected}")
         }

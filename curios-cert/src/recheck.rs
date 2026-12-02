@@ -776,6 +776,8 @@ pub fn verdicts_visiting<'s>(
         }
     }
 
+    // The declarations refused below for residue or for a universe nothing binds, which the walk judges no further: statement and judgment read a declaration at each assignment of its own sorts and at its own levels, which only one that names none past them can be read at (`instantiate_qualities`).
+    let mut residual = BTreeSet::<Global>::new();
     // A registry entry is data; what it declares — a literal result sort, sized constructors, and each index target typed against the arity at the constructor's own parameters — is `check_induct_decl`'s to check, below. `infer` and `convert` refuse an elaboration-only node wherever a judgment meets one; this is the boundary pass that decides the same thing for the positions no judgment visits, so that "no unsolved metavariable survives" is this walk's own verdict rather than the elaborator's word.
     for (name, declaration) in entries_among(&inducts, &checked) {
         if let Some(error) = induct_residue(declaration) {
@@ -783,6 +785,7 @@ pub fn verdicts_visiting<'s>(
                 name: Some(*name),
                 error,
             });
+            residual.insert(*name);
         }
     }
     for (name, declaration) in entries_among(&structs, &checked) {
@@ -791,6 +794,7 @@ pub fn verdicts_visiting<'s>(
                 name: Some(*name),
                 error,
             });
+            residual.insert(*name);
         }
     }
     // A former's domains, a family's parameters and indices and a record's or a concept's parameters, name no declaration that reaches it back, itself included: positivity walks no index binder type, which is sound only because nothing a declaration's own cycle declares is in scope there, and a family indexed by a family that holds it is induction-induction, which no decision admits. Over a baseline every item the walk visits is asked, adopted or judged: whether a former's domains name a declaration that reaches it back turns on what the items around it hold, so a step that makes an unchanged family's index hold it moves the answer and not the family's terms.
@@ -817,6 +821,7 @@ pub fn verdicts_visiting<'s>(
                     name: Some(definition.name),
                     error,
                 });
+                residual.insert(definition.name);
             }
         }
     }
@@ -986,26 +991,34 @@ pub fn verdicts_visiting<'s>(
         // One span per judged item, grouped as the elaborator's `declaration` span is, so an item's cost in the certifier is read beside its cost in the elaborator by the same key.
         curios_tracing::profile!("certify_declaration", group = %item.keyed());
 
-        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here and never enters the environment.
+        // What the item mentions outside itself, each declaration read for its verdict before the item is judged: one that mentions a name nothing answers for is refused here, and one the boundary refused above for residue or a universe nothing binds is judged no further. Either is recorded as unknown and never enters the environment.
         let own = item.declared_names();
-        let mut mentioned = BTreeSet::new();
-        item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
-        let outside = match totals.outside(certifier, &mentioned, &own) {
-            Ok(outside) => outside,
-            Err(error) => {
-                verdicts.push(Refusal {
-                    name: item_name,
-                    error,
-                });
-                totals.refused(item);
-                let item_reads = certifier.take_reads();
-                for name in &own {
-                    reads.insert(*name, item_reads.clone());
-                    judged.push(*name);
+        let outside = match own.iter().any(|name| residual.contains(name)) {
+            true => None,
+            false => {
+                let mut mentioned = BTreeSet::new();
+                item.each_term(|term| mentioned.extend(term.mentions().declarations().copied()));
+                match totals.outside(certifier, &mentioned, &own) {
+                    Ok(outside) => Some(outside),
+                    Err(error) => {
+                        verdicts.push(Refusal {
+                            name: item_name,
+                            error,
+                        });
+                        None
+                    }
                 }
-                settled.extend(own);
-                continue;
             }
+        };
+        let Some(outside) = outside else {
+            totals.refused(item);
+            let item_reads = certifier.take_reads();
+            for name in &own {
+                reads.insert(*name, item_reads.clone());
+                judged.push(*name);
+            }
+            settled.extend(own);
+            continue;
         };
 
         // What the walk states of the item's binders and of its families' payloads, before the closed machine runs on any of its terms; its families are held as stated from here on.

@@ -499,9 +499,9 @@ fn a_nominal_node_states_every_sort_its_family_leaves() {
     }
 }
 
-/// The scan made before any judgment sees a sort at every route a declaration can state one: each is refused under its own name, by the scan's `OpenSort` and not only at an assignment.
+/// The scan made before any judgment sees a sort at every route a declaration can state one: each is refused under its own name, by the scan's `OpenSort`, and judged no further, since no assignment of its own sorts reads it.
 ///
-/// Mutation-check: drop `open_sort` from `universe_residue`, and each declaration is refused only at its assignments, under `AtSorts`.
+/// Mutation-check: drop `open_sort` from `universe_residue`, and the walk reads each declaration at an assignment, where `instantiate_qualities` refuses the sort nothing binds as the construction bug it then is.
 #[test]
 fn a_sort_no_declaration_binds_is_refused_at_every_route_before_any_judgment() {
     let verdicts = refusals(A_SORT_NO_DECLARATION_BINDS);
