@@ -247,7 +247,7 @@ fn inductive_constructor_ownership_is_explicit() {
     );
 }
 
-/// `id` is applied at two different levels in one block, which a local universe scheme once served. Cumulativity carries it instead: `Prop : Type 0` and `Type 0 : Type 1`, so a single monomorphic `A : Type 1` accepts both, and the level order is linear so a sup always exists. The binding therefore carries no scheme of its own — universe polymorphism belongs to declarations, which are frozen into the prelude archive and re-instantiated by later programs.
+/// `id` is applied at two different levels in one block, which a local universe scheme once served. Cumulativity carries it instead: `Prop 0 : Type 1` and `Type 0 : Type 1`, so a single monomorphic `A : Type 1` accepts both, and the level order is linear so a sup always exists. The binding therefore carries no scheme of its own — universe polymorphism belongs to declarations, which are frozen into the prelude archive and re-instantiated by later programs.
 #[test]
 fn cumulativity_admits_two_uses_of_a_monomorphic_local() {
     let definitions = elaborate_source(

@@ -4,7 +4,7 @@
 //!
 //! Items are stored in dependency order, each at its depth and among items of one depth by name, so every item after the items it reaches ([`Order`](crate::Order), [`Definitions::ordered`]), and every walk reads them as stored. The entry an item's types may name ([`InductDecl`], [`StructDecl`], [`ConceptDecl`]) is carried by the type former that declares it ([`Nominal`]), and beside its items a unit's [`Definitions`] carry its mounts, the witness set and its tests. The one compilation with an entrypoint holds a [`Program`], the module beside the entry's type and body.
 //!
-//! Well-formedness that *judges* rather than describes is not decided here. Whether a universe context is satisfiable is decided by each checker for itself, the elaborator's solver and the certifier's loop check; whether a definition terminates runs the size-change engine in `curios-analysis`, which both checkers drive. [`Totality`] is the classification those judgments record onto a definition, and the enum lives here because the field does.
+//! Well-formedness that *judges* rather than describes is not decided here. Whether a universe context is satisfiable is `curios-analysis`'s `satisfiable`, and whether a definition terminates its size-change engine: both checkers drive each. [`Totality`] is the classification those judgments record onto a definition, and the enum lives here because the field does.
 
 use {
     super::{

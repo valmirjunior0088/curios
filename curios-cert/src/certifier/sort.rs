@@ -70,7 +70,7 @@ pub fn arity_matches(counted: Counted, expected: usize, actual: usize) -> Result
 impl ByValue<'_, '_> {
     /// Decode a term that is *already* a universe — a kind's codomain, a match's goal, a synthesized neutral's type — into the sort it names.
     ///
-    /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop)` is `Prop`, whereas `Sort::of(Prop)` is `Type 0`, since the universe `Prop` is itself `Type`-sorted.
+    /// Distinct from [`ByValue::sort_of`], which classifies an arbitrary type: `as_sort(Prop u)` is `Prop u`, whereas `Sort::of(Prop u)` is `Type (u + 1)`, since the universe `Prop u` is itself `Type`-sorted.
     pub(crate) fn as_sort(&mut self, universe: &Term) -> Result<Sort, Error> {
         let reduced = self.whnf(universe.clone())?;
 
@@ -176,7 +176,7 @@ impl Sort {
                 sort_of_neutral(certifier, &reduced)
             }
 
-            // `Type u : Type (u + 1)`, and `Prop : Type 0`.
+            // `Type u : Type (u + 1)`, and `Prop u : Type (u + 1)`.
             Subterm::Sort(curios_core::Sort {
                 quality: Quality::Type | Quality::Prop,
                 level,
@@ -358,7 +358,7 @@ fn sort_of_neutral(certifier: &mut ByValue, reduced: &Term) -> Result<Sort, Erro
 
 /// Walk a binder telescope, collecting the level each domain contributes, and hand the collected levels and the terminal to the clause that decides the former's own sort.
 ///
-/// A domain that is itself a proposition contributes no level: `Prop` sits below the hierarchy rather than in it. Each binder joins the local scope carrying its own type before the walk descends, because a later domain may mention an earlier one — and opening with a variable nothing can type would leave [`ByValue::synth_neutral`] unable to classify every occurrence of it further in, which here is not imprecision but a refusal.
+/// A domain that is itself a proposition contributes its own level as any domain does. Those levels are handed over apart from the others, since a record is a proposition where it has no others, and each clause joins both. Each binder joins the local scope carrying its own type before the walk descends, because a later domain may mention an earlier one — and opening with a variable nothing can type would leave [`ByValue::synth_neutral`] unable to classify every occurrence of it further in, which here is not imprecision but a refusal.
 ///
 /// Σ and Π share every line of that and differ only in the terminal clause, which is exactly where the two rules genuinely differ: a record is a proposition when *all* its fields are, a function when its *codomain* is. Splitting there keeps that difference the only thing either caller states.
 ///
@@ -402,7 +402,7 @@ impl ByValue<'_, '_> {
             | Intrinsic::HandleType
             | Intrinsic::LatchType => Ok(Sort::Type(Level::zero())),
 
-            // A list, box, or description *of* proofs is not itself a proposition: it has a length, an identity, or an effect, so its inhabitants are distinguishable and irrelevance does not apply. It lands in `Type`, and `Prop : Type 0`.
+            // A list, box, or description *of* proofs is not itself a proposition: it has a length, an identity, or an effect, so its inhabitants are distinguishable and irrelevance does not apply. It lands in `Type`, at the proposition's own level.
             //
             // For `Io` that is load-bearing rather than tidy. Erasure is sort-driven, so a `Prop`-sorted `Io(P)` would be dropped as proof content and its host effect would vanish with it.
             Intrinsic::ListType(element)

@@ -95,7 +95,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
     };
 
     match &**term {
-        // `Type u : Type (u + 1)`, and `Prop : Type 0`. The hierarchy is what makes `Type : Type` — and Girard's paradox with it — unstatable.
+        // `Type u : Type (u + 1)`, and `Prop u : Type (u + 1)`. The hierarchy is what makes `Type : Type` — and Girard's paradox with it — unstatable.
         Subterm::Sort(curios_core::Sort {
             quality: Quality::Type | Quality::Prop,
             level,
