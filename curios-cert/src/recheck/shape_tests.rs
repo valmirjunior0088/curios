@@ -507,7 +507,7 @@ fn one_mismatch_in(verdicts: &[Refusal], name: &str) -> bool {
     )
 }
 
-/// A hidden member takes no position among the members an author writes and every position among a value's slots: the literal's eta compares `k`. Mutation-checked: with `struct_eta` walking a literal's plain fields alone, the module is admitted at `False`.
+/// A hidden member takes no position among the members an author writes and every position among a value's slots: eta at the struct, which projects both sides, compares `k`. Mutation-checked: with `eta_struct` comparing the plain fields alone, the module is admitted at `False`.
 #[test]
 fn a_hidden_field_keeps_a_struct_literal_apart_from_a_neutral() {
     let verdicts = refusals(A_HIDDEN_FIELD_KEEPS_A_STRUCT_LITERAL_APART_FROM_A_NEUTRAL);
