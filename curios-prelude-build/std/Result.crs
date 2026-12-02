@@ -131,12 +131,28 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Cmp(Result(E, A)) {
 -- Each law by the cases of its values: two failures by `E`'s own law, two successes by `A`'s, and any other pair by what `ord` answers there.
 satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
     ord = ord,
+}
+
+satisfy (
+    @A: Type,
+    @E: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(E),
+    use Ord/Lawful(E),
+) -> Ord/Lawful(Result(E, A)) {
     flips(a, b) =>
         match a
         | failure(e) =>
-            match b | failure(f) => Ord/flips(e, f) | success(_) => Eq/refl() end
+            match b
+            | failure(f) => Ord/Lawful/flips(e, f)
+            | success(_) => Eq/refl()
+            end
         | success(x) =>
-            match b | failure(_) => Eq/refl() | success(y) => Ord/flips(x, y) end
+            match b
+            | failure(_) => Eq/refl()
+            | success(y) => Ord/Lawful/flips(x, y)
+            end
         end,
     trans(a, b, c, p, q) =>
         match a
@@ -144,7 +160,7 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
             match b
             | failure(f) =>
                 match c
-                | failure(g) => Ord/trans(e, f, g, p, q)
+                | failure(g) => Ord/Lawful/trans(e, f, g, p, q)
                 | success(_) => True/qed()
                 end
             | success(_) =>
@@ -159,7 +175,7 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
             | success(y) =>
                 match c
                 | failure(_) => match q end
-                | success(z) => Ord/trans(x, y, z, p, q)
+                | success(z) => Ord/Lawful/trans(x, y, z, p, q)
                 end
             end
         end,
@@ -168,7 +184,7 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
         | failure(e) =>
             match b
             | failure(f) =>
-                let refl() = Ord/eq(e, f, h);
+                let refl() = Ord/Lawful/eq(e, f, h);
                 Eq/refl()
             | success(_) => match h end
             end
@@ -176,25 +192,10 @@ satisfy (@A: Type, @E: Type, use Ord(A), use Ord(E)) -> Ord(Result(E, A)) {
             match b
             | failure(_) => match h end
             | success(y) =>
-                let refl() = Ord/eq(x, y, h);
+                let refl() = Ord/Lawful/eq(x, y, h);
                 Eq/refl()
             end
         end,
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @E: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(E),
-    use Ord/Lawful(E),
-) -> Ord/Lawful(Result(E, A)) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }

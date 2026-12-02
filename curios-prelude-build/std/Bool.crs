@@ -103,6 +103,9 @@ satisfy Cmp(Bool) {
 
 satisfy Ord(Bool) {
     ord = ord,
+}
+
+satisfy Ord/Lawful(Bool) {
     flips(a, b) =>
         match a
         | false | true => match b | false | true => Eq/refl() end
@@ -135,14 +138,6 @@ satisfy Ord(Bool) {
         end,
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy Ord/Lawful(Bool) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 satisfy Hash(Bool) {

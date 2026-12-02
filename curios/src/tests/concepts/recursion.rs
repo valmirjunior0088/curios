@@ -354,6 +354,7 @@ fn a_written_key_recurses_through_its_own_entry_over_its_superclasses() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
         and Ord(Tree) { .. }
+        satisfy Ord/Lawful(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) {
             mono(a, b) =>

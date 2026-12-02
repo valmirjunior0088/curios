@@ -165,19 +165,14 @@ satisfy Cmp(Uuid) {
 --- The order of their bytes, which is the order a version 7's were made in.
 satisfy Ord(Uuid) {
     ord(a, b) => Bytes/ord(a.bytes, b.bytes),
-    flips(a, b) => Ord/flips(a.bytes, b.bytes),
-    trans(a, b, c, p, q) => Ord/trans(a.bytes, b.bytes, c.bytes, p, q),
-    eq(a, b, h) => eq_of_bytes(a, b, Ord/eq(a.bytes, b.bytes, h)),
-    is_lt(_, _) => Eq/refl(),
-    is_le(_, _) => Eq/refl(),
 }
 
 satisfy Ord/Lawful(Uuid) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
+    flips(a, b) => Ord/Lawful/flips(a.bytes, b.bytes),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.bytes, b.bytes, c.bytes, p, q),
+    eq(a, b, h) => eq_of_bytes(a, b, Ord/Lawful/eq(a.bytes, b.bytes, h)),
+    is_lt(_, _) => Eq/refl(),
+    is_le(_, _) => Eq/refl(),
 }
 
 --- The sixteen bytes.

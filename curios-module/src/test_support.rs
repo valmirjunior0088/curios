@@ -4,8 +4,8 @@ use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrdOwnLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax,
-    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 pub const fn registry_name(segments: &'static [&'static str]) -> SyntaxName {
@@ -124,10 +124,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
                 by_tag_flips: registry_name(&["std", "ops", "Ord", "by_tag", "flips"]),
                 by_tag_chains: registry_name(&["std", "ops", "Ord", "by_tag", "chains"]),
                 by_tag_tied: registry_name(&["std", "ops", "Ord", "by_tag", "tied"]),
-            },
-            own: OrdOwnLaws {
-                flips: registry_field(&["std", "ops", "Ord", "Ord"], "flips"),
-                eq: registry_field(&["std", "ops", "Ord", "Ord"], "eq"),
             },
         },
         hash: HashDerivation {

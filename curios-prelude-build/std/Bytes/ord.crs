@@ -28,7 +28,7 @@ pub let ord(a: Bytes, b: Bytes) -> Ordering =>
 pub let past(p: Bytes, a: Bytes, b: Bytes) -> Eq()(ord(0x[..p, ..a], 0x[..p, ..b]), ord(a, b)) =>
     match p | 0x[] => Eq/refl() | 0x[_, ..t] => past(t, a, b) end;
 
--- A recursion over both runs: `ord` at two conses is a step, its heads' answer and then its tails', so both are `eq`, the heads one byte by `Ord/eq` on their values.
+-- A recursion over both runs: `ord` at two conses is a step, its heads' answer and then its tails', so both are `eq`, the heads one byte by `Ord/Lawful/eq` on their values.
 --- `ord(a, b)` is `eq` only where `a` is `b`: the order agrees with equality.
 let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
     match a
@@ -43,7 +43,10 @@ let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
         | 0x[y, ..r] =>
             let heads = Nat/ord(Byte/to_nat(x), Byte/to_nat(y));
             let values =
-                Ord/eq(Byte/to_nat(x), Byte/to_nat(y), Ordering/then/first(heads, ord(t, r), h));
+                Ord/Lawful/eq(
+                    Byte/to_nat(x),
+                    Byte/to_nat(y),
+                    Ordering/then/first(heads, ord(t, r), h));
             let head: Eq()(x, y) = Eq/cong((n) => Nat/to_byte(n % 256), values);
             let refl() = head;
             let refl() = eq(t, r, Ordering/then/second(heads, ord(t, r), h));
@@ -51,7 +54,7 @@ let eq(a: Bytes, b: Bytes, h: Eq()(ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
         end
     end;
 
--- A recursion over both runs: where the two heads differ the answer is theirs, which `Ord/flips` flips, and where they tie it is the tails'.
+-- A recursion over both runs: where the two heads differ the answer is theirs, which `Ord/Lawful/flips` flips, and where they tie it is the tails'.
 --- `ord` answers the flipped answer with its operands swapped.
 let flips: Ord/Flips(ord) =
     (a, b) =>
@@ -61,7 +64,7 @@ let flips: Ord/Flips(ord) =
             match b
             | 0x[] => Eq/refl()
             | 0x[k, ..r] =>
-                let swapped = Ord/flips(Byte/to_nat(h), Byte/to_nat(k));
+                let swapped = Ord/Lawful/flips(Byte/to_nat(h), Byte/to_nat(k));
                 match Nat/ord(Byte/to_nat(h), Byte/to_nat(k))
                 | lt() =>
                     Eq/subst(
@@ -139,7 +142,7 @@ let trans: Ord/Trans(Ord/le_by(ord)) =
                                 Eq/sym(Ord/of_lt(hn, jn, prove())),
                                 True/qed())
                         | eq() =>
-                            let second: Eq()(kn, jn) = Ord/eq(kn, jn, Eq/refl());
+                            let second: Eq()(kn, jn) = Ord/Lawful/eq(kn, jn, Eq/refl());
                             Eq/subst(
                                 (o: Ordering) => Holds(after(o, t, s)),
                                 Eq/sym(
@@ -150,7 +153,7 @@ let trans: Ord/Trans(Ord/le_by(ord)) =
                                 True/qed())
                         end
                     | eq() =>
-                        let first: Eq()(hn, kn) = Ord/eq(hn, kn, Eq/refl());
+                        let first: Eq()(hn, kn) = Ord/Lawful/eq(hn, kn, Eq/refl());
                         match Nat/ord(kn, jn)
                         | gt() => match q end
                         | lt() =>
@@ -167,7 +170,7 @@ let trans: Ord/Trans(Ord/le_by(ord)) =
                                             second))),
                                 True/qed())
                         | eq() =>
-                            let second: Eq()(kn, jn) = Ord/eq(kn, jn, Eq/refl());
+                            let second: Eq()(kn, jn) = Ord/Lawful/eq(kn, jn, Eq/refl());
                             Eq/subst(
                                 (o: Ordering) => Holds(after(o, t, s)),
                                 Eq/sym(Ord/of_eq(hn, jn, Eq/trans(first, second))),
@@ -185,17 +188,12 @@ satisfy Cmp(Bytes) {
 
 satisfy Ord(Bytes) {
     ord = ord,
+}
+
+satisfy Ord/Lawful(Bytes) {
     flips = flips,
     trans = trans,
     eq = eq,
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy Ord/Lawful(Bytes) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }

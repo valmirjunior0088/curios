@@ -4,8 +4,8 @@ use curios_common::{
     CharacterSyntax, CmpDerivation, ConceptField, ConjunctionSyntax, DerivationSyntax,
     EntailmentSyntax, EqlLaws, EqlSyntax, EqualitySyntax, HashDerivation, IntegerSyntax,
     KeyDerivation, LiftSyntax, MonadSyntax, NaturalSyntax, OperatorSyntax, OptionSyntax,
-    OrdDerivation, OrdLaws, OrdOwnLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax,
-    RootSyntax, SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
+    OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
+    SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
 };
 
 /// Each target is stated as its module segments, so no stage has to split a path back apart to learn where the name lives.
@@ -127,10 +127,6 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
                 by_tag_flips: name(&[STD, "ops", "Ord", "by_tag", "flips"]),
                 by_tag_chains: name(&[STD, "ops", "Ord", "by_tag", "chains"]),
                 by_tag_tied: name(&[STD, "ops", "Ord", "by_tag", "tied"]),
-            },
-            own: OrdOwnLaws {
-                flips: field(&[STD, "ops", "Ord", "Ord"], "flips"),
-                eq: field(&[STD, "ops", "Ord", "Ord"], "eq"),
             },
         },
         hash: HashDerivation {

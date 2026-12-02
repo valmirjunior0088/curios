@@ -21,6 +21,7 @@ pub let ord(@T: Type, use Ord(T), a: List(T), b: List(T)) -> Ordering =>
 let flips(
     @T: Type,
     use Ord(T),
+    use Ord/Lawful(T),
     a: List(T),
     b: List(T),
 ) -> Eq()(ord(b, a), Ordering/flip(ord(a, b))) =>
@@ -29,7 +30,7 @@ let flips(
     | [x, ..xs] =>
         match b
         | [] => Eq/refl()
-        | [y, ..ys] => Ordering/then/flips(Ord/flips(x, y), (_) => flips(xs, ys))
+        | [y, ..ys] => Ordering/then/flips(Ord/Lawful/flips(x, y), (_) => flips(xs, ys))
         end
     end;
 
@@ -38,6 +39,7 @@ let flips(
 let chains(
     @T: Type,
     use Ord(T),
+    use Ord/Lawful(T),
     a: List(T),
     b: List(T),
     c: List(T),
@@ -63,6 +65,7 @@ let chains(
 let trans(
     @T: Type,
     use Ord(T),
+    use Ord/Lawful(T),
     a: List(T),
     b: List(T),
     c: List(T),
@@ -75,6 +78,7 @@ let trans(
 let eq(
     @T: Type,
     use Ord(T),
+    use Ord/Lawful(T),
     a: List(T),
     b: List(T),
     h: Eq()(ord(a, b), Ordering/eq()),
@@ -89,7 +93,7 @@ let eq(
         match b
         | [] => match h end
         | [y, ..ys] =>
-            let refl() = Ord/eq(x, y, Ordering/then/first(Ord/ord(x, y), ord(xs, ys), h));
+            let refl() = Ord/Lawful/eq(x, y, Ordering/then/first(Ord/ord(x, y), ord(xs, ys), h));
             let refl() = eq(xs, ys, Ordering/then/second(Ord/ord(x, y), ord(xs, ys), h));
             Eq/refl()
         end
@@ -102,19 +106,14 @@ satisfy (@T: Type, use Ord(T)) -> Cmp(List(T)) {
 
 satisfy (@T: Type, use Ord(T)) -> Ord(List(T)) {
     ord = ord,
+}
+
+satisfy (@T: Type, use Ord(T), use Ord/Lawful(T)) -> Ord/Lawful(List(T)) {
     flips = flips,
     trans = trans,
     eq = eq,
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (@T: Type, use Ord(T), use Ord/Lawful(T)) -> Ord/Lawful(List(T)) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 -- The empty list's encoding, nothing, before one beginning with a delimited run, which begins with a byte whatever it delimits.

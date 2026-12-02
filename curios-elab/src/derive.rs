@@ -16,9 +16,9 @@
 //!
 //! **The `Cmp` body.** `lt` and `le` are `Ordering/is_lt` and `is_le` of what the key's own `Ord` answers, its witness resolved as one left out of a call is. That `Ord` holds this `Cmp` as its superclass, so each needs the other and the two are declared as one group, whether or not the type recurses.
 //!
-//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql`, its laws and its `Cmp` are resolved as they would be for a written literal that omitted them. The two laws that tie `Cmp`'s `lt` and `le` to `ord` are `Eq/refl()`, which a derived `Cmp` meets by reading this `ord`. One written by hand meets them where it computes what a derived one does. The three laws of the order are proved of the comparison built again too, each payload's part through the concept's own law at that payload: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
+//! **The `Ord` body.** The constructors decide before the payloads do, which that shape cannot express: its inner default is one *constant* for every mismatched tag, and a mismatched pair orders by which constructor is which. So `ord` matches each argument once for its constructor's declaration position and hands both ordinals, with the lockstep comparison, to `/std/ops/Ord`'s `by_tag` — which answers the tag order unless they agree and the comparison otherwise. The lockstep half is then `compare`'s shape exactly, `Ordering/eq` filling a default the tag decision has already made unreachable, and the payload answers are taken in turn, first difference wins, each past the first computed only where the ones before it are `eq` ([`Pieces::folded`]). A proof contributes no piece, which is answering `eq`. Linear in the constructor count; an arm per pair would be quadratic. The concept's superclass slots are left unfilled, so the key's `Eql` and its `Cmp` are resolved as they would be for a written literal that omitted them.
 //!
-//! **The `Ord/Lawful` body.** The five laws of the `Ord` the key resolves, which may be written by hand, so its `ord` is first held to the comparison a derived `Ord` writes and one conversion is certain computes otherwise is refused by name ([`order_departs`]). Each is proved as a derived `Ord` proves its own, each payload's part through the `Ord/Lawful` of its type.
+//! **The `Ord/Lawful` body.** The five laws of the `Ord` the key resolves and of the `Cmp` beneath it, either of which may be written by hand, so its `ord` is first held to the comparison a derived `Ord` writes, its `lt` and `le` to `Ordering/is_lt` and `is_le` of that comparison, which a derived `Cmp` reads, and one conversion is certain computes otherwise is refused by name ([`departing_order`]). The two laws that tie `<` and `<=` to `ord` are then `Eq/refl()`. The three laws of the order are proved of the comparison built again, each payload's part through the `Ord/Lawful` of its type: each answer is stepped after the ones before it, the step converting with `Ordering/then`, whose laws carry `flips` ([`flipped_with_operands`]) and the chaining `trans` closes on ([`carried_across`]) from one payload to the next, and whose two answers are `eq` where it is, which gives each payload's equation ([`equal_where_tied`]). An inductive goes through `by_tag`'s laws, which ask for the payloads' part where the two positions are one: under that equation the proof matches every value at one constructor, and two values at two constructors are closed by the equation itself ([`facing`]), so a law over three values is quadratic in the constructor count where an arm a triple would be cubic.
 
 use {
     super::{
@@ -29,8 +29,8 @@ use {
     curios_analysis::Invert,
     curios_common::{
         CmpDerivation, ConceptField, Derivation, EqlSyntax, HashDerivation, InfixOp, KeyDerivation,
-        OrdDerivation, OrdLaws, OrdOwnLaws, Plicity, ProofSyntax, Qualifier, SpellDerivation,
-        StringSyntax, Symbol, SyntaxName, SyntaxRegistry,
+        OrdDerivation, Plicity, ProofSyntax, Qualifier, SpellDerivation, StringSyntax, Symbol,
+        SyntaxName, SyntaxRegistry,
     },
     curios_core::{
         Atom, Bound, CalleeId, Extent, Free, Global, InductDecl, InductParam, InductType,
@@ -552,27 +552,40 @@ fn witness_goal(
     ))
 }
 
-/// `lemma(@_, use ?w, args…)`: a lemma over a witness of `concept` at one type, which it takes ahead of its arguments as a method does, applied at a payload with the goal a method's call there takes ([`witness_goal`]).
+/// `lemma(@_, …, use ?w, args…)`: a lemma over a witness of `field`'s concept at one type, which it takes after that concept's own parameters as the concept's methods do, each a hole a dictionary among them, applied at a payload with the goal a method's call there takes ([`witness_goal`]).
 fn lemma_call(
     context: &mut Context,
     site: &Site<'_>,
-    (lemma, concept): (SyntaxName, SyntaxName),
+    (lemma, field): (SyntaxName, ConceptField),
     classified: &Classified,
     premise: Option<&Term>,
     args: Vec<Term>,
 ) -> Term {
-    let goal = witness_goal(context, site, concept, classified, premise);
-    let arguments = [
-        (Plicity::Implicit, Term::hole(context.mint_metavar())),
-        (Plicity::Witness, goal),
-    ]
-    .into_iter()
-    .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
-    .collect::<Vec<_>>();
+    let goal = witness_goal(context, site, field.concept, classified, premise);
+    let arguments = concept_parameters(context, field)
+        .into_iter()
+        .map(|mark| (mark, Term::hole(context.mint_metavar())))
+        .chain(std::iter::once((Plicity::Witness, goal)))
+        .chain(args.into_iter().map(|arg| (Plicity::Explicit, arg)))
+        .collect::<Vec<_>>();
     site.at(Term::apply_marked(
         Term::written(Global::Authored(lemma.qualifier())),
         arguments,
     ))
+}
+
+/// The plicities of `field`'s concept's own parameters, which its methods take ahead of the witness. Every one is a hole at a call, a dictionary it takes among them, which resolution fills as it fills `use _`: the goal is the slot past them, however many are witnesses.
+fn concept_parameters(context: &Context, field: ConceptField) -> Vec<Plicity> {
+    let method = Method::from(field);
+    let count = context
+        .struct_decl(&method.concept)
+        .map_or(0, StructDecl::param_count);
+    match method_type(context, &method).as_deref() {
+        Some(Subterm::FuncType(function)) => {
+            function.plicities().iter().copied().take(count).collect()
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// `C/method(@_, …, use ?w, args…)`: the concept's method applied to `args`, its `use` argument a witness goal born with the payload's provenance — how a missing witness is reported against the constructor and payload rather than against the method. A method's call takes the concept's parameters ahead of its witness, and hidden members are written in order from the first of their run, so each parameter is written as the placeholder that leaves it to the elaborator.
@@ -585,19 +598,8 @@ fn witness_call(
     args: Vec<Term>,
 ) -> Term {
     let goal = witness_goal(context, site, field.concept, classified, premise);
-    // Every parameter of the concept is a hole, a dictionary it takes among them, which resolution fills as it fills `use _`: the goal is the slot past them, however many are witnesses.
-    let method = Method::from(field);
-    let count = context
-        .struct_decl(&method.concept)
-        .map_or(0, StructDecl::param_count);
-    let parameters = match method_type(context, &method).as_deref() {
-        Some(Subterm::FuncType(function)) => {
-            function.plicities().iter().copied().take(count).collect()
-        }
-        _ => Vec::new(),
-    };
     let method = Term::registered_method(field);
-    let arguments = parameters
+    let arguments = concept_parameters(context, field)
         .into_iter()
         .map(|mark| (mark, Term::hole(context.mint_metavar())))
         .chain(std::iter::once((Plicity::Witness, goal)))
@@ -1096,6 +1098,45 @@ fn order_departs(
     let written = operation(context, site, &[left, right], written)?;
 
     computes_otherwise(context, &resolved, &written)
+}
+
+/// The concept of the key whose operation certainly computes otherwise than a derivation writes it, where the laws of an order are proved of what a derivation writes: `Ord` where its `ord` departs from [`order`], and `Cmp` where its `lt` or its `le` departs from `is_lt` or `is_le` of that order, which a derived `Cmp` reads. Read as [`departing`] reads a key's superclasses.
+fn departing_order(
+    context: &mut Context,
+    site: &Site<'_>,
+    subject: &Subject,
+    row: OrdDerivation,
+) -> Result<Option<Global>, Error> {
+    if order_departs(context, site, subject, row)? {
+        return Ok(Some(Global::Authored(row.ord.concept.qualifier())));
+    }
+
+    let (operator, cmp) = (context.syntax().operator, context.syntax().derivations.cmp);
+    let left = context.fresh(None);
+    let right = context.fresh(None);
+    for (method, read) in [(operator.lt, cmp.is_lt), (operator.le, cmp.is_le)] {
+        let resolved = operation(
+            context,
+            site,
+            &[left, right],
+            Term::apply(
+                Term::registered_method(method),
+                [Term::free_var(&left), Term::free_var(&right)],
+            ),
+        )?;
+        let written = order(context, site, subject, row, &left, &right)?;
+        let written = operation(
+            context,
+            site,
+            &[left, right],
+            site.at(syn_call(read, [written])),
+        )?;
+        if computes_otherwise(context, &resolved, &written)? {
+            return Ok(Some(Global::Authored(method.concept.qualifier())));
+        }
+    }
+
+    Ok(None)
 }
 
 /// An operation over values of the key, elaborated as a function of them, at its type.
@@ -1675,9 +1716,9 @@ fn cmp_body(
     Ok(site.at(dictionary(site, [lt, le])))
 }
 
-/// The `Ord` witness record: `ord` over the derived comparison; the two laws that tie the key's `lt` and `le` to it, each by reduction; and the order's three laws, each proved through its payloads' own.
+/// The `Ord` witness record: `ord` over the derived comparison.
 ///
-/// The superclass slots are deliberately left unfilled — `elaborate_struct` pairs written fields with the plain positions and mints a resolution goal for every `use` position left over, so the key's own `Eql`, its laws and its `Cmp` are found exactly as they would be for a written literal that omitted them.
+/// The superclass slots are deliberately left unfilled — `elaborate_struct` pairs written fields with the plain positions and mints a resolution goal for every `use` position left over, so the key's own `Eql` and its `Cmp` are found exactly as they would be for a written literal that omitted them.
 fn ord_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -1686,15 +1727,6 @@ fn ord_body(
 ) -> Result<Term, Error> {
     comparable(context, site, subject)?;
 
-    let OrdOwnLaws { flips, eq } = row.own;
-    let row = OrdDerivation {
-        laws: OrdLaws {
-            flips,
-            eq,
-            ..row.laws
-        },
-        ..row
-    };
     let left = context.fresh(None);
     let right = context.fresh(None);
     let ordered = order(context, site, subject, row, &left, &right)?;
@@ -1706,17 +1738,12 @@ fn ord_body(
         ordered,
     );
 
-    let flips = flipped_with_operands(context, site, subject, row)?;
-    let trans = carried_across(context, site, subject, row)?;
-    let eq = equal_where_tied(context, site, subject, row)?;
-    let is_lt = agreed(context, site);
-    let is_le = agreed(context, site);
-    Ok(site.at(dictionary(site, [ord, flips, trans, eq, is_lt, is_le])))
+    Ok(site.at(dictionary(site, [ord])))
 }
 
 /// The `Ord/Lawful` witness record: the five laws of the `Ord` the key resolves and of the `Cmp` beneath it, each proved as a derived `Ord`'s are, with the payloads' laws read through `Ord/Lawful`.
 ///
-/// **Of the order a derivation writes, or refused.** The proofs follow the comparison a derived `Ord` writes, so where the key's `ord` certainly computes otherwise ([`order_departs`]) none is written and the derivation is refused naming `Ord`.
+/// **Of the order and the comparisons a derivation writes, or refused.** The proofs follow the comparison a derived `Ord` writes and the `lt` and `le` a derived `Cmp` reads off it, so where the key's `ord`, `lt` or `le` certainly computes otherwise ([`departing_order`]) none is written and the derivation is refused naming `Ord` or `Cmp`.
 fn ord_lawful_body(
     context: &mut Context,
     site: &Site<'_>,
@@ -1725,10 +1752,8 @@ fn ord_lawful_body(
 ) -> Result<Term, Error> {
     comparable(context, site, subject)?;
 
-    if order_departs(context, site, subject, row)? {
-        return Err(site.refuse(Underivable::Departs {
-            concept: Global::Authored(row.ord.concept.qualifier()),
-        }));
+    if let Some(concept) = departing_order(context, site, subject, row)? {
+        return Err(site.refuse(Underivable::Departs { concept }));
     }
 
     let flips = flipped_with_operands(context, site, subject, row)?;
@@ -1950,7 +1975,7 @@ impl<'c> Pieces<'c> {
             lemma_call(
                 context,
                 site,
-                (row.laws.chains, row.ord.concept),
+                (row.laws.chains, row.laws.flips),
                 classified,
                 premise,
                 operands,

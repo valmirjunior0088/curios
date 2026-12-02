@@ -313,37 +313,46 @@ let at_most(@A: Type, use Ord(A), use Ord/Lawful(A), a: A, b: A) -> Eq()(a <= b,
     Ord/Lawful/is_le(a, b);
 "#;
 
-/// Laws derive beside a derived order for a structure, a constructor of one payload, a type nested through a container, a family under a premise on its payload's type, and a mutual group, each law read by the functions above at one of them, and one at two closed values, where the order reduces.
+/// Laws derive beside a derived order for a structure of several fields, a constructor of one payload, a type nested through a container and through a pair inside it, a family under a premise on its payload's type, a mutual group, a constructor whose payload is a proof, a family of constructors that hold nothing and a struct with a hidden proof field, each law read by the functions above at one of them, and at two closed values, where the order reduces.
 ///
 /// `neg`'s laws are asked of `neg(x)` against `neg(y)`, which is `x` against `y` only where forcing keeps the call its arms reach.
 #[test]
 fn order_laws_derive_wherever_an_order_does() {
     let source = fill!(
         r#"${ORDERED}
-        struct Point: pub Type { x: Nat, name: Str }
+        struct Span: pub Type { from: Nat, to: Nat, tag: Str }
         induct Expr: pub Type | lit(Nat) | neg(Expr) | add(Expr, Expr) end
-        induct Doc: pub Type | num(Nat) | arr(List(Doc)) end
+        induct Doc: pub Type | num(Nat) | arr(List(Doc)) | obj(List({Str, Doc})) end
         induct Tagged(A: Type): pub Type | tagged(A, List(A)) end
         induct Tree: pub Type | leaf(Nat) | node(Forest)
         and Forest: pub Type | nil() | cons(Tree, Forest)
         end
+        induct Certified: pub Type | cert(n: Nat, proof: Eq()(n, n)) end
+        induct Day: pub Type | mon() | tue() | wed() | thu() end
+        struct Small: pub Type { n: Nat, @below: Holds(n < 10) }
 
-        satisfy Eql(Point) { .. }
+        satisfy Eql(Span) { .. }
         satisfy Eql(Expr) { .. }
         satisfy Eql(Doc) { .. }
         satisfy (@A: Type, use Eql(A)) -> Eql(Tagged(A)) { .. }
         satisfy Eql(Tree) { .. }
         and Eql(Forest) { .. }
+        satisfy Eql(Certified) { .. }
+        satisfy Eql(Day) { .. }
+        satisfy Eql(Small) { .. }
 
-        satisfy Eql/Lawful(Point) { .. }
+        satisfy Eql/Lawful(Span) { .. }
         satisfy Eql/Lawful(Expr) { .. }
         satisfy Eql/Lawful(Doc) { .. }
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Tagged(A)) { .. }
         satisfy Eql/Lawful(Tree) { .. }
         and Eql/Lawful(Forest) { .. }
+        satisfy Eql/Lawful(Certified) { .. }
+        satisfy Eql/Lawful(Day) { .. }
+        satisfy Eql/Lawful(Small) { .. }
 
-        satisfy Cmp(Point) { .. }
-        and Ord(Point) { .. }
+        satisfy Cmp(Span) { .. }
+        and Ord(Span) { .. }
         satisfy Cmp(Expr) { .. }
         and Ord(Expr) { .. }
         satisfy Cmp(Doc) { .. }
@@ -354,16 +363,25 @@ fn order_laws_derive_wherever_an_order_does() {
         and Cmp(Forest) { .. }
         and Ord(Tree) { .. }
         and Ord(Forest) { .. }
+        satisfy Cmp(Certified) { .. }
+        and Ord(Certified) { .. }
+        satisfy Cmp(Day) { .. }
+        and Ord(Day) { .. }
+        satisfy Cmp(Small) { .. }
+        and Ord(Small) { .. }
 
-        satisfy Ord/Lawful(Point) { .. }
+        satisfy Ord/Lawful(Span) { .. }
         satisfy Ord/Lawful(Expr) { .. }
         satisfy Ord/Lawful(Doc) { .. }
         satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Tagged(A)) { .. }
         satisfy Ord/Lawful(Tree) { .. }
         and Ord/Lawful(Forest) { .. }
+        satisfy Ord/Lawful(Certified) { .. }
+        satisfy Ord/Lawful(Day) { .. }
+        satisfy Ord/Lawful(Small) { .. }
 
-        let _points(a: Point, b: Point) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
-        let _exprs(a: Expr, b: Expr, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        let _spans(a: Span, b: Span) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
+        let _days(a: Day, b: Day) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
         let _docs(
             a: Doc,
             b: Doc,
@@ -372,12 +390,53 @@ fn order_laws_derive_wherever_an_order_does() {
             q: Holds(Ordering/is_le(Ord/ord(b, c))),
         ) -> Holds(Ordering/is_le(Ord/ord(a, c))) =>
             across(a, b, c, p, q);
+        let _small(
+            a: Small,
+            b: Small,
+            c: Small,
+            p: Holds(Ordering/is_le(Ord/ord(a, b))),
+            q: Holds(Ordering/is_le(Ord/ord(b, c))),
+        ) -> Holds(Ordering/is_le(Ord/ord(a, c))) =>
+            across(a, b, c, p, q);
+        let _exprs(a: Expr, b: Expr, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        let _trees(a: Tree, b: Tree, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
+        let _certified(a: Certified, b: Certified, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+            tied(a, b, h);
+        let _one_small(a: Small, b: Small, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
         let _tagged(a: Tagged(Str), b: Tagged(Str)) -> Eq()(a < b, Ordering/is_lt(Ord/ord(a, b))) => below(a, b);
         let _forests(a: Forest, b: Forest) -> Eq()(a <= b, Ordering/is_le(Ord/ord(a, b))) => at_most(a, b);
-        let _trees(a: Tree, b: Tree, h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) => tied(a, b, h);
         let _closed: Eq()(Expr/neg(Expr/lit(1)), Expr/neg(Expr/lit(1))) =
             Ord/Lawful/eq(Expr/neg(Expr/lit(1)), Expr/neg(Expr/lit(1)), Eq/refl());
+        let _below: Holds(Expr/lit(9) < Expr/neg(Expr/lit(0))) = True/qed();
 
+        print("ok")
+        "#,
+        ORDERED,
+    );
+
+    assert_eq!(run(&source), b"ok");
+}
+
+/// Laws derive for a family under a premise nested through `List`'s witness of them, which takes the family's own laws for its elements and so recurses through the family's entry: the laws of `Rose(Doc)` are read at two variables.
+#[test]
+fn order_laws_derive_through_a_container_under_a_premise() {
+    let source = fill!(
+        r#"${ORDERED}
+        induct Doc: pub Type | num(Nat) | arr(List(Doc)) end
+        induct Rose(A: Type): pub Type | rose(A, List(Rose(A))) end
+        satisfy Eql(Doc) { .. }
+        satisfy (@A: Type, use Eql(A)) -> Eql(Rose(A)) { .. }
+        satisfy Eql/Lawful(Doc) { .. }
+        satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Rose(A)) { .. }
+        satisfy Cmp(Doc) { .. }
+        and Ord(Doc) { .. }
+        satisfy (@A: Type, use Ord(A)) -> Cmp(Rose(A)) { .. }
+        and (@A: Type, use Ord(A)) -> Ord(Rose(A)) { .. }
+        satisfy Ord/Lawful(Doc) { .. }
+        satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Rose(A)) { .. }
+        let _roses(a: Rose(Doc), b: Rose(Doc)) -> Eq()(Ord/ord(b, a), Ordering/flip(Ord/ord(a, b))) => flipped(a, b);
+        let _one_rose(a: Rose(Doc), b: Rose(Doc), h: Eq()(Ord/ord(a, b), Ordering/eq())) -> Eq()(a, b) =>
+            tied(a, b, h);
         print("ok")
         "#,
         ORDERED,
@@ -401,8 +460,18 @@ fn order_laws_beside_a_written_order_that_computes_otherwise_are_refused_naming_
                 | high() => match y | low() => Ordering/lt() | high() => Ordering/eq() end
                 end;
             satisfy Cmp(Two) { .. }
-            and Ord(Two) {
-                ord = reversed,
+            and Ord(Two) { ord = reversed }
+            satisfy Ord/Lawful(Two) { ${laws} }
+            print("ok")
+            "#,
+            ORDERED,
+            laws,
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            r#"
                 flips(x, y) =>
                     match x
                     | low() => match y | low() => Eq/refl() | high() => Eq/refl() end
@@ -424,23 +493,6 @@ fn order_laws_beside_a_written_order_that_computes_otherwise_are_refused_naming_
                     end,
                 is_lt(_, _) => Eq/refl(),
                 is_le(_, _) => Eq/refl(),
-            }
-            satisfy Ord/Lawful(Two) { ${laws} }
-            print("ok")
-            "#,
-            ORDERED,
-            laws,
-        )
-    };
-
-    assert_eq!(
-        run(&program(
-            r#"
-                flips(a, b) => Ord/flips(a, b),
-                trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-                eq(a, b, h) => Ord/eq(a, b, h),
-                is_lt(a, b) => Ord/is_lt(a, b),
-                is_le(a, b) => Ord/is_le(a, b),
             "#
         )),
         b"ok"
@@ -454,6 +506,58 @@ fn order_laws_beside_a_written_order_that_computes_otherwise_are_refused_naming_
     );
 }
 
+/// The laws of an order tie `<` and `<=` to its `ord`, and are proved of what a derived `Cmp` computes. A written one that computes the same is accepted beside derived laws, though it is another function, and one whose `lt` alone or whose `le` alone computes otherwise is refused at the laws, naming `Cmp`. The order beside it states no law, and is accepted either way.
+#[test]
+fn order_laws_beside_a_written_comparison_that_computes_otherwise_are_refused_naming_it() {
+    let program = |lt: &str, le: &str, laws: &str| {
+        fill!(
+            r#"${ORDERED}
+            induct Two: pub Type | low() | high() end
+            satisfy Eql(Two) { .. }
+            satisfy Eql/Lawful(Two) { .. }
+            let rank(x: Two) -> Nat => match x | low() => 0 | high() => 1 end;
+            let written(x: Two, y: Two) -> Ordering =>
+                Ord/by_tag(
+                    rank(x),
+                    rank(y),
+                    match x
+                    | low() => match y | low() => Ordering/eq() | _ => Ordering/eq() end
+                    | high() => match y | high() => Ordering/eq() | _ => Ordering/eq() end
+                    end,
+                );
+            satisfy Cmp(Two) {
+                lt(x, y) => ${lt},
+                le(x, y) => ${le},
+            }
+            satisfy Ord(Two) { .. }
+            ${laws}
+            print(Bool/to_str(Two/low() < Two/high()))
+            "#,
+            ORDERED,
+            lt,
+            le,
+            laws,
+        )
+    };
+    let (lt, le) = (
+        "Ordering/is_lt(written(x, y))",
+        "Ordering/is_le(written(x, y))",
+    );
+    let laws = "satisfy Ord/Lawful(Two) { .. }";
+
+    assert_eq!(run(&program(lt, le, laws)), b"true");
+    for (lt, le, printed) in [("false", le, "false"), (lt, "true", "true")] {
+        assert_eq!(run(&program(lt, le, "")), printed.as_bytes());
+        let report = error(&program(lt, le, laws));
+        assert!(
+            report.contains("`Ord/Lawful` cannot be derived for Two")
+                && report.contains("its `Cmp` is not the one a derivation writes")
+                && report.contains("derive its `Cmp` with `{ .. }`, or write the body"),
+            "{report}"
+        );
+    }
+}
+
 /// The laws of an order are of one dictionary, so they prove nothing of another at its type: the registered laws of `Nat` are no laws of its reversed order, whether a call leaves them out or asks for them by `use _`, and laws written of that order are.
 #[test]
 fn the_laws_of_one_order_prove_nothing_of_another() {
@@ -461,17 +565,7 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
         fill!(
             r#"${ORDERED}
             let compared: Cmp(Nat) = Cmp { lt(a, b) => b < a, le(a, b) => b <= a };
-            let reverse: Ord(Nat) =
-                Ord {
-                    use _,
-                    use _,
-                    use compared,
-                    ord(a, b) => Ord/ord(b, a),
-                    flips(a, b) => Ord/flips(b, a),
-                    trans(a, b, c, p, q) => Ord/trans(c, b, a, q, p),
-                    eq(a, b, h) => Eq/sym(Ord/eq(b, a, h)),
-                    is_lt(a, b) => Ord/is_lt(b, a),
-                    is_le(a, b) => Ord/is_le(b, a) };
+            let reverse: Ord(Nat) = Ord { use _, use compared, ord(a, b) => Ord/ord(b, a) };
             ${declared}
             print("ok")
             "#,
@@ -485,11 +579,11 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
         r#"
         let laws: Ord/Lawful(Nat, use reverse) =
             Ord/Lawful {
-                flips(a, b) => Ord/flips(@Nat, use reverse, a, b),
-                trans(a, b, c, p, q) => Ord/trans(@Nat, use reverse, a, b, c, p, q),
-                eq(a, b, h) => Ord/eq(@Nat, use reverse, a, b, h),
-                is_lt(a, b) => Ord/is_lt(@Nat, use reverse, a, b),
-                is_le(a, b) => Ord/is_le(@Nat, use reverse, a, b) };
+                flips(a, b) => Ord/Lawful/flips(b, a),
+                trans(a, b, c, p, q) => Ord/Lawful/trans(c, b, a, q, p),
+                eq(a, b, h) => Eq/sym(Ord/Lawful/eq(b, a, h)),
+                is_lt(a, b) => Ord/Lawful/is_lt(b, a),
+                is_le(a, b) => Ord/Lawful/is_le(b, a) };
         let _f(a: Nat, b: Nat) -> ${flipped} => flipped(@Nat, use reverse, use laws, a, b);
         "#,
         flipped,
@@ -513,7 +607,7 @@ fn the_laws_of_one_order_prove_nothing_of_another() {
     }
 }
 
-/// A payload's order laws are asked of its own type, beside the order they are of: where the type has an order and no laws the refusal names the laws at that payload, and where it is a variable of the telescope, the premise to add.
+/// A payload's order laws are asked of its own type, beside the order they are of: where the type has an order and no laws the refusal names the laws at that payload, and where it is a variable of the telescope, the premise to add. There the telescope holds the laws of `A`'s equality, which the laws of `Held(A)`'s order hold beneath them, so the one missing is the order's.
 #[test]
 fn a_payload_without_order_laws_is_reported_against_the_payload() {
     let program = |payload: &str, laws: &str| {
@@ -548,12 +642,136 @@ fn a_payload_without_order_laws_is_reported_against_the_payload() {
             && report.contains("needed by `Held/held` for payload #2"),
         "{report}"
     );
-    let report = error(&program(lawful, ""));
+    let report = error(&program(lawful, ", use Eql/Lawful(A)"));
     assert!(
         report.contains("wanted: `Ord/Lawful(A)`")
             && report.contains(
                 "needed by `Held/held` for payload #1 — add `use Ord/Lawful(A)` to the telescope"
             ),
+        "{report}"
+    );
+}
+
+/// Laws are held to the order they are of where they are declared: an `ord` that answers `lt` both ways round has no proof that it flips, and one that ties two constructors has no proof that they are one. Each refused program breaks the one law and proves the others. The order alone is asked for no law, and laws that write some of theirs are refused for the ones they leave out.
+#[test]
+fn laws_an_order_breaks_are_refused_where_they_are_declared() {
+    let program = |ord: &str, flips: &str, carries: &str, tied: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Eq, print};
+            use /std/{Ordering};
+            use /std/Bool/{True};
+            use /std/ops/{Cmp, Eql, Ord};
+            induct Side: Type | left() | right() end
+            satisfy Eql(Side) { .. }
+            satisfy Eql/Lawful(Side) { .. }
+            let ord(a: Side, b: Side) -> Ordering =>
+                ${ord};
+            satisfy Cmp(Side) {
+                lt(a, b) => Ordering/is_lt(ord(a, b)),
+                le(a, b) => Ordering/is_le(ord(a, b)),
+            }
+            satisfy Ord(Side) {
+                ord = ord,
+            }
+            satisfy Ord/Lawful(Side) {
+                flips(a, b) =>
+                    ${flips},
+                trans(a, b, c, p, q) =>
+                    ${carries},
+                eq(a, b, h) =>
+                    ${tied},
+                is_lt(_, _) => Eq/refl(),
+                is_le(_, _) => Eq/refl(),
+            }
+            print("ok")
+            "#,
+            ord,
+            flips,
+            carries,
+            tied
+        )
+    };
+    let by_cases = |left_right: &str, right_left: &str| {
+        fill!(
+            r#"match a
+                | left() => match b | left() => Ordering/eq() | right() => Ordering/${left_right}() end
+                | right() => match b | left() => Ordering/${right_left}() | right() => Ordering/eq() end
+                end"#,
+            left_right,
+            right_left
+        )
+    };
+    let every_case = r#"match a
+                    | left() => match b | left() => Eq/refl() | right() => Eq/refl() end
+                    | right() => match b | left() => Eq/refl() | right() => Eq/refl() end
+                    end"#;
+    let across = r#"match a
+                    | left() => match c | left() => True/qed() | right() => True/qed() end
+                    | right() =>
+                        match b
+                        | left() => match p end
+                        | right() => match c | left() => match q end | right() => True/qed() end
+                        end
+                    end"#;
+    let apart = r#"match a
+                    | left() => match b | left() => Eq/refl() | right() => match h end end
+                    | right() => match b | left() => match h end | right() => Eq/refl() end
+                    end"#;
+
+    let lawful = program(&by_cases("lt", "gt"), every_case, across, apart);
+    assert_eq!(run(&lawful), b"ok");
+
+    // `lt` both ways round: it carries across any middle side and ties no two, and the case of `flips` at two different sides asks that `lt` be `gt`.
+    let unflipped = program(
+        &by_cases("lt", "lt"),
+        every_case,
+        r#"match a
+                    | left() => match c | left() => True/qed() | right() => True/qed() end
+                    | right() => match c | left() => True/qed() | right() => True/qed() end
+                    end"#,
+        apart,
+    );
+    let report = error(&unflipped);
+    assert!(
+        report.contains("type mismatch")
+            && report.contains("expected: `Eq(@Ordering)(Ordering/lt(), Ordering/gt())`"),
+        "{report}"
+    );
+
+    // `eq` at every pair: it flips and carries across, and two different sides are tied and are not one.
+    let conflating = program("Ordering/eq()", "Eq/refl()", "True/qed()", every_case);
+    let report = error(&conflating);
+    assert!(
+        report.contains("type mismatch")
+            && report.contains("expected: `Eq(@Side)(Side/left(), Side/right())`"),
+        "{report}"
+    );
+
+    let lawless = |laws: &str| {
+        fill!(
+            r#"
+            use /std/{Bool, Eq, print};
+            use /std/{Ordering};
+            use /std/ops/{Cmp, Eql, Ord};
+            induct Side: Type | left() | right() end
+            satisfy Eql(Side) { .. }
+            satisfy Eql/Lawful(Side) { .. }
+            satisfy Cmp(Side) { lt(_, _) => false, le(_, _) => true }
+            satisfy Ord(Side) { ord(_, _) => Ordering/eq() }
+            ${laws}
+            print("ok")
+            "#,
+            laws
+        )
+    };
+    assert_eq!(run(&lawless("")), b"ok");
+    let report = error(&lawless(
+        "satisfy Ord/Lawful(Side) { flips(_, _) => Eq/refl() }",
+    ));
+    assert!(
+        report.contains("method count mismatch")
+            && report.contains("missing: `trans`, `eq`, `is_lt`, `is_le`"),
         "{report}"
     );
 }

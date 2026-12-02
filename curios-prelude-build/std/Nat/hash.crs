@@ -387,7 +387,7 @@ pub let mono(a: Nat, b: Nat) -> Eq()(Nat/ord(a, b), Bytes/ord(hash(a), hash(b)))
             Ord/of_gt(a, b, True/qed()),
             Eq/sym(
                 Eq/trans(
-                    Ord/flips(hash(b), hash(a)),
+                    Ord/Lawful/flips(hash(b), hash(a)),
                     Eq/cong(
                         Ordering/flip,
                         Bytes/ord/below/lt(hash(b), hash(a), of_lt(b, a, True/qed()))))))

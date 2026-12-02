@@ -63,6 +63,47 @@ fn a_type_compares_without_an_order() {
     assert!(report.contains("wanted: `Ord(Task)`"), "{report}");
 }
 
+// An order states no law, so a type ordered by one field has one: its `ord` ties two tasks of one rank that are not one, which no total order does, so it has no `Ord/Lawful`. `<` runs and `List/sort_by` sorts by the order, which asks for no law, while `List/sort` is refused for want of the laws, and a map keyed by the type for want of a key.
+//
+// Mutation-checked: with `List/sort` asking for the order alone, it sorts the tasks.
+#[test]
+fn an_order_without_laws_compares_and_sorts_by_but_neither_sorts_nor_keys() {
+    let program = |last: &str| {
+        fill!(
+            r#"
+            use /std/{Nat, Str, Bool, List, Map, print};
+            use /std/ops/{Cmp, Eql, Ord};
+            struct Task: Type { rank: Nat, id: Nat }
+            satisfy Eql(Task) { .. }
+            satisfy Cmp(Task) {
+                lt(a, b) => a.rank < b.rank,
+                le(a, b) => a.rank <= b.rank,
+            }
+            satisfy Ord(Task) { ord(a, b) => Nat/ord(a.rank, b.rank) }
+            let tasks = [Task { rank = 2, id = 0 }, Task { rank = 1, id = 9 }];
+            ${last}
+            "#,
+            last
+        )
+    };
+
+    assert_eq!(
+        run(&program(
+            r#"print(Str/join(" ", List/map(List/sort_by(tasks, (a: Task, b: Task) => Ord/ord(a, b)), (t: Task) => Nat/to_str(t.id))))"#
+        )),
+        b"9 0"
+    );
+    let sorted = error(&program(
+        r#"print(Nat/to_str(List/length(List/sort(tasks))))"#,
+    ));
+    assert!(sorted.contains("wanted: `Ord/Lawful(Task)`"), "{sorted}");
+    let keyed = error(&program(
+        r#"let m: Map(Task, Nat) = Map/of_list([(Task { rank = 1, id = 0 }, 0)]);
+            print(Nat/to_str(Map/length(m)))"#,
+    ));
+    assert!(keyed.contains("wanted: `/std/Hash/Key(Task)`"), "{keyed}");
+}
+
 // `List` is lexicographic with the shorter prefix first, `none` sits below `some`, and `failure` below `success`; each is stated once in its module and read here through `Ord/ord`.
 #[test]
 fn lists_options_and_results_order_through_ord() {

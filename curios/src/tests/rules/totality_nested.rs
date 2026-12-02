@@ -261,7 +261,7 @@ fn a_family_nested_through_a_law_that_infers_its_answers_descends() {
                 end,
             law(a, b) =>
                 match a
-                | num(n) => match b | num(m) => Ord/flips(n, m) | arr(_) => Eq/refl() end
+                | num(n) => match b | num(m) => Ord/Lawful/flips(n, m) | arr(_) => Eq/refl() end
                 | arr(xs) => match b | num(_) => Eq/refl() | arr(ys) => Order/law(xs, ys) end
                 end,
         }

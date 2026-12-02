@@ -388,11 +388,13 @@ fn a_member_bound_discharges_through_a_row_the_module_declares() {
         satisfy Cmp(Num) { lt = lt, le = le }
         satisfy Ord(Num) {
             ord = ord,
-            flips(a, b) => Ord/flips(a.n, b.n),
-            trans(a, b, c, p, q) => Ord/trans(a.n, b.n, c.n, p, q),
-            eq(a, b, h) => one(a.n, b.n, Ord/eq(a.n, b.n, h)),
-            is_lt(a, b) => Ord/is_lt(a.n, b.n),
-            is_le(a, b) => Ord/is_le(a.n, b.n),
+        }
+        satisfy Ord/Lawful(Num) {
+            flips(a, b) => Ord/Lawful/flips(a.n, b.n),
+            trans(a, b, c, p, q) => Ord/Lawful/trans(a.n, b.n, c.n, p, q),
+            eq(a, b, h) => one(a.n, b.n, Ord/Lawful/eq(a.n, b.n, h)),
+            is_lt(a, b) => Ord/Lawful/is_lt(a.n, b.n),
+            is_le(a, b) => Ord/Lawful/is_le(a.n, b.n),
         }
         satisfy Rem(Num) { Ok(b) => Holds(0 < b.n), rem(a, b, @ok) => a }
         let probe() -> Num => Rem/rem(Num { n = 10 }, Num { n = 3 });

@@ -16,7 +16,7 @@ pub let flips(
     @back: Ordering,
     tied: (Eq()(left, right)) -> Eq()(back, Ordering/flip(same)),
 ) -> Eq()(by_tag(right, left, back), Ordering/flip(by_tag(left, right, same))) =>
-    Ordering/then/flips(Ord/flips(left, right), (e) => tied(Ord/eq(left, right, e)));
+    Ordering/then/flips(Ord/Lawful/flips(left, right), (e) => tied(Ord/Lawful/eq(left, right, e)));
 
 --- Two positions `by_tag` answers `eq` at are one.
 pub let tied(
@@ -25,7 +25,7 @@ pub let tied(
     same: Ordering,
     h: Eq()(by_tag(left, right, same), Ordering/eq()),
 ) -> Eq()(left, right) =>
-    Ord/eq(left, right, Ordering/then/first(Nat/ord(left, right), same, h));
+    Ord/Lawful/eq(left, right, Ordering/then/first(Nat/ord(left, right), same, h));
 
 --- Three answers of `by_tag` chain, where the answers it is handed chain at one position.
 pub let chains(
@@ -40,4 +40,4 @@ pub let chains(
     Ordering/chains(by_tag(left, middle, x), by_tag(middle, right, y), by_tag(left, right, z))) =>
     Ordering/chains/then(
         Ord/chains(left, middle, right),
-        (e, f) => tied(Ord/eq(left, middle, e), Ord/eq(middle, right, f)));
+        (e, f) => tied(Ord/Lawful/eq(left, middle, e), Ord/Lawful/eq(middle, right, f)));

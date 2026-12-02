@@ -727,7 +727,7 @@ pub struct CmpDerivation {
     pub is_le: SyntaxName,
 }
 
-/// The names a derived `Ord` witness body is written with: its own method, applied to each payload pair; the names its laws' proofs apply ([`OrdLaws`]); and what the body takes their answers in turn through — a match on `Ordering`'s three answers within one constructor, `/std/ops/Ord/by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed.
+/// The names a derived `Ord` witness body is written with, and its laws' in a derived `Ord/Lawful`: its own method, applied to each payload pair; the names the laws' proofs apply ([`OrdLaws`]); and what the comparison takes the payloads' answers in turn through — a match on `Ordering`'s three answers within one constructor, `/std/ops/Ord/by_tag` across two, with `Ordering/eq` filling the arm that cannot be reached because the tags already agreed.
 ///
 /// No string machinery, and deliberately: the match takes the payload answers alone, where `Spell`'s renderers take a constructor path. An `Ordering` has no text to re-parse and no report to read, so the path would be a literal nothing consumes — and carrying one would put every `/std/Str` name back into this row's vocabulary for a value that is never rendered.
 #[derive(Debug, Clone, Copy)]
@@ -739,17 +739,9 @@ pub struct OrdDerivation {
     pub eq: SyntaxName,
     pub gt: SyntaxName,
     pub laws: OrdLaws,
-    pub own: OrdOwnLaws,
 }
 
-/// The two laws `/std/ops/Ord` holds of its own `ord`, which a derived `Ord` proves through each payload's own, as [`OrdLaws`] names `Ord/Lawful`'s.
-#[derive(Debug, Clone, Copy)]
-pub struct OrdOwnLaws {
-    pub flips: ConceptField,
-    pub eq: ConceptField,
-}
-
-/// The names the proofs of a derived `Ord`'s laws apply, beside what the comparison itself is written with.
+/// The names the proofs of a derived `Ord/Lawful`'s laws apply, beside what the comparison itself is written with.
 ///
 /// Two laws of the concept, each applied to a payload as the method is; the law every order's answers obey at three values, which is each payload's part of `trans`; the laws of the step `/std/Ordering/then`, which unfolds to that match and which carry a proof from one payload to the next; and `by_tag`'s, which ask for the payloads' part where two constructors are one. The proofs also conclude equations and close on the inhabitant of `True`, which [`SyntaxRegistry::equality`] and [`SyntaxRegistry::proof`] name.
 #[derive(Debug, Clone, Copy)]
@@ -865,7 +857,7 @@ impl Derivation<'_> {
     fn concept_fields(self) -> Vec<ConceptField> {
         match self {
             Derivation::EqlLawful(row) => row.concept_fields().collect(),
-            Derivation::Ord(row) => vec![row.ord, row.own.flips, row.own.eq],
+            Derivation::Ord(row) => vec![row.ord],
             Derivation::OrdLawful(row) => vec![row.ord, row.laws.flips, row.laws.eq],
             Derivation::Spell(_)
             | Derivation::Eql(_)
@@ -931,18 +923,12 @@ impl Derivation<'_> {
                 lt,
                 eq,
                 gt,
-                laws,
-                own: _,
+                laws: _,
             }) => [concept]
                 .into_iter()
-                .chain(
-                    [by_tag, lt, eq, gt, equality.family, equality.refl, qed]
-                        .into_iter()
-                        .chain(laws.lemmas())
-                        .map(SyntaxName::qualifier),
-                )
+                .chain([by_tag, lt, eq, gt].into_iter().map(SyntaxName::qualifier))
                 .collect(),
-            // The laws are proved of the order a derivation writes, and the key's `ord` is held to it first, so the body reads `Ord` as well.
+            // The laws are proved of the order a derivation writes, and the key's `ord`, `lt` and `le` are held to it first, so the body reads `Ord` and `Cmp` as well.
             Derivation::OrdLawful(&OrdDerivation {
                 ord,
                 by_tag,
@@ -950,16 +936,28 @@ impl Derivation<'_> {
                 eq,
                 gt,
                 laws,
-                own: _,
-            }) => [concept, ord.concept.qualifier()]
-                .into_iter()
-                .chain(
-                    [by_tag, lt, eq, gt, equality.family, equality.refl, qed]
+            }) => {
+                let cmp = registry.derivations.cmp;
+                [concept, ord.concept.qualifier(), cmp.lt.concept.qualifier()]
+                    .into_iter()
+                    .chain(
+                        [
+                            by_tag,
+                            lt,
+                            eq,
+                            gt,
+                            cmp.is_lt,
+                            cmp.is_le,
+                            equality.family,
+                            equality.refl,
+                            qed,
+                        ]
                         .into_iter()
                         .chain(laws.lemmas())
                         .map(SyntaxName::qualifier),
-                )
-                .collect(),
+                    )
+                    .collect()
+            }
             Derivation::Hash(&HashDerivation {
                 hash: _,
                 position,
@@ -1015,13 +1013,12 @@ impl Derivation<'_> {
                 lt,
                 eq,
                 gt,
-                laws,
-                own: _,
-            }) => [ord.concept, by_tag, lt, eq, gt]
+                laws: _,
+            }) => vec![ord.concept, by_tag, lt, eq, gt],
+            Derivation::OrdLawful(&OrdDerivation { laws, .. }) => [laws.flips.concept]
                 .into_iter()
                 .chain(laws.lemmas())
                 .collect(),
-            Derivation::OrdLawful(row) => vec![row.laws.flips.concept],
             Derivation::Hash(&HashDerivation {
                 hash,
                 position,

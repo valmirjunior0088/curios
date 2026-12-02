@@ -15,6 +15,7 @@ fn a_struct_derives_its_key_and_a_map_walks_its_keys_in_their_order() {
         satisfy Eql/Lawful(Pair) { .. }
         satisfy Cmp(Pair) { .. }
         and Ord(Pair) { .. }
+        satisfy Ord/Lawful(Pair) { .. }
         satisfy Hash(Pair) { .. }
         satisfy Hash/Key(Pair) { .. }
         let m = Map/of_list([
@@ -39,6 +40,7 @@ fn an_inductive_derives_its_key_its_constructors_first_and_then_their_payloads()
         satisfy Eql/Lawful(Shape) { .. }
         satisfy Cmp(Shape) { .. }
         and Ord(Shape) { .. }
+        satisfy Ord/Lawful(Shape) { .. }
         satisfy Hash(Shape) { .. }
         satisfy Hash/Key(Shape) { .. }
         let m = Map/of_list([
@@ -64,6 +66,7 @@ fn a_key_derives_under_a_premise_on_its_payloads_type() {
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
         and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Hash(A)) -> Hash(Box(A)) { .. }
         satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(Box(A)) { .. }
         let m = Map/of_list([(Box/wrap("b"), "2"), (Box/wrap("a"), "1")]);
@@ -84,6 +87,7 @@ fn an_inductive_that_holds_itself_derives_its_key() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
         and Ord(Tree) { .. }
+        satisfy Ord/Lawful(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) { .. }
         let m = Map/of_list([
@@ -107,6 +111,7 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
         satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Ord(A)) -> Cmp(Box(A)) { .. }
         and (@A: Type, use Ord(A)) -> Ord(Box(A)) { .. }
+        satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(Box(A)) { .. }
         satisfy (@A: Type, use Hash(A)) -> Hash(Box(A)) { .. }
         satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(Box(A)) { .. }
         induct Tree: pub Type | leaf(Nat) | node(Box(Tree)) end
@@ -114,6 +119,7 @@ fn a_family_holding_itself_through_another_keys_type_derives_its_key() {
         satisfy Eql/Lawful(Tree) { .. }
         satisfy Cmp(Tree) { .. }
         and Ord(Tree) { .. }
+        satisfy Ord/Lawful(Tree) { .. }
         satisfy Hash(Tree) { .. }
         satisfy Hash/Key(Tree) { .. }
         let m = Map/of_list([
@@ -140,6 +146,8 @@ fn the_families_of_a_mutual_group_derive_their_keys() {
         and Cmp(Forest) { .. }
         and Ord(Tree) { .. }
         and Ord(Forest) { .. }
+        satisfy Ord/Lawful(Tree) { .. }
+        and Ord/Lawful(Forest) { .. }
         satisfy Hash(Tree) { .. } and Hash(Forest) { .. }
         satisfy Hash/Key(Tree) { .. } and Hash/Key(Forest) { .. }
         let m = Map/of_list([
@@ -166,12 +174,14 @@ fn a_payload_with_no_key_is_reported_against_the_payload() {
         satisfy Eql/Lawful(Inner) { .. }
         satisfy Cmp(Inner) { .. }
         and Ord(Inner) { .. }
+        satisfy Ord/Lawful(Inner) { .. }
         satisfy Hash(Inner) { .. }
         struct Held: pub Type { kept: Inner }
         satisfy Eql(Held) { .. }
         satisfy Eql/Lawful(Held) { .. }
         satisfy Cmp(Held) { .. }
         and Ord(Held) { .. }
+        satisfy Ord/Lawful(Held) { .. }
         satisfy Hash(Held) { .. }
         satisfy Hash/Key(Held) { .. }
         /std/print("")
@@ -204,6 +214,8 @@ fn a_key_over_a_written_order_is_refused_naming_the_order() {
         }
         satisfy Ord(Two) {
             ord = reversed,
+        }
+        satisfy Ord/Lawful(Two) {
             flips(x, y) =>
                 match x
                 | low() => match y | low() => Eq/refl() | high() => Eq/refl() end
@@ -251,6 +263,7 @@ fn a_key_over_a_written_encoding_is_refused_naming_the_encoding() {
         satisfy Eql/Lawful(Two) { .. }
         satisfy Cmp(Two) { .. }
         and Ord(Two) { .. }
+        satisfy Ord/Lawful(Two) { .. }
         satisfy Hash(Two) {
             hash(t) => match t | low() => 0x[0x2] | high() => 0x[0x1] end,
         }
@@ -281,6 +294,7 @@ fn a_family_that_holds_itself_under_a_premise_derives_its_key() {
             satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
             satisfy (@A: Type, use Ord(A)) -> Cmp(T(A)) { .. }
             and (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+            satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(T(A)) { .. }
             satisfy (@A: Type, use Hash(A)) -> Hash(T(A)) { .. }
             satisfy (@A: Type, use Hash/Key(A)) -> Hash/Key(T(A)) { .. }
             ${tail}
@@ -322,6 +336,7 @@ fn a_key_over_another_encoding_of_a_family_that_holds_itself_is_refused_naming_i
             satisfy (@A: Type, use Eql(A), use Eql/Lawful(A)) -> Eql/Lawful(T(A)) { .. }
             satisfy (@A: Type, use Ord(A)) -> Cmp(T(A)) { .. }
             and (@A: Type, use Ord(A)) -> Ord(T(A)) { .. }
+            satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful(T(A)) { .. }
             satisfy (@A: Type, use Hash(A)) -> Hash(T(A)) {
                 hash(x) =>
                     match x
@@ -357,6 +372,7 @@ fn a_written_encoding_that_writes_the_derived_one_keys_a_derived_key() {
         satisfy Eql/Lawful(Point) { .. }
         satisfy Cmp(Point) { .. }
         and Ord(Point) { .. }
+        satisfy Ord/Lawful(Point) { .. }
         satisfy Hash(Point) {
             hash(p) => 0x[..Hash/delimited(Hash/hash(p.x)), ..Hash/hash(p.y)],
         }

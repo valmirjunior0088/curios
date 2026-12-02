@@ -28,7 +28,7 @@ let reversed(
                 let under: Holds(hn < kn) = Ord/below(hn, kn, Eq/refl());
                 Bytes/ord/below/of_heads(Byte/not(k), Byte/not(h), flipped(r), flipped(t), prove())
             | eq() =>
-                let same: Eq()(hn, kn) = Ord/eq(hn, kn, Eq/refl());
+                let same: Eq()(hn, kn) = Ord/Lawful/eq(hn, kn, Eq/refl());
                 Eq/subst(
                     (o: Ordering) =>
                         Holds(
@@ -113,7 +113,7 @@ pub let mono(a: Int, b: Int) -> Eq()(Int/ord(a, b), Bytes/ord(hash(a), hash(b)))
             Ord/of_gt(a, b, True/qed()),
             Eq/sym(
                 Eq/trans(
-                    Ord/flips(hash(b), hash(a)),
+                    Ord/Lawful/flips(hash(b), hash(a)),
                     Eq/cong(
                         Ordering/flip,
                         Bytes/ord/below/lt(hash(b), hash(a), of_lt(b, a, True/qed()))))))

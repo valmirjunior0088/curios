@@ -330,17 +330,12 @@ satisfy Cmp(Char) {
 -- Each law is `Nat`'s at the two codes, which `ord`, `lt` and `le` read a character through.
 satisfy Ord(Char) {
     ord = ord,
-    flips(a, b) => Ord/flips(a.code, b.code),
-    trans(a, b, c, p, q) => Ord/trans(a.code, b.code, c.code, p, q),
-    eq(a, b, h) => eq_of_code(a, b, Ord/eq(a.code, b.code, h)),
-    is_lt(a, b) => Ord/is_lt(a.code, b.code),
-    is_le(a, b) => Ord/is_le(a.code, b.code),
 }
 
 satisfy Ord/Lawful(Char) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
+    flips(a, b) => Ord/Lawful/flips(a.code, b.code),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.code, b.code, c.code, p, q),
+    eq(a, b, h) => eq_of_code(a, b, Ord/Lawful/eq(a.code, b.code, h)),
+    is_lt(a, b) => Ord/Lawful/is_lt(a.code, b.code),
+    is_le(a, b) => Ord/Lawful/is_le(a.code, b.code),
 }

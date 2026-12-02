@@ -353,17 +353,12 @@ satisfy (@s: Str) -> Cmp(At(s)) {
 --- Positions are ordered by their offsets, so a guard between two decides the bound [`Str/between`] takes.
 satisfy (@s: Str) -> Ord(At(s)) {
     ord(a, b) => Nat/ord(a.offset, b.offset),
-    flips(a, b) => Ord/flips(a.offset, b.offset),
-    trans(a, b, c, p, q) => Ord/trans(a.offset, b.offset, c.offset, p, q),
-    eq(a, b, h) => eq_of_offset(a, b, Ord/eq(a.offset, b.offset, h)),
-    is_lt(a, b) => Ord/is_lt(a.offset, b.offset),
-    is_le(a, b) => Ord/is_le(a.offset, b.offset),
 }
 
 satisfy (@s: Str) -> Ord/Lawful(At(s)) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
+    flips(a, b) => Ord/Lawful/flips(a.offset, b.offset),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.offset, b.offset, c.offset, p, q),
+    eq(a, b, h) => eq_of_offset(a, b, Ord/Lawful/eq(a.offset, b.offset, h)),
+    is_lt(a, b) => Ord/Lawful/is_lt(a.offset, b.offset),
+    is_le(a, b) => Ord/Lawful/is_le(a.offset, b.offset),
 }

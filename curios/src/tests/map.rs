@@ -2,7 +2,7 @@
 
 use crate::test_support::*;
 
-// The trie's identity is the byte string a key's `Hash` produces, so a colliding encoding does not fail a lookup — it silently merges two keys into one entry. The key's one law refuses it where it is declared: an order holds two values apart unless they are one (`Ord/eq`), and two values of one encoding tie in the encodings' order, so `mono` is false at any two distinct keys of one encoding, which is why injectivity is a lemma of it (`Hash/Key/inj`). Both constructors here hash to the empty byte string, so the law at `left` and `right` asks that `lt` be `eq`. The collision is declared once, in the `Hash` witness — `Hash/Key` reaches the encoding through its superclass edge and has no second field to disagree with it — so there is one place for a collision to come from and the law catches it there.
+// The trie's identity is the byte string a key's `Hash` produces, so a colliding encoding does not fail a lookup — it silently merges two keys into one entry. The key's one law refuses it where it is declared: an order holds two values apart unless they are one (`Ord/Lawful/eq`), and two values of one encoding tie in the encodings' order, so `mono` is false at any two distinct keys of one encoding, which is why injectivity is a lemma of it (`Hash/Key/inj`). Both constructors here hash to the empty byte string, so the law at `left` and `right` asks that `lt` be `eq`. The collision is declared once, in the `Hash` witness — `Hash/Key` reaches the encoding through its superclass edge and has no second field to disagree with it — so there is one place for a collision to come from and the law catches it there.
 #[test]
 fn a_colliding_key_witness_is_rejected() {
     let source = r#"
@@ -16,6 +16,7 @@ fn a_colliding_key_witness_is_rejected() {
         satisfy Eql/Lawful(Side) { .. }
         satisfy Cmp(Side) { .. }
         and Ord(Side) { .. }
+        satisfy Ord/Lawful(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => 0x[],
         }
@@ -51,6 +52,7 @@ fn a_key_witness_out_of_its_order_is_rejected() {
         satisfy Eql/Lawful(Side) { .. }
         satisfy Cmp(Side) { .. }
         and Ord(Side) { .. }
+        satisfy Ord/Lawful(Side) { .. }
         satisfy Hash(Side) {
             hash(s) => match s | left() => 0x[0x1] | right() => 0x[0x0] end,
         }

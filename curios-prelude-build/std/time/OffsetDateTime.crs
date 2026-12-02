@@ -45,12 +45,15 @@ satisfy Cmp(OffsetDateTime) {
 --- By the moment first, as java.time compares, then the local date-time, then the offset, `unknown()` first: two compare equal exactly where they are one value.
 satisfy Ord(OffsetDateTime) {
     ord = ord,
+}
+
+satisfy Ord/Lawful(OffsetDateTime) {
     flips(a, b) =>
         Ordering/then/flips(
             Ordering/then/flips(
-                Ord/flips(to_timestamp(a), to_timestamp(b)),
-                (_) => Ord/flips(a.date_time, b.date_time)),
-            (_) => Ord/flips(a.offset, b.offset)),
+                Ord/Lawful/flips(to_timestamp(a), to_timestamp(b)),
+                (_) => Ord/Lawful/flips(a.date_time, b.date_time)),
+            (_) => Ord/Lawful/flips(a.offset, b.offset)),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord(a, b),
@@ -72,7 +75,7 @@ satisfy Ord(OffsetDateTime) {
                 Ord/ord(a.offset, b.offset),
                 h);
         let refl() =
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.date_time,
                 b.date_time,
                 Ordering/then/second(
@@ -80,7 +83,7 @@ satisfy Ord(OffsetDateTime) {
                     Ord/ord(a.date_time, b.date_time),
                     leading));
         let refl() =
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.offset,
                 b.offset,
                 Ordering/then/second(
@@ -92,14 +95,6 @@ satisfy Ord(OffsetDateTime) {
         Eq/refl(),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy Ord/Lawful(OffsetDateTime) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 -- Its order folds the moment's, the date-time's and the offset's from the left, so its law is `Hash/Key/then` at the moment with the rest's below it, `Hash/Key/then` again at the date-time, and `Hash/Key/last` at the offset.

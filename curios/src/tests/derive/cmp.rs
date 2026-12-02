@@ -1,4 +1,4 @@
-//! Derived comparisons: a witness of `Cmp` written of the `Ord` its key resolves, whoever wrote that one, the group the two are declared as, and the derived `Ord` a `Cmp` that computes otherwise is refused beside.
+//! Derived comparisons: a witness of `Cmp` written of the `Ord` its key resolves, whoever wrote that one, and the group the two are declared as.
 
 use {crate::test_support::*, curios_common::fill};
 
@@ -11,7 +11,7 @@ satisfy Eql(Two) { .. }
 satisfy Eql/Lawful(Two) { .. }
 "#;
 
-/// A derived `Cmp` reads the order its key resolves and not the one a derivation would write: beside an `Ord` written to reverse the declaration's, `<`, `<=`, `>` and `>=` are reversed with it, and the two laws that tie them to `ord` close by reduction.
+/// A derived `Cmp` reads the order its key resolves and not the one a derivation would write: beside an `Ord` written to reverse the declaration's, `<`, `<=`, `>` and `>=` are reversed with it, and the two laws of its `Ord/Lawful` that tie them to `ord` close by reduction.
 #[test]
 fn a_derived_comparison_reads_a_written_order() {
     let source = fill!(
@@ -24,6 +24,8 @@ fn a_derived_comparison_reads_a_written_order() {
         satisfy Cmp(Two) { .. }
         and Ord(Two) {
             ord = reversed,
+        }
+        satisfy Ord/Lawful(Two) {
             flips(x, y) =>
                 match x
                 | low() => match y | low() => Eq/refl() | high() => Eq/refl() end
@@ -92,48 +94,4 @@ fn a_derived_comparison_and_its_order_are_one_group() {
         uncompared.contains("wanted: `Cmp(Two)`\n│  needed by `Ord` for its `Cmp` superclass"),
         "{uncompared}"
     );
-}
-
-/// The two laws a derived `Ord` ties `<` and `<=` to its order by are proved of what a derived `Cmp` computes. A written one that computes the same is accepted, though it is another function, and one whose `lt` alone or whose `le` alone computes otherwise is refused at the `Ord`, the law it breaks unproved.
-#[test]
-fn an_order_derives_beside_a_written_comparison_where_it_computes_what_a_derived_one_does() {
-    let program = |lt: &str, le: &str| {
-        fill!(
-            r#"${TWO}
-            let rank(x: Two) -> Nat => match x | low() => 0 | high() => 1 end;
-            let written(x: Two, y: Two) -> Ordering =>
-                Ord/by_tag(
-                    rank(x),
-                    rank(y),
-                    match x
-                    | low() => match y | low() => Ordering/eq() | _ => Ordering/eq() end
-                    | high() => match y | high() => Ordering/eq() | _ => Ordering/eq() end
-                    end,
-                );
-            satisfy Cmp(Two) {
-                lt(x, y) => ${lt},
-                le(x, y) => ${le},
-            }
-            satisfy Ord(Two) { .. }
-            print(Bool/to_str(Two/low() < Two/high()))
-            "#,
-            TWO,
-            lt,
-            le
-        )
-    };
-    let (lt, le) = (
-        "Ordering/is_lt(written(x, y))",
-        "Ordering/is_le(written(x, y))",
-    );
-
-    assert_eq!(run(&program(lt, le)), b"true");
-
-    for departing in [program("false", le), program(lt, "true")] {
-        let report = error(&departing);
-        assert!(
-            report.contains("type mismatch") && report.contains("satisfy Ord(Two) { .. }"),
-            "{report}"
-        );
-    }
 }

@@ -778,19 +778,14 @@ satisfy Cmp(Str) {
 -- Each law is `Bytes`'s at the two texts' bytes, which `ord` reads a text through.
 satisfy Ord(Str) {
     ord = ord,
-    flips(a, b) => Ord/flips(to_bytes(a), to_bytes(b)),
-    trans(a, b, c, p, q) => Ord/trans(to_bytes(a), to_bytes(b), to_bytes(c), p, q),
-    eq(a, b, h) => eq_of_bytes(a, b, Ord/eq(to_bytes(a), to_bytes(b), h)),
-    is_lt(_, _) => Eq/refl(),
-    is_le(_, _) => Eq/refl(),
 }
 
 satisfy Ord/Lawful(Str) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
+    flips(a, b) => Ord/Lawful/flips(to_bytes(a), to_bytes(b)),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(to_bytes(a), to_bytes(b), to_bytes(c), p, q),
+    eq(a, b, h) => eq_of_bytes(a, b, Ord/Lawful/eq(to_bytes(a), to_bytes(b), h)),
+    is_lt(_, _) => Eq/refl(),
+    is_le(_, _) => Eq/refl(),
 }
 
 --- The UTF-8 bytes.

@@ -48,7 +48,7 @@ let apart(
                 let same: Eq()(h, k) =
                     Eq/cong(
                         (n: Nat) => Nat/to_byte(n % 256),
-                        Ord/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
+                        Ord/Lawful/eq(Byte/to_nat(h), Byte/to_nat(k), Eq/refl()));
                 Eq/subst(
                     (z: Byte) =>
                         Holds(Bytes/ord/below(0x[h, ..delimited(t)], 0x[z, ..delimited(r)])),
@@ -77,7 +77,7 @@ pub let ord(
             Bytes/ord/below/onto(delimited(x), delimited(y), s, u, apart(x, y, Eq/refl())))
     | gt() =>
         Eq/trans(
-            Ord/flips(0x[..delimited(y), ..u], 0x[..delimited(x), ..s]),
+            Ord/Lawful/flips(0x[..delimited(y), ..u], 0x[..delimited(x), ..s]),
             Eq/cong(
                 Ordering/flip,
                 Bytes/ord/below/lt(
@@ -88,9 +88,9 @@ pub let ord(
                         delimited(x),
                         u,
                         s,
-                        apart(y, x, Ord/flips(x, y))))))
+                        apart(y, x, Ord/Lawful/flips(x, y))))))
     | eq() =>
-        let same: Eq()(x, y) = Ord/eq(x, y, Eq/refl());
+        let same: Eq()(x, y) = Ord/Lawful/eq(x, y, Eq/refl());
         Eq/subst(
             (z: Bytes) =>
                 Eq()(Bytes/ord(0x[..delimited(x), ..s], 0x[..delimited(z), ..u]), Bytes/ord(s, u)),

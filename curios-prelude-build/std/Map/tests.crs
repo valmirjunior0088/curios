@@ -272,7 +272,7 @@ let ends(@K: Type, use Hash/Key(K), keys: List(K)) -> List(Option(K)) =>
     [Option/map(Map/least(m), ((k, _)) => k), Option/map(Map/greatest(m), ((k, _)) => k)];
 
 -- The first and the last of `keys` sorted.
-let sorted_ends(@K: Type, use Ord(K), keys: List(K)) -> List(Option(K)) =>
+let sorted_ends(@K: Type, use Ord(K), use Ord/Lawful(K), keys: List(K)) -> List(Option(K)) =>
     let sorted = List/sort(keys);
     [List/try_get(sorted, 0), List/last(sorted)];
 

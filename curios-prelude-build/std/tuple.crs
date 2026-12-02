@@ -951,20 +951,15 @@ satisfy Cmp({}) {
 
 satisfy Ord({}) {
     ord((), ()) => Ordering/eq(),
+}
+
+satisfy Ord/Lawful({}) {
     flips((), ()) => Eq/refl(),
     trans((), (), (), _, _) => True/qed(),
     -- The unit has one value, so any two are one.
     eq((), (), _) => Eq/refl(),
     is_lt((), ()) => Eq/refl(),
     is_le((), ()) => Eq/refl(),
-}
-
-satisfy Ord/Lawful({}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 satisfy (@A: Type, use Ord(A)) -> Cmp({A}) {
@@ -974,19 +969,14 @@ satisfy (@A: Type, use Ord(A)) -> Cmp({A}) {
 
 satisfy (@A: Type, use Ord(A)) -> Ord({A}) {
     ord(a, b) => Ord/ord(a.0, b.0),
-    flips(a, b) => Ord/flips(a.0, b.0),
-    trans(a, b, c, p, q) => Ord/trans(a.0, b.0, c.0, p, q),
-    eq(a, b, h) => same1(a.0, b.0, Ord/eq(a.0, b.0, h)),
-    is_lt(_, _) => Eq/refl(),
-    is_le(_, _) => Eq/refl(),
 }
 
 satisfy (@A: Type, use Ord(A), use Ord/Lawful(A)) -> Ord/Lawful({A}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
+    flips(a, b) => Ord/Lawful/flips(a.0, b.0),
+    trans(a, b, c, p, q) => Ord/Lawful/trans(a.0, b.0, c.0, p, q),
+    eq(a, b, h) => same1(a.0, b.0, Ord/Lawful/eq(a.0, b.0, h)),
+    is_lt(_, _) => Eq/refl(),
+    is_le(_, _) => Eq/refl(),
 }
 
 -- The order of two tuples of each number of fields past one: by the first field, and by the rest where it ties. Each is a function of its own, so its witness states `lt` and `le` over it and the laws read all three by reduction. The laws are the step's ([`Ordering/then`]), a field at a time: `flips` and the chaining `trans` closes on through each field's own, each step's answers written at its call, and the two tuples one where each step's two answers are `eq`.
@@ -1000,7 +990,18 @@ satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Cmp({A, B}) {
 
 satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Ord({A, B}) {
     ord = ord2,
-    flips(a, b) => Ordering/then/flips(Ord/flips(a.0, b.0), (_) => Ord/flips(a.1, b.1)),
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+) -> Ord/Lawful({A, B}) {
+    flips(a, b) =>
+        Ordering/then/flips(Ord/Lawful/flips(a.0, b.0), (_) => Ord/Lawful/flips(a.1, b.1)),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord2(a, b),
@@ -1016,25 +1017,10 @@ satisfy (@A: Type, @B: Type, use Ord(A), use Ord(B)) -> Ord({A, B}) {
             a.1,
             b.0,
             b.1,
-            Ord/eq(a.0, b.0, Ordering/then/first(Ord/ord(a.0, b.0), Ord/ord(a.1, b.1), h)),
-            Ord/eq(a.1, b.1, h1)),
+            Ord/Lawful/eq(a.0, b.0, Ordering/then/first(Ord/ord(a.0, b.0), Ord/ord(a.1, b.1), h)),
+            Ord/Lawful/eq(a.1, b.1, h1)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-) -> Ord/Lawful({A, B}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord3(
@@ -1056,10 +1042,24 @@ satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Cm
 
 satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Ord({A, B, C}) {
     ord = ord3,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+) -> Ord/Lawful({A, B, C}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
-            (_) => Ordering/then/flips(Ord/flips(a.1, b.1), (_) => Ord/flips(a.2, b.2))),
+            Ord/Lawful/flips(a.0, b.0),
+            (_) =>
+                Ordering/then/flips(Ord/Lawful/flips(a.1, b.1), (_) => Ord/Lawful/flips(a.2, b.2))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord3(a, b),
@@ -1087,35 +1087,17 @@ satisfy (@A: Type, @B: Type, @C: Type, use Ord(A), use Ord(B), use Ord(C)) -> Or
             b.0,
             b.1,
             b.2,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
                     Ord/ord(a.0, b.0),
                     Ordering/then(Ord/ord(a.1, b.1), Ord/ord(a.2, b.2)),
                     h)),
-            Ord/eq(a.1, b.1, Ordering/then/first(Ord/ord(a.1, b.1), Ord/ord(a.2, b.2), h1)),
-            Ord/eq(a.2, b.2, h2)),
+            Ord/Lawful/eq(a.1, b.1, Ordering/then/first(Ord/ord(a.1, b.1), Ord/ord(a.2, b.2), h1)),
+            Ord/Lawful/eq(a.2, b.2, h2)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-) -> Ord/Lawful({A, B, C}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord4(
@@ -1160,13 +1142,32 @@ satisfy (
     use Ord(D),
 ) -> Ord({A, B, C, D}) {
     ord = ord4,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+) -> Ord/Lawful({A, B, C, D}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
+            Ord/Lawful/flips(a.0, b.0),
             (_) =>
                 Ordering/then/flips(
-                    Ord/flips(a.1, b.1),
-                    (_) => Ordering/then/flips(Ord/flips(a.2, b.2), (_) => Ord/flips(a.3, b.3)))),
+                    Ord/Lawful/flips(a.1, b.1),
+                    (_) =>
+                        Ordering/then/flips(
+                            Ord/Lawful/flips(a.2, b.2),
+                            (_) => Ord/Lawful/flips(a.3, b.3)))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord4(a, b),
@@ -1206,7 +1207,7 @@ satisfy (
             b.1,
             b.2,
             b.3,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
@@ -1215,38 +1216,17 @@ satisfy (
                         Ord/ord(a.1, b.1),
                         Ordering/then(Ord/ord(a.2, b.2), Ord/ord(a.3, b.3))),
                     h)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.1,
                 b.1,
                 Ordering/then/first(
                     Ord/ord(a.1, b.1),
                     Ordering/then(Ord/ord(a.2, b.2), Ord/ord(a.3, b.3)),
                     h1)),
-            Ord/eq(a.2, b.2, Ordering/then/first(Ord/ord(a.2, b.2), Ord/ord(a.3, b.3), h2)),
-            Ord/eq(a.3, b.3, h3)),
+            Ord/Lawful/eq(a.2, b.2, Ordering/then/first(Ord/ord(a.2, b.2), Ord/ord(a.3, b.3), h2)),
+            Ord/Lawful/eq(a.3, b.3, h3)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-    use Ord(D),
-    use Ord/Lawful(D),
-) -> Ord/Lawful({A, B, C, D}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord5(
@@ -1302,19 +1282,38 @@ satisfy (
     use Ord(E),
 ) -> Ord({A, B, C, D, E}) {
     ord = ord5,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+) -> Ord/Lawful({A, B, C, D, E}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
+            Ord/Lawful/flips(a.0, b.0),
             (_) =>
                 Ordering/then/flips(
-                    Ord/flips(a.1, b.1),
+                    Ord/Lawful/flips(a.1, b.1),
                     (_) =>
                         Ordering/then/flips(
-                            Ord/flips(a.2, b.2),
+                            Ord/Lawful/flips(a.2, b.2),
                             (_) =>
                                 Ordering/then/flips(
-                                    Ord/flips(a.3, b.3),
-                                    (_) => Ord/flips(a.4, b.4))))),
+                                    Ord/Lawful/flips(a.3, b.3),
+                                    (_) => Ord/Lawful/flips(a.4, b.4))))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord5(a, b),
@@ -1368,7 +1367,7 @@ satisfy (
             b.2,
             b.3,
             b.4,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
@@ -1379,7 +1378,7 @@ satisfy (
                             Ord/ord(a.2, b.2),
                             Ordering/then(Ord/ord(a.3, b.3), Ord/ord(a.4, b.4)))),
                     h)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.1,
                 b.1,
                 Ordering/then/first(
@@ -1388,41 +1387,17 @@ satisfy (
                         Ord/ord(a.2, b.2),
                         Ordering/then(Ord/ord(a.3, b.3), Ord/ord(a.4, b.4))),
                     h1)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.2,
                 b.2,
                 Ordering/then/first(
                     Ord/ord(a.2, b.2),
                     Ordering/then(Ord/ord(a.3, b.3), Ord/ord(a.4, b.4)),
                     h2)),
-            Ord/eq(a.3, b.3, Ordering/then/first(Ord/ord(a.3, b.3), Ord/ord(a.4, b.4), h3)),
-            Ord/eq(a.4, b.4, h4)),
+            Ord/Lawful/eq(a.3, b.3, Ordering/then/first(Ord/ord(a.3, b.3), Ord/ord(a.4, b.4), h3)),
+            Ord/Lawful/eq(a.4, b.4, h4)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-    use Ord(D),
-    use Ord/Lawful(D),
-    use Ord(E),
-    use Ord/Lawful(E),
-) -> Ord/Lawful({A, B, C, D, E}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord6(
@@ -1487,22 +1462,44 @@ satisfy (
     use Ord(F),
 ) -> Ord({A, B, C, D, E, F}) {
     ord = ord6,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+) -> Ord/Lawful({A, B, C, D, E, F}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
+            Ord/Lawful/flips(a.0, b.0),
             (_) =>
                 Ordering/then/flips(
-                    Ord/flips(a.1, b.1),
+                    Ord/Lawful/flips(a.1, b.1),
                     (_) =>
                         Ordering/then/flips(
-                            Ord/flips(a.2, b.2),
+                            Ord/Lawful/flips(a.2, b.2),
                             (_) =>
                                 Ordering/then/flips(
-                                    Ord/flips(a.3, b.3),
+                                    Ord/Lawful/flips(a.3, b.3),
                                     (_) =>
                                         Ordering/then/flips(
-                                            Ord/flips(a.4, b.4),
-                                            (_) => Ord/flips(a.5, b.5)))))),
+                                            Ord/Lawful/flips(a.4, b.4),
+                                            (_) => Ord/Lawful/flips(a.5, b.5)))))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord6(a, b),
@@ -1572,7 +1569,7 @@ satisfy (
             b.3,
             b.4,
             b.5,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
@@ -1585,7 +1582,7 @@ satisfy (
                                 Ord/ord(a.3, b.3),
                                 Ordering/then(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5))))),
                     h)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.1,
                 b.1,
                 Ordering/then/first(
@@ -1596,7 +1593,7 @@ satisfy (
                             Ord/ord(a.3, b.3),
                             Ordering/then(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5)))),
                     h1)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.2,
                 b.2,
                 Ordering/then/first(
@@ -1605,44 +1602,17 @@ satisfy (
                         Ord/ord(a.3, b.3),
                         Ordering/then(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5))),
                     h2)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.3,
                 b.3,
                 Ordering/then/first(
                     Ord/ord(a.3, b.3),
                     Ordering/then(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5)),
                     h3)),
-            Ord/eq(a.4, b.4, Ordering/then/first(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5), h4)),
-            Ord/eq(a.5, b.5, h5)),
+            Ord/Lawful/eq(a.4, b.4, Ordering/then/first(Ord/ord(a.4, b.4), Ord/ord(a.5, b.5), h4)),
+            Ord/Lawful/eq(a.5, b.5, h5)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-    use Ord(D),
-    use Ord/Lawful(D),
-    use Ord(E),
-    use Ord/Lawful(E),
-    use Ord(F),
-    use Ord/Lawful(F),
-) -> Ord/Lawful({A, B, C, D, E, F}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord7(
@@ -1717,25 +1687,50 @@ satisfy (
     use Ord(G),
 ) -> Ord({A, B, C, D, E, F, G}) {
     ord = ord7,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+    use Ord(G),
+    use Ord/Lawful(G),
+) -> Ord/Lawful({A, B, C, D, E, F, G}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
+            Ord/Lawful/flips(a.0, b.0),
             (_) =>
                 Ordering/then/flips(
-                    Ord/flips(a.1, b.1),
+                    Ord/Lawful/flips(a.1, b.1),
                     (_) =>
                         Ordering/then/flips(
-                            Ord/flips(a.2, b.2),
+                            Ord/Lawful/flips(a.2, b.2),
                             (_) =>
                                 Ordering/then/flips(
-                                    Ord/flips(a.3, b.3),
+                                    Ord/Lawful/flips(a.3, b.3),
                                     (_) =>
                                         Ordering/then/flips(
-                                            Ord/flips(a.4, b.4),
+                                            Ord/Lawful/flips(a.4, b.4),
                                             (_) =>
                                                 Ordering/then/flips(
-                                                    Ord/flips(a.5, b.5),
-                                                    (_) => Ord/flips(a.6, b.6))))))),
+                                                    Ord/Lawful/flips(a.5, b.5),
+                                                    (_) => Ord/Lawful/flips(a.6, b.6))))))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord7(a, b),
@@ -1823,7 +1818,7 @@ satisfy (
             b.4,
             b.5,
             b.6,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
@@ -1838,7 +1833,7 @@ satisfy (
                                     Ord/ord(a.4, b.4),
                                     Ordering/then(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6)))))),
                     h)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.1,
                 b.1,
                 Ordering/then/first(
@@ -1851,7 +1846,7 @@ satisfy (
                                 Ord/ord(a.4, b.4),
                                 Ordering/then(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6))))),
                     h1)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.2,
                 b.2,
                 Ordering/then/first(
@@ -1862,7 +1857,7 @@ satisfy (
                             Ord/ord(a.4, b.4),
                             Ordering/then(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6)))),
                     h2)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.3,
                 b.3,
                 Ordering/then/first(
@@ -1871,47 +1866,17 @@ satisfy (
                         Ord/ord(a.4, b.4),
                         Ordering/then(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6))),
                     h3)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.4,
                 b.4,
                 Ordering/then/first(
                     Ord/ord(a.4, b.4),
                     Ordering/then(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6)),
                     h4)),
-            Ord/eq(a.5, b.5, Ordering/then/first(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6), h5)),
-            Ord/eq(a.6, b.6, h6)),
+            Ord/Lawful/eq(a.5, b.5, Ordering/then/first(Ord/ord(a.5, b.5), Ord/ord(a.6, b.6), h5)),
+            Ord/Lawful/eq(a.6, b.6, h6)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    @G: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-    use Ord(D),
-    use Ord/Lawful(D),
-    use Ord(E),
-    use Ord/Lawful(E),
-    use Ord(F),
-    use Ord/Lawful(F),
-    use Ord(G),
-    use Ord/Lawful(G),
-) -> Ord/Lawful({A, B, C, D, E, F, G}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 let ord8(
@@ -1997,28 +1962,57 @@ satisfy (
     use Ord(H),
 ) -> Ord({A, B, C, D, E, F, G, H}) {
     ord = ord8,
+}
+
+satisfy (
+    @A: Type,
+    @B: Type,
+    @C: Type,
+    @D: Type,
+    @E: Type,
+    @F: Type,
+    @G: Type,
+    @H: Type,
+    use Ord(A),
+    use Ord/Lawful(A),
+    use Ord(B),
+    use Ord/Lawful(B),
+    use Ord(C),
+    use Ord/Lawful(C),
+    use Ord(D),
+    use Ord/Lawful(D),
+    use Ord(E),
+    use Ord/Lawful(E),
+    use Ord(F),
+    use Ord/Lawful(F),
+    use Ord(G),
+    use Ord/Lawful(G),
+    use Ord(H),
+    use Ord/Lawful(H),
+) -> Ord/Lawful({A, B, C, D, E, F, G, H}) {
     flips(a, b) =>
         Ordering/then/flips(
-            Ord/flips(a.0, b.0),
+            Ord/Lawful/flips(a.0, b.0),
             (_) =>
                 Ordering/then/flips(
-                    Ord/flips(a.1, b.1),
+                    Ord/Lawful/flips(a.1, b.1),
                     (_) =>
                         Ordering/then/flips(
-                            Ord/flips(a.2, b.2),
+                            Ord/Lawful/flips(a.2, b.2),
                             (_) =>
                                 Ordering/then/flips(
-                                    Ord/flips(a.3, b.3),
+                                    Ord/Lawful/flips(a.3, b.3),
                                     (_) =>
                                         Ordering/then/flips(
-                                            Ord/flips(a.4, b.4),
+                                            Ord/Lawful/flips(a.4, b.4),
                                             (_) =>
                                                 Ordering/then/flips(
-                                                    Ord/flips(a.5, b.5),
+                                                    Ord/Lawful/flips(a.5, b.5),
                                                     (_) =>
                                                         Ordering/then/flips(
-                                                            Ord/flips(a.6, b.6),
-                                                            (_) => Ord/flips(a.7, b.7)))))))),
+                                                            Ord/Lawful/flips(a.6, b.6),
+                                                            (_) =>
+                                                                Ord/Lawful/flips(a.7, b.7)))))))),
     trans(a, b, c, p, q) =>
         Ordering/chains/le(
             ord8(a, b),
@@ -2130,7 +2124,7 @@ satisfy (
             b.5,
             b.6,
             b.7,
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.0,
                 b.0,
                 Ordering/then/first(
@@ -2147,7 +2141,7 @@ satisfy (
                                         Ord/ord(a.5, b.5),
                                         Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7))))))),
                     h)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.1,
                 b.1,
                 Ordering/then/first(
@@ -2162,7 +2156,7 @@ satisfy (
                                     Ord/ord(a.5, b.5),
                                     Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7)))))),
                     h1)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.2,
                 b.2,
                 Ordering/then/first(
@@ -2175,7 +2169,7 @@ satisfy (
                                 Ord/ord(a.5, b.5),
                                 Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7))))),
                     h2)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.3,
                 b.3,
                 Ordering/then/first(
@@ -2186,7 +2180,7 @@ satisfy (
                             Ord/ord(a.5, b.5),
                             Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7)))),
                     h3)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.4,
                 b.4,
                 Ordering/then/first(
@@ -2195,50 +2189,17 @@ satisfy (
                         Ord/ord(a.5, b.5),
                         Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7))),
                     h4)),
-            Ord/eq(
+            Ord/Lawful/eq(
                 a.5,
                 b.5,
                 Ordering/then/first(
                     Ord/ord(a.5, b.5),
                     Ordering/then(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7)),
                     h5)),
-            Ord/eq(a.6, b.6, Ordering/then/first(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7), h6)),
-            Ord/eq(a.7, b.7, h7)),
+            Ord/Lawful/eq(a.6, b.6, Ordering/then/first(Ord/ord(a.6, b.6), Ord/ord(a.7, b.7), h6)),
+            Ord/Lawful/eq(a.7, b.7, h7)),
     is_lt(_, _) => Eq/refl(),
     is_le(_, _) => Eq/refl(),
-}
-
-satisfy (
-    @A: Type,
-    @B: Type,
-    @C: Type,
-    @D: Type,
-    @E: Type,
-    @F: Type,
-    @G: Type,
-    @H: Type,
-    use Ord(A),
-    use Ord/Lawful(A),
-    use Ord(B),
-    use Ord/Lawful(B),
-    use Ord(C),
-    use Ord/Lawful(C),
-    use Ord(D),
-    use Ord/Lawful(D),
-    use Ord(E),
-    use Ord/Lawful(E),
-    use Ord(F),
-    use Ord/Lawful(F),
-    use Ord(G),
-    use Ord/Lawful(G),
-    use Ord(H),
-    use Ord/Lawful(H),
-) -> Ord/Lawful({A, B, C, D, E, F, G, H}) {
-    flips(a, b) => Ord/flips(a, b),
-    trans(a, b, c, p, q) => Ord/trans(a, b, c, p, q),
-    eq(a, b, h) => Ord/eq(a, b, h),
-    is_lt(a, b) => Ord/is_lt(a, b),
-    is_le(a, b) => Ord/is_le(a, b),
 }
 
 -- The encoding of a tuple, for each number of fields, as a derived encoding writes a struct's: each field's in order, every one but the last delimited, so a tuple encodes in its order, by the first field and by the rest where it ties.
