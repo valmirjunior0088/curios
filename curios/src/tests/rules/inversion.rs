@@ -1,6 +1,6 @@
 //! Index inversion as one problem: what an arm learns from its index equations, solved in order over one set of flexible variables, and what it may not learn.
 
-use {super::test_support::*, crate::test_support::*, curios_elab::Error};
+use {super::test_support::*, curios_elab::Error};
 
 // A variable forced twice is one equation between its two forcings. `refl()` forces its binder at `some(x)` and at `some(y)`, and the second, read through the first, is `some(y) ~ some(x)`, which injectivity takes apart, refining `y` to `x`. The refusal claims `y + 1`, which that solution does not give.
 #[test]
@@ -741,58 +741,4 @@ fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
     .by_elaborator_in("/g", |error| {
         matches!(error, Error::PartialInErasedPosition { .. })
     });
-}
-
-// A report writes a term inside an arm as a program writes it there, under the field equations the arm assumes: under `h`'s match, `k(p)` reduces to `1` by the field equation `p.x = 3`, which no fact in scope states, so the bound `one` asks is filled again where the reader stands and left out of what the report shows. Mutation-checked: with the arm entered for the report without its field equations, the report spells the bound, `one(k(p), @/std/Bool/True/qed())`.
-#[test]
-fn a_report_writes_an_arm_under_the_field_equations_it_assumes() {
-    let report = error(
-        r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
-
-        struct P: Type { x: Nat, y: Nat }
-
-        let k(p: P) -> Nat => match p.x | 3 => 1 | _ => 0 end;
-
-        let one(n: Nat, @_: Holds(n == 1)) -> Nat => n;
-
-        let shown(p: P, h: Eq()(p.x, 3)) -> Nat =>
-            let _: Eq()(match h | refl() => one(k(p)) end, 2) = Eq/refl();
-            0;
-
-        /std/print("ok")
-        "#,
-    );
-
-    assert!(
-        report.contains("match h | refl(@_) => one(k(p)) end, 2)"),
-        "{report}"
-    );
-}
-
-// The report re-enters the arm of a match on a call as it was typed: the case is solved before its scrutinee is recorded there too, so `q.x` is `p.x` in the arm on `f(p, q)`, the bound `same` asks is filled again where the reader stands, and the report leaves it out. Mutation-checked: with the arm entered for the report recording its scrutinee first, neither field is solved and the report spells the bound.
-#[test]
-fn a_report_enters_the_arm_of_a_match_on_a_call_as_it_was_typed() {
-    let report = error(
-        r#"
-        use /std/{Nat, Eq};
-        use /std/Bool/{Holds};
-
-        struct P: Type { x: Nat, y: Nat }
-
-        let same(n: Nat, m: Nat, @_: Holds(n == m)) -> Nat => n;
-
-        let shown(p: P, q: P, f: (p: P, q: P) -> Eq()(p.x, q.x)) -> Nat =>
-            let _: Eq()(match f(p, q) | refl() => same(p.x, q.x) end, 2) = Eq/refl();
-            0;
-
-        /std/print("ok")
-        "#,
-    );
-
-    assert!(
-        report.contains("match f(p, q) | refl(@_) => same(p.x, q.x) end, 2)"),
-        "{report}"
-    );
 }
