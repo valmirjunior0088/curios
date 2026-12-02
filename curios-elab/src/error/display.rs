@@ -2298,14 +2298,21 @@ impl Displayed<'_> {
                 f.stating(format_args!("wanted: {}", Code(&goal)));
                 if let Some(diagnosis) = shape {
                     // A tuple shape is the only identity a twin can drop, so the sentence names labels and nothing decides between two of them: `diagnose_shape` bares tuple labels alone and answers `None` when that leaves the key unchanged.
-                    let ShapeDiagnosis { wanted, bare } = &**diagnosis;
+                    let ShapeDiagnosis {
+                        wanted,
+                        bare,
+                        declarable,
+                    } = &**diagnosis;
                     f.stating("labels are part of the type");
                     f.stating(format_args!(
                         "the witness for {} does not cover {}",
                         Code(bare),
                         Code(wanted)
                     ));
-                    f.stating("name a struct for the labeled product, or declare the witness for this shape");
+                    f.stating(match declarable {
+                        true => "name a struct for the labeled product, or declare the witness for this shape",
+                        false => "name a struct for the labeled product",
+                    });
                 }
                 match need {
                     None => f.stating(needed),

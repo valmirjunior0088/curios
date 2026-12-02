@@ -88,6 +88,7 @@ pub fn no_witness_error(
     let callee = callee(context, &provenance.func);
     let role = provenance.role.clone();
     let site = site.copied();
+    let module = context.island().copied();
     // A program's closing type is reduced here, standing among the declarations it unfolds: the report is built once the refusal has let go of the frames that hold them. The goal is then asked of the reduct, which is what it reads as.
     let (goal, reduct) = match closing_reduct(context, goal) {
         Some((asked, reduct)) => (asked, Some(reduct)),
@@ -101,7 +102,7 @@ pub fn no_witness_error(
         [&goal, &reduct],
         move |reporting, [goal, reduct]| {
             let need = diagnose_need(reporting, &goal, site.as_ref(), reduced.then_some(&reduct));
-            let shape = diagnose_shape(reporting, &goal);
+            let shape = diagnose_shape(reporting, &goal, module.as_ref());
             let open = diagnose_open(reporting, &goal);
             Error::no_witness(
                 resolved_for_display(reporting, &goal),
@@ -116,7 +117,13 @@ pub fn no_witness_error(
 }
 
 /// When `goal` keys on a *labeled* tuple shape and the same key with every label dropped does have a witness, the shape-specific diagnosis its missing-witness report carries: the two keys, so the reader meets the rule — labels are part of a tuple type's identity — rather than a bare miss. That is the surprise keying on an anonymous shape has; every other way to miss the table is a miss for the ordinary reason. Error-path only; a diagnosis that cannot be computed is simply absent.
-fn diagnose_shape(context: &mut Reporting, goal: &Term) -> Option<Box<ShapeDiagnosis>> {
+///
+/// `module` is where the goal stood, which says whether the program may declare the witness it wants ([`may_declare`]).
+fn diagnose_shape(
+    context: &mut Reporting,
+    goal: &Term,
+    module: Option<&Qualifier>,
+) -> Option<Box<ShapeDiagnosis>> {
     let goal = reduce_with(context, goal).ok()?;
     let (concept_name, _, params) = as_concept_app(context, &goal)?;
 
@@ -143,10 +150,13 @@ fn diagnose_shape(context: &mut Reporting, goal: &Term) -> Option<Box<ShapeDiagn
     context
         .witness_declared(&concept_name, &bare)
         .then_some(())?;
+    let declarable =
+        module.is_some_and(|module| may_declare(context, module, &concept_name, &wanted));
 
     Some(Box::new(ShapeDiagnosis::new(
         WitnessKey::from(wanted),
         bare,
+        declarable,
     )))
 }
 
@@ -1302,6 +1312,17 @@ fn read_witness_signature(
     })
 }
 
+/// Whether the orphan rule takes a witness of `concept` at `heads` declared in `module`: where the mount of `module` owns the concept, or a head of the key.
+fn may_declare(context: &Context, module: &Qualifier, concept: &Global, heads: &[HeadKey]) -> bool {
+    let declaring = context.mount_of(&Global::Authored(*module));
+    let owns = |other: Option<&Mount>| match (declaring, other) {
+        (Some(here), Some(there)) => here.prefix == there.prefix,
+        _ => false,
+    };
+
+    owns(context.mount_of(concept)) || heads.iter().any(|head| owns(context.mount_of_head(head)))
+}
+
 /// Register an elaborated definition as a witness: validate its telescope (no explicit binders, regular premises), key it on the tuple of rigid heads of the concept's parameters, and insert it into the program-wide table — rejecting a duplicate key. `signature` is the definition's *elaborated* type, and `module` its declaring `Definition`'s own island, which the orphan-rule check below resolves to a mount. Registration ignores `pub`: visibility governs the name, never table membership.
 pub fn register_witness(
     context: &mut Context,
@@ -1378,17 +1399,7 @@ pub fn register_witness(
     // Ownership is compared by *mount prefix*, which is what makes the rule bite between two ordinary units at all: two packages are two mounts, which is exactly where two independent authors could collide.
     //
     // A declaration owned by no mount matches nothing, including another unowned one: `owns` answers `false` unless both sides name a mount. That is the conservative direction — such a witness can only be refused, never admitted by an accidental `None == None`.
-    let declaring = context.mount_of(&Global::Authored(*module));
-    let owns = |other: Option<&Mount>| match (declaring, other) {
-        (Some(here), Some(there)) => here.prefix == there.prefix,
-        _ => false,
-    };
-    if !owns(context.mount_of(&concept_name))
-        && !key
-            .heads()
-            .iter()
-            .any(|head| owns(context.mount_of_head(head)))
-    {
+    if !may_declare(context, module, &concept_name, key.heads()) {
         return Err(Error::orphan_witness(concept_name, key, *module));
     }
 

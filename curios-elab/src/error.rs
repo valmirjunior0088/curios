@@ -374,11 +374,17 @@ pub struct OpenKey {
 pub struct ShapeDiagnosis {
     wanted: WitnessKey,
     bare: WitnessKey,
+    /// Whether the program may declare the witness the goal wants, which the orphan rule says: where it may not, the report asks for none.
+    declarable: bool,
 }
 
 impl ShapeDiagnosis {
-    pub fn new(wanted: WitnessKey, bare: WitnessKey) -> Self {
-        Self { wanted, bare }
+    pub fn new(wanted: WitnessKey, bare: WitnessKey, declarable: bool) -> Self {
+        Self {
+            wanted,
+            bare,
+            declarable,
+        }
     }
 }
 

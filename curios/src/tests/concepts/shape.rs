@@ -40,6 +40,24 @@ fn a_labeled_goal_does_not_reach_the_positional_witness() {
     ));
 }
 
+// The orphan rule takes a witness at a tuple shape only where the concept is declared, so where another package declares it the report asks for a struct alone. Mutation-checked: with `may_declare` (`curios-elab/src/resolve.rs`) answering that it may, this report asks for a witness `satisfy` then refuses as an orphan.
+#[test]
+fn a_labeled_goal_of_another_packages_concept_is_told_to_name_a_struct() {
+    let report = error(
+        r#"
+        use /std/{Nat, Bool, print};
+        let z: {x: Nat, y: Nat} = (x = 1, y = 2);
+        print(Bool/to_str(z == z))
+        "#,
+    );
+
+    assert!(
+        report.contains("│  name a struct for the labeled product\n")
+            && !report.contains("declare the witness"),
+        "{report}"
+    );
+}
+
 // A keyed goal is asked of every witness the unit declares, so a witness declared later in the module serves an earlier use — the standing a nominal goal has: the shape is read off the witness's signature as it is written, before it elaborates.
 #[test]
 fn a_later_declared_tuple_witness_serves_an_earlier_use() {
