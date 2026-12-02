@@ -9,7 +9,7 @@
 //! **Erasure reads the module the certifier accepted, through the certifier that accepted it** ([`curios_cert::Reader`]): every type the walk is directed by is the certifier's reading of a term it accepted, at the sorts it judged. An item that leaves sorts to its caller erases at each assignment of them ([`ErasedForms`], [`Sorts`]), and a level carries nothing at run time, so no universe reaches ANF.
 
 mod error;
-pub use error::{ErasedName, Error};
+pub use error::{ErasedCallee, ErasedName, Error};
 
 mod sorts;
 use sorts::AtSorts;

@@ -17,10 +17,15 @@ impl Eraser<'_> {
         &mut self,
         context: &mut Reader,
         func: &curios_core::Func,
+        written: Option<curios_core::Extent>,
         expected: &curios_core::Term,
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
         let function = self.builder.reserve_function();
+        // A lambda no statement names is shown by where it is written, in a refusal that reaches it.
+        if let (None, Some(written)) = (hint, written) {
+            self.names.written.insert(function, written);
+        }
         // A lambda in argument position carries no statement to be named after; it takes its owner's name instead of none at all.
         let name = hint.map(str::to_string).or_else(|| self.derived_hint());
         match name {

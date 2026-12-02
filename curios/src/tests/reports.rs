@@ -116,6 +116,32 @@ fn an_evaluation_cycle_reads_alike_whichever_stage_meets_it() {
     }
 }
 
+// A value whose initializer calls a function that reads it is refused as the cycle it is, in words that fit a mention already under a function: that call runs before the value exists. A function no statement names is shown where it is written, a named one by its name with no note, and several values are said in the plural.
+#[test]
+fn an_evaluation_cycle_through_a_call_says_that_the_call_runs_first() {
+    for (source, words, shown) in [
+        (
+            "use /std/{Nat};\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet looped: Nat = apply(() => looped);\n/std/print(Nat/to_str(looped))\n",
+            "evaluation cycle\n│  `looped` evaluates itself through a call to a function written in place as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
+            "│  3 │ let looped: Nat = apply(() => looped);\n│    │                         ^^^^^^^^^^^^\n│\n├─ the function is written here; 3:25\n",
+        ),
+        (
+            "use /std/{Nat};\nlet apply(g: () -> Nat) -> Nat => g() + 1;\nlet thunk() -> Nat => looped\nand looped: Nat = apply(thunk);\n/std/print(Nat/to_str(looped))\n",
+            "evaluation cycle\n│  `looped` evaluates itself through a call to `thunk` as it is initialized\n│  that call runs before `looped` exists\n│  a value may mention itself only under a lambda that nothing calls until the value exists\n",
+            "│  4 │ and looped: Nat = apply(thunk);\n│    │                   ^^^^^^^^^^^^\n│\n└─ [error] 4:19",
+        ),
+        (
+            "use /std/{Nat};\nlet f() -> Nat => b\nand g() -> Nat => a\nand a: Nat = f() + 1\nand b: Nat = g() + 1;\n/std/print(Nat/to_str(a))\n",
+            "evaluation cycle\n│  `a` and `b` evaluate each other through calls to `f`, `g` as they are initialized\n│  those calls run before the values exist\n│  values may mention one another only under a lambda that nothing calls until they exist\n",
+            "│  4 │ and a: Nat = f() + 1\n│    │              ^^^^^^^\n│\n└─ [error] 4:14",
+        ),
+    ] {
+        let report = error(source);
+        assert!(report.contains(words), "expected the words:\n{report}");
+        assert!(report.contains(shown), "expected what is shown:\n{report}");
+    }
+}
+
 // A goal stands where its `?` was written, which its birth records, whatever term it is later read in: the whole argument of a method named by its path, hidden or not, and a structure former's parameter, whose call is made as what it reduces to. Read off the term it was met in, each stood at the definition holding it.
 #[test]
 fn a_goal_stands_where_its_question_mark_was_written() {

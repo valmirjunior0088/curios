@@ -420,7 +420,7 @@ pub let sum(pair: {Nat, Nat}, point: Point) -> Nat =>
 
 A binding is in scope of its own value, so a local function may call itself. A binding that names itself states its type, since the body naming it cannot give it one, and is a plain name rather than a pattern. A binding whose value performs `!` cannot name itself, since the action runs before the binding exists. Bindings that name one another are one group, joined by `and` ([Recursive groups](#recursive-groups)).
 
-So `let n: Nat = n + 1;` names the binding it declares, not an outer `n`, and is refused: a value names itself only under a lambda, where it is a recursive value computed the first time it is read.
+So `let n: Nat = n + 1;` names the binding it declares, not an outer `n`, and is refused: a value names itself only under a lambda, where it is a recursive value computed the first time it is read. A lambda the value's own initializer calls, itself or through a function it hands the lambda to, runs before the value exists, and is refused as a mention outside one is: `let n: Nat = apply(() => n);` where `apply` calls its argument.
 
 ### Irrefutable binder patterns
 

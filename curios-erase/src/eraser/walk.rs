@@ -29,11 +29,13 @@ pub type Externals<'s> = &'s dyn Fn(&curios_core::Global, Sorts) -> Option<&'s E
 /// How one item's erasure reads a constructor off the family that declares it, its own unit's or a unit in scope's: the family a name constructs a value of, which the certifier's environment does not say.
 pub type Constructors<'s> = &'s dyn Fn(&curios_core::Global) -> Option<&'s curios_core::Made>;
 
-/// The names a fragment's identities were minted for, by identity: what a refusal of the erased verifier, which holds identities and debug names alone, names a member and a callee by.
+/// The names a fragment's identities were minted for, by identity: what a refusal of the erased verifier, which holds identities and debug names alone, names a member and a callee by. A function no statement names has none, and is shown by where it is written.
 #[derive(Debug, Default)]
 pub struct ErasedNames {
     pub values: BTreeMap<curios_anf::ValueId, curios_core::Mention>,
     pub functions: BTreeMap<curios_anf::FunctionId, curios_core::Mention>,
+    /// Where each function written in place stands: a lambda no statement names, which the erased program names after its owner or by its identity, neither a name its reader can write.
+    pub written: BTreeMap<curios_anf::FunctionId, curios_core::Extent>,
 }
 
 impl<'s> Eraser<'s> {
@@ -380,7 +382,9 @@ impl<'s> Eraser<'s> {
             curios_core::Subterm::Struct(value) => self.erase_struct(context, value, hint),
             curios_core::Subterm::Tuple(tuple) => self.erase_tuple(context, tuple, expected, hint),
             curios_core::Subterm::Proj(proj) => self.erase_proj(context, proj, expected, hint),
-            curios_core::Subterm::Func(func) => self.erase_func(context, func, expected, hint),
+            curios_core::Subterm::Func(func) => {
+                self.erase_func(context, func, term.extent(), expected, hint)
+            }
             curios_core::Subterm::Apply(apply) => self.erase_apply(context, apply, expected, hint),
             curios_core::Subterm::Rec(rec) => self.erase_rec(context, rec, expected, hint),
             // Erasure runs downstream of zonking and elaboration.
