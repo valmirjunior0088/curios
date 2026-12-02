@@ -1491,7 +1491,7 @@ fn admitted_among(
 
 /// The binders `probe` names that are themselves proofs: assumed at a proposition, so conversion reads them nowhere, and a stuck form naming one a scrutinee does not may still be that scrutinee's term. The certifier's `proofs_named`, by the elaborator's own classifier: the filter this answers for passes them over (`curios_analysis::could_answer`).
 ///
-/// Each binder is asked once and remembered for the declaration, by plain reduction, and counted not a proof while it is being asked. One whose type still holds an unsolved metavariable is not known to be a proof and is asked again, since a solution may make it one.
+/// Each binder is asked once and remembered for the declaration, by plain reduction, and counted not a proof while it is being asked: the entry that says so stands for the asking alone and is taken back however the question ends, so one the budget ends leaves no answer behind. One whose type still holds an unsolved metavariable is not known to be a proof and is asked again, since a solution may make it one; and an answer a solution gave goes with a rollback of it (`Caches::invalidate_for_rollback`).
 fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, ReduceError> {
     let mut proofs = Vec::new();
     for name in probe.mentions().locals() {
@@ -1505,10 +1505,11 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
                     continue;
                 }
                 context.remember_proof(*name, false);
-                let proof = context
+                let asked = context
                     .plainly(|context| is_prop(context, &type_))
-                    .probed_refusal()?
-                    .unwrap_or(false);
+                    .probed_refusal();
+                context.forget_proof(name);
+                let proof = asked?.unwrap_or(false);
                 context.remember_proof(*name, proof);
                 proof
             }

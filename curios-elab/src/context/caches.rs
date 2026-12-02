@@ -8,7 +8,7 @@
 //!
 //! **A reduct has one of two lives within it**, as the certifier's memos have them (`curios-cert`'s `memos` module). One whose term and reduct are both [`lasting`] reads nothing a scope holds: no equation is recorded under a spelling that names no local, reduction puts no question to conversion about a term that names none, and such a term names no local definition and no level a rewrite moves. It stands for the declaration, and only a change to what it may have read clears it: a redefinition, and a rollback of a solution it read, which a definition still being elaborated may hold. Every other reduct goes at each boundary of the scope as well.
 //!
-//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds.
+//! **A reduct is filed with when it was filed** ([`Filed`]), of either life, so a rollback keeps every reduct filed before its mark ([`Caches::invalidate_for_rollback`]): the rollback unwinds what was committed after the mark — solutions, links among metavariables, level constraints — and undefines nothing, so a reduct filed before it read nothing it unwinds. Whether a binder is a proof is read off its type under the solutions in force, and is filed and kept the same way.
 //!
 //! **A bracket of the scope is no boundary of the window around it.** A settlement withholds the frames from its entry's inwards and restores them, and a judgment standing on held frames sets the live ones aside and takes them back; what the live window remembered is what asking again gives once either closes, so each sets it aside at its entry and hands it back at its exit ([`Caches::enter_window`]). What a settlement remembered is kept for the next settlement made under the same refinements, and what the filter in front of the entries remembered for its next reading under the same refined variables, for as long as the deepest frame it read still stands and what else it rests on does (`Frames::begin_reads`, `Frame::settled_windows`, `Frame::filter_windows`, [`Footing`]).
 //!
@@ -110,10 +110,10 @@ impl Footing {
     }
 }
 
-/// A reduct or forced value as its table holds it: the answer, and how many answers had been filed when it was ([`Caches::filings`]), which a rollback's mark is read against.
+/// A reduct or forced value as its table holds it, or whether a binder is a proof: the answer, and how many answers had been filed when it was ([`Caches::filings`]), which a rollback's mark is read against.
 #[derive(Debug)]
-struct Filed {
-    answer: Term,
+struct Filed<T = Term> {
+    answer: T,
     filed: u64,
 }
 
@@ -161,8 +161,8 @@ pub struct Caches {
     elaboration: HashMap<Keyed<ElaborationKey>, (Term, Term)>,
     /// Elaborations inside an oracle bracket (`Context::with_oracle`) that the table above must refuse, one table per live bracket, innermost last: see `Context::get_or_init_elaborated` for what they admit and why. Cleared wherever the table above is, and discarded with their bracket.
     oracle: Vec<HashMap<Keyed<ElaborationKey>, (Term, Term)>>,
-    /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration.
-    proofs: HashMap<Free, bool>,
+    /// Whether a binder is itself a proof — assumed at a proposition — for each binder a stuck form naming it has put to the entries in scope (`reduce`'s `proofs_named`). A binder's identity is minted once, so an entry is never another binder's, and the table goes with the declaration. An answer is read off the binder's type under the solutions in force, so it is filed with when it was, as a reduct is, and a rollback drops the ones filed since its mark.
+    proofs: HashMap<Free, Filed<bool>>,
     /// One tick per *write* to any certifier store — definitions, refinements, assumptions, name/metavariable minting, solves, parked/deferred work, the witness table. `Context::get_or_init_elaborated` snapshots it around a candidate sub-elaboration: an unchanged stamp certifies the run was pure (replaying it would be the identity on the context), which is what makes skipping the replay on a later cache hit sound.
     mutation_stamp: Entropy,
     /// A recorded scrutinee against itself as the certifier spells it — solved metavariables materialized, local definitions substituted, refined variables as their values — kept where no metavariable in it is left unsolved: what the filter in front of an entry reads (`reduce`'s `could_settle`), which would otherwise rebuild the scrutinee at every stuck form. It rests on the solutions, the definitions and the refinements in the window, so it goes wherever the reducts do, and a bracket sets it aside with them ([`Caches::enter_window`]). Behind a cell because the filter runs while the entries are borrowed.
@@ -181,7 +181,7 @@ pub struct Caches {
     redefinitions: usize,
     /// The canonical node of each lasting key the reducts and the sorts are filed and asked by, for the declaration ([`Caches::key`]).
     keys: Sharing,
-    /// How many reducts and forced values have been filed: each is filed with the count it raises ([`Filed`]).
+    /// How many reducts, forced values and proof binders' answers have been filed: each is filed with the count it raises ([`Filed`]).
     filings: u64,
 }
 
@@ -402,7 +402,7 @@ impl Caches {
         );
     }
 
-    /// How many reducts and forced values have been filed: what a rollback's mark records, to keep at the rollback what was filed before it ([`Caches::invalidate_for_rollback`]).
+    /// How many reducts, forced values and proof binders' answers have been filed: what a rollback's mark records, to keep at the rollback what was filed before it ([`Caches::invalidate_for_rollback`]).
     pub fn filings(&self) -> u64 {
         self.filings
     }
@@ -572,11 +572,23 @@ impl Caches {
 
     /// Whether the binder `name` is a proof, where that has been asked.
     pub fn proof_get(&self, name: &Free) -> Option<bool> {
-        self.proofs.get(name).copied()
+        self.proofs.get(name).map(|filed| filed.answer)
     }
 
     pub fn proof_insert(&mut self, name: Free, proof: bool) {
-        self.proofs.insert(name, proof);
+        self.filings += 1;
+        self.proofs.insert(
+            name,
+            Filed {
+                answer: proof,
+                filed: self.filings,
+            },
+        );
+    }
+
+    /// Hold no answer of whether the binder `name` is a proof: it is asked again where it is next named.
+    pub fn proof_remove(&mut self, name: &Free) {
+        self.proofs.remove(name);
     }
 
     /// A new declaration: every table is discarded — the reducts and the elaborations — so that what one declaration can afford is decided by nothing the declarations before it left behind.
@@ -880,6 +892,8 @@ impl Caches {
 
     /// Solutions were rolled back to a mark taken when `filings` answers had been filed — the one *un*-monotonic store transition — and both stamps tick. A reduct or forced value filed since may have read what the rollback unwound, a solution, a link or a level constraint, a lasting one through a definition still being elaborated, and goes, with everything read through reducts: the closed runs' answers, the classifications the elaborator's conversion classed, the sorts, the verdicts and the spellings. One filed before the mark read nothing the rollback unwound, which undefines nothing, and stays ([`Filed`]).
     pub fn invalidate_for_rollback(&mut self, filings: u64) {
+        // Whether a binder is a proof was read off its type under the solutions the rollback unwinds, a metavariable in it solved since the mark among them, so an answer filed since is asked again.
+        self.proofs.retain(|_, proof| proof.filed <= filings);
         if self.wholesale {
             self.invalidate_for_restamp();
             return;

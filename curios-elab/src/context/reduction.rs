@@ -110,9 +110,14 @@ impl<'s> Context<'s> {
         self.typing.caches.proof_get(name)
     }
 
-    /// Remember whether the binder `name` is a proof, for the declaration.
+    /// Remember whether the binder `name` is a proof, for the declaration, or until a rollback unwinds what the answer may have read.
     pub(crate) fn remember_proof(&mut self, name: Free, proof: bool) {
         self.typing.caches.proof_insert(name, proof);
+    }
+
+    /// Forget whether the binder `name` is a proof: the entry it stood under while it was asked ([`Context::remember_proof`]).
+    pub(crate) fn forget_proof(&mut self, name: &Free) {
+        self.typing.caches.proof_remove(name);
     }
 
     /// The settled reduced spelling of the scrutinee entry `key` registered in `frame`, at the height the view in force reads one at ([`Context::scrutinee_height`]): `None` if no probe has asked for it there yet, `Some(None)` if reducing it refused. Up to its own bound that is its own spelling ([`Context::own_bound`], [`Context::settled_own_key`]); past it, the spelling settled again there, while the own spelling it was reduced on from is still the entry's own.

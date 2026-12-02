@@ -1,12 +1,12 @@
 //! What a judgment's reduction asks of conversion: the guards and questions it answers through the shared analysis, asking nothing itself, the case equations and reducts it answers them by, and a question declined for a commit.
 
 use {
-    super::test_support::*,
+    super::{proofs_named, test_support::*},
     crate::*,
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Free, InductDecl, Intrinsic, Level, Quality, Telescope, Term,
+        Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, Quality, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
         Universes, Variance,
     },
@@ -1050,4 +1050,20 @@ fn an_equation_whose_sorts_clash_keeps_no_other_from_answering() {
             assert_eq!(reduce(context, call(&probed, a, b)), Ok(truth.clone()));
         });
     });
+}
+
+/// A binder is counted no proof while it is asked, and the entry that says so stands for the asking alone: `h`'s type is a definition that unfolds to itself, the question runs the budget out, and no answer of `h` is left behind for a later stuck form to read as one that was asked through.
+///
+/// Mutation-checked: with the entry left where the question fails, `h` is remembered as no proof.
+#[test]
+fn a_proof_question_the_budget_ends_leaves_no_answer_behind() {
+    let mut context = context();
+    let (loop_, h) = (context.fresh(Some("loop")), context.fresh(Some("h")));
+    context.define(&loop_, &Term::free_var(&loop_), None);
+    context.assume(&h, &Term::free_var(&loop_));
+
+    assert!(
+        proofs_named(&mut context, &Term::free_var(&h)).is_err_and(|spent| spent.is_exhausted())
+    );
+    assert_eq!(context.cached_proof(&h), None);
 }

@@ -429,3 +429,28 @@ fn a_rollback_that_withdrew_a_level_constraint_clears_what_a_question_may_rest_o
     assert_eq!(context.cached_reduced(&sum), None);
     assert_eq!(context.cached_reduced(&closed), Some(literal(3)));
 }
+
+/// Whether a binder is a proof is read off its type under the solutions in force, so an answer is kept as a reduct is: a rollback that unwound nothing keeps it, and one that unwound a solution keeps what was filed before its mark and drops what was filed since, which may have read the solution and is asked again.
+///
+/// Mutation-checked both ways, as the reducts' is: with the table left alone at a rollback, the answer filed since stays; with it cleared, the one filed before goes.
+#[test]
+fn a_rollback_keeps_the_proof_binders_asked_before_its_mark() {
+    let mut context = context();
+    let literal = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
+    let (before, since) = (context.fresh(Some("before")), context.fresh(Some("since")));
+    context.remember_proof(before, true);
+
+    let mark = context.solution_mark();
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    assert_eq!(context.cached_proof(&before), Some(true));
+
+    let mark = context.solution_mark();
+    context.birth_metavar(MetavarId(0), Vec::new(), nat());
+    context.solve_metavar(MetavarId(0), literal(0));
+    context.remember_proof(since, true);
+    context.rollback_solutions(mark);
+    context.end_solutions(mark);
+    assert_eq!(context.cached_proof(&before), Some(true));
+    assert_eq!(context.cached_proof(&since), None);
+}
