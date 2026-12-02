@@ -287,6 +287,29 @@ fn a_definition_is_answered_with_its_totality() {
     );
 }
 
+/// A definition whose result is `Prop` is answered as a `proposition` and one whose result is `Type` as a `type`, the word its page says, beside the `proof` of what proves one: read off the result its type ends in, the program's own and the library's alike. One whose result is a `Sort` its use decides states neither.
+///
+/// Mutation-checked: with `answered` (`curios-module/src/into_core/document.rs`) answering a type at `Prop`, the two propositions are answered as types.
+#[test]
+fn a_definition_into_a_sort_is_answered_with_what_it_answers() {
+    let program = "use /std/{Nat, print};\nuse /std/Bool/{Holds, True};\nlet Small(n: Nat) -> Prop => Holds(n < 3);\nlet Pair(A: Type) -> Type => {A, A};\nlet small_two: Small(2) = True/qed();\nlet either(S: Sort) -> Sort => S;\nprint(\"\")";
+    let words = |path| {
+        described(program, path)
+            .expect("in scope")
+            .facts()
+            .into_iter()
+            .filter(|fact| fact.values.is_empty())
+            .map(|fact| fact.lead)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(words("/Small"), ["proposition"]);
+    assert_eq!(words("/Pair"), ["type"]);
+    assert_eq!(words("/small_two"), ["proof, total"]);
+    assert_eq!(words("/either"), Vec::<String>::new());
+    assert_eq!(words("/std/Cli/WellFormed"), ["proposition"]);
+}
+
 /// A path that names nothing in scope answers nothing.
 #[test]
 fn a_path_that_names_nothing_answers_nothing() {

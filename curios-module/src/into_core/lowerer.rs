@@ -411,9 +411,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.mint_candidates(labels, true, binds)
     }
 
-    /// Note that `binder` was stated at `type_`, lowered as written: a parameter whose stated type ends in a sort is a type parameter ([`curios_core::Term::ends_in_sort`]). Nothing for a binder no candidate holds, and for one binding anything but a parameter.
+    /// Note that `binder` was stated at `type_`, lowered as written: a parameter whose stated type ends in a sort is a type parameter ([`curios_core::Term::ending_sort`]). Nothing for a binder no candidate holds, and for one binding anything but a parameter.
     pub fn stated(&self, binder: curios_core::Free, type_: &curios_core::Term) {
-        if !type_.ends_in_sort() {
+        if type_.ending_sort().is_none() {
             return;
         }
         let mut candidates = self.candidates.borrow_mut();

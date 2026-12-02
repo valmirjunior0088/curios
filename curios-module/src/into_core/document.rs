@@ -17,7 +17,7 @@ use {
         Class, Keyword, MAX_LINE_WIDTH, Mount, Qualifier, RootKind, Source, SourceName, Span,
     },
     curios_document::{
-        Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
+        Answers, Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member,
         ModuleDocumentation, Signature, Totality,
     },
     curios_print::{Annotated, Printer, each_named, render_annotated},
@@ -55,6 +55,15 @@ fn adopted_mounts(mounts: &[Mount], documented: &Qualifier) -> Vec<Qualifier> {
 /// The word a page shows on every declaration it adopts. An adopted root is internal ([`adopted_mounts`]), the compiler's own, and what the compiler holds in a root of its own is its intrinsics, so the word is read off the root's kind and no root is named.
 const ADOPTED_CHIP: &str = "intrinsic";
 
+/// What a written definition of type `type_` answers, where the result that type ends in is `Prop` or `Type` ([`curios_core::Term::ending_sort`]): none for any other definition, one whose result is a `Sort` its use decides among them. The one reading of it, for a page and for a block.
+pub fn answered(type_: &curios_core::Term) -> Option<Answers> {
+    match type_.ending_sort()?.quality {
+        curios_core::Quality::Prop => Some(Answers::Proposition),
+        curios_core::Quality::Type => Some(Answers::Type),
+        curios_core::Quality::Param(_) | curios_core::Quality::Meta(_) => None,
+    }
+}
+
 /// What the checks of a unit established of its declarations: its checked module, where each of its items stands in it, and the certifier's record of it. The one thing a page shows that the surface tree does not state: that a declaration is a proof, and whether it is proven total.
 pub struct Checked<'a> {
     definitions: &'a curios_core::Definitions,
@@ -87,6 +96,11 @@ impl<'a> Checked<'a> {
     fn proof(&self, name: &curios_core::Global) -> bool {
         self.definition(name)
             .is_some_and(|definition| definition.proof)
+    }
+
+    /// What `name` answers ([`answered`]).
+    fn answers(&self, name: &curios_core::Global) -> Option<Answers> {
+        answered(&self.definition(name)?.type_)
     }
 
     /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Declared::states_totality`]): of a function or a value, and never of a type.
@@ -733,6 +747,7 @@ impl Reader<'_> {
                 proof: defined
                     .as_ref()
                     .is_some_and(|name| self.checked.proof(name)),
+                answers: defined.as_ref().and_then(|name| self.checked.answers(name)),
                 totality: defined
                     .as_ref()
                     .and_then(|name| self.checked.totality(name)),

@@ -10,9 +10,9 @@ use {
     super::{
         Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Free, Func, FuncType, Global,
         InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions, Place, Places,
-        Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, StructDecl, StructType,
-        Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError, UniverseParam,
-        Universes, Variance, WitnessId, foreign_produced, wire_term,
+        Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, Sort, StructDecl,
+        StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
+        UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -657,20 +657,23 @@ pub enum Declared {
 }
 
 impl Term {
-    /// Whether this type, read as written and unfolding nothing, ends past every function's telescope in a sort: a type's type, or a type former's — `Endo(Nat)` does not, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter.
-    pub fn ends_in_sort(&self) -> bool {
+    /// The sort this type, read as written and unfolding nothing, ends in past every function's telescope, where it ends in one: a type's type, or a type former's — `Endo(Nat)` ends in none, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter, and which sort it is says whether such a definition answers propositions or types.
+    pub fn ending_sort(&self) -> Option<&Sort> {
         let mut result = self;
         while let Subterm::FuncType(FuncType { telescope }) = &**result {
             result = telescope.terminal();
         }
-        matches!(&**result, Subterm::Sort(_))
+        match &**result {
+            Subterm::Sort(sort) => Some(sort),
+            _ => None,
+        }
     }
 }
 
 impl Declared {
     /// A written definition stating `type_`, read as written and unfolding nothing — `Endo(Nat)` is a value's type, whatever it unfolds to: a type where it ends, past every function's telescope, in a sort; a function where it is a function's otherwise; and a value where it is neither.
     pub fn defined(type_: &Term) -> Declared {
-        match (type_.ends_in_sort(), &**type_) {
+        match (type_.ending_sort().is_some(), &**type_) {
             (true, _) => Declared::Type,
             (false, Subterm::FuncType(_)) => Declared::Function,
             (false, _) => Declared::Value,

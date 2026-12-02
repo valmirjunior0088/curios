@@ -7,7 +7,8 @@
 use {
     super::{Bundle, Paragraph, Span, paragraphs, spans, texts},
     crate::{
-        Cut, Declaration, Entry, Kind, Marked, Member, ModuleDocumentation, Signature, Totality,
+        Answers, Cut, Declaration, Entry, Kind, Marked, Member, ModuleDocumentation, Signature,
+        Totality,
     },
     askama::Template,
     curios_common::{Class, Keyword, Qualifier},
@@ -610,7 +611,7 @@ pub fn witness_anchor(module: &Qualifier, declaration: &Declaration) -> String {
     format!("{head}@{}", module.join())
 }
 
-/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what the compiler says the thing is; and whether it is proven total, said both ways too.
+/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what the compiler says the thing is, a definition that answers a proposition or a type among them, which its signature says in its last word; and whether it is proven total, said both ways too.
 fn facts(declaration: &Declaration) -> Vec<Fact> {
     let fact = |word: &str, drawing, meaning| Fact {
         word: word.to_string(),
@@ -648,11 +649,19 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
             "the compiler provides it: no source a consumer can read declares it",
         )
     });
+    let answers = declaration.answers.map(|answers| match answers {
+        Answers::Proposition => fact(
+            answers.word(),
+            "squared",
+            "its result is a proposition: it states a fact, which a proof of it proves",
+        ),
+        Answers::Type => fact(answers.word(), "squared", "its result is a type"),
+    });
     let proof = declaration.proof.then(|| {
         fact(
             "proof",
             "squared",
-            "its type is a proposition: it states a fact, and its body proves it",
+            "its type is a proposition: its body proves the fact that type states",
         )
     });
     let total = declaration.totality.map(|totality| match totality {
@@ -669,7 +678,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
         ),
     });
 
-    [representation, adopted, proof, total]
+    [representation, adopted, answers, proof, total]
         .into_iter()
         .flatten()
         .collect()

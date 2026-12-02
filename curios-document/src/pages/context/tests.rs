@@ -20,6 +20,7 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         opaque: false,
         derived: false,
         proof: false,
+        answers: None,
         totality: None,
         named: home.with(name),
         chip: None,
@@ -224,6 +225,18 @@ fn a_declaration_states_what_its_source_does_not_show() {
         }),
         [fact("proof", "squared"), fact("total", "plain")]
     );
+    for (answers, word) in [
+        (Answers::Proposition, "proposition"),
+        (Answers::Type, "type"),
+    ] {
+        assert_eq!(
+            stated(&Declaration {
+                answers: Some(answers),
+                ..of(Kind::Definition, false)
+            }),
+            [fact(word, "squared")]
+        );
+    }
     assert_eq!(
         stated(&Declaration {
             totality: Some(Totality::Partial),

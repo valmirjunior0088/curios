@@ -83,7 +83,7 @@ pub struct WrittenBinder {
 pub enum Binds {
     /// A parameter, answered as a local: one a function's, a lambda's or a function type's parameters write, a destructured one's leaves among them, or a family's, a structure's or a concept's parameters and indices, or a constructor's payload.
     Parameter,
-    /// A parameter whose stated type ends, past every function's telescope, in a sort ([`Term::ends_in_sort`](crate::Term::ends_in_sort)), answered as a local.
+    /// A parameter whose stated type ends, past every function's telescope, in a sort ([`Term::ending_sort`](crate::Term::ending_sort)), answered as a local.
     TypeParameter,
     /// A `let`'s or a match arm's binder, answered as a local.
     Local,

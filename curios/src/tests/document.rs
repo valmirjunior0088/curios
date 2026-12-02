@@ -2,7 +2,7 @@
 
 use {
     curios_common::{Class, Qualifier, Source, test_support::*},
-    curios_document::{Entry, Kind, Marked, Signature, Totality},
+    curios_document::{Answers, Entry, Kind, Marked, Signature, Totality},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, SYNTAX},
     curios_package::{Governing, order},
@@ -56,6 +56,40 @@ fn the_standard_library_documents_from_the_archive() {
     };
     assert_eq!(checked("try_get"), Some((false, Some(Totality::Total))));
     assert_eq!(checked("of_insert"), Some((true, Some(Totality::Total))));
+
+    // A definition says what it is: a function or a value its totality, a proof that it is one, and one whose result is a sort which sort, or the word of the root that provides it.
+    let answering = |module: &str, name: &str| {
+        documentation
+            .modules
+            .iter()
+            .find(|page| page.path.join() == module)
+            .and_then(|page| {
+                page.declarations()
+                    .find(|declaration| declaration.name == name)
+            })
+            .and_then(|declaration| declaration.answers)
+    };
+    assert_eq!(
+        answering("/std/Cli", "WellFormed"),
+        Some(Answers::Proposition)
+    );
+    assert_eq!(answering("/std/Parse", "Parse"), Some(Answers::Type));
+    let silent = documentation
+        .modules
+        .iter()
+        .flat_map(|page| {
+            page.declarations()
+                .filter(|declaration| declaration.kind == Kind::Definition)
+                .filter(|declaration| {
+                    !declaration.proof
+                        && declaration.totality.is_none()
+                        && declaration.answers.is_none()
+                        && declaration.chip.is_none()
+                })
+                .map(|declaration| format!("{}/{}", page.path.join(), declaration.name))
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(silent, Vec::<String>::new());
 
     assert!(
         documentation

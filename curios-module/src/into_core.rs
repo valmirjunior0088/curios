@@ -50,7 +50,7 @@ use scoped::*;
 
 mod document;
 use document::*;
-pub use document::{Heading, heading};
+pub use document::{Heading, answered, heading};
 
 mod head;
 pub use head::*;

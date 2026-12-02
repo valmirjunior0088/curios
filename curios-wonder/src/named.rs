@@ -25,10 +25,10 @@ use {
         Imports, Item, Lexicon, Places, Spellings, StructDecl, Subterm, Term, Totality, UnitPaths,
         Unresolved, WitnessKey, WrittenBinder,
     },
-    curios_document::{Documentation, Kind, Member, ModuleDocumentation},
+    curios_document::{Answers, Documentation, Kind, Member, ModuleDocumentation},
     curios_elab::{Resolved, Traces},
     curios_module::{
-        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, heading,
+        Brought, Exposure, Heading, Overlay, PreparedText, RootSource, SYNTAX, answered, heading,
     },
     curios_pipeline::{
         Cache, CompileError, EntryTail, Fold, Progress, prelude_documentation, spelling_at,
@@ -529,6 +529,7 @@ impl Placed {
         for (name, described) in &mut self.declarations {
             if owned(name) {
                 described.proof = proven(definitions, Some(&places), name);
+                described.answers = answering(definitions, Some(&places), name);
             }
         }
         if let Some(certification) = certification {
@@ -801,6 +802,7 @@ impl<'s> Saying<'s> {
                 stated: said.stated,
                 type_: None,
                 proof: unit.is_some_and(|unit| proven(unit.core(), Some(unit.places()), &name)),
+                answers: unit.and_then(|unit| answering(unit.core(), Some(unit.places()), &name)),
                 totality: unit
                     .filter(|_| said.declared.states_totality())
                     .and_then(|unit| unit.certification().totality(&name)),
@@ -879,6 +881,8 @@ pub struct Described {
     pub type_: Option<String>,
     /// Whether a checker marked it a proof, as the unit that declares it holds it: a definition written at a proposition, or a function into one.
     pub proof: bool,
+    /// What a written definition whose result is `Prop` or `Type` answers, as the unit that declares it holds its type ([`answered`]): none for anything else.
+    pub answers: Option<Answers>,
     /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it: `Partial` where it is not known to, and none for anything but a definition, or where the record files none under the name.
     pub totality: Option<Totality>,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
@@ -991,6 +995,7 @@ impl Described {
             representation,
             adopted,
             written,
+            self.answers.map(Answers::word),
             self.proof.then_some("proof"),
             totality,
         ]
@@ -2043,6 +2048,7 @@ fn spelled(
             .or_else(|| asked.qualifier().and_then(|path| adopted(&path.join()))),
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
         proof: proven(definitions, kept.map(|(_, places)| places), &name),
+        answers: answering(definitions, kept.map(|(_, places)| places), &name),
         totality: certification
             .filter(|_| said.declared.states_totality())
             .and_then(|certification| certification.totality(&name)),
@@ -2064,6 +2070,21 @@ fn proven(definitions: &Definitions, places: Option<&Places>, name: &Global) -> 
             .place(name)
             .is_some_and(|place| marked(&definitions.items[place.item()])),
         None => definitions.items.iter().any(marked),
+    }
+}
+
+/// What `definitions` holds `name` as answering, a proposition or a type ([`answered`]): read off its written definition's type, where [`proven`] reads a proof's mark.
+fn answering(definitions: &Definitions, places: Option<&Places>, name: &Global) -> Option<Answers> {
+    let stated = |item: &Item| {
+        item.definitions()
+            .into_iter()
+            .find(|definition| definition.name == *name)
+            .and_then(|definition| answered(&definition.type_))
+    };
+
+    match places {
+        Some(places) => stated(&definitions.items[places.place(name)?.item()]),
+        None => definitions.items.iter().find_map(stated),
     }
 }
 

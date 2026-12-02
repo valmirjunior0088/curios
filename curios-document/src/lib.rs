@@ -2,10 +2,11 @@
 
 mod record;
 pub use record::{
-    ArchivedDeclaration, ArchivedDocumentation, ArchivedEntry, ArchivedExposureLine, ArchivedKind,
-    ArchivedMark, ArchivedMarked, ArchivedMember, ArchivedModuleDocumentation, ArchivedSignature,
-    ArchivedTotality, Cut, Declaration, Documentation, Entry, ExposureLine, Kind, Mark, Marked,
-    Member, ModuleDocumentation, Signature, Totality,
+    Answers, ArchivedAnswers, ArchivedDeclaration, ArchivedDocumentation, ArchivedEntry,
+    ArchivedExposureLine, ArchivedKind, ArchivedMark, ArchivedMarked, ArchivedMember,
+    ArchivedModuleDocumentation, ArchivedSignature, ArchivedTotality, Cut, Declaration,
+    Documentation, Entry, ExposureLine, Kind, Mark, Marked, Member, ModuleDocumentation, Signature,
+    Totality,
 };
 
 mod pages;
