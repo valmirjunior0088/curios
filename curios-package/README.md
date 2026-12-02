@@ -60,7 +60,7 @@ What a Curios package is, and everything that reads one: the `curios.toml` manif
 
 ### A manifest is read strictly
 
-**Decision.** A `curios.toml` declares a package or an umbrella, never both; a key the reader does not take is refused; a path it states is spelled plainly, relative to the manifest, with no `.`, `..` or leading `/`; and no `git` or `rev` begins with `-`.
+**Decision.** A `curios.toml` declares a package or an umbrella, never both; a key the reader does not take is refused; a path naming a file of the package, an executable's or a foreign row's, is spelled plainly, relative to the manifest, with no `.`, `..` or leading `/`, where a dependency's names a directory outside it, relative to the manifest or absolute; and no `git` or `rev` begins with `-`.
 
 **Rationale.** A package is a namespace for definitions and an umbrella one for packages, and an umbrella whose first member is a package is one directory away from it. A misspelled key refused is an error where one taken is a setting that silently did nothing. The checks that keep a file in one unit compare a path as written, so a path has one spelling. `curate` hands a `git` and a `rev` to `git` as positional arguments, which would read a leading `-` as an option.
 

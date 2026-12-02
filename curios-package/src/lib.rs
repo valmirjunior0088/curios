@@ -2,7 +2,7 @@
 //!
 //! Those four are faces of a single question — what is in this compilation, and where did each part come from — and why they are one crate, which `curios-pipeline` never learns exists, is `README.md`'s decision.
 //!
-//! This crate is the workspace's authority for TOML, as `documentation/design/one-crate-is-the-authority-for-one-external-concern.md` decides; `/std`'s TOML codec is a guest library — it runs in the compiled program, not in the compiler — and cannot serve the driver.
+//! This crate reads and writes a Curios manifest for the compiler; `/std`'s TOML codec is a guest library — it runs in the compiled program, not in the compiler — and cannot serve the driver.
 //!
 //! Every refusal here fires before elaboration and names both parties. A manifest declaring two modes, a name no path could spell, a dependency row missing the pin its source requires: each is diagnosed against the file somebody wrote, never surfaced downstream as an unbound name.
 

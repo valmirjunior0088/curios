@@ -12,7 +12,7 @@ workspace = true
 [dependencies]
 # The digest a pinned download is held to.
 sha2 = { workspace = true }
-# This crate alone takes anything from the network, so it is the one crate that names the HTTP client, and states its version here (`documentation/design/one-crate-is-the-authority-for-one-external-concern.md`).
+# This crate alone takes anything from the network, so it is the one crate that names the HTTP client, and states its version here (`documentation/design/a-dependency-is-stated-once-and-taken-where-it-is-needed.md`).
 ureq = { version = "3.3.0", default-features = false, features = ["rustls"] }
 # A pinned archive unpacked, gzipped tarballs and gzipped files alike, the one place either is named.
 tar = "0.4.46"

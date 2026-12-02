@@ -55,7 +55,7 @@ By the user, on 2026-12-01.
 - **A library, as `arbtest` or `proptest`.** The cases are terms and programs that only the project's own code can make, and the part a library would give is small. None was shown to run every small case first. It is weighed again if a search is to follow the coverage of the code under test, or if what shrinking leaves is too large to read.
 - **A module of a crate that stands.** `curios-num` is low enough to serve the others, and this has nothing to do with numbers. `curios-common` would be taken by the crates beneath it.
 - **Each test's own generator**, as today. A rule about every property would then be kept by hand in each.
-- **Random terms for the checkers.** Most would not type check, so most of a run would test nothing. A generator of one shape, whose every case a reference of its own judges, is another thing, and a campaign's ([A campaign holds the checkers to a reference](302-a-campaign-holds-the-checkers-to-a-reference.md)).
+- **Random terms for the checkers.** Most would not type check, so most of a run would test nothing. A generator of one shape, whose every case a reference of its own judges, is another thing, and a fuzzer's ([A fuzzer holds the checkers to a reference](302-a-fuzzer-holds-the-checkers-to-a-reference.md)).
 - **A failing seed kept in a file**, which says nothing to a reader, and names another case once the generator changes.
 
 ## Open

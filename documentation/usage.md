@@ -708,7 +708,7 @@ A row's source is the key it states, one of these and no other: a second is refu
 | Source | Beside it | Is |
 | --- | --- | --- |
 | `git = "<URL>"` | `rev`, `hash` | a repository at an exact revision, accepted by hash |
-| `path = "<PATH>"` | — | a live sibling on disk, for a project with no umbrella over it |
+| `path = "<PATH>"` | — | a live sibling on disk, its path relative to the manifest or absolute, for a project with no umbrella over it |
 | `member = true` | — | a live member of the governing umbrella, unpinned |
 | `catalog = true` | — | the governing umbrella's `[catalog]` row of this name |
 

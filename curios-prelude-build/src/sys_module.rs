@@ -967,7 +967,7 @@ fn io_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     ]
 }
 
-// The values and operations of the `/sys/Handle` type: the three standard streams, handle identity, and `host` — the store rows whose subject is the handle itself (`read`, `write`, `watch`, `close`), which join their type module rather than open one of their own.
+// The values of the `/sys/Handle` type: the three standard streams.
 fn handle_ops(syntax: &SyntaxRegistry) -> Vec<Decl> {
     vec![
         documented(

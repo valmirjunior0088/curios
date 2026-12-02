@@ -8,10 +8,8 @@ description = "Zero-copy archiving for the Curios workspace: the one crate that 
 [lints]
 workspace = true
 
-# The one place in the workspace rkyv is named, so the pin and the feature set
-# live here rather than in the workspace table. A row in `[workspace.dependencies]`
-# shares configuration; it does not concentrate authority, because any crate may
-# still add `rkyv = { workspace = true }` without anyone deciding it should.
+# The one manifest that takes rkyv, so its pin and its feature set stand here rather
+# than in the workspace table, which holds what two or more manifests take.
 [dependencies]
 curios-archive-derive = { workspace = true }
 rkyv = { version = "0.8.16", default-features = false, features = [
