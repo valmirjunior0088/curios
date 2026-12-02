@@ -20,9 +20,9 @@ use {
     crate::{SlotPositions, is_prop, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
-        Advance, ArgumentSite, CalleeId, ConceptDecl, Enter, Extent, Field, Free, Global, HeadKey,
-        Instance, Mention, Metavar, MetavarId, StructType, Subterm, Term, Transient,
-        UniverseContext, Universes, WitnessKey, WitnessOrigin, WitnessRole,
+        Advance, ArgumentSite, Bound, CalleeId, ConceptDecl, Enter, Extent, Field, Free, Global,
+        HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term, Transient,
+        UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
     },
     std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
 };
@@ -89,6 +89,7 @@ pub fn no_witness_error(
     let role = provenance.role.clone();
     let site = site.copied();
     let module = context.island().copied();
+    let derived = derived_struct(&provenance.func, role.as_ref());
     // A program's closing type is reduced here, standing among the declarations it unfolds: the report is built once the refusal has let go of the frames that hold them. The goal is then asked of the reduct, which is what it reads as.
     let (goal, reduct) = match closing_reduct(context, goal) {
         Some((asked, reduct)) => (asked, Some(reduct)),
@@ -104,16 +105,59 @@ pub fn no_witness_error(
             let need = diagnose_need(reporting, &goal, site.as_ref(), reduced.then_some(&reduct));
             let shape = diagnose_shape(reporting, &goal, module.as_ref());
             let open = diagnose_open(reporting, &goal);
-            Error::no_witness(
-                resolved_for_display(reporting, &goal),
-                callee,
-                role,
-                need,
-                shape,
-                open,
-            )
+            let wanted = resolved_for_display(reporting, &goal);
+            let wanted = match derived {
+                Some(structure) => fields_by_label(reporting, &structure, &wanted),
+                None => wanted,
+            };
+            Error::no_witness(wanted, callee, role, need, shape, open)
         },
     )
+}
+
+/// The struct a derivation reads the fields of, where `func` and `role` are those of a goal it wrote for one.
+fn derived_struct(func: &CalleeId, role: Option<&WitnessRole>) -> Option<Global> {
+    match (func, role) {
+        (CalleeId::Function(Mention::Declaration(name)), Some(WitnessRole::Payload { .. })) => {
+            Some(*name)
+        }
+        _ => None,
+    }
+}
+
+/// `goal` with each labeled field of `structure` read off a local that nobody named shown as its label, as the declaration writes an earlier field. A derivation reads a struct's fields off its method's parameter, which is such a local and stands in no text of the reader's.
+fn fields_by_label(context: &mut Reporting, structure: &Global, goal: &Term) -> Term {
+    let Some(labels) = context.struct_decl(structure).map(|decl| {
+        let labels = decl.fields().labels();
+        labels.into_iter().map(str::to_string).collect::<Vec<_>>()
+    }) else {
+        return goal.clone();
+    };
+    let fields = labels
+        .iter()
+        .map(|label| {
+            (!label.is_empty()).then(|| Term::free_var(&context.fresh(Some(label.as_str()))))
+        })
+        .collect::<Vec<_>>();
+
+    let structure = *structure;
+    // Memoized on node identity: what a node is shown as is read off the node and the fixed list of fields alone.
+    let mut visit = Visit::rewriting_shared(
+        |_, _| None,
+        Box::new(move |_, term: &Term| match &**term {
+            Subterm::Proj(Proj {
+                head,
+                field: Field::Struct(name, index),
+            }) if *name == structure => match &**head {
+                Subterm::Var(var) if var.as_free()?.hint().is_none() => {
+                    fields.get(*index).cloned().flatten()
+                }
+                _ => None,
+            },
+            _ => None,
+        }),
+    );
+    goal.traverse(&mut visit)
 }
 
 /// When `goal` keys on a *labeled* tuple shape and the same key with every label dropped does have a witness, the shape-specific diagnosis its missing-witness report carries: the two keys, so the reader meets the rule — labels are part of a tuple type's identity — rather than a bare miss. That is the surprise keying on an anonymous shape has; every other way to miss the table is a miss for the ordinary reason. Error-path only; a diagnosis that cannot be computed is simply absent.

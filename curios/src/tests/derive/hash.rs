@@ -95,3 +95,38 @@ fn a_hash_derivation_needs_its_payloads_own_witness() {
         "the report should name the missing witness: {report}"
     );
 }
+
+/// The type a field's missing witness is wanted at is spelled as the struct declares it, an earlier field by its label: a derivation reads a struct's fields off a parameter of its own, which stands nowhere in the program. A constructor's payload reads the same.
+///
+/// Mutation-checked: with `fields_by_label` (`curios-elab/src/resolve.rs`) answering the goal as it is, the field's type is wanted over a binder of the compiler's.
+#[test]
+fn a_fields_missing_witness_is_wanted_at_the_type_its_declaration_states() {
+    let wanted = |declared: &str, witness: &str| {
+        error(&format!(
+            "use /std/{{Nat, Vec, Hash, print}};
+            {declared}
+            {witness} {{ .. }}
+            print(\"unreachable\")"
+        ))
+    };
+
+    let field = wanted(
+        "struct Sized: pub Type { len: Nat, data: Vec(Nat, len) }",
+        "satisfy Hash(Sized)",
+    );
+    assert!(
+        field.contains("wanted: `Hash(Vec(Nat, len))`\n│  needed by `Sized` for field `data`"),
+        "{field}"
+    );
+
+    let payload = wanted(
+        "induct Packed: pub Type | pack(len: Nat, data: Vec(Nat, len)) end",
+        "satisfy Hash(Packed)",
+    );
+    assert!(
+        payload.contains(
+            "wanted: `Hash(Vec(Nat, len))`\n│  needed by `Packed/pack` for payload `data`"
+        ),
+        "{payload}"
+    );
+}
