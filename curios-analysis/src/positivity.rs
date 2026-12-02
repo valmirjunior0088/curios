@@ -876,8 +876,12 @@ fn along<B: Bound>(telescope: &Telescope<B>, arguments: &[Term]) -> Vec<Option<T
     let mut types = Vec::with_capacity(arguments.len());
     let mut cursor = telescope.cursor();
     for argument in arguments {
-        types.push(cursor.entry().map(|(_, type_)| type_));
-        cursor.advance(argument.clone());
+        let type_ = cursor.entry().map(|(_, type_)| type_);
+        // Past the last entry there is nothing to step over: an argument the telescope does not take stands at no type, and typing refuses the count.
+        if type_.is_some() {
+            cursor.advance(argument.clone());
+        }
+        types.push(type_);
     }
     types
 }
@@ -1134,10 +1138,12 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
             .induct(name)
             .or_else(|| self.driver.induct_decl(name));
         if let Some(declaration) = induct {
-            return (
-                along(declaration.arity(), params),
-                along(&declaration.indices_at(params), indices),
-            );
+            // A family's indices are stated at its parameters, so an occurrence handing it another count of them states no index's type.
+            let indices = match params.len() == declaration.arity().len() {
+                true => along(&declaration.indices_at(params), indices),
+                false => vec![None; indices.len()],
+            };
+            return (along(declaration.arity(), params), indices);
         }
         let record = declarations
             .struct_(name)
