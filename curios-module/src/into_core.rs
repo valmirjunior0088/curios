@@ -969,6 +969,7 @@ impl PreparedText {
                     return Some(unresolved(
                         &public,
                         &table,
+                        &self.mounts,
                         &root,
                         &current,
                         segment,
@@ -985,6 +986,7 @@ impl PreparedText {
             None => Some(unresolved(
                 &public,
                 &table,
+                &self.mounts,
                 &root,
                 &current,
                 last,

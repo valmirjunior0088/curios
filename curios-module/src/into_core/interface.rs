@@ -700,6 +700,7 @@ pub fn visible_path(
 pub fn unresolved(
     public: &Scoped<'_, PublicInterface>,
     table: &Scoped<'_, ModuleInfo>,
+    mounts: &[Mount],
     consumer: &Qualifier,
     parent: &Qualifier,
     label: &str,
@@ -736,6 +737,16 @@ pub fn unresolved(
         )
         .filter(|_| bindings);
 
+    // A unit's declarations stand below its mount, and only a program's at the root: a step from the root that finds nothing, where the same step from the consumer's own mount finds what was sought, is told where that is, as a name that is not in scope is.
+    let mounted = Mount::owning(mounts, consumer)
+        .map(|mount| mount.prefix)
+        .filter(|_| parent.is_root() && !private)
+        .filter(|prefix| {
+            (modules && visible_child(public, table, consumer, prefix, label).is_some())
+                || (bindings && visible_binding(public, table, consumer, prefix, label).is_some())
+        })
+        .map(|prefix| prefix.with(label));
+
     curios_core::Unresolved {
         segment: label.to_string(),
         sought,
@@ -745,7 +756,7 @@ pub fn unresolved(
             false => curios_core::Missing::Absent,
         },
         nearest: nearest(label, children.chain(members)).map(str::to_string),
-        elsewhere: Vec::new(),
+        elsewhere: mounted.into_iter().collect(),
     }
 }
 
@@ -1433,7 +1444,15 @@ fn classify_dead(
                                 label: label.to_string(),
                             },
                             false => Error::unresolved(
-                                unresolved(public, table, &use_.module, &provider, label, sought),
+                                unresolved(
+                                    public,
+                                    table,
+                                    reach.mounts(),
+                                    &use_.module,
+                                    &provider,
+                                    label,
+                                    sought,
+                                ),
                                 true,
                             ),
                         };
@@ -1519,7 +1538,15 @@ fn resolve_provider(
         let sought = curios_core::Sought::Module;
 
         Error::unresolved(
-            unresolved(public, table, module, parent, segment, sought),
+            unresolved(
+                public,
+                table,
+                reach.mounts(),
+                module,
+                parent,
+                segment,
+                sought,
+            ),
             false,
         )
     };

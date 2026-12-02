@@ -1380,6 +1380,7 @@ impl<'a> Context<'a> {
             unresolved(
                 self.public,
                 self.table,
+                self.reach.mounts(),
                 &self.prefix,
                 parent,
                 segment,
