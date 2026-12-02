@@ -757,13 +757,15 @@ pub fn refused(error: &Error, words: &[OsString]) -> Box<Report> {
     // The command the line names, as far down as its words name one: `curios pin dependency`. Built, so each command holds what clap adds to it, `--help` and the global flags among them, which a near miss may have meant.
     let mut root = Cli::command();
     root.build();
-    let (named, command) = words.iter().skip(1).filter_map(|word| word.to_str()).fold(
-        ("curios".to_string(), &root),
-        |(named, command), word| match command.find_subcommand(word) {
-            Some(below) => (format!("{named} {word}"), below),
-            None => (named, command),
-        },
-    );
+    let naming = |words: &[OsString]| {
+        words.iter().skip(1).filter_map(|word| word.to_str()).fold(
+            ("curios".to_string(), &root),
+            |(named, command), word| match command.find_subcommand(word) {
+                Some(below) => (format!("{named} {word}"), below),
+                None => (named, command),
+            },
+        )
+    };
     let texts = |kind| match error.get(kind) {
         Some(ContextValue::String(text)) => vec![text.clone()],
         Some(ContextValue::Strings(texts)) => texts.clone(),
@@ -790,6 +792,20 @@ pub fn refused(error: &Error, words: &[OsString]) -> Box<Report> {
     };
 
     let argument = text(ContextKind::InvalidArg);
+    let unknown_flag = error.kind() == ErrorKind::UnknownArgument && argument.starts_with('-');
+    // A flag is refused where it stands, by the command named before it: the words after it may go on to name one below, which did not refuse it.
+    let read = match unknown_flag {
+        true => words
+            .iter()
+            .position(|word| {
+                word.to_str()
+                    .and_then(|word| word.strip_prefix(&argument))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with('='))
+            })
+            .unwrap_or(words.len()),
+        false => words.len(),
+    };
+    let (mut named, command) = naming(&words[..read]);
     let (refused, about) = match error.kind() {
         ErrorKind::InvalidSubcommand => {
             let word = text(ContextKind::InvalidSubcommand);
@@ -807,18 +823,27 @@ pub fn refused(error: &Error, words: &[OsString]) -> Box<Report> {
                 word,
             )
         }
-        ErrorKind::UnknownArgument if argument.starts_with('-') => (
-            suggesting(
-                Refused::of("unknown flag")
-                    .stating(format_args!("`{argument}` is no flag of `{named}`")),
-                &argument,
+        ErrorKind::UnknownArgument if unknown_flag => {
+            let flags = |command: &Command| {
                 command
                     .get_arguments()
                     .filter_map(|known| Some(format!("--{}", known.get_long()?)))
-                    .collect(),
-            ),
-            argument,
-        ),
+                    .collect::<Vec<_>>()
+            };
+            let refused = Refused::of("unknown flag")
+                .stating(format_args!("`{argument}` is no flag of `{named}`"));
+            // Where the command the line goes on to name takes the flag, what is wrong is its place, and that command's help lists it.
+            let (below, taking) = naming(words);
+            let refused = match flags(taking).contains(&argument) {
+                true => {
+                    named = below;
+                    refused.stating(format_args!("`{named}` takes it, after its name"))
+                }
+                false => suggesting(refused, &argument, flags(command)),
+            };
+
+            (refused, argument)
+        }
         ErrorKind::UnknownArgument => (
             Refused::of("surplus argument")
                 .stating(format_args!("`{argument}` is no argument `{named}` takes")),

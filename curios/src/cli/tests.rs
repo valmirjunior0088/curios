@@ -309,6 +309,14 @@ fn a_line_that_does_not_parse_is_refused_as_a_report() {
             "unknown flag\n│  `--colour` is no flag of `curios run`\n│  the nearest: `--color`\n├─ try; curios run --help\n└─ [error] --colour",
         ),
         (
+            vec!["curios", "--budget", "9", "check", "-"],
+            "unknown flag\n│  `--budget` is no flag of `curios`\n│  `curios check` takes it, after its name\n├─ try; curios check --help\n└─ [error] --budget",
+        ),
+        (
+            vec!["curios", "--nonsense", "check", "-"],
+            "unknown flag\n│  `--nonsense` is no flag of `curios`\n├─ try; curios --help\n└─ [error] --nonsense",
+        ),
+        (
             vec!["curios", "run", "--color", "sometimes"],
             "invalid value\n│  written: `sometimes`\n│  `--color` takes one of: `auto`, `always`, `never`\n├─ try; curios run --help\n└─ [error] --color",
         ),
