@@ -1361,26 +1361,34 @@ pub struct Nominals {
 impl Nominals {
     /// The declaration whose names and entries are `entries`, in declaration order: at least one, all of one kind and under one scheme.
     pub fn new(entries: Vec<(Global, Nominal)>) -> Self {
-        assert!(!entries.is_empty(), "a declaration declares a name");
-        assert!(
-            entries
-                .iter()
-                .all(|(_, entry)| entry.declared() == entries[0].1.declared()),
-            "a declaration's entries are of one kind"
-        );
-        assert!(
-            entries
-                .iter()
-                .all(|(_, entry)| entry.universe_context() == entries[0].1.universe_context()),
-            "a declaration's entries share one scheme"
-        );
-
         Self {
             entries: entries
                 .into_iter()
                 .map(|(name, entry)| (name, Rc::new(entry)))
                 .collect(),
         }
+        .held()
+    }
+
+    /// This declaration, held to what one is: at least one entry, all of one kind and under one scheme. Each door that builds a declaration of entries it is handed ends here; [`Nominals::shared`] and an archive hand back the entries of a declaration that passed it.
+    fn held(self) -> Self {
+        let Some((_, first)) = self.entries.first() else {
+            panic!("a declaration declares a name");
+        };
+        assert!(
+            self.entries
+                .iter()
+                .all(|(_, entry)| entry.declared() == first.declared()),
+            "a declaration's entries are of one kind"
+        );
+        assert!(
+            self.entries
+                .iter()
+                .all(|(_, entry)| entry.universe_context() == first.universe_context()),
+            "a declaration's entries share one scheme"
+        );
+
+        self
     }
 
     /// Each name the declaration declares a former under, with its entry, in declaration order.
@@ -1409,7 +1417,7 @@ impl Nominals {
         }
     }
 
-    /// The declaration with each entry replaced by what `entry` answers for its name and the entry it holds now, where it answers one.
+    /// The declaration with each entry replaced by what `entry` answers for its name and the entry it holds now, where it answers one: of one kind and under one scheme still, as [`Nominals::new`] has them.
     pub fn with_entries(
         mut self,
         mut entry: impl FnMut(&Global, &Nominal) -> Option<Nominal>,
@@ -1420,7 +1428,7 @@ impl Nominals {
             }
         }
 
-        self
+        self.held()
     }
 }
 
