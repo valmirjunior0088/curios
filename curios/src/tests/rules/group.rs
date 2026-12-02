@@ -1,4 +1,4 @@
-//! A recursive group's members as its signatures, bodies and tail read them: each by value once its turn finds it known to terminate, and standing for nothing until then, both checkers alike.
+//! A recursive group's members as its signatures, bodies and tail read them, and as the reading that grades the group does: each by value once its turn finds it known to terminate, and standing for nothing until then, both checkers alike.
 //!
 //! The rule is `curios-cert`'s README, *A member is read by value once it is known to terminate*. The certifier's half is `curios_cert`'s `recheck::recursion_tests`, under the same names.
 
@@ -200,4 +200,119 @@ fn a_member_read_in_an_arm_reads_what_the_arm_bound() {
         "#,
         b"0",
     );
+}
+
+/// Whether `refusals` hold `x`'s `T(0)` refused as a mismatch with `f` kept folded: the grader classified `f`, which is then defined with no value, rather than spending its budget on it.
+fn f_kept_folded_at_x(refusals: Refusals) {
+    refusals
+        .by_elaborator_in("/x", |error| matches!(error, Error::TypeMismatch { .. }))
+        .folding(|folded| folded.definition == global("/f"));
+}
+
+// The reading that grades a group leaves a call of the group where it stands, so a function whose call is read as a scrutinee or an operand is classified `Unfounded` and defined with no value, and `T(0)`, which reads it, is no `Nat`: each was refused as `budget spent` at `f`, its grading unfolding the call it reads. The control's `f` descends on its parameter, so `T(0)` is `Nat`.
+#[test]
+fn a_call_of_the_group_graded_is_read_as_it_stands() {
+    let control = control(
+        r#"
+        use /std/{Nat, print}
+
+        pub let same(n: Nat) -> Nat => n;
+        pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(k) end;
+        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
+        pub let x: T(0) = 3;
+
+        print("ok")
+        "#,
+        b"ok",
+    );
+    let body = "match n | 0 => 0 | k + 1 => f(k) end";
+
+    for shape in [
+        "match f(n) | 0 => 0 | _ + 1 => 1 end",
+        "let y = f(n); match y | 0 => 0 | _ + 1 => 1 end",
+        "match f(n + 1) | 0 => 0 | _ + 1 => 1 end",
+        "match same(f(n)) | 0 => 0 | _ + 1 => 1 end",
+        "match f(n) == 0 | true => 0 | false => 1 end",
+        "match f(n) + n | 0 => 0 | _ + 1 => 1 end",
+        "match (match f(n) | 0 => 0 | _ + 1 => 1 end) | 0 => 0 | _ + 1 => 1 end",
+    ] {
+        f_kept_folded_at_x(control.refused(&[(body, shape)]));
+    }
+}
+
+// A field of the group's own call is read as it stands too: `w(n).v` is no size to read, where unfolding `w(n)` to read it built a record holding another such call, until the process was killed for its memory. The control's field descends on `n`.
+#[test]
+fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
+    control(
+        r#"
+        use /std/{Nat, print}
+
+        struct R: Type { v: Nat }
+        pub let f(n: Nat) -> R => R { v = match n | 0 => 0 | k + 1 => f(k).v end };
+        pub let T(n: Nat) -> Type => match f(n).v | 0 => Nat | _ + 1 => Nat end;
+        pub let x: T(0) = 3;
+
+        print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("match n | 0 => 0 | k + 1 => f(k).v end", "f(f(n).v).v")])
+    .by_elaborator_in("/x", |error| matches!(error, Error::TypeMismatch { .. }))
+    .folding(|folded| folded.definition == global("/f"));
+}
+
+// A group nested in a member's body is graded with its own members and the enclosing group's standing for nothing: `g` matching on its own call, or on a call of `f`, is classified, and `f`, which encloses it, with it, where grading either unfolded the call. The control's `g` descends.
+#[test]
+fn a_group_nested_in_a_member_is_graded_standing_for_nothing() {
+    let control = control(
+        r#"
+        use /std/{Nat, print}
+
+        pub let f(n: Nat) -> Nat =>
+            let g(k: Nat) -> Nat => match k | 0 => 0 | j + 1 => g(j) end;
+            g(n);
+        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
+        pub let x: T(0) = 3;
+
+        print("ok")
+        "#,
+        b"ok",
+    );
+    let body = "match k | 0 => 0 | j + 1 => g(j) end";
+
+    for shape in [
+        "match g(k) | 0 => 0 | _ + 1 => 1 end",
+        "match f(k) | 0 => 0 | _ + 1 => 1 end",
+    ] {
+        f_kept_folded_at_x(control.refused(&[(body, shape)]));
+    }
+}
+
+// A group written in a term the grader reads is one nothing has classified yet, so a size is not read through it: a redex whose body declares a `g` that only calls itself, read as a call's argument or as the scrutinee whose arm makes the call, leaves `f`'s call unread, where reading it unfolded `g`. The control's argument is a redex of the identity, which reads as `k`, below the `n` it matches on.
+#[test]
+fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
+    let control = control(
+        r#"
+        use /std/{Nat, print}
+
+        pub let f(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => f(((x: Nat) => x)(k)) end;
+        pub let T(n: Nat) -> Type => match f(n) | 0 => Nat | _ + 1 => Nat end;
+        pub let x: T(0) = 3;
+
+        print("ok")
+        "#,
+        b"ok",
+    );
+    for (written, looping) in [
+        (
+            "((x: Nat) => x)(k)",
+            "((x: Nat) => let g(j: Nat) -> Nat => g(j); g(x))(k)",
+        ),
+        (
+            "match n |",
+            "match ((x: Nat) => let g(j: Nat) -> Nat => g(j); g(x))(n) |",
+        ),
+    ] {
+        f_kept_folded_at_x(control.refused(&[(written, looping)]));
+    }
 }

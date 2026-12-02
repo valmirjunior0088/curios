@@ -1,6 +1,6 @@
 //! A recursive member is certified only with its group.
 
-use {super::test_support::*, crate::*, curios_common::fill};
+use {super::test_support::*, crate::*, curios_common::fill, curios_core::Totality};
 
 /// `Absurd`, an empty proposition, and `bad : Absurd` the member selection of `rec x : Absurd = ${body}`, closing with `bad`.
 const SELECTION: &str = r#"
@@ -1078,5 +1078,81 @@ fn a_binder_typed_by_a_group_applied_in_its_tail_is_classified() {
     assert!(
         verdicts.iter().all(|verdict| verdict.name.is_none()),
         "{verdicts:?}"
+    );
+}
+
+/// `f` matches on its own call, `w` builds a record from a field of a call of itself at a field of another, `g`, local to `n`'s body, matches on its own call, and `h` matches on a redex whose body declares a `j` that only calls itself.
+const READINGS_OF_AN_UNDECIDED_GROUP: &str = r#"
+struct /R: pub Type { v: #NatType }
+
+#{node = Rec}
+let /f: (n: #NatType) -> #NatType =
+    (n: #NatType) => #{goal = #NatType} match /f(n) | 0 => 0 | k + 1 => 1 end;
+
+#{node = Rec}
+let /w: (n: #NatType) -> #{node = StructType} /R() =
+    (n: #NatType) =>
+        /R { #{field = Struct(/R, 0)} /w(#{field = Struct(/R, 0)} /w(n).0).0 };
+
+let /n: (m: #NatType) -> #NatType =
+    (m: #NatType) =>
+        #{node = Rec}
+        (let g: (k: #NatType) -> #NatType =
+            (k2: #NatType) => #{goal = #NatType} match g(k2) | 0 => 0 | i + 1 => 1 end;
+        g(m));
+
+#{node = Rec}
+let /h: (n: #NatType) -> #NatType =
+    (n: #NatType) =>
+        #{goal = #NatType}
+        match ((x: #NatType) =>
+            #{node = Rec}
+            (let j: (i: #NatType) -> #NatType = (i2: #NatType) => j(i2);
+            j(x)))(n)
+        | 0 => 0
+        | k + 1 => /h(n)
+        end;
+"#;
+
+/// The totality the certifier's walk of [`READINGS_OF_AN_UNDECIDED_GROUP`] files for `name`.
+fn reading_of_an_undecided_group(name: &str) -> Option<Totality> {
+    text_certified(READINGS_OF_AN_UNDECIDED_GROUP)
+        .certification()
+        .totality(&global(name))
+}
+
+// The reading that grades a group leaves a call of it where it stands: `f`'s scrutinee is no size to read, where unfolding the call spent the budget. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_call_of_the_group_graded_is_read_as_it_stands() {
+    assert_eq!(
+        reading_of_an_undecided_group("f"),
+        Some(Totality::Unfounded)
+    );
+}
+
+// A field of the group's own call is read as it stands too: `w(n).v` is no size, where unfolding `w(n)` to read it built a record holding another such call without end. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_field_of_a_call_of_the_group_graded_is_read_as_it_stands() {
+    assert_eq!(
+        reading_of_an_undecided_group("w"),
+        Some(Totality::Unfounded)
+    );
+}
+
+// A group nested in a body is graded standing for nothing as well, and `n`, which encloses `g`, with it. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_group_nested_in_a_member_is_graded_standing_for_nothing() {
+    assert_eq!(
+        reading_of_an_undecided_group("n"),
+        Some(Totality::Unfounded)
+    );
+}
+
+// A group written in a term the grader reads is one nothing has classified yet: `h`'s scrutinee, a redex declaring `j`, is not read, so `h(n)` grades unread, where reading it unfolded `j`. `curios`'s `tests::rules::group` puts the program to the elaborator under this name.
+#[test]
+fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
+    assert_eq!(
+        reading_of_an_undecided_group("h"),
+        Some(Totality::Unfounded)
     );
 }

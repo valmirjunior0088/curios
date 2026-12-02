@@ -22,11 +22,9 @@ pub type Standing = Vec<(Free, Size)>;
 
 /// Whether shape reading may force `term`.
 ///
-/// [`forceable`] answers the two halves every analysis on this seam shares — whether the head could move, and whether the term is closed enough to reduce. This adds totality's own, and it is what bounds the read in place of a step count: **a `rec` head is refused.** The group under analysis is the one whose termination is being decided, and a group already in scope may be legitimately partial — `check_rec_group` demands descent only where a member is erased, so `/std/Json/decode` classifies `Unfounded` and is still defined. Unfolding it can spin, and refusing makes the read stop on its own terms instead of by exhausting the reduction budget.
-///
-/// Measured inert — no load-bearing unfolding in the corpus has a `rec` head — so this is a determinism guarantee rather than a restriction.
+/// [`forceable`] answers the two halves every analysis on this seam shares — whether the head could move, and whether the term is closed enough to reduce. This adds totality's own, and it is what bounds the read in place of a step count: **a term that holds a group is not read.** While a recursion is graded, a group whose totality is undecided stands for nothing: the group graded is opened over names no driver defines ([`open_parts`](super::open_parts)), and so is a group its bodies hold where the walk enters them, but a group written in a term a size is read through is one nothing has classified yet, which forcing the term would unfold, without end where it does not descend. One reached by unfolding a definition descends, since an item that encloses a group that does not descend is filed `Unfounded` and defined with no value, so the read stops on its own terms and never by spending the budget.
 fn readable(term: &Term) -> bool {
-    forceable(term) && !matches!(&**term, Subterm::Rec(_))
+    forceable(term) && !term.has_group()
 }
 
 /// How deep a refinement chain may be expanded.

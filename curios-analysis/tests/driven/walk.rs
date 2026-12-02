@@ -7,7 +7,7 @@ use {
         Declarations, Invert, PositivityRefusal, group_totality, invert_indices,
         positivity_vectors, test_support::*, variance_vectors,
     },
-    curios_cert::Certifier,
+    curios_cert::{Certifier, Error},
     curios_common::{InfixOp, Plicity, Qualifier},
     curios_core::{
         Apply, Argument, Arm, Bang, Carrier, Cases, Field, Free, Global, Guard, InductArm,
@@ -1028,4 +1028,87 @@ fn an_arm_of_another_case_than_its_scrutinee_holds_no_call() {
         totality(&mut certifier, zero(), Term::free_var(&f)),
         Ok(Totality::Unfounded)
     );
+}
+
+/// The verdict a real certifier's walk closes the one-member group `rec f : (n: Nat) -> type_ = (n) => body`, `body` built over `f` and `n`, to.
+fn verdict_of(type_: Term, body: impl FnOnce(&Term, &Term) -> Term) -> Result<Totality, Error> {
+    let mut certifier = certifier();
+    let f = Free::local(1, Some("f"));
+    let n = Free::local(2, Some("n"));
+    let nat = Term::intrinsic(Intrinsic::NatType);
+    let rec = Term::rec(
+        vec![(
+            f,
+            Term::func_type([(n, nat.clone())], type_),
+            Term::func([(n, nat)], body(&Term::free_var(&f), &Term::free_var(&n))),
+        )],
+        Term::free_var(&f),
+    );
+    let Subterm::Rec(block) = &*rec else {
+        panic!("the fixture changed shape");
+    };
+
+    group_totality(&mut certifier, block.group())
+}
+
+/// A group graded stands for nothing: a call of it is a neutral every reading of a size leaves where it stands, so a member whose size is read through its own call is classified, where unfolding the call it reads spent the budget. `f(n)` matched on, and `w(n)`'s field read inside a call of `w`, each grade `Unfounded`; the control descends.
+#[test]
+fn a_member_read_through_its_own_call_is_graded_without_unfolding_it() {
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+    let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
+    let k = Free::local(3, Some("k"));
+
+    let matched = verdict_of(nat(), |f, n| {
+        Term::nat_match(
+            Term::apply(f.clone(), [n.clone()]),
+            nat(),
+            zero(),
+            &k,
+            one(),
+        )
+    });
+    assert_eq!(matched, Ok(Totality::Unfounded));
+
+    let single = Term::tuple_type([(Free::local(6, Some("v")), nat())]);
+    let through_a_field = verdict_of(single, |w, n| {
+        let inner = Term::proj(Term::apply(w.clone(), [n.clone()]), 0);
+        Term::tuple([Term::proj(Term::apply(w.clone(), [inner]), 0)])
+    });
+    assert_eq!(through_a_field, Ok(Totality::Unfounded));
+
+    let descending = verdict_of(nat(), |f, n| {
+        Term::nat_match(
+            n.clone(),
+            nat(),
+            zero(),
+            &k,
+            Term::apply(f.clone(), [Term::free_var(&k)]),
+        )
+    });
+    assert_eq!(descending, Ok(Totality::Total));
+}
+
+/// A group written in a term the walk reads is one nothing has classified yet, so a reading of a size does not read it: `f`'s argument applies a local `g` that only calls itself, and the call grades unread, `Unfounded`, where forcing the argument unfolded `g` until the budget was spent.
+#[test]
+fn a_group_written_in_a_call_argument_is_not_read() {
+    let nat = || Term::intrinsic(Intrinsic::NatType);
+    let g = Free::local(4, Some("g"));
+    let k = Free::local(5, Some("k"));
+
+    let held = verdict_of(nat(), |f, n| {
+        let looping = Term::rec(
+            vec![(
+                g,
+                Term::func_type([(k, nat())], nat()),
+                Term::func(
+                    [(k, nat())],
+                    Term::apply(Term::free_var(&g), [Term::free_var(&k)]),
+                ),
+            )],
+            Term::apply(Term::free_var(&g), [n.clone()]),
+        );
+        Term::apply(f.clone(), [looping])
+    });
+    assert_eq!(held, Ok(Totality::Unfounded));
 }

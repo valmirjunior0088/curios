@@ -50,7 +50,7 @@ use {
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Arity, Bound, CallMatrix, Carrier, Cases, Field, FieldApplications,
-        Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many, Match, One,
+        Foreign, Free, Func, FuncType, Global, InductType, Intrinsic, Many, Match, Names, One,
         PartApplications, Probe, Proj, RecGroup, Scope, Size, Struct, StructType, Subterm,
         Telescope, Term, Totality, Tuple, TupleType, Two, Variant,
     },
@@ -66,18 +66,25 @@ use {
 /// This is the whole of size-change termination as the elaborator applies it: collect one matrix per call site, close them under composition, and demand a decrease on the diagonal of every idempotent result — [`decide`]. A group with no recursive call at all closes to nothing and is accepted, which is how the prelude's call-free `; ih` folds pass — their recursion is the intrinsic eliminator's, already structural by construction.
 pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Totality, D::Error> {
     curios_tracing::profile!("group_totality");
-    let Opened { parts, stored, .. } = open_parts(driver, group);
+    let Opened {
+        parts,
+        stored,
+        members,
+        ..
+    } = open_parts(driver, group);
     let shapes = parts
         .iter()
         .map(|part| part.shape.clone())
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect();
+    let named = Names::new(members.iter().copied());
 
     let mut calls = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let mut walk = Walk {
             driver,
-            group: Some(group),
+            members: &members,
+            named: &named,
             stored: &stored,
             parts: &shapes,
             arities: &arities,
@@ -85,7 +92,6 @@ pub fn group_totality<D: Driver>(driver: &mut D, group: &RecGroup) -> Result<Tot
             params: &part.params,
             types: &part.types,
             context: SizeContext::default(),
-            entered: Vec::new(),
             walked: HashMap::new(),
             calls: Vec::new(),
             tracked: None,
@@ -108,8 +114,13 @@ pub fn group_applications<D: Driver>(
     group: &RecGroup,
 ) -> Result<Vec<Applications>, D::Error> {
     curios_tracing::profile!("group_applications");
-    let Opened { parts, stored, .. } = open_parts(driver, group);
-    summaries(driver, Some(group), parts, &stored, group.length())
+    let Opened {
+        parts,
+        stored,
+        members,
+        ..
+    } = open_parts(driver, group);
+    summaries(driver, &members, parts, &stored)
 }
 
 /// How a definition that is no recursive group applies its parameters, as [`group_applications`] reads a member's: `None` where it states nothing of any parameter ([`Applications::states_nothing`]), and where no parameter of its leading lambdas is of a type that is applied or projected, whose body is not walked.
@@ -121,33 +132,34 @@ pub fn definition_applications<D: Driver>(
     let Some(parts) = open_definition(driver, body)? else {
         return Ok(None);
     };
-    let applications = summaries(driver, None, parts, &[], 1)?;
+    let applications = summaries(driver, &[], parts, &[])?;
     Ok(applications
         .into_iter()
         .next()
         .filter(|applications| !applications.states_nothing()))
 }
 
-/// The summaries of `members` members whose parts are `parts` and whose fields store what `stored` says, walked as parts of `group` where there is one, and as parts of no group otherwise ([`group_applications`]).
+/// The summaries of the members whose parts are `parts` and whose fields store what `stored` says, walked as parts of the group whose members stand for `members` where there is one, and as parts of the lone member of no group where `members` is empty ([`group_applications`]).
 fn summaries<D: Driver>(
     driver: &mut D,
-    group: Option<&RecGroup>,
+    members: &[Free],
     parts: Vec<Part>,
     stored: &[Stored],
-    members: usize,
 ) -> Result<Vec<Applications>, D::Error> {
     let shapes = parts
         .iter()
         .map(|part| part.shape.clone())
         .collect::<Vec<_>>();
     let arities = shapes.iter().map(|shape| shape.arity).collect::<Vec<_>>();
+    let named = Names::new(members.iter().copied());
 
     let mut calls = Vec::new();
     let mut uses = Vec::new();
     for (index, part) in parts.iter().enumerate() {
         let mut walk = Walk {
             driver,
-            group,
+            members,
+            named: &named,
             stored,
             parts: &shapes,
             arities: &arities,
@@ -155,7 +167,6 @@ fn summaries<D: Driver>(
             params: &part.params,
             types: &part.types,
             context: SizeContext::default(),
-            entered: Vec::new(),
             walked: HashMap::new(),
             calls: Vec::new(),
             tracked: Some(Tracked::new(arities[index])),
@@ -174,7 +185,13 @@ fn summaries<D: Driver>(
         .collect::<Vec<_>>();
     let closed = close(calls);
 
-    Ok((0..members)
+    // Every member has a part, its leading lambdas, so the members are counted off the parts.
+    let count = shapes
+        .iter()
+        .map(|shape| shape.member + 1)
+        .max()
+        .unwrap_or(0);
+    Ok((0..count)
         .map(|member| {
             let summaries = member_parts(&shapes, member)
                 .map(|part| {
@@ -319,8 +336,10 @@ pub fn decide(calls: Vec<Call>) -> Totality {
 /// One member body's traversal: it finds the recursive calls, and has [`grade()`] grade each under the context its arms built.
 struct Walk<'a, D: Driver> {
     driver: &'a mut D,
-    /// The group whose members the walk reads as callees, and none where it walks a definition that is no group, whose calls are all of other declarations.
-    group: Option<&'a RecGroup>,
+    /// The names the group's members stand for, which the walk reads as its callees, and none where it walks a definition that is no group, whose calls are all of other declarations ([`open_parts`]).
+    members: &'a [Free],
+    /// The same names, as a term's cache of what it mentions is asked them.
+    named: &'a Names,
     /// The fields of the group's records that store a member.
     stored: &'a [Stored],
     /// The group's parts, which a call's path is read against ([`part_calls`]).
@@ -334,8 +353,6 @@ struct Walk<'a, D: Driver> {
     types: &'a [Term],
     /// What the arms enclosing the position being walked have established, entered on the way into an arm and left on the way out.
     context: SizeContext,
-    /// The nested groups whose bodies the walk is currently inside, entered and left with them. A group reached from within itself would regenerate its own bodies without end, since every member reference materializes as a projection carrying the whole group.
-    entered: Vec<RecGroup>,
     /// The `let` values the walk is past, in a later binding of their `let` or in its tail, each walked where its `let` binds it, and how many `let`s bind each. The walk reads a later binding and the tail with each binder standing for its value, so they hold a copy at every use; a copy is the value's calls again, with the same arguments, and what held where the `let` binds it still holds wherever one stands. So the matrix graded at the binding describes every copy, and a copy is passed over. Scoped to the `let`: past it the same term is another position, read under what holds there.
     walked: HashMap<Term, usize>,
     calls: Vec<Call>,
@@ -390,10 +407,9 @@ impl<D: Driver> Walk<'_, D> {
         self.tracked.is_some() && self.params.iter().any(|param| term.mentions_free(param))
     }
 
-    /// The member of the group walked that `term` names, where it names one: a projection of any other group names none, and so does every term where no group is walked.
+    /// The member of the group walked that `term` is, where it is one: the name the member stands for, never a projection of a group, the walked one standing for its names alone.
     fn member(&self, term: &Term) -> Option<usize> {
-        let (group, member) = term.as_rec_proj()?;
-        (Some(group) == self.group).then_some(member)
+        member_named(self.members, term)
     }
 
     /// Record an application of the parameter at `position` to `arguments`, or of its field at `path`, graded against the member's parameters under what the enclosing arms established.
@@ -837,10 +853,7 @@ impl<D: Driver> Walk<'_, D> {
             self.hand_stored(&stored[place]);
         }
 
-        assert!(
-            self.context.is_balanced() && self.entered.is_empty(),
-            "the walk left a scope open"
-        );
+        assert!(self.context.is_balanced(), "the walk left a scope open");
         Ok(())
     }
 
@@ -1103,12 +1116,23 @@ impl<D: Driver> Walk<'_, D> {
     }
 
     fn step(&mut self, term: &Term) -> Result<(), D::Error> {
-        // A call is a member reference, so a term that holds no group holds no call, and what an arm inside it establishes is scoped to that arm: there is nothing in it for the walk to find or to carry out. Asked of the node's own cache, so a value a `let` puts at every use costs one question each. And a `let`'s value walked where it is bound is passed over in the tail — see `walked`.
-        if (!term.has_group() && !self.names_tracked(term)) || self.walked.contains_key(term) {
+        // A call is a member reference, a member's name ([`open_parts`]) or reached through a group nested in the term, so a term that names no member and holds no group holds no call, and what an arm inside it establishes is scoped to that arm: there is nothing in it for the walk to find or to carry out. Asked of the node's own caches, so a value a `let` puts at every use costs one question each. And a `let`'s value walked where it is bound is passed over in the tail — see `walked`.
+        if (!term.has_group() && !term.mentions_any(self.named) && !self.names_tracked(term))
+            || self.walked.contains_key(term)
+        {
             return Ok(());
         }
 
         match &**term {
+            // A member reference at the head of a spine is a call with those arguments; anywhere else it is a call of each of its parts the analysis cannot grade, which an all-unknown matrix records faithfully ([`part_calls`]) — save where it is handed to a definition that applies it as its summary states, which the application arm below grades through each application.
+            Subterm::Var(_) if self.member(term).is_some() => {
+                let index = self.member(term).expect("a member");
+                for (part, given) in part_calls(self.parts, index, &[]) {
+                    self.call(part, &given)?;
+                }
+                Ok(())
+            }
+
             // A parameter named where nothing above took it as an application's head or handed it on is a use the walk does not follow.
             Subterm::Var(var) => {
                 self.escaped(var.as_free());
@@ -1117,15 +1141,6 @@ impl<D: Driver> Walk<'_, D> {
 
             // Nothing here can contain a call.
             Subterm::Sort(_) | Subterm::Instance(_) | Subterm::Metavar(_) => Ok(()),
-
-            // A member reference at the head of a spine is a call with those arguments; anywhere else it is a call of each of its parts the analysis cannot grade, which an all-unknown matrix records faithfully ([`part_calls`]) — save where it is handed to a definition that applies it as its summary states, which the application arm below grades through each application. The guard names *this* group alone: a projection of any other group is that group's only appearance in the term, so it falls through to the general `rec` arm and its bodies are walked like any nested group's.
-            Subterm::Rec(_) if self.member(term).is_some() => {
-                let index = self.member(term).expect("a member");
-                for (part, given) in part_calls(self.parts, index, &[]) {
-                    self.call(part, &given)?;
-                }
-                Ok(())
-            }
 
             // A call is read off its path: a member of this group, its own arguments, a field of the record its leading lambdas answer, the field's arguments — the parts it reaches ([`part_calls`]) are the callees.
             Subterm::Apply(apply) => {
@@ -1294,7 +1309,7 @@ impl<D: Driver> Walk<'_, D> {
             Subterm::Let(block) => {
                 let (bindings, tail) = (block.bindings(), block.tail());
                 let mut values: Vec<Term> = Vec::with_capacity(bindings.len());
-                // Only a value that holds a group, or names a parameter a summarizing walk keeps a record of, is worth remembering: the rest are passed over as they stand. A copy of one names the parameter again with the same arguments, applied or used otherwise where the `let` binds it. Counted, since two `let`s may bind one term and the inner one leaves first.
+                // Only a value that names a member or holds a group, or names a parameter a summarizing walk keeps a record of, is worth remembering: the rest are passed over as they stand. A copy of one names the parameter again with the same arguments, applied or used otherwise where the `let` binds it. Counted, since two `let`s may bind one term and the inner one leaves first.
                 let mut remembered: Vec<Term> = Vec::new();
                 let mut walked = Ok(());
                 for binding in bindings {
@@ -1305,7 +1320,10 @@ impl<D: Driver> Walk<'_, D> {
                     if walked.is_err() {
                         break;
                     }
-                    if value.has_group() || self.names_tracked(&value) {
+                    if value.has_group()
+                        || value.mentions_any(self.named)
+                        || self.names_tracked(&value)
+                    {
                         *self.walked.entry(value.clone()).or_default() += 1;
                         remembered.push(value.clone());
                     }
@@ -1329,16 +1347,15 @@ impl<D: Driver> Walk<'_, D> {
 
             // An inner group is classified on its own, but its bodies may still call *this* group, and such a call is a real edge of this group's call graph.
             //
-            // `entered` is what keeps the descent finite. `RecGroup::member_body` materializes every member reference as a projection carrying the whole group, so a group reached from inside its own bodies would regenerate them without end — which is why a projection of *this* group is answered above rather than descended into, and why any other group is walked at most once per path. It is entered and left around the bodies, so a group met twice in sibling positions is still walked under each one's refinements.
+            // Its bodies are opened over a fresh name for each of its members, as this group's are ([`open_parts`]): a reading of a size in them leaves the inner group's calls where they stand, so grading this group unfolds no group whose bodies it reads. A body is a part of its group and so never holds it, and the walk of one meets the group nowhere: a group met twice is met in sibling positions, and walked under each one's refinements.
             Subterm::Rec(block) => {
                 let (group, tail) = (block.group(), block.tail());
-                if !self.entered.contains(group) {
-                    self.entered.push(group.clone());
-                    // One body at a time: each materializes a projection carrying the whole group, so holding them together would hold every member at once.
-                    for index in 0..group.length() {
-                        self.walk_term(&group.member_body(index))?;
-                    }
-                    self.entered.pop();
+                let standing = (0..group.length())
+                    .map(|_| Term::free_var(&self.driver.fresh(None)))
+                    .collect::<Vec<_>>();
+                let refs = standing.iter().collect::<Vec<_>>();
+                for member in group.iter() {
+                    self.walk_term(&member.body.open(&refs))?;
                 }
                 self.open_many_walk(tail)
             }

@@ -5,28 +5,17 @@ use {
     crate::totality::*,
     curios_common::Qualifier,
     curios_core::{
-        Applications, Atom, CallMatrix, Free, Global, Intrinsic, PartApplications, Size, Subterm,
-        Term,
+        Applications, Atom, CallMatrix, Free, Global, Intrinsic, Names, PartApplications, Size,
+        Subterm, Term,
     },
     curios_num::Binary,
 };
 
-/// A member `f : Nat` whose body is itself, for the probes below to call: the group, and a call of its one member at `argument`.
-fn member(argument: Term) -> (RecGroup, Term) {
+/// The one member of a group being graded, for the probes below to call: the name it stands for while the group is graded, and a call of it at `argument`.
+fn member(argument: Term) -> (Free, Term) {
     let f = Free::local(1, Some("f"));
-    let rec = Term::rec(
-        vec![(f, Term::intrinsic(Intrinsic::NatType), Term::free_var(&f))],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
 
-    (
-        group.clone(),
-        Term::apply(Term::rec_proj(group.clone(), 0), [argument]),
-    )
+    (f, Term::apply(Term::free_var(&f), [argument]))
 }
 
 /// A ring of members, each calling the next on its one parameter with a strict descent: its closure holds one call for every ordered pair of them.
@@ -51,20 +40,22 @@ fn permuted(to: [usize; 8]) -> CallMatrix {
 /// Far past the depth an unguarded recursion survives on the default test-thread stack, so a walk that stops growing its stack aborts the process rather than merely running long.
 const DEEP: usize = 100_000;
 
-/// How many calls a walk of `body` records for the one member of `group`, whose parameter is `n`.
-fn calls_in(group: &RecGroup, n: Free, body: &Term) -> usize {
-    graded_in(group, n, body).len()
+/// How many calls a walk of `body` records for the one member `f` of a group, whose parameter is `n`.
+fn calls_in(f: Free, n: Free, body: &Term) -> usize {
+    graded_in(f, n, body).len()
 }
 
-/// The calls a walk of `body` records for the one member of `group`, whose parameter is `n`, each as it was graded.
-fn graded_in(group: &RecGroup, n: Free, body: &Term) -> Vec<Call> {
+/// The calls a walk of `body` records for the one member `f` of a group, whose parameter is `n`, each as it was graded.
+fn graded_in(f: Free, n: Free, body: &Term) -> Vec<Call> {
     let mut certifier = Unreducing::default();
     let params = [n];
     let parts = one_part();
     let arities = vec![1];
+    let named = Names::new([f]);
     let mut walk = Walk {
         driver: &mut certifier,
-        group: Some(group),
+        members: &[f],
+        named: &named,
         stored: &[],
         parts: &parts,
         arities: &arities,
@@ -72,7 +63,6 @@ fn graded_in(group: &RecGroup, n: Free, body: &Term) -> Vec<Call> {
         params: &params,
         types: &[],
         context: SizeContext::default(),
-        entered: Vec::new(),
         walked: HashMap::new(),
         calls: Vec::new(),
         tracked: None,
@@ -246,18 +236,8 @@ fn a_peeled_prefix_keeps_its_binder_tail() {
 fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     // `(((… f(n) …)))`: a program-generated tuple nest, the mild sibling of a packed literal — bounded by the size of the source that spelled it rather than by a value, and unbounded by anything the walk controls. The nest is inert to the size order (no arm, no refinement, nothing to force), so what it measures is the traversal's own depth, and the graded call at the bottom is the evidence the walk arrived there.
     let mut certifier = Unreducing::default();
-    let f = Free::local(1, Some("f"));
-    let rec = Term::rec(
-        vec![(f, Term::intrinsic(Intrinsic::NatType), Term::free_var(&f))],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
-
     let n = Free::local(2, Some("n"));
-    let mut body = Term::apply(Term::rec_proj(group.clone(), 0), [Term::free_var(&n)]);
+    let (f, mut body) = member(Term::free_var(&n));
     for _ in 0..DEEP {
         body = Term::tuple([body]);
     }
@@ -265,9 +245,11 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
     let params = [n];
     let parts = one_part();
     let arities = vec![1];
+    let named = Names::new([f]);
     let mut walk = Walk {
         driver: &mut certifier,
-        group: Some(group),
+        members: &[f],
+        named: &named,
         stored: &[],
         parts: &parts,
         arities: &arities,
@@ -275,7 +257,6 @@ fn a_body_nested_deeper_than_an_unguarded_recursion_survives_is_walked() {
         params: &params,
         types: &[],
         context: SizeContext::default(),
-        entered: Vec::new(),
         walked: HashMap::new(),
         calls: Vec::new(),
         tracked: None,
@@ -334,14 +315,14 @@ fn an_application_of_a_constructor_payload_grades_below_the_constructor() {
 #[test]
 fn a_tower_that_holds_no_call_is_passed_over() {
     let n = Free::local(2, Some("n"));
-    let (group, call) = member(Term::free_var(&n));
+    let (f, call) = member(Term::free_var(&n));
     let body = tower(
         Term::free_var(&n),
         |before| Term::tuple([before.clone(), before]),
         |last| Term::tuple([last, call]),
     );
 
-    assert_eq!(calls_in(&group, n, &body), 1);
+    assert_eq!(calls_in(f, n, &body), 1);
 }
 
 /// A tower whose every line calls the member is walked once per line: a value is walked where its `let` binds it, and a copy of it the tail holds is passed over, its calls being the ones already recorded graded under a context that only grew.
@@ -350,7 +331,7 @@ fn a_tower_that_holds_no_call_is_passed_over() {
 #[test]
 fn a_value_walked_where_it_is_bound_is_passed_over_in_the_tail() {
     let n = Free::local(2, Some("n"));
-    let (group, call) = member(Term::free_var(&n));
+    let (f, call) = member(Term::free_var(&n));
     let Subterm::Apply(apply) = &*call else {
         panic!("the fixture changed shape");
     };
@@ -361,7 +342,7 @@ fn a_value_walked_where_it_is_bound_is_passed_over_in_the_tail() {
         |last| last,
     );
 
-    assert_eq!(calls_in(&group, n, &body), 61);
+    assert_eq!(calls_in(f, n, &body), 61);
 }
 
 /// A tower handed whole to the member is read in its size. The call's argument is graded as a shape, and sixty lines each pairing the one before with itself are a graph of sixty nodes whose tree has 2⁶⁰ leaves: a reader that remembers each term's shape, and a shape that shares what it holds, read a line for a line.
@@ -370,7 +351,7 @@ fn a_value_walked_where_it_is_bound_is_passed_over_in_the_tail() {
 #[test]
 fn a_tower_handed_to_the_member_is_read_in_its_size() {
     let n = Free::local(2, Some("n"));
-    let (group, call) = member(Term::free_var(&n));
+    let (f, call) = member(Term::free_var(&n));
     let Subterm::Apply(apply) = &*call else {
         panic!("the fixture changed shape");
     };
@@ -381,7 +362,7 @@ fn a_tower_handed_to_the_member_is_read_in_its_size() {
         |last| Term::apply(head.clone(), [last]),
     );
 
-    assert_eq!(calls_in(&group, n, &body), 1);
+    assert_eq!(calls_in(f, n, &body), 1);
 }
 
 /// A call in a `let`'s value reads the bindings before it, as one in its tail does. `let same = n; let r = f(same); r` hands the member its own parameter, so the call is graded `Same`; a value walked as it is stored names the binding before it by a position nothing stands at, and the call reads as unrelated to every parameter.
@@ -393,14 +374,14 @@ fn a_call_in_a_lets_value_reads_the_bindings_before_it() {
     let same = Free::local(3, Some("same"));
     let r = Free::local(4, Some("r"));
     let nat = Term::intrinsic(Intrinsic::NatType);
-    let (group, _) = member(Term::free_var(&n));
-    let call = Term::apply(Term::rec_proj(group.clone(), 0), [Term::free_var(&same)]);
+    let (f, _) = member(Term::free_var(&n));
+    let call = Term::apply(Term::free_var(&f), [Term::free_var(&same)]);
     let body = Term::let_block(
         vec![(same, nat.clone(), Term::free_var(&n)), (r, nat, call)],
         Term::free_var(&r),
     );
 
-    let calls = graded_in(&group, n, &body);
+    let calls = graded_in(f, n, &body);
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].matrix.entry(0, 0), Size::Same);
 }
@@ -414,7 +395,7 @@ fn a_walked_value_is_forgotten_past_its_tail() {
     let b = Free::local(3, Some("b"));
     let x = Free::local(4, Some("x"));
     let nat = Term::intrinsic(Intrinsic::NatType);
-    let (group, call) = member(Term::free_var(&n));
+    let (f, call) = member(Term::free_var(&n));
     // The call three times: bound by a `let` in one arm, alone in the other, and again after the match — the last so that the fixture does not rest on which arm is walked first.
     let body = Term::tuple([
         Term::bool_match(
@@ -426,7 +407,7 @@ fn a_walked_value_is_forgotten_past_its_tail() {
         call,
     ]);
 
-    assert_eq!(calls_in(&group, n, &body), 3);
+    assert_eq!(calls_in(f, n, &body), 3);
 }
 
 /// `hold(g)`, as the summary filed of it states it: its leading lambdas apply `g` nowhere, and the field lambda its record holds at slot `0` applies `g` at its own argument `k`, which stands where `k` does.
@@ -465,19 +446,6 @@ fn holding_parts(arity: usize) -> Vec<PartShape> {
 fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_parts() {
     let m = Free::local(1, Some("m"));
     let n = Free::local(2, Some("n"));
-    let nat = || Term::intrinsic(Intrinsic::NatType);
-    let rec = Term::rec(
-        vec![(
-            m,
-            Term::func_type([(n, nat())], nat()),
-            Term::func([(n, nat())], Term::free_var(&n)),
-        )],
-        Term::free_var(&m),
-    );
-    let Subterm::Rec(block) = &*rec else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
     let (callee, applications) = hold();
     let mut driver = Unreducing {
         filed: vec![(callee, applications)],
@@ -486,9 +454,11 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
     let parts = holding_parts(1);
     let arities = parts.iter().map(|part| part.arity).collect::<Vec<_>>();
     let params = [n];
+    let named = Names::new([m]);
     let mut walk = Walk {
         driver: &mut driver,
-        group: Some(group),
+        members: &[m],
+        named: &named,
         stored: &[],
         parts: &parts,
         arities: &arities,
@@ -496,7 +466,6 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         params: &params,
         types: &[],
         context: SizeContext::default(),
-        entered: Vec::new(),
         walked: HashMap::new(),
         calls: Vec::new(),
         tracked: None,
@@ -506,7 +475,7 @@ fn a_member_named_bare_handed_to_a_definition_held_at_its_field_is_a_call_of_eac
         params: params.to_vec(),
         types: Vec::new(),
         runs: Vec::new(),
-        answers: vec![(callee, vec![Term::rec_proj(group.clone(), 0)])],
+        answers: vec![(callee, vec![Term::free_var(&m)])],
         held: None,
         stores: Vec::new(),
         stored: None,
@@ -568,7 +537,7 @@ fn a_lambda_handed_to_a_definition_held_at_a_field_is_walked_as_it_stands() {
         },
     ];
 
-    let Ok(summaries) = summaries(&mut driver, None, parts, &[], 1);
+    let Ok(summaries) = summaries(&mut driver, &[], parts, &[]);
     let applied = summaries[0]
         .part(&[])
         .and_then(|leading| leading.of(1))
@@ -608,7 +577,7 @@ fn applying(count: usize) -> Applications {
         part(vec![0], [vec![f], own].concat(), applications),
     ];
 
-    let Ok(mut summaries) = summaries(&mut Unreducing::default(), None, parts, &[], 1);
+    let Ok(mut summaries) = summaries(&mut Unreducing::default(), &[], parts, &[]);
     summaries.remove(0)
 }
 

@@ -343,13 +343,10 @@ struct Named {
     projected: Vec<usize>,
 }
 
-/// `term` as a [`Named`] member of `group`, where it is one.
-fn named_member(group: &RecGroup, term: &Term) -> Option<Named> {
+/// `term` as a [`Named`] member of the group whose members stand for `members`, where it is one.
+fn named_member(members: &[Free], term: &Term) -> Option<Named> {
     let (root, steps) = call_path(term);
-    let (named, member) = root.as_rec_proj()?;
-    if named != group {
-        return None;
-    }
+    let member = member_named(members, &root)?;
     let lists = steps
         .iter()
         .take_while(|step| matches!(step, Segment::Arguments(_)))
@@ -386,18 +383,35 @@ fn leading_lambdas(body: &Term) -> usize {
     count
 }
 
+/// The member of the group whose members stand for `members` that `term` is, where it is one.
+pub(super) fn member_named(members: &[Free], term: &Term) -> Option<usize> {
+    let Subterm::Var(var) = &**term else {
+        return None;
+    };
+    let name = var.as_free()?;
+    members.iter().position(|member| member == name)
+}
+
 /// The parts of `group`, in the order both checkers number them: each member's leading lambdas, then the fields of the record under them, depth first, and after them the parts each field that stores a member makes ([`Opening::store`]).
+///
+/// **The group stands for nothing while it is graded.** Each member's body is opened over a fresh name for each member, which no driver defines, so a call of the group is a neutral every reading leaves as it stands: the reading that decides whether the group terminates unfolds none of it, as both checkers unfold a member only once its turn finds it known to terminate. Opened over the group's own projections, a call would be unfolded wherever a size is read through it, without end where its value turns on itself.
 pub(super) fn open_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> Opened {
+    let members = (0..group.length())
+        .map(|_| driver.fresh(None))
+        .collect::<Vec<_>>();
+    let standing = members.iter().map(Term::free_var).collect::<Vec<_>>();
+    let refs = standing.iter().collect::<Vec<_>>();
     let mut opening = Opening::default();
     let mut lists = Vec::with_capacity(group.length());
-    for member in 0..group.length() {
-        let body = group.member_body(member);
+    for (member, scopes) in group.iter().enumerate() {
+        let body = scopes.body.open(&refs);
         lists.push(leading_lambdas(&body));
         let (params, types, body) = peel(driver, body);
-        opening.member(driver, Some(group), member, params, types, &body);
+        opening.member(driver, &members, member, params, types, &body);
     }
     opening.store(driver, &lists);
-    let opened = opening.opened;
+    let mut opened = opening.opened;
+    opened.members = members;
     curios_tracing::sample!("totality::parts", opened.parts.len());
     opened
 }
@@ -422,7 +436,7 @@ pub(super) fn open_definition<D: Driver>(
         return Ok(None);
     }
     let mut opening = Opening::default();
-    opening.member(driver, None, 0, params, types, &body);
+    opening.member(driver, &[], 0, params, types, &body);
     let parts = opening.opened.parts;
     curios_tracing::sample!("totality::parts", parts.len());
     Ok(Some(parts))
@@ -434,6 +448,7 @@ pub fn group_parts<D: Driver>(driver: &mut D, group: &RecGroup) -> GroupParts {
         parts,
         held,
         stored,
+        ..
     } = open_parts(driver, group);
     GroupParts {
         shapes: parts.into_iter().map(|part| part.shape).collect(),
@@ -476,6 +491,8 @@ pub(super) struct Opened {
     pub held: Vec<FieldPlace>,
     /// Each field that stores a member of the group.
     pub stored: Vec<Stored>,
+    /// The names the group's members stand for in its parts, one a member, none for a definition that is no group.
+    pub members: Vec<Free>,
 }
 
 /// What opens the parts of a group or of a definition: those opened so far, and the fields met that name a member, which [`Opening::store`] reads once every member's parts are.
@@ -486,11 +503,11 @@ struct Opening {
 }
 
 impl Opening {
-    /// Push member `member`'s parts: its leading lambdas, binding `params`, and the fields of the record `body`, under them, answers.
+    /// Push member `member`'s parts: its leading lambdas, binding `params`, and the fields of the record `body`, under them, answers, the group's members standing for `members` in it.
     fn member<D: Driver>(
         &mut self,
         driver: &mut D,
-        group: Option<&RecGroup>,
+        members: &[Free],
         member: usize,
         params: Vec<Free>,
         types: Vec<Term>,
@@ -511,14 +528,14 @@ impl Opening {
             stores: Vec::new(),
             stored: None,
         });
-        self.record(driver, group, owner, &[], body);
+        self.record(driver, members, owner, &[], body);
     }
 
-    /// Hand part `owner`, a member's leading lambdas, what `body`, at `path` in what they answer, runs where that part is called: itself, unless it is a record literal, whose parameters and fields that are no part it runs, each field that is a lambda pushed as a part, each that is a record literal followed in turn, and each that holds a definition applied to every argument its leading lambdas take answered held, that definition's parts pushed as parts under the field ([`held_application`]). A field that names a member of `group` is left to [`Opening::store`], which every member's parts come before.
+    /// Hand part `owner`, a member's leading lambdas, what `body`, at `path` in what they answer, runs where that part is called: itself, unless it is a record literal, whose parameters and fields that are no part it runs, each field that is a lambda pushed as a part, each that is a record literal followed in turn, and each that holds a definition applied to every argument its leading lambdas take answered held, that definition's parts pushed as parts under the field ([`held_application`]). A field that names a member, one of `members`, is left to [`Opening::store`], which every member's parts come before.
     fn record<D: Driver>(
         &mut self,
         driver: &mut D,
-        group: Option<&RecGroup>,
+        members: &[Free],
         owner: usize,
         path: &[usize],
         body: &Term,
@@ -544,10 +561,10 @@ impl Opening {
                     self.push_under(owner, at, params, vec![inner], None);
                 }
                 Subterm::Struct(_) | Subterm::Tuple(_) => {
-                    self.record(driver, group, owner, &at, field)
+                    self.record(driver, members, owner, &at, field)
                 }
                 _ => {
-                    if let Some(named) = group.and_then(|group| named_member(group, field)) {
+                    if let Some(named) = named_member(members, field) {
                         self.naming.push(Naming {
                             owner,
                             path: at,
