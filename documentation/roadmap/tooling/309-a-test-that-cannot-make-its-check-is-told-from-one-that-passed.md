@@ -1,6 +1,6 @@
 # A test that cannot make its check is told from one that passed
 
-**Not refined yet.** A test that finds its machine lacks what it needs can only fail, which blames what it checks, or pass, having checked nothing. How a test says it could not make its check, what that outcome is called and what a run that holds one answers have no design, and none is drawn here: this is blocked on cases met in practice, a few tests whose author would have left one unrun, for a design to be drawn from, and none is met yet. What follows is what the tree shows and what peers do, and no part of a design.
+**Not refined yet.** A test is what its author describes, and its runner reports what that description did: nothing is wrong with how a test ends today. What an author has no word for is a test that could not make its check. One that finds its machine lacks what it needs ends as its author wrote it, failing or passing, and whoever reads the run cannot tell it from one that checked. How a test says it could not make its check, what that outcome is called and what a run that holds one answers have no design, and none is drawn here: this is blocked on cases met in practice, a few tests whose author would have left one unrun, for a design to be drawn from, and none is met yet. What follows is what the tree shows and what peers do, and no part of a design.
 
 ## What is missing today
 

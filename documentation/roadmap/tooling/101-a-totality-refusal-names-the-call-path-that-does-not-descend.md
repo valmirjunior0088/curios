@@ -1,12 +1,16 @@
 # A totality refusal names the call path that does not descend
 
-**Not refined yet.** A definition refused as not known to terminate is named, and the call path that closes to no descent is not: `let spin(n: Nat) -> True => spin(n)` reads "a proof in `spin` reaches `spin`, which is not known to terminate", its caret on the call, and nothing says that `n` is handed on unchanged, or which of a group's calls compose to the path that repeats. A report is read to be acted on ([A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md)), and the action here is changing that path. It waits on how the path reaches the refusal.
+**Not refined yet.** This is a wart on a critical path: whoever writes a proof by recursion meets this refusal, and it names the definition reached and not the call path that closes to no descent. `let spin(n: Nat) -> True => spin(n)` reads "a proof in `spin` reaches `spin`, which is not known to terminate", its caret on the call, and nothing says that `n` is handed on unchanged, or which of a group's calls compose to the path that repeats. A report is read to be acted on ([A diagnostic spells what its reader can write](../../design/tooling/a-diagnostic-spells-what-its-reader-can-write.md)), and the action here is changing that path.
+
+**Its next step is a design, put to the user before any of it is built**: how the path reaches the refusal, of the ways *Open* names.
 
 ## What is wrong today
 
 - `decide` (`curios-analysis/src/totality.rs`) folds a group's calls into `Totality::Unfounded` alone: the closure (`close`, `curios-analysis/src/totality/matrix.rs`) composes each `Call`, a caller, a callee and a matrix, with no record of the sites a composite is made of, so the idempotent call that fails to descend is found and dropped.
 - The elaborator's refusal (`curios-elab/src/error/display.rs`) names the definition reached and stands at a read of it.
 - Its refusal of a conversion stuck on a read through a group's member whose turn found it not known to terminate, `MemberNotKnownToTerminate` (`curios-elab/src/error.rs`, "read through a member not known to terminate", landed in `f272d26c4`), names that member and notes its declaration, and names no call path either.
+- Probed at `71596023d`: a pair in which `ping(n, m)` calls `pong(m, n)` and `pong` calls `ping` in each of its two arms is refused once, at `ping`'s call of `pong`, in the words above, with neither of `pong`'s calls shown; and `swap(a, b)`, which calls `swap(b, k + 2)` where `a` is `k + 1`, reads as `spin` does. No line of the three says what would make the definition known to terminate.
+- Lean prints, for a recursion it cannot show to end, how each measure relates at each recursive call, `<`, `≤`, `=` or `?` ([Recursive definitions in Lean](https://blog.lean-lang.org/blog/2024-1-11-recursive-definitions-in-lean)).
 
 ## Goal
 

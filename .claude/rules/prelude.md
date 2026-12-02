@@ -13,3 +13,4 @@ paths:
 - `cargo tree -p curios-prelude --edges normal,build` contains neither `curios-emit` nor `curios-wasm`: a build script reaching the emitter would re-elaborate the library on every emitter edit.
 - A name the compiler emits is filled into the `SyntaxRegistry` from `curios-module/src/registry.rs`; fill it there only when Rust emits it.
 - A `/sys` roster entry states its name, its parameters' names and its node; its types are read off `Intrinsic::signature`, so an operation is typed in `curios-core` and nowhere in the prelude's crates.
+- A change to `/std`'s sources also reaches `curios-pipeline`'s `standard::tests`, which `curios test` does not run: every declaration of the library held to its record and its answers, and every `let` read back as a report prints it, the ones the translation is known to decline listed there under their reason.

@@ -1,6 +1,6 @@
 # Bytes are compressed and expanded by DEFLATE
 
-**Not refined yet.** It waits on [Bytes are written as text and digested](300-bytes-are-written-as-text-and-digested.md)'s CRC-32, which gzip's trailer carries. RFC 1951's DEFLATE inside RFC 1952's gzip is HTTP's universal content coding and the wrapper of every `.gz` and `.tar.gz` a program downloads; a reply sent `Content-Encoding: gzip`, or a compressed file, is bytes no `/std` reader opens.
+**Not refined yet.** It waits on [Bytes are digested](308-bytes-are-digested.md)'s CRC-32, which gzip's trailer carries. RFC 1951's DEFLATE inside RFC 1952's gzip is HTTP's universal content coding and the wrapper of every `.gz` and `.tar.gz` a program downloads; a reply sent `Content-Encoding: gzip`, or a compressed file, is bytes no `/std` reader opens.
 
 ## What it reserves
 
