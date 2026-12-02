@@ -3396,7 +3396,6 @@ name = "xtask"
 version = "0.17.0"
 dependencies = [
  "clap",
- "curios-common",
  "flate2",
  "sha2 0.11.1",
  "tar",

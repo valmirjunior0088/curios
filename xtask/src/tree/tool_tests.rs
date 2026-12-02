@@ -3,7 +3,6 @@
 use {
     super::{test_support::*, *},
     crate::test_support::*,
-    curios_common::fill,
 };
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
@@ -12,7 +11,7 @@ const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789
 fn with_tool(table: &str) -> Result<Tree, Refusal> {
     tree_in(
         &setting(),
-        &fill!("what = \"The top\"\n[tools.t]\n${table}\n", table),
+        &format!("what = \"The top\"\n[tools.t]\n{table}\n"),
         &[(
             "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"{.tools.t}\", \"go\"]]\n",
@@ -27,10 +26,8 @@ fn refused_with(table: &str) -> String {
 
 /// A tool `t` at version 1.0 fetched on one host from a URL ending in `tail`.
 fn fetched(tail: &str) -> String {
-    fill!(
-        "version = \"1.0\"\nurl.x86_64-unknown-linux-gnu = \"https://example.org/{.tools.t.version}/${tail}\"\nsha256.x86_64-unknown-linux-gnu = \"${DIGEST}\"",
-        tail,
-        DIGEST
+    format!(
+        "version = \"1.0\"\nurl.x86_64-unknown-linux-gnu = \"https://example.org/{{.tools.t.version}}/{tail}\"\nsha256.x86_64-unknown-linux-gnu = \"{DIGEST}\""
     )
 }
 

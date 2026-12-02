@@ -5,7 +5,6 @@ use {
     crate::test_support::*,
     crate::tree::test_support::*,
     crate::*,
-    curios_common::fill,
     std::{net::TcpListener, os::unix, process::Command},
 };
 
@@ -379,10 +378,9 @@ fn data_a_build_reads_is_gathered_beside_its_directory_whatever_the_run_s_steps_
     let digest = tree_sha256_hex(&placed).unwrap();
     let tree = tree_of(
         &setting,
-        &fill!(
-            "[data.tables]\nversion = \"7.0\"\nurl = \"${url}\"\nfiles = [\"one.txt\", \"deeper/two.txt\"]\nsha256 = \"${digest}\"\nbeside = \"reader\"\n",
+        &format!(
+            "[data.tables]\nversion = \"7.0\"\nurl = \"{url}\"\nfiles = [\"one.txt\", \"deeper/two.txt\"]\nsha256 = \"{digest}\"\nbeside = \"reader\"\n",
             url = unanswered("published"),
-            digest
         ),
         "[\"true\"]",
     );
@@ -408,8 +406,8 @@ fn data_beside_no_directory_is_refused() {
     let setting = scratch("stray");
     let tree = tree_of(
         &setting,
-        &fill!(
-            "[data.stray]\nversion = \"7.0\"\nurl = \"${url}\"\nfiles = [\"one.txt\"]\nsha256 = \"${digest}\"\nbeside = \"no-such-directory\"\n",
+        &format!(
+            "[data.stray]\nversion = \"7.0\"\nurl = \"{url}\"\nfiles = [\"one.txt\"]\nsha256 = \"{digest}\"\nbeside = \"no-such-directory\"\n",
             url = unanswered("published"),
             digest = "0".repeat(64)
         ),

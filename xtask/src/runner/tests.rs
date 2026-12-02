@@ -1,8 +1,6 @@
 //! What a run reports, from task files of the test's own whose commands are `true` and `false`, which every platform the runner builds for has, each run in a setting of the test's own.
 
-use {
-    super::*, crate::test_support::*, crate::tree::test_support::*, crate::*, curios_common::fill,
-};
+use {super::*, crate::test_support::*, crate::tree::test_support::*, crate::*};
 
 /// The tree whose file `a` holds `steps`, read in `setting`.
 fn tree(setting: &Setting, steps: &str) -> Tree {
@@ -103,33 +101,26 @@ fn an_instruction_stands_where_its_in_says_and_at_the_root_otherwise() {
 #[test]
 fn a_step_runs_with_its_tools_directories_first_on_its_path() {
     let setting = scratch("shelf");
-    let name = "shelf";
     fs::create_dir_all(setting.downloads().join("tools/shelf-1.0/bin")).unwrap();
     let digest = "0".repeat(64);
     let tree = tree_in(
         &setting,
-        &fill!(
+        &format!(
             r#"what = "The top"
-[tools.${name}]
+[tools.shelf]
 version = "1.0"
-url.${HOST} = "https://example.org/${name}.tar.gz"
-sha256.${HOST} = "${digest}"
-path = "bin/${name}"
-"#,
-            name,
-            HOST,
-            digest
+url.{HOST} = "https://example.org/shelf.tar.gz"
+sha256.{HOST} = "{digest}"
+path = "bin/shelf"
+"#
         ),
         &[(
             "a",
-            &fill!(
-                r#"what = "A"
+            r#"what = "A"
 [s]
 what = "S"
-run = [["sh", "-c", 'test "$(echo "$PATH" | cut -d: -f1)" = "$(dirname "$0")"', "{.tools.${name}}"]]
+run = [["sh", "-c", 'test "$(echo "$PATH" | cut -d: -f1)" = "$(dirname "$0")"', "{.tools.shelf}"]]
 "#,
-                name
-            ),
         )],
     )
     .unwrap();

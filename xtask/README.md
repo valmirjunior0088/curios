@@ -24,7 +24,7 @@ What a step runs beyond the Rust toolchain is a tool the task files declare and 
 
 ### This crate links no crate of the compiler's
 
-**Decision.** `xtask` depends on no crate of the workspace, and draws what it refuses of the task files itself: the message, the line it is about with a caret under what is refused, and the file with the line and the column (`src/refusal.rs`). Its tests alone take `curios-common`, for the fixture macro.
+**Decision.** `xtask` depends on no crate of the workspace, and draws what it refuses of the task files itself: the message, the line it is about with a caret under what is refused, and the file with the line and the column (`src/refusal.rs`). Its tests take none either, and write their fixtures by `format!`.
 
 **Rationale.** This crate is what fetches and builds everything else, so it has to build from a checkout that holds nothing yet: a crate of the compiler's beneath it would have to build before the first step could fetch what that crate's build reads, and `curios-common` stands over `curios-unicode`, whose tables are written from a database a step fetches. A runner built over the compiler also stops with it, a mistake in a shared crate leaving no step to run, the formatter's among them, and is built again at every edit to what it links. Rust's own build tool is shaped so, its manifest naming external crates and one helper of its own.
 

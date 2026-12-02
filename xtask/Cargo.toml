@@ -21,7 +21,3 @@ flate2 = { version = "1.1.9", default-features = false, features = ["rust_backen
 clap = { workspace = true, features = ["string"] }
 # The task files, read with the place of every key and value for a refusal's caret, and for `release`, format-preserving edits of the workspace and standard-library manifests, so a bump sets only their version fields and the diff it produced can be read back and checked exactly.
 toml_edit = { workspace = true }
-
-[dev-dependencies]
-# `fill!`, by which a fixture splices a value into task files whose own braces stay single.
-curios-common = { workspace = true, features = ["test-support"] }

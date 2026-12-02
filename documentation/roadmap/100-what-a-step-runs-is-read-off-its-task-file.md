@@ -1,8 +1,8 @@
 # What a step runs is read off its task file
 
-**This is a wart on a critical path.** Every check of the repository is a step of `xtask`'s, and what a step runs cannot be read off its task file: which crates it takes is the root manifest's to say, what a word becomes depends on what its value holds, and which steps run depends on the words of their commands. Two of these let a run pass with a check left out. The runner also knows this repository and Rust in its code, where it is to be any repository's.
+**This is a wart on a critical path.** Every check of the repository is a step of `xtask`'s, and what a step runs cannot be read off its task file: which crates it takes is the root manifest's to say, what a word becomes depends on what its value holds, and which steps run depends on the words of their commands. Two of these let a run pass with a check left out.
 
-**Its next step is delivery, stage 1.**
+**Its next step is delivery, stage 2.**
 
 ## What is wrong today
 
@@ -14,7 +14,6 @@ Read off the code of `b46e4252a`.
 - **A flag chooses steps.** A run keeps, of the steps asked for, those that use every flag given (`xtask/src/schedule.rs`). `compiler --package X` leaves the lint out, and a word added to one step's command changes which steps another command line runs. Where no step uses every flag given, nothing runs and the run passes. No two flags of today reach that.
 - **A positional argument has rules of its own.** A group takes none. A step that requires one and is reached through a group or a requirement panics (`argued`, `xtask/src/values.rs`). None is today.
 - **A command's first words are read by their look.** Each that looks like `NAME=value` sets the environment (`is_assignment`, `xtask/src/launch.rs`), and so does a value's word that looks so: `{.distribution.remapped}` is `CARGO_ENCODED_RUSTFLAGS=…`.
-- **The runner is this repository's and Rust's.** In its code are the task files' places (`tree.rs`), `xtask/.artifacts` and cargo's directories (`places.rs`), the four values of Rust's and the `rustc` one of them asks (`values.rs`), `cargo` launched through `$CARGO` (`launch.rs`), the command's name and version (`cli.rs`), and data a crate's build reads kept in that crate's `.artifacts`, where a `Cargo.toml` is wanted (`tools.rs`).
 - **A document gives a command no runner takes.** [A top-level value is computed where its unit is compiled](../design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md) files its spans by `cargo xtask profile programs/hello_world.crs --profile release`, where the step is `profile release` and the program its argument.
 
 ## Known
@@ -35,10 +34,6 @@ Read over the code of `b46e4252a`.
 By the user, on 2026-12-01, and the questions it left open on 2026-12-02.
 
 - **`default-members` goes completely**, and the task files state which crates each step takes. A bare cargo command then takes every member.
-- **The runner is a library that any repository could use.** It relies on nothing of this one's, and has no behaviour fit to it. `main.rs` may assume things of the repository, and hands the library's entry point all it needs to know: the task files, the root, the runner's own directory and the name a reader keeps its downloads under, the command's name and version, the values it fills, the host triple, and the program that `cargo` is launched as.
-- **`main.rs` reads the task files as it runs** and hands the library their text, each file of `xtask/tasks/` a group named after it, so an edit to them needs no build, as today.
-- **The values `main.rs` fills are a table it hands over**, each computed before the run, `{!rust_sysroot}` by the one `rustc --print sysroot` a run asks.
-- **A download is kept in the `.artifacts` of what reads it.** `main.rs` hands the library the runner's own directory, `xtask`, and that name: a tool, and data a step's command reads, is kept in `xtask/.artifacts`, and data `beside` a directory in that directory's `.artifacts`, which needs the directory alone. No task file changes for it.
 - **The command line takes flags and no positional argument.** Any flag may be given more than once, and no key limits that.
 - **A value is a list of words**, wherever it is from. An empty one is refused unless it has an `else`, and `else = []` says that empty is fine. A command's output may state one too.
 - **A command is a list whose items are strings and lists.**
@@ -55,16 +50,15 @@ By the user, on 2026-12-01, and the questions it left open on 2026-12-02.
 
 ## Stages
 
-1. **The library.** `xtask/src/lib.rs` holds the runner, and `main.rs` hands it what *Decided* lists. Data kept `beside` a directory needs that directory alone. The tests of this repository's files move to `main.rs`. Check: the library's tests build trees whose places, command name and filled values are none of this repository's; a search of the library, its tests included, finds no name of this repository's, cargo's or Rust's, `cargo` among them; and `--help` at every path prints what it did.
-2. **The words.** First a commit of layout alone, which puts each instruction on one line. Then the forms, an `else` for a flag and for an output, a flag's value as the words given, and `env` with its span on the rows. Check: the files hold the same data before and after the layout; each case of the model, each refusal among them, is a test of the library's; a step whose output is empty with no `else` fails; and every command of the task files, with each flag given and not, becomes the same words in the same environment as before.
+2. **The words.** First a commit of layout alone, which puts each instruction on one line. Then the forms, an `else` for a flag and for an output, a flag's value as the words given, and `env` with its span on the rows. Check: the files hold the same data before and after the layout; each case of the model, each refusal among them, is a test of the library's, `xtask/src/lib.rs`; a step whose output is empty with no `else` fails; and every command of the task files, with each flag given and not, becomes the same words in the same environment as before.
 3. **The command line.** The rules of *Decided* on flags, with positional arguments and the choice of steps by flag gone. Each caller is changed with them: `.github/workflows/release.yml`, `curios-profile/README.md`, `programs/README.md`, `documentation/design/every-profile-compiles-optimized-and-a-test-keeps-its-checks.md`, `documentation/design/compilation/a-top-level-value-is-computed-where-its-unit-is-compiled.md`, `xbench/src/measurements/unfolding.rs`, `xtask/README.md`'s release, and the comments of `install.sh.in` and `release.sh`. Check: a flag moves no step in or out of a run; a group refuses one; a needed value that is not given, or given twice where one word stands, is refused before the first step, through a requirement too; and a search finds no positional argument in use.
 4. **The crates.** Clippy and the tests share `package`, whose `else` is `curios*`, and `default-members` goes. The jig keeps `--package x*` and takes no flag. Check: Clippy and nextest each take `--package` more than once; the packages and features of each selection are what they were, by the `cargo tree` of *Known*; and no member is left out of both the compiler's steps and the jig's.
 
 ## Verification and retirement
 
-What each step runs is read off the task files alone, and no run passes with a check left out. The specification is retired once `xtask`'s README states the forms, the flags and the library's bounds, each with what was rejected for it:
+What each step runs is read off the task files alone, and no run passes with a check left out. The specification is retired once `xtask`'s README states the forms and the flags, each with what was rejected for it:
 
-- `default-members`, which *The jig's crates are members the compiler's checks leave out* argues for, and the runner that "know[s] nothing of cargo, npm or Biome", now true of the library.
+- `default-members`, which *The jig's crates are members the compiler's checks leave out* argues for.
 - A table in a command, `{ each = …, words = … }`; words that a flag's declaration adds; a list repeated with nothing marked; text outside the braces repeated by what is in them; a list written inside a string, which its spaces would split; and `[[step.run]]` tables.
 - A key that limits how often a flag is given, a limit on what it may name, and steps chosen by flag. The README kept flags apart from its other values partly because they chose steps, and that reason goes.
 - Conditions, which it rejects already, `{.x ? '…'}` among them.
