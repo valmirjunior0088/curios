@@ -716,7 +716,7 @@ impl Eraser<'_> {
         self.builder.open_block();
         let outcome = self.in_arm(context, |lowering, context| {
             // An arm whose case the indices rule out is one the certifier typed nothing of, and one no value reaches.
-            let Some(expected) = refine_arm(context, m, tag, &labels, &vars)? else {
+            let Some(expected) = refine_arm(context, m, tag, &labels)? else {
                 return Ok(Outcome::Diverged(curios_anf::Terminator::Unreachable));
             };
             // A payload is a read no producer names the carrier of — a polymorphic slot hands back a reference — so each binder states the register its type names at this instantiation, which the arm's frame now assumes.
@@ -790,7 +790,7 @@ impl Eraser<'_> {
         }
 
         self.in_arm(context, |lowering, context| {
-            let Some(expected) = refine_arm(context, m, tag, &labels, &vars)? else {
+            let Some(expected) = refine_arm(context, m, tag, &labels)? else {
                 return Ok(Outcome::Diverged(curios_anf::Terminator::Unreachable));
             };
             let body = scope.open(&vars.iter().collect::<Vec<_>>());
@@ -818,13 +818,7 @@ fn refine_arm(
     m: &InductMatch<'_>,
     tag: &curios_core::Atom,
     labels: &[curios_core::Free],
-    vars: &[curios_core::Term],
 ) -> Result<Option<curios_core::Term>, Error> {
-    debug_assert_eq!(
-        labels.len(),
-        vars.len(),
-        "a binder for each payload variable"
-    );
     let entered = context
         .enter_arm(m.family, m.head, tag, labels)
         .map_err(|refusal| Error::reading(m.head, refusal))?;
