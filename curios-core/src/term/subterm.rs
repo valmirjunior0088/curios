@@ -140,7 +140,20 @@ impl Subterm {
                 universes.levels.iter().any(level_matches)
             }
             // A group binds no universe, so a `Rec` node holds no context of its own: the levels its members spell are the enclosing declaration's, and the walk meets them in the member terms its scopes hold.
-            _ => false,
+            Subterm::Intrinsic(_)
+            | Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::Tuple(_)
+            | Subterm::Match(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
         }
     }
 
@@ -479,7 +492,21 @@ impl Subterm {
             | Subterm::InductType(_)
             | Subterm::StructType(_) => true,
             Subterm::Intrinsic(intrinsic) => intrinsic.is_type_former(syntax),
-            _ => false,
+            Subterm::Sort(_)
+            | Subterm::Foreign(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::Tuple(_)
+            | Subterm::Variant(_)
+            | Subterm::Match(_)
+            | Subterm::Struct(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
         }
     }
 

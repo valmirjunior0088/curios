@@ -75,7 +75,24 @@ impl Intrinsic {
         let shown = match &*produced {
             Subterm::Sort(_) => true,
             Subterm::Intrinsic(carrier) => carrier.is_type_former(syntax),
-            _ => false,
+            Subterm::Foreign(_)
+            | Subterm::FuncType(_)
+            | Subterm::Func(_)
+            | Subterm::Apply(_)
+            | Subterm::TupleType(_)
+            | Subterm::Tuple(_)
+            | Subterm::InductType(_)
+            | Subterm::Variant(_)
+            | Subterm::Match(_)
+            | Subterm::StructType(_)
+            | Subterm::Struct(_)
+            | Subterm::Proj(_)
+            | Subterm::Let(_)
+            | Subterm::Rec(_)
+            | Subterm::Instance(_)
+            | Subterm::Var(_)
+            | Subterm::Metavar(_)
+            | Subterm::Transient(_) => false,
         };
 
         (!shown).then_some(produced)
