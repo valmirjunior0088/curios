@@ -3,9 +3,8 @@
 use {
     super::test_support::*,
     curios_analysis::{
-        Answered, Classes, ScrutineeRead, Thresholds, answers, answers_classed, equation_threshold,
-        group_totality, holds_no_type, one_up_to_instances, probe_thresholds, read_scrutinee,
-        test_support::*,
+        Answered, ClassFound, Classes, ScrutineeRead, Thresholds, answers, answers_classed,
+        equation_threshold, group_totality, probe_thresholds, read_scrutinee, test_support::*,
     },
     curios_cert::{Certifier, convert},
     curios_common::Qualifier,
@@ -468,38 +467,32 @@ fn an_elimination_reads_its_scrutinee_as_the_algebra_decides_it() {
     assert_eq!(read(&naturals, and(and(b.clone(), c), not(b))), None);
 }
 
-/// A stuck call the readers decide nothing of is handed back whole, and where it and the key are two calls of one head apart in its universe instance alone, a checker asks about them by their arguments, by the statement a classing reads: an instance is no part of a truth value, so `f.{1}(a)` is the term of a key `f.{0}(a)` whose equation assumes `true`, and `f.{1}(b)` is not.
+/// A stuck call the readers decide nothing of is handed back whole, whatever its head and its instance: `f.{1}(a)`, `f.{1}(b)` and `g.{0}(a)` beside a key `f.{0}(a)` whose equation assumes `true` are each the checker's to compare with the key, by its own conversion and nothing of the rule's.
 #[test]
-fn a_call_apart_from_the_key_in_its_instance_alone_is_asked_about_by_its_arguments() {
+fn a_call_beside_the_key_is_handed_back_whole_whatever_its_head_and_instance() {
     let mut certifier = certifier();
     let nat_type = Term::intrinsic(Intrinsic::NatType);
     let [a, b] = [1, 2].map(|index| Free::local(index, None));
     for binder in [&a, &b] {
         certifier.assume(binder, &nat_type);
     }
-    let called = |level: u32, argument: &Free| {
+    let called = |head: &str, level: u32, argument: &Free| {
         Term::apply(
             Term::instance(
-                Global::Authored(Qualifier::from(["f"])),
+                Global::Authored(Qualifier::from([head])),
                 vec![Level::constant(level)],
             ),
             [Term::free_var(argument)],
         )
     };
     let truth = Term::intrinsic(Intrinsic::Bool(true));
-    let key = called(0, &a);
-    assert!(holds_no_type(&truth));
+    let key = called("f", 0, &a);
 
-    for (term, one) in [(called(1, &a), true), (called(1, &b), false)] {
+    for term in [called("f", 1, &a), called("f", 1, &b), called("g", 0, &a)] {
         assert_eq!(
             certifier.reading(|certifier| answers(certifier, &term, &key, &truth)),
             Ok(Answered::Whole)
         );
-        let asked = one_up_to_instances(&term, &key, &mut |this, that| {
-            convert(&mut certifier, &nat_type, this, that)
-        })
-        .expect("the certifier compares two locals");
-        assert_eq!(asked, one);
     }
 }
 
@@ -565,7 +558,9 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         "a variable converts with nothing but itself"
     );
 
-    let Ok(mut one) = Classes::of(&atoms, |_, _| Ok::<_, std::convert::Infallible>(true));
+    let Ok(mut one) = Classes::of(&atoms, |_| {
+        Ok::<_, std::convert::Infallible>(ClassFound::One)
+    });
     assert_eq!(
         certifier.reading(|certifier| answers_classed(
             certifier,
@@ -587,7 +582,9 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         Ok(Some(truth(false))),
         "the dual over the classed atom is the key negated"
     );
-    let Ok(mut apart) = Classes::of(&atoms, |_, _| Ok::<_, std::convert::Infallible>(false));
+    let Ok(mut apart) = Classes::of(&atoms, |_| {
+        Ok::<_, std::convert::Infallible>(ClassFound::Apart)
+    });
     assert_eq!(
         certifier.reading(|certifier| answers_classed(
             certifier,

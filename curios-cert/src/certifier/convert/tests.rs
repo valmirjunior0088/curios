@@ -2,6 +2,7 @@
 
 mod eta;
 mod foreign;
+mod instances;
 mod irrelevance;
 mod memo;
 mod recursion;

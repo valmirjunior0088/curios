@@ -585,7 +585,7 @@ fn answered(
             answers_classed(certifier, term, key, value, &mut classes)?
         }
         Answered::Whole => certifier
-            .asked_scrutinee(index, term, key, value)?
+            .asked_scrutinee(index, term, key)?
             .then(|| value.clone()),
     })
 }

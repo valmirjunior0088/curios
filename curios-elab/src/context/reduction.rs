@@ -488,7 +488,7 @@ impl<'s> Context<'s> {
         self.typing.asking.withhold(withheld)
     }
 
-    /// Whether an equation of `left` and `right` is withheld: conversion is answering a question asked with nothing committed, which joins no two levels, and the store does not already read the two as one. One withheld is noted on the question, whose no the solver can then change.
+    /// Whether an equation of `left` and `right` is withheld: conversion is answering a question asked with nothing committed, which joins no two levels, and the store does not already read the two as one. One withheld where a level is still open is noted on the question, whose no the solver can then change; two levels closed apart are apart whatever it does, as two sorts that each state one are ([`Context::same_quality`]).
     pub(crate) fn withholds(&mut self, left: &Level, right: &Level) -> Result<bool, ReduceError> {
         if !self.typing.asking.withholding()
             || self
@@ -498,7 +498,16 @@ impl<'s> Context<'s> {
         {
             return Ok(false);
         }
-        self.typing.asking.note_withheld();
+        for level in [left, right] {
+            let level = self
+                .universes()
+                .zonk(level)
+                .map_err(ReduceError::Universe)?;
+            if level.metas().next().is_some() {
+                self.typing.asking.note_withheld();
+                break;
+            }
+        }
 
         Ok(true)
     }

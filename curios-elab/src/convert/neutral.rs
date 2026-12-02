@@ -95,7 +95,7 @@ pub fn identify_universe_levels(
 ///
 /// It reads no family's variance: the certifier's key is the scrutinee compared with every level, so a key let through on an irrelevant one would answer a term the certifier reduces before it answers. Past a key the guard is [`levels_clash_to_conversion`].
 ///
-/// This is the one write a reduction makes to the solver, so a hit that makes it is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. A question asked with nothing committed that meets one answers no, as it does wherever answering yes would commit (`same_uncommitted`).
+/// A hit that holds the two at one instance writes to the solver, as a classing that joins two classes does, so it is noted as a question put to conversion is ([`Context::note_question`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. A question asked with nothing committed that meets one answers no, as it does wherever answering yes would commit (`same_uncommitted`).
 pub fn hold_at_one_instance(
     context: &mut Context,
     this: &Term,

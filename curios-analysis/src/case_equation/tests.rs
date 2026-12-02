@@ -31,17 +31,6 @@ fn a_closed_spelling_carries_none() {
     ))));
 }
 
-#[test]
-fn a_number_or_a_truth_value_holds_no_type_and_a_list_or_a_value_of_no_known_carrier_may() {
-    assert!(holds_no_type(&nat(0)));
-    assert!(holds_no_type(&Term::intrinsic(Intrinsic::Bool(false))));
-    assert!(!holds_no_type(&Term::intrinsic(Intrinsic::List {
-        element: Term::intrinsic(Intrinsic::NatType),
-        items: Vec::new(),
-    })));
-    assert!(!holds_no_type(&Term::free_var(&Free::local(0, Some("v")))));
-}
-
 // A byte's dispatch keyed at `0` and `7` stuck at `h`, its tests decided as each case states them, in key order.
 #[test]
 fn a_stuck_dispatch_takes_the_arm_its_keys_tests_decide_and_stays_stuck_where_one_is_undecided() {

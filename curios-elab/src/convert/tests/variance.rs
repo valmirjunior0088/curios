@@ -6,37 +6,12 @@ use {
     curios_analysis::{By, test_support::*},
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Atom, Constructors, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
+        Atom, Definition, DefinitionKind, Free, InductDecl, Level, Telescope, Term,
         UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
         Variance,
     },
     std::collections::BTreeSet,
 };
-
-/// `induct Wrap.{u}(A: Type u): Type u` with no constructor, registered carrying `variance` for its one level.
-fn declare_wrap(context: &mut Context, variance: Variance) {
-    let carrier = context.fresh(Some("A"));
-    let sort = Term::type_at(Level::param(UniverseParam(0)));
-
-    context
-        .register_induct(
-            &nominal("Wrap"),
-            InductDecl::new(
-                UniverseContext {
-                    parameter_count: 1,
-                    quality_count: 0,
-                    constraints: Vec::new(),
-                },
-                Telescope::build([(carrier, sort.clone())], Telescope::done(())),
-                Constructors::default(),
-                sort,
-                Qualifier::empty(),
-                true,
-            )
-            .with_variances(vec![variance]),
-        )
-        .unwrap();
-}
 
 /// `induct Held.{u}: Type u | hold(Drop.{u}(Nat))` over `let Drop.{u}(X: Type u) -> Type = Nat`: the payload holds `u` as it is written and no level once `Drop` is unfolded, which the walk does to read it.
 fn declare_held(context: &mut Context) {

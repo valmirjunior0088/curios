@@ -15,15 +15,15 @@ mod case_equation;
 pub use case_equation::{
     Answered, RESOLVED_SPELLING_LAYERS, ReadsProofs, ScrutineeRead, Threshold, Thresholds,
     another_case, answers, answers_classed, catch_all_tests, constructed, could_answer,
-    equation_threshold, holds_no_type, probe_thresholds, read_scrutinee, read_scrutinee_classed,
+    equation_threshold, probe_thresholds, read_scrutinee, read_scrutinee_classed,
     records_case_equation, tested_arm,
 };
 
 mod classify;
 use classify::*;
 pub use classify::{
-    Classes, Classification, Within, apart_in_instance, atoms_in, atoms_within, classed_in,
-    is_node, one_up_to_instances, read_operands, refold,
+    ClassAsked, ClassFound, Classes, Classification, Within, atoms_in, atoms_within, classed_in,
+    is_node, read_operands, refold,
 };
 
 mod conversion;

@@ -25,15 +25,14 @@ use {
         hold_at_one_instance, levels_clash_to_conversion, zonk_solved_term_metas,
     },
     crate::{
-        Binders, Error, apply_param_types, classing, is_prop, locals_outside_spines, reduce_with,
-        same_uncommitted, sort_of, unfolded_with,
+        Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
+        locals_outside_spines, reduce_with, same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
-        Answered, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs, ScrutineeRead, Thresholds,
-        Within, answers, answers_classed, apart_in_instance, atoms_within, case_target_indices,
-        could_answer, equation_threshold, holds_no_type, one_up_to_instances, pinned_instance,
-        probe_thresholds, read_operands, read_scrutinee, read_scrutinee_classed, refold,
-        tested_arm,
+        Answered, ClassAsked, ClassFound, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs,
+        ScrutineeRead, Thresholds, Within, answers, answers_classed, atoms_within,
+        case_target_indices, could_answer, equation_threshold, pinned_instance, probe_thresholds,
+        read_operands, read_scrutinee, read_scrutinee_classed, refold, tested_arm,
     },
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
@@ -52,6 +51,7 @@ use {
         collections::{BTreeSet, HashMap},
         ops::ControlFlow,
         rc::Rc,
+        slice,
     },
 };
 
@@ -1429,7 +1429,7 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
 
 /// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
 ///
-/// Read at the unerased spellings, since the readers compare numbers up to universe instances themselves, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
+/// Read at the unerased spellings, which the readers compare as written, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
 fn answered(
     context: &mut Context,
     form: &Form,
@@ -1464,8 +1464,9 @@ fn answered(
                     &mut classes,
                 )?
             }
-            Answered::Whole => asked_scrutinee(context, &entry.name, probe, key, &entry.value)?
-                .then(|| entry.value.clone()),
+            Answered::Whole => {
+                asked_scrutinee(context, &entry.name, probe, key)?.then(|| entry.value.clone())
+            }
         },
     )
 }
@@ -1553,62 +1554,61 @@ fn proofs_named(context: &mut Context, probe: &Term) -> Result<Vec<Free>, Reduce
     Ok(proofs)
 }
 
-/// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each pair put to the elaborator's conversion with nothing committed (`same_uncommitted`), by plain reduction ([`Context::plainly`]). A comparison with no value at the type level is that the two are not known to be one.
+/// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each question put to the elaborator's conversion as a classing puts it ([`asked_of_atoms`]), a join it finds committed, by plain reduction ([`Context::plainly`]). A comparison with no value at the type level is that the two are not known to be one.
 fn asked_classes(context: &mut Context, atoms: &[Term]) -> Result<Classes, ReduceError> {
     curios_tracing::profile!("reduce::asked_classes");
     context.note_question();
     context.plainly(|context| {
-        classing(context, atoms, |context, this, that| {
-            Ok(same_uncommitted(context, this, that)
+        classing(context, atoms, |context, asked| {
+            Ok(asked_of_atoms(context, asked)
                 .probed()?
-                .unwrap_or(false))
+                .unwrap_or(ClassFound::Apart))
         })
     })
 }
 
-/// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, each pair put to the elaborator's conversion as [`asked_classes`] puts it.
+/// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, each question put to the elaborator's conversion as [`asked_classes`] puts it.
 fn asked_within(context: &mut Context, within: &mut Within) -> Result<(), ReduceError> {
     curios_tracing::profile!("reduce::asked_classes");
     context.note_question();
     context.plainly(|context| {
-        within.class(|this, that| {
+        within.class(|asked| {
             recurse(|| {
-                Ok(same_uncommitted(context, this, that)
+                Ok(asked_of_atoms(context, asked)
                     .probed()?
-                    .unwrap_or(false))
+                    .unwrap_or(ClassFound::Apart))
             })
         })
     })
 }
 
-/// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key` and whose case value is `value`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
+/// Whether `term` is the scrutinee of `entry`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: compared in the view the spelling was settled in ([`Context::settling`]), since under its own equation the key reduces to the case value.
 ///
-/// **Two calls apart in their head's instance alone are asked about by their arguments** (`curios_analysis::one_up_to_instances`), as the certifier asks them. Each written call of a universe-polymorphic definition takes an instance of its own, and a comparison that commits nothing answers no to two instances still open, so two calls of a recursive one would never be one here, however their arguments stand. Where the case value may hold a type, an instance can be part of it, and a yes rests on the two being one: they are committed one, as a key's hit commits them ([`hold_at_one_instance`]), so the certifier compares them at one level.
+/// **The two are put to conversion whole, as a classing puts two atoms** ([`asked_of_atoms`]), and as the certifier compares them. Each written call of a universe-polymorphic definition takes an instance of its own, and a comparison that commits nothing answers no to two instances still open, so two calls of a recursive one would never be one here however their arguments stand: where an open level or sort stood between the two, they are joined where that makes them one, the join committed as a key's hit commits its two ([`hold_at_one_instance`]), so the certifier compares them at the levels they close at.
 fn asked_scrutinee(
     context: &mut Context,
     entry: &EntryName,
     term: &Term,
     key: &Term,
-    value: &Term,
 ) -> Result<bool, ReduceError> {
     curios_tracing::profile!("reduce::asked_scrutinee");
     context.note_question();
     let height = context.scrutinee_height();
-    let asked = context.plainly(|context| {
+    context.plainly(|context| {
         context.settling(entry, height, |context| {
-            one_up_to_instances(term, key, &mut |this, that| {
-                Ok(same_uncommitted(context, this, that)
+            let put = |context: &mut Context, asked| -> Result<ClassFound, ReduceError> {
+                Ok(asked_of_atoms(context, asked)
                     .probed()?
-                    .unwrap_or(false))
+                    .unwrap_or(ClassFound::Apart))
+            };
+            Ok(match put(context, ClassAsked::One(term, key))? {
+                ClassFound::Withheld => {
+                    put(context, ClassAsked::Joined(term, slice::from_ref(key)))? == ClassFound::One
+                }
+                found => found == ClassFound::One,
             })
         })
-    })?;
-    match apart_in_instance(term, key) {
-        Some((this, that)) if asked && !holds_no_type(value) => {
-            hold_at_one_instance(context, &this.head, &that.head)
-        }
-        _ => Ok(asked),
-    }
+    })
 }
 
 /// The elaborator as the conversion chain's driver where no comparison stands open, which is how a case equation's lookup reads the chain's readers from inside reduction. It substitutes the metavariables already solved, as the comparing driver does, and has no packed-literal view, since that view hands goals to a queue a lookup does not hold.

@@ -1428,7 +1428,7 @@ let span(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => s
 /// The binders every instance row is stated under.
 const INSTANCE_BINDERS: &str = "@K: Type, l: Tree(K), r: Tree(K), t: Tree(K)";
 
-/// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. An atom of a carrier whose values hold no type is one up to universe instances, in every reader (`curios_core::same_atom`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls apart wherever the elaborator held them one by a reader and joined no level: it holds the row by the same reader, or the compilation is refused as the certifier's.
+/// Equations over calls apart in a universe instance, each closed by `Eq/refl()`. Each written call of a universe-polymorphic definition takes a level of its own, and the classing the elaborator asks of a pair's atoms joins two open levels where that makes the two calls one (`curios_analysis::Classes::of`). A row is stated in a signature, where each call's level is its declaration's to close, so the certifier is handed the calls at the levels the elaborator joined: it holds the row by its own conversion, or the compilation is refused as the certifier's.
 const INSTANCES_HELD: &[&str] = &[
     // A call commuted, at each carrier and under each reader that pairs operands: a connective's leaves, the decision diagram, the symmetric peel, a lattice's leaves, the fused pairing.
     "Eq()(even(l) && even(r), even(r) && even(l))",
@@ -1471,7 +1471,7 @@ const INSTANCES_REFUSED: &[&str] = &[
 const ARGUMENT_BINDERS: &str =
     "@K: Type, f: (Nat) -> Tree(K), g: (Nat) -> Tree(K), x: Nat, y: Nat, z: Nat, w: Nat";
 
-/// Equations over calls apart in a universe instance and in an argument that converts, each closed by `Eq/refl()`. A classing asks about two calls of one name by their arguments, the instance being no part of what either is, and holds the two one where every pair converts: under a sum, a symmetric comparison, a connective, a lattice operation and a float's sum, and in a fold.
+/// Equations over calls apart in a universe instance and in an argument that converts, each closed by `Eq/refl()`. A classing puts two calls of one name to conversion whole, joining their open levels where that makes them one, and holds the two one where their arguments convert: under a sum, a symmetric comparison, a connective, a lattice operation and a float's sum, and in a fold.
 const ARGUMENTS_HELD: &[&str] = &[
     "Eq()(size(f(x + y)) + size(f(z + w)), size(f(w + z)) + size(f(y + x)))",
     "Eq()(size(f(x + y)) == size(f(z + w)), size(f(w + z)) == size(f(y + x)))",
@@ -1529,7 +1529,7 @@ fn every_law_over_calls_apart_in_an_instance_and_an_argument_is_on_the_side_stat
     );
 }
 
-/// A hypothesis over two calls is handed on where each call is written again over an argument that converts, each written call at a level of its own: the classing asks about the calls by their arguments, in both checkers, where a checker handed two calls whole would compare their levels first.
+/// A hypothesis over two calls is handed on where each call is written again over an argument that converts, each written call at a level of its own: the classing puts the calls to each checker's conversion whole, the elaborator joining their levels where that makes them one.
 #[test]
 fn a_hypothesis_over_two_calls_is_handed_on_at_arguments_that_convert() {
     let held = "held: Eq()(size(f(x + y)) + size(f(z + w)), n)";

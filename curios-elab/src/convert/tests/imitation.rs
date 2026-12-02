@@ -7,7 +7,7 @@ use {
     curios_common::Qualifier,
     curios_core::{
         Constructors, InductDecl, Intrinsic, Level, MetavarId, MetavarOrigin, ReduceError,
-        StructDecl, Telescope, Term, UniverseContext, UniverseParam, Variance,
+        StructDecl, Telescope, Term, UniverseContext, Variance,
     },
     std::collections::BTreeSet,
 };
@@ -50,30 +50,6 @@ fn register_vec(context: &mut Context) {
                 Qualifier::empty(),
                 true,
             ),
-        )
-        .unwrap();
-}
-
-/// Register `induct Wrap.{u}(A: Type u): Type u`, carrying `variance` for its one level.
-fn register_wrap(context: &mut Context, variance: Variance) {
-    let elem = context.fresh(Some("A"));
-    let sort = Term::type_at(Level::param(UniverseParam(0)));
-    context
-        .register_induct(
-            &nominal("Wrap"),
-            InductDecl::new(
-                UniverseContext {
-                    parameter_count: 1,
-                    quality_count: 0,
-                    constraints: Vec::new(),
-                },
-                Telescope::build([(elem, sort.clone())], Telescope::done(())),
-                Constructors::default(),
-                sort,
-                Qualifier::empty(),
-                true,
-            )
-            .with_variances(vec![variance]),
         )
         .unwrap();
 }
@@ -301,7 +277,7 @@ fn solves_flex_apply_against_intrinsic_former() {
 fn an_imitated_family_takes_an_instance_of_its_own() {
     for (variance, refused) in [(Variance::Irrelevant, false), (Variance::Invariant, true)] {
         let mut context = context();
-        register_wrap(&mut context, variance);
+        declare_wrap(&mut context, variance);
         let large = Term::type_at(Level::constant(1));
         let kind = Term::func_type([(context.fresh(Some("A")), large.clone())], large.clone());
         context.birth_metavar(MetavarId(0), Vec::new(), kind);
@@ -340,7 +316,7 @@ fn an_imitated_family_takes_an_instance_of_its_own() {
 fn a_family_read_off_a_rigid_side_takes_an_instance_of_its_own() {
     for (variance, refused) in [(Variance::Irrelevant, false), (Variance::Invariant, true)] {
         let mut context = context();
-        register_wrap(&mut context, variance);
+        declare_wrap(&mut context, variance);
         let large = Term::type_at(Level::constant(1));
         let kind = Term::func_type([(context.fresh(Some("A")), large.clone())], large.clone());
         context.birth_metavar(MetavarId(0), Vec::new(), kind);

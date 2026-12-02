@@ -7,8 +7,9 @@ use {
     curios_analysis::{By, test_support::*},
     curios_common::Qualifier,
     curios_core::{
-        Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Nat, ReduceError,
-        StructDecl, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
+        Atom, Constructors, Free, Global, InductDecl, InductParam, Intrinsic, Level, Nat,
+        ReduceError, StructDecl, StructType, Subterm, Telescope, Term, UniverseContext,
+        UniverseParam, Universes, Variance,
     },
 };
 
@@ -140,4 +141,29 @@ pub fn declare_proposition(context: &mut Context, path: &str) -> Term {
         .unwrap();
 
     Term::induct_type(nominal(path), Vec::<Term>::new(), Vec::<Term>::new())
+}
+
+/// `induct Wrap.{u}(A: Type u): Type u` with no constructor, registered carrying `variance` for its one level.
+pub fn declare_wrap(context: &mut Context, variance: Variance) {
+    let carrier = context.fresh(Some("A"));
+    let sort = Term::type_at(Level::param(UniverseParam(0)));
+
+    context
+        .register_induct(
+            &nominal("Wrap"),
+            InductDecl::new(
+                UniverseContext {
+                    parameter_count: 1,
+                    quality_count: 0,
+                    constraints: Vec::new(),
+                },
+                Telescope::build([(carrier, sort.clone())], Telescope::done(())),
+                Constructors::default(),
+                sort,
+                Qualifier::empty(),
+                true,
+            )
+            .with_variances(vec![variance]),
+        )
+        .unwrap();
 }

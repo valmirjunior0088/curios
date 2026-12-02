@@ -314,7 +314,7 @@ const GUARDS: &[Guard] = &[
         dual: None,
         refused: &[],
     },
-    // A stuck call of a recursive definition, its implicit written on one side and left out on the other: the two calls are apart in their instance, and are asked about by their arguments.
+    // A stuck call of a recursive definition, its implicit written on one side and left out on the other: the two calls are apart in their instance, and are put to conversion whole, their open levels joined.
     Guard {
         guard: "whole(@Nat, xs)",
         respelled: "whole(xs)",

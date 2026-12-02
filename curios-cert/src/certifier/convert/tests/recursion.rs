@@ -1,12 +1,13 @@
-//! Recursive heads: alpha-variant groups, two groups compared as binders, a folded call compared against its unfolding, and the pair unfolded against itself once.
+//! Recursive heads: alpha-variant groups, two groups compared as binders, a folded call compared against its unfolding, the pair unfolded against itself once, a method read off two instances of a witness, and one read off a recursive witness of no parameter.
 
 use {
     crate::certifier::convert::{Pairs, convert_intrinsic, test_support::*},
     crate::{test_support::*, *},
     curios_analysis::{By, test_support::*},
-    curios_common::fill,
+    curios_common::{Qualifier, fill},
     curios_core::{
-        Free, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext, UniverseParam,
+        Free, Global, Intrinsic, Level, Subterm, Term, UniverseConstraint, UniverseContext,
+        UniverseParam, Variance,
     },
 };
 
@@ -537,4 +538,158 @@ fn a_verdict_reached_across_a_pair_left_apart_is_no_answer_from_no_pair() {
             "from no pair, one unfolding reconciles them, whatever was asked before",
         );
     }
+}
+
+/// `Sized`, a concept of one method `size: (A) -> Nat`; `Tree(A)`, a leaf of an `A` or a node of two trees; and the witness of `Sized(Tree(A))`, `satisfy (@A: Type, use Sized(A)) -> Sized(Tree(A))`, whose method sums its two subtrees' sizes, each a call of its own method. The two families are irrelevant in their level, as the walk that accepts them files them.
+const SUMMING_WITNESS: &str = r#"
+#{universe_context = {parameter_count = 1}, polarities = [Neg], variances = [Irrelevant]}
+concept /Sized(A: #{level = u} Type): pub #{level = u} Type {
+    size: (A) -> #NatType,
+}
+
+#{universe_context = {parameter_count = 1}, polarities = [Strict], variances = [Irrelevant]}
+induct /Tree(A: #{level = u} Type): pub #{level = u} Type
+| leaf(A)
+| node(
+    #{node = InductType, universes = {levels = [u]}} /Tree(A),
+    #{node = InductType, universes = {levels = [u]}} /Tree(A))
+end
+
+#{node = Rec, universe_context = {parameter_count = 1}, kind = Witness, island = /}
+let /witness~/Sized(/Tree): (
+    @A: #{level = u} Type,
+    use #{node = StructType, universes = {levels = [u]}} /Sized(A)) ->
+    #{node = StructType, universes = {levels = [u]}}
+    /Sized(#{node = InductType, universes = {levels = [u]}} /Tree(A)) =
+    (@A: #{level = u} Type, use x1: #{node = StructType, universes = {levels = [u]}} /Sized(A)) =>
+        #{universes = {levels = [u]}}
+        /Sized(#{node = InductType, universes = {levels = [u]}} /Tree(A)) {
+            (t: #{node = InductType, universes = {levels = [u]}} /Tree(A)) =>
+                #{goal = #NatType}
+                match t
+                | leaf(a) => (#{field = Struct(/Sized, 0)} x1.0)(a)
+                | node(l, r) =>
+                    #NatAdd(
+                        (
+                            #{field = Struct(/Sized, 0)}
+                            (#{universes = {levels = [u]}} /witness~/Sized(/Tree))(@A, use x1).0)(
+                            l),
+                        (
+                            #{field = Struct(/Sized, 0)}
+                            (#{universes = {levels = [u]}} /witness~/Sized(/Tree))(@A, use x1).0)(
+                            r))
+                end };
+"#;
+
+/// The locals [`SUMMING_WITNESS`]'s calls are written over: a type at `u`, a witness of `Sized` over it, and two trees.
+const SIZED_LOCALS: &str = "A: #{level = u} Type, x0: #{node = StructType, universes = {levels = [u]}} /Sized(A), l: #{node = InductType, universes = {levels = [u]}} /Tree(A), r: #{node = InductType, universes = {levels = [u]}} /Tree(A)";
+
+/// A call of [`SUMMING_WITNESS`]'s method at `level` on `tree`, as the surface writes `Sized/size(tree)`.
+fn sized(level: &str, tree: &str) -> String {
+    fill!(
+        "(#{field = Struct(/Sized, 0)} (#{universes = {levels = [${level}]}} /witness~/Sized(/Tree))(@A, use x0).0)(${tree})",
+        level,
+        tree
+    )
+}
+
+/// Whether `this` and `that`, two numbers over [`SIZED_LOCALS`], are one number to `certifier`.
+fn one_size(certifier: &mut Certifier, this: &str, that: &str) -> bool {
+    let [this, that] = under(
+        certifier,
+        SIZED_LOCALS,
+        &fill!("${this}, ${that}", this, that),
+    );
+    convert(certifier, &term("#NatType"), &this, &that).expect("a verdict within the budget")
+}
+
+/// A method read off two calls of a recursive witness is compared through its path, never forced. Two calls of [`SUMMING_WITNESS`]'s method at `u` and at `v`, levels its group's unfolding does not hold, are one on one tree and apart on two, within a small budget: the method read off each instance is one by the instances' levels and the arguments they were applied to, and the calls part on their trees. Forced, each method would open into a lambda whose body sums the same two calls one binder further in, a round no pair records, until the budget ran out. Inside a sum, the calls on the two trees are one commuted across the two instances, and a sum that repeats one tree is apart from them. `curios`'s `a_recursive_witness_compared_through_a_definition_is_certified_within_a_small_budget` is the program.
+#[test]
+fn a_method_read_off_two_instances_of_a_witness_is_compared_through_its_path() {
+    let mut certifier = Certifier::new(10_000, SYNTAX);
+    certifier.assume_universes(&UniverseContext {
+        parameter_count: 2,
+        quality_count: 0,
+        constraints: Vec::new(),
+    });
+    declared(&mut certifier, SUMMING_WITNESS);
+    for family in ["Sized", "Tree"] {
+        certifier.file_variances(
+            &Global::Authored(Qualifier::from([family])),
+            vec![Variance::Irrelevant],
+        );
+    }
+    let sum = |this: &str, that: &str| fill!("#NatAdd(${this}, ${that})", this, that);
+
+    assert!(one_size(&mut certifier, &sized("u", "l"), &sized("v", "l")));
+    assert!(!one_size(
+        &mut certifier,
+        &sized("u", "r"),
+        &sized("v", "l")
+    ));
+    assert!(one_size(
+        &mut certifier,
+        &sum(&sized("u", "l"), &sized("u", "r")),
+        &sum(&sized("v", "r"), &sized("v", "l"))
+    ));
+    assert!(!one_size(
+        &mut certifier,
+        &sum(&sized("u", "l"), &sized("u", "r")),
+        &sum(&sized("v", "l"), &sized("v", "l"))
+    ));
+}
+
+/// `Walk`, a concept of one method `walk: (A, Nat) -> Nat`; `Chain`, a stop or a next of a chain; and the witness of `Walk(Chain)`, a recursive witness of no parameter whose method walks a chain to its stop, counting each step in its accumulator, so that a call stuck on a chain is kept with the accumulator its arms wrote.
+const WALKING_WITNESS: &str = r#"
+induct /Chain: pub Type
+| stop()
+| next(#{node = InductType} /Chain())
+end
+
+#{universe_context = {parameter_count = 1}, polarities = [Neg], variances = [Irrelevant]}
+concept /Walk(A: #{level = u} Type): #{level = u} Type {
+    walk: (A, #NatType) -> #NatType,
+}
+
+#{node = Rec, kind = Witness, island = /}
+let /witness~/Walk(/Chain):
+    #{node = StructType, universes = {levels = [0]}}
+    /Walk(#{node = InductType} /Chain()) =
+    #{universes = {levels = [0]}}
+    /Walk(#{node = InductType} /Chain()) {
+        (c: #{node = InductType} /Chain(), acc: #NatType) =>
+            #{goal = #NatType}
+            match c
+            | stop() => acc
+            | next(r) => (#{field = Struct(/Walk, 0)} /witness~/Walk(/Chain).0)(r, #NatAdd(acc, 1))
+            end };
+"#;
+
+/// A call of [`WALKING_WITNESS`]'s method on `chain` from `count`, as the surface writes `Walk/walk(chain, count)`.
+fn walked(chain: &str, count: &str) -> String {
+    fill!(
+        "(#{field = Struct(/Walk, 0)} /witness~/Walk(/Chain).0)(${chain}, ${count})",
+        chain,
+        count
+    )
+}
+
+/// A method of a recursive witness of no parameter is a field read off the group's member, which the group's rule holds one with itself, so two calls the arms of one lead to are compared by their spines once unfolded. Two steps along a chain from `n` reach the call on what is left from `n + 2`, and from `n + 1` they do not.
+#[test]
+fn a_method_read_off_a_recursive_witness_of_no_parameter_is_one_with_the_call_its_arms_reach() {
+    let mut certifier = Certifier::new(10_000, SYNTAX);
+    declared(&mut certifier, WALKING_WITNESS);
+    let walked_two = walked("/Chain/next(/Chain/next(r))", "n");
+    let mut one_walk = |that: &str| {
+        let [this, that] = under(
+            &mut certifier,
+            "r: #{node = InductType} /Chain(), n: #NatType",
+            &fill!("${walked_two}, ${that}", walked_two, that),
+        );
+        convert(&mut certifier, &term("#NatType"), &this, &that)
+            .expect("a verdict within the budget")
+    };
+
+    assert!(one_walk(&walked("r", "#NatAdd(n, 2)")));
+    assert!(!one_walk(&walked("r", "#NatAdd(n, 1)")));
 }

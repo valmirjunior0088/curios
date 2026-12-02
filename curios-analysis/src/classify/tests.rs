@@ -8,7 +8,7 @@ use {
         Cases, Free, Global, Intrinsic, Level, Match, Nat, Reducer, Subterm, Term, int_same,
         reduce_intrinsic,
     },
-    std::convert::Infallible,
+    std::{convert::Infallible, iter},
 };
 
 fn applied(head: u32, hint: &'static str, argument: Term) -> Term {
@@ -146,25 +146,32 @@ fn atoms(this: &Term, that: &Term) -> Vec<Term> {
     atoms_of(&mut Inert, this, that).expect("the inert reducer spends nothing")
 }
 
-/// The judge a checker's conversion is here: two applications are one where they are of one head and their arguments are one sum up to the order of its summands.
-fn commuted(this: &Term, that: &Term) -> Result<bool, Infallible> {
+/// The judge a checker's conversion is here, a checker whose levels are all decided: two applications are one where they are of one head and their arguments are one sum up to the order of its summands.
+fn commuted(asked: ClassAsked<'_>) -> Result<ClassFound, Infallible> {
     let argument = |term: &Term| match &**term {
         Subterm::Apply(apply) => Some((apply.head.clone(), apply.arguments[0].term.clone())),
         _ => None,
     };
-    Ok(match (argument(this), argument(that)) {
-        (Some((this_head, this)), Some((that_head, that))) if this_head == that_head => {
-            let (this, mut that) = (summands(&this), summands(&that));
-            this.len() == that.len()
-                && this.iter().all(|summand| {
-                    that.iter()
-                        .position(|other| other == summand)
-                        .map(|at| that.swap_remove(at))
-                        .is_some()
-                })
-        }
-        _ => false,
+    ClassFound::decided(asked, |this, that| {
+        Ok(match (argument(this), argument(that)) {
+            (Some((this_head, this)), Some((that_head, that))) if this_head == that_head => {
+                one_sum(&this, &that)
+            }
+            _ => false,
+        })
     })
+}
+
+/// Whether two sums are one up to the order of their summands.
+fn one_sum(this: &Term, that: &Term) -> bool {
+    let (this, mut that) = (summands(this), summands(that));
+    this.len() == that.len()
+        && this.iter().all(|summand| {
+            that.iter()
+                .position(|other| other == summand)
+                .map(|at| that.swap_remove(at))
+                .is_some()
+        })
 }
 
 /// The summands of a sum, in the order they are written.
@@ -281,9 +288,10 @@ fn a_judge_is_asked_about_every_pair_but_one_conversion_answers_no_of() {
         a,
     ];
     let mut asked = Vec::new();
-    let Ok(classes) = Classes::of(&atoms, |this, that| {
-        asked.push((this.clone(), that.clone()));
-        commuted(this, that)
+    let Ok(classes) = Classes::of(&atoms, |question| {
+        let (_, pair) = recorded(question);
+        asked.push((pair[0].clone(), pair[1].clone()));
+        commuted(question)
     });
     assert_eq!(
         asked,
@@ -321,7 +329,9 @@ fn commuted_sums_inside_the_factors_of_an_int_product_meet_once_classed() {
     let that = int_mul(applied(11, "e", k), call(&j, &i));
     assert!(!int_same(&this, &that));
 
-    let Ok(mut classes) = Classes::of(&atoms(&this, &that), |_, _| Ok::<_, Infallible>(true));
+    let Ok(mut classes) = Classes::of(&atoms(&this, &that), |_| {
+        Ok::<_, Infallible>(ClassFound::One)
+    });
     let (this, that) = classed(&mut Inert, &this, &that, &mut classes)
         .expect("the inert reducer spends nothing")
         .expect("one atom joined another's class");
@@ -391,9 +401,9 @@ fn an_atom_already_classed_is_asked_about_no_more() {
     let second = applied(10, "f", add(b, a));
 
     let mut asked = 0;
-    let mut counted = |this: &Term, that: &Term| {
+    let mut counted = |question: ClassAsked<'_>| {
         asked += 1;
-        commuted(this, that)
+        commuted(question)
     };
     let mut classes = Classes::default();
     let Ok(()) = classes.join(&[first.clone(), second.clone()], &mut counted);
@@ -568,7 +578,8 @@ fn a_magnitude_is_spelled_by_its_fold_over_its_classed_operand() {
         .expect("some literal ranks a call of it between the two spellings of the call");
 
     let classed_pair = |this: &Term, that: &Term| {
-        let Ok(mut classes) = Classes::of(&atoms(this, that), |_, _| Ok::<_, Infallible>(true));
+        let Ok(mut classes) =
+            Classes::of(&atoms(this, that), |_| Ok::<_, Infallible>(ClassFound::One));
         classed(&mut Inert, this, that, &mut classes)
             .expect("the inert reducer spends nothing")
             .expect("the second call is spelled as the first")
@@ -596,7 +607,7 @@ fn an_operation_holding_a_proof_is_handed_out_once_its_operands_are_walked() {
     let handed = atoms(&pair.0, &pair.1);
     assert_eq!(handed, vec![first, c, this.clone(), d, second, that]);
 
-    let Ok(mut classes) = Classes::of(&handed, |_, _| Ok::<_, Infallible>(true));
+    let Ok(mut classes) = Classes::of(&handed, |_| Ok::<_, Infallible>(ClassFound::One));
     let (classed_this, classed_that) = classed(&mut Inert, &pair.0, &pair.1, &mut classes)
         .expect("the inert reducer spends nothing")
         .expect("the second quotient joined the first's class");
@@ -691,46 +702,136 @@ fn applied_at(level: u32, argument: Term) -> Term {
     )
 }
 
-/// Two applications apart in their heads' universe instances are asked about by their arguments, and are one where every pair is: `f.{0}(a + b)` and `f.{1}(b + a)` are put to the judge as `a + b` beside `b + a`, and never whole, where the judge would be handed two heads to compare first. The same call at an argument the judge holds apart stays an atom of its own.
-///
-/// Mutation-checked: with two applications asked about only where their heads are one term, the judge is asked nothing and the three are three atoms.
+/// A judge whose store holds the level of each call in `open` open and every other decided, over calls of `f` at a level each: two calls at one level are one where their arguments are one sum, two at two decided levels are apart, and two of which one is open are withheld as they stand and one once joined where their arguments are.
+fn leveled(open: Vec<Term>) -> impl FnMut(ClassAsked<'_>) -> Result<ClassFound, Infallible> {
+    let called = |term: &Term| match &**term {
+        Subterm::Apply(apply) => (apply.head.clone(), apply.arguments[0].term.clone()),
+        _ => panic!("a call: {term:?}"),
+    };
+    move |asked| {
+        let open = |term: &Term| open.contains(term);
+        let joinable = |this: &Term, that: &Term| {
+            let ((this_head, this_sum), (that_head, that_sum)) = (called(this), called(that));
+            (this_head == that_head || open(this) || open(that)) && one_sum(&this_sum, &that_sum)
+        };
+        Ok(match asked {
+            ClassAsked::One(this, that) if called(this).0 == called(that).0 => {
+                ClassFound::from(joinable(this, that))
+            }
+            ClassAsked::One(this, that) if open(this) || open(that) => ClassFound::Withheld,
+            ClassAsked::One(..) => ClassFound::Apart,
+            ClassAsked::OnceJoined(this, that) => ClassFound::from(joinable(this, that)),
+            ClassAsked::Joined(first, others) => {
+                ClassFound::from(others.iter().all(|other| joinable(first, other)))
+            }
+        })
+    }
+}
+
+/// What `asked` asks, by its kind and the atoms it names, as a test reads back the questions a classing put.
+fn recorded(asked: ClassAsked<'_>) -> (&'static str, Vec<Term>) {
+    match asked {
+        ClassAsked::One(this, that) => ("one", vec![this.clone(), that.clone()]),
+        ClassAsked::OnceJoined(this, that) => ("once joined", vec![this.clone(), that.clone()]),
+        ClassAsked::Joined(first, others) => {
+            ("joined", iter::once(first).chain(others).cloned().collect())
+        }
+    }
+}
+
+/// Every order of three atoms.
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
+/// `atoms` classed by `leveled(open)`, and what each of `atoms` reads as under the classes, with the questions put.
+fn leveled_classes(atoms: &[Term], open: Vec<Term>) -> (Vec<Term>, Vec<(&'static str, Vec<Term>)>) {
+    let mut asked = Vec::new();
+    let mut judge = leveled(open);
+    let Ok(mut classes) = Classes::of(atoms, |question| {
+        asked.push(recorded(question));
+        judge(question)
+    });
+    let read = atoms
+        .iter()
+        .map(|atom| {
+            classed_in(&mut Inert, atom, &mut classes).expect("the inert reducer spends nothing")
+        })
+        .collect();
+    (read, asked)
+}
+
+/// A call at an open level that is one with no class as the two stand joins the one class it would be one with once joined. `f.{2}(b + a)`, its level open, and `f.{3}(a)`, its level open too, are withheld from `f.{0}(a + b)` and from each other, and of the three classes only the first two would be one once joined, a group joined whole; the third stays a class of its own.
 #[test]
-fn two_calls_apart_in_a_universe_instance_are_asked_about_by_their_arguments() {
+fn an_atom_withheld_from_one_class_joins_it_where_joining_makes_them_one() {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
     let this = applied_at(0, add(a.clone(), b.clone()));
-    let that = applied_at(1, add(b.clone(), a.clone()));
-    let other = applied_at(2, a.clone());
-    assert!(classable(&[this.clone(), that.clone()]));
+    let that = applied_at(2, add(b.clone(), a.clone()));
+    let other = applied_at(3, a.clone());
 
-    let mut asked = Vec::new();
-    let Ok(mut classes) = Classes::of(
+    let (read, asked) = leveled_classes(
         &[this.clone(), that.clone(), other.clone()],
-        |left, right| {
-            asked.push((left.clone(), right.clone()));
-            let (left, mut right) = (summands(left), summands(right));
-            Ok::<_, Infallible>(
-                left.len() == right.len()
-                    && left.iter().all(|summand| {
-                        right
-                            .iter()
-                            .position(|other| other == summand)
-                            .map(|at| right.swap_remove(at))
-                            .is_some()
-                    }),
-            )
-        },
+        vec![that.clone(), other.clone()],
     );
     assert_eq!(
         asked,
         vec![
-            (add(a.clone(), b.clone()), add(b.clone(), a.clone())),
-            (add(a.clone(), b), a)
+            ("one", vec![this.clone(), that.clone()]),
+            ("one", vec![this.clone(), other.clone()]),
+            ("one", vec![that.clone(), other.clone()]),
+            ("once joined", vec![this.clone(), that.clone()]),
+            ("once joined", vec![this.clone(), other.clone()]),
+            ("once joined", vec![that.clone(), other.clone()]),
+            ("joined", vec![this.clone(), that.clone()]),
         ]
     );
-    let read = |term: &Term, classes: &mut Classes| {
-        classed_in(&mut Inert, term, classes).expect("the inert reducer spends nothing")
-    };
-    assert_eq!(read(&this, &mut classes), this);
-    assert_eq!(read(&that, &mut classes), this);
-    assert_eq!(read(&other, &mut classes), other);
+    assert_eq!(read, vec![this.clone(), this, other]);
+}
+
+/// A call at an open level withheld from two classes apart, each of which would take it once joined, joins neither, in whichever order the walk meets the three: `f.{0}(a)` and `f.{1}(a)` stand at two decided levels, and `f.{2}(a)` would be one with either, so the three make one group two of whose classes are apart, and nothing of it is joined, where joining the open call to the class met first would part it from the other.
+#[test]
+fn an_atom_that_two_classes_apart_would_take_once_joined_joins_neither() {
+    let a = sym(1, "a");
+    let calls = [
+        applied_at(0, a.clone()),
+        applied_at(1, a.clone()),
+        applied_at(2, a.clone()),
+    ];
+
+    for order in ORDERS {
+        let atoms = order.map(|at| calls[at].clone());
+        let (read, asked) = leveled_classes(&atoms, vec![calls[2].clone()]);
+        assert_eq!(read, atoms, "{order:?}");
+        assert!(
+            asked.iter().all(|(kind, _)| *kind != "joined"),
+            "{order:?}: {asked:?}"
+        );
+    }
+}
+
+/// A group every two of whose classes would be one once joined is joined whole, under the class the walk met first, in whichever order it meets them: `f.{2}(a + b)`, `f.{3}(b + a)` and `f.{4}(a + b)`, each at an open level, are withheld from one another as they stand, and asked joined at once.
+#[test]
+fn a_group_every_two_of_whose_classes_are_one_once_joined_is_joined_whole() {
+    let (a, b) = (sym(1, "a"), sym(2, "b"));
+    let calls = [
+        applied_at(2, add(a.clone(), b.clone())),
+        applied_at(3, add(b.clone(), a.clone())),
+        applied_at(4, add(a.clone(), b.clone())),
+    ];
+
+    for order in ORDERS {
+        let atoms = order.map(|at| calls[at].clone());
+        let (read, asked) = leveled_classes(&atoms, calls.to_vec());
+        assert_eq!(read, vec![atoms[0].clone(); 3], "{order:?}");
+        assert_eq!(
+            asked.last(),
+            Some(&("joined", atoms.to_vec())),
+            "{order:?}: {asked:?}"
+        );
+    }
 }

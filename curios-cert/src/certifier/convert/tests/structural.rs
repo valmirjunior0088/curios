@@ -276,9 +276,9 @@ fn a_conjunction_does_not_convert_with_the_disjunction_of_its_operands() {
     assert_eq!(convert(&mut certifier, &bool_type, &and, &or), Ok(false));
 }
 
-/// Two applications of one `Nat`-valued operation that differ only in a universe instance are one number: `len(n<0>)` and `len(n<1>)` meet before their congruence, which would compare the two instances' levels and refuse. A number never depends on a level, which is the licence the cancellation already reads inside a sum. The control is two different operands at one instance, which stay apart. The elaborator's twin of this proposition shares the name.
+/// Two applications of one `Nat`-valued operation are one number where conversion holds their operands one: `len(n<0>)` and `len(n<1>)` are two, their instances decided apart, and `len(n<0>)` is one with itself. The control is two different operands at one instance, which stay apart. The elaborator's twin of this proposition shares the name.
 #[test]
-fn one_operation_at_two_universe_instances_is_one_number() {
+fn one_operation_is_one_number_where_conversion_holds_its_operands_one() {
     let mut certifier = certifier();
     let nat = term("#NatType");
     let length = |operand: &str, level: u32| {
@@ -291,6 +291,10 @@ fn one_operation_at_two_universe_instances_is_one_number() {
 
     assert_eq!(
         convert(&mut certifier, &nat, &length("n", 0), &length("n", 1)),
+        Ok(false)
+    );
+    assert_eq!(
+        convert(&mut certifier, &nat, &length("n", 0), &length("n", 0)),
         Ok(true)
     );
     assert_eq!(

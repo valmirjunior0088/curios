@@ -38,7 +38,7 @@ use {
         Declined, Error, Occurrence, Scoped, locals_outside_spines, metavar_origins,
         metavar_spines, named_members, read_outside_spines, zonk_solved_term_metas,
     },
-    curios_analysis::{By, Classes, foreign_congruence},
+    curios_analysis::{By, ClassAsked, ClassFound, Classes, foreign_congruence},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
         Advance, Apply, ArgumentSite, Atom, Bound, CalleeId, Carrier, Cases, Cost, Cursor,
@@ -141,20 +141,20 @@ pub fn same_uncommitted(
     this: &Term,
     that: &Term,
 ) -> Result<bool, ReduceError> {
-    same_uncommitted_inside(context, &Pairs::default(), this, that)
+    Ok(found_uncommitted(context, &Pairs::default(), this, that)? == ClassFound::One)
 }
 
-/// [`same_uncommitted`] for a pair asked about inside the unfolding of `pairs`: what a comparison asks of a part of the problem it has in hand, a classing's atoms among them.
-fn same_uncommitted_inside(
+/// [`same_uncommitted`] for a pair asked about inside the unfolding of `pairs`, told apart from a pair an open level or sort stood between ([`ClassFound::Withheld`]): what a comparison asks of a part of the problem it has in hand, a classing's atoms among them. A pair a term metavariable stood between is apart, since no join solves one.
+fn found_uncommitted(
     context: &mut Context,
     pairs: &Pairs,
     this: &Term,
     that: &Term,
-) -> Result<bool, ReduceError> {
-    // A question asked again in the quiet stretch it was answered in is answered as it was, at the transition every question spends.
+) -> Result<ClassFound, ReduceError> {
+    // A question asked again in the quiet stretch it was answered in is answered as it was, at the transition every question spends. Nothing withheld is remembered, an answer reached past a withheld equation being declined.
     if let Some(same) = context.remembered_same(this, that) {
         context.spend(Cost::STEP)?;
-        return Ok(same);
+        return Ok(ClassFound::from(same));
     }
     let asked = context.asked_at();
 
@@ -166,11 +166,12 @@ fn same_uncommitted_inside(
     let converts = convert_under(context, &Binders::default(), pairs, &By::Lookup, this, that)
         .map(|outcome| matches!(outcome, Outcome::Converts));
     let withheld = context.withhold(outer) == Some(true);
-    let committed = context.solutions_committed() != solutions
-        || !context
-            .universes()
-            .state_token()
-            .requires_the_same_as(&universes);
+    let solved = context.solutions_committed() != solutions;
+    let constrained = !context
+        .universes()
+        .state_token()
+        .requires_the_same_as(&universes);
+    let committed = solved || constrained;
     context.rollback_solutions(mark);
     context.end_solutions(mark);
     // How many pairs were asked about, and how many of them a solution or a level constraint stood between: an answer of the second kind can change once the solver moves, so whatever reduction is in progress remembers nothing taken across it.
@@ -181,14 +182,84 @@ fn same_uncommitted_inside(
     }
     let same = converts? && !committed;
     context.remember_same(&asked, this, that, same);
-    Ok(same)
+    Ok(match same {
+        true => ClassFound::One,
+        false if (withheld || constrained) && !solved => ClassFound::Withheld,
+        false => ClassFound::Apart,
+    })
+}
+
+/// What the elaborator's conversion answers a classing's question (`curios-analysis`'s `Classes::of`): whether two atoms are one with nothing committed, and of atoms an open level or sort stood between, whether they are one once those are joined, the join committed where `asked` is [`ClassAsked::Joined`]. The one statement of the join, which a classing asks of its atoms and reduction of a stuck call beside an equation's scrutinee (`reduce`'s `asked_scrutinee`).
+pub fn asked_of_atoms(
+    context: &mut Context,
+    asked: ClassAsked<'_>,
+) -> Result<ClassFound, ReduceError> {
+    asked_of_atoms_inside(context, &Pairs::default(), asked)
+}
+
+/// [`asked_of_atoms`] for atoms asked about inside the unfolding of `pairs`, as conversion's own classing asks of its atoms.
+fn asked_of_atoms_inside(
+    context: &mut Context,
+    pairs: &Pairs,
+    asked: ClassAsked<'_>,
+) -> Result<ClassFound, ReduceError> {
+    match asked {
+        ClassAsked::One(this, that) => found_uncommitted(context, pairs, this, that),
+        ClassAsked::OnceJoined(this, that) => joined(context, pairs, this, [that], false),
+        ClassAsked::Joined(first, others) => joined(context, pairs, first, others, true),
+    }
+}
+
+/// Whether `others` each convert with `first` once their open levels and sorts are joined, with no term metavariable solved: each compared with `first` as an ordinary check compares them, nothing withheld, and everything that wrote undone unless `commit` asks for the join and every one is one with `first` by it. A join the solver refuses is no join: the atoms are not one, and nothing of the attempt stands.
+///
+/// **A join kept is noted as a question put to conversion**, as a key's hit is ([`hold_at_one_instance`]): a scope rolled back past it withdraws the equations, and with them every reduct taken meanwhile. Asked inside a question that commits nothing, it joins all the same, and the question sees its store moved and answers no, as it does wherever answering yes would commit.
+fn joined<'t>(
+    context: &mut Context,
+    pairs: &Pairs,
+    first: &Term,
+    others: impl IntoIterator<Item = &'t Term>,
+    commit: bool,
+) -> Result<ClassFound, ReduceError> {
+    let mark = context.solution_mark();
+    let solutions = context.solutions_committed();
+    let outer = context.withhold(None);
+    let mut found = Ok(true);
+    for other in others {
+        match convert_under(
+            context,
+            &Binders::default(),
+            pairs,
+            &By::Lookup,
+            first,
+            other,
+        ) {
+            Ok(Outcome::Converts) => {}
+            Ok(_) | Err(ReduceError::Universe(_)) => found = Ok(false),
+            Err(error) => found = Err(error),
+        }
+        if found != Ok(true) {
+            break;
+        }
+    }
+    context.withhold(outer);
+    let one = found == Ok(true) && context.solutions_committed() == solutions;
+    let kept = one && commit;
+    if !kept {
+        context.rollback_solutions(mark);
+    }
+    context.end_solutions(mark);
+    found?;
+    if kept {
+        context.note_question();
+    }
+    Ok(ClassFound::from(one))
 }
 
 /// Which of `atoms` are one by `same`, as a classing asks of them (`curios-analysis`'s `Classes::of`). The comparison is one conversion inside another, so it buys its depth with stack.
 pub fn classing(
     context: &mut Context,
     atoms: &[Term],
-    same: impl FnMut(&mut Context, &Term, &Term) -> Result<bool, ReduceError>,
+    same: impl FnMut(&mut Context, ClassAsked<'_>) -> Result<ClassFound, ReduceError>,
 ) -> Result<Classes, ReduceError> {
     let mut classes = Classes::default();
     classing_among(context, &mut classes, atoms, same)?;
@@ -200,9 +271,9 @@ pub fn classing_among(
     context: &mut Context,
     classes: &mut Classes,
     atoms: &[Term],
-    mut same: impl FnMut(&mut Context, &Term, &Term) -> Result<bool, ReduceError>,
+    mut same: impl FnMut(&mut Context, ClassAsked<'_>) -> Result<ClassFound, ReduceError>,
 ) -> Result<(), ReduceError> {
-    classes.join(atoms, |this, that| recurse(|| same(context, this, that)))
+    classes.join(atoms, |asked| recurse(|| same(context, asked)))
 }
 
 pub fn convert_outcome(

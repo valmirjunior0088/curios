@@ -31,14 +31,13 @@ mod tests;
 use {
     super::{ByValue, Certifier, Converted, Error, InductAt, restuck, unfold_spelling},
     curios_analysis::{
-        By, Classes, Within, case_target_indices, held_pairs, holds_no_type, one_up_to_instances,
-        pinned_instance,
+        By, ClassFound, Classes, Within, case_target_indices, held_pairs, pinned_instance,
     },
     curios_common::recurse,
     curios_core::{
         Apply, Atom, Bound, Carrier, Cases, Cost, Cursor, FuncType, Global, InductType, Instance,
-        Lockstep, Match, Operand, Paired, Probe, Proj, Quality, ReduceError, Reducer, Step, Struct,
-        StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes, Variant,
+        Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality, ReduceError, Reducer, Step,
+        Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes, Variant,
         instantiate_universes, keys_paired, paired,
     },
 };
@@ -542,50 +541,51 @@ fn fields_inhabited_once(
 ///
 /// Only heads that would unfold qualify, because a head with nothing to unfold reaches the same spine comparison in [`structural`] anyway, and asking twice would double the cost of every mismatch.
 ///
-/// **A call's path is its spine** (`Subterm::inward`): a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness and applied keeps the call folded. Two calls of a recursive witness apart in a level reach the head rule through it as two projections of one group, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
+/// **A call's path is its spine** (`Subterm::inward`), wherever it ends: a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness keeps the call folded, applied or not. Two calls of a recursive witness apart in a level reach the head rule through it as two projections of one group, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
+///
+/// **A field step reaches the group's rule where it ends, and no other.** A method of a recursive witness of no parameter is a field read off the group's member itself, which the arms of an unfolded call hold, so two such fields are one where [`rec_instances`] says their members are. A field read off a global is no call of a definition: it is forced, the global unfolding to its value, and two of them are compared by what they reduce to, so a method of a witness that takes no parameter, `Add`'s at `Nat` among them, costs no spine comparison before it is forced.
 fn one_definition_by_its_spines(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
     this: &Term,
     that: &Term,
 ) -> Result<bool, Error> {
-    let (Subterm::Apply(left), Subterm::Apply(right)) = (&**this, &**that) else {
-        return Ok(false);
-    };
-    if left.arguments.len() != right.arguments.len() {
-        return Ok(false);
+    match (this.inward(), that.inward()) {
+        (Some((Inward::Applied(left), _)), Some((Inward::Applied(right), _)))
+            if left.arguments.len() == right.arguments.len() =>
+        {
+            let one_head = match rec_instances(certifier, &left.head, &right.head) {
+                Some(verdict) => verdict,
+                None => match (&*left.head, &*right.head) {
+                    (
+                        Subterm::Instance(Instance {
+                            name: left,
+                            universes: left_universes,
+                        }),
+                        Subterm::Instance(Instance {
+                            name: right,
+                            universes: right_universes,
+                        }),
+                    ) => {
+                        left == right
+                            && certifier.value_at(left, left_universes).is_some()
+                            && certifier.universes_eq(left_universes, right_universes)
+                    }
+                    _ => one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?,
+                },
+            };
+
+            Ok(one_head && compare_arguments(certifier, pairs, left, right)?)
+        }
+        (Some((Inward::Field(left), left_head)), Some((Inward::Field(right), right_head))) => {
+            Ok(left == right
+                && match rec_instances(certifier, left_head, right_head) {
+                    Some(verdict) => verdict,
+                    None => one_definition_by_its_spines(certifier, pairs, left_head, right_head)?,
+                })
+        }
+        _ => Ok(false),
     }
-
-    let one_head = match rec_instances(certifier, &left.head, &right.head) {
-        Some(verdict) => verdict,
-        None => match (&*left.head, &*right.head) {
-            (
-                Subterm::Instance(Instance {
-                    name: left,
-                    universes: left_universes,
-                }),
-                Subterm::Instance(Instance {
-                    name: right,
-                    universes: right_universes,
-                }),
-            ) => {
-                left == right
-                    && certifier.value_at(left, left_universes).is_some()
-                    && certifier.universes_eq(left_universes, right_universes)
-            }
-            (Subterm::Apply(_), Subterm::Apply(_)) => {
-                one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?
-            }
-            (Subterm::Proj(left), Subterm::Proj(right)) => {
-                left.field.slot().is_some()
-                    && left.field.slot() == right.field.slot()
-                    && one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?
-            }
-            _ => false,
-        },
-    };
-
-    Ok(one_head && compare_arguments(certifier, pairs, left, right)?)
 }
 
 /// Whether `this` and `that` are the same member of two recursive groups that are one as binders: the groups have one shape, and member for member their types convert and then their bodies at those types, every member of both opened at one shared binder.
@@ -807,13 +807,17 @@ fn structural(
             Subterm::Tuple(Tuple { fields: right, .. }),
         ) => compare_each(certifier, pairs, left.iter(), right.iter()),
 
-        // Spine against spine, and when that fails, one definitional unfolding each: two applications of the same fold can differ in an argument position the fold discards — `is_trimmed(h ++ rest)` against `is_trimmed(rest)` — so a spine mismatch is not yet a verdict when either head is a folded recursive call. Two heads that are instances of one group are decided by their levels first: at unequal levels the pair is refused outright, because an unfolding reproduces the same two heads on the recursive call and would recurse until the host died; at equal levels the spines decide, and a mismatch there still earns the retry.
+        // Spine against spine, and when that fails, one definitional unfolding each: two applications of the same fold can differ in an argument position the fold discards — `is_trimmed(h ++ rest)` against `is_trimmed(rest)` — so a spine mismatch is not yet a verdict when either head is a folded recursive call. Two heads that are instances of one group are decided by their levels first: at unequal levels the pair is refused outright, because an unfolding reproduces the same two heads on the recursive call and would recurse until the host died; at equal levels the spines decide, and a mismatch there still earns the retry. Two heads that are calls of members themselves, a member applied or a field read off one, are their paths ([`one_definition_by_its_spines`]) and are never forced: forced, each opens its group into a lambda whose body poses the same two calls one binder further in, a round no pair records, where the retry opens the two calls whole, as a pair.
         (Subterm::Apply(left), Subterm::Apply(right)) => {
             // The arguments alone: each stands under its parameter's mark, which typing holds it to, so two spines of one head have one sequence of marks and comparing them would decide nothing.
             if left.arguments.len() == right.arguments.len() {
+                let call = |head: &Term| head.inward().is_some() && head.called_member().is_some();
                 let heads = match rec_instances(certifier, &left.head, &right.head) {
                     Some(false) => return Ok(false),
                     Some(true) => true,
+                    None if call(&left.head) && call(&right.head) => {
+                        one_definition_by_its_spines(certifier, pairs, &left.head, &right.head)?
+                    }
                     None => by_structure(certifier, pairs, &left.head, &right.head)?,
                 };
 
@@ -1755,27 +1759,21 @@ pub fn held_one(certifier: &mut ByValue, this: &Term, that: &Term) -> Result<boo
 }
 
 impl ByValue<'_, '_> {
-    /// Whether `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key` and whose case value is `value`, as reduction asks conversion of two stuck forms that are no operations of the algebra: the second of the four questions a judgment's reduction asks (`documentation/design/soundness/a-question-reduction-asks-is-answered-by-plain-reduction.md`), beside [`asked_classes`], [`asked_within`] and [`unread_payload`].
+    /// Whether `term` is the scrutinee of the equation at `index`, whose reduced spelling is `key`, as reduction asks conversion of two stuck forms that are no operations of the algebra: the second of the four questions a judgment's reduction asks (`documentation/design/soundness/a-question-reduction-asks-is-answered-by-plain-reduction.md`), beside [`asked_classes`], [`asked_within`] and [`unread_payload`].
     ///
     /// Compared in the view the spelling was settled in ([`ByValue::settling`]): under its own equation the key reduces to the case value, and nothing would convert with it.
     ///
-    /// **Two calls apart in their head's instance alone are asked about by their arguments** where the case value holds no type, as the elaborator asks them (`curios_analysis::one_up_to_instances`): an instance is no part of such a value. Where the value may hold a type, the elaborator committed the two instances one, and they are compared whole at the levels they closed at.
+    /// **The two are compared whole**, at the levels they closed at: where the elaborator found two calls one once their open levels were joined, it committed the join, as it asks a classing's two atoms.
     pub(crate) fn asked_scrutinee(
         &mut self,
         index: usize,
         term: &Term,
         key: &Term,
-        value: &Term,
     ) -> Result<bool, ReduceError> {
         curios_tracing::profile!("certifier::asked_scrutinee");
         let height = self.refinement_height();
         self.plainly(|certifier| {
-            certifier.settling(index, height, |certifier| match holds_no_type(value) {
-                true => one_up_to_instances(term, key, &mut |this, that| {
-                    held_one(certifier, this, that)
-                }),
-                false => held_one(certifier, term, key),
-            })
+            certifier.settling(index, height, |certifier| held_one(certifier, term, key))
         })
     }
 }
@@ -1783,13 +1781,20 @@ impl ByValue<'_, '_> {
 /// Which of `atoms` are one, as reduction asks of a stuck form beside an equation's scrutinee: each compared with the representative of every class opened before it, by plain reduction ([`ByValue::plainly`]).
 pub fn asked_classes(certifier: &mut ByValue, atoms: &[Term]) -> Result<Classes, ReduceError> {
     curios_tracing::profile!("convert::asked_classes");
-    certifier.plainly(|certifier| Classes::of(atoms, |this, that| held_one(certifier, this, that)))
+    certifier.plainly(|certifier| {
+        Classes::of(atoms, |asked| {
+            ClassFound::decided(asked, |this, that| held_one(certifier, this, that))
+        })
+    })
 }
 
 /// The atoms a stuck fold still has to class, classed among what its operands' classifications kept, as [`asked_classes`] classes a stuck fold's atoms.
 pub fn asked_within(certifier: &mut ByValue, within: &mut Within) -> Result<(), ReduceError> {
     curios_tracing::profile!("convert::asked_classes");
-    certifier.plainly(|certifier| within.class(|this, that| held_one(certifier, this, that)))
+    certifier.plainly(|certifier| {
+        within
+            .class(|asked| ClassFound::decided(asked, |this, that| held_one(certifier, this, that)))
+    })
 }
 
 /// What the instance a match states says of a match with one arm: the instance, the one the arm's constructor builds at the payload its indices state, and that payload.

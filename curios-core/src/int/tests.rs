@@ -59,9 +59,9 @@ fn a_product_of_symbols_has_one_factor_order() {
     );
 }
 
-// A factor's universe instance is not part of the number a product is — Core has no elimination from a level into an `Int` — yet a product's factors are ordered by their structural hash as written, levels included, so two instances of one factor can sort to opposite sides of another. The atoms a monomial is read as are ordered by the projected term's hash instead, which no level moves.
+// A product's factors are atoms as written: a factor at two universe instances is two factors to the reader, at every pair of levels, and whether the two are one number is the checker's conversion's to say. The product at one instance is one number with itself.
 #[test]
-fn a_product_is_one_number_at_every_universe_instance_of_its_factors() {
+fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
     let instanced = |level: u32| {
         Term::instance(
             crate::Global::Authored(Qualifier::from(["g"])),
@@ -70,10 +70,11 @@ fn a_product_is_one_number_at_every_universe_instance_of_its_factors() {
     };
     let product = |level: u32| add(int_product(&instanced(level), &sym(1, "x")), int(1));
 
+    assert!(int_same(&product(0), &product(0)));
     for level in 1..32 {
         assert!(
-            int_same(&product(0), &product(level)),
-            "`g<0> · x + 1` and `g<{level}> · x + 1` differ only in a level",
+            !int_same(&product(0), &product(level)),
+            "`g<0> · x + 1` and `g<{level}> · x + 1` are two numbers to the reader",
         );
     }
 }

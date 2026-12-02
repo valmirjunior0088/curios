@@ -2,7 +2,7 @@
 //!
 //! # Atoms
 //!
-//! A view is over atoms as [`crate::atoms`] identifies them for the numeric carriers: **one atom per term up to universe instances**, a level never being part of which number a term is. A product is read as the product of its factors, each an atom; a sum's summands are the monomials. Two terms that are one atom only up to conversion — `f(x + y)` and `f(y + x)` — are two atoms here, which is the declining direction: a caller that holds them one hands the view operands whose atoms it has classed (`curios_analysis::Classes`), one spelling to a class.
+//! A view is over atoms as [`crate::atoms`] identifies them for the numeric carriers: **one atom per term as written**. A product is read as the product of its factors, each an atom; a sum's summands are the monomials. Two terms that are one atom only up to conversion — `f(x + y)` and `f(y + x)`, or one call at two universe instances — are two atoms here, which is the declining direction: a caller that holds them one hands the view operands whose atoms it has classed (`curios_analysis::Classes`), one spelling to a class.
 //!
 //! **The order is total.** Atoms are ordered by the rank of their projected term — its shape, then the age of each identity it holds — and two atoms of one rank by the order the view read them in; a monomial's atoms are put in that order, and a view's monomials are ordered lexicographically by their atoms. The second key is the only way a view can depend on how its sums were written, and it is reached only where two atoms share a rank, where it can order them but never merge them.
 //!

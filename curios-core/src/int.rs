@@ -685,7 +685,7 @@ pub fn int_cancel_common(left: &Term, right: &Term) -> (Term, Term) {
     int_rebuild_cancelled(int_cancellation(left, right), left, right)
 }
 
-/// Whether two reduced `Int` terms are certainly one number — [`Nat::same`] over the group: syntactic identity first, then the cancellation, which reads every summand up to universe instances. `false` declines; it never claims the two differ.
+/// Whether two reduced `Int` terms are certainly one number — [`Nat::same`] over the group: syntactic identity first, then the cancellation, which reads every summand as written. `false` declines; it never claims the two differ.
 pub fn int_same(left: &Term, right: &Term) -> bool {
     left == right || matches!(int_cancellation(left, right).deduction(), Deduction::Equal)
 }

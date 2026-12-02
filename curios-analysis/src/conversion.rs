@@ -17,7 +17,7 @@
 //!
 //! **Shared on the terms `curios-analysis` already states for itself.** The chain is algebra over the representation — the peels, the laws and the views are `curios-core`'s and `curios-algebra`'s, trusted by both checkers alike — and a second copy of it would be a second transcription of one function rather than a second opinion. What stays each checker's own is what does differ between them: the terms they are handed, how a residual is compared, and how levels are.
 //!
-//! **Two applications of one operation are one value up to universe instances** (step 9), wherever what they produce is a carrier whose values hold no type. Such a value never depends on a level — Core offers no elimination from a type or a level into one — so `len(xs)` at two instances is one number whether it stands alone or inside a sum, as the cancellation already reads it inside one, and a float's square root of one call at two instances is one float. Left to the congruence, a bare pair would have its operands' levels compared and be refused where they differ.
+//! **Two applications of one operation are one value where the reader of the carrier they produce holds them one** (step 9), wherever its values hold no type: a number through the cancellation, which reads every summand as written, so a bare pair is held one as the same pair inside a sum is, and any other value as [`same_atom`] knows an atom. What conversion holds one besides, one call at two instances among them, is the classing's to find.
 
 use {
     crate::{By, Classes, atoms_of, classable, classed},
@@ -506,7 +506,7 @@ pub fn connectives_agree_classed(
     }
 }
 
-/// Whether two applications of one operation are one value by the identity of the carrier they produce a value of ([`same_atom`]): up to universe instances wherever the carrier's values hold no type, and a number through the cancellation as well, which reads every summand so.
+/// Whether two applications of one operation are one value by the identity of the carrier they produce a value of ([`same_atom`]), wherever the carrier's values hold no type, and a number through the cancellation as well, which reads every summand as written.
 fn same_value(produced: &Produced, this: &Intrinsic, that: &Intrinsic) -> bool {
     let Produced::Fixed(type_) = produced else {
         return false;

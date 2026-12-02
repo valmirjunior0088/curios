@@ -218,7 +218,7 @@ fn answering(carrier: Carrier) -> Option<&'static str> {
     }
 }
 
-/// Every law whose variables stand at carriers that hold no type, with each variable a call of a universe-polymorphic recursive definition. A variable written twice is then two calls apart in a universe instance, which each reader holds one atom: Core has no elimination from a type or a level into such a value, so the instance is no part of what the call is.
+/// Every law whose variables stand at carriers that hold no type, with each variable a call of a universe-polymorphic recursive definition. A variable written twice is then two calls, each at a level of its own, which the elaborator's classing joins where that makes them one, and the certifier holds one by its conversion at the levels joined.
 #[test]
 fn every_law_holds_over_calls_apart_in_a_universe_instance() {
     let instances = rows(&declared())

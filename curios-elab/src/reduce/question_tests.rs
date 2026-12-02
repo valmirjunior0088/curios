@@ -6,9 +6,9 @@ use {
     curios_analysis::test_support::*,
     curios_common::Qualifier,
     curios_core::{
-        Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, Quality, Telescope, Term,
-        UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam, UniverseRole,
-        Universes, Variance,
+        Constructors, Exhaustion, Free, InductDecl, Intrinsic, Level, MetavarId, Quality,
+        Telescope, Term, UniverseConstraintOrigin, UniverseContext, UniverseMetaId, UniverseParam,
+        UniverseRole, Universes, Variance,
     },
     curios_surface::Faithful,
 };
@@ -33,27 +33,8 @@ fn a_case_equation_answers_at_another_instance_of_an_irrelevant_level() {
             nat_type.clone(),
         ),
     );
-    let carrier = context.fresh(Some("A"));
-    let sort = Term::type_at(Level::param(UniverseParam(0)));
     for (family, variance) in [("Wrap", Variance::Irrelevant), ("Box", Variance::Invariant)] {
-        context
-            .register_induct(
-                &nominal(family),
-                InductDecl::new(
-                    UniverseContext {
-                        parameter_count: 1,
-                        quality_count: 0,
-                        constraints: Vec::new(),
-                    },
-                    Telescope::build([(carrier, sort.clone())], Telescope::done(())),
-                    Constructors::default(),
-                    sort.clone(),
-                    Qualifier::empty(),
-                    true,
-                )
-                .with_variances(vec![variance]),
-            )
-            .unwrap();
+        declare_family(&mut context, family, variance);
     }
     let at = |family: &str, level: u32, left: &Free, right: &Free| {
         Term::apply(
@@ -768,35 +749,65 @@ fn a_guard_over_a_local_definition_answers_a_term_over_its_value() {
     });
 }
 
-/// One call at two level metavariables, and what holds them one: `w(g.{this}(a), a + b)` and `w(g.{that}(a), b + a)` are compared whole, the carriers' readers having no say over an application's first argument, so they are one term only to a conversion that holds `this = that`.
+/// One call at two level metavariables, and what holds them one: `w(Box.{this}(Nat), a + b)` and `w(Box.{that}(Nat), b + a)` are compared whole, the carriers' readers having no say over an application's first argument, and `Box` is invariant in its level, so they are one term only to a conversion that holds `this = that`.
 struct AtTwoLevels {
     asked: Asked,
     scrutinee: Term,
     respelled: Term,
-    this: Level,
-    that: Level,
+}
+
+/// `induct ${family}.{u}(A: Type u): Type u` with no constructor, registered in `context` carrying `variance` for its one level.
+fn declare_family(context: &mut Context, family: &str, variance: Variance) {
+    let carrier = context.fresh(Some("A"));
+    let sort = Term::type_at(Level::param(UniverseParam(0)));
+    context
+        .register_induct(
+            &nominal(family),
+            InductDecl::new(
+                UniverseContext {
+                    parameter_count: 1,
+                    quality_count: 0,
+                    constraints: Vec::new(),
+                },
+                Telescope::build([(carrier, sort.clone())], Telescope::done(())),
+                Constructors::default(),
+                sort,
+                Qualifier::empty(),
+                true,
+            )
+            .with_variances(vec![variance]),
+        )
+        .unwrap();
+}
+
+/// A local `w` from `first` and a number to a number, assumed in `context`.
+fn binary(context: &mut Context, first: Term) -> Free {
+    let w = context.fresh(Some("w"));
+    let (x, y) = (context.fresh(Some("x")), context.fresh(Some("y")));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    context.assume(
+        &w,
+        &Term::func_type([(x, first), (y, nat_type.clone())], nat_type),
+    );
+    w
 }
 
 impl AtTwoLevels {
     fn over(context: &mut Context) -> Self {
         let asked = Asked::over(context);
-        let g = nominal("g");
-        let w = context.fresh(Some("w"));
-        let (x, y) = (context.fresh(Some("x")), context.fresh(Some("y")));
-        let nat_type = Term::intrinsic(Intrinsic::NatType);
-        context.assume(
-            &w,
-            &Term::func_type([(x, nat_type.clone()), (y, nat_type.clone())], nat_type),
-        );
+        declare_family(context, "Box", Variance::Invariant);
+        let w = binary(context, Term::type_at(Level::constant(1)));
         let this = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
         let that = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
         let over = |level: &Level, left: &Free, right: &Free| {
             Term::apply(
                 Term::free_var(&w),
                 [
-                    Term::apply(
-                        Term::instance(g, vec![level.clone()]),
-                        [Term::free_var(&asked.a)],
+                    Term::induct_type_at(
+                        nominal("Box"),
+                        [level.clone()],
+                        [Term::intrinsic(Intrinsic::NatType)],
+                        Vec::<Term>::new(),
                     ),
                     Term::intrinsic(Intrinsic::nat_add(
                         Term::free_var(left),
@@ -809,31 +820,57 @@ impl AtTwoLevels {
             scrutinee: over(&this, &asked.a, &asked.b),
             respelled: over(&that, &asked.b, &asked.a),
             asked,
-            this,
-            that,
         }
-    }
-
-    fn equate(&self, context: &mut Context) {
-        context
-            .universes_mut()
-            .add_eq(
-                self.this.clone(),
-                self.that.clone(),
-                UniverseConstraintOrigin::Converted,
-            )
-            .expect("two fresh levels may be one");
     }
 }
 
-/// A reduct taken across a question declined for a commit is taken again once the solver has moved. Under the equation of one call, its respelling at another level is the scrutinee only to a conversion that would commit a level constraint: the question is declined and the term stays stuck. Once the two levels are one it is the equation's value, which a stuck reduct remembered from the first reading would hide.
-///
-/// Mutation-checked both ways: with a reduct remembered whatever was declined while it was taken, and with a declined question never noted, the second reading is handed the first's.
+/// An equation's scrutinee and a call with a hole in it: `w(a, a + b)` and `w(?0, b + a)` are compared whole, the carriers' readers having no say over an application's first argument, so they are one term only to a conversion that solves `?0` to `a`, which no question does, joined or not. The hole is the call's, so the call's reduct holds it while it is open.
+struct AtAHole {
+    asked: Asked,
+    scrutinee: Term,
+    respelled: Term,
+}
+
+impl AtAHole {
+    fn over(context: &mut Context) -> Self {
+        let asked = Asked::over(context);
+        let w = binary(context, Term::intrinsic(Intrinsic::NatType));
+        context.birth_metavar(
+            MetavarId(0),
+            Vec::new(),
+            Term::intrinsic(Intrinsic::NatType),
+        );
+        let over = |first: Term, left: &Free, right: &Free| {
+            Term::apply(
+                Term::free_var(&w),
+                [
+                    first,
+                    Term::intrinsic(Intrinsic::nat_add(
+                        Term::free_var(left),
+                        Term::free_var(right),
+                    )),
+                ],
+            )
+        };
+        AtAHole {
+            scrutinee: over(Term::free_var(&asked.a), &asked.a, &asked.b),
+            respelled: over(Term::hole(0), &asked.b, &asked.a),
+            asked,
+        }
+    }
+
+    /// The hole filled with `a`.
+    fn fill(&self, context: &mut Context) {
+        context.solve_metavar(MetavarId(0), Term::free_var(&self.asked.a));
+    }
+}
+
+/// A reduct taken across a question a hole stood between is taken again once the hole is filled. Under the equation of `w(a, a + b)`, the call `w(?0, b + a)` is the scrutinee only to a conversion that solves the hole, which a question asked with nothing committed does not: it is answered no and the call stays stuck. Once the hole is `a` the call is the equation's value, which a stuck reduct remembered from the first reading would hide.
 #[test]
-fn a_reduct_taken_across_a_declined_question_is_taken_again() {
+fn a_reduct_taken_across_a_question_a_hole_stood_between_is_taken_again() {
     let mut context = context();
-    let levels = AtTwoLevels::over(&mut context);
-    let (scrutinee, respelled) = (levels.scrutinee.clone(), levels.respelled.clone());
+    let hole = AtAHole::over(&mut context);
+    let (scrutinee, respelled) = (hole.scrutinee.clone(), hole.respelled.clone());
 
     context.with_frame(|context| {
         let key = shallow_scrutinee(context, &scrutinee);
@@ -842,18 +879,16 @@ fn a_reduct_taken_across_a_declined_question_is_taken_again() {
         assert_eq!(
             reduce(context, respelled.clone()),
             Ok(respelled.clone()),
-            "the two calls are one only to a conversion that commits a level constraint"
+            "the two calls are one only to a conversion that fills the hole"
         );
-        levels.equate(context);
+        hole.fill(context);
         assert_eq!(reduce(context, respelled.clone()), Ok(nat(0)));
     });
 }
 
-/// A reduct taken by a question answered on a level constraint goes with the scope that held the constraint. Inside a scope that holds the two levels one, the respelled call is the equation's scrutinee and reduces to its value; rolled back, the levels are apart again and the call is stuck, which a reduct remembered inside the scope would hide.
-///
-/// Mutation-checked: with no question noted where reduction asks whether a stuck form is an equation's scrutinee, the rollback keeps the reduct taken inside.
+/// A reduct taken by a join goes with the scope that held it. Under the equation of `w(Box.{this}(Nat), a + b)`, the call `w(Box.{that}(Nat), b + a)` is the scrutinee once its open level is joined to the key's: inside a scope, reduction joins the two and reduces the call to the equation's value. Rolled back, the join goes with the scope, and the call reduced again is joined again, which a reduct remembered inside the scope would skip, leaving a value that rests on an equation the store no longer holds.
 #[test]
-fn a_reduct_that_rested_on_a_level_constraint_goes_with_the_scope_that_held_it() {
+fn a_reduct_taken_by_a_join_goes_with_the_scope_that_held_it() {
     let mut context = context();
     let levels = AtTwoLevels::over(&mut context);
     let (scrutinee, respelled) = (levels.scrutinee.clone(), levels.respelled.clone());
@@ -862,51 +897,31 @@ fn a_reduct_that_rested_on_a_level_constraint_goes_with_the_scope_that_held_it()
         let key = shallow_scrutinee(context, &scrutinee);
         context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
 
+        let before = context.universes().state_token();
         let mark = context.solution_mark();
-        levels.equate(context);
-        assert_eq!(reduce(context, respelled.clone()), Ok(nat(0)));
+        assert_eq!(
+            reduce(context, respelled.clone()),
+            Ok(nat(0)),
+            "the two open levels are joined"
+        );
         context.rollback_solutions(mark);
         context.end_solutions(mark);
+        assert!(
+            context
+                .universes()
+                .state_token()
+                .requires_the_same_as(&before),
+            "the join goes with the scope"
+        );
 
-        assert_eq!(reduce(context, respelled.clone()), Ok(respelled.clone()));
-    });
-}
-
-/// An equation's reduced spelling settled across a declined question is settled again once the solver has moved. The inner guard `w(g.{that}(a), b + a) + c < 5` reduces through the outer equation only where the two levels are one: settled while they are apart, its spelling keeps the call, and `c < 5` is no spelling of it. Once the levels are one the guard reduces to `c < 5`, which the spelling settled before would not show: the call and `c` are two atoms to any classing.
-///
-/// Mutation-checked both ways: with a settlement filed beside no solver state, and with one read whatever state it was filed beside, `c < 5` stays stuck after the levels are one.
-#[test]
-fn a_spelling_settled_across_a_declined_question_is_settled_again() {
-    let mut context = context();
-    let levels = AtTwoLevels::over(&mut context);
-    let (scrutinee, respelled) = (levels.scrutinee.clone(), levels.respelled.clone());
-    let c = Term::free_var(&levels.asked.c);
-    let guard = Term::intrinsic(Intrinsic::nat_lt(
-        Term::intrinsic(Intrinsic::nat_add(respelled, c.clone())),
-        nat(5),
-    ));
-    let bound = Term::intrinsic(Intrinsic::nat_lt(c, nat(5)));
-    let truth = Term::intrinsic(Intrinsic::Bool(true));
-    let decided = |context: &mut Context, term: &Term| {
-        reduce(context, term.clone()).map(|reduct| reduct.as_bool())
-    };
-
-    context.with_frame(|context| {
-        let key = shallow_scrutinee(context, &scrutinee);
-        context.refine_scrutinee_spellings(vec![(key, scrutinee.clone(), false)], &nat(0));
-
-        context.with_frame(|context| {
-            let key = shallow_scrutinee(context, &guard);
-            context.refine_scrutinee_spellings(vec![(key, guard.clone(), false)], &truth);
-
-            assert_eq!(
-                decided(context, &bound),
-                Ok(None),
-                "the guard keeps its call while the levels are apart"
-            );
-            levels.equate(context);
-            assert_eq!(decided(context, &bound), Ok(Some(true)));
-        });
+        assert_eq!(reduce(context, respelled.clone()), Ok(nat(0)));
+        assert!(
+            !context
+                .universes()
+                .state_token()
+                .requires_the_same_as(&before),
+            "the call is joined again, not read off a reduct remembered inside the scope"
+        );
     });
 }
 

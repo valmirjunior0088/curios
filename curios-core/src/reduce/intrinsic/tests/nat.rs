@@ -250,13 +250,9 @@ fn euclid_split_is_a_euclidean_division() {
     }
 }
 
-// What matching summands *up to universe instances* actually decides, stated over a term rather than in a comment. Two occurrences of one polymorphic name carry independently minted instances, so `Nat::cancel_common` and `compare_nat` both key through `project_erased_universes` to stop a bound mentioning one from stalling forever — and the equation that buys is this one: two summands the ordinary structural comparison would refuse, because it reaches the differing levels, are cancelled against each other and the sums decide equal.
-//
-// **The premise is that no `Nat` value can depend on a level, and the projection is unsound the moment that stops holding.** The same projection, read as a quotient by definitional equality, is what let the certifier's refinement key certify a coercion between distinct types, because a *type* can depend on a level: `Type u` embeds one in a term, so `wrap(Type u)` is genuinely two values at two instances (`curios-cert`'s `recheck::tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`). What stops the same argument here is narrower than the comment beside the code claims: not that instances are erased before anything runs, but that Core offers no elimination from a type or a level into a `Nat`, so the two summands below denote one number however they are spelled. Adding one — any intrinsic reading a level or a sort as a count — makes this fixture a witness rather than a record.
-//
-// The control is the second pair, which shares that shape in every respect except the one that matters: distinct *arguments* under one instance must not cancel, or the key would be collapsing terms wholesale rather than levels.
+// A reader holds two summands one only as written. Two occurrences of one polymorphic name carry independently minted instances, and at two instances they are two atoms to it, as two calls at two arguments are: whether they are one number is the checker's conversion's to say, through the classing it asks of the atoms a pair hands back (`curios-analysis`'s `Classes::of`). A reader that left the levels out would hold one two terms that conversion refuses at a level where their types differ. The same summand at one instance cancels.
 #[test]
-fn summands_cancel_across_a_universe_instance_and_not_across_an_argument() {
+fn summands_cancel_only_as_written() {
     let instanced = |level: u32| {
         Term::instance(
             Global::Authored(Qualifier::from(["g"])),
@@ -264,32 +260,43 @@ fn summands_cancel_across_a_universe_instance_and_not_across_an_argument() {
         )
     };
 
-    let peel = peel_nat_terms(
-        &fold(plus(instanced(0), lit(1))),
-        &fold(plus(instanced(1), lit(1))),
-    );
-
     assert!(
-        matches!(peel, Some(Deduction::Equal)),
-        "`g<0> + 1` and `g<1> + 1` differ only in a level, which is not part of a number",
+        matches!(
+            peel_nat_terms(
+                &fold(plus(instanced(0), lit(1))),
+                &fold(plus(instanced(0), lit(1))),
+            ),
+            Some(Deduction::Equal)
+        ),
+        "`g<0> + 1` is one number with itself",
+    );
+    assert!(
+        matches!(
+            peel_nat_terms(
+                &fold(plus(instanced(0), lit(1))),
+                &fold(plus(instanced(1), lit(1))),
+            ),
+            Some(Deduction::Equivalent(_))
+        ),
+        "`g<0> + 1` and `g<1> + 1` are two atoms to the reader, undecided",
     );
 
     let applied = |argument: Term| Term::apply(instanced(0), vec![argument]);
-
-    let peel = peel_nat_terms(
-        &fold(plus(applied(symbol(1, "x")), lit(1))),
-        &fold(plus(applied(symbol(2, "y")), lit(1))),
-    );
-
     assert!(
-        matches!(peel, Some(Deduction::Equivalent(_))),
+        matches!(
+            peel_nat_terms(
+                &fold(plus(applied(symbol(1, "x")), lit(1))),
+                &fold(plus(applied(symbol(2, "y")), lit(1))),
+            ),
+            Some(Deduction::Equivalent(_))
+        ),
         "`g<0>(x) + 1` and `g<0>(y) + 1` are undecided, not one number",
     );
 }
 
-// The same licence inside a product: a factor's universe instance is not part of the number either, so a product is one number at every instance of its factors. A product's factors are put in order by their structural hash as written, levels included, so two instances of one factor can sort to opposite sides of another; the atoms a monomial is read as are therefore ordered by the projected term's hash instead, which no level moves.
+// A product's factors are atoms as written too: a factor at two universe instances is two factors to the reader, at every pair of levels, and the product at one instance is one number with itself.
 #[test]
-fn a_product_is_one_number_at_every_universe_instance_of_its_factors() {
+fn a_factor_at_two_universe_instances_is_two_factors_to_the_reader() {
     let instanced = |level: u32| {
         Term::instance(
             Global::Authored(Qualifier::from(["g"])),
@@ -303,13 +310,17 @@ fn a_product_is_one_number_at_every_universe_instance_of_its_factors() {
         ))
     };
 
+    assert!(matches!(
+        peel_nat_terms(&product(0), &product(0)),
+        Some(Deduction::Equal)
+    ));
     for level in 1..32 {
         assert!(
-            matches!(
+            !matches!(
                 peel_nat_terms(&product(0), &product(level)),
                 Some(Deduction::Equal)
             ),
-            "`g<0> · x + 1` and `g<{level}> · x + 1` differ only in a level",
+            "`g<0> · x + 1` and `g<{level}> · x + 1` are two numbers to the reader",
         );
     }
 }

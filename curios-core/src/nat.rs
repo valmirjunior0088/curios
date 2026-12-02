@@ -586,7 +586,7 @@ impl Nat {
         })
     }
 
-    /// One factor against another up to universe instances, as [`Nat::linear`] keys them, and a quotient against a quotient in any of its spellings ([`Intrinsic::nat_division`]): on its dividend and divisor, the proof it carries not being part of the number, or as one quotient by a power of two ([`PowerQuotient`]), so `x / 16` is `shr(x, 4)` and `x / (2 · pow(2, k))` is `shr(shr(x, k), 1)`.
+    /// One factor against another as written, as [`Nat::linear`] keys them, and a quotient against a quotient in any of its spellings ([`Intrinsic::nat_division`]): on its dividend and divisor, the proof it carries not being part of the number, or as one quotient by a power of two ([`PowerQuotient`]), so `x / 16` is `shr(x, 4)` and `x / (2 · pow(2, k))` is `shr(shr(x, k), 1)`.
     fn same_factor(left: &Term, right: &Term) -> bool {
         let same = |left: &Term, right: &Term| same_atom(Carrier::Natural, left, right);
         let quotient = |term: &Term| match &**term {
@@ -756,7 +756,7 @@ impl Nat {
     ///
     /// **A multiset, never a set.** `a + a + b` against `a + c` cancels *one* `a` and leaves `a + b` against `c`. Cancelling both would read `a + b ⋈ c` off `a + a + b ⋈ a + c`, which is false — and false definitional equations are the route this file's soundness board records as reaching `False` by congruence.
     ///
-    /// **Summands pair by equality up to universe instances.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. What it *does* see through is an instance, because two occurrences of a polymorphic name are independently instantiated and would otherwise be two terms: `len(xs)` written twice never cancels against itself, and every bound mentioning one stays stuck. Erasing before the comparison is [`crate::project_erased_universes`], and what licenses it here is the carrier rather than erasure: Core offers no elimination from a type or a level into a `Nat`, so two summands differing only in their instances denote one number. That is not true of terms in general — `Type u` is a value that differs by its level — which is why the same projection is unsound as a refinement key, as `documentation/design/soundness/case-equations-and-their-key.md` records.
+    /// **Summands pair by equality as written.** A definitionally equal pair spelled two ways still does not cancel — the match does not reduce candidates against each other, so incompleteness in that direction costs reductions and never correctness. Two occurrences of a polymorphic name at two instances are two summands too: whether they are one number is conversion's to say, and a checker that holds them one hands the reader operands it has classed, one spelling to a class (`curios_analysis::Classes`).
     ///
     /// The literal floors cancel by the same law, which is why the minimum comes off both: it is the one-summand case of the same rule, and doing it here rather than at each consumer is what keeps the two spellings from drifting.
     ///
@@ -772,7 +772,7 @@ impl Nat {
             .map(|cancelled| Self::rebuild_cancelled(cancelled, left, right))
     }
 
-    /// Whether two reduced `Nat` terms are certainly one number: syntactic identity first, then the cancellation, which reads every summand up to universe instances — so `len(xs)` is one number at every instance, bare or inside a sum. `false` declines; it never claims the two differ.
+    /// Whether two reduced `Nat` terms are certainly one number: syntactic identity first, then the cancellation, which reads every summand as written. `false` declines; it never claims the two differ.
     pub fn same(left: &Term, right: &Term) -> bool {
         if left == right {
             return true;

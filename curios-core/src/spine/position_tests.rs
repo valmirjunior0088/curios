@@ -3,7 +3,6 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_common::Qualifier,
 };
 
 fn list_window(base: Term, start: Term, count: Term) -> Term {
@@ -235,45 +234,50 @@ fn peel_position_declines_an_operand_read_at_another_offset() {
     );
 }
 
-// A word's numbers take the numeric identity bare as well as inside a sum. Two occurrences of one polymorphic name are one number at every instance, so `get(xs, n<0>)` reads the position `get(xs, n<1>)` does, a window starting at one meets a window starting at the other, and a window ending at `n<0>` touches one starting at `n<1>`. Until `curios-algebra` owned words, a bare pair of positions fell back to syntactic equality and declined all three, while the same pair inside a sum cancelled.
+// A word's numbers take the numeric identity bare as well as inside a sum: `get(xs, a + b)` reads the position `get(xs, b + a)` does, a window starting at one meets a window starting at the other, and a window ending at `a + b` touches one starting at `b + a`. Until `curios-algebra` owned words, a bare pair of positions fell back to syntactic equality and declined all three, while the same pair inside a sum cancelled.
 #[test]
-fn a_word_number_is_one_number_across_a_universe_instance() {
+fn a_word_number_is_one_number_however_its_sum_is_spelled() {
     let (xs, l) = (sym(0, "xs"), sym(1, "l"));
-    let n = |level: u32| {
-        Term::instance(
-            Global::Authored(Qualifier::from(["n"])),
-            vec![Level::constant(level)],
-        )
+    let (a, b) = (sym(2, "a"), sym(3, "b"));
+    let n = |commuted: bool| match commuted {
+        false => add(a.clone(), b.clone()),
+        true => add(b.clone(), a.clone()),
     };
     let zero = Term::intrinsic(Intrinsic::Nat(Nat::Zero));
 
     assert!(
         matches!(
-            peel_position(&list_get(xs.clone(), n(0)), &list_get(xs.clone(), n(1))),
+            peel_position(
+                &list_get(xs.clone(), n(false)),
+                &list_get(xs.clone(), n(true))
+            ),
             Some(Deduction::Equal)
         ),
-        "`n<0>` and `n<1>` are one position"
+        "`a + b` and `b + a` are one position"
     );
 
-    let starting = |level| list_window(xs.clone(), n(level), l.clone());
+    let starting = |commuted| list_window(xs.clone(), n(commuted), l.clone());
     assert!(
         matches!(
-            peel_list(as_intrinsic(&starting(0)), as_intrinsic(&starting(1))),
+            peel_list(
+                as_intrinsic(&starting(false)),
+                as_intrinsic(&starting(true))
+            ),
             Some(Deduction::Equal)
         ),
-        "two windows starting at `n<0>` and `n<1>` are one window"
+        "two windows starting at `a + b` and `b + a` are one window"
     );
 
     let touching = list_cat(vec![
-        list_window(xs.clone(), zero.clone(), n(0)),
-        list_window(xs.clone(), n(1), l.clone()),
+        list_window(xs.clone(), zero.clone(), n(false)),
+        list_window(xs.clone(), n(true), l.clone()),
     ]);
-    let whole = list_window(xs, zero, add(n(0), l));
+    let whole = list_window(xs, zero, add(n(false), l));
     assert!(
         matches!(
             peel_list(as_intrinsic(&touching), as_intrinsic(&whole)),
             Some(Deduction::Equal)
         ),
-        "a window ending at `n<0>` fuses with one starting at `n<1>`"
+        "a window ending at `a + b` fuses with one starting at `b + a`"
     );
 }

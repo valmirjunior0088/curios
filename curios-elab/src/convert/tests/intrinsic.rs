@@ -3,7 +3,10 @@
 use {
     crate::convert::test_support::*,
     crate::*,
-    curios_core::{Free, Global, Intrinsic, Level, MetavarId, MetavarOrigin, Nat, Subterm, Term},
+    curios_core::{
+        Free, Intrinsic, Level, MetavarId, MetavarOrigin, Nat, Subterm, Term, UniverseRole,
+        Variance,
+    },
     curios_num::Binary,
 };
 
@@ -379,20 +382,45 @@ fn a_bool_tree_converts_with_the_bare_term_it_equals_at_every_assignment() {
     assert_eq!(conv(&mut context, &or(b.clone(), c), &b), Ok(false));
 }
 
-/// Two applications of one `Nat`-valued operation that differ only in a universe instance are one number: `len(n<0>)` and `len(n<1>)` meet before their congruence, which would compare the two instances' levels and refuse. The control is two different operands at one instance, which stay apart. The certifier's twin of this proposition shares the name.
+/// Two applications of one `Nat`-valued operation are one number where conversion holds their operands one. Over `Wrap`, invariant in its level, `len(Wrap.{0}(Nat))` and `len(Wrap.{1}(Nat))` are not, their instances decided apart, and `len(Wrap.{u}(Nat))`, its level open, is one with `len(Wrap.{0}(Nat))` by joining `u` to `0`, a constraint the declaration's close decides as it decides every other (`variance`'s suite). The control is two different operands at one instance, which are apart. The certifier's twin of this proposition shares the name.
 #[test]
-fn one_operation_at_two_universe_instances_is_one_number() {
+fn one_operation_is_one_number_where_conversion_holds_its_operands_one() {
     let mut context = context();
-    let length = |operand: Global, level: u32| {
-        Term::intrinsic(Intrinsic::bytes_len(Term::instance(
-            operand,
-            vec![Level::constant(level)],
+    declare_wrap(&mut context, Variance::Invariant);
+    let length = |level: Level, carrier: Term| {
+        Term::intrinsic(Intrinsic::bytes_len(Term::induct_type_at(
+            nominal("Wrap"),
+            [level],
+            [carrier],
+            Vec::<Term>::new(),
         )))
     };
-    let (n, m) = (nominal("n"), nominal("m"));
+    let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
 
-    assert_eq!(conv(&mut context, &length(n, 0), &length(n, 1)), Ok(true));
-    assert_eq!(conv(&mut context, &length(n, 0), &length(m, 0)), Ok(false));
+    assert_ne!(
+        conv(
+            &mut context,
+            &length(Level::constant(0), nat_type()),
+            &length(Level::constant(1), nat_type())
+        ),
+        Ok(true)
+    );
+    assert_eq!(
+        conv(
+            &mut context,
+            &length(open, nat_type()),
+            &length(Level::constant(0), nat_type())
+        ),
+        Ok(true)
+    );
+    assert_eq!(
+        conv(
+            &mut context,
+            &length(Level::constant(0), nat_type()),
+            &length(Level::constant(0), Term::intrinsic(Intrinsic::BoolType))
+        ),
+        Ok(false)
+    );
 }
 
 /// The list view: `[?0, ..?1]` against a longer literal pairs the one written element and leaves the tail what the literal has left, where the congruence would compare a run of one element with a run of three and stop at their lengths.

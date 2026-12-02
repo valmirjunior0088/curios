@@ -2,7 +2,7 @@
 //!
 //! **What a layer is, is the table's.** `Intrinsic::algebra` says which intrinsic is an operation and which of its operands its meaning reads. An operation is a node of the walk, and anything else, once forced, is an opaque atom. No reader is asked what it reads through, so the walk and the readers cannot come to say two things.
 //!
-//! **An opaque atom is classed by its checker.** [`atoms_of`] hands out the atoms of a pair, a checker says of two of them whether they convert ([`Classes::of`]), and each is spelled as its class's representative. Nothing here asks a judgment: the question is the caller's closure, asked by the checker that holds the answer. A reader that reads its terms one at a time and compares none of them with another asks the same of each ([`atoms_in`], [`Classes::join`], [`classed_in`]). An atom is put to its checker against every representative it can be one with, read off a key its form carries ([`Pairing`]), the first opened first.
+//! **An opaque atom is classed by its checker.** [`atoms_of`] hands out the atoms of a pair, a checker says of two of them whether they convert ([`Classes::of`]), and each is spelled as its class's representative. Nothing here asks a judgment: the question is the caller's closure, asked by the checker that holds the answer. A reader that reads its terms one at a time and compares none of them with another asks the same of each ([`atoms_in`], [`Classes::join`], [`classed_in`]). An atom is put to its checker against every representative it can be one with, read off a key its form carries ([`Pairing`]), the first opened first; once every atom is classed as it stands, classes an open level or sort stood between are joined in groups, a group whole where every two of its classes would be one once joined and nowhere otherwise ([`ClassAsked`]).
 //!
 //! **A node is classed by the readers.** A node's operands are spelled first, and the node over them is held to the nodes of its operation spelled before it, by the chain's readers alone ([`agree`]), and takes the first one's spelling. So an operation one reader reads and the reader above it takes whole is one atom of the reader above wherever its own reader holds it one, and no checker is asked what a node's operands are. The walk folds nothing but a choice a fold made by its atoms' order: a magnitude is spelled by its own fold over its spelled operand ([`Operation::oriented`]), since which monomial leads it is the order of its operand's atoms, and the representatives may stand in another. It is Shostak's combined canonizer, the theory's canonizer taken once a term's subterms are replaced by their representatives (Rueß and Shankar, [*Combining Shostak Theories*](https://www.csl.sri.com/people/shankar/rta02.pdf)), for the operations whose canonizer is their fold. Any other fold over operands spelled alike is a reducer's to take again, where it takes one ([`refold`]).
 //!
@@ -30,8 +30,8 @@ use {
     curios_algebra::{Carrier, Family, Operation, declares},
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
-        Apply, Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term,
-        Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
+        Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term, Var,
+        Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
     std::{
@@ -93,6 +93,60 @@ impl Pairing {
     }
 }
 
+/// What a classing asks its checker of its atoms ([`Classes::of`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassAsked<'a> {
+    /// Whether two atoms are one as they stand, with nothing committed.
+    One(&'a Term, &'a Term),
+    /// Whether two atoms an open level or sort stood between would be one once those are joined, with nothing committed: asked of the classes of a group, to find whether every two of them would be.
+    OnceJoined(&'a Term, &'a Term),
+    /// A group joined, its first atom and the others, each to the first: their open levels and sorts committed one where that makes every atom one with the first, and nothing committed where it does not, so the group is joined whole or not at all.
+    Joined(&'a Term, &'a [Term]),
+}
+
+/// What a checker answers a classing ([`ClassAsked`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassFound {
+    /// The atoms are one, as asked.
+    One,
+    /// The atoms are not one, as asked.
+    Apart,
+    /// Asked [`ClassAsked::One`]: the two are not one as they stand, and an open level or sort stood between them, so joined they may be.
+    Withheld,
+}
+
+impl ClassFound {
+    /// What a checker whose levels and sorts are all decided answers `asked`, `same` saying whether two atoms convert: the atoms are one where every two it asks of are, since nothing stands open to withhold or to join. The certifier answers so.
+    pub fn decided<E>(
+        asked: ClassAsked<'_>,
+        mut same: impl FnMut(&Term, &Term) -> Result<bool, E>,
+    ) -> Result<Self, E> {
+        match asked {
+            ClassAsked::One(this, that) | ClassAsked::OnceJoined(this, that) => {
+                same(this, that).map(Self::from)
+            }
+            ClassAsked::Joined(first, others) => {
+                for other in others {
+                    if !same(first, other)? {
+                        return Ok(Self::Apart);
+                    }
+                }
+                Ok(Self::One)
+            }
+        }
+    }
+}
+
+impl From<bool> for ClassFound {
+    /// A yes or a no, nothing withheld.
+    fn from(one: bool) -> Self {
+        match one {
+            true => ClassFound::One,
+            false => ClassFound::Apart,
+        }
+    }
+}
+
 /// The keys of the atoms a classification holds: what says whether a new atom could be one with any of them.
 #[derive(Debug, Clone, Default)]
 struct Census {
@@ -138,7 +192,7 @@ pub struct Classes {
     images: Persistent<Term, u64>,
     /// Each spelled term's normal form where a reading asked for it ([`canonical`]), computed once per classification.
     canonical: Persistent<Term, Term>,
-    /// Each node the table leaves an operand out of, as first spelled, by its operation and the operands its meaning reads as they are spelled, universe instances erased: a later one over the same operands is spelled as it.
+    /// Each node the table leaves an operand out of, as first spelled, by its operation and the operands its meaning reads as they are spelled: a later one over the same operands is spelled as it.
     unread: Persistent<(Kind, Vec<Term>), Term>,
     /// The place the next class or node takes.
     next: i64,
@@ -151,39 +205,46 @@ impl Classes {
     ///
     /// **A pair is asked unless conversion answers no of it**, read off the two atoms' keys (`Pairing`): a pair it skips is one no checker holds one, so the classes are what asking every pair would make them.
     ///
-    /// **Two applications apart in their heads' universe instances are asked about by their arguments.** Each written call of a universe-polymorphic definition takes a level of its own, so `size(f(a + b))` written twice is two heads, and a checker handed the two whole compares the levels first, which no value of the two reads: an atom the walks hand out is a value of a carrier that holds no type, an operand of an operation the table declares at one or a term its reader reads at one, and a universe instance is no part of such a value ([`curios_core::same_atom`]). So `same` is asked of each pair of arguments in turn, the heads being one head already, and the two are one where every pair is.
+    /// **Classes an open level or sort stood between are joined in groups, whole or not at all.** Each written use of a universe-polymorphic definition takes a level of its own, so `size(f(a + b))` written twice is two calls at two open levels, which a checker that commits nothing holds apart ([`ClassFound::Withheld`]). Once every atom is classed as it stands, each two classes withheld from each other are asked whether they would be one once their open levels and sorts are joined ([`ClassAsked::OnceJoined`]), and those that would be link their classes into groups. A group every two of whose classes would be one is joined whole ([`ClassAsked::Joined`]); one holding two that would not — a use each of two classes apart would take, or a chain whose ends are apart — is joined nowhere, since joining part of it would part it from the rest. So which classes are joined is a property of the groups, no matter of the order the walk met the atoms in. A lone pair withheld is asked joined at once, the join answering whether the two would be one. A checker whose levels are all decided, the certifier, answers no pair withheld and is asked nothing more ([`ClassFound::decided`]).
     ///
     /// **A classing made inside another's question is bounded as every comparison is.** `same` is the checker's conversion, asked inside the pairs of the goal the atoms belong to, so two calls of a recursive function met one unfolding on are unfolded against each other once and are apart met again (`documentation/design/soundness/conversion-recurrence.md`). Nothing here limits what is asked, so what `same` answers of two atoms is a function of the two.
     pub fn of<E>(
         atoms: &[Term],
-        same: impl FnMut(&Term, &Term) -> Result<bool, E>,
+        same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<Self, E> {
         let mut classes = Classes::default();
         classes.join(atoms, same)?;
         Ok(classes)
     }
 
-    /// `atoms` classed among the classes already made, by the rule [`Classes::of`] states: what a reader asks that meets its atoms a term at a time and keeps its classes from one term to the next, so an atom is in one class wherever it was read. An atom already classed is asked about no more.
+    /// `atoms` classed among the classes already made, by the rule [`Classes::of`] states: what a reader asks that meets its atoms a term at a time and keeps its classes from one term to the next, so an atom is in one class wherever it was read. An atom already classed is asked about no more, and the groups are those of the classes `atoms` opened: what an earlier term's atoms joined, and what they left apart, stands.
     pub fn join<E>(
         &mut self,
         atoms: &[Term],
-        mut same: impl FnMut(&Term, &Term) -> Result<bool, E>,
+        mut same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
     ) -> Result<(), E> {
-        // How many pairs this classing puts to its checker: what a wider pairing costs.
+        // How many questions this classing puts to its checker: what a wider pairing costs.
         let mut asked = 0;
+        // Each class opened here beside every class before it that an open level or sort stood between the two.
+        let mut withheld = Vec::new();
         for atom in atoms {
             if self.representatives.contains_key(atom) || self.opened.contains_key(atom) {
                 continue;
             }
             let key = Pairing::of(atom);
             let mut joined = None;
+            let mut beside = Vec::new();
             if let Some(key) = &key {
                 for representative in self.candidates(key) {
                     self.asked = true;
                     asked += 1;
-                    if one_up_to_instances(&representative, atom, &mut same)? {
-                        joined = Some(representative);
-                        break;
+                    match same(ClassAsked::One(&representative, atom))? {
+                        ClassFound::One => {
+                            joined = Some(representative);
+                            break;
+                        }
+                        ClassFound::Withheld => beside.push(representative),
+                        ClassFound::Apart => {}
                     }
                 }
                 self.census.count(key);
@@ -195,11 +256,83 @@ impl Classes {
                 None => {
                     let place = self.place();
                     self.open(atom, key.as_ref(), place);
+                    withheld.extend(beside.into_iter().map(|before| (before, atom.clone())));
                 }
             }
         }
+        asked += self.join_groups(&withheld, &mut same)?;
         curios_tracing::sample!("classify::asked", asked);
         Ok(())
+    }
+
+    /// The classes `withheld` links two at a time joined in groups, by the rule [`Classes::of`] states: answers how many questions it put to `same`.
+    fn join_groups<E>(
+        &mut self,
+        withheld: &[(Term, Term)],
+        same: &mut impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
+    ) -> Result<usize, E> {
+        let mut asked = 0;
+        for links in linked(withheld) {
+            let joinable = match &links[..] {
+                [_] => links,
+                _ => {
+                    let mut joinable = Vec::new();
+                    for (this, that) in links {
+                        asked += 1;
+                        if same(ClassAsked::OnceJoined(&this, &that))? == ClassFound::One {
+                            joinable.push((this, that));
+                        }
+                    }
+                    joinable
+                }
+            };
+            for group in linked(&joinable) {
+                let members = self.members(&group);
+                // Every two of the group's classes would be one once joined: as many links as pairs.
+                if group.len() * 2 != members.len() * (members.len() - 1) {
+                    continue;
+                }
+                let Some((first, others)) = members.split_first() else {
+                    continue;
+                };
+                asked += 1;
+                if same(ClassAsked::Joined(first, others))? == ClassFound::One {
+                    self.merge(first, others);
+                }
+            }
+        }
+        Ok(asked)
+    }
+
+    /// The classes `links` names, each once, in the order they were opened.
+    fn members(&self, links: &[(Term, Term)]) -> Vec<Term> {
+        let mut members = links
+            .iter()
+            .flat_map(|(this, that)| [this, that])
+            .map(|class| (self.opened.get(class).copied(), class.clone()))
+            .collect::<Vec<_>>();
+        members.sort_by_key(|(place, _)| *place);
+        members.dedup_by(|(_, this), (_, that)| this == that);
+        members.into_iter().map(|(_, class)| class).collect()
+    }
+
+    /// The classes `later`, opened after `first`, made one under it: every atom of each held to `first`, and each closed. `first` was met before them by every walk over the atoms, so it is spelled by the time an atom of theirs asks for it.
+    fn merge(&mut self, first: &Term, later: &[Term]) {
+        for class in later {
+            let held = self
+                .representatives
+                .iter()
+                .filter(|(_, representative)| *representative == class)
+                .map(|(atom, _)| atom.clone())
+                .collect::<Vec<_>>();
+            for atom in held {
+                self.representatives.insert(atom, first.clone());
+            }
+            self.representatives.insert(class.clone(), first.clone());
+            if let Some(&place) = self.opened.get(class) {
+                self.close(class, Pairing::of(class).as_ref(), place);
+            }
+        }
     }
 
     /// The representatives an atom of `key` may be one with, in the order they were opened.
@@ -352,7 +485,10 @@ impl Within {
     }
 
     /// The atoms still to class, classed by `same` among the classes kept ([`Classes::join`]).
-    pub fn class<E>(&mut self, same: impl FnMut(&Term, &Term) -> Result<bool, E>) -> Result<(), E> {
+    pub fn class<E>(
+        &mut self,
+        same: impl FnMut(ClassAsked<'_>) -> Result<ClassFound, E>,
+    ) -> Result<(), E> {
         let pending = mem::take(&mut self.pending);
         self.classes.join(&pending, same)
     }
@@ -360,9 +496,9 @@ impl Within {
     /// The atoms still to class, each opened as a class of its own: what classing them comes to where none may be one with another ([`Within::classable`]).
     pub fn open(&mut self) {
         let pending = mem::take(&mut self.pending);
-        let Ok(()) = self
-            .classes
-            .join(&pending, |_, _| Ok::<_, std::convert::Infallible>(false));
+        let Ok(()) = self.classes.join(&pending, |_| {
+            Ok::<_, std::convert::Infallible>(ClassFound::Apart)
+        });
     }
 }
 
@@ -789,11 +925,11 @@ pub fn classed_in(
 
 /// Whether the chain's readers hold two nodes of one operation one as they are spelled, outright and with no judgment asked: what holds a node to an earlier node of its bucket.
 ///
-/// **Two nodes that are one term up to universe instances are one.** Each is a value of a carrier that holds no type, which a universe instance is no part of ([`curios_core::same_atom`]).
+/// **Two nodes spelled alike are one, and none other is one outright.** An atom of either that conversion holds one with an atom of the other was spelled as their class's representative before the two are read, one apart in a universe instance alone among them ([`Classes::of`]).
 ///
 /// **A residual is not followed.** A reader that pairs all but one operand of each side hands the other two back for a checker to compare, and here they are spelled already: two that were one are one term, which the reader pairs, and two that are left are two.
 pub fn agree(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Result<bool, ReduceError> {
-    if this == that || this.erased_universes() == that.erased_universes() {
+    if this == that {
         return Ok(true);
     }
     let (Subterm::Intrinsic(left), Subterm::Intrinsic(right)) = (&**this, &**that) else {
@@ -805,37 +941,21 @@ pub fn agree(reducer: &mut impl Reducer, this: &Term, that: &Term) -> Result<boo
     ))
 }
 
-/// The two applications `this` and `that` are, where they hold as many arguments and their heads are apart in a universe instance and in nothing else: the pair [`one_up_to_instances`] asks about by its arguments.
-pub fn apart_in_instance<'a>(this: &'a Term, that: &'a Term) -> Option<(&'a Apply, &'a Apply)> {
-    match (&**this, &**that) {
-        (Subterm::Apply(left), Subterm::Apply(right))
-            if left.arguments.len() == right.arguments.len()
-                && left.head != right.head
-                && left.head.erased_universes() == right.head.erased_universes() =>
-        {
-            Some((left, right))
-        }
-        _ => None,
+/// `links`, each two classes, in the groups they link: two links are in one group where a chain of links, each sharing a class with the next, runs between them.
+fn linked(links: &[(Term, Term)]) -> Vec<Vec<(Term, Term)>> {
+    let mut groups: Vec<Vec<(Term, Term)>> = Vec::new();
+    for link in links {
+        let (touching, apart): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| {
+            group.iter().any(|(this, that)| {
+                [this, that].contains(&&link.0) || [this, that].contains(&&link.1)
+            })
+        });
+        let mut group = touching.into_iter().flatten().collect::<Vec<_>>();
+        group.push(link.clone());
+        groups = apart;
+        groups.push(group);
     }
-}
-
-/// Whether `same` holds two terms one: asked of the two whole, or of each pair of their arguments where they are two applications apart in their heads' universe instances alone ([`apart_in_instance`]).
-///
-/// **The one statement of a pair apart in an instance**, which a classing asks of two atoms and each checker of a stuck call and an equation's reduced spelling met whole. Each written call of a universe-polymorphic definition takes an instance of its own, and a checker handed the two whole compares the instances first, which the elaborator may not commit inside a question; asked by the arguments, the heads are one head already. The arguments alone decide only where an instance is no part of the value, a value of a carrier that holds no type ([`curios_core::same_atom`]): a caller reading a value that may hold one holds the two instances at one as well.
-pub fn one_up_to_instances<E>(
-    this: &Term,
-    that: &Term,
-    same: &mut impl FnMut(&Term, &Term) -> Result<bool, E>,
-) -> Result<bool, E> {
-    let Some((left, right)) = apart_in_instance(this, that) else {
-        return same(this, that);
-    };
-    for (left, right) in left.params().zip(right.params()) {
-        if !same(left, right)? {
-            return Ok(false);
-        }
-    }
-    Ok(true)
+    groups
 }
 
 /// Whether the table declares `intrinsic` an operation and leaves an operand of it out: a quotient's proof, which its meaning does not read.
@@ -853,7 +973,7 @@ fn forced(reducer: &mut impl Reducer, term: &Term) -> Result<Term, ReduceError> 
 
 /// `intrinsic` as a layer of the walk: the operation the table declares it, at its carrier, and how many of its operands, the first of [`Intrinsic::traverse`]'s, that operation's meaning reads. `None` where the table declares it no operation, or one at a carrier whose values hold a type, which is an opaque atom.
 ///
-/// **No operation over a list is a node.** An atom the walk hands out is then an operand of an operation at a carrier that holds no type, which is what lets two of them be asked about, and held one, up to universe instances.
+/// **No operation over a list is a node**, so an atom the walk hands out is an operand of an operation at a carrier that holds no type.
 fn layer(intrinsic: &Intrinsic) -> Option<(Kind, usize)> {
     match intrinsic.algebra() {
         Declaration::Operation {
@@ -935,7 +1055,7 @@ fn stuck_under(stuck: &mut Persistent<Term, bool>, term: &Term) -> bool {
 /// The prime the images are read in, 2⁶¹ − 1: a product of two residues fits a `u128`, and a hash is a residue by one remainder.
 const MODULUS: u64 = (1 << 61) - 1;
 
-/// The image of `term`, a weak-head `Nat` or `Int`, in the prime field under the fixed assignment of its atoms: the ring's own sum, product and constants over each atom's residue, a residue read off the atom's spelling up to universe instances, which is what the readers know an atom by. A ring homomorphism, so two terms that are one polynomial over their atoms have one image. Memoized by term in `images`.
+/// The image of `term`, a weak-head `Nat` or `Int`, in the prime field under the fixed assignment of its atoms: the ring's own sum, product and constants over each atom's residue, a residue read off the atom's spelling with its universe instances left out, so two atoms the readers know as one share it, and two apart in an instance alone share it as a collision would, which costs a reading and decides nothing. A ring homomorphism, so two terms that are one polynomial over their atoms have one image. Memoized by term in `images`.
 fn image_under(images: &mut Persistent<Term, u64>, term: &Term) -> u64 {
     if let Some(known) = images.get(term) {
         return *known;
@@ -1330,11 +1450,7 @@ impl<'r, 'c, R: Reducer> Walk<'r, 'c, R> {
         let Subterm::Intrinsic(intrinsic) = &*node else {
             return node;
         };
-        let operands = children(intrinsic)
-            .iter()
-            .take(read)
-            .map(Term::erased_universes)
-            .collect();
+        let operands = children(intrinsic).iter().take(read).cloned().collect();
         let key = (kind, operands);
         match classes.unread.get(&key) {
             Some(first) => first.clone(),

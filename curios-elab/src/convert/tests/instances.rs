@@ -1,0 +1,288 @@
+//! Values apart in a level or a sort: each step of a chain through two instances and its ends, compared alone, inside a sum and inside a sum at `0`, are one where conversion holds them one and nowhere else.
+
+use {
+    crate::convert::test_support::*,
+    crate::*,
+    curios_common::Qualifier,
+    curios_core::{
+        Constructors, DefinitionKind, Free, InductDecl, Intrinsic, Level, Quality, QualityParam,
+        Telescope, Term, UniverseConstraint, UniverseContext, UniverseParam, UniverseRole,
+        Universes, Variance,
+    },
+};
+
+/// The scheme of one level parameter and one sort parameter, under `constraints`.
+fn scheme(quality_count: usize, constraints: Vec<UniverseConstraint>) -> UniverseContext {
+    UniverseContext {
+        parameter_count: 1,
+        quality_count,
+        constraints,
+    }
+}
+
+/// The level parameter `u` of a scheme of one.
+fn level() -> Level {
+    Level::param(UniverseParam(0))
+}
+
+/// The sort parameter of a scheme of one.
+fn quality() -> Quality {
+    Quality::Param(QualityParam(0))
+}
+
+/// `Sort q u` at the scheme's parameters.
+fn sort() -> Term {
+    Term::sort_at(quality(), level())
+}
+
+/// `(A: Sort q u, x: A, y: A)` at fresh binders, and the three.
+fn picking(context: &mut Context) -> ([(Free, Term); 3], [Free; 3]) {
+    let [carrier, x, y] = ["A", "x", "y"].map(|hint| context.fresh(Some(hint)));
+    let telescope = [
+        (carrier, sort()),
+        (x, Term::free_var(&carrier)),
+        (y, Term::free_var(&carrier)),
+    ];
+
+    (telescope, [carrier, x, y])
+}
+
+/// `(A: Sort q u, x: A, y: A) -> A`, the type `tt` and `ff` share.
+fn picker(context: &mut Context) -> Term {
+    let (telescope, [carrier, ..]) = picking(context);
+
+    Term::func_type(telescope, Term::free_var(&carrier))
+}
+
+/// `name` declared at `type_` and defined as `body` under `universe_context`.
+fn define(
+    context: &mut Context,
+    name: &str,
+    type_: &Term,
+    body: &Term,
+    universe_context: UniverseContext,
+) {
+    context.define_declaring(&nominal(name), type_, body, &DefinitionKind::Authored);
+    context.set_universe_context(&nominal(name), universe_context);
+}
+
+/// `name` at level `0` and sort `quality`.
+fn at(name: &str, quality: Quality) -> Term {
+    Term::instance(
+        nominal(name),
+        Universes {
+            levels: vec![Level::zero()],
+            qualities: vec![quality],
+        },
+    )
+}
+
+/// `tt` and `ff`, giving back their first and their second; `Same(A)(x, y)`, a proposition over two values of a type of any sort; and `says(p) = Same(p, tt)`, each at one level parameter and one sort parameter: the certifier's `SORTS`.
+fn declare_sorts(context: &mut Context) {
+    let (carrier, left, right) = (
+        context.fresh(Some("A")),
+        context.fresh(Some("x")),
+        context.fresh(Some("y")),
+    );
+    context
+        .register_induct(
+            &nominal("Same"),
+            InductDecl::new(
+                scheme(1, Vec::new()),
+                Telescope::build(
+                    [(carrier, sort())],
+                    Telescope::build(
+                        [
+                            (left, Term::free_var(&carrier)),
+                            (right, Term::free_var(&carrier)),
+                        ],
+                        (),
+                    ),
+                ),
+                Constructors::default(),
+                Term::prop_at(level()),
+                Qualifier::empty(),
+                true,
+            ),
+        )
+        .unwrap();
+
+    for (name, picked) in [("tt", 1), ("ff", 2)] {
+        let (telescope, binders) = picking(context);
+        let type_ = picker(context);
+        define(
+            context,
+            name,
+            &type_,
+            &Term::func(telescope, Term::free_var(&binders[picked])),
+            scheme(1, Vec::new()),
+        );
+    }
+
+    let p = context.fresh(Some("p"));
+    let above = level().succ().expect("a level has a successor");
+    let picked = picker(context);
+    let at_scheme = |name: &str, level: Level| {
+        Term::instance(
+            nominal(name),
+            Universes {
+                levels: vec![level],
+                qualities: vec![quality()],
+            },
+        )
+    };
+    define(
+        context,
+        "says",
+        &Term::func_type([(p, picked.clone())], Term::prop_at(above.clone())),
+        &Term::func(
+            [(p, picked.clone())],
+            Term::induct_type_at(
+                nominal("Same"),
+                Universes {
+                    levels: vec![above],
+                    qualities: vec![quality()],
+                },
+                [picked],
+                [Term::free_var(&p), at_scheme("tt", level())],
+            ),
+        ),
+        scheme(1, Vec::new()),
+    );
+}
+
+/// A local `g` from `domain` to a number and a local `x: Nat`, assumed in `context`.
+fn reader(context: &mut Context, domain: Term) -> (Term, Term) {
+    let [g, z, x] = ["g", "z", "x"].map(|hint| context.fresh(Some(hint)));
+    context.assume(&g, &Term::func_type([(z, domain)], nat_type()));
+    context.assume(&x, &nat_type());
+
+    (Term::free_var(&g), Term::free_var(&x))
+}
+
+/// Whether `this` and `that` are one number to the elaborator alone, as a sum's operand beside `x`, and as one beside `0`: the certifier's `PLACES`.
+fn one_number(context: &mut Context, x: &Term, this: &Term, that: &Term) -> [bool; 3] {
+    let places: [&dyn Fn(&Term) -> Term; 3] = [
+        &|side| side.clone(),
+        &|side| Term::intrinsic(Intrinsic::nat_add(side.clone(), x.clone())),
+        &|side| Term::intrinsic(Intrinsic::nat_add(side.clone(), nat(0))),
+    ];
+
+    places.map(|place| conv(context, &place(this), &place(that)) == Ok(true))
+}
+
+/// The chain through two sorts: `g(says(tt))` at `Type`, the same at `Prop`, `g(says(ff))` at `Prop`, and the same at `Type`. The middle step is one number, `tt` and `ff` being proofs at `Prop`; the steps across a sort and the ends are not, alone or inside a sum, where a reader that left the sorts out held every step one and conversion refused the ends. The certifier's twin of this proposition shares the name.
+#[test]
+fn a_chain_through_two_sorts_holds_its_one_true_step_and_refuses_the_rest() {
+    let mut context = context();
+    declare_sorts(&mut context);
+    let (g, x) = reader(&mut context, Term::prop_at(Level::constant(1)));
+    let said = |quality: Quality, which: &str| {
+        Term::apply(
+            g.clone(),
+            [Term::apply(at("says", quality), [at(which, quality)])],
+        )
+    };
+
+    for (this, that, one) in [
+        (said(Quality::Type, "tt"), said(Quality::Prop, "tt"), false),
+        (said(Quality::Prop, "tt"), said(Quality::Prop, "ff"), true),
+        (said(Quality::Prop, "ff"), said(Quality::Type, "ff"), false),
+        (said(Quality::Type, "tt"), said(Quality::Type, "ff"), false),
+    ] {
+        assert_eq!(
+            one_number(&mut context, &x, &this, &that),
+            [one; 3],
+            "{this:?} against {that:?}"
+        );
+    }
+}
+
+/// The chain through two levels: `g(Univ)` at `0`, the same at `1`, and `g(Type 1)`. The second step is one number, `Univ` at `1` being `Type 1`; the first and the ends are not, alone or inside a sum, where a reader that left the levels out held both steps one and conversion refused the ends. The certifier's twin of this proposition shares the name.
+#[test]
+fn a_chain_through_two_levels_holds_its_one_true_step_and_refuses_the_rest() {
+    let mut context = context();
+    define(
+        &mut context,
+        "Univ",
+        &Term::type_at(Level::constant(2)),
+        &Term::type_at(level()),
+        scheme(
+            0,
+            vec![UniverseConstraint {
+                lower: level(),
+                upper: Level::constant(1),
+            }],
+        ),
+    );
+    let (g, x) = reader(&mut context, Term::type_at(Level::constant(2)));
+    let univ = |at: u32| {
+        Term::apply(
+            g.clone(),
+            [Term::instance(nominal("Univ"), vec![Level::constant(at)])],
+        )
+    };
+    let lifted = Term::apply(g.clone(), [Term::type_at(Level::constant(1))]);
+
+    for (this, that, one) in [
+        (univ(0), univ(1), false),
+        (univ(1), lifted.clone(), true),
+        (univ(0), lifted, false),
+    ] {
+        assert_eq!(
+            one_number(&mut context, &x, &this, &that),
+            [one; 3],
+            "{this:?} against {that:?}"
+        );
+    }
+}
+
+/// A use one with no class as the two stand, which two classes apart would each take once its open level is joined, joins neither, in whichever order the classing meets the three. Under `w`, over `Wrap` invariant in its level, `w(Wrap.{u}(Nat))` beside `w(Wrap.{0}(Nat))` and `w(Wrap.{1}(Nat))` is joined to neither and its level is left open, where joining it to the class met first would part it from the other. The control is the same use beside one class, which it joins in either order. The shared classing's twin is `an_atom_that_two_classes_apart_would_take_once_joined_joins_neither`.
+#[test]
+fn a_use_two_classes_apart_would_take_once_joined_joins_neither() {
+    let joins = |order: &[usize]| {
+        let mut context = context();
+        declare_wrap(&mut context, Variance::Invariant);
+        let (w, _) = reader(&mut context, Term::type_at(Level::constant(1)));
+        let open = Level::meta(context.universes_mut().fresh(UniverseRole::Flexible, None));
+        let calls = [Level::constant(0), open, Level::constant(1)].map(|level| {
+            Term::apply(
+                w.clone(),
+                [Term::induct_type_at(
+                    nominal("Wrap"),
+                    [level],
+                    [nat_type()],
+                    Vec::<Term>::new(),
+                )],
+            )
+        });
+        let atoms = order
+            .iter()
+            .map(|&at| calls[at].clone())
+            .collect::<Vec<_>>();
+        let before = context.universes().state_token();
+        classing(&mut context, &atoms, asked_of_atoms).expect("the classing answers");
+
+        !context
+            .universes()
+            .state_token()
+            .requires_the_same_as(&before)
+    };
+
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        assert!(!joins(&order), "the open level is joined in {order:?}");
+    }
+    for order in [[0, 1], [1, 0]] {
+        assert!(
+            joins(&order),
+            "beside one class the use joins it in {order:?}"
+        );
+    }
+}

@@ -230,7 +230,7 @@ pub fn peel_monomial(left: &Intrinsic, right: &Intrinsic) -> Option<Conclusion<(
     }
 }
 
-/// Two `Nat` or `Int` equalities, or two disequalities, with their sides paired by identity up to universe instances rather than by position: one pair of sides is `Equal`, and one side left on each is `Conclusion::Sufficient` over those two. `None` for anything else, so the caller's shape congruence decides.
+/// Two `Nat` or `Int` equalities, or two disequalities, with their sides paired by identity rather than by position: one pair of sides is `Equal`, and one side left on each is `Conclusion::Sufficient` over those two. `None` for anything else, so the caller's shape congruence decides.
 ///
 /// **A comparison's side order is a rank**, as a monomial's factor order is ([`peel_monomial`]). The linear views respell two comparisons alike before any peel reads them, each side of the difference where its atoms' ranks put it, and an unsolved metavariable takes its rank from itself and not from the term it will be solved to. The shape congruence then compared sides in that order, so `?w != y` against `x != y` paired `?w` with `x` or with `y` according to where `?w` sorted, which is no property of what `?w` stands for. Pairing by identity leaves `?w` against `x` wherever the two were put.
 ///

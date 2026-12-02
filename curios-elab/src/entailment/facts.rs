@@ -27,11 +27,13 @@
 use {
     super::{crossed, crossing_in_scope, decision_of, global, in_scope, is_empty, stated},
     crate::{
-        Binders, Context, Error, answered_guard, classing_among, distributed, open_layer,
-        reduce_with, same_uncommitted, synth_neutral, unfolded_with, zonk_solved_term_metas,
+        Binders, Context, Error, answered_guard, asked_of_atoms, classing_among, distributed,
+        open_layer, reduce_with, synth_neutral, unfolded_with, zonk_solved_term_metas,
     },
     curios_algebra::{Carrier, Half, Lattice, LinearForm, Monomial, Operation},
-    curios_analysis::{Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node},
+    curios_analysis::{
+        ClassFound, Classes, RESOLVED_SPELLING_LAYERS, atoms_in, classed_in, is_node,
+    },
     curios_common::{OrderSyntax, Plicity, SyntaxName, recurse},
     curios_core::{
         Aligned, Apply, Cases, Extremum, Free, Global, InductType, Instance, Intrinsic,
@@ -1696,7 +1698,7 @@ impl<'a> Reader<'a> {
         })
     }
 
-    /// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, nothing committed (`same_uncommitted`).
+    /// `term` as the view reads it: reduced, the reduct with the metavariables elaboration has solved substituted, and each of its atoms spelled as the first atom read that the elaborator's conversion holds it one with, as a classing asks it (`asked_of_atoms`): nothing committed, and classes an open level or sort stood between joined in groups, whole or not at all.
     ///
     /// The view pairs atoms by identity, and which atoms are one is conversion's to say (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`): a call whose argument one statement writes as a sum and another reads as the successor an arm refined a variable to is one number, and reduction opens neither inside the stuck call. So the atoms of every operand are classed among those read before it, and the operand is handed to the view one spelling to a class, as the conversion chain hands a pair's to its readers. The substitution comes first, as the chain prepares a pair: an operator's witness stands in a signature as the metavariable its resolution solved and in a bound as the witness itself, and a recursive member's slot stands where its name does, which is a spelling and no question. A comparison with no value at the type level is that the two are not known to be one.
     fn reading(&mut self, context: &mut Context, term: &Term) -> Result<Term, Error> {
@@ -1705,10 +1707,10 @@ impl<'a> Reader<'a> {
         let classes = &mut *self.classes;
         let classed = atoms_in(context, &solved)
             .and_then(|atoms| {
-                classing_among(context, classes, &atoms, |context, this, that| {
-                    Ok(same_uncommitted(context, this, that)
+                classing_among(context, classes, &atoms, |context, asked| {
+                    Ok(asked_of_atoms(context, asked)
                         .probed()?
-                        .unwrap_or(false))
+                        .unwrap_or(ClassFound::Apart))
                 })
             })
             .and_then(|()| classed_in(context, &solved, classes));

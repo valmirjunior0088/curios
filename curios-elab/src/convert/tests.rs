@@ -6,6 +6,7 @@ mod differ;
 mod flex_flex;
 mod flex_rigid;
 mod imitation;
+mod instances;
 mod intrinsic;
 mod parked;
 mod pattern;

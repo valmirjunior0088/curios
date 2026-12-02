@@ -8,7 +8,7 @@ use {
     super::{Pairs, by_lookup, compare},
     crate::{ByValue, Certifier, Error},
     curios_analysis::{
-        Agreement, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
+        Agreement, ClassFound, Classes, Congruence, IntrinsicDriver, Obligation, Outcome, Pass,
         connectives_agree, connectives_agree_classed, convert_classed, convert_intrinsics,
         foreign_congruence,
     },
@@ -96,7 +96,9 @@ pub fn connectives_convert(
 /// Which of `atoms` are one: each compared by a lookup with the representative of every class opened before it, inside the pairs of the goal the pair belongs to, as an operand of the congruence is. A comparison that fails leaves nothing behind, a pair being released where the comparison of its unfoldings returns.
 fn classes(certifier: &mut ByValue, pairs: &mut Pairs, atoms: &[Term]) -> Result<Classes, Error> {
     curios_tracing::profile!("convert::classes");
-    Classes::of(atoms, |this, that| by_lookup(certifier, pairs, this, that))
+    Classes::of(atoms, |asked| {
+        ClassFound::decided(asked, |this, that| by_lookup(certifier, pairs, this, that))
+    })
 }
 
 /// The certifier is handed finished terms, so it prepares nothing, and it has no solving view: the elaborator's views only propose solutions, and once they are committed the two spellings agree by reduction. A reading's reduction trusts what it is handed ([`ByValue`]).

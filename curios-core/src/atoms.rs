@@ -2,7 +2,7 @@
 //!
 //! **Atom identity is the carrier's, and it is stated here, once.** `curios-algebra` never asks whether two handles might denote one value, so what "the same atom" means at a carrier is exactly which terms [`same_atom`] holds one: the terms a table maps to one handle ([`Atoms::handle`]), and the operands a reader that keeps no table compares directly. The rank each handle carries is the order it is put in: the term's shape, then its identities by age, each by the positions it holds ([`Term::rank`]), so the order reads no count of what was minted before.
 //!
-//! **An atom of a carrier whose values hold no type is the same up to universe instances** ([`Carrier::holds_types`]). Two occurrences of one polymorphic name are instantiated independently, and Core offers no elimination from a type or a level into a number, a truth value, a byte, a float or a packed sequence of them, so a level is never part of the answer to "are these the same value": `len(xs)` written twice is one atom, which is what lets a bound over it cancel against itself, and `even(t)` written twice is one leaf of a conjunction. The projection is those carriers' licence and nothing wider: it does not make terms equal in general, it is not how a refinement is keyed, and an element of a list is known by its term as written, a list holding values of any type.
+//! **An atom is known by its term as written, and what conversion holds one besides is the classing's to find.** Two occurrences of one polymorphic name are instantiated independently, so `len(xs)` written twice stands at two levels until something joins them: the classing a reader asks of its atoms puts the two to the checker's conversion, which holds them one where they are, joining two open levels where that makes them one (`curios-analysis`'s `Classes::of`), and they reach a table spelled alike. A comparison that left the levels out would hold one two terms that conversion refuses at a level where their types differ, an answer of its own that no other comparison gives.
 //!
 //! **A product's factors are atoms as written** ([`Atoms::exact`]), ranked as the terms they are: distribution builds each product's spine from its factors in that order, so two spellings of one factor must stay two factors or the rebuilt spine would change which one it spells. The sum those products are merged into then keys them by the carrier, as every sum is.
 //!
@@ -28,11 +28,9 @@ use {
     },
 };
 
-/// Whether `this` and `that` are one atom of `carrier`: one term, or, where the carrier's values hold no type, one term up to universe instances, and at `Bool` two comparisons that state one proposition.
+/// Whether `this` and `that` are one atom of `carrier`: one term, and at `Bool` two comparisons that state one proposition.
 pub fn same_atom(carrier: Carrier, this: &Term, that: &Term) -> bool {
-    this == that
-        || (!carrier.holds_types() && this.erased_universes() == that.erased_universes())
-        || (carrier == Carrier::Boolean && one_proposition(this, that))
+    this == that || (carrier == Carrier::Boolean && one_proposition(this, that))
 }
 
 /// Whether two terms are `Nat` or `Int` comparisons whose views, read by one reader, agree once aligned.
@@ -68,7 +66,7 @@ pub struct Atoms {
 }
 
 impl Atoms {
-    /// The handle for `term` as an atom of `carrier`: one handle for the terms [`same_atom`] holds one, ranked as what they are known by, so the rank is as blind to instances as the identity is.
+    /// The handle for `term` as an atom of `carrier`: one handle for the terms [`same_atom`] holds one, ranked as what they are known by.
     pub fn handle(&mut self, carrier: Carrier, term: &Term) -> Atom {
         if carrier == Carrier::Boolean
             && let Some((relation, form, negated)) = self.polarized(term)
@@ -82,10 +80,7 @@ impl Atoms {
                 term,
             );
         }
-        match carrier.holds_types() {
-            true => self.keyed(Key::Term(term.clone()), term),
-            false => self.keyed(Key::Term(term.erased_universes()), term),
-        }
+        self.exact(term)
     }
 
     /// The handle for `term` as an atom of `Bool` read at a polarity, beside whether `term` is that handle's negation: a comparison and its negation, however each is spelled, are one handle at two polarities, and any other term is [`Atoms::handle`]'s, read positive.
