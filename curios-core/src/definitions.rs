@@ -1521,29 +1521,35 @@ impl Item {
         own.into_iter().chain(self.constructor_names()).collect()
     }
 
-    /// What this item declares each of its names as, in the order of [`Item::declared_names`]: each definition it holds as it is written, or each former as its entry's kind, then each constructor of a family it declares.
-    pub fn declared(&self) -> Vec<Declared> {
-        let own = match self {
+    /// Each name this item declares with what it declares it as, in the order of [`Item::declared_names`]: each definition it holds as it is written, or each former as its entry's kind, then each constructor of a family it declares.
+    pub fn declared(&self) -> Vec<(Global, Declared)> {
+        let own: Vec<_> = match self {
             Item::Nominal(nominals) => nominals
                 .entries()
                 .iter()
-                .map(|(_, entry)| entry.declared())
+                .map(|(name, entry)| (*name, entry.declared()))
                 .collect(),
-            Item::Let(definition) => vec![definition.kind.declared(&definition.type_)],
+            Item::Let(definition) => {
+                vec![(definition.name, definition.kind.declared(&definition.type_))]
+            }
             Item::Rec(rec) => rec
                 .definitions
                 .iter()
                 .enumerate()
                 .map(|(member, definition)| {
-                    definition.kind.declared(&rec.group.member_type(member))
+                    (
+                        definition.name,
+                        definition.kind.declared(&rec.group.member_type(member)),
+                    )
                 })
                 .collect(),
         };
-        let constructors = self.constructor_names().len();
+        let constructors = self
+            .constructor_names()
+            .into_iter()
+            .map(|name| (name, Declared::Constructor));
 
-        own.into_iter()
-            .chain(std::iter::repeat_n(Declared::Constructor, constructors))
-            .collect()
+        own.into_iter().chain(constructors).collect()
     }
 
     /// Each family this item declares: the path its former is named by, the module it sits in, and its entry.
@@ -1721,11 +1727,7 @@ impl Definitions {
     pub fn formers(&self) -> Vec<(Global, Declared)> {
         self.items
             .places()
-            .flat_map(|place| {
-                let names = self.items.names(place).into_iter();
-
-                names.zip(self.items.declared(place))
-            })
+            .flat_map(|place| self.items.declared(place))
             .filter(|(_, declared)| declared.is_former())
             .collect()
     }
@@ -1821,11 +1823,7 @@ impl Definitions {
     fn declared_as(&self, wanted: impl Fn(Declared) -> bool) -> Vec<Global> {
         self.items
             .places()
-            .flat_map(|place| {
-                let names = self.items.names(place).into_iter();
-
-                names.zip(self.items.declared(place))
-            })
+            .flat_map(|place| self.items.declared(place))
             .filter(|(_, declared)| wanted(*declared))
             .map(|(name, _)| name)
             .collect()

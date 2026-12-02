@@ -20,7 +20,7 @@ use {
         borrow::Borrow,
         cell::{OnceCell, RefCell},
         collections::BTreeMap,
-        fmt,
+        fmt, iter,
         ops::{Index, IndexMut, Range},
         rc::Rc,
     },
@@ -45,26 +45,18 @@ impl Outlines {
     pub fn of(items: &Items) -> Self {
         let mut outlines = Self::default();
         for place in items.places() {
-            outlines.push(
-                items.names(place),
-                items.declared(place),
-                items.is_group(place),
-            );
+            outlines.push(items.declared(place), items.is_group(place));
         }
 
         outlines
     }
 
-    /// The outline of an item after the others: the names it declares, what each is declared as, in their order, and whether it is a group.
-    pub fn push(
-        &mut self,
-        names: impl IntoIterator<Item = Global>,
-        declared: impl IntoIterator<Item = Declared>,
-        group: bool,
-    ) {
-        self.names.extend(names);
-        self.declared.extend(declared);
-        debug_assert_eq!(self.names.len(), self.declared.len());
+    /// The outline of an item after the others: each name it declares with what it is declared as, in their order, and whether it is a group. The two lists the outline keeps are extended by one pair at a time and nowhere else, so they are one length.
+    pub fn push(&mut self, declared: impl IntoIterator<Item = (Global, Declared)>, group: bool) {
+        for (name, declared) in declared {
+            self.names.push(name);
+            self.declared.push(declared);
+        }
         self.ends
             .push(u32::try_from(self.names.len()).expect("a module's names are counted in a u32"));
         self.groups.push(group);
@@ -93,8 +85,13 @@ impl Outlines {
         &self.names[self.run(index)]
     }
 
-    fn declared(&self, index: usize) -> &[Declared] {
-        &self.declared[self.run(index)]
+    /// Each name the item at `index` declares with what it is declared as, in their order.
+    fn declared(&self, index: usize) -> Vec<(Global, Declared)> {
+        let run = self.run(index);
+
+        iter::zip(&self.names[run.clone()], &self.declared[run])
+            .map(|(name, declared)| (*name, *declared))
+            .collect()
     }
 
     fn group(&self, index: usize) -> bool {
@@ -226,10 +223,10 @@ impl Entry {
         }
     }
 
-    fn declared(&self) -> Vec<Declared> {
+    fn declared(&self) -> Vec<(Global, Declared)> {
         match self {
             Entry::Made(item) => item.declared(),
-            Entry::Stored(stored, index) => stored.outlines.declared(*index).to_vec(),
+            Entry::Stored(stored, index) => stored.outlines.declared(*index),
         }
     }
 
@@ -576,28 +573,28 @@ impl Items {
         }
     }
 
-    /// What the item at `place` declares each of its names as, in the order of [`Items::names`], with nothing restored.
-    pub fn declared(&self, place: usize) -> Vec<Declared> {
+    /// Each name the item at `place` declares with what it declares it as, in the order of [`Items::names`], with nothing restored.
+    pub fn declared(&self, place: usize) -> Vec<(Global, Declared)> {
         match &self.0 {
             Held::Made(items) => items[place].declared(),
-            Held::Stored(stored) => stored.outlines.declared(place).to_vec(),
+            Held::Stored(stored) => stored.outlines.declared(place),
             Held::Placed(placed) => entry(placed, place).declared(),
         }
     }
 
     /// What `name`, which `place` says these items hold, is declared as, with nothing restored: its member's kind, a made name's read off its item's names, among which it stands.
     pub fn declared_at(&self, name: &Global, place: Place) -> Declared {
-        let member = match place {
-            Place::Let(_) => 0,
-            Place::Member { member, .. } => member as usize,
-            Place::Made { .. } => self
-                .names(place.item())
+        let declared = self.declared(place.item());
+        let (_, declared) = match place {
+            Place::Let(_) => declared[0],
+            Place::Member { member, .. } => declared[member as usize],
+            Place::Made { .. } => *declared
                 .iter()
-                .position(|held| held == name)
+                .find(|(held, _)| held == name)
                 .expect("a made name is its item's"),
         };
 
-        self.declared(place.item())[member]
+        declared
     }
 
     /// Whether the item at `place` is a group, with nothing restored.

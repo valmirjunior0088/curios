@@ -1101,8 +1101,9 @@ impl<'a> Demand<'a> {
             return;
         };
         // A constructor is no definition of the item's, so the definitions are compared without them, and each is noted below as its family's entry came out.
-        let own = made.declared_names().into_iter().zip(made.declared());
-        for (member, (name, _)) in own
+        for (member, (name, _)) in made
+            .declared()
+            .into_iter()
             .filter(|(_, declared)| *declared != curios_core::Declared::Constructor)
             .enumerate()
         {

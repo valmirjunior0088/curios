@@ -104,7 +104,8 @@ impl<'a> Candidating<'a> {
             self.lowered
                 .items
                 .declared(*position)
-                .contains(&Declared::Witness)
+                .iter()
+                .any(|(_, declared)| *declared == Declared::Witness)
         }) {
             return Ok(None);
         }

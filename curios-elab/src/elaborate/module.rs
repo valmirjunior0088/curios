@@ -1611,7 +1611,7 @@ fn elaborate_definitions_suffix<'s>(
         }
     }
     for item in &held_items {
-        for (name, declared) in item.declared_names().into_iter().zip(item.declared()) {
+        for (name, declared) in item.declared() {
             if declared == curios_core::Declared::Witness {
                 context.mark_witness_declaration(&name);
             }

@@ -71,7 +71,7 @@ impl<'u> Items<'u> {
 
     /// Whether the item at `place` is a root wherever it stands: a test, a witness, or a declaration a `_` keeps unused.
     fn rooted(&self, place: usize) -> bool {
-        self.items.declared(place).iter().any(|declared| {
+        self.items.declared(place).iter().any(|(_, declared)| {
             matches!(
                 declared,
                 curios_core::Declared::Witness | curios_core::Declared::Test
@@ -85,9 +85,8 @@ impl<'u> Items<'u> {
     /// The names of the item at `place` the lint may report, each a module's: those of the definitions a reader wrote under their own name.
     fn reportable(&self, place: usize) -> Vec<(usize, curios_core::Global)> {
         self.items
-            .names(place)
+            .declared(place)
             .into_iter()
-            .zip(self.items.declared(place))
             .enumerate()
             .filter(|(_, (_, declared))| is_reportable(*declared))
             .map(|(index, (name, _))| (index, name))

@@ -78,14 +78,14 @@ impl Places {
         const TWICE: &str = "a module declares one name twice";
         let item = u64::try_from(place).expect("a place is counted in a u64");
         let group = items.is_group(place);
-        let (names, declared) = (items.names(place), items.declared(place));
-        for (name, declared) in names.iter().zip(&declared) {
+        let declared = items.declared(place);
+        for (name, declared) in &declared {
             if *declared == Declared::Witness {
                 self.witnesses.insert(*name, ());
             }
         }
         // An item's definitions' names come first, so a member's place among them is its place among the group's members.
-        for (member, (name, declared)) in names.into_iter().zip(declared).enumerate() {
+        for (member, (name, declared)) in declared.into_iter().enumerate() {
             let held = match (declared, group) {
                 // A former and a constructor are made of the item's entries, never held as a definition.
                 (declared, _) if declared.is_former() || declared == Declared::Constructor => {
