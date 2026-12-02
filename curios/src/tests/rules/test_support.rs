@@ -107,7 +107,6 @@ fn examined(budget: u64, source: &str) -> Refusals {
     }
 }
 
-/// The declaration an absolute path names, as an error carries it.
 /// Every family's polarity vector as its unit carries it, an `induct`'s and a `struct`'s, keyed by the family's name.
 pub fn family_polarities(source: &str) -> BTreeMap<String, Vec<Polarity>> {
     let entrypoint = source.parse::<Entrypoint>().expect("the fixture parses");
