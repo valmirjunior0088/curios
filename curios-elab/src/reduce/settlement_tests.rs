@@ -153,11 +153,103 @@ fn a_settled_spelling_is_forgotten_where_its_key_may_reduce_otherwise() {
         let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
 
         context.with_frame(|context| {
-            let at = settle(context, &guard, carrier(Term::free_var(&n)));
+            settle(context, &guard, carrier(Term::free_var(&n)));
             forget(context, &small, &guard);
+            // Read by the name the entry in sight has now: its key registered again is another entry, which the name made before it is none of.
+            let at = entry(context);
             assert!(!settled(context, &at), "{what} left the spelling standing");
         });
     }
+}
+
+// A name is read while the frame that registers its entry stands, and one read after its frame has left is refused, where a lookup that went on would answer for an entry that is not there: a spelling nobody asked for, and a bound taken off no equation.
+//
+// Mutation-checked, with the two below: with the lookup answering the base frame where it finds none of the name's, no reading here is refused.
+#[test]
+#[should_panic(
+    expected = "an entry is read while the frame that registers it holds it as it was named"
+)]
+fn a_name_read_after_its_frame_has_left_is_refused() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    let at = context.with_frame(|context| settle(context, &guard, carrier(Term::free_var(&n))));
+    settled(&context, &at);
+}
+
+// A frame's depth is taken again once the frame has left, where its number never is: another frame entered at the depth, registering the same key at the same equation, holds another entry, and the name of the first is refused there.
+//
+// Mutation-checked: with the lookup reading no number, the second frame answers for the first's entry.
+#[test]
+#[should_panic(
+    expected = "an entry is read while the frame that registers it holds it as it was named"
+)]
+fn a_name_read_in_another_frame_at_its_depth_is_refused() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    let at = context.with_frame(|context| settle(context, &guard, carrier(Term::free_var(&n))));
+    context.with_frame(|context| {
+        refine_head(context, &guard, &truth()).expect("the arm's equation registers");
+        assert_eq!(entry(context).depth(), at.depth());
+        settled(context, &at);
+    });
+}
+
+// A key registered again in one frame is another entry, of a later equation: the name of the first is refused once the frame holds the key at the second.
+//
+// Mutation-checked: with the lookup reading no equation, the later entry answers for the earlier.
+#[test]
+#[should_panic(
+    expected = "an entry is read while the frame that registers it holds it as it was named"
+)]
+fn a_name_read_after_its_key_is_registered_again_is_refused() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    context.with_frame(|context| {
+        let at = settle(context, &guard, carrier(Term::free_var(&n)));
+        refine_head(context, &guard, &Term::intrinsic(Intrinsic::Bool(false)))
+            .expect("the arm's equation registers");
+        assert_ne!(entry(context).equation(), at.equation());
+        settled(context, &at);
+    });
+}
+
+// A height names frames too, and a spelling read at a height whose frame has left is refused as a name is: the height taken inside an inner arm ends at that arm's frame, and outside it nothing stands there to hold what was settled at it.
+//
+// Mutation-checked: with the lookup answering the base frame where the height's has left, the reading answers that no probe asked there.
+#[test]
+#[should_panic(expected = "a frame a height names stands while the height is read")]
+fn a_spelling_read_at_a_height_whose_frame_has_left_is_refused() {
+    let Guarded {
+        mut context,
+        small,
+        n,
+    } = guarded();
+    let guard = Term::apply(Term::free_var(&small), [Term::free_var(&n)]);
+
+    context.with_frame(|context| {
+        let at = settle(context, &guard, carrier(Term::free_var(&n)));
+        let inside = context.with_frame(|context| {
+            let other = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&n), nat(3)));
+            refine_head(context, &other, &truth()).expect("the arm's equation registers");
+            context.scrutinee_height()
+        });
+        context.settled_key_at(&at, inside);
+    });
 }
 
 /// A fresh definition forgets the spellings that were stuck on the name it defines, as it forgets the reducts naming it, and leaves the others.

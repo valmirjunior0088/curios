@@ -298,6 +298,27 @@ impl<'s> Frames<'s> {
         }
     }
 
+    /// The frame that registers `entry`: the one at its depth, which bears its number and holds its key at its equation. The one lookup from a name to what it is of.
+    ///
+    /// **A miss is refused, where an answer would be made up.** A name is made of an entry in view and read while the frame that registers it stands as it stood. Another frame at the depth, or the key held at another equation, is a name whose entry has left, and a reader that went on would answer for an entry that is not there: a spelling nobody asked for, a bound taken off the frame's first equation, a frame withheld whole. It is no `ReduceError`, which a report takes for no answer and would keep quiet; and no position among the entries, as the certifier's is, since frames are set aside and stood on again whole.
+    fn registering(&self, entry: &EntryName) -> &Frame {
+        self.frame_at(entry.depth)
+            .filter(|frame| {
+                frame.number == entry.number
+                    && frame
+                        .refinement_scrutinees
+                        .get(&entry.key)
+                        .is_some_and(|held| held.equation == entry.equation)
+            })
+            .expect("an entry is read while the frame that registers it holds it as it was named")
+    }
+
+    /// The frame at `depth`, which a height names: one that stands while the height is read.
+    fn named_by_height(&self, depth: usize) -> &Frame {
+        self.frame_at(depth)
+            .expect("a frame a height names stands while the height is read")
+    }
+
     pub fn enter(&mut self) {
         self.entered += 1;
         let frame = Frame::entered(self.entered, self.top.as_ref());
@@ -776,15 +797,15 @@ impl<'s> Frames<'s> {
         let (frame, equation) = match height.below {
             0 => {
                 let frame = height.frame.checked_sub(1)?;
-                let registering = self.frame_at(frame)?;
+                let registering = self.named_by_height(frame);
                 if !registering.refinements.is_empty() {
                     return None;
                 }
-                (frame, self.equations_held(frame).checked_sub(1)?)
+                (frame, equations_held(registering).checked_sub(1)?)
             }
             below => (height.frame, below - 1),
         };
-        let registering = self.frame_at(frame)?;
+        let registering = self.named_by_height(frame);
         self.mark(registering.number);
         let added = registering
             .refinement_scrutinees
@@ -799,7 +820,7 @@ impl<'s> Frames<'s> {
     /// What `entry` settled to under the reduction `plain` names, where a probe has asked for it, beside what it rests on: the context reads whether that still stands (`Context::settled_own_key`). The entry's own spelling, kept by its frame.
     pub fn spelling(&self, entry: &EntryName, plain: bool) -> Option<Spelling> {
         self.read(entry.depth());
-        self.frame_at(entry.depth())?.scrutinee_spellings.borrow()[usize::from(plain)]
+        self.registering(entry).scrutinee_spellings.borrow()[usize::from(plain)]
             .get(entry.key())
             .cloned()
     }
@@ -812,7 +833,7 @@ impl<'s> Frames<'s> {
     ) -> Option<SpelledAgain> {
         let ends = height.ends_at()?;
         self.read(ends);
-        self.frame_at(ends)?.spellings_again.borrow()[usize::from(plain)]
+        self.named_by_height(ends).spellings_again.borrow()[usize::from(plain)]
             .get(&EntryAt {
                 entry: entry.clone(),
                 height,
@@ -827,10 +848,8 @@ impl<'s> Frames<'s> {
         settled: Option<Settled>,
         footing: Footing,
     ) {
-        if let Some(frame) = self.frame_at(entry.depth()) {
-            frame.scrutinee_spellings.borrow_mut()[usize::from(plain)]
-                .insert(entry.key().clone(), Spelling { settled, footing });
-        }
+        self.registering(entry).scrutinee_spellings.borrow_mut()[usize::from(plain)]
+            .insert(entry.key().clone(), Spelling { settled, footing });
     }
     /// File what `entry` settled to again at `height`, past its own, under the reduction `plain` names: `again`, beside the own spelling it was reduced on from. Filed in the memo of the frame the height's view ends at, which every holder of that frame reads.
     pub fn settle_spelling_again(
@@ -840,8 +859,8 @@ impl<'s> Frames<'s> {
         height: Height,
         again: SpelledAgain,
     ) {
-        if let Some(under) = height.ends_at().and_then(|ends| self.frame_at(ends)) {
-            under.spellings_again.borrow_mut()[usize::from(plain)]
+        if let Some(ends) = height.ends_at() {
+            self.named_by_height(ends).spellings_again.borrow_mut()[usize::from(plain)]
                 .insert(EntryAt { entry, height }, again);
         }
     }
@@ -1204,7 +1223,7 @@ impl<'s> Frames<'s> {
     /// The height one equation short of `height`: its view without the innermost equation it shows, and without that equation's frame where it is the frame's only one shown.
     pub fn one_short(&self, height: Height) -> Height {
         let (frame, shown) = match (height.below, height.frame.checked_sub(1)) {
-            (0, Some(frame)) => (frame, self.equations_held(frame)),
+            (0, Some(frame)) => (frame, equations_held(self.named_by_height(frame))),
             (0, None) => return height,
             (below, _) => (height.frame, below),
         };
@@ -1217,22 +1236,9 @@ impl<'s> Frames<'s> {
         }
     }
 
-    /// How many equations the frame at depth `frame` holds in force, counted by their numbers: one past the greatest.
-    fn equations_held(&self, frame: usize) -> usize {
-        self.frame_at(frame).map_or(0, |registering| {
-            registering
-                .refinement_scrutinees
-                .iter()
-                .filter(|(_, entry)| !entry.withheld)
-                .map(|(_, entry)| entry.equation + 1)
-                .max()
-                .unwrap_or(0)
-        })
-    }
-
     /// The height up to which `entry` reads its own spelling: the one past it, or past its frame where it is the last its frame holds. At a height past that one, a probe reads its spelling settled again ([`Frames::withhold_equation`]); the equations its frame registers after it, and the frame's refinements of variables, are what such a height adds to its own.
     pub fn own_bound(&self, entry: &EntryName) -> Height {
-        match entry.equation() + 1 >= self.equations_held(entry.depth()) {
+        match entry.equation() + 1 >= equations_held(self.registering(entry)) {
             true => Height::whole(entry.depth() + 1),
             false => Height {
                 frame: entry.depth(),
@@ -1262,12 +1268,10 @@ impl<'s> Frames<'s> {
 
     /// Whether the frame that registers `entry` registered an equation in force before the entry's own: where it did, that equation's own spelling is settled with those in view ([`Frames::withhold_from_equation`]).
     pub fn registers_before(&self, entry: &EntryName) -> bool {
-        self.frame_at(entry.depth()).is_some_and(|registering| {
-            registering
-                .refinement_scrutinees
-                .iter()
-                .any(|(_, held)| !held.withheld && held.equation < entry.equation())
-        })
+        self.registering(entry)
+            .refinement_scrutinees
+            .iter()
+            .any(|(_, held)| !held.withheld && held.equation < entry.equation())
     }
 
     /// The number the next equation the innermost frame registers takes ([`ScrutineeEntry::equation`]): one past the greatest it holds.
@@ -1405,4 +1409,15 @@ impl Default for Declarations {
 struct Declared {
     type_: Term,
     universes: UniverseContext,
+}
+
+/// How many equations `frame` holds in force, counted by their numbers: one past the greatest.
+fn equations_held(frame: &Frame) -> usize {
+    frame
+        .refinement_scrutinees
+        .iter()
+        .filter(|(_, entry)| !entry.withheld)
+        .map(|(_, entry)| entry.equation + 1)
+        .max()
+        .unwrap_or(0)
 }
