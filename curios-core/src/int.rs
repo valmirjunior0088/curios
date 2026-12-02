@@ -347,21 +347,19 @@ fn int_euclid_pair(
             let (_, multiple) =
                 int_terms(&int_multiply(&remainder.divisor(), &remainder.quotient()));
 
-            let wanted = int_linear(multiple)
-                .into_iter()
-                .map(|(per_copy, monomial)| {
-                    let holding = combination
+            // Stated by the summand that holds each monomial, as `Nat::euclid_pair` states it: two monomials of the multiple may be one summand's.
+            let mut wanted = Wanted::default();
+            for (per_copy, monomial) in int_linear(multiple) {
+                let (at, holding) =
+                    combination
                         .summands
                         .iter()
                         .enumerate()
                         .find(|(_, candidate)| {
                             int_same_factors(&candidate.origin.factors, &monomial)
-                        });
-                    let holding =
-                        holding.map(|(at, candidate)| (at, candidate.coefficient.clone()));
-                    (per_copy, holding)
-                })
-                .collect::<Vec<Wanted<Integer>>>();
+                        })?;
+                wanted.want(at, per_copy, holding.coefficient.clone());
+            }
             let recombination = Recombination::integer(index, &summand.coefficient, &wanted)?;
             let (constant, summands) = int_terms(remainder.dividend());
             Some((recombination, int_combination(atoms, constant, &summands)))

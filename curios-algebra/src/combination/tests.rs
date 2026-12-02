@@ -239,3 +239,39 @@ fn a_deduction_is_a_conclusion_at_the_same_strength() {
         Deduction::Equivalent(2)
     ));
 }
+
+/// What a multiple wants of one summand is one amount, however many of its monomials the summand holds: a remainder held once beside a summand held once, which two monomials of its multiple each need one of, holds no copy of the pair, where each monomial read alone would take the summand whole and the two together go below nought. Held twice, the same summand gives one copy and is spent whole; and at `Int` two monomials needing opposite amounts of one summand need nothing of it.
+///
+/// Mutation-checked: with a second monomial's need written over the first's, the summand held once gives a copy.
+#[test]
+fn a_multiple_wants_of_one_summand_what_its_monomials_need_together() {
+    let natural = |value: u32| Natural::from(value);
+    let twice = |available: u32| {
+        let mut wanted = Wanted::default();
+        wanted.want(1, natural(1), natural(available));
+        wanted.want(1, natural(1), natural(available));
+        wanted
+    };
+
+    assert_eq!(Recombination::natural(0, &natural(1), &twice(1)), None);
+    assert_eq!(
+        Recombination::natural(0, &natural(3), &twice(2)),
+        Some(Recombination {
+            copies: natural(1),
+            spent: vec![(0, natural(1)), (1, natural(2))],
+        })
+    );
+
+    let integer = |value: i32| Integer::from(value);
+    let mut opposite = Wanted::default();
+    opposite.want(1, integer(1), integer(5));
+    opposite.want(1, integer(-1), integer(5));
+    opposite.want(2, integer(2), integer(4));
+    assert_eq!(
+        Recombination::integer(0, &integer(3), &opposite),
+        Some(Recombination {
+            copies: integer(2),
+            spent: vec![(0, integer(2)), (1, integer(0)), (2, integer(4))],
+        })
+    );
+}

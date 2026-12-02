@@ -328,7 +328,7 @@ const CARRIERS: &[Carrier] = &[
     },
     Carrier {
         name: "Nat under / and %",
-        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d)",
+        binders: "x: Nat, y: Nat, d: Nat, p: Holds(0 < d), q: Holds(0 < d), s: Holds(0 < Nat/shr(y, 2) + y / 4)",
         held: &[
             "Eq()((x * 2) / 2, x)",
             "Eq()((x * 2) % 2, 0)",
@@ -350,6 +350,9 @@ const CARRIERS: &[Carrier] = &[
             "Eq()(Nat/div(x, d, @p) + Nat/rem(x, d, @q), Nat/rem(x, d, @p) + Nat/div(x, d, @q))",
             "Eq()(2 * ((x / 3) * 3) + y + 2 * (x % 3), 2 * x + y)",
             "Eq()(((x + 5) / 3) * 3 + (x + 5) % 3, x + 5)",
+            // A divisor that names one quotient two ways, `shr(y, 2) + y / 4`: its multiple holds that quotient twice, so a remainder beside one of them is beside no whole copy of its multiple, and the sum is itself in either order.
+            "Eq()(Nat/rem(x, Nat/shr(y, 2) + y / 4, @s) + y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s), y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s) + Nat/rem(x, Nat/shr(y, 2) + y / 4, @s))",
+            "Eq()(Nat/rem(x, Nat/shr(y, 2) + y / 4, @s) + 2 * (y / 4 * Nat/div(x, Nat/shr(y, 2) + y / 4, @s)), x)",
         ],
         refused: &[
             // Controls, and none is a law: the multiple without its remainder, the wrong multiple of the quotient, and a remainder of another dividend.

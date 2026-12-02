@@ -536,22 +536,19 @@ impl Nat {
                 let (_, multiple) =
                     Self::decompose(&Self::multiply(&remainder.divisor(), &remainder.quotient()));
 
-                let wanted = Self::linear(Self::summands(&multiple))
-                    .into_iter()
-                    .map(|(per_copy, monomial)| {
-                        let holding =
-                            combination
-                                .summands
-                                .iter()
-                                .enumerate()
-                                .find(|(_, candidate)| {
-                                    Self::same_monomial(&candidate.origin.factor, &monomial)
-                                });
-                        let holding =
-                            holding.map(|(at, candidate)| (at, candidate.coefficient.clone()));
-                        (per_copy, holding)
-                    })
-                    .collect::<Vec<Wanted<Natural>>>();
+                // The monomials are collected by their atoms and the summand holding each is found by a coarser identity, a quotient in any of its spellings, so two of them may be one summand's: what the multiple wants is stated by the summand, which adds them.
+                let mut wanted = Wanted::default();
+                for (per_copy, monomial) in Self::linear(Self::summands(&multiple)) {
+                    let (at, holding) =
+                        combination
+                            .summands
+                            .iter()
+                            .enumerate()
+                            .find(|(_, candidate)| {
+                                Self::same_monomial(&candidate.origin.factor, &monomial)
+                            })?;
+                    wanted.want(at, per_copy, holding.coefficient.clone());
+                }
                 let recombination = Recombination::natural(index, &summand.coefficient, &wanted)?;
                 Some((
                     recombination,
