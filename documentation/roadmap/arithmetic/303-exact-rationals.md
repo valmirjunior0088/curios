@@ -137,7 +137,7 @@ The proof library isolates the field interpretation, the grid spacing and adjace
 - Specify the connection between the primitive floating-point model and the exact values the proofs read, identify its owner, and state which facts are trusted and which are proved. A model reflected into Curios is one proposal, not an interface [the declared operations](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md) supply.
 - Give each theorem its precise premises and equality notion, including negative zero, finite results, overflow and all rounding directions. The target descriptions above do not replace elaborated theorem statements.
 - Identify the reusable lemmas for grid spacing, adjacent values, quotient bounds and guard/sticky reasoning. Keep integer facts in `/std/Nat` and `/std/Int`, beside the numeric laws there, and implementation contracts with `/std/Rat`, their permanent owner.
-- Establish proof sequencing, resource bounds and focused validation before implementation. Stronger conversion than [the declared operations](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md) give — [the relational layer](305-conversion-decides-a-linear-formula-by-a-checked-certificate.md), if its consumer appears — is available only when that capability lands.
+- Establish proof sequencing, resource bounds and focused validation before implementation. A fact past what [the declared operations](../../design/arithmetic/a-law-is-decided-where-it-neither-respells-nor-invents.md) decide is a proof, by a lemma or by a procedure of `/std` as [the laws leave the trusted base](102-the-trusted-base-computes-and-the-library-proves.md), and no stronger conversion is waited on.
 
 ### Verification to refine
 

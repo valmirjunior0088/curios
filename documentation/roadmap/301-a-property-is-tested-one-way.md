@@ -13,6 +13,7 @@ Read over the code of `de57b319a`. The tests were found by a search of names and
 - **Others hold two answers to each other**, such as a persistent map and a `HashMap` (`curios-common`), the closed machine and the strategy (`curios-cert`), and an incremental compile and a whole one (`curios-pipeline`).
 - **Others change a row in a way that keeps its verdict**: the conversion laws reversed, chained, at compound terms and under each context (`curios/src/tests/laws/`).
 - **Nothing says which kinds of case were never made.** The audit of the conversion laws reverses them, chains them and substitutes into them, and passes. By its tests' names and descriptions, it never puts two values apart in a sort alone, chains through whether two such values are one, or puts a literal that leaves one value alone. Cases of those kinds show conversion to be neither transitive nor closed under substitution. And one test, `two_calls_of_one_head_may_be_one_and_two_heads_may_not` (`curios-analysis/src/classify/tests.rs`), takes what the code does as its expected answer.
+- **A clean run says what its generator made, and nothing more.** The audit of 2026-12-01 put 16,737 generated families to both checkers' positivity and found no disagreement, on the day two gaps in it were found by reading: its generator made no index in a constructor's target, no structure and no recursive function of types.
 
 ## Known
 
@@ -54,7 +55,7 @@ By the user, on 2026-12-01.
 - **A library, as `arbtest` or `proptest`.** The cases are terms and programs that only the project's own code can make, and the part a library would give is small. None was shown to run every small case first. It is weighed again if a search is to follow the coverage of the code under test, or if what shrinking leaves is too large to read.
 - **A module of a crate that stands.** `curios-num` is low enough to serve the others, and this has nothing to do with numbers. `curios-common` would be taken by the crates beneath it.
 - **Each test's own generator**, as today. A rule about every property would then be kept by hand in each.
-- **Random terms for the checkers.** Most would not type check, so most of a run would test nothing.
+- **Random terms for the checkers.** Most would not type check, so most of a run would test nothing. A generator of one shape, whose every case a reference of its own judges, is another thing, and a campaign's ([A campaign holds the checkers to a reference](302-a-campaign-holds-the-checkers-to-a-reference.md)).
 - **A failing seed kept in a file**, which says nothing to a reader, and names another case once the generator changes.
 
 ## Open

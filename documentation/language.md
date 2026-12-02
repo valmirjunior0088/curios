@@ -70,7 +70,7 @@ These words are reserved, and no path segment may be one:
 
 ### Paths
 
-A path is one or more identifiers separated by `/`. A leading `/` anchors it at the compilation root.
+A path is one or more identifiers separated by `/`. A leading `/` anchors it at the compilation root, where a program's own declarations stand and every other unit is mounted: a package's library under its name, and a file checked as a module of its own under its stem ([Subjects](usage.md#subjects)).
 
 A path without the leading `/` is relative to the module it is written in: its head is a declaration of that module or a name the module imports. Enclosing modules are not searched, so an ancestor's declaration is written absolute or imported, as the report of a missing name says.
 
@@ -968,11 +968,11 @@ pub mod Internal
 end
 ```
 
-A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat;` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below the root a module's path and its file's path are one string, so `/Nat/Lt` is `Nat/Lt.crs`. A stem is never part of a name, so no path names `main`, `exe` or `lib`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)).
+A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat;` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below its unit's root a module's path and its file's path are one string, so `Nat/Lt` is `Nat/Lt.crs`. A program's entry and a package's roots keep their stem out of every name, so no path names `exe` or `lib`, or a program's `main`; a file checked as a module of its own is mounted at its stem, and `util` below `main.crs` is `/main/util`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)).
 
 ### Imports and re-exports
 
-`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat};`. A group with no path, `use /{Name};`, imports from the compilation root, which is how a nested module reaches a root declaration. `pub use` re-exports what it imports.
+`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat};`. A group with no path, `use /{Name};`, imports from the compilation root, which is how a program's nested module reaches a root declaration; a library's or a loose module's reaches its own through its mount, `use /<package>/{Name};`. `pub use` re-exports what it imports.
 
 ```text
 use /std/{Nat, Bool};
