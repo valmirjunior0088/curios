@@ -109,12 +109,14 @@ fn run(tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
             .map(Word::written)
             .collect::<Vec<_>>()
             .join(" ");
-        // A command run elsewhere than the root says where, so its echo reads as what a person would type there.
-        let written = match directory {
-            Some(directory) => format!("in {}: {written}", directory.written()),
-            None => written,
-        };
-        launch_in(&placed(values, directory.as_ref())?, launched, &written)?;
+        // A command run elsewhere than the root says where, beside the command and no part of it.
+        let within = directory.as_ref().map(|directory| directory.written());
+        launch_in(
+            &placed(values, directory.as_ref())?,
+            launched,
+            within.as_deref(),
+            &written,
+        )?;
     }
 
     for produced in &step.produces {

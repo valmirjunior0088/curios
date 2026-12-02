@@ -40,14 +40,22 @@ pub fn ending(passed: bool, took: Duration) -> String {
     format!("{mark} {:.1}s", took.as_secs_f64())
 }
 
-/// The row a command's output follows: opening guillemets alone, and the command as its task file writes it.
-pub fn opener(command: &str) -> String {
-    format!("««« `{command}`")
+/// A command as its rows draw it: as its task file writes it, after the directory it runs in where that is not the root, each in a span of its own.
+fn drawn(directory: Option<&str>, command: &str) -> String {
+    match directory {
+        Some(directory) => format!("in `{directory}`: `{command}`"),
+        None => format!("`{command}`"),
+    }
+}
+
+/// The row a command's output follows: opening guillemets alone, and the command ([`drawn`]).
+pub fn opener(directory: Option<&str>, command: &str) -> String {
+    format!("««« {}", drawn(directory, command))
 }
 
 /// The row a command's output ends on: closing guillemets alone, the command again, so a step of several says which ended how, and its [`ending`].
-pub fn closer(command: &str, ending: &str) -> String {
-    format!("»»» `{command}`: {ending}")
+pub fn closer(directory: Option<&str>, command: &str, ending: &str) -> String {
+    format!("»»» {}: {ending}", drawn(directory, command))
 }
 
 /// The row a step ends on, drawn apart from a command's: `===`, the step's name as `cargo xtask` takes it, and its [`ending`], or that it was not run.
@@ -64,8 +72,8 @@ pub fn say_apart(row: &str) {
 }
 
 /// Say what is about to run, so a reader of the terminal finds where each piece of work begins: a step's command as its task file writes it, or a command outside the task files by its words.
-pub fn say(line: &str) {
-    say_apart(&opener(line));
+pub fn say(directory: Option<&str>, command: &str) {
+    say_apart(&opener(directory, command));
 }
 
 /// The one spawn. A streamed command inherits both of the terminal's streams, its caller having said it ([`say`]); a captured one says nothing and pipes stdout back, leaving stderr inherited so a failure explains itself in the tool's own words rather than through this function. Either way a non-zero status is the error, as is a program the system cannot find, named with what the system said of it.
@@ -108,14 +116,22 @@ fn execute(
 }
 
 /// Run what `launched` names from `directory`, what its leading assignments set beside what it inherits, said first as `said`, a step's command as its task file writes it, and closed under the same words with how it ended and in how long ([`closer`]); fail with its status.
-pub fn launch_in(directory: &Path, launched: Launch, said: &str) -> Result<(), String> {
+///
+/// `within` is the directory as its task file writes it, which both rows draw beside the command, and none where that is the root.
+pub fn launch_in(
+    directory: &Path,
+    launched: Launch,
+    within: Option<&str>,
+    said: &str,
+) -> Result<(), String> {
     let Launch { command, arguments } = launched;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
 
-    say(said);
+    say(within, said);
     let started = Instant::now();
     let ran = execute(directory, command, &arguments, Output::Streamed).map(drop);
-    eprintln!("{}", closer(said, &ending(ran.is_ok(), started.elapsed())));
+    let ending = ending(ran.is_ok(), started.elapsed());
+    eprintln!("{}", closer(within, said, &ending));
 
     ran
 }
