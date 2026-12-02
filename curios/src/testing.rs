@@ -475,12 +475,12 @@ pub fn opened(
     path: &Path,
     package: Option<&PackageRoot>,
 ) -> Result<(Entrypoint, RootSource, Arc<Source>), CompileError> {
-    open_entrypoint(path, package).map_err(|error| CompileError::Failure(vec![error.report()]))
+    open_entrypoint(path, package).map_err(|error| CompileError::Failure(error.reports()))
 }
 
 /// The program `text`, arrived on standard input, parsed — and refused as [`opened`] refuses a file.
 pub fn supplied(text: &str) -> Result<(Entrypoint, RootSource, Arc<Source>), CompileError> {
-    supply_entrypoint(text).map_err(|error| CompileError::Failure(vec![error.report()]))
+    supply_entrypoint(text).map_err(|unread| CompileError::Failure(unread.reports()))
 }
 
 /// What the cabinet files for one test program: its modules and each prefix it was selected under that selects nothing, by their segments, beside the target's payload — none where it schedules no test — one archive as every other artifact in the cabinet is, under the target's own payload directory, which says what the bytes are. A corrupt or foreign payload fails to decode and is a miss, never an error.

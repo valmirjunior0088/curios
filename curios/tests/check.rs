@@ -401,3 +401,26 @@ fn a_loose_module_reports_each_broken_item() {
     );
     assert!(narrated.ends_with("0 lints, 2 errors\n"), "{narrated}");
 }
+
+/// A program whose final term a broken item took reports every broken item it read, the one that took the term and each before it. Its text was never a unit, so nothing is narrated of a check and the count closes alone.
+#[test]
+fn a_program_that_lost_its_final_term_is_refused_with_each_broken_item() {
+    let root = temporary("broken-program");
+    fs::create_dir_all(&root).unwrap();
+
+    let checked = curios(
+        &root,
+        &["check", "-"],
+        "use /std/{Nat};\nlet a: Nat = (1 +;\nlet b: Nat = 2;\nlet c: Nat = );\n/std/print(Nat/to_str(b))\n",
+    );
+    assert_eq!(checked.status.code(), Some(1));
+    let text = stdout(&checked);
+    assert!(
+        text.contains("└─ [error] <stdin>:2:17") && text.contains("└─ [error] <stdin>:4:14"),
+        "{text}"
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&checked.stderr),
+        "0 lints, 2 errors\n"
+    );
+}

@@ -144,11 +144,12 @@ fn a_loose_module_holds_each_broken_item() {
 /// A broken last item swallows a program's tail, since a tail begins with no word an anchor could find; the report is the item's, not a term missing at the end of the input.
 #[test]
 fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {
-    let error = Entrypoint::parse(&Source::named(
+    let unread = Entrypoint::parse(&Source::named(
         SourceName::stdin(),
         "pub let a : Nat = ;\n/std/print(\"\")\n",
     ))
     .expect_err("the tail was swallowed");
+    let error = unread.first();
 
     assert!(
         error.format().contains("expected: a term"),
@@ -159,6 +160,30 @@ fn a_broken_last_item_reports_itself_rather_than_the_missing_tail() {
         error.report().span().expect("located").line_column().0,
         1,
         "the item's own location"
+    );
+    assert_eq!(
+        unread.reports().len(),
+        1,
+        "the one item, and nothing of a term"
+    );
+}
+
+/// A program whose final term a broken item took is refused with every broken item it read, in the order they stand: the one that took the term, and each before it, whose own fault is no less the author's to mend.
+#[test]
+fn a_program_that_lost_its_final_term_reports_each_broken_item() {
+    let unread = Entrypoint::parse(&Source::named(
+        SourceName::stdin(),
+        "let a : Nat = (1 +;\nlet b : Nat = 2;\nlet c : Nat = );\n/std/print(\"\")\n",
+    ))
+    .expect_err("the final term was taken");
+
+    assert_eq!(
+        unread
+            .reports()
+            .iter()
+            .map(|report| report.span().expect("located").line_column().0)
+            .collect::<Vec<_>>(),
+        [1, 3]
     );
 }
 

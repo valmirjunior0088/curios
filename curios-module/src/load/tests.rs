@@ -7,7 +7,7 @@ fn supplied_text_names_itself_in_diagnostics() {
         panic!("the call never closes");
     };
 
-    let error = error.format();
+    let error = error.first().format();
     assert!(error.contains("<stdin>:2:1"), "{error}");
 }
 

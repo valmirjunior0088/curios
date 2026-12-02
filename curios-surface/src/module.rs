@@ -8,10 +8,10 @@ use {
     curios_abi::WireSignature,
     curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Recovered, commit, fail, is_blank, many0, raise,
+        Parsed, Parser, ParserError, ParserState, Recovered, commit, fail, is_blank, many0,
         recover, run_parser, settled, spanned, take_eof,
     },
-    std::{path::Path, str::FromStr, sync::Arc},
+    std::{iter, path::Path, str::FromStr, sync::Arc},
 };
 
 /// A documentation comment: the `---` block written on the lines immediately above a declaration, a constructor, a field or a concept method, attached by the parser to what it documents. A plain `-- ` comment is not syntax and lives beside the module; this is syntax and lives in it, which is what lets the formatter print it back where it was written and a generator read it off the tree.
@@ -361,7 +361,7 @@ fn parse_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
     move |state: ParserState<'a>| {
         recover(parse_top_item, next_item_anchor)
             .flat_map(move |recovered| {
-                settled(match (strict, first_broken(&recovered)) {
+                settled(match (strict, broken(&recovered).into_iter().next()) {
                     (true, Some(error)) => Err(error),
                     _ => Ok(recovered),
                 })
@@ -370,11 +370,15 @@ fn parse_items<'a>(strict: bool) -> impl Parser<'a, Vec<Recovered<TopItem>>> {
     }
 }
 
-fn first_broken(recovered: &[Recovered<TopItem>]) -> Option<ParserError> {
-    recovered.iter().find_map(|item| match item {
-        Recovered::Broken { error, .. } => Some(error.clone()),
-        Recovered::Item { .. } => None,
-    })
+/// Each broken item's own error, in the order the items stand.
+fn broken(recovered: &[Recovered<TopItem>]) -> Vec<ParserError> {
+    recovered
+        .iter()
+        .filter_map(|item| match item {
+            Recovered::Broken { error, .. } => Some(error.clone()),
+            Recovered::Item { .. } => None,
+        })
+        .collect()
 }
 
 /// The recovered list as a module, a broken item carried as [`TopItem::Broken`], each item with the text its parse consumed.
@@ -530,43 +534,112 @@ fn closing<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoint> {
         .map(move |tail| Entrypoint::new(into_module(items), tail))
 }
 
+/// [`closing`] of items every one of which was read: where they end the text, the program is refused as one with no term, a refusal committed before a term is tried, since at the end of the input the term's own failure, `expected: a term`, stands at the same place and would outrank one stated after it.
+fn closing_whole<'a>(items: Vec<Recovered<TopItem>>) -> impl Parser<'a, Entrypoint> {
+    take_eof()
+        .and_keep(commit(fail(PROGRAM_ENDS_BEFORE_ITS_TERM)))
+        .or(closing(items))
+}
+
+/// Why a program's text was not read as one: each failure that kept it from being one, in the order they stand, of which there is at least one. The reading's own refusal stands alone. Where items were broken and nothing after them reads as the program's final term, the failures are those items' errors, every one: a broken item's skipped text may hold the term, so its absence is theirs and no failure of its own.
+#[derive(Debug, Clone)]
+pub struct Unread {
+    first: ParserError,
+    rest: Vec<ParserError>,
+}
+
+impl Unread {
+    /// The first failure: what a reader that reports one thing reports.
+    pub fn first(&self) -> &ParserError {
+        &self.first
+    }
+
+    /// Each failure as its report, in the order they stand.
+    pub fn reports(&self) -> Vec<Report> {
+        iter::once(&self.first)
+            .chain(&self.rest)
+            .map(ParserError::report)
+            .collect()
+    }
+}
+
+impl From<ParserError> for Unread {
+    fn from(refusal: ParserError) -> Self {
+        Self {
+            first: refusal,
+            rest: Vec::new(),
+        }
+    }
+}
+
+/// What the recovering reading of a program's text comes to: the program, or the broken items that left it no final term.
+enum Closed {
+    Program(Entrypoint),
+    Lost(Unread),
+}
+
 impl Entrypoint {
-    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an anchor could find; the tail's absence is then that item's fault and reported as it, rather than as a term missing at the end of the input.
-    pub fn parse(source: &Arc<Source>) -> Result<Self, ParserError> {
+    /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an anchor could find; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
+    pub fn parse(source: &Arc<Source>) -> Result<Self, Unread> {
         Self::parse_with_comments(source).map(|(entrypoint, _)| entrypoint)
     }
 
     /// The entrypoint counterpart of [`Module::parse_with_comments`]: parse plus every consumed comment as spans into `source`, ascending.
-    pub(crate) fn parse_with_comments(
-        source: &Arc<Source>,
-    ) -> Result<(Self, Vec<Span>), ParserError> {
-        Self::parse_reading(source, false)
+    pub(crate) fn parse_with_comments(source: &Arc<Source>) -> Result<(Self, Vec<Span>), Unread> {
+        clear_comments();
+        curios_tracing::profile!("parse", group = "entrypoint");
+        let closed = run_parser(
+            parse_file_head
+                .and_keep(parse_items(false))
+                .flat_map(|items| {
+                    let mut errors = broken(&items).into_iter();
+                    match errors.next() {
+                        Some(first) => {
+                            let lost = Unread {
+                                first,
+                                rest: errors.collect(),
+                            };
+
+                            closing(items)
+                                .map(Closed::Program)
+                                .or(settled(Ok(Closed::Lost(lost))))
+                                .boxed()
+                        }
+                        None => closing_whole(items).map(Closed::Program).boxed(),
+                    }
+                }),
+            source,
+        )?;
+
+        match closed {
+            Closed::Program(entrypoint) => Ok(entrypoint.trimmed(take_comments())),
+            Closed::Lost(lost) => Err(lost),
+        }
     }
 
-    fn parse_reading(source: &Arc<Source>, strict: bool) -> Result<(Self, Vec<Span>), ParserError> {
+    /// A program read whole or not at all, `str::parse`'s reading: refused at the first broken item with that item's own error.
+    fn parse_whole(source: &Arc<Source>) -> Result<Self, ParserError> {
         clear_comments();
         curios_tracing::profile!("parse", group = "entrypoint");
         let entrypoint = run_parser(
             parse_file_head
-                .and_keep(parse_items(strict))
-                .flat_map(|items| match first_broken(&items) {
-                    Some(error) => closing(items).or(commit(raise(error))).boxed(),
-                    // Committed before a term is tried: at the end of the input the term's own failure, `expected: a term`, stands at the same place and would outrank one stated after it.
-                    None => take_eof()
-                        .and_keep(commit(fail(PROGRAM_ENDS_BEFORE_ITS_TERM)))
-                        .or(closing(items))
-                        .boxed(),
-                }),
+                .and_keep(parse_items(true))
+                .flat_map(closing_whole),
             source,
         )?;
-        let comments = take_comments();
-        Ok((
+
+        Ok(entrypoint.trimmed(take_comments()).0)
+    }
+
+    /// This program with each item's span cut back to its own text ([`Module::trimmed`]), beside the `comments` its parse consumed.
+    fn trimmed(self, comments: Vec<Span>) -> (Self, Vec<Span>) {
+        (
             Entrypoint {
-                module: entrypoint.module.trimmed(&comments),
-                tail: entrypoint.tail,
+                module: self.module.trimmed(&comments),
+                tail: self.tail,
             },
             comments,
-        ))
+        )
     }
 }
 
@@ -657,7 +730,7 @@ impl FromStr for Entrypoint {
     type Err = ParserError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        Entrypoint::parse_reading(&Source::inline(input), true).map(|(entrypoint, _)| entrypoint)
+        Entrypoint::parse_whole(&Source::inline(input))
     }
 }
 

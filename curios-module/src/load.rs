@@ -6,8 +6,7 @@ mod tests;
 use {
     crate::{LoadError, PackageRoot, RootSource, parsed},
     curios_common::{Source, SourceName},
-    curios_parse::ParserError,
-    curios_surface::{Entrypoint, Module},
+    curios_surface::{Entrypoint, Module, Unread},
     std::{fs, path::Path, sync::Arc},
 };
 
@@ -33,7 +32,7 @@ fn read_entrypoint(
 
     Entrypoint::parse(&source)
         .map(|entrypoint| (entrypoint, source))
-        .map_err(LoadError::Parse)
+        .map_err(LoadError::Program)
 }
 
 /// Reads `path` as an entrypoint, paired with the [`RootSource`] the directory it sits in anchors and the text that was parsed — the file is the root of its unit, so `mod util` in `main.crs` reads `util.crs` beside it. `package` is the package that declares it, which names the entry and every file the loader reads; none for a loose program.
@@ -65,7 +64,7 @@ fn opened(path: &Path, source: &Arc<Source>, package: Option<&PackageRoot>) -> R
 /// **Nothing resolves because there is nowhere to resolve from.** A root's file-backed modules live in the directory it sits in, and text sits in none, so `mod util;` fails here as an unfound module rather than reading a directory somebody upstream had to invent. Inline modules are untouched, which leaves a supplied program able to declare everything it uses — it just cannot spread itself over files it has no name for.
 ///
 /// The pairing lives here for the reason [`open_entrypoint`]'s does: which `RootSource` goes with an entrypoint is one answer, not a caller's choice. The source comes back for the same reason too, though nothing verifies a supplied program against it — text that was never on disk cannot go stale, so what a caller has here is the third element of one shape rather than a second one to handle.
-pub fn supply_entrypoint(text: &str) -> Result<(Entrypoint, RootSource, Arc<Source>), ParserError> {
+pub fn supply_entrypoint(text: &str) -> Result<(Entrypoint, RootSource, Arc<Source>), Unread> {
     let source = Source::named(SourceName::stdin(), text);
     let entrypoint = Entrypoint::parse(&source)?;
 
@@ -79,7 +78,7 @@ pub fn overlay_entrypoint(
     path: &Path,
     text: &str,
     package: Option<&PackageRoot>,
-) -> Result<(Entrypoint, RootSource, Arc<Source>), ParserError> {
+) -> Result<(Entrypoint, RootSource, Arc<Source>), Unread> {
     let source = Arc::new(Source::of(
         package.and_then(|package| package.name_of(path)),
         Some(path.to_path_buf()),

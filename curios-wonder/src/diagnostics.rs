@@ -285,7 +285,7 @@ impl Diagnosed {
     }
 }
 
-/// `program` parsed, with the loader its modules resolve through — both reading through `overlay`, and for `package` where a package declares it — or the one diagnostic a program that does not parse gets.
+/// `program` parsed, with the loader its modules resolve through — both reading through `overlay`, and for `package` where a package declares it — or what a program that does not parse is diagnosed with: its one refusal, or each broken item that left it no final term.
 pub fn open(
     origin: Origin,
     declares: Option<Vec<Qualifier>>,
@@ -294,10 +294,12 @@ pub fn open(
 ) -> Result<(Entrypoint, RootSource), Vec<Diagnosis>> {
     let opened = match origin {
         Origin::File(path) => match overlay.get(&path) {
-            Some(text) => overlay_entrypoint(&path, text, package).map_err(|error| error.report()),
-            None => open_entrypoint(&path, package).map_err(|error| error.report()),
+            Some(text) => {
+                overlay_entrypoint(&path, text, package).map_err(|unread| unread.reports())
+            }
+            None => open_entrypoint(&path, package).map_err(|error| error.reports()),
         },
-        Origin::Text { text, .. } => supply_entrypoint(&text).map_err(|error| error.report()),
+        Origin::Text { text, .. } => supply_entrypoint(&text).map_err(|unread| unread.reports()),
     };
 
     match opened {
@@ -310,10 +312,13 @@ pub fn open(
             }
             .with_overlay(overlay.clone()),
         )),
-        Err(report) => Err(vec![Diagnosis {
-            severity: Severity::Error,
-            report,
-        }]),
+        Err(reports) => Err(reports
+            .into_iter()
+            .map(|report| Diagnosis {
+                severity: Severity::Error,
+                report,
+            })
+            .collect()),
     }
 }
 

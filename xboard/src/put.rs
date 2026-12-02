@@ -74,7 +74,7 @@ fn put_proof(predecessors: Predecessors<'_>, proof: &Proof) -> Result<Put, Strin
     let put = match proof {
         Proof::Program(text) => {
             let entrypoint = Entrypoint::parse(&Source::inline(text.as_str()))
-                .map_err(|error| error.report().render())?;
+                .map_err(|unread| Report::render_all(&unread.reports()))?;
 
             put_program(
                 DEFAULT_BUDGET,

@@ -267,6 +267,7 @@ fn a_text_of_declarations_alone_is_refused_for_the_term_a_program_closes_with() 
     // Read as a compilation reads a program, recovering past the broken declaration.
     let broken = Entrypoint::parse(&Source::inline("pub let w : /std/Str = ;\n"))
         .unwrap_err()
+        .first()
         .format();
     assert!(!broken.contains("this text ends before one"), "{broken}");
 }

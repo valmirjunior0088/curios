@@ -1,6 +1,7 @@
 use {
     curios_common::{About, Code, OsError, Report, Said, Span},
     curios_parse::ParserError,
+    curios_surface::Unread,
     std::{fmt, io, path::PathBuf},
 };
 
@@ -367,11 +368,16 @@ fn read_as(label: &str) -> String {
     format!("read as the module `{label}`")
 }
 
-/// Why a `.crs` file could not become a parsed module: unreadable, or read but failed to parse. Returned directly by [`open_entrypoint`](crate::open_entrypoint) and [`read_module`](crate::read_module); for a `mod`-declared file it is wrapped in [`Error::ModuleLoadFailed`], which adds which module was being loaded.
+/// Why a `.crs` file could not become a parsed module or program: unreadable, or read but failed to parse. Returned directly by [`open_entrypoint`](crate::open_entrypoint) and [`read_module`](crate::read_module); for a `mod`-declared file it is wrapped in [`Error::ModuleLoadFailed`], which adds which module was being loaded.
 #[derive(Debug)]
 pub enum LoadError {
-    Read { path: PathBuf, error: io::Error },
+    Read {
+        path: PathBuf,
+        error: io::Error,
+    },
     Parse(ParserError),
+    /// A program's text that was not read as one, by each failure that kept it from being one.
+    Program(Unread),
 }
 
 impl LoadError {
@@ -385,6 +391,15 @@ impl LoadError {
                 Report::about(About::Path(path.clone()), said)
             }
             LoadError::Parse(error) => error.report(),
+            LoadError::Program(unread) => unread.first().report(),
+        }
+    }
+
+    /// Every report of the failure: [`report`](Self::report)'s alone, but for a program's text its broken items left with no final term, which reports each of them.
+    pub fn reports(&self) -> Vec<Report> {
+        match self {
+            LoadError::Program(unread) => unread.reports(),
+            LoadError::Read { .. } | LoadError::Parse(_) => vec![self.report()],
         }
     }
 

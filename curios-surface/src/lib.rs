@@ -74,6 +74,6 @@ use module::*;
 pub use module::{
     ArchivedGroupItem, ArchivedTopUse, ArchivedUseGroup, CasePayloadParam, ConceptField, Doc,
     Entrypoint, Form, GroupItem, Module, StructField, TopBroken, TopCase, TopConcept, TopForeign,
-    TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, UseGroup,
+    TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Unread, UseGroup,
     WitnessField,
 };
