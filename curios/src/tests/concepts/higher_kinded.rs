@@ -6,7 +6,8 @@ use crate::test_support::*;
 #[test]
 fn prelude_monad_resolves_by_imitation() {
     let source = r#"
-        use /std/{Nat, Str, Option, Monad};
+        use /std/{Nat, Str, Option};
+        use /std/ops/{Monad};
         let o : Option(Nat) = Monad/bind(Option/some(20), (x) => Monad/pure(Nat/add(x, 1)));
         /std/print(Nat/to_str(Option/unwrap_or(o, 0)))
         "#;
@@ -18,7 +19,7 @@ fn prelude_monad_resolves_by_imitation() {
 #[test]
 fn written_higher_kinded_argument_resolves_the_witness() {
     let source = r#"
-        use /std/{Monad};
+        use /std/ops/{Monad};
         use /std/{Nat, Str, Option};
         pub let lift(@M : (Type) -> Type, use Monad(M), seed : Nat) -> M(Nat) =>
             Monad/pure(seed);
@@ -33,7 +34,7 @@ fn written_higher_kinded_argument_resolves_the_witness() {
 #[test]
 fn written_hidden_argument_after_an_explicit_slot_resolves() {
     let source = r#"
-        use /std/{Monad};
+        use /std/ops/{Monad};
         use /std/{Nat, Str, Option};
         pub let lift2(seed : Nat, @M : (Type) -> Type, use Monad(M)) -> M(Nat) =>
             Monad/pure(seed);
@@ -48,7 +49,7 @@ fn written_hidden_argument_after_an_explicit_slot_resolves() {
 #[test]
 fn written_type_lambda_argument_resolves_the_witness() {
     let source = r#"
-        use /std/{Monad};
+        use /std/ops/{Monad};
         use /std/{Nat, Str, Result};
         struct Box(A : Type) : pub Type {
             A
@@ -70,7 +71,7 @@ fn written_type_lambda_argument_resolves_the_witness() {
 #[test]
 fn bare_generic_reference_resolves_toward_a_rigid_expectation() {
     let source = r#"
-        use /std/{Monad};
+        use /std/ops/{Monad};
         use /std/{Nat, Str, Option};
         pub let mk(@M : (Type) -> Type, use Monad(M)) -> M(Nat) =>
             Monad/pure(5);
@@ -85,7 +86,8 @@ fn bare_generic_reference_resolves_toward_a_rigid_expectation() {
 #[test]
 fn monad_over_intrinsic_constructor_resolves_by_imitation() {
     let source = r#"
-        use /std/{Nat, List, Str, Monad};
+        use /std/{Nat, List, Str};
+        use /std/ops/{Monad};
         let a : List(Nat) = [1];
         let b : List(Nat) = Monad/bind(a, (x) => a);
         /std/print(Nat/to_str(List/length(b)))
@@ -98,7 +100,8 @@ fn monad_over_intrinsic_constructor_resolves_by_imitation() {
 #[test]
 fn a_witness_keys_through_a_partially_applied_family() {
     let source = r#"
-        use /std/{Nat, Str, Monad};
+        use /std/{Nat, Str};
+        use /std/ops/{Monad};
         induct Box(S : Type, A : Type) : Type
         | wrap(A)
         end

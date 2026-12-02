@@ -16,7 +16,7 @@ fn pure_and_bind_sequence_a_description() {
     assert_eq!(run(source), b"ab");
 }
 
-/// Postfix `!` is `/std/Monad/bind`, and the `Monad(Io)` witness is what makes it reach `Io`. The explicit chain above is the control.
+/// Postfix `!` is `/std/ops/Monad/bind`, and the `Monad(Io)` witness is what makes it reach `Io`. The explicit chain above is the control.
 #[test]
 fn bang_sequences_a_description_like_an_explicit_bind() {
     let source = r#"
@@ -103,7 +103,8 @@ fn an_io_scrutinee_is_refused() {
 fn a_program_cannot_register_a_second_monad_witness_for_io() {
     let error = typecheck(
         r#"
-        use /std/{Io, Monad};
+        use /std/{Io};
+        use /std/ops/{Monad};
 
         satisfy Monad(Io) {
             pure(x) => /sys/Io/pure(x),
@@ -164,7 +165,7 @@ fn a_state_region_cannot_perform_io() {
 
     let error = typecheck(source).expect_err("a State region must refuse Io");
     assert!(
-        error.contains("wanted: `/std/Monad/Lift(/std/Io, (x0) => State(Nat, x0))`"),
+        error.contains("wanted: `/std/ops/Monad/Lift(/std/Io, (x0) => State(Nat, x0))`"),
         "expected the missing Io edge, got: {error}"
     );
 }
@@ -231,7 +232,8 @@ fn a_result_computed_from_a_settled_argument_is_read() {
     let source = |argument: &str, tail: &str| {
         fill!(
             r#"
-            use /std/{Str, Nat, Bool, Try, Io, Monad, print};
+            use /std/{Str, Nat, Bool, Try, Io, print};
+            use /std/ops/{Monad};
             let Shape(b: ${argument}) -> Type =>
                 match b | ${first} => Io({}) | ${rest} => Nat end;
             let say(b: ${argument}) -> Shape(b) =>

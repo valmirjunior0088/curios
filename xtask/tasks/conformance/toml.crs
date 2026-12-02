@@ -1,6 +1,7 @@
 -- toml-test's TOML 1.0 documents, decoded by `Toml/decode`: each invalid one refused, and each valid one read to the value the tagged JSON beside it states, compared as toml-test compares the two, a NaN of either sign a NaN and floats as IEEE compares them. The one argument is the directory holding toml-test's lists and cases; every case answered otherwise is named, and the program fails where any is.
 use /std/{Str, List, Option, Result, Try, Io, Proc, Fmt, Json, Toml, Map, Path, File, Int, Flt,
-    Bool, Monad};
+    Bool};
+use /std/ops/{Monad};
 use /std/time/{Date, Time, DateTime, OffsetDateTime};
 
 --- The member `key` of `members`, where it is a string.

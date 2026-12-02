@@ -39,8 +39,8 @@ pub use sort/{let sort};
 pub mod ord;
 pub use ord/{let ord};
 
-use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Monad, Hash, prove};
-use /std/ops/{Eql};
+use /std/{Nat, Bool, Bytes, Option, Str, Eq, Show, Spell, Fmt, Hash, prove};
+use /std/ops/{Eql, Monad};
 use /std/Bool/{True, Holds};
 
 --- The element at `i`, or `none` past the end.

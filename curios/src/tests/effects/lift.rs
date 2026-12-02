@@ -63,8 +63,9 @@ fn a_try_region_over_io_takes_every_declared_edge() {
 #[test]
 fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
     let source = r#"
-        use /std/{Monad, Nat, Str, Result, Try, Io, print};
-        use /std/Monad/{Lift};
+        use /std/{Nat, Str, Result, Try, Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -102,8 +103,9 @@ fn running_a_try_lifts_by_the_base_its_argument_was_declared_over() {
 #[test]
 fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
     let source = r#"
-        use /std/{Monad, Nat, Str, Result, Try, Io, print};
-        use /std/Monad/{Lift};
+        use /std/{Nat, Str, Result, Try, Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -141,7 +143,8 @@ fn a_try_action_lifts_by_the_base_its_context_argument_was_declared_over() {
 #[test]
 fn an_unreadable_action_of_another_monad_is_reported_at_its_own_bang() {
     let source = r#"
-        use /std/{Monad, Nat, Io, print};
+        use /std/{Nat, Io, print};
+        use /std/ops/{Monad};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -178,8 +181,9 @@ fn an_unreadable_action_of_another_monad_is_reported_at_its_own_bang() {
 #[test]
 fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
     let source = r#"
-        use /std/{Monad, Io, print};
-        use /std/Monad/{Lift};
+        use /std/{Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -209,8 +213,9 @@ fn an_io_action_lifts_into_a_region_with_a_declared_edge() {
 #[test]
 fn an_io_tail_lifts_into_a_region_with_a_declared_edge() {
     let source = r#"
-        use /std/{Monad, Bool, Io, print};
-        use /std/Monad/{Lift};
+        use /std/{Bool, Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -257,7 +262,8 @@ fn a_format_print_lifts_into_a_try_region() {
 #[test]
 fn a_tail_with_no_edge_reports_the_lift_witness() {
     let source = r#"
-        use /std/{Monad, Io};
+        use /std/{Io};
+        use /std/ops/{Monad};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -281,13 +287,14 @@ fn a_tail_with_no_edge_reports_the_lift_witness() {
     );
 }
 
-/// The explicit spelling stays available and means the same embedding: `lift` is `/std/Monad/Lift`'s method, its target inferred from the region.
+/// The explicit spelling stays available and means the same embedding: `lift` is `/std/ops/Monad/Lift`'s method, its target inferred from the region.
 #[test]
 fn an_explicit_lift_spells_the_same_embedding() {
     let source = r#"
-        use /std/{Monad, Io, print};
-        use /std/Monad/{Lift};
-        use /std/Monad/Lift/{lift};
+        use /std/{Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
+        use /std/ops/Monad/Lift/{lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -315,7 +322,8 @@ fn an_explicit_lift_spells_the_same_embedding() {
 #[test]
 fn a_missing_edge_reports_the_lift_witness() {
     let source = r#"
-        use /std/{Monad, Io};
+        use /std/{Io};
+        use /std/ops/{Monad};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -355,7 +363,7 @@ fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
 
     let error = typecheck(source).expect_err("a byte action in a text region must refuse");
     assert!(
-        error.contains("wanted: `/std/Monad/Lift(Parse(/std/Bytes), Parse(Str))`")
+        error.contains("wanted: `/std/ops/Monad/Lift(Parse(/std/Bytes), Parse(Str))`")
             && error.contains(
                 "needed to sequence a `Parse(/std/Bytes)` action in this `Parse(Str)` region"
             ),
@@ -367,8 +375,9 @@ fn a_missing_edge_between_aliased_monads_reports_them_as_written() {
 #[test]
 fn a_missing_composite_reports_the_declared_chain() {
     let source = r#"
-        use /std/{Monad, Io, print};
-        use /std/Monad/{Lift};
+        use /std/{Io, print};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }
@@ -444,7 +453,8 @@ fn a_try_sequenced_in_a_region_with_no_edge_for_it_is_told_what_is_written_inste
 fn a_missing_edge_between_monads_that_hold_no_failure_offers_no_runner() {
     let error = typecheck(
         r#"
-        use /std/{Monad, Io};
+        use /std/{Io};
+        use /std/ops/{Monad};
         pub struct Job(A: Type): pub Type {
             Io(A),
         }

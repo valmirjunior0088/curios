@@ -105,7 +105,8 @@ fn trailing_implicit_is_pinned_by_the_expected_type() {
 fn an_all_implicit_parameter_list_takes_a_call_of_its_own() {
     // The curried `bind` shape: `(@A, @B) -> (Id(A), (A) -> Id(B)) -> Id(B)`. The hidden list is its own call — empty here, `bind(@A, @B)` in the witness — and the plain arguments are the next call's, both through a direct call and the `!` sugar (which sequences through the user's `Monad(Id)` witness).
     let source = r#"
-        use /std/{Nat, Monad};
+        use /std/{Nat};
+        use /std/ops/{Monad};
         induct Id(A : Type) : Type
         | wrap(A)
         end

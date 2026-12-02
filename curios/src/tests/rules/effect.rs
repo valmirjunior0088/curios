@@ -195,7 +195,8 @@ fn a_description_is_no_record() {
 fn a_description_cannot_be_carried_out_of_its_monad() {
     control(
         r#"
-        use /std/{Io, Monad, Proc};
+        use /std/{Io, Proc};
+        use /std/ops/{Monad};
         use /std/Bool/{False};
 
         induct Empty : pub Type end
@@ -225,7 +226,7 @@ fn a_description_cannot_be_carried_out_of_its_monad() {
         ("a : Box(A)) -> Box(A)", "a : Io(A)) -> Box(A)"),
         ("let boom = carried;", "let boom() -> False =>\n            match carried(Proc/exit(@Empty, 1)).held end;"),
     ])
-    .by_elaborator_in("/witness~/std/Monad/Lift(Io, /Box)", |error| {
+    .by_elaborator_in("/witness~/std/ops/Monad/Lift(Io, /Box)", |error| {
         matches!(error, Error::TypeMismatch { inferred, expected, .. } if pinned(inferred) == "Io(x0)" && pinned(expected) == "x0")
     });
 }

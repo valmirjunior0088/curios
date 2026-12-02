@@ -41,7 +41,7 @@ fn two_holes_held_to_one_type_report_the_implicit_a_reader_can_write() {
 
 #[test]
 fn an_implicit_a_bang_waits_on_is_reported_at_the_call_the_reader_wrote() {
-    // `Proc/exit`'s result type is never pinned, and the `bind` the `!` is elaborated as waits on it: the completing term solves one of the two holes as the other, and leaves the one a report can name with a call the reader wrote, so the report closes on writing it there. The `bind` is no call to write into. Mutation-checked: leaving the younger hole whatever names it, the report names `/std/Monad/bind`.
+    // `Proc/exit`'s result type is never pinned, and the `bind` the `!` is elaborated as waits on it: the completing term solves one of the two holes as the other, and leaves the one a report can name with a call the reader wrote, so the report closes on writing it there. The `bind` is no call to write into. Mutation-checked: leaving the younger hole whatever names it, the report names `/std/ops/Monad/bind`.
     let source = r#"
         use /std/{print, Proc};
 

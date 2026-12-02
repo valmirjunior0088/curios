@@ -22,7 +22,8 @@ pub use Reader/{let Reader};
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope;
 
-use /std/{Monad, Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec};
+use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec};
+use /std/ops/{Monad};
 use /std/Io/Scope/{Ended};
 use /std/internal/{Handle, Waiting, suspend_on, wait_tripped};
 use /std/time/{Duration, Instant};

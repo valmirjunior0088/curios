@@ -40,7 +40,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         none: name(&["sys", "Option", "none"]),
     },
     monad: MonadSyntax {
-        bind: field(&["std", "Monad"], "bind"),
+        bind: field(&["std", "ops", "Monad"], "bind"),
     },
     lift: LiftSyntax {
         lift: field(&["std", "Lift"], "lift"),

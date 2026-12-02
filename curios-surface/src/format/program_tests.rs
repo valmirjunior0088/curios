@@ -141,13 +141,13 @@ fn an_overflowing_telescope_dedents_its_closer() {
 #[test]
 fn a_witness_head_breaks_its_telescope_before_its_application() {
     let source = concat!(
-        "use /std/{Monad, Io};\n\n",
+        "use /std/{Io};\nuse /std/ops/{Monad};\n\n",
         "satisfy (@M: (Type) -> Type, @E: Type, use Monad(M), use Monad/Lift(Io, M)) -> Monad/Lift(Io, (A: Type) => Carrier(M, E, A)) {\n",
         "    lift(@A, m) => m,\n",
         "}\n",
     );
     let output = concat!(
-        "use /std/{Monad, Io};\n\n",
+        "use /std/{Io};\nuse /std/ops/{Monad};\n\n",
         "satisfy (\n",
         "    @M: (Type) -> Type,\n",
         "    @E: Type,\n",

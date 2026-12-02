@@ -46,7 +46,8 @@ fn prelude_ord_superclass_projects() {
 #[test]
 fn higher_kinded_superclass_projects() {
     let source = r#"
-        use /std/{Nat, Str, Option, Monad};
+        use /std/{Nat, Str, Option};
+        use /std/ops/{Monad};
         pub concept MonadPlus(M : (Type) -> Type) : Type {
             use Monad(M),
             empty(@A : Type) -> M(A)

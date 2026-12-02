@@ -72,7 +72,8 @@ fn a_table_witness_reads_back_past_a_binder_of_a_type_constructor() {
     for (binders, wrapped) in [("use Monad(M)", "Io"), ("use Monad(M), use Monad(Io)", "M")] {
         let source = fill!(
             r#"
-            use /std/{Nat, Monad, Io};
+            use /std/{Nat, Io};
+            use /std/ops/{Monad};
             pub struct Box(M: (Type) -> Type, use Monad(M)): pub Type { value: M(Nat) }
             pub let v(@M: (Type) -> Type, ${binders}, x: Box(${wrapped})) -> Nat => 0;
             pub let t: ? = v;
@@ -90,8 +91,9 @@ fn a_table_witness_reads_back_past_a_binder_of_a_type_constructor() {
 fn an_edge_at_a_type_constructor_is_passed_over_for_the_one_at_the_binder() {
     // `Lift(Io, M)` reaches `Monad` twice, at `Io` and at `M`: the goal at `M` is the second edge's, the first being a `Monad` of a type former.
     let source = r#"
-        use /std/{Nat, Monad, Io};
-        use /std/Monad/{Lift};
+        use /std/{Nat, Io};
+        use /std/ops/{Monad};
+        use /std/ops/Monad/{Lift};
         pub struct Box(M: (Type) -> Type, use Monad(M)): pub Type { value: M(Nat) }
         pub let v(@M: (Type) -> Type, use Lift(Io, M), x: Box(M)) -> Nat => 0;
         pub let t: ? = v;

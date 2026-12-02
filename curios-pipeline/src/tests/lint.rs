@@ -197,7 +197,8 @@ pub let greet() -> Io({}) =>
 #[test]
 fn a_description_of_the_units_own_monad_bound_before_its_witness_is_an_action() {
     let unit = unit_of(
-        "use /std/{Monad, Nat};
+        "use /std/{Nat};
+        use /std/ops/{Monad};
 
 pub struct Steps(A: Type): pub Type {
     value: A,

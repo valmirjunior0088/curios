@@ -10,7 +10,7 @@ fn a_function_computing_a_type_may_be_written_inside_its_annotation() {
         "let chosen() -> Option(Type) => Monad/bind(Option/some(Nat), (T) => Option/some(T)); Option/unwrap_or(chosen(), Nat)",
     ] {
         let source = fill!(
-            "use /std/{Nat, Option, Monad};\nlet x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
+            "use /std/{Nat, Option};\nuse /std/ops/{Monad};\nlet x: (() => ${body})() = 7;\n/std/print(Nat/to_str(x))",
             body
         );
         assert_eq!(run(&source), b"7", "{body}");

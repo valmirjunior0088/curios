@@ -137,7 +137,8 @@ fn a_trivial_program_retains_none_of_the_parser_web() {
 fn an_unused_parser_built_through_a_witness_method_is_pruned() {
     let cps = cps_optm(
         r#"
-        use /std/{Monad, Parse, Bytes, Nat};
+        use /std/{Parse, Bytes, Nat};
+        use /std/ops/{Monad};
         let unused: Parse(Bytes, Nat) =
             Monad/bind(Parse/pure(@Bytes, use _, @Nat, 7), (n: Nat) => Parse/pure(n + 1));
         /std/print("hi")

@@ -9,7 +9,8 @@ use {
 #[test]
 fn prelude_monad_arr_binds() {
     let source = r#"
-        use /std/{Nat, Str, List, Monad};
+        use /std/{Nat, Str, List};
+        use /std/ops/{Monad};
         let l : List(Nat) = [1, 2];
         let doubled : List(Nat) = Monad/bind(l, (x) => [x, x]);
         /std/print(Nat/to_str(List/length(doubled)))
@@ -27,8 +28,9 @@ fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
     let program = |first: &str, second: &str| {
         fill!(
             r#"
-            use /std/{Nat, Io, Monad};
-            use /std/Monad/{Lift};
+            use /std/{Nat, Io};
+            use /std/ops/{Monad};
+            use /std/ops/Monad/{Lift};
             pub struct Box(A: Type): pub Type { value: A }
             let boxed(n: Nat) -> Box(Nat) => Box { value = n };
             ${first}
@@ -45,11 +47,12 @@ fn an_action_is_embedded_wherever_its_monads_witnesses_are_written() {
     assert_eq!(run(&program(witnesses, run_)), b"3");
 }
 
-// The monadic sugar: each `e!` desugars to `/std/Monad/bind(e, cont)`, whose `use` binder resolves the `Monad` witness from the action's type — no header, no imports needed for the dispatch itself.
+// The monadic sugar: each `e!` desugars to `/std/ops/Monad/bind(e, cont)`, whose `use` binder resolves the `Monad` witness from the action's type — no header, no imports needed for the dispatch itself.
 #[test]
 fn monadic_sugar_binds_through_the_concept() {
     let source = r#"
-        use /std/{Nat, Str, Option, Monad};
+        use /std/{Nat, Str, Option};
+        use /std/ops/{Monad};
         pub let chain(a : Option(Nat), b : Option(Nat)) -> Option(Nat) =>
             let x = a!;
             let y = b!;
@@ -64,7 +67,7 @@ fn monadic_sugar_binds_through_the_concept() {
 #[test]
 fn bang_works_in_monad_generic_code() {
     let source = r#"
-        use /std/{Monad};
+        use /std/ops/{Monad};
         use /std/{Nat, Str, Option, List};
         pub let add_both(@M : (Type) -> Type, use Monad(M), a : M(Nat), b : M(Nat)) -> M(Nat) =>
             Monad/pure(a! + b!);
@@ -82,7 +85,8 @@ fn bang_works_in_monad_generic_code() {
 #[test]
 fn a_bang_sequences_in_a_two_parameter_monad_region() {
     let source = r#"
-        use /std/{Nat, Str, Monad};
+        use /std/{Nat, Str};
+        use /std/ops/{Monad};
         induct Box(S : Type, A : Type) : Type
         | wrap(A)
         end
@@ -108,7 +112,8 @@ fn a_bang_sequences_in_a_two_parameter_monad_region() {
 
 /// Three ways to sequence a `Result(Str, Type)`, whose payload is a type and so sits a level above the types it names: `walk` with `!` in an arm, `flat` with `!` in a flat body, and `spelled` through `Monad/bind` itself. All three go through `Result`'s `Monad` witness, and a witness pinning the method levels at zero — `bind` taking `A, B : Type 0` only — would refuse each, the arm as "this Type would need to be strictly below itself". A concept's method level is its family's domain (`UniverseSolver::identify_bounded_choices`), which `Result`'s witness leaves to the caller. `tag` reads each outcome back, so the three are run rather than only checked.
 const LARGE_PAYLOAD: &str = r#"
-    use /std/{Str, Nat, List, Result, Monad};
+    use /std/{Str, Nat, List, Result};
+    use /std/ops/{Monad};
     pub let walk(x: Result(Str, Type), n: List(Str)) -> Result(Str, Type) =>
         match n
         | [] => x
@@ -166,7 +171,7 @@ struct Region {
 }
 
 const RESULT: Region = Region {
-    uses: "Str, Nat, Bool, Result, Monad",
+    uses: "Str, Nat, Bool, Result",
     small: "Result(Str, Nat)",
     large: "Result(Str, Type)",
     pure: "Result/success",
@@ -174,7 +179,7 @@ const RESULT: Region = Region {
 };
 
 const OPTION: Region = Region {
-    uses: "Nat, Bool, Option, Monad",
+    uses: "Nat, Bool, Option",
     small: "Option(Nat)",
     large: "Option(Type)",
     pure: "Option/some",
@@ -182,7 +187,7 @@ const OPTION: Region = Region {
 };
 
 const STATE: Region = Region {
-    uses: "Nat, Bool, State, Monad",
+    uses: "Nat, Bool, State",
     small: "State(Nat, Nat)",
     large: "State(Nat, Type)",
     pure: "State/pure",
@@ -190,7 +195,7 @@ const STATE: Region = Region {
 };
 
 const IO: Region = Region {
-    uses: "Nat, Bool, Io, Monad",
+    uses: "Nat, Bool, Io",
     small: "Io(Nat)",
     large: "Io(Type)",
     pure: "Io/pure",
@@ -198,7 +203,7 @@ const IO: Region = Region {
 };
 
 const TRY: Region = Region {
-    uses: "Str, Nat, Bool, Io, Try, Monad",
+    uses: "Str, Nat, Bool, Io, Try",
     small: "Try(Io, Str, Nat)",
     large: "Try(Io, Str, Type)",
     pure: "Try/pure",
@@ -207,7 +212,7 @@ const TRY: Region = Region {
 
 // `Try` over `Io` written as a lambda: the same monad with no bare former in it.
 const TRY_LAMBDA: Region = Region {
-    uses: "Str, Nat, Bool, Io, Try, Monad",
+    uses: "Str, Nat, Bool, Io, Try",
     small: "Try((A: Type) => Io(A), Str, Nat)",
     large: "Try((A: Type) => Io(A), Str, Type)",
     pure: "Try/pure",
@@ -216,7 +221,7 @@ const TRY_LAMBDA: Region = Region {
 
 // `Try` over a bare nominal former: two instances of `Option` meet as `Try`'s parameter, each unfolding to the lambda its entry makes.
 const TRY_OPTION: Region = Region {
-    uses: "Str, Nat, Bool, Option, Try, Monad",
+    uses: "Str, Nat, Bool, Option, Try",
     small: "Try(Option, Str, Nat)",
     large: "Try(Option, Str, Type)",
     pure: "Try/pure",
@@ -246,6 +251,7 @@ impl Region {
         fill!(
             r#"
             use /std/{${uses}};
+            use /std/ops/{Monad};
             let small(n: Nat) -> ${small} => ${pure}(n);
             let large(n: Nat) -> ${large} => ${pure}(Nat);
             ${declarations}

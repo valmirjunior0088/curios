@@ -430,7 +430,8 @@ pub let unrelated: Nat = 7;
 /// A witness declared where none stood reaches the declaration that asked: `boxed` checks a call at `Box(Nat)`, so it asked whether `Box` is a monad's head, to embed the call where it is, and was told no. It is elaborated again once the unit declares `Monad(Box)`, and a declaration that never asked is reused.
 #[test]
 fn a_witness_declared_where_none_stood_reaches_the_declaration_that_asked() {
-    let base = "use /std/{Monad, Nat};
+    let base = "use /std/{Nat};
+    use /std/ops/{Monad};
 
 pub struct Box(A: Type): pub Type { value: A }
 

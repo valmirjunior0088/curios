@@ -1,5 +1,5 @@
-use /std/{Nat, Bool, Str, List, Result, Try, Io, Monad, Spell, Show};
-use /std/ops/{Eql};
+use /std/{Nat, Bool, Str, List, Result, Try, Io, Spell, Show};
+use /std/ops/{Eql, Monad};
 use /std/time/{Duration};
 
 --- What a check that failed found, as the runner presents it: the steps that reached it, the outermost first, what it states, and the values it compared, each behind its label and spelled as Curios writes it.

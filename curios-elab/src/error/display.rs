@@ -830,7 +830,7 @@ impl Displayed<'_> {
                 // One fact: what the check said, its own facts beneath its tag.
                 f.stating(Displayed(error.unwrapped(), Rc::clone(spelling), anchors).said());
             }
-            // "this sequencing", not "this `!`": a hand-written `/std/Monad/bind` call reaches the same report, and nothing on the term records which spelling produced it.
+            // "this sequencing", not "this `!`": a hand-written `/std/ops/Monad/bind` call reaches the same report, and nothing on the term records which spelling produced it.
             Error::StrandedSequencing { sequenced, region } => {
                 let region = region.spelled(spelling);
                 let needed = match sequenced {

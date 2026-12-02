@@ -28,7 +28,8 @@ fn a_non_monad_action_is_called_out() {
 #[test]
 fn a_flex_action_still_sequences_without_lifting() {
     let source = r#"
-        use /std/{Monad, Io, Nat, print};
+        use /std/{Io, Nat, print};
+        use /std/ops/{Monad};
         pub let main() -> Io({}) =>
             let n = Monad/pure(65)!;
             print(Nat/to_str(n));
@@ -97,7 +98,7 @@ fn a_region_waits_for_the_arm_beside_it_to_state_its_type() {
 
 /// A region whose type is known and is no monad names that type, rather than reporting the bind's unsolved hole.
 ///
-/// The rigid twin of the refusal above. `elaborate_bang` reads the monad from the region, and when a *rigid* region yields none its head applies to nothing, so `?M(?B)` can never meet it — left to the wrapper's own inference it would report `wanted: Monad(?)`, blaming a premise of `/std/Monad/bind`, a call the author never wrote, and printing a hole where the region's type is already in hand. `documentation/language.md` writes the first of these programs out with the intended reading beside it.
+/// The rigid twin of the refusal above. `elaborate_bang` reads the monad from the region, and when a *rigid* region yields none its head applies to nothing, so `?M(?B)` can never meet it — left to the wrapper's own inference it would report `wanted: Monad(?)`, blaming a premise of `/std/ops/Monad/bind`, a call the author never wrote, and printing a hole where the region's type is already in hand. `documentation/language.md` writes the first of these programs out with the intended reading beside it.
 #[test]
 fn a_bang_in_a_region_that_is_no_monad_names_the_region_type() {
     for (source, region) in [
@@ -144,7 +145,7 @@ fn a_function_names_its_invalid_sequencing_type_and_a_value_the_rule_it_breaks()
         ("let latch: Latch = Latch/new()!;", "region: `Latch`"),
         (
             "let xs: List(Nat) = Io/pure([1])!;",
-            "wanted: `/std/Monad/Lift(Io, List)`",
+            "wanted: `/std/ops/Monad/Lift(Io, List)`",
         ),
     ] {
         let function = binding.replacen(':', "() ->", 1).replacen(" = ", " => ", 1);
@@ -182,7 +183,8 @@ fn a_bang_after_a_value_names_no_call_of_bind() {
 #[test]
 fn a_bang_sequences_in_a_region_whose_monad_is_a_parameter() {
     let source = r#"
-        use /std/{Nat, Monad};
+        use /std/{Nat};
+        use /std/ops/{Monad};
         let f(@M : (Type) -> Type, use Monad(M), a : M(Nat)) -> M(Nat) =>
             let x = a!;
             Monad/pure(x + 1);
@@ -259,7 +261,8 @@ fn a_region_that_names_no_monad_is_still_refused() {
 fn a_stranded_sequencing_leaves_its_result_a_goal() {
     let stranded = error(
         r#"
-        use /std/{Nat, Monad, Str};
+        use /std/{Nat, Str};
+        use /std/ops/{Monad};
         let g(@M: (Type) -> Type, use Monad(M), a: M(Str)) -> Nat =>
             Monad/bind(a, (_) => Monad/pure(1));
         /std/print("x")

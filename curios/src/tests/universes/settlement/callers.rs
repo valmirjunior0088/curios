@@ -237,7 +237,8 @@ fn a_declarations_levels_do_not_follow_where_its_witnesses_are_written() {
     let program = |first: &str, second: &str, use_: &str| {
         fill!(
             r#"
-            use /std/{Bytes, Hash, Monad, Nat};
+            use /std/{Bytes, Hash, Nat};
+            use /std/ops/{Monad};
             pub struct Box(A: Type): pub Type { value: A }
             ${first}
             ${second}
@@ -453,7 +454,8 @@ fn a_weak_equation_decides_no_level_a_signature_holds() {
 #[test]
 fn a_level_nothing_holds_settles_at_its_least_value() {
     let source = r#"
-        use /std/{Nat, Io, Monad, List, Option};
+        use /std/{Nat, Io, List, Option};
+        use /std/ops/{Monad};
         pub concept Source(M: (Type) -> Type, S: Type): pub Type {
             pull(s: S) -> M(Nat),
         }

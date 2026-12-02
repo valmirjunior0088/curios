@@ -8,7 +8,7 @@ use crate::{InfixOp, Qualifier};
 
 /// One compiler-known name, stated as its module segments.
 ///
-/// Segments rather than a path string, because a consumer needs the *identity*, and building one from `"/std/Monad/bind"` would mean splitting a spelling — the coupling this registry exists to remove. The registry is the site that knows the structure, so the registry states it.
+/// Segments rather than a path string, because a consumer needs the *identity*, and building one from `"/std/ops/Monad/bind"` would mean splitting a spelling — the coupling this registry exists to remove. The registry is the site that knows the structure, so the registry states it.
 #[derive(Debug, Clone, Copy)]
 pub struct SyntaxName {
     segments: &'static [&'static str],
@@ -228,7 +228,7 @@ impl OptionSyntax {
     }
 }
 
-/// The method postfix `!` sequences with: `/std/Monad`'s `bind`, projected from the witness the region's monad resolves.
+/// The method postfix `!` sequences with: `/std/ops/Monad`'s `bind`, projected from the witness the region's monad resolves.
 #[derive(Debug, Clone, Copy)]
 pub struct MonadSyntax {
     pub bind: ConceptField,
@@ -242,7 +242,7 @@ impl MonadSyntax {
     }
 }
 
-/// The embedding concept auto-lift resolves at a postfix `!` whose action's monad differs from its region's: `/std/Monad/Lift`'s `lift` method, projected from the witness keyed by the two monads. Consulted by `elaborate_bang` only — lowering never reads it.
+/// The embedding concept auto-lift resolves at a postfix `!` whose action's monad differs from its region's: `/std/ops/Monad/Lift`'s `lift` method, projected from the witness keyed by the two monads. Consulted by `elaborate_bang` only — lowering never reads it.
 #[derive(Debug, Clone, Copy)]
 pub struct LiftSyntax {
     pub lift: ConceptField,

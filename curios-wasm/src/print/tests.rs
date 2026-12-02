@@ -79,7 +79,7 @@ fn named(names: &[&str]) -> Module {
 fn a_name_an_identifier_cannot_hold_prints_quoted_and_reads_back() {
     let names = [
         "row/1$/sys/Option{Type}",
-        "func/2$/std/Monad/Lift(Io, /std/Try/Try)/1",
+        "func/2$/std/ops/Monad/Lift(Io, /std/Try/Try)/1",
         "say \"hi\" \\ there",
         "func/3$/count",
     ];

@@ -53,7 +53,7 @@ const POSITIONS: [&str; 12] = [
         "            List/map(names, (name) => Str/concat(name, another_long_function_name(suffix)))));\n",
     ),
     concat!(
-        "use /std/{Io, Monad};\n",
+        "use /std/{Io};\nuse /std/ops/{Monad};\n",
         "\n",
         "pub mod Inner\n",
         "    use /std/{Nat};\n",

@@ -87,7 +87,7 @@ A unit reaches the prefixes it declares a dependency on, and `/std`, and no othe
 
 `/sys` is the compiler's own root, which only the standard library may name. It holds the intrinsic types and their operations, the propositions a bound is stated in, `Option`, the codes a host's replies are read by, and the Unicode tables `/std/Char` reads; the host's own operations are `foreign` declarations of `/std`. A program naming it is refused as for any name that does not resolve, with the path that carries what it reached for: `Nat` is `/std/Nat`.
 
-The forms the language spells with symbols dispatch through ordinary `/std` declarations: `+` through `/std/ops/Add`, `!` through `/std/Monad`, and `test` through `/std/Test`.
+The forms the language spells with symbols dispatch through ordinary `/std` declarations: `+` through `/std/ops/Add`, `!` through `/std/ops/Monad`, and `test` through `/std/Test`.
 
 ## Literals
 
@@ -524,7 +524,7 @@ Why: [A bound is stated in a decided proposition and discharged by reduction](de
 
 ### Postfix `!`
 
-`action!` sequences: each one is a call of `/std/Monad/bind(action, continuation)` in the monad of its region.
+`action!` sequences: each one is a call of `/std/ops/Monad/bind(action, continuation)` in the monad of its region.
 
 ```crs
 use /std/{Nat, Byte, Bytes, Parse};
@@ -562,12 +562,13 @@ pub let contents() -> Try(Io, Io/Error, Bytes) =>
 
 ### Lifting between monads
 
-`/std/Monad/Lift(M, N)` is the embedding of monad `M` in monad `N`: one method, `Monad/lift`, which takes an `M(A)` to an `N(A)`, with the `Monad` witnesses of both as superclasses, so no embedding between non-monads can be declared. As for any witness, one `Monad/Lift` witness at most stands for each ordered pair of monads in a program, so which embedding runs is a fact of the program, not of a call.
+`/std/ops/Monad/Lift(M, N)` is the embedding of monad `M` in monad `N`: one method, `Monad/lift`, which takes an `M(A)` to an `N(A)`, with the `Monad` witnesses of both as superclasses, so no embedding between non-monads can be declared. As for any witness, one `Monad/Lift` witness at most stands for each ordered pair of monads in a program, so which embedding runs is a fact of the program, not of a call.
 
 For a monad `Job` that wraps a description, with its `Monad` witness, the embedding of `Io` is one line, and with it declared an `Io` action sequences in a `Job` region, the `!` inserting the lift:
 
 ```crs
-use /std/{Io, Monad, print};
+use /std/{Io, print};
+use /std/ops/{Monad};
 
 pub struct Job(A: Type): pub Type {
     Io(A),

@@ -619,7 +619,7 @@ fn infix_method(
     }))
 }
 
-/// Desugar a postfix `!` sequencing site ([`Bang`]) into its `/std/Monad/bind` application and elaborate the result. The region's monad is read from the expected type and never inferred from the action — the discipline Lean's do-elaborator enforces with `tryPostponeIfNoneOrMVar` and `extractBind`: a bang whose region type is still an unsolved metavariable parks as a whole checking problem and re-runs when it lands, and one in an inference position is refused, because sequencing has no monad until the region names one. The discipline is structural, not a matter of unification order: the wrapper is handed the region's monad as its `@M` (see [`region_monad`]), so every action is checked against `M(A)` with `M` the region's, and an action of another monad is reported at its own `!`. The rebuilt application takes the node's own extent, so diagnostics keep anchoring at the written `!`.
+/// Desugar a postfix `!` sequencing site ([`Bang`]) into its `/std/ops/Monad/bind` application and elaborate the result. The region's monad is read from the expected type and never inferred from the action — the discipline Lean's do-elaborator enforces with `tryPostponeIfNoneOrMVar` and `extractBind`: a bang whose region type is still an unsolved metavariable parks as a whole checking problem and re-runs when it lands, and one in an inference position is refused, because sequencing has no monad until the region names one. The discipline is structural, not a matter of unification order: the wrapper is handed the region's monad as its `@M` (see [`region_monad`]), so every action is checked against `M(A)` with `M` the region's, and an action of another monad is reported at its own `!`. The rebuilt application takes the node's own extent, so diagnostics keep anchoring at the written `!`.
 pub fn elaborate_bang(
     context: &mut Context,
     bang: &Bang,
@@ -639,7 +639,7 @@ pub fn elaborate_bang(
         return park_checking(context, term, expected);
     }
 
-    // Auto-lift, decided before anything elaborates by reading declared shapes: both monads keyable and different means the action is wrapped in `/std/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding — or reports the missing edge. An unreadable action stays unwrapped and keeps the ordinary mismatch; the explicit `lift(action)` spelling always remains.
+    // Auto-lift, decided before anything elaborates by reading declared shapes: both monads keyable and different means the action is wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding — or reports the missing edge. An unreadable action stays unwrapped and keeps the ordinary mismatch; the explicit `lift(action)` spelling always remains.
     let region_shape = monad_shape(context, &region)?;
     let action_shape = action_result_shape(context, &bang.action)?;
     let action = match (region_shape, action_shape) {
@@ -813,7 +813,7 @@ fn abstracted_monad(
     )))
 }
 
-/// `action` wrapped in `/std/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding into the region or reports the missing edge; the wrapper takes the action's own extent, or `fallback`, so the report anchors where the action was written.
+/// `action` wrapped in `/std/ops/Monad/Lift`'s `lift`, whose `use` slot resolves the declared embedding into the region or reports the missing edge; the wrapper takes the action's own extent, or `fallback`, so the report anchors where the action was written.
 fn lift_wrapped(context: &Context, action: &Term, fallback: Option<Extent>) -> Term {
     let lift = Term::registered_method(context.syntax().lift.lift);
     let wrapped = Term::apply(lift, vec![action.clone()]);

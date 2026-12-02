@@ -8,7 +8,8 @@ use {crate::test_support::*, curios_common::fill};
 fn program(body: &str) -> String {
     fill!(
         r#"
-        use /std/{Nat, Bool, Str, Option, Monad, print};
+        use /std/{Nat, Bool, Str, Option, print};
+        use /std/ops/{Monad};
         struct Two(A: Type, B: Type): pub Type { a: A, b: B }
         struct Holder(M: (Type) -> Type): pub Type { n: Nat }
         let h: Holder((X: Type) => Two(X, Bool)) = Holder { n = 7 };

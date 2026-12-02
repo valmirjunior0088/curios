@@ -730,7 +730,7 @@ pub enum Error {
         /// Why the candidate does not check at the metavariable's type, where it was born, standing there ([`Error::InScope`]): where the candidate's reader stands, at the argument left out there.
         error: Box<Error>,
     },
-    /// The `/std/Monad/bind` application a postfix `!` desugars to, checked against a region that has nothing to sequence in: `bind` produces `M(B)` and the region's type stands over no result at all.
+    /// The `/std/ops/Monad/bind` application a postfix `!` desugars to, checked against a region that has nothing to sequence in: `bind` produces `M(B)` and the region's type stands over no result at all.
     ///
     /// `sequenced` is that `M(B)` with its unsolved holes blanked, so the message names the monad the region would have to be without naming the result a region that cannot sequence never reaches. It is `None` when `M` is itself one of those holes: nothing pinned the monad, and a spelling made only of placeholders would name nothing.
     StrandedSequencing {
@@ -1106,7 +1106,7 @@ pub enum Error {
     BangRegionUndetermined,
     /// A postfix `!` in a region whose type is *known* and is no monad — the rigid twin of [`Error::BangRegionUndetermined`], and the case `documentation/language.md` states as "a `(Str, Bool) -> Bool` has nowhere to sequence one".
     ///
-    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in.
+    /// Raised by `elaborate_bang` alone, which reads the region's monad and resolves its `Monad` witness itself: a region whose head applies to nothing has no monad to read, and one whose monad has no witness has nothing to sequence through. Left to `/std/ops/Monad/bind`, either would be reported against a premise of a call the author never wrote. `region` is the type the reader must look at, the result of the function the `!` stands in.
     BangRegionNotAMonad {
         region: Box<Term>,
     },

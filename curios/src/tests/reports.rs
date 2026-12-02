@@ -275,7 +275,7 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
         // No witness for a returned action.
         (
             "use /std/{Nat, Io, Option};\nlet wrap() -> Option(Nat) => Io/pure(1);\n/std/print(\"\")\n",
-            "no witness\n│  wanted: `/std/Monad/Lift(Io, Option)`\n│  needed to return an `Io` action where this `Option` region's is expected\n",
+            "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to return an `Io` action where this `Option` region's is expected\n",
             "│  2 │ let wrap() -> Option(Nat) => Io/pure(1);\n│    │                              ^^^^^^^^^^",
         ),
         // A word another language reserves.

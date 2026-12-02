@@ -1,4 +1,4 @@
-use /std/{Monad};
+use /std/ops/{Monad};
 
 --- A computation over a state `S` leaving the next state and answering an `A`.
 pub struct State(S: Type, A: Type): Type {

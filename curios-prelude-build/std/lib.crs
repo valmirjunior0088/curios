@@ -1,7 +1,7 @@
 mod tests;
 
 -- Core: what performs nothing.
---- The concepts the infix operators dispatch through, each supplying the method its operator calls.
+--- The concepts the infix operators and postfix `!` dispatch through, each supplying the method its form calls.
 pub mod ops;
 
 --- Propositional equality, with `refl` as its one constructor. The value-level decision behind `==` is `Eql`.
@@ -33,12 +33,6 @@ pub use Show/{let Show};
 --- The text re-parses wherever the type's name is visible unqualified, and a test report spells a value with it.
 pub mod Spell;
 pub use Spell/{let Spell};
-
---- Sequencing: the concept postfix `!` is a call to, in the monad of its region.
----
---- A region's monad is read from the region's type, never from an action sequenced in it. An action of another monad reaches the region through `Monad/Lift`.
-pub mod Monad;
-pub use Monad/{let Monad};
 
 --- The witnesses for the positional tuple shapes, up to eight fields, and `Program`'s for `{}`. A labelled product wanting the same is a `struct`.
 pub mod tuple;

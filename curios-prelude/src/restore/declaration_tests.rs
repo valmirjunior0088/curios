@@ -109,7 +109,6 @@ const PURITY: &[(&str, Purity)] = &[
     ("Hash", Purity::Pure),
     ("Show", Purity::Pure),
     ("Spell", Purity::Pure),
-    ("Monad", Purity::Pure),
     ("tuple", Purity::Pure),
     ("Byte", Purity::Pure),
     ("Nat", Purity::Pure),

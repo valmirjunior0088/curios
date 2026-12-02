@@ -34,7 +34,7 @@ pub const SYNTAX: SyntaxRegistry = SyntaxRegistry {
         none: registry_name(&["sys", "Option", "none"]),
     },
     monad: MonadSyntax {
-        bind: registry_field(&["std", "Monad"], "bind"),
+        bind: registry_field(&["std", "ops", "Monad"], "bind"),
     },
     lift: LiftSyntax {
         lift: registry_field(&["std", "Lift"], "lift"),

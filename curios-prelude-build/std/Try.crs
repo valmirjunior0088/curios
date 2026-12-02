@@ -1,6 +1,7 @@
 mod tests;
 
-use /std/{Monad, Result, List, Io, Program, Show, Str, print_err, Proc, Vec};
+use /std/{Result, List, Io, Program, Show, Str, print_err, Proc, Vec};
+use /std/ops/{Monad};
 use /std/Io/{Future};
 
 --- An `M(Result(E, A))` sequenced so that a failure stops the region.

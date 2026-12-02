@@ -156,7 +156,8 @@ fn witness_for_a_locally_owned_type_is_not_an_orphan() {
 fn parametric_witnesses_over_one_family_still_collide() {
     control(
         r#"
-        use /std/{Nat, Str, Monad};
+        use /std/{Nat, Str};
+        use /std/ops/{Monad};
         induct Box(S : Type, A : Type) : Type
         | wrap(A)
         end
@@ -174,7 +175,7 @@ fn parametric_witnesses_over_one_family_still_collide() {
     .refused(&[
         ("        /std/print(\"ok\")", "        satisfy Monad((A : Type) => Box(Str, A)) {\n            pure(@A, a) => Box/wrap(a),\n            bind(@A, @B, m, f) =>\n                match m\n                | wrap(a) => f(a)\n                end,\n        }\n        /std/print(\"ok\")"),
     ])
-    .by_elaborator_in("/witness~/std/Monad/Monad(/Box)#1", |error| {
+    .by_elaborator_in("/witness~/std/ops/Monad/Monad(/Box)#1", |error| {
         matches!(error, Error::DuplicateWitness { .. })
     });
 }

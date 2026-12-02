@@ -56,7 +56,7 @@ fn a_callback_applied_by_any_route_at_a_value_not_below_is_not_graded_below() {
     }
 }
 
-// The bind a `!` lowers to is a route the walk follows: `h` sequences `f(j)` with a `!`, which `/std/Monad/bind` receives as its action, so `h` applies `f` below `n`, and `Spun`, a type reaching `spin`'s recursion through the lambda it hands `h`, is formed. The refusal sequences `f(n + 1)` in `h`'s `0` arm: read as unseen, it would leave `spin(1)`, which sequences `spin(1)` again, total.
+// The bind a `!` lowers to is a route the walk follows: `h` sequences `f(j)` with a `!`, which `/std/ops/Monad/bind` receives as its action, so `h` applies `f` below `n`, and `Spun`, a type reaching `spin`'s recursion through the lambda it hands `h`, is formed. The refusal sequences `f(n + 1)` in `h`'s `0` arm: read as unseen, it would leave `spin(1)`, which sequences `spin(1)` again, total.
 #[test]
 fn a_callback_sequenced_with_a_bang_is_graded_where_the_bind_applies_it() {
     control(

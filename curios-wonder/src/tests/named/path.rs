@@ -218,7 +218,7 @@ fn a_re_exported_path_answers_the_declaration_behind_it() {
             "/std/ops/Eql/Lawful",
             "/std/Show",
             "/std/Spell",
-            "/std/Monad",
+            "/std/ops/Monad",
             "/std/ops/Cmp",
             "/std/ops/Ord",
             "/std/ops/Ord/Lawful",
@@ -537,7 +537,7 @@ fn a_path_answers_the_declaration_and_the_module_it_names() {
         })
     };
 
-    assert_eq!(named("/std/ops"), Some((None, Some(10))));
+    assert_eq!(named("/std/ops"), Some((None, Some(11))));
     assert_eq!(named("/std/print"), Some((Some(Declared::Function), None)));
     assert_eq!(
         named("/std/Map").map(|(declared, module)| (declared, module.is_some())),
