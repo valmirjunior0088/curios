@@ -2,7 +2,7 @@
 //!
 //! **A group is a process.** What a run draws — the keys its maps hash with, the addresses it is handed, its restore of the prelude — differs between processes, so the span between groups is the span between processes; inside one, the harness turns the contestants a measurement compares round-robin.
 //!
-//! **Built in release.** A figure is the compiler a user runs, without the checks a debug build keeps, which move counts as well as times: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. The `curios` a measurement runs beside it is built first, in an invocation of its own, so that no feature the bench asks of a dependency the two share reaches the compiler that ships.
+//! **Built in release.** A figure is the compiler a user runs, which the release profile builds: `cargo xbench` runs the bench in the dev profile, so the runner builds it in release and sits each group in that build. The `curios` a measurement runs beside it is built first, in an invocation of its own, so that no feature the bench asks of a dependency the two share reaches the compiler that ships.
 
 #[cfg(test)]
 mod tests;

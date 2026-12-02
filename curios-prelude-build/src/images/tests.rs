@@ -57,8 +57,6 @@ fn written(root: &Path, path: &str, text: &str) {
 const BUILT: Built<'static> = Built {
     rustc: "rustc 1.99.1",
     flags: "",
-    overflow_checked: true,
-    debug_asserted: true,
     unicode: "tables",
 };
 
@@ -216,7 +214,7 @@ fn a_build_dependency_a_target_table_adds_takes_its_crate_into_the_key() {
     assert_ne!(key_of(&root), before);
 }
 
-/// Each part of how the script was built moves the key: another compiler, another flag, overflow left unchecked, debug assertions left out, and other Unicode tables. Two parts moved are no key one part moved gives.
+/// Each part of how the script was built moves the key: another compiler, another flag and other Unicode tables. Two parts moved are no key one part moved gives.
 ///
 /// Mutation-checked: with any one part left out of what `key` feeds, that part's key is the one it began with.
 #[test]
@@ -232,14 +230,6 @@ fn each_part_of_how_the_script_was_built_moves_the_key() {
             ..BUILT
         },
         Built {
-            overflow_checked: false,
-            ..BUILT
-        },
-        Built {
-            debug_asserted: false,
-            ..BUILT
-        },
-        Built {
             unicode: "other tables",
             ..BUILT
         },
@@ -252,17 +242,6 @@ fn each_part_of_how_the_script_was_built_moves_the_key() {
     let distinct = keys.iter().collect::<BTreeSet<_>>();
 
     assert_eq!(distinct.len(), moved.len() + 1);
-}
-
-/// How this crate was built is read off the build itself: a test run checks overflow, as every test run does, and the tables are the ones `curios-unicode` holds.
-///
-/// Mutation-checked: with the two operands of `overflow_checked` no longer overflowing, a test run is read as unchecked.
-#[test]
-fn a_test_run_is_read_as_checking_overflow() {
-    let built = Built::here("rustc", "");
-
-    assert!(built.overflow_checked);
-    assert_eq!(built.unicode, curios_unicode::TABLES);
 }
 
 #[test]
