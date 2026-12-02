@@ -212,8 +212,8 @@ impl Driver for Context<'_> {
     }
 
     /// The context's own record of what it judged, which `Context::judged` states.
-    fn judged(&self, name: &Global) -> bool {
-        Context::judged(self, name)
+    fn judged(&self, name: &Global) -> Result<bool, Self::Error> {
+        Ok(Context::judged(self, name))
     }
 
     fn applications(&self, name: &Global) -> Option<Applications> {

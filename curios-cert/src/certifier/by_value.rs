@@ -635,7 +635,7 @@ impl Driver for ByValue<'_, '_> {
         Driver::polarity(&**self, name, index)
     }
 
-    fn judged(&self, name: &Global) -> bool {
+    fn judged(&self, name: &Global) -> Result<bool, Self::Error> {
         Driver::judged(&**self, name)
     }
 
@@ -729,9 +729,12 @@ impl Driver for Certifier<'_> {
         Certifier::polarity(self, name, index)
     }
 
-    /// Whether a walk filed the family's vector: the certifier registers every family of a module before it judges any, so one stored after the family judged is held and not judged.
-    fn judged(&self, name: &Global) -> bool {
-        Certifier::judged(self, name)
+    /// Whether a walk filed the family's vector: the certifier registers every family of a module before it judges any, so one stored after the family judged is held and not judged. A family whose own positivity this walk refused filed none either, and its read is refused ([`Error::ReadsRefused`]): read at the answer a family not yet judged gets, its reader would be called not positive for the refusal of another.
+    fn judged(&self, name: &Global) -> Result<bool, Self::Error> {
+        match Certifier::positivity_refused(self, name) {
+            true => Err(Error::ReadsRefused { family: *name }),
+            false => Ok(Certifier::judged(self, name)),
+        }
     }
 
     fn variance(&self, name: &Global, index: usize) -> Variance {

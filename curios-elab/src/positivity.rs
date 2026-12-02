@@ -51,7 +51,7 @@ pub fn decide_polarities(context: &mut Context, published: &Published) -> Result
 
                     Error::holds_itself(refusal.name, refusal.part, refusal.type_).at_opt(written)
                 }
-                PositivityRefusal::Exhausted { name, error } => error.in_declaration([name]),
+                PositivityRefusal::Unfinished { name, error } => error.in_declaration([name]),
             }
         })?;
 

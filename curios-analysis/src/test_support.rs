@@ -255,8 +255,8 @@ impl Driver for Scope {
         Polarity::Mixed
     }
 
-    fn judged(&self, _: &Global) -> bool {
-        false
+    fn judged(&self, _: &Global) -> Result<bool, Self::Error> {
+        Ok(false)
     }
 
     fn applications(&self, _: &Global) -> Option<Applications> {

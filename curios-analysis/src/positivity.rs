@@ -51,10 +51,10 @@ pub enum PositivityRefusal<D> {
     NotPositive(NotPositive),
     /// A structure reaches itself through record fields and function results alone, so it has no finite value or no end to its eta.
     HoldsItself(HoldsItself),
-    /// The driver refused a reduction while `name` was being walked — its budget ran out — and the set is refused for it.
+    /// The driver refused what the walk asked of it while `name` was being walked — a reduction, its budget run out, or the read of a family whose own judgment it refused — and the set is refused for it.
     ///
     /// Reported instead of what the analysis computed past it, which may be the refusal's own doing: the term the driver could not reduce was read at `Mixed`, so a recursion through it that would have read `Strict` reads as a non-strict path back, and a vector that would have read `Strict` holds a `Mixed` no declaration put there. `name` is where the budget went, not necessarily a declaration a verdict would have fallen on, since a `Mixed` vector reaches every declaration that composes through it.
-    Exhausted { name: Global, error: D },
+    Unfinished { name: Global, error: D },
 }
 
 /// A member of a telescope as its declaration names it: by the label it was written under, or by its place among the members where it was written with none.
@@ -137,7 +137,7 @@ impl<'a> Declarations<'a> {
     }
 }
 
-/// Analyze every declaration in `declarations` for strict positivity modulo polarity, returning each declaration's parameter-polarity vector, or the first refusal in name order — and [`PositivityRefusal::Exhausted`] wherever the driver refused a reduction, so that a vector handed back is the declarations' own.
+/// Analyze every declaration in `declarations` for strict positivity modulo polarity, returning each declaration's parameter-polarity vector, or the first refusal in name order — and [`PositivityRefusal::Unfinished`] wherever the driver refused a reduction, so that a vector handed back is the declarations' own.
 ///
 /// The set is exactly what to analyze: the entries one declaration declares, in either checker. Anything the walk reaches outside it answers from the driver's registry ([`Driver::induct_decl`] / [`Driver::struct_decl`]), whose vector was computed when that declaration was judged — sound because a declaration judged before the one analysed cannot mention it, so every out-of-set declaration the driver judged ([`Driver::judged`]) is a sink of the occurrence relation. One it has not judged is none: the certifier registers every family of a module before it judges any, so a family stored after the one analysed and outside its declaration may reach it again through what nothing has read, and its occurrence is read as reaching the declaration walked at [`Polarity::Mixed`]. The elaborator never meets one, refusing a declaration that reaches one stored after it outside its group.
 pub fn positivity_vectors<D: Driver>(
@@ -157,7 +157,7 @@ pub fn positivity_vectors<D: Driver>(
         match Split::of(driver, declarations, name) {
             Ok(opened) => split.insert(*name, opened),
             Err(error) => {
-                return Err(PositivityRefusal::Exhausted { name: *name, error });
+                return Err(PositivityRefusal::Unfinished { name: *name, error });
             }
         };
     }
@@ -167,7 +167,7 @@ pub fn positivity_vectors<D: Driver>(
 
     // Nothing computed past a refused reduction is handed back: an acceptance would file a vector that may hold the budget's `Mixed`, and a refusal may be that reading's alone.
     if let Some((walked, error)) = exhausted {
-        return Err(PositivityRefusal::Exhausted {
+        return Err(PositivityRefusal::Unfinished {
             name: walked,
             error,
         });
@@ -205,7 +205,7 @@ pub fn positivity_vectors<D: Driver>(
             Ok(_) => {}
             Err(Stop::Holds(holds)) => return Err(PositivityRefusal::HoldsItself(holds)),
             Err(Stop::Refused { name, error }) => {
-                return Err(PositivityRefusal::Exhausted { name, error });
+                return Err(PositivityRefusal::Unfinished { name, error });
             }
         }
     }
@@ -667,12 +667,16 @@ fn fixpoint<D: Driver>(
                     // A member's binder is tracked only inside a summary, which records it under the member.
                     Target::Local(_) | Target::PassedOver(_) => {}
                     Target::Decl(other) => {
-                        // A family outside the set its driver has not judged is no sink: what it reaches is unread, so it is read as reaching this declaration again, at `Mixed`.
-                        let (other, polarity) =
-                            match split.contains_key(&other) || driver.judged(&other) {
-                                true => (other, polarity),
-                                false => (*name, polarity.compose(Polarity::Mixed)),
-                            };
+                        // A family outside the set its driver has not judged is no sink: what it reaches is unread, so it is read as reaching this declaration again, at `Mixed`. One whose read the driver refuses leaves the walk unfinished, as a reduction it refuses does.
+                        let judged = split.contains_key(&other)
+                            || driver.judged(&other).unwrap_or_else(|error| {
+                                exhausted.get_or_insert((*name, error));
+                                false
+                            });
+                        let (other, polarity) = match judged {
+                            true => (other, polarity),
+                            false => (*name, polarity.compose(Polarity::Mixed)),
+                        };
                         edges
                             .entry(other)
                             .and_modify(|entry| *entry = entry.join(polarity))
@@ -759,7 +763,12 @@ fn refusal<D: Driver>(
             let back = match other == *name {
                 true => Polarity::Strict,
                 // A family outside the set its driver has not judged reaches back as the fixpoint read it.
-                false if !split.contains_key(&other) && !driver.judged(&other) => Polarity::Mixed,
+                false
+                    if !split.contains_key(&other)
+                        && !matches!(driver.judged(&other), Ok(true)) =>
+                {
+                    Polarity::Mixed
+                }
                 false => match closed.get(&other).and_then(|reached| reached.get(name)) {
                     Some(back) => *back,
                     None => continue,

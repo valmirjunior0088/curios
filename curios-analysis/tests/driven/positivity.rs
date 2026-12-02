@@ -157,7 +157,7 @@ fn a_payload_type_the_driver_cannot_reduce_is_refused_not_admitted() {
     let refusal = positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()))
         .expect_err("an alias the driver cannot unfold is followed, not admitted");
     assert!(
-        matches!(&refusal, PositivityRefusal::Exhausted { name, .. } if *name == bad_name),
+        matches!(&refusal, PositivityRefusal::Unfinished { name, .. } if *name == bad_name),
         "refused for the budget `Bad`'s walk ran out of: {refusal:?}",
     );
 }
@@ -252,7 +252,7 @@ fn a_strict_payload_the_driver_cannot_reduce_is_refused_for_the_budget() {
             positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
         match budget {
             0 => assert!(
-                matches!(&verdict, Err(PositivityRefusal::Exhausted { name, .. }) if *name == good_name),
+                matches!(&verdict, Err(PositivityRefusal::Unfinished { name, .. }) if *name == good_name),
                 "with no budget, refused for the budget rather than by the rule: {verdict:?}",
             ),
             _ => assert!(
@@ -299,7 +299,7 @@ fn a_set_the_driver_cannot_finish_reading_is_refused_for_the_budget() {
             positivity_vectors(&mut certifier, Declarations::of(&inducts, &BTreeMap::new()));
         match budget {
             0 => assert!(
-                matches!(&verdict, Err(PositivityRefusal::Exhausted { name, .. }) if *name == wrap_name),
+                matches!(&verdict, Err(PositivityRefusal::Unfinished { name, .. }) if *name == wrap_name),
                 "with no budget, the set is refused for it and files no vector: {verdict:?}",
             ),
             _ => assert_eq!(

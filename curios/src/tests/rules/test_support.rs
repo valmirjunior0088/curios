@@ -250,6 +250,14 @@ impl Refusals {
         self
     }
 
+    /// The certifier refused the program by no error `pattern` holds of, wherever it stands.
+    pub fn not_by_certifier(&self, pattern: impl Fn(&curios_cert::Error) -> bool) {
+        assert!(
+            !self.certifier.iter().any(|verdict| pattern(&verdict.error)),
+            "refused so by the certifier:\n{self}"
+        );
+    }
+
     /// The elaborator refused the program by no error `pattern` holds of, wherever it stands.
     pub fn not_by_elaborator(&self, pattern: impl Fn(&curios_elab::Error) -> bool) {
         assert!(

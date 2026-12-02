@@ -296,7 +296,7 @@ end
 )
 "#;
 
-// The cycle the formation ticket for two families declared apart closes, through a record: `A` reaches `B`, which no walk has judged where `A` is, so the occurrence reads as reaching `A` again at `Mixed`, and `B` reaches `A` through the record's function. Each is refused for its own part.
+// The cycle the formation ticket for two families declared apart closes, through a record: `A` reaches `B`, which no walk has judged where `A` is, so the occurrence reads as reaching `A` again at `Mixed`, and `A` is refused for its own part. `B` reaches `A` through the record's function, and by then the walk has refused `A`'s positivity and filed no vector of it: `B` is refused for the read, and not judged over a family nothing is known of.
 //
 // Mutation-check: have the certifier's `Driver::judged` answer yes for every family, and the module is admitted whole.
 #[test]
@@ -308,8 +308,8 @@ fn a_record_and_a_family_declared_apart_that_hold_each_other_negatively_are_each
             &verdicts[..],
             [
                 Refusal { name: Some(a), error: Error::NotPositive { .. } },
-                Refusal { name: Some(b), error: Error::NotPositive { .. } },
-            ] if *a == global("A") && *b == global("B")
+                Refusal { name: Some(b), error: Error::ReadsRefused { family } },
+            ] if *a == global("A") && *b == global("B") && *family == global("A")
         ),
         "{verdicts:?}"
     );

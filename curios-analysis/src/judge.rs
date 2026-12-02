@@ -90,8 +90,8 @@ pub trait Driver {
     /// Asked of the checker rather than read off the entry it hands back, because which vector a family answers with is the checker's own record. The elaborator's is the one its entry carries; the certifier's is the one its own walk filed, which no entry holds, so reading the entry would have it keep a second copy of every registry entry in scope to put its vector there.
     fn polarity(&self, name: &Global, index: usize) -> Polarity;
 
-    /// Whether this checker judged the family `name` and holds the vector it filed for it. Strict positivity reads a family it reaches outside the set it analyses as a sink of the occurrence relation only where it was judged, since one not judged yet may reach the set again through what nothing has read ([`positivity_vectors`](crate::positivity_vectors)).
-    fn judged(&self, name: &Global) -> bool;
+    /// Whether this checker judged the family `name` and holds the vector it filed for it. Strict positivity reads a family it reaches outside the set it analyses as a sink of the occurrence relation only where it was judged, since one not judged yet may reach the set again through what nothing has read ([`positivity_vectors`](crate::positivity_vectors)). A checker that refused the family's own judgment refuses the read: what an analysis computed over the refusing answer would be that refusal's doing, as it is past a reduction refused.
+    fn judged(&self, name: &Global) -> Result<bool, Self::Error>;
 
     /// How the definition `name` applies its parameters, as the record this checker reads it by files it ([`Applications`]): `None` where nothing is filed. A read of what was concluded of `name`, as its totality is.
     ///

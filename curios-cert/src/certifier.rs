@@ -207,6 +207,8 @@ pub enum Error {
         part: DeclaredPart,
         polarity: Polarity,
     },
+    /// A declaration whose strict positivity reads `family`, a family of the same walk whose own positivity was refused, so that it filed no vector. The declaration is refused for the read and no further: what the analysis would compute over the answer a family with no vector gets is the other's refusal, and no fact of this one.
+    ReadsRefused { family: Global },
     /// A structure that reaches itself through record fields and function results alone: `part` of `name` leads back to `name` through a field of a structure, a component of a tuple or, at `Type`, a function's result at every step. Held through fields alone, it has no finite value, and the size order reads a field strictly below its record, so without this gate a type-level recursion on its fields descends without end on the open value a type is reduced under; held through a function's result, eta by the goal's type poses a goal at it again without end.
     HoldsItself { name: Global, part: DeclaredPart },
     /// A declaration carried as indifferent to a universe level its own telescopes mention. The item walk compared two instances of `name` on the carried vector's word, so a vector claiming an irrelevance the recomputation denies is a conversion nothing licensed.
@@ -259,6 +261,7 @@ variants!(Error {
     MissingArm,
     NotDescending,
     NotPositive,
+    ReadsRefused,
     HoldsItself,
     VarianceDenied,
     Oversized,
@@ -531,6 +534,11 @@ impl fmt::Display for Displayed<'_> {
                 "`{}` of `{}` reaches back to it at {polarity:?}, which is not strictly positive",
                 named_part(part),
                 name.faithful()
+            ),
+            Error::ReadsRefused { family } => write!(
+                formatter,
+                "it reads `{}`, whose own strict positivity was refused",
+                family.faithful()
             ),
             Error::HoldsItself { name, part } => write!(
                 formatter,
@@ -969,6 +977,17 @@ impl<'s> Certifier<'s> {
     pub(crate) fn polarity(&self, name: &Global, index: usize) -> Polarity {
         self.reads.signature(name);
         self.globals.polarity(name, index)
+    }
+
+    /// Record that this walk refused the strict positivity of the registry entry under `name`, which so files no vector.
+    pub(crate) fn refuse_positivity(&mut self, name: &Global) {
+        self.globals.refuse_positivity(name);
+    }
+
+    /// Whether this walk refused the strict positivity of the family `name`: a read of its signature, as [`Certifier::polarity`] is.
+    pub(crate) fn positivity_refused(&self, name: &Global) -> bool {
+        self.reads.signature(name);
+        self.globals.positivity_refused(name)
     }
 
     /// Whether a walk judged the family `name` and filed its polarity vector: a read of its signature, as [`Certifier::polarity`] is.

@@ -371,6 +371,8 @@ pub struct Environment<'s> {
     structs: BTreeMap<Global, StructDecl>,
     /// The polarity vector the walk filed for each registry entry it accepted or adopted: what strict positivity composes through where a family it analyzes mentions this one. The vector an entry carries is elaboration's, which nothing here reads; an entry with no vector filed answers `Mixed`.
     vectors: BTreeMap<Global, Vec<Polarity>>,
+    /// The registry entries whose strict positivity the walk refused, which filed no vector: told from one the walk has not judged yet, whose reader takes the refusing answer until that judgment files its own.
+    unpositive: HashSet<Global>,
     /// The variance vector the walk filed for each registry entry it accepted or adopted: what a comparison of two instances of the family reads. The vector an entry carries is elaboration's, which the walk holds to this one and reads nowhere else.
     variances: BTreeMap<Global, Vec<Variance>>,
     /// How each definition the walk judged or took applies its parameters, where it applies one every use of which is seen: what a later judgment grades a call in a callback the definition is handed by.
@@ -547,6 +549,16 @@ impl<'s> Environment<'s> {
     /// File `vector` as the polarity vector of the registry entry under `name`: what the walk in progress computed for it, or adopted, written as it accepts the entry and read from then on by every judgment that composes through the family.
     pub fn file_polarities(&mut self, name: &Global, vector: Vec<Polarity>) {
         self.vectors.insert(*name, vector);
+    }
+
+    /// Record that the walk refused the strict positivity of the registry entry under `name`.
+    pub fn refuse_positivity(&mut self, name: &Global) {
+        self.unpositive.insert(*name);
+    }
+
+    /// Whether the walk refused the strict positivity of the family `name`.
+    pub fn positivity_refused(&self, name: &Global) -> bool {
+        self.unpositive.contains(name)
     }
 
     /// How the family `name` uses its parameter at `index`, by the vector this walk filed for it or the record of its unit files: [`Polarity::Mixed`] where neither holds one, and past the end of one.

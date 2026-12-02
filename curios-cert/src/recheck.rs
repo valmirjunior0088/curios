@@ -1963,7 +1963,7 @@ fn positivity_refusal(refusal: PositivityRefusal<Error>) -> Refusal {
                 part: refusal.part,
             },
         },
-        PositivityRefusal::Exhausted { name, error } => Refusal {
+        PositivityRefusal::Unfinished { name, error } => Refusal {
             name: Some(name),
             error,
         },
@@ -2002,7 +2002,13 @@ fn accept(
                 polarities.insert(name, vector);
             }
         }
-        Err(refusal) => verdicts.push(positivity_refusal(refusal)),
+        Err(refusal) => {
+            // No vector is filed of a declaration refused here, and what reads one of its families is told so.
+            for name in inducts.keys().chain(structs.keys()) {
+                certifier.refuse_positivity(name);
+            }
+            verdicts.push(positivity_refusal(refusal));
+        }
     }
 
     certifier.restore_budget();

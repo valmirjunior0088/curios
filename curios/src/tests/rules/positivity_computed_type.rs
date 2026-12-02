@@ -438,7 +438,7 @@ fn a_refinement_field_over_a_self_calling_fold_is_admitted() {
     assert_eq!(run(source), b"certified");
 }
 
-// A family the analysis cannot finish reading is refused for the budget, whichever checker is short of it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. At each budget of the ladder both checkers take the program, or the elaborator refuses a declaration for its budget and none for its positivity, or the certifier, judging what the elaborator built, refuses `Wrap` for its own. What the certifier then says of `Outer`, which reads a family it filed no vector for, is not held here.
+// A family the analysis cannot finish reading is refused for the budget, whichever checker is short of it. `Wrap` stores its parameter under twelve doubling aliases, strictly, and `Outer` stores itself in that parameter. A checker short of the budget to unfold the aliases read the parameter at `Mixed`, and with that vector filed `Outer` was refused as not strictly positive, by an analysis that ran out of nothing. At each budget of the ladder both checkers take the program, or the elaborator refuses a declaration for its budget and none for its positivity, or the certifier, judging what the elaborator built, refuses `Wrap` for its own, and `Outer`, which holds it, for reading a refused family: never as not positive, which the answer a family with no vector gets would make it.
 #[test]
 fn a_family_read_under_a_short_budget_is_refused_for_the_budget() {
     let aliases = (1..=12)
@@ -463,12 +463,17 @@ fn a_family_read_under_a_short_budget_is_refused_for_the_budget() {
         });
         match refusals.judged() {
             true => {
-                refusals.by_certifier_in("/Wrap", |error| {
-                    matches!(
-                        error,
-                        curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
-                    )
-                });
+                refusals
+                    .by_certifier_in("/Wrap", |error| {
+                        matches!(
+                            error,
+                            curios_cert::Error::Reduce(curios_core::ReduceError::Exhausted { .. })
+                        )
+                    })
+                    .by_certifier_in("/Outer", |error| {
+                        matches!(error, curios_cert::Error::ReadsRefused { family } if *family == global("/Wrap"))
+                    })
+                    .not_by_certifier(|error| matches!(error, curios_cert::Error::NotPositive { .. }));
                 certifier += 1;
             }
             false => elaborator += 1,

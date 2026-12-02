@@ -166,6 +166,37 @@ fn curry_through_a_list_is_refused_at_the_family_alone() {
     );
 }
 
+// A family that reads one whose own positivity was refused is refused for the read, and named beside it. `Bad` holds its own refutation and is not positive; `Holder`, a record of a `Bad`, is strictly positive in itself. `Bad` filed no vector, and read at the answer a family with none gets, as one not yet judged is (`unjudged_tests`), `Holder` would be called not positive for the refusal of another.
+#[test]
+fn a_family_that_reads_a_refused_one_is_refused_for_the_read() {
+    let verdicts = core_text_refusals(&fill!(
+        "${PROPOSITIONS}\nstruct /Bad: pub Type { held: (x: #{node = StructType} /Bad()) -> /std/Bool/False }\n\nstruct /Holder: pub Type { held: #{node = StructType} /Bad() }\n\n/std/Bool/False",
+        PROPOSITIONS
+    ));
+
+    assert!(
+        refuses(&verdicts, Some("Bad"), |error| matches!(
+            error,
+            Error::NotPositive { .. }
+        )),
+        "{verdicts:?}"
+    );
+    assert!(
+        refuses(&verdicts, Some("Holder"), |error| matches!(
+            error,
+            Error::ReadsRefused { family } if *family == global("Bad")
+        )),
+        "{verdicts:?}"
+    );
+    assert!(
+        !refuses(&verdicts, Some("Holder"), |error| matches!(
+            error,
+            Error::NotPositive { .. }
+        )),
+        "{verdicts:?}"
+    );
+}
+
 // A record held by a carrier no value hands it back through: `struct Bad { held: Io((Bad) -> False) }`, a description of its own refutation, and `struct Bad { held: Box(Bad) }`, which holds it as a plain payload would. `Io` is covariant, so the arrow inside it counts where it stands, and a box is read and written, so it is invariant: each is refused, the shapes a carrier with an eliminator would turn into Curry's paradox.
 #[test]
 fn a_record_held_by_an_effectful_carrier_is_refused() {
