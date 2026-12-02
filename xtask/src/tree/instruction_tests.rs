@@ -15,7 +15,7 @@ fn run_refused(variables: &str, run: &str) -> String {
 fn a_command_carries_its_directory_where_it_is_a_table() {
     let tree = tree(&[(
         "a",
-        "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], { in = \"editors/zed\", do = [\"cargo\", \"fmt\"] }]\n",
+        "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], { in = \"tools/editor\", do = [\"build\", \"fmt\"] }]\n",
     )])
     .unwrap();
 
@@ -32,7 +32,7 @@ fn a_command_carries_its_directory_where_it_is_a_table() {
     };
     assert_eq!(
         directory.as_ref().map(Word::written).as_deref(),
-        Some("editors/zed")
+        Some("tools/editor")
     );
     assert_eq!(words.len(), 2);
 }
@@ -50,7 +50,7 @@ fn a_command_table_holding_another_key_is_refused() {
 fn a_write_names_its_file_and_what_it_holds_beside_the_commands() {
     let tree = tree(&[(
         "a",
-        "what = \"A\"\nlanding = \"held\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], { write = \"{!cargo_target_dir}/landing\", contents = \"{.a.landing}\" }]\n",
+        "what = \"A\"\nlanding = \"held\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"], { write = \"{!place}/landing\", contents = \"{.a.landing}\" }]\n",
     )])
     .unwrap();
 
@@ -62,7 +62,7 @@ fn a_write_names_its_file_and_what_it_holds_beside_the_commands() {
     assert_eq!(
         path.0,
         [
-            Piece::Value(Fill::CargoTargetDir),
+            Piece::Value(Fill::Filled("place".to_string())),
             Piece::Text("/landing".to_string())
         ]
     );

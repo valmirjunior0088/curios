@@ -1,9 +1,9 @@
 //! The command line, read off the tree: a subcommand for each group and step by its path, and the flags and arguments the variables of its steps take.
 //!
-//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so `cargo xtask bundle lint` is the parser's own error, and `--help` at any depth lists what is there, each step described by its `description` and each group inside a file by its steps'. A variable given on the command line is a flag or an argument of every subcommand whose steps use it.
+//! **A path the tree does not hold cannot be written.** Each group is a subcommand whose own subcommands are what it holds, so a path naming a step the group does not hold is the parser's own error, and `--help` at any depth lists what is there, each step described by its `description` and each group inside a file by its steps'. A variable given on the command line is a flag or an argument of every subcommand whose steps use it.
 
 use {
-    crate::{Given, GivenValues, Name, Tree, dotted},
+    crate::{Given, GivenValues, Name, Setting, Tree, dotted},
     clap::{Arg, ArgAction, ArgMatches, Command, parser::ValueSource},
     std::collections::BTreeSet,
 };
@@ -18,12 +18,12 @@ pub struct Asked {
     pub given: GivenValues,
 }
 
-/// The command line the tree reads as.
-pub fn command(tree: &Tree) -> Command {
+/// The command line the tree reads as, under the name and version `setting` states.
+pub fn command(setting: &Setting, tree: &Tree) -> Command {
     let top = &tree.groups[&Vec::new()];
-    let mut command = Command::new("cargo xtask")
-        .bin_name("cargo xtask")
-        .version(env!("CARGO_PKG_VERSION"))
+    let mut command = Command::new(setting.name.clone())
+        .bin_name(setting.name.clone())
+        .version(setting.version.clone())
         .about(top.description.clone())
         .subcommand_required(true)
         .arg_required_else_help(true)

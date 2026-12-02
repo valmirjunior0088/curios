@@ -1,13 +1,13 @@
 //! What a command's words launch.
 
-use super::*;
+use {super::*, crate::test_support::*};
 
 fn words(text: &str) -> Vec<String> {
     text.split(' ').map(str::to_string).collect()
 }
 
 fn launched(text: &str) -> (String, Vec<String>, Vec<(String, String)>) {
-    let launch = launch(&words(text)).unwrap();
+    let launch = launch(&setting(), &words(text)).unwrap();
     let environment = launch
         .command
         .get_envs()
@@ -29,11 +29,11 @@ fn launched(text: &str) -> (String, Vec<String>, Vec<(String, String)>) {
 #[test]
 fn leading_assignments_set_the_environment() {
     assert_eq!(
-        launched("CURIOS=/bin/curios node --test page.test.mjs"),
+        launched("PAGE=/bin/page node --test page.test.mjs"),
         (
             "node".to_string(),
             words("--test page.test.mjs"),
-            vec![("CURIOS".to_string(), "/bin/curios".to_string())]
+            vec![("PAGE".to_string(), "/bin/page".to_string())]
         )
     );
 }
@@ -42,7 +42,18 @@ fn leading_assignments_set_the_environment() {
 #[test]
 fn an_equals_sign_after_the_program_is_an_argument() {
     assert_eq!(
-        launched("cargo nextest run --no-tests=warn").1,
-        words("nextest run --no-tests=warn")
+        launched("runner check --no-tests=warn").1,
+        words("check --no-tests=warn")
     );
+}
+
+/// A first word the setting states a program for launches that program, and any other is launched as written. Mutation-checked: with the setting's programs unread, `build` launches as written.
+#[test]
+fn a_first_word_the_setting_names_launches_the_program_it_states() {
+    assert_eq!(
+        launched("build --all").0,
+        "true",
+        "the setting's program for `build`"
+    );
+    assert_eq!(launched("make --all").0, "make");
 }

@@ -1,11 +1,11 @@
 //! The task files read into one tree, and every refusal reading them can make.
 //!
-//! **A file is a group, and a key's meaning is where it sits.** `xtask/tasks.toml` is the group the files in `xtask/tasks/` belong to, each a group named after its file. A file's top level holds `what`, its values and its steps and groups, and the root's holds `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run`), a key of another file (`read` and `key`), or what the command line gives (`flag`, or `argument` and its `else`) — or a table of values, each named by its path, `.zed.scripts.pins`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
+//! **A file is a group, and a key's meaning is where it sits.** The top's file is the group every other file belongs to, each a group under the name it is handed with. A file's top level holds `what`, its values and its steps and groups, and the top's holds `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run`), a key of another file (`read` and `key`), or what the command line gives (`flag`, or `argument` and its `else`) — or a table of values, each named by its path, `.app.scripts.check`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
 //!
-//! **A name is the path to where it is declared, written from the top with a leading `.`, and it names one thing.** Each segment is a key, read from the top one projection at a time: a step or a group is its tables, `.compiler.lint.clippy`; a value sits at its file's top, `.compiler.edition`; a tool under the root's `tools`, `.tools.node`, and its version beneath it, `.tools.node.version`; data under the root's `data`, `.data.json`; and a produced file under its step's `produces`, `.compiler.launcher.produces.binary`. So a name reads the same wherever it is written, and says where to find what it names. `requires` names steps and groups, `consumes` produced files, and the braces in a command a variable, a tool, data or a produced file, or, with a `!` where the `.` stands, a value the runner fills ([`BUILT_INS`]). Each resolves as the tree is read, so a name that names nothing, one written without its `.`, or one naming the wrong kind of thing, is refused before anything runs, and so is a command that reads a file its step does not consume, which would run without the edge that orders it.
+//! **A name is the path to where it is declared, written from the top with a leading `.`, and it names one thing.** Each segment is a key, read from the top one projection at a time: a step or a group is its tables, `.app.lint.style`; a value sits at its file's top, `.app.edition`; a tool under the top's `tools`, `.tools.engine`, and its version beneath it, `.tools.engine.version`; data under the top's `data`, `.data.cases`; and a produced file under its step's `produces`, `.app.build.produces.binary`. So a name reads the same wherever it is written, and says where to find what it names. `requires` names steps and groups, `consumes` produced files, and the braces in a command a variable, a tool, data or a produced file, or, with a `!` where the `.` stands, a value the runner fills, one the [`Setting`] states. Each resolves as the tree is read, so a name that names nothing, one written without its `.`, or one naming the wrong kind of thing, is refused before anything runs, and so is a command that reads a file its step does not consume, which would run without the edge that orders it.
 
 use {
-    crate::{Refusal, root},
+    crate::{Refusal, Setting},
     std::{
         collections::{BTreeMap, BTreeSet},
         fs,
@@ -27,20 +27,6 @@ mod layout_tests;
 mod name_tests;
 #[cfg(test)]
 mod tool_tests;
-
-/// The file whose group holds the files in [`DIRECTORY`], from the repository's root.
-const ROOT_FILE: &str = "xtask/tasks.toml";
-
-/// The directory whose files are the top's groups, each named after its file.
-const DIRECTORY: &str = "xtask/tasks";
-
-/// The values the runner fills, which no file declares: each written after a `!` in a brace, `{!host_triple}`, named as Cargo and `rustc` name what it holds.
-const BUILT_INS: [&str; 4] = [
-    "host_triple",
-    "cargo_target_dir",
-    "cargo_home",
-    "rust_sysroot",
-];
 
 /// The keys a step may hold.
 const STEP_KEYS: [&str; 5] = ["what", "requires", "consumes", "produces", "run"];
@@ -66,7 +52,7 @@ pub fn spelled(name: &[String]) -> String {
 /// The task files, read and resolved.
 #[derive(Debug)]
 pub struct Tree {
-    /// Every step, in the order the tree writes them: the root file's own, then each file of [`DIRECTORY`] by name, each in its own order.
+    /// Every step, in the order the tree writes them: the top's own, then each group's file's in the order they were handed over, each in its own order.
     pub steps: Vec<Step>,
     /// Every group by its name, the top's included under the empty name: the steps it holds, at any depth, in order.
     pub groups: BTreeMap<Name, Group>,
@@ -148,7 +134,7 @@ pub struct Produced {
     pub producer: usize,
 }
 
-/// An executable a step names, `{.tools.node}`, kept under `xtask/.artifacts` before a run's first step.
+/// An executable a step names, `{.tools.node}`, kept in the runner's own directory of kept things before a run's first step.
 #[derive(Debug)]
 pub enum Tool {
     /// One fetched itself, from a download of its own on each host.
@@ -186,7 +172,7 @@ pub struct Data {
     pub form: Form,
     /// The digest of the files the kept directory holds, as [`tree_sha256_hex`](crate::tree_sha256_hex) writes it.
     pub sha256: String,
-    /// The crate whose build reads it, by its directory at the repository's root: the data is kept beside it, `<crate>/.artifacts/<name>-<version>`, where its build finds it through its own manifest. `None` where a step's command reads it, and it is kept with the runner's own, `xtask/.artifacts/data`.
+    /// The directory whose build reads it, from the root: the data is kept beside it, in its directory of kept things, `<directory>/<kept>/<name>-<version>`, where its build finds it as it finds everything it keeps. `None` where a step's command reads it, and it is kept with the runner's own, under `data`.
     pub beside: Option<String>,
 }
 
@@ -210,13 +196,15 @@ pub enum Shape {
     Bare,
 }
 
-/// Where a tool is declared: once, at the root's top, where every tool the steps run stands together.
-const TOOLS_AT_THE_ROOT: &str =
-    "`tools` belongs at the top of `xtask/tasks.toml`, where every tool is declared";
+/// Where a tool is declared: once, at the top of the top's file, `top`, where every tool the steps run stands together.
+fn tools_at_the_top(top: &str) -> String {
+    format!("`tools` belongs at the top of `{top}`, where every tool is declared")
+}
 
-/// Where data is declared: at the root's top, beside the tools, whose fetch it shares.
-const DATA_AT_THE_ROOT: &str =
-    "`data` belongs at the top of `xtask/tasks.toml`, where all data is declared";
+/// Where data is declared: at the top of the top's file, `top`, beside the tools, whose fetch it shares.
+fn data_at_the_top(top: &str) -> String {
+    format!("`data` belongs at the top of `{top}`, where all data is declared")
+}
 
 /// The keys a tool fetched itself holds, and those of one shipped in another's download.
 const FETCHED_KEYS: [&str; 4] = ["version", "url", "sha256", "path"];
@@ -280,14 +268,8 @@ pub enum Piece {
 /// What a pair of braces stands for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fill {
-    /// The triple `xtask` was built for, `!host_triple`.
-    HostTriple,
-    /// Cargo's target directory, `!cargo_target_dir`.
-    CargoTargetDir,
-    /// Cargo's home, `!cargo_home`.
-    CargoHome,
-    /// The toolchain's root, as the pinned `rustc` prints it, `!rust_sysroot`.
-    RustSysroot,
+    /// A value the runner fills, `!name`, by its name: one the [`Setting`] states.
+    Filled(String),
     Variable(Name),
     /// A value the command line gives a run.
     Given(Name),
@@ -300,13 +282,10 @@ pub enum Fill {
 }
 
 impl Fill {
-    /// What a task file writes between the braces: a built-in by its `!` name, and any other value by its path from the top.
+    /// What a task file writes between the braces: a value the runner fills by its `!` name, and any other value by its path from the top.
     pub fn written(&self) -> String {
         match self {
-            Fill::HostTriple => "!host_triple".to_string(),
-            Fill::CargoTargetDir => "!cargo_target_dir".to_string(),
-            Fill::CargoHome => "!cargo_home".to_string(),
-            Fill::RustSysroot => "!rust_sysroot".to_string(),
+            Fill::Filled(name) => format!("!{name}"),
             Fill::Variable(name)
             | Fill::Given(name)
             | Fill::Produced(name)
@@ -350,11 +329,13 @@ impl Word {
     }
 }
 
-/// One file as read: its text, as a refusal quotes it, and the name its group takes.
+/// One file as read: its text, as a refusal quotes it, the name its group takes, the setting it is read in, and the top's file's path, as a refusal of what belongs there names it.
 struct File<'a> {
     path: &'a str,
     text: &'a str,
     scope: Name,
+    setting: &'a Setting,
+    top: &'a str,
 }
 
 impl File<'_> {
@@ -387,51 +368,26 @@ enum Kind {
 }
 
 impl Tree {
-    /// The task files of the checkout, read and resolved.
-    pub fn read() -> Result<Self, Refusal> {
-        let read = |path: &str| {
-            fs::read_to_string(root().join(path))
-                .map_err(|error| Refusal::about(path, format!("cannot be read: {error}")))
-        };
-
-        let mut files = vec![(ROOT_FILE.to_string(), read(ROOT_FILE)?)];
-        let directory = root().join(DIRECTORY);
-        let mut names = fs::read_dir(&directory)
-            .map_err(|error| Refusal::about(DIRECTORY, format!("cannot be read: {error}")))?
-            .map(|entry| {
-                entry
-                    .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                    .map_err(|error| Refusal::about(DIRECTORY, format!("cannot be read: {error}")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        // A task file is a `.toml`, and what else stands beside them, as the programs a subject's steps run do, is none of the runner's: a `.toml` that does not parse is still refused where it is read.
-        names.retain(|name| name.ends_with(".toml"));
-        names.sort();
-        for name in names {
-            let path = format!("{DIRECTORY}/{name}");
-            let text = read(&path)?;
-            files.push((path, text));
-        }
-
-        Tree::parse(
-            &files
-                .iter()
-                .map(|(path, text)| (path.as_str(), text.as_str()))
-                .collect::<Vec<_>>(),
-        )
-    }
-
-    /// The tree the files `(path, text)` make: the root file, then the files of [`DIRECTORY`], each a group named after it.
-    pub fn parse(files: &[(&str, &str)]) -> Result<Self, Refusal> {
-        let files = files
-            .iter()
-            .map(|(path, text)| File {
+    /// The tree the task files make, read in `setting`: the top's, `(path, text)`, and each group's under it, `(name, path, text)`, where `path` is what a refusal names the file by.
+    pub fn parse(
+        setting: &Setting,
+        top: (&str, &str),
+        groups: &[(&str, &str, &str)],
+    ) -> Result<Self, Refusal> {
+        let (top_path, top_text) = top;
+        let files = [(None, top_path, top_text)]
+            .into_iter()
+            .chain(
+                groups
+                    .iter()
+                    .map(|&(name, path, text)| (Some(name), path, text)),
+            )
+            .map(|(name, path, text)| File {
                 path,
                 text,
-                scope: match path.strip_prefix(&format!("{DIRECTORY}/")) {
-                    Some(name) => vec![name.trim_end_matches(".toml").to_string()],
-                    None => Vec::new(),
-                },
+                scope: name.into_iter().map(str::to_string).collect(),
+                setting,
+                top: top_path,
             })
             .collect::<Vec<_>>();
         let documents = files
@@ -468,7 +424,7 @@ impl Tree {
                     "what" => description = Some(text_of(file, item, "what")?),
                     "tools" => {
                         if !file.scope.is_empty() {
-                            return Err(file.refuse(span, TOOLS_AT_THE_ROOT.to_string()));
+                            return Err(file.refuse(span, tools_at_the_top(file.top)));
                         }
                         let table = item.as_table_like().ok_or_else(|| {
                             file.refuse(
@@ -512,7 +468,7 @@ impl Tree {
                     }
                     "data" => {
                         if !file.scope.is_empty() {
-                            return Err(file.refuse(span, DATA_AT_THE_ROOT.to_string()));
+                            return Err(file.refuse(span, data_at_the_top(file.top)));
                         }
                         let table = item.as_table_like().ok_or_else(|| {
                             file.refuse(
@@ -1099,7 +1055,7 @@ fn walk<'a>(
                 return Err(file.refuse(
                     span,
                     match key {
-                        "tools" => TOOLS_AT_THE_ROOT.to_string(),
+                        "tools" => tools_at_the_top(file.top),
                         _ if item.is_table() => {
                             format!("`{key}` is a table inside a step, which holds no tables")
                         }
@@ -1452,7 +1408,7 @@ fn data_of(
             if !one {
                 return Err(file.refuse(
                     reader.span(),
-                    format!("`{named}` is no crate: data is kept `beside` the crate whose build reads it, named by its directory at the repository's root"),
+                    format!("`{named}` is no directory at the root: data is kept `beside` the directory whose build reads it, named by its one name at the root"),
                 ));
             }
             Some(named)
@@ -1778,7 +1734,7 @@ fn word_of(
             .find('}')
             .map(|close| open + close)
             .ok_or_else(|| refuse(format!("`{text}` opens a brace it does not close")))?;
-        let fill = fill_of(&rest[open + 1..close], kinds, &refuse)?;
+        let fill = fill_of(file, &rest[open + 1..close], kinds, &refuse)?;
         pieces.push(Piece::Value(fill));
         rest = &rest[close + 1..];
     }
@@ -1806,19 +1762,20 @@ fn word_of(
 
 /// The value braces hold, `written` being what stands between them, in a word or a template alike: a value the runner fills where it opens with `!`, and otherwise the name of a variable, a given value, a tool, data or a produced file, read from the top.
 fn fill_of(
+    file: &File<'_>,
     written: &str,
     kinds: &BTreeMap<Name, Kind>,
     refuse: &dyn Fn(String) -> Refusal,
 ) -> Result<Fill, Refusal> {
     match written.strip_prefix('!') {
-        Some("host_triple") => Ok(Fill::HostTriple),
-        Some("cargo_target_dir") => Ok(Fill::CargoTargetDir),
-        Some("cargo_home") => Ok(Fill::CargoHome),
-        Some("rust_sysroot") => Ok(Fill::RustSysroot),
+        Some(filled) if file.setting.filled.contains_key(filled) => {
+            Ok(Fill::Filled(filled.to_string()))
+        }
         Some(filled) => Err(refuse(format!(
             "`!{filled}` is no value the runner fills, which are {}",
-            BUILT_INS
-                .iter()
+            file.setting
+                .filled
+                .keys()
                 .map(|name| format!("`!{name}`"))
                 .collect::<Vec<_>>()
                 .join(", ")
@@ -1859,7 +1816,7 @@ fn several<'a>(
     }
 }
 
-/// The template `value` names, a file of the tree read from the repository's root, as one string: its text with each value it holds filled, written as the task files write one, `{.path}` or `{!name}` up to the next `}`, and every other brace kept as text, since a template is a file of another language whose braces are its own.
+/// The template `value` names, a file read from the root, as one string: its text with each value it holds filled, written as the task files write one, `{.path}` or `{!name}` up to the next `}`, and every other brace kept as text, since a template is a file of another language whose braces are its own.
 fn template_of(
     file: &File<'_>,
     value: &toml_edit::Value,
@@ -1875,7 +1832,8 @@ fn template_of(
     })?;
     let refuse =
         |message: String| file.refuse(value.span(), format!("the template `{path}`: {message}"));
-    let text = fs::read_to_string(root().join(path)).map_err(|error| refuse(error.to_string()))?;
+    let text = fs::read_to_string(file.setting.root.join(path))
+        .map_err(|error| refuse(error.to_string()))?;
 
     let mut pieces = Vec::new();
     let mut rest = text.as_str();
@@ -1890,7 +1848,7 @@ fn template_of(
             .find('}')
             .map(|close| open + close)
             .ok_or_else(|| refuse("a value opens with no `}` to close it".to_string()))?;
-        let fill = fill_of(&rest[open + 1..close], kinds, &refuse)?;
+        let fill = fill_of(file, &rest[open + 1..close], kinds, &refuse)?;
         if let Some(name) = several(&fill, variables, given) {
             return Err(refuse(format!(
                 "`{}` stands for several words or none, and a template is one string",

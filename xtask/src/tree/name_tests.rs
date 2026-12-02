@@ -1,6 +1,9 @@
 //! Names and values: how a name resolves, what a word may hold, and the order what a step reads puts it in.
 
-use super::{test_support::*, *};
+use {
+    super::{test_support::*, *},
+    crate::test_support::*,
+};
 
 /// A name is the path from the top to where it is declared, a key at a time, so it is spelled alike in its own file and in another, and a variable sits under its file's `variables` and a produced file under its step's `produces`.
 #[test]
@@ -28,12 +31,12 @@ fn a_name_is_the_path_from_the_top_to_its_declaration_in_every_file() {
     }
 }
 
-/// A command is said as its task file writes it, each value between its braces by its path from the top or its built-in name, so a reader of the transcript looks it up where it is written: text around a value stays as it stands.
+/// A command is said as its task file writes it, each value between its braces by its path from the top or the name the runner fills it under, so a reader of the transcript looks it up where it is written: text around a value stays as it stands.
 #[test]
 fn a_word_is_written_back_as_its_task_file_writes_it() {
     let tree = tree(&[(
         "a",
-        "what = \"A\"\nflavor = \"plain\"\n[test]\nwhat = \"Test\"\nrun = [[\"true\", \"--flavor={.a.flavor}\", \"{!host_triple}\"]]\n",
+        "what = \"A\"\nflavor = \"plain\"\n[test]\nwhat = \"Test\"\nrun = [[\"true\", \"--flavor={.a.flavor}\", \"{!platform}\"]]\n",
     )])
     .unwrap();
 
@@ -43,7 +46,7 @@ fn a_word_is_written_back_as_its_task_file_writes_it() {
     };
     assert_eq!(
         words.iter().map(Word::written).collect::<Vec<_>>(),
-        ["true", "--flavor={.a.flavor}", "{!host_triple}"]
+        ["true", "--flavor={.a.flavor}", "{!platform}"]
     );
 }
 
@@ -89,13 +92,11 @@ fn a_table_of_values_names_each_value_by_its_path() {
 /// A name is where it is declared, so two declarations meet only where a file is named after a key of the top: the top's value `x` and the file `x`'s group are both `.x`.
 #[test]
 fn a_name_declared_twice_is_refused() {
-    let refusal = Tree::parse(&[
-        (ROOT_FILE, "what = \"The top\"\nx = \"held\"\n"),
-        (
-            &format!("{DIRECTORY}/x.toml"),
-            "what = \"V\"\n[x]\nwhat = \"X\"\nrun = [[\"true\"]]\n",
-        ),
-    ])
+    let refusal = tree_in(
+        &setting(),
+        "what = \"The top\"\nx = \"held\"\n",
+        &[("x", "what = \"V\"\n[x]\nwhat = \"X\"\nrun = [[\"true\"]]\n")],
+    )
     .unwrap_err();
     assert!(
         refusal.headline.contains("`.x` is declared twice"),
@@ -203,8 +204,7 @@ fn a_value_the_runner_does_not_fill_is_refused_naming_those_it_does() {
     )]);
     assert!(
         refusal.contains("`!host` is no value the runner fills")
-            && refusal
-                .contains("`!host_triple`, `!cargo_target_dir`, `!cargo_home`, `!rust_sysroot`"),
+            && refusal.contains("`!place`, `!platform`"),
         "{refusal}"
     );
 }

@@ -9,7 +9,7 @@ const FILE: &str = "what = \"A\"\n[s]\nrun = [[\"{.tools.nope}\"]]\n";
 fn a_refusal_about_a_place_quotes_its_line_with_a_caret_under_what_is_refused() {
     let start = FILE.find("\"{.tools").unwrap();
     let refusal = Refusal::at(
-        "xtask/tasks/a.toml",
+        "plan/a.toml",
         FILE,
         start..start + "\"{.tools.nope}\"".len(),
         "`.tools.nope` names nothing".to_string(),
@@ -17,18 +17,18 @@ fn a_refusal_about_a_place_quotes_its_line_with_a_caret_under_what_is_refused() 
 
     assert_eq!(
         refusal.rendered(false),
-        "`.tools.nope` names nothing\n│\n│  3 │ run = [[\"{.tools.nope}\"]]\n│    │         ^^^^^^^^^^^^^^^\n│\n└─ [error] xtask/tasks/a.toml:3:9"
+        "`.tools.nope` names nothing\n│\n│  3 │ run = [[\"{.tools.nope}\"]]\n│    │         ^^^^^^^^^^^^^^^\n│\n└─ [error] plan/a.toml:3:9"
     );
 }
 
 // A refusal about a file as a whole names the file and quotes nothing.
 #[test]
 fn a_refusal_about_a_file_names_it_alone() {
-    let refusal = Refusal::about("xtask/tasks/a.toml", "the file is no table".to_string());
+    let refusal = Refusal::about("plan/a.toml", "the file is no table".to_string());
 
     assert_eq!(
         refusal.rendered(false),
-        "the file is no table\n│\n└─ [error] xtask/tasks/a.toml"
+        "the file is no table\n│\n└─ [error] plan/a.toml"
     );
 }
 

@@ -100,7 +100,7 @@ fn a_refusal_marks_its_place_and_closes_on_its_file_line_and_column() {
             "│  4 │ requires = [\".nothing\"]",
             "│    │             ^^^^^^^^^^",
             "│",
-            "└─ [error] xtask/tasks/a.toml:4:13",
+            "└─ [error] plan/a.toml:4:13",
         ]
         .join("\n")
     );

@@ -17,7 +17,7 @@ const CONTENT: &[u8] = b"a pinned file\n";
 
 /// A directory of this test's own under the system's temporary one, empty: nextest runs each test in a process of its own, so the process's id and the test's name keep two apart.
 fn directory(name: &str) -> PathBuf {
-    let directory = env::temp_dir().join(format!("xtask-{}-{name}", process::id()));
+    let directory = env::temp_dir().join(format!("runner-{}-{name}", process::id()));
     let _ = fs::remove_dir_all(&directory);
     fs::create_dir_all(&directory).unwrap();
     directory

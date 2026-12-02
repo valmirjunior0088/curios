@@ -1,21 +1,23 @@
 //! What the reader holds a tool to: a place at the root's top, a download and a digest for each host, a URL ending in what it fetches, and an archive that ships what names it.
 
-use {super::test_support::*, super::*, curios_common::fill};
+use {
+    super::{test_support::*, *},
+    crate::test_support::*,
+    curios_common::fill,
+};
 
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 /// The tree whose root declares the tool `t`, its table holding `table`, and whose file `a` runs it.
 fn with_tool(table: &str) -> Result<Tree, Refusal> {
-    Tree::parse(&[
-        (
-            ROOT_FILE,
-            &fill!("what = \"The top\"\n[tools.t]\n${table}\n", table),
-        ),
-        (
-            "xtask/tasks/a.toml",
+    tree_in(
+        &setting(),
+        &fill!("what = \"The top\"\n[tools.t]\n${table}\n", table),
+        &[(
+            "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"{.tools.t}\", \"go\"]]\n",
-        ),
-    ])
+        )],
+    )
 }
 
 /// What the reader refuses the tree [`with_tool`] makes with.
@@ -141,7 +143,7 @@ fn a_tool_shipped_in_another_names_its_path_there() {
 fn a_tool_outside_the_root_is_refused() {
     assert!(
         refused(&[("a", &format!("what = \"A\"\n[tools.t]\n{}\n", fetched("t")))])
-            .contains("belongs at the top of `xtask/tasks.toml`")
+            .contains(&format!("belongs at the top of `{TOP_PATH}`"))
     );
 }
 
@@ -152,6 +154,6 @@ fn tools_below_a_file_s_top_are_refused() {
             "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"true\"]]\ntools.t = { version = \"1\" }\n"
         )])
-        .contains("belongs at the top of `xtask/tasks.toml`")
+        .contains(&format!("belongs at the top of `{TOP_PATH}`"))
     );
 }

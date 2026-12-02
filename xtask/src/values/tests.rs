@@ -1,16 +1,13 @@
 //! What braces stand for in a run, each from task files of the test's own.
 
-use {super::*, crate::*};
+use {super::*, crate::test_support::*, crate::tree::test_support::*, crate::*};
 
 /// The one step of the file `a`, whose top is `top` and whose step runs `command`, under a top holding nothing of its own.
 fn step(top: &str, command: &str) -> Tree {
-    Tree::parse(&[
-        ("xtask/tasks.toml", "what = \"The top\"\n"),
-        (
-            "xtask/tasks/a.toml",
-            &format!("what = \"A\"\n{top}\n[s]\nwhat = \"S\"\nrun = [{command}]\n"),
-        ),
-    ])
+    tree(&[(
+        "a",
+        &format!("what = \"A\"\n{top}\n[s]\nwhat = \"S\"\nrun = [{command}]\n"),
+    )])
     .unwrap()
 }
 
@@ -29,7 +26,9 @@ fn words(tree: &Tree, given: &[(&str, &str)]) -> Option<Vec<String>> {
         panic!("the step runs a command");
     };
 
-    Values::new(tree, &given).command(command).unwrap()
+    Values::new(&setting(), tree, &given)
+        .command(command)
+        .unwrap()
 }
 
 #[test]
@@ -49,14 +48,11 @@ fn a_string_sits_inside_a_word_beside_text() {
 /// A variable's word may hold what the runner fills, filled where a step reads it, so two steps reading one variable are handed one value. Mutation-checked: with a variable's word read as its text alone, the braces reach the command.
 #[test]
 fn a_variables_word_holds_what_the_runner_fills() {
-    let tree = step(
-        "at = \"--target={!host_triple}\"",
-        "[\"echo\", \"{.a.at}\"]",
-    );
+    let tree = step("at = \"--target={!platform}\"", "[\"echo\", \"{.a.at}\"]");
 
     assert_eq!(
         words(&tree, &[]).unwrap(),
-        ["echo".to_string(), format!("--target={HOST_TRIPLE}")]
+        ["echo", "--target=test-platform"]
     );
 }
 
@@ -128,21 +124,19 @@ fn a_command_whose_printed_list_is_empty_is_not_run() {
 
 #[test]
 fn a_produced_file_is_its_path_from_the_root() {
-    let tree = Tree::parse(&[
-        ("xtask/tasks.toml", "what = \"The top\"\n"),
-        (
-            "xtask/tasks/a.toml",
-            "what = \"A\"\n[s]\nwhat = \"S\"\nproduces = { out = \"some/{!host_triple}.d\" }\nrun = [[\"touch\", \"{.a.s.produces.out}\"]]\n",
-        ),
-    ])
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\n[s]\nwhat = \"S\"\nproduces = { out = \"some/{!platform}.d\" }\nrun = [[\"touch\", \"{.a.s.produces.out}\"]]\n",
+    )])
     .unwrap();
 
     assert_eq!(
         words(&tree, &[]).unwrap(),
         [
             "touch".to_string(),
-            root()
-                .join(format!("some/{HOST_TRIPLE}.d"))
+            setting()
+                .root
+                .join("some/test-platform.d")
                 .to_string_lossy()
                 .into_owned()
         ]
@@ -152,19 +146,16 @@ fn a_produced_file_is_its_path_from_the_root() {
 /// A variable's command is launched as a step's is, so a program it names that is not there is refused, naming the variable and the program.
 #[test]
 fn a_variables_command_naming_a_missing_program_is_refused_naming_both() {
-    let tree = Tree::parse(&[
-        ("xtask/tasks.toml", "what = \"The top\"\n"),
-        (
-            "xtask/tasks/a.toml",
-            "what = \"A\"\nlisted.run = [\"no-such-lister\"]\n[s]\nwhat = \"S\"\nrun = [[\"echo\", \"{.a.listed}\"]]\n",
-        ),
-    ])
+    let tree = tree(&[(
+        "a",
+        "what = \"A\"\nlisted.run = [\"no-such-lister\"]\n[s]\nwhat = \"S\"\nrun = [[\"echo\", \"{.a.listed}\"]]\n",
+    )])
     .unwrap();
     let Instruction::Command { words: command, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
 
-    let refusal = Values::new(&tree, &GivenValues::new())
+    let refusal = Values::new(&setting(), &tree, &GivenValues::new())
         .command(command)
         .unwrap_err();
     assert!(
@@ -176,8 +167,7 @@ fn a_variables_command_naming_a_missing_program_is_refused_naming_both() {
 
 /// The file `contents` makes, in a directory of its own named for `test`, by its absolute path, which a step reads from the root as it stands.
 fn manifest(test: &str, contents: &str) -> std::path::PathBuf {
-    let directory =
-        std::env::temp_dir().join(format!("curios-xtask-{test}-{}", std::process::id()));
+    let directory = std::env::temp_dir().join(format!("runner-{test}-{}", std::process::id()));
     std::fs::create_dir_all(&directory).unwrap();
     let path = directory.join("manifest.toml");
     std::fs::write(&path, contents).unwrap();
@@ -217,7 +207,7 @@ fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
             panic!("the step runs a command");
         };
 
-        Values::new(&tree, &GivenValues::new())
+        Values::new(&setting(), &tree, &GivenValues::new())
             .command(command)
             .unwrap_err()
     };
@@ -236,31 +226,28 @@ fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
     }
 }
 
-// Data stands for the directory it is kept as, under its name and version: with the runner's own where a step's command reads it, and beside the crate its table names where that crate's build does.
+// Data stands for the directory it is kept as, under its name and version: with the runner's own where a step's command reads it, and in the directory of kept things of the directory its table names where that one's build reads it.
 #[test]
 fn data_stands_for_its_kept_directory() {
-    let tree = Tree::parse(&[
-        (
-            "xtask/tasks.toml",
-            "what = \"The top\"\n[data.cases]\nversion = \"abc\"\nurl = \"https://example.invalid/abc.tar.gz\"\npath = \"cases\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\n[data.tables]\nversion = \"7.0\"\nurl = \"https://example.invalid/ucd\"\nfiles = [\"one.txt\"]\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\nbeside = \"some-crate\"\n",
-        ),
-        (
-            "xtask/tasks/a.toml",
+    let tree = tree_in(
+        &setting(),
+        "what = \"The top\"\n[data.cases]\nversion = \"abc\"\nurl = \"https://example.invalid/abc.tar.gz\"\npath = \"cases\"\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\n[data.tables]\nversion = \"7.0\"\nurl = \"https://example.invalid/ucd\"\nfiles = [\"one.txt\"]\nsha256 = \"0000000000000000000000000000000000000000000000000000000000000000\"\nbeside = \"reader\"\n",
+        &[(
+            "a",
             "what = \"A\"\n[s]\nwhat = \"S\"\nrun = [[\"ls\", \"{.data.cases}\", \"{.data.tables}\"]]\n",
-        ),
-    ])
+        )],
+    )
     .unwrap();
+    let root = setting().root;
 
     assert_eq!(
         words(&tree, &[]).unwrap(),
         [
             "ls".to_string(),
-            artifacts()
-                .join("data/cases-abc")
+            root.join("runner/.kept/data/cases-abc")
                 .to_string_lossy()
                 .into_owned(),
-            root()
-                .join("some-crate/.artifacts/tables-7.0")
+            root.join("reader/.kept/tables-7.0")
                 .to_string_lossy()
                 .into_owned()
         ]

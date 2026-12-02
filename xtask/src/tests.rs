@@ -16,8 +16,9 @@ const PROFILE_BUILD: &str = include_str!("../../curios-profile/build.rs");
 const UNICODE_BUILD: &str = include_str!("../../curios-unicode/build.rs");
 const BINARYEN_BUILD: &str = include_str!("../../curios-binaryen/build.rs");
 
+/// The repository's task files, read in its setting.
 fn tree() -> Tree {
-    Tree::read().unwrap()
+    read(&checkout().unwrap()).unwrap()
 }
 
 /// Every word of every command of the steps `group` holds.
@@ -70,7 +71,7 @@ fn tasks_of(workflow: &str) -> Vec<&str> {
 
 /// The steps the task `words` names, as the parser reads it from the command line.
 fn scheduled(tree: &Tree, words: &str) -> Vec<usize> {
-    let matches = command(tree)
+    let matches = command(&checkout().unwrap(), tree)
         .try_get_matches_from(["cargo xtask"].into_iter().chain(words.split(' ')))
         .unwrap_or_else(|error| panic!("cargo xtask {words}\n{error}"));
     let Asked { name, given } = asked(&matches);

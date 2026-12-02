@@ -1,6 +1,6 @@
 //! What the command line a tree reads as accepts, over task files of the tests' own.
 
-use {super::*, crate::tree::test_support::*, crate::*};
+use {super::*, crate::test_support::*, crate::tree::test_support::*, crate::*};
 
 /// A subject holding a group, a step beside it, and a flag one step of the group takes.
 const SUBJECT: (&str, &str) = (
@@ -33,9 +33,31 @@ run = [["true"]]
 fn parsed(words: &[&str]) -> Result<Asked, clap::Error> {
     let tree = tree(&[SUBJECT]).unwrap();
 
-    command(&tree)
-        .try_get_matches_from(["cargo xtask"].into_iter().chain(words.iter().copied()))
+    command(&setting(), &tree)
+        .try_get_matches_from(["run"].into_iter().chain(words.iter().copied()))
         .map(|matches| asked(&matches))
+}
+
+/// The command line is named and versioned as its setting states, in its usage and its version alike. Mutation-checked: with the name or the version written in place of the setting's, this fails.
+#[test]
+fn the_command_line_is_named_and_versioned_as_its_setting_states() {
+    let tree = tree(&[SUBJECT]).unwrap();
+    let setting = Setting {
+        name: "make it".to_string(),
+        version: "7.1.2".to_string(),
+        ..setting()
+    };
+    let mut command = command(&setting, &tree);
+
+    assert_eq!(command.render_version(), "make it 7.1.2\n");
+    assert!(
+        command
+            .render_usage()
+            .to_string()
+            .starts_with("Usage: make it <COMMAND>"),
+        "{}",
+        command.render_usage()
+    );
 }
 
 #[test]
@@ -104,8 +126,8 @@ fn an_argument_stating_no_else_is_required() {
     )])
     .unwrap();
     let parsed = |words: &[&str]| {
-        command(&tree)
-            .try_get_matches_from(["cargo xtask"].into_iter().chain(words.iter().copied()))
+        command(&setting(), &tree)
+            .try_get_matches_from(["run"].into_iter().chain(words.iter().copied()))
             .map(|matches| asked(&matches))
     };
 

@@ -1,24 +1,35 @@
-//! What the suites of the reader, the scheduler and the command line share: task files of a test's own, read under a top holding nothing of its own, so a test holds the runner's rules and no step the repository's files hold.
+//! What the suites of the reader, the scheduler and the command line share: task files of a test's own, read in a setting of the test's own under a top holding nothing of its own, so a test holds the runner's rules and no step a repository's files hold.
 
-use super::*;
+use {super::*, crate::test_support::*};
+
+/// Where a test's top file is read from, as a refusal names it.
+pub const TOP_PATH: &str = "plan.toml";
 
 pub const TOP: &str = "what = \"The top\"\n";
 
-/// The tree the files `(name, text)` of [`DIRECTORY`] make, under a top holding nothing of its own.
-pub fn tree(files: &[(&str, &str)]) -> Result<Tree, Refusal> {
+/// Where a test's group `name` is read from, as a refusal names it.
+pub fn group_path(name: &str) -> String {
+    format!("plan/{name}.toml")
+}
+
+/// The tree the groups `(name, text)` make under the top `top`, read in `setting`.
+pub fn tree_in(setting: &Setting, top: &str, files: &[(&str, &str)]) -> Result<Tree, Refusal> {
     let paths = files
         .iter()
-        .map(|(name, _)| format!("{DIRECTORY}/{name}.toml"))
+        .map(|(name, _)| group_path(name))
         .collect::<Vec<_>>();
-    let mut all = vec![(ROOT_FILE, TOP)];
-    all.extend(
-        paths
-            .iter()
-            .map(String::as_str)
-            .zip(files.iter().map(|(_, text)| *text)),
-    );
+    let groups = files
+        .iter()
+        .zip(&paths)
+        .map(|((name, text), path)| (*name, path.as_str(), *text))
+        .collect::<Vec<_>>();
 
-    Tree::parse(&all)
+    Tree::parse(setting, (TOP_PATH, top), &groups)
+}
+
+/// The tree the groups `(name, text)` make, under a top holding nothing of its own, read in a setting rooted nowhere.
+pub fn tree(files: &[(&str, &str)]) -> Result<Tree, Refusal> {
+    tree_in(&setting(), TOP, files)
 }
 
 /// The message the reader refuses the files with.

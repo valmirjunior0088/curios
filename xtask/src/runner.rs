@@ -6,8 +6,8 @@
 
 use {
     crate::{
-        GivenValues, Instruction, Name, Tree, Values, Word, concluded, directories, ending, fetch,
-        launch, launch_in, root, say_apart, schedule, spelled,
+        GivenValues, Instruction, Name, Setting, Tree, Values, Word, concluded, directories,
+        ending, fetch, launch, launch_in, say_apart, schedule, spelled,
     },
     std::{env, fs, path::PathBuf, time::Instant},
 };
@@ -15,11 +15,16 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// Run `asked` and what it runs after, as `given` narrows it, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal where a tool the steps name could not be had and nothing ran.
-pub fn perform(tree: &Tree, asked: &Name, given: &GivenValues) -> Result<bool, String> {
-    let values = Values::new(tree, given);
+/// Run `asked` of `tree`, read in `setting`, and what it runs after, as `given` narrows it, and close each step with a line naming it, `` === `<step>`: ✓ 58.7s ``, how it ended and in how long, or that it was not run and which step before it did not pass: whether every step passed, and a refusal where a tool the steps name could not be had and nothing ran.
+pub fn perform(
+    setting: &Setting,
+    tree: &Tree,
+    asked: &Name,
+    given: &GivenValues,
+) -> Result<bool, String> {
+    let values = Values::new(setting, tree, given);
     let scheduled = schedule(tree, asked, given);
-    fetch(tree, &values, &scheduled)?;
+    fetch(setting, tree, &values, &scheduled)?;
     let mut failed = Vec::new();
     let mut unrun = Vec::new();
 
@@ -42,7 +47,7 @@ pub fn perform(tree: &Tree, asked: &Name, given: &GivenValues) -> Result<bool, S
         }
 
         let started = Instant::now();
-        let outcome = run(tree, &values, step);
+        let outcome = run(setting, tree, &values, step);
         let took = started.elapsed();
 
         if let Err(message) = &outcome {
@@ -55,18 +60,22 @@ pub fn perform(tree: &Tree, asked: &Name, given: &GivenValues) -> Result<bool, S
     Ok(failed.is_empty() && unrun.is_empty())
 }
 
-/// The directory an instruction stands in: its `in`, read from the repository's root, or the root where it states none.
-fn placed(values: &Values<'_>, directory: Option<&Word>) -> Result<PathBuf, String> {
+/// The directory an instruction stands in: its `in`, read from the setting's root, or the root where it states none.
+fn placed(
+    setting: &Setting,
+    values: &Values<'_>,
+    directory: Option<&Word>,
+) -> Result<PathBuf, String> {
     Ok(match directory {
-        Some(directory) => root().join(values.text(directory)?),
-        None => root().to_path_buf(),
+        Some(directory) => setting.root.join(values.text(directory)?),
+        None => setting.root.clone(),
     })
 }
 
 /// Run one step's instructions in order — each command launched, each write's file written whole, its directory made where it is not, each check judged — then hold the step to what it produces.
-fn run(tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
+fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
     // Each tool the step names that ships beside others, found first by every launch the step makes, its own nested ones included.
-    let found = directories(tree, step);
+    let found = directories(setting, tree, step);
     let path = match found.is_empty() {
         true => None,
         false => Some(
@@ -88,7 +97,7 @@ fn run(tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
                 contents,
                 directory,
             } => {
-                let path = placed(values, directory.as_ref())?.join(values.text(path)?);
+                let path = placed(setting, values, directory.as_ref())?.join(values.text(path)?);
                 let failed = |error: std::io::Error| format!("{}: {error}", path.display());
                 if let Some(parent) = path.parent() {
                     fs::create_dir_all(parent).map_err(failed)?;
@@ -100,7 +109,7 @@ fn run(tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
         let Some(words) = values.command(command)? else {
             continue;
         };
-        let mut launched = launch(&words)?;
+        let mut launched = launch(setting, &words)?;
         if let Some(path) = &path {
             launched.command.env("PATH", path);
         }
@@ -112,7 +121,7 @@ fn run(tree: &Tree, values: &Values<'_>, step: usize) -> Result<(), String> {
         // A command run elsewhere than the root says where, beside the command and no part of it.
         let within = directory.as_ref().map(|directory| directory.written());
         launch_in(
-            &placed(values, directory.as_ref())?,
+            &placed(setting, values, directory.as_ref())?,
             launched,
             within.as_deref(),
             &written,

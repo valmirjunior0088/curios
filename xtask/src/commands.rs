@@ -3,7 +3,7 @@
 //! **A verb names how a program is reached.** [`launch_in`] runs a command's words from a directory, and is how the runner performs a step's commands, echoing its command line before it runs, so the terminal reads as a transcript of the work; [`ask`] and [`ask_launched`] run a program for what it prints, and echo nothing.
 
 use {
-    crate::{Launch, root},
+    crate::Launch,
     std::{
         path::Path,
         process::{Command, Stdio},
@@ -24,10 +24,10 @@ enum Output {
 /// Whether a row has been said in this run, so every row after the first stands apart from the output above it.
 static SAID: AtomicBool = AtomicBool::new(false);
 
-/// The mark of a piece of work that passed, on the line that closes it: the one `curios test` prints for a test that passed (`curios/src/report/tree.rs`), so the two transcripts read alike.
+/// The mark of a piece of work that passed, on the line that closes it.
 const PASSED: &str = "✓";
 
-/// The mark of a piece of work that did not pass, as `curios test` marks a test that did not.
+/// The mark of a piece of work that did not pass.
 const UNPASSED: &str = "✗";
 
 /// How a piece of work ended and in how long, as the line closing it says it: `✓ 0.4s`.
@@ -58,7 +58,7 @@ pub fn closer(directory: Option<&str>, command: &str, ending: &str) -> String {
     format!("»»» {}: {ending}", drawn(directory, command))
 }
 
-/// The row a step ends on, drawn apart from a command's: `===`, the step's name as `cargo xtask` takes it, and its [`ending`], or that it was not run.
+/// The row a step ends on, drawn apart from a command's: `===`, the step's name as the command line takes it, and its [`ending`], or that it was not run.
 pub fn concluded(step: &str, ending: &str) -> String {
     format!("=== `{step}`: {ending}")
 }
@@ -136,17 +136,17 @@ pub fn launch_in(
     ran
 }
 
-/// What `launched` prints, asked from the root as [`ask`] asks.
-pub fn ask_launched(launched: Launch) -> Result<String, String> {
+/// What `launched` prints, asked from `directory` as [`ask`] asks.
+pub fn ask_launched(directory: &Path, launched: Launch) -> Result<String, String> {
     let Launch { command, arguments } = launched;
     let arguments = arguments.iter().map(String::as_str).collect::<Vec<_>>();
 
-    execute(root(), command, &arguments, Output::Captured)
+    execute(directory, command, &arguments, Output::Captured)
 }
 
-/// What a command printed, for a caller that is asking rather than doing.
+/// What a command printed, run from `directory`, for a caller that is asking rather than doing.
 ///
 /// A question's answer is the program's to read, so nothing is echoed and nothing reaches the terminal unless the command writes to stderr — which a failing one does, in its own words. The step verbs above are the other half: their output is the user's, and streaming it live is the whole point of them.
-pub fn ask(command: Command, arguments: &[&str]) -> Result<String, String> {
-    execute(root(), command, arguments, Output::Captured)
+pub fn ask(directory: &Path, command: Command, arguments: &[&str]) -> Result<String, String> {
+    execute(directory, command, arguments, Output::Captured)
 }

@@ -20,7 +20,7 @@ use {
 
 /// A file a run pins: what it is, where it is published, the digest it must have, and where a run looks for a copy before it downloads one.
 pub struct Download<'a> {
-    /// What the file is, as the instructions a failure prints name it: "the Binaryen source needed to build curios-binaryen".
+    /// What the file is, as the instructions a failure prints name it: "the source a build needs".
     pub what: &'a str,
     /// Where the file is published, at the version the task files pin.
     pub url: &'a str,
