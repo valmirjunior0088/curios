@@ -129,7 +129,7 @@ fn any_metavar_visits_a_shared_subterm_once() {
 
 #[test]
 fn deep_terms_are_searched_without_native_recursion() {
-    // The shape neither prune stops: `has_metavar` is set on every ancestor of a hole, so a spine this tall is descended in full. Descended natively, at five debug frames per link, either walk would die as a bare `SIGSEGV` — *below* the depth at which the reduction budget refuses. A regression here is a stack overflow rather than a failure.
+    // The shape neither prune stops: `has_metavar` is set on every ancestor of a hole, so a spine this tall is descended in full. Descended natively, a frame or more to each of its hundred thousand links, either walk would die as a bare `SIGSEGV` — *below* the depth at which the reduction budget refuses. A regression here is a stack overflow rather than a failure.
     let argument = Term::free_var(&Free::local(0, None));
     let mut term = Term::hole(1);
     for _ in 0..DEEP {

@@ -106,7 +106,7 @@ impl Cost {
     ///
     /// This is the row that brings *depth* inside the contract. `curios_common::recurse` grows the native stack rather than aborting, and nothing else bounds total depth, so a data-shaped walk takes real memory the transition counter never observed — one unit per level is already spent, and what this adds is a price commensurate with the stack that level takes.
     ///
-    /// See `FRAME_UNITS` for the measurement and for which of the two figures it is.
+    /// See `FRAME_UNITS` for the readings behind the figure and what it is of them.
     pub const FRAME: Self = Self::of(FRAME_UNITS, Category::Depth);
 
     const fn of(units: u64, category: Category) -> Self {
@@ -196,18 +196,18 @@ const fn units_of(value: u64, divisor: u64) -> u64 {
     value.div_ceil(divisor)
 }
 
-/// The measured native frame of one guarded reduction level, rounded up to a power of two.
+/// The native frame of one guarded reduction level, as one nominal figure, a power of two.
 ///
-/// **Measured, not guessed.** Taken on `aarch64-apple-darwin` by instrumenting `Certifier::spend` to record the address of a stack local, reducing a right-nested `Nat/add` chain at depths 100, 200, 400 and 800, and taking the median descent between consecutive observations inside one stack segment — the min/max span is useless here, because `recurse` moves the walk onto a fresh 32 MiB segment and the addresses stop being comparable across the jump. Every depth reported the same figure to the byte:
+/// **Read, not guessed, and no bound on any one level.** Two readings stand behind it. On `x86_64-unknown-linux-gnu`, at `06a6f6242` and under the one optimized profile every build uses, a level's frame is one of two sizes: 4 000 bytes at two levels of every three and 17 536 at the third. On `aarch64-apple-darwin`, before the profiles were one and at a commit nobody recorded, every level of a release build read the same figure to the byte.
 ///
-/// | Profile | Bytes per level | Units |
+/// | Target | Bytes per level | Units |
 /// | --- | --- | --- |
-/// | release | 7 264 | 908 |
-/// | debug | 97 200 | 12 150 |
+/// | `x86_64-unknown-linux-gnu` | 4 000, 4 000 and 17 536: 8 512 on average | 1 064 on average |
+/// | `aarch64-apple-darwin` | 7 264 | 908 |
 ///
-/// **The release figure is the one charged**, rounded up to 1024, and the debug figure is recorded rather than used. A charge has to be a property of the program rather than of the build that checked it — the same reason the unit is target-independent — and release is the compiler that ships. What the divergence means in practice is that a debug build takes about thirteen times the stack this charges for, which `recurse` absorbs by growing rather than aborting.
+/// **The charge is 1024 units, near the mean of what was read and under the largest.** A charge has to be a property of the program rather than of the machine or the build that checked it — the same reason the unit is target-independent — so it is one nominal frame and neither target's. What it buys is that depth is bounded by the budget. What a depth takes in stack is its levels' own frames, which `recurse` meets by growing rather than aborting, so a level larger than its charge overflows nothing.
 ///
-/// **It is a recipe rather than a probe, and that is a deliberate exception.** Retaking it needs six lines of temporary instrumentation inside `Certifier::spend`, and leaving those in the product to keep a probe reproducible would put a measurement hook on the hottest path in the trusted base. The recipe above is complete enough to retype in a few minutes.
+/// **It is a recipe rather than a probe, and that is a deliberate exception.** Retaking it needs a few lines of temporary instrumentation, the address of a stack local recorded where a level is entered (`Certifier::enter_level`), and leaving those in the product to keep a probe reproducible would put a measurement hook on the hottest path in the trusted base. The program is an open recursion, which nests one level a step: `count(n + D)` held to `count(n) + D` by `refl`, for `count` answering `count(k) + 1` at `k + 1`, at `D` of 100, 200, 400 and 800. A closed recursion nests none, the closed machine running it, and neither does a chain of sums, which the fold flattens. What is read is each descent between consecutive observations inside one stack segment — the span from first to last is useless, because `recurse` moves the walk onto a fresh 32 MiB segment and the addresses stop being comparable across the jump — and at every depth the descents are the two figures above and no other.
 const FRAME_UNITS: u64 = 1024;
 
 impl Default for Cost {

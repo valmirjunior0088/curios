@@ -6,7 +6,7 @@
 
 /// Native-stack headroom to keep in reserve before growing.
 ///
-/// The *trigger*, not a cap: when less than this remains, the next [`recurse`] allocates a fresh segment. It must exceed the deepest single frame any guarded walk can push, since the check happens between frames and not inside one. The deepest level measured is a guarded reduction level in a debug build, whose protocol and figure are `curios-core`'s `FRAME_UNITS`; this clears it about forty times over.
+/// The *trigger*, not a cap: when less than this remains, the next [`recurse`] allocates a fresh segment. It must exceed the deepest single frame any guarded walk can push, since the check happens between frames and not inside one. The deepest level read is a guarded reduction level, whose recipe and figures are `curios-core`'s `FRAME_UNITS`: 17 536 bytes at the most, which this clears about two hundred and forty times over.
 const RED_ZONE: usize = 4 * 1024 * 1024;
 
 /// How much stack to take when the reserve runs low.

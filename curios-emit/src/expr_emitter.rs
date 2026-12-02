@@ -299,7 +299,7 @@ impl<'a, 'b> ExprEmitter<'a, 'b> {
 
     /// Emit one region after `code`: its bindings, then its blocks laid out as a structured nesting of `loop`, forward `block`, and localized-dispatcher scopes derived from the region's control-flow analysis ([`region_layout`]). Enters a frame, holding `code` and then the region's own, that the caller is responsible for leaving.
     ///
-    /// Guarded at the entry, as every data-shaped walk is: regions nest once per layout block, and a debug frame of this walk runs to tens of kilobytes, which would put a mutually recursive dictionary group's knot past a test thread's stack at eight levels.
+    /// Guarded at the entry, as every data-shaped walk is: regions nest once per layout block, as deep as a program's control flow nests them, a depth the program sets and no stack is sized for.
     fn emit_region(
         &mut self,
         code: Vec<curios_wasm::Instr>,
