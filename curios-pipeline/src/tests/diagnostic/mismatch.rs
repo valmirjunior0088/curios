@@ -1,6 +1,6 @@
 //! How a mismatch and a goal are spelled: universe instances withheld, implicit parameters marked, the place a refusal points at, and a name offered for one unbound.
 
-use crate::tests::test_support::*;
+use {crate::tests::test_support::*, curios_common::fill};
 
 #[test]
 fn a_proposition_where_a_proof_belongs_is_named_and_its_metavariables_are_not_numbered() {
@@ -360,6 +360,37 @@ fn goal_types_spell_negated_equality_as_neq() {
     assert!(error.contains("└─ [goal]"), "unexpected error: {error}");
     assert!(error.contains("1 != 2"), "unexpected error: {error}");
     assert!(!error.contains("witness"), "unexpected error: {error}");
+}
+
+// A report writes a float's comparison by the operator its reader writes, as it writes every other carrier's: `==`, `<` and `<=` are `Flt`'s `Eql` and `Cmp`, `a > b` and `a >= b` are `b < a` and `b <= a`, and a `!=` is the negation of an `==`, which the report folds back. Named instead, as `Flt/eql(a, b)`, each would be a form its reader did not write where the operator is theirs to write, and a `!=` would be shown as the `Bool/xor` it elaborates to.
+#[test]
+fn a_float_comparison_is_written_by_its_operator() {
+    let otherwise = [
+        ("a == b", "a == b"),
+        ("a != b", "a != b"),
+        ("a < b", "a < b"),
+        ("a <= b", "a <= b"),
+        ("a > b", "b < a"),
+        ("a >= b", "b <= a"),
+    ]
+    .into_iter()
+    .filter_map(|(written, shown)| {
+        let source = fill!(
+            r#"
+            use /std/{Flt, Eq};
+            let claim(a: Flt, b: Flt) -> Eq()(${written}, true) => Eq/refl();
+            /std/Io/pure(())
+            "#,
+            written,
+        );
+        let error = compile(&source).map(|_| ()).unwrap_err();
+
+        (!error.contains(&format!("({shown}, true)`")))
+            .then(|| format!("`{written}` is not shown as `{shown}`:\n{error}"))
+    })
+    .collect::<Vec<_>>();
+
+    assert!(otherwise.is_empty(), "{}", otherwise.join("\n"));
 }
 
 #[test]

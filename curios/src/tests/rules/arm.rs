@@ -239,7 +239,7 @@ fn a_false_float_comparison_arm_learns_no_mirror() {
     ])
     .by_elaborator_in(
         "/mirror",
-        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(Flt/le(b, a))"),
+        |error| matches!(error, Error::TypeMismatch { expected, .. } if pinned(expected) == "/sys/Bool/Holds(b <= a)"),
     );
 }
 
