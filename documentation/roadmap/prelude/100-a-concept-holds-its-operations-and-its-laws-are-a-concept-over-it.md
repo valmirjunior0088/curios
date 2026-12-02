@@ -1,22 +1,17 @@
 # A concept holds its operations, and its laws are a concept over it
 
-`==` and `<` answer wherever a type states its comparison, IEEE's at `Flt` among them, and what a proof, a sort or a map rests on is asked of the types that proved it. A type takes an operator by writing the operation alone, where Rust's `PartialEq` and `PartialOrd` put it, and the laws are a proposition about that dictionary, proved where its witness is declared, so what Rust's `Eq` and `Ord` promise is checked. The laws are stated over the dictionary they are about, which [a concept may take as a parameter](../../design/surface/concepts-resolve-with-global-coherence.md), and hold no copy of it. Its stages are ready, taken in order.
+`==` and `<` answer wherever a type states its comparison, IEEE's at `Flt` among them, and what a proof, a sort or a map rests on is asked of the types that proved it. A type takes an operator by writing the operation alone, where Rust's `PartialEq` and `PartialOrd` put it, and the laws are a proposition about that dictionary, proved where its witness is declared, so what Rust's `Eq` and `Ord` promise is checked. The laws are stated over the dictionary they are about, which [a concept may take as a parameter](../../design/surface/concepts-resolve-with-global-coherence.md), and hold no copy of it. Its last stage is ready.
 
 ## What is missing today
 
-- `Ord` holds `ord`, `lt` and `le` beside its laws `flips`, `trans`, `eq`, `is_lt` and `is_le` (`curios-prelude-build/std/ops/Ord.crs`), and takes `Eql/Lawful` beside `Eql`, so a witness is its operations with their proofs, at a type with the laws of its `==`, or it is refused: `satisfy Ord(Task)` writing the three operations of an order by one field is a `method count mismatch`, ``missing: `flips`, `trans`, `eq`, `is_lt`, `is_le` ``.
-- A type whose order cannot prove them has no `<` and names a function: `Flt` its `Flt/lt` and `Flt/le`, and an order by one field, whose tie is no equation, a comparator handed to `List/sort_by`. A type whose proofs are yet to be written has none until they are.
-- `Flt` and `/std/Flt/internal/Dyadic`, whose `eql` holds two representations of one number equal, have no witness of `Eql`, which asks for no law, and each names its `eql`.
-- `Ord` does two jobs: `<` and `<=` call `lt` and `le`, and `ord` answers one of three at every pair, which no operator calls. IEEE's comparisons have the first and not the second, so holding both keeps `<` from `Flt`.
+- `Flt` has no witness of `Eql` or `Cmp`, so `==` and `<` refuse a float, and it names IEEE's comparisons instead: `Flt/eql`, `Flt/neq`, `Flt/lt`, `Flt/le`, `Flt/gt` and `Flt/ge`.
+- `/std/Flt/internal/Dyadic`, whose `eql` holds two representations of one number equal, has no witness of `Eql`, which asks for no law, and names its `eql`.
 
 ## Known
 
-- `/std` declares 33 witnesses of `Ord`, 12 of them derived, and 30 of `Hash/Key`, 12 derived, each proving its laws. It calls `Ord/ord` 490 times, 437 of them in `curios-prelude-build/std/tuple.crs`.
-- What reads an order's laws: the derivation, which writes each beside its method (`curios-elab/src/derive.rs`, over `OrdLaws`); `Hash/Key`, whose `mono` is stated over `Ord/ord` and whose lemmas read `Ord/eq` and `Ord/refl`; and the theorems of `List/sort`, `Map` and `Set`. `is_lt` and `is_le` are read by the witnesses that forward them alone, `Char`'s, `Byte`'s and `Str/At`'s.
-- A law's call has two witness slots, the dictionary's and then the laws', where a method's has one. `witness_call` (`curios-elab/src/derive.rs`) leaves to resolution each slot the concept's record has ahead of its goal; `lemma_call` beside it, which applies a lemma of `/std` over an order, writes one.
-- A derived `Ord` writes its laws beside the methods it wrote, so the two agree. Apart, a derived law is of the operation resolved at its key, which may be written by hand. A derived `Eql/Lawful` and a derived `Hash/Key` meet this already: each compares what it resolves with what a derivation writes, and is refused naming the one that departs (`computes_otherwise`).
-- Shown on replicas of the concepts below: the laws of a container are found two levels down; an order and its operators over a container, and over a recursive type nested in one, are one group with laws of their own; a key bundles an order and its laws, from which both laws are read; an order by one field has its operator, is refused where its laws are asked for and cannot prove its tie; and the laws of one dictionary are refused of another.
-- A group of two witnesses, one the other's superclass and its method read off the other's at its own key, descends, the slot storing its member ([Totality of the erased program](../../design/soundness/totality-of-the-erased-program.md)), so a law that the one is read off the other is proved: over a structure, over a container under a premise, and over a recursive type and one nested through the container, by either witness's method (`curios`'s `tests::rules::totality_stored_witness`). A derived `Cmp` reads `Ord/ord` so.
+- `Flt`'s six comparisons are `/sys`'s, re-exported by `curios-prelude-build/std/Flt.crs`, beside `Flt/ord`, a total order, and `Flt/identical`, which compares bit patterns. `Flt/neq` is called four times, in `Flt/rounded.crs`, `Flt/signals.crs` and `Flt/Env.crs`.
+- `Dyadic`'s `eql` is `curios-prelude-build/std/Flt/internal/Dyadic.crs`'s.
+- `Eql` asks for `eql` alone and `Cmp` for `lt` and `le` alone, each proving nothing; `Ord` stands above both, and its laws and `Eql`'s are concepts of their own, `Ord/Lawful` and `Eql/Lawful`.
 
 ## Decided
 
@@ -54,15 +49,10 @@ concept Hash/Key(K): Type                { use Hash(K), use Ord(K), use Ord/Lawf
 - **Asking for the laws wherever a theorem about a function takes them**, so that a lemma added about `List/contains` changes its signature. **Asking for what the body reads and no more**, as [Lean's `TreeMap`](https://lean-lang.org/doc/api/Std/Data/TreeMap/Lemmas.html) leaves its laws to most of its lemmas: a sort of what has no order answers a list in none. Rust draws the line drawn here: [`contains`](https://doc.rust-lang.org/std/primitive.slice.html) asks for `PartialEq` and `sort` for `Ord`, its order unspecified where that is not total.
 - **`Monad/Lawful` and `Monad/Lift/Lawful` here**: no theorem reads either, and declaring them later changes neither concept ([Sequencing and embedding state their laws](307-sequencing-and-embedding-state-their-laws.md)).
 
-## What it takes back
-
-- `3141286d1` folded `Cmp` into `Ord`, and [Syntax forms are closed, semantics extend by witness](../../design/surface/syntax-forms-are-closed-semantics-extend-by-witness.md) rejects a comparison concept beneath `Ord` for three reasons. That no derivation writes its witness ends with the third stage, and a `<=` with no law at `Flt` is what is now wanted. The third stands: an ordered type that proves its laws takes five witnesses, where it takes two today.
-
 ## Stages
 
 Each lands alone, `/std` building and its tests passing between them.
 
-3. **`Cmp` stands beneath `Ord`, and `Ord`'s laws are `Ord/Lawful`.** The operators' rows read `Cmp`, `Cmp` and `Ord/Lawful` derive, the laws of the `Cmp` and the `Ord` their key resolves, `Ord` drops `Eql/Lawful`, which `Ord/Lawful` holds, `Hash/Key` takes `Ord/Lawful` as its superclass with its derivation proving `mono` over a derived one, and `List/sort` asks for the laws. Check: `/std` builds; a derived `Cmp` and `Ord` in one group have their laws derived, at a structure, at a type with a constructor of one payload and at one nested through a container, and are refused naming the one that departs; the laws of one order are refused of another; an `Ord(Task)` by one field elaborates with its `Cmp` and its `<` runs, while `List/sort` at it is refused for want of `Ord/Lawful(Task)` and `Map(Task, V)` for want of `Hash/Key(Task)`.
 4. **`Flt` and `Dyadic` take their operators.** `Flt` takes `Eql` and `Cmp`, and `Dyadic` `Eql`; a named comparison the operator replaces goes, or stays by a reason its documentation states, as does each comparison by bit pattern, `Toml`'s among them. A float stays no pattern, since a pattern tests a value's identity and IEEE's `==` does not, which is the reason now stated. Check: `a > b` runs at `Flt` as IEEE's, a NaN on either side and the two zeros among its cases; a struct holding a float derives `Eql`, and its laws are refused for want of `Eql/Lawful(Flt)`; and `List/sort` at `Flt` and `<` at a list of floats are each refused for want of `Ord(Flt)`.
 
 ## Verification and retirement
