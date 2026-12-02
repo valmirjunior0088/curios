@@ -539,6 +539,39 @@ fn an_update_past_the_end_of_a_run_is_stuck() {
     }
 }
 
+/// **A part of unknown length is never counted as empty.** `set([1] ++ xs ++ [2], 1, x)` steps past the `[1]` it measures and is the rest's update at the distance left, `[1] ++ set(xs ++ [2], 0, x)`, whatever `xs` holds; read as empty, `xs` would put index 1 on the `2`, writing `[1] ++ xs ++ [x]`, which is the value only where `xs` is empty.
+#[test]
+fn an_update_past_a_part_of_unknown_length_is_the_rests() {
+    let elem = symbol(1000, "T");
+    let xs = symbol(0, "xs");
+    let concat = |parts: Vec<Term>| {
+        Term::intrinsic(Intrinsic::ListConcat {
+            element: elem.clone(),
+            operands: parts,
+        })
+    };
+    let set = |list: Term, index: u32| {
+        Term::intrinsic(Intrinsic::list_set(
+            elem.clone(),
+            list,
+            lit(index),
+            symbol(77, "x"),
+            qed(),
+        ))
+    };
+
+    assert_eq!(
+        fold(set(
+            concat(vec![list_of(&[1]), xs.clone(), list_of(&[2])]),
+            1
+        )),
+        fold(concat(vec![
+            list_of(&[1]),
+            set(concat(vec![xs, list_of(&[2])]), 0),
+        ])),
+    );
+}
+
 /// **On symbolic seams an update narrows where a read does, and only there.** At the seam before a last operand of one element it replaces that operand, and inside the last operand it is that operand's update at the distance left. The control is an index inside an earlier operand, which declines: the later operands' lengths would stand in the narrowed bound, which no proof in hand states.
 #[test]
 fn an_update_on_a_symbolic_seam_narrows_as_a_read_does() {

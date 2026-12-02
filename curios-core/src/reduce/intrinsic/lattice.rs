@@ -8,9 +8,9 @@
 
 use {
     super::{Asked, compare_int, compare_nat, operand_bound},
-    crate::{Cost, Extremum, ReduceError, Reducer, Subterm, Term},
+    crate::{Cost, Extremum, Offset, ReduceError, Reducer, Subterm, Term},
     curios_algebra::{Carrier, Comparison, Kept, Lattice},
-    curios_num::Integer,
+    curios_num::{Integer, Natural},
 };
 
 /// What the carrier's plain comparison decides of two terms.
@@ -68,15 +68,27 @@ pub fn reduce_extremum(
         return Ok(Term::unwrap_or_clone(only.clone()));
     }
 
-    let parts = kept
-        .iter()
-        .map(|leaf| extremum.offset(leaf))
-        .collect::<Vec<_>>();
+    match extremum.carrier {
+        Carrier::Natural => stood::<Natural>(reducer, extremum, kept, dropped, [left, right]),
+        _ => stood::<Integer>(reducer, extremum, kept, dropped, [left, right]),
+    }
+}
+
+/// The tree `kept`, two leaves or more none of which answers for another, with the least literal offset they share stood outside it at the carrier's own type ([`Offset`]): each leaf less that offset, which none is below, the tree of them, and the offset added back. Where no leaf was `dropped` and the leaves share no offset, the node as it was written, over its reduced `operands`.
+fn stood<O: Offset>(
+    reducer: &mut impl Reducer,
+    extremum: Extremum,
+    kept: Vec<Term>,
+    dropped: bool,
+    [left, right]: [Term; 2],
+) -> Result<Subterm, ReduceError> {
+    let parts = kept.iter().map(O::read).collect::<Vec<_>>();
     let least = parts
         .iter()
-        .map(|(offset, _)| offset.clone())
+        .map(|(offset, _)| offset)
         .min()
-        .unwrap_or_else(|| Integer::from(0i32));
+        .expect("a node has two operands, so at least two leaves stand")
+        .clone();
     if !dropped && least.is_zero() {
         return Ok(Subterm::Intrinsic(extremum.node(left, right)));
     }
@@ -84,10 +96,10 @@ pub fn reduce_extremum(
     reducer.spend(Cost::term(2).saturating_mul(kept.len() as u64))?;
     let tree = parts
         .into_iter()
-        .map(|(offset, rest)| extremum.offset_by(rest, &(offset - least.clone())))
+        .map(|(offset, rest)| O::put(rest, &offset.less(&least)))
         .reduce(|tree, leaf| Term::intrinsic(extremum.node(tree, leaf)))
         .expect("a node has two operands, so at least two leaves stood before one was dropped");
-    Ok(Term::unwrap_or_clone(extremum.offset_by(tree, &least)))
+    Ok(Term::unwrap_or_clone(O::put(tree, &least)))
 }
 
 /// The literal two literal operands fold to, charged by their sizes as every closed fold is.

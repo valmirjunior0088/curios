@@ -76,6 +76,7 @@ pub use int::{int_has_stuck_product, int_normalize, int_same, int_stuck_product}
 
 mod lattice;
 pub use lattice::Extremum;
+use lattice::*;
 
 mod universe;
 pub use universe::{

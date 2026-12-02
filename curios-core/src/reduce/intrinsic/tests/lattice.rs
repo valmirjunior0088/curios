@@ -104,3 +104,24 @@ fn a_leaf_another_answers_for_is_dropped_wherever_it_stands() {
         nat_max(z, sum),
     );
 }
+
+// The least floor a tree's leaves share stands outside it, at `Nat`'s own offsets: `min(x + 3, y + 5)` is `min(x, y + 2) + 3`, each leaf less the least, which none is below, and `max(min(x, y) + 4, z + 6)` is `max(min(x, y), z + 2) + 4`, a leaf that is a node of the other operation carrying its floor as any leaf does.
+//
+// Mutation-checked: a fold that puts each leaf back with its own floor writes `min(x + 3, y + 5) + 3`.
+#[test]
+fn the_least_floor_the_leaves_share_stands_outside_the_tree() {
+    let (x, y, z) = (sym(0, "x"), sym(1, "y"), sym(2, "z"));
+    let plus = |floor: u32, term: Term| Nat::rebuild(floor.into(), term);
+
+    assert_eq!(
+        fold(nat_min(plus(3, x.clone()), plus(5, y.clone()))),
+        plus(3, nat_min(x.clone(), plus(2, y.clone()))),
+    );
+    assert_eq!(
+        fold(nat_max(
+            plus(4, nat_min(x.clone(), y.clone())),
+            plus(6, z.clone())
+        )),
+        plus(4, nat_max(nat_min(x, y), plus(2, z))),
+    );
+}

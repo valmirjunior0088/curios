@@ -338,7 +338,7 @@ impl FreeMonoid {
 
     /// The operand of a juxtaposition that holds the generator at `start`, with every operand kept, for a located operation that rewrites that one alone — or `None` where neither of [`FreeMonoid::window`]'s strategies reaches it.
     ///
-    /// **The same two strategies, so an update lands wherever a read does, and a narrowed bound is the caller's own.** The concrete one runs only over a value it measures whole, where both the caller's bound and the narrowed one close to `True`; the symbolic one narrows into the last operand alone, where the consumed prefix taken off both sides of the caller's bound is the bound on that operand, as `seam_window` states.
+    /// **The same two strategies, so an update lands wherever a read does, and a narrowed bound is the caller's own.** The concrete one runs only where every part measures, each by its own measure, so a part of unknown length declines it and is never counted as empty; an append's one-generator part is no spine node, so the parts all measure exactly where the whole does, and there both the caller's bound and the narrowed one close to `True`; the symbolic one narrows into the last operand alone, where the consumed prefix taken off both sides of the caller's bound is the bound on that operand, as `seam_window` states.
     pub(super) fn locate<S: Sequence>(
         self,
         reducer: &mut impl Reducer,
@@ -349,13 +349,18 @@ impl FreeMonoid {
         let Some(operands) = self.concatenated(value) else {
             return Ok(None);
         };
-        if let (Some(start), Some(_)) = (as_index(start), self.measure(value)) {
+        let lengths = operands
+            .iter()
+            .map(|operand| self.measure(operand))
+            .collect::<Option<Vec<_>>>();
+        if let (Some(start), Some(lengths)) = (as_index(start), lengths) {
             let mut before = 0;
-            for (at, operand) in operands.iter().enumerate() {
-                let length = self.measure(operand).unwrap_or_default();
-                if start < before + length {
+            for (at, length) in lengths.into_iter().enumerate() {
+                // `before` is never past `start`, so the parts' total need not fit a `usize`.
+                let within = start - before;
+                if within < length {
                     reducer.spend(Cost::collection(operands.len() as u64))?;
-                    let start = Term::intrinsic(Intrinsic::Nat(Nat::new(start - before)));
+                    let start = Term::intrinsic(Intrinsic::Nat(Nat::new(within)));
                     return Ok(Some(Located::Inside {
                         operands,
                         at,
