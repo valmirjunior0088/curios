@@ -17,7 +17,7 @@ use {
 
 /// Whether `assumed` proves `lower ≤ upper` — the entailment a generic definition is checked under, where `assumed` is its own declared constraint set with the parameters held abstract.
 ///
-/// Sound and deliberately incomplete, in the trusted base's stated direction: a refusal is a visible disagreement, an over-eager acceptance is silent. Every step of the derivation is valid over the naturals — a left maximum is bounded exactly when each of its parts is, a hypothesis may be shifted up and never down, and a parameter carries its offset whatever it is assigned. What it cannot see is a consequence of the naturals being *totally* ordered: `u + 1 ≤ max(u, v)` forces `u + 1 ≤ v` in every instance, and no clause says so.
+/// Sound and deliberately incomplete, in the trusted base's stated direction: a refusal is a visible disagreement, an over-eager acceptance is silent. Every step of the derivation is valid over the naturals — a left maximum is bounded exactly when each of its parts is, a hypothesis may be shifted up and never down, read with the offset every part of both its sides shares cancelled, and a parameter carries its offset whatever it is assigned. What it cannot see is a consequence of the naturals being *totally* ordered: `u + 1 ≤ max(u, v)` forces `u + 1 ≤ v` in every instance, and no clause says so. Nor does it see one part of a hypothesis come down where another cannot: `max(v + 1, w) ≤ u + 1` forces `v ≤ u`, and its parts share no offset.
 pub fn entails<'a>(
     assumed: impl IntoIterator<Item = &'a UniverseConstraint, IntoIter: Clone>,
     lower: &Level,

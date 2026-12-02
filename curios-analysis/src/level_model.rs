@@ -1,6 +1,6 @@
 //! Forward reasoning over a universe constraint set: the least model the two level decisions both checkers ask are read off.
 //!
-//! A constraint `L ≤ U` is a Horn clause: wherever every part of `U` is bounded, every part of `L` is, and so is each of its upward shifts, since the successor distributes over a maximum — `L + s ≤ U + s` for every `s ≥ 0`, and never for a negative one. [`LevelModel`] holds what firing those clauses has derived, and one pass fires every clause at the largest shift the model admits. The procedure is Bezem and Coquand's (*Loop-checking and the uniform word problem for join-semilattices with an inflationary endomorphism*, TCS 913, 2022): the least model above any starting point is computed by such passes (their Theorem 3.2), its finite values stay under a ceiling (their Corollary 4.2), and a value climbing past it is climbing without end, which only a loop — some `t + 1 ≤ t` — makes it do. A parameter ranging over the naturals adds one rule of its own, which the model's floor carries: `h + k` bounds the constant `k`, the zero being below every head.
+//! A constraint `L ≤ U` is a Horn clause: wherever every part of `U` is bounded, every part of `L` is, and so is each of its upward shifts, since the successor distributes over a maximum — `L + s ≤ U + s` for every `s ≥ 0`, and never for a negative one, a level having no predecessor: so a clause fires with the offset every part of both its sides shares cancelled ([`read`]), `v + 2 ≤ u + 2` as the `v ≤ u` it is. [`LevelModel`] holds what firing those clauses has derived, and one pass fires every clause at the largest shift the model admits. The procedure is Bezem and Coquand's (*Loop-checking and the uniform word problem for join-semilattices with an inflationary endomorphism*, TCS 913, 2022): the least model above any starting point is computed by such passes (their Theorem 3.2), its finite values stay under a ceiling (their Corollary 4.2), and a value climbing past it is climbing without end, which only a loop — some `t + 1 ≤ t` — makes it do. A parameter ranging over the naturals adds one rule of its own, which the model's floor carries: `h + k` bounds the constant `k`, the zero being below every head.
 //!
 //! Three readings take it. [`entails`](crate::entails) starts from the facts the upper level of its question states and asks whether the least model bounds the lower one (their Theorem 2.2). [`LevelModel::below`] starts from the same facts and keeps the least model, which answers how far every level stands below the top at once. [`satisfiable`](crate::satisfiable) starts every head at the largest offset any upper side carries and asks whether the least model exists at all (their Corollary 3.5: exactly one of a loop and a model in the naturals).
 //!
@@ -8,7 +8,10 @@
 
 use {
     curios_core::{Level, LevelHead, UniverseConstraint},
-    std::collections::{BTreeMap, BTreeSet},
+    std::{
+        borrow::Cow,
+        collections::{BTreeMap, BTreeSet},
+    },
 };
 
 /// What forward reasoning has derived below some top: each head reached with the highest offset `k` for which `head + k` is bounded, and the highest constant that is.
@@ -130,6 +133,7 @@ impl LevelModel {
     ) -> bool {
         let mut raised = false;
         for constraint in constraints {
+            let constraint = read(constraint);
             if let Some(shift) = self.admits(&constraint.upper) {
                 raised |= self.raise(&constraint.lower, shift);
             }
@@ -195,6 +199,36 @@ impl LevelModel {
         }
 
         raised
+    }
+}
+
+/// `constraint` as a clause fires: with the offset every part of both its sides shares cancelled, which states the same inequality over the naturals, each part standing at or above the offset. A clause is shifted up and never down, so a hypothesis that states its bound some levels up would prove nothing beneath them: `v + 2 ≤ u + 2` would not give `v + 1 ≤ u + 1`. The elaborator cancels the offset before it files a constraint, and one another producer wrote is read as that one is.
+///
+/// A part is an atom, at its offset, and a side's constant where the side rests on it: the constant of a side with no atom, or one above every atom's offset, a level holding none below one. A side with a part at nought shares no offset, and neither does a constraint of which only some parts could come down: `max(v + 1, w) ≤ u + 1` gives `v ≤ u` over the naturals and fires as it is written.
+fn read(constraint: &UniverseConstraint) -> Cow<'_, UniverseConstraint> {
+    let parts = |level: &Level| {
+        let constant = level.constant_part();
+        let rests = constant != 0 || level.atoms().next().is_none();
+
+        level
+            .atoms()
+            .map(|(_, offset)| offset)
+            .chain(rests.then_some(constant))
+            .collect::<Vec<_>>()
+    };
+    let shared = parts(&constraint.lower)
+        .into_iter()
+        .chain(parts(&constraint.upper))
+        .min()
+        .unwrap_or(0);
+
+    match (
+        shared,
+        constraint.lower.cancel_offset(shared),
+        constraint.upper.cancel_offset(shared),
+    ) {
+        (1.., Some(lower), Some(upper)) => Cow::Owned(UniverseConstraint { lower, upper }),
+        _ => Cow::Borrowed(constraint),
     }
 }
 

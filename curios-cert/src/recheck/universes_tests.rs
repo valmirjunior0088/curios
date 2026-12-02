@@ -1002,3 +1002,35 @@ fn a_member_naming_its_siblings_declaration_at_another_instance_is_refused() {
         "{verdicts:?}"
     );
 }
+
+/// `held.{u, v | ${constraint}} : Type (u + 1) = Type v`, which asks `v + 1 ≤ u + 1`.
+const A_TYPE_UNDER_A_BOUND_STATED_HIGHER: &str = r#"
+#{universe_context = {parameter_count = 2, constraints = [${constraint}]}}
+let /held: #{level = u + 1} Type =
+    #{level = v} Type;
+"#;
+
+// A constraint is assumed for what it states over the naturals, whoever wrote it: `v + 2 ≤ u + 2` is `v ≤ u`, and under either `Type v` stands at `Type (u + 1)`, which asks `v + 1 ≤ u + 1`. The elaborator cancels the offset two sides share before it files a constraint, so the first spelling is Curios/Core's alone. Under the opposite bound the definition is refused, as under none.
+//
+// Mutation-checked in `curios-analysis`'s model, a clause fired as it is written: the bound stated two levels up proves nothing below them, and the first definition is refused.
+#[test]
+fn a_bound_stated_some_levels_up_is_assumed_for_what_it_states() {
+    let verdicts =
+        |constraint: &str| text_refusals(&fill!(A_TYPE_UNDER_A_BOUND_STATED_HIGHER, constraint));
+
+    for constraint in ["v + 2 <= u + 2", "v <= u"] {
+        assert!(verdicts(constraint).is_empty(), "`{constraint}`");
+    }
+    for constraint in ["u + 2 <= v + 2", "u <= v"] {
+        let refused = verdicts(constraint);
+
+        assert!(
+            refused.len() == 1
+                && refuses(&refused, Some("held"), |error| matches!(
+                    error,
+                    Error::Mismatch { .. }
+                )),
+            "`{constraint}`: {refused:?}"
+        );
+    }
+}

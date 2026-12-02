@@ -368,3 +368,49 @@ fn every_goal_the_oracle_accepts_holds_in_every_small_instance() {
         "the oracle never reached past the fast path, so this swept the fast path alone",
     );
 }
+
+/// A hypothesis is read with the offset every part of both its sides shares cancelled: `v + 2 ≤ u + 2` is `v ≤ u` over the naturals, so it gives `v + 1 ≤ u + 1` and `v ≤ u`, which a clause shifted up and never down would not; a constant a side rests on is a part, `2 ≤ u + 2` saying nothing of `u`; and the other direction is refused as it was. Mutation-checked: with a constraint fired as it is written, neither bound below the stated one follows.
+#[test]
+fn a_hypothesis_is_read_with_the_offset_its_sides_share_cancelled() {
+    let (u, v) = (param(0), param(1));
+    let up = |level: &Level, by: u32| level.checked_add(by).expect("a level this small is raised");
+    let stated = [leq(&up(&v, 2), &up(&u, 2))];
+
+    assert!(entails(&stated, &up(&v, 1), &up(&u, 1)));
+    assert!(entails(&stated, &v, &u));
+    assert!(!entails(&stated, &u, &v));
+    assert!(!entails(&stated, &up(&v, 1), &u));
+    assert!(!entails(
+        &[leq(&Level::constant(2), &up(&u, 2))],
+        &Level::constant(1),
+        &u
+    ));
+}
+
+/// What is cancelled is what every part shares, and no more: `v + 2 ≤ u + 1` comes down by one to `v + 1 ≤ u`, which gives `v ≤ u` and not `v + 2 ≤ u`; a side resting on its constant shares that constant at most, `max(3, v + 2) ≤ u + 2` coming down by two to `max(1, v) ≤ u`; and where one part could come down and another stands at nought nothing is cancelled, so `max(v + 1, w) ≤ u + 1` gives its own shifts and not `v ≤ u`, which the entailment does not see.
+#[test]
+fn a_hypothesis_comes_down_by_what_every_part_of_it_shares() {
+    let (u, v, w) = (param(0), param(1), param(2));
+    let up = |level: &Level, by: u32| level.checked_add(by).expect("a level this small is raised");
+
+    let uneven = [leq(&up(&v, 2), &up(&u, 1))];
+    assert!(entails(&uneven, &up(&v, 1), &u));
+    assert!(entails(&uneven, &v, &u));
+    assert!(!entails(&uneven, &up(&v, 2), &u));
+
+    let resting = [leq(
+        &Level::max([Level::constant(3), up(&v, 2)]),
+        &up(&u, 2),
+    )];
+    assert!(entails(
+        &resting,
+        &Level::max([Level::constant(1), v.clone()]),
+        &u
+    ));
+    assert!(!entails(&resting, &Level::constant(2), &u));
+
+    let apart = [leq(&Level::max([up(&v, 1), w.clone()]), &up(&u, 1))];
+    assert!(entails(&apart, &up(&v, 2), &up(&u, 2)));
+    assert!(entails(&apart, &w, &up(&u, 1)));
+    assert!(!entails(&apart, &v, &u));
+}
