@@ -1,6 +1,11 @@
 //! What each judged definition's record says it read of other items.
 
-use {super::test_support::*, curios_core::Reads, std::collections::BTreeSet};
+use {
+    super::test_support::*,
+    curios_common::Qualifier,
+    curios_core::{Global, Reads},
+    std::collections::BTreeSet,
+};
 
 /// `alias : Type = Nat`, `three : alias = 3`, `identity : (Nat) -> Nat = (x) => x`, `five : Nat = identity(5)`, and `four : Nat = 4`.
 const READING: &str = r#"
@@ -49,4 +54,62 @@ fn a_definition_reads_the_signature_it_types_and_the_body_it_unfolds() {
     );
     assert_eq!(reads("four"), Reads::default());
     assert_eq!(reads("alias"), Reads::default());
+}
+
+/// A walk over a baseline builds the record of each declaration it judges from what its judgment read, as a whole walk does: `alias` respelled as an application that reduces to `Nat` has `three`, which unfolded it, judged again, and its record holds `alias`'s signature and body.
+#[test]
+fn a_definition_judged_over_a_baseline_holds_what_its_judgment_read() {
+    let baseline = written();
+    let certification = walked(&baseline).certification().clone();
+    let edited = reading_definitions("((t: Type) => t)(#NatType)", "x");
+
+    let rechecked = walked_over(&edited, &baseline, &certification);
+
+    assert_eq!(rechecked.refusals(), Vec::new());
+    assert_eq!(
+        rechecked.certification().reads(&global("three")),
+        Some(&Reads {
+            signatures: BTreeSet::from([global("alias")]),
+            bodies: BTreeSet::from([global("alias")]),
+        }),
+    );
+}
+
+/// `alias : Type = Nat`, and `Counted : (n : alias) -> Type | one : Counted(3)`, whose one index target is checked against `alias`.
+const COUNTING: &str = r#"
+let /alias: Type =
+    #NatType;
+
+induct /Counted: (n: /alias) -> pub Type
+| one(): (3)
+end
+"#;
+
+/// A registry entry is accepted as part of its type former, so the former's record holds what accepting the entry read beside what typing the item did, and its constructor's holds only the latter: checking the index target `3` against `alias` unfolds it.
+#[test]
+fn a_former_holds_what_accepting_its_entry_read() {
+    let rechecked = text_certified(COUNTING);
+    assert_eq!(rechecked.refusals(), Vec::new());
+    let reads = |name: Global| {
+        rechecked
+            .certification()
+            .reads(&name)
+            .cloned()
+            .expect("the record covers every judged declaration")
+    };
+
+    assert_eq!(
+        reads(global("Counted")),
+        Reads {
+            signatures: BTreeSet::from([global("alias")]),
+            bodies: BTreeSet::from([global("alias")]),
+        },
+    );
+    assert_eq!(
+        reads(Global::Authored(Qualifier::from(["Counted", "one"]))),
+        Reads {
+            signatures: BTreeSet::from([global("alias")]),
+            bodies: BTreeSet::new(),
+        },
+    );
 }

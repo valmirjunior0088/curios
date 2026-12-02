@@ -339,8 +339,7 @@ pub fn refusals_of_chosen<'s>(
             definitions,
             None,
             globals,
-            Some(over),
-            Some(changed),
+            Some((over, changed)),
             &RefCell::default(),
         )
     })

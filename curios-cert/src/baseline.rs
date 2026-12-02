@@ -437,14 +437,14 @@ impl<'a> Adopting<'a> {
         self.baseline
     }
 
-    /// The baseline's record of each name `item` declares, in the order the item declares them, where its verdict on `item` stands; `None` where it does not, and the walk judges the item.
+    /// The baseline's verdict on each name `item` declares, in the order the item declares them, where it stands; `None` where it does not, and the walk judges the item.
     ///
     /// `item`'s terms are the baseline's ([`Filed::holds`]). The verdict stands where every name the baseline's record read of it — of this unit, settled before it, or of a unit in scope, which `abroad` answers for, told whether the read was of the name's body — stands in the part read.
     pub fn adopts(
         &self,
         item: &Item,
         abroad: impl Fn(&Global, bool) -> bool,
-    ) -> Option<Vec<(Totality, &'a Reads)>> {
+    ) -> Option<Vec<Totality>> {
         let names = item.declared_names();
         let stands = |read: &Global, body: bool| match self.stood.get(read) {
             Some(stood) if body => stood.body,
@@ -466,7 +466,7 @@ impl<'a> Adopting<'a> {
                         .iter()
                         .all(|read| names.contains(read) || stands(read, true))
             })
-            .then_some(recorded)
+            .then(|| recorded.into_iter().map(|(totality, _)| totality).collect())
     }
 
     /// The baseline's record of each name `item`, one of the baseline's items, declares, in the order the item declares them: the record answers for each ([`Filed`]). What it read is not asked: [`Adopting::adopts`] asks it, and a declaration no edit can have reached takes its record as it stands.

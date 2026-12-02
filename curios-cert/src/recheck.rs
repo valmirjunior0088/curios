@@ -621,29 +621,21 @@ fn verdicts_within<'s>(
     curios_tracing::profile!("recheck_definitions");
     // Whether each part the baseline's walk read of a unit that moved is the part in scope now: asked once, a part being read by every declaration that names it.
     let abroad = RefCell::new(HashMap::<(Global, bool), bool>::new());
-    let changed = over.map(|over| Changed::of(definitions, globals, over, &abroad));
+    let over = over.map(|over| (over, Changed::of(definitions, globals, over, &abroad)));
 
-    verdicts_visiting(
-        certifier,
-        definitions,
-        entry,
-        globals,
-        over,
-        changed,
-        &abroad,
-    )
+    verdicts_visiting(certifier, definitions, entry, globals, over, &abroad)
 }
 
-/// [`verdicts_within`] over what `changed` says to visit, the whole module where it walks over no baseline: the walk the certifier makes of a unit, handed the set it visits: by [`verdicts_within`], which finds it from an edit, or by a caller judging a chosen share of a unit.
+/// [`verdicts_within`] over what `changed`, handed with the baseline it is a change to, says to visit, the whole module where it walks over no baseline: the walk the certifier makes of a unit, handed the set it visits: by [`verdicts_within`], which finds it from an edit, or by a caller judging a chosen share of a unit.
 pub fn verdicts_visiting<'s>(
     certifier: &mut Certifier<'s>,
     definitions: &Definitions,
     entry: Option<&Entrypoint>,
     globals: &'s Globals<'s>,
-    over: Option<Over<'s>>,
-    mut changed: Option<Changed>,
+    over: Option<(Over<'s>, Changed)>,
     abroad: &RefCell<HashMap<(Global, bool), bool>>,
 ) -> Walk {
+    let (over, mut changed) = over.unzip();
     // A module that declares a name twice, its environment's among them, is refused here, whole, before anything of it is judged. Over a baseline every item is asked only where an item it changed may have declared a held name.
     if changed.as_ref().is_none_or(|changed| changed.redeclares) {
         let redeclared = redeclarations(definitions, globals);
@@ -862,8 +854,8 @@ pub fn verdicts_visiting<'s>(
         }
     }
 
-    // What each judged definition read of other items, taken at each judgment's end so it holds that judgment's reads alone.
-    let mut reads: BTreeMap<Global, Reads> = BTreeMap::new();
+    // The record of each name the walk judged, built at the end of the item that settled it from what that item concluded and read, so it holds that judgment's reads alone.
+    let mut certified: BTreeMap<Global, Certified> = BTreeMap::new();
     certifier.take_reads();
     // The definitions not known to terminate, as the walk comes to know them: the environment's, then each item's as it is judged.
     let mut totals = Totals::seeded(globals);
@@ -873,8 +865,6 @@ pub fn verdicts_visiting<'s>(
     let mut variances: BTreeMap<Global, Vec<Variance>> = BTreeMap::new();
     // How each definition the walk settled applies its parameters, where it applies one every use of which is seen.
     let mut applications: BTreeMap<Global, Applications> = BTreeMap::new();
-    // The names of the declarations the walk judged, whose reads are its own.
-    let mut judged = Vec::new();
     // The records the walk took a verdict from, of a cabinet, by the name each was filed under.
     let mut taken = BTreeMap::<Global, HeldReads>::new();
     // The names of the declarations the walk has settled, judged or adopted: what a record a cabinet holds may be held to.
@@ -899,14 +889,13 @@ pub fn verdicts_visiting<'s>(
         // A declaration whose terms are the baseline's and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
         if let Some(adopting) = &mut adopting
             && !own_terms(place)
-            && let Some(certified) = adopting.adopts(item, |name, body| {
+            && let Some(totalities) = adopting.adopts(item, |name, body| {
                 certifier.passed(name)
                     || read_stands(globals, adopting.baseline(), abroad, name, body)
             })
         {
-            let adopted = adopt(certifier, adopting.baseline(), item, &certified);
+            let adopted = adopt(certifier, adopting.baseline(), item, &totalities);
             verdicts.extend(adopted.refusals);
-            reads.extend(adopted.reads);
             for (name, totality) in adopted.totalities {
                 totals.adopt(name, totality);
             }
@@ -958,7 +947,6 @@ pub fn verdicts_visiting<'s>(
             verdicts.extend(refusals);
             put(&mut stated, *place, taken_item);
             for (name, record) in records {
-                reads.insert(name, (**record).clone());
                 let made = record.made().expect("a record taken is complete");
                 totals.adopt(name, made.totality);
                 if !made.applications.states_nothing() {
@@ -971,7 +959,6 @@ pub fn verdicts_visiting<'s>(
                     polarities.insert(name, vector);
                     variances.insert(name, variance);
                 }
-                judged.push(name);
                 taken.insert(name, record);
             }
             if let Some(adopting) = &mut adopting {
@@ -1012,10 +999,17 @@ pub fn verdicts_visiting<'s>(
         };
         let Some(outside) = outside else {
             totals.refused(item);
-            let item_reads = certifier.take_reads();
+            // What reading the verdicts it mentions read, and no application stated, since nothing of it is judged.
+            let reads = certifier.take_reads();
             for name in &own {
-                reads.insert(*name, item_reads.clone());
-                judged.push(*name);
+                certified.insert(
+                    *name,
+                    Certified {
+                        totality: totals.totality(certifier, name),
+                        applications: Applications::default(),
+                        reads: reads.clone(),
+                    },
+                );
             }
             settled.extend(own);
             continue;
@@ -1028,7 +1022,8 @@ pub fn verdicts_visiting<'s>(
             certifier.restate_induct(&name, &declaration);
         }
 
-        let (item, unfounded) = match marked {
+        // How each name the item declares beside its constructors applies its parameters, stated where its judgment reads it: a former and a refused definition state nothing.
+        let (item, unfounded, mut applied) = match marked {
             Item::Let(definition) => {
                 let before = certifier.partial_groups();
                 let outcome = check_definition(
@@ -1042,16 +1037,18 @@ pub fn verdicts_visiting<'s>(
                 // Whether the definition encloses a group that does not descend, counted where the group was typed: it is `Unfounded` for it, refused or not, and unfolds to nothing.
                 let unfounded = certifier.partial_groups() > before;
 
-                let (proof, value_sort) = match outcome {
+                let (proof, value_sort, applied) = match outcome {
                     Ok(Stated { proof, value_sort }) => {
-                        // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are.
-                        if let Ok(Some(applied)) =
-                            definition_applications(certifier, &definition.body)
-                        {
-                            certifier.file_applications(&definition.name, applied.clone());
-                            applications.insert(definition.name, applied);
-                        }
-                        (proof, value_sort)
+                        // How it applies its parameters, read off the body as checked, within the item's judgment, as a group's members are: a body that states nothing of any, or a budget that runs out, leaves it stating nothing.
+                        let applied = match definition_applications(certifier, &definition.body) {
+                            Ok(Some(applied)) => {
+                                certifier.file_applications(&definition.name, applied.clone());
+                                applications.insert(definition.name, applied.clone());
+                                applied
+                            }
+                            Ok(None) | Err(_) => Applications::default(),
+                        };
+                        (proof, value_sort, applied)
                     }
                     Err(error) => {
                         verdicts.push(Refusal {
@@ -1074,17 +1071,18 @@ pub fn verdicts_visiting<'s>(
                             });
                         }
 
-                        (false, None)
+                        (false, None, Applications::default())
                     }
                 };
 
+                let applied = vec![(definition.name, applied)];
                 let item = Item::Let(Box::new(Definition {
                     proof,
                     value_sort,
                     ..*definition
                 }));
 
-                (item, unfounded)
+                (item, unfounded, applied)
             }
             Item::Rec(mut rec) => {
                 let members = rec
@@ -1094,56 +1092,66 @@ pub fn verdicts_visiting<'s>(
                     .collect::<Vec<_>>();
                 let universes = rec.universe_context().clone();
 
-                let proofs = match check_rec_group(certifier, &members, rec.group(), &universes) {
-                    Ok(proofs) => {
-                        // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
-                        if let Ok(applied) = group_applications(certifier, rec.group()) {
-                            for ((name, _), applied) in members.iter().zip(applied) {
+                let (proofs, applied) =
+                    match check_rec_group(certifier, &members, rec.group(), &universes) {
+                        Ok(proofs) => {
+                            // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
+                            let applied = group_applications(certifier, rec.group())
+                                .unwrap_or_else(|_| vec![Applications::default(); members.len()]);
+                            for ((name, _), applied) in members.iter().zip(&applied) {
                                 if !applied.states_nothing() {
                                     certifier.file_applications(name, applied.clone());
-                                    applications.insert(*name, applied);
+                                    applications.insert(*name, applied.clone());
                                 }
                             }
+                            (proofs, applied)
                         }
-                        proofs
-                    }
-                    Err(error) => {
-                        verdicts.push(Refusal {
-                            name: item_name,
-                            error,
-                        });
-                        // The define `check_rec_group` performs on success: each export is the folded selection of the member it names, with no value where the group's recursion does not descend.
-                        let unfounded = group_unfounded(certifier, rec.group(), members.len());
-                        for (member, (name, _)) in members.iter().enumerate() {
-                            if let Err(error) = define_as_stated(
-                                certifier,
-                                name,
-                                &rec.group().member_type(member),
-                                &Term::rec_proj(rec.group().clone(), member),
-                                unfounded,
-                                None,
-                                &universes,
-                            ) {
-                                verdicts.push(Refusal {
-                                    name: item_name,
-                                    error,
-                                });
+                        Err(error) => {
+                            verdicts.push(Refusal {
+                                name: item_name,
+                                error,
+                            });
+                            // The define `check_rec_group` performs on success: each export is the folded selection of the member it names, with no value where the group's recursion does not descend.
+                            let unfounded = group_unfounded(certifier, rec.group(), members.len());
+                            for (member, (name, _)) in members.iter().enumerate() {
+                                if let Err(error) = define_as_stated(
+                                    certifier,
+                                    name,
+                                    &rec.group().member_type(member),
+                                    &Term::rec_proj(rec.group().clone(), member),
+                                    unfounded,
+                                    None,
+                                    &universes,
+                                ) {
+                                    verdicts.push(Refusal {
+                                        name: item_name,
+                                        error,
+                                    });
+                                }
                             }
-                        }
 
-                        vec![false; members.len()]
-                    }
-                };
+                            (
+                                vec![false; members.len()],
+                                vec![Applications::default(); members.len()],
+                            )
+                        }
+                    };
                 let unfounded = group_unfounded(certifier, rec.group(), members.len());
+                let applied = members
+                    .iter()
+                    .map(|(name, _)| *name)
+                    .zip(applied)
+                    .collect::<Vec<_>>();
                 for (definition, proof) in rec.exports_mut().iter_mut().zip(proofs) {
                     definition.proof = proof;
                 }
 
-                (Item::Rec(rec), unfounded)
+                (Item::Rec(rec), unfounded, applied)
             }
             // A nominal declaration defines nothing to judge: each former is made of its entry, which is judged below, and defined as made ahead of the entries that may name it.
             Item::Nominal(nominals) => {
                 let item = Item::Nominal(nominals);
+                let mut applied = Vec::new();
                 for former in item.formers() {
                     if let Err(error) = define_as_stated(
                         certifier,
@@ -1159,9 +1167,10 @@ pub fn verdicts_visiting<'s>(
                             error,
                         });
                     }
+                    applied.push((former.name, Applications::default()));
                 }
 
-                (item, false)
+                (item, false, applied)
             }
         };
         let item = &item;
@@ -1169,21 +1178,16 @@ pub fn verdicts_visiting<'s>(
         // The item's classification, what it reaches outside itself read before it was judged, so the set its positions are read against below is closed where they are read.
         totals.classify(item, &outside, unfounded);
 
-        // A group is judged as one item, so each of its members read what the group did; and what the classification read of what it mentions is the item's too.
-        let item_reads = certifier.take_reads();
-        for name in item.declared_names() {
-            reads.insert(name, item_reads.clone());
-            judged.push(name);
-        }
+        // What the item's judgment read, its classification's reading of what it mentions among it.
+        let mut read = certifier.take_reads();
 
         // The registry entries the item holds, accepted with it: an item follows every name its entries' telescopes mention, so each is defined by now.
         let (carried_inducts, carried_structs) = carried(item);
-        accept(
+        let accepted = accept(
             certifier,
             &carried_inducts,
             &carried_structs,
             &mut verdicts,
-            &mut reads,
             &mut polarities,
             &mut variances,
         );
@@ -1204,6 +1208,7 @@ pub fn verdicts_visiting<'s>(
                     error,
                 });
             }
+            applied.push((constructor.name, Applications::default()));
         }
 
         // Type totality and proof totality over every position the item's judgment recorded, its entries' typings among them, so each is refused under the item that declares it rather than under the next one judged. An entry's positions reach only names declared before it, each classified by now.
@@ -1227,11 +1232,22 @@ pub fn verdicts_visiting<'s>(
             });
         }
         // What reading a proof as reduced unfolded is read by the item, as what its judgment unfolded is.
-        let walked = certifier.take_reads();
-        for name in item.declared_names() {
-            if let Some(read) = reads.get_mut(&name) {
-                read.extend(walked.clone());
+        read.extend(certifier.take_reads());
+
+        // Each name's record, of what the item concluded and read: a group is judged as one item, so each of its members read what the group did, and a former read what accepting its entry did besides.
+        for (name, applications) in applied {
+            let mut reads = read.clone();
+            if carried_inducts.contains_key(&name) || carried_structs.contains_key(&name) {
+                reads.extend(accepted.clone());
             }
+            certified.insert(
+                name,
+                Certified {
+                    totality: totals.totality(certifier, &name),
+                    applications,
+                    reads,
+                },
+            );
         }
 
         // How the item came out against the baseline's, for the declarations that read it.
@@ -1284,26 +1300,23 @@ pub fn verdicts_visiting<'s>(
         verdicts.push(Refusal { name: None, error });
     }
 
-    let totality = |name: &Global| totals.totality(certifier, name);
-    let certification = match (over, changed) {
-        (Some(over), Some(changed)) => revised(
+    let certification = match over.zip(changed) {
+        Some((over, changed)) => revised(
             globals,
             over.baseline,
             &changed,
             Judged {
-                names: &judged,
+                certified: &certified,
                 taken: &taken,
-                reads: &reads,
-                totality: &totality,
-                applications: &applications,
                 polarities: &polarities,
                 variances: &variances,
             },
         ),
-        _ => {
+        // A walk over no baseline visits every item and takes no cabinet's record, so it judged every name its module declares.
+        None => {
             // What the walk read of each declaration of another unit, by the digest of the part read.
             let mut read_abroad = BTreeMap::<Global, Abroad>::new();
-            for read in reads.values() {
+            for Certified { reads: read, .. } in certified.values() {
                 for (names, body) in [(&read.signatures, false), (&read.bodies, true)] {
                     for name in names {
                         if !globals.in_scope(name) || !globals.recorded(name) {
@@ -1322,26 +1335,7 @@ pub fn verdicts_visiting<'s>(
             }
 
             // The record of what this walk concluded: every judged definition's totality, from the set each was classified into, with what its judgment read, and every accepted entry's polarity vector — so a later walk reading it needs nothing of this one's.
-            Certification::of(
-                definitions
-                    .items
-                    .iter()
-                    .flat_map(Item::declared_names)
-                    .map(|name| {
-                        let reads = reads.remove(&name).unwrap_or_default();
-                        (
-                            name,
-                            Certified {
-                                totality: totality(&name),
-                                applications: applications.get(&name).cloned().unwrap_or_default(),
-                                reads,
-                            },
-                        )
-                    }),
-                polarities,
-                variances,
-                read_abroad,
-            )
+            Certification::of(certified, polarities, variances, read_abroad)
         }
     };
 
@@ -1353,16 +1347,26 @@ pub fn verdicts_visiting<'s>(
     }
 }
 
-/// What a walk over a baseline concluded of the declarations it judged: their names, what each read, how each is classified, and the vectors of the entries it accepted.
+/// What a walk over a baseline concluded of the declarations it judged: the record it built of each, the record of a cabinet it took for each it took a verdict from, and the vectors of the entries it accepted.
 struct Judged<'w> {
-    names: &'w [Global],
-    /// The records of a cabinet the walk took the verdicts of some of `names` from, which are filed as they were taken.
+    certified: &'w BTreeMap<Global, Certified>,
+    /// The records of a cabinet the walk took verdicts from, which are filed as they were taken.
     taken: &'w BTreeMap<Global, HeldReads>,
-    reads: &'w BTreeMap<Global, Reads>,
-    totality: &'w dyn Fn(&Global) -> Totality,
-    applications: &'w BTreeMap<Global, Applications>,
     polarities: &'w BTreeMap<Global, Vec<Polarity>>,
     variances: &'w BTreeMap<Global, Vec<Variance>>,
+}
+
+impl Judged<'_> {
+    /// What judging each declaration read, by the record of it the walk built or took.
+    fn reads(&self) -> impl Iterator<Item = (&Global, &Reads)> {
+        let certified = self
+            .certified
+            .iter()
+            .map(|(name, certified)| (name, &certified.reads));
+        let taken = self.taken.iter().map(|(name, record)| (name, &***record));
+
+        certified.chain(taken)
+    }
 }
 
 /// The record a walk over `baseline` files: the baseline's, revised where the walk judged a declaration or the module no longer holds one ([`Certification::revised`]), with who read what of it.
@@ -1375,18 +1379,13 @@ fn revised(
     judged: Judged<'_>,
 ) -> Certification {
     let mut revision = baseline.certification.revised();
-    for name in judged.names {
-        match judged.taken.get(name) {
-            Some(record) => revision.adopted(*name, Rc::clone(record)),
-            None => revision.judged(
-                *name,
-                Certified {
-                    totality: (judged.totality)(name),
-                    applications: judged.applications.get(name).cloned().unwrap_or_default(),
-                    reads: judged.reads.get(name).cloned().unwrap_or_default(),
-                },
-            ),
-        }
+    for (name, certified) in judged.certified {
+        revision.judged(*name, certified.clone());
+    }
+    for (name, record) in judged.taken {
+        revision.adopted(*name, Rc::clone(record));
+    }
+    for (name, _) in judged.reads() {
         let vectors = judged
             .polarities
             .get(name)
@@ -1400,19 +1399,15 @@ fn revised(
 
     // Who read what of the record this walk files: the baseline's, with the edges of every declaration judged, or no longer held, replaced.
     let mut read_by = baseline.certification.read_by().clone();
-    for name in judged.names.iter().chain(&changed.lost) {
-        read_by.replace(
-            *name,
-            baseline.certification.reads(name),
-            judged.reads.get(name),
-        );
+    for (name, read) in judged.reads() {
+        read_by.replace(*name, baseline.certification.reads(name), Some(read));
+    }
+    for name in &changed.lost {
+        read_by.replace(*name, baseline.certification.reads(name), None);
     }
 
     let recorded = |name: &Global| globals.in_scope(name) && globals.recorded(name);
-    for name in judged.names {
-        let Some(read) = judged.reads.get(name) else {
-            continue;
-        };
+    for (_, read) in judged.reads() {
         for (names, body) in [(&read.signatures, false), (&read.bodies, true)] {
             for read in names.iter().filter(|read| recorded(read)) {
                 let mut entry = revision.abroad(read).cloned().unwrap_or_default();
@@ -1427,7 +1422,7 @@ fn revised(
             }
         }
     }
-    for name in judged.names.iter().chain(&changed.lost) {
+    for name in judged.reads().map(|(name, _)| name).chain(&changed.lost) {
         let Some(earlier) = baseline.certification.reads(name) else {
             continue;
         };
@@ -1915,10 +1910,9 @@ fn put(definitions: &mut Definitions, place: usize, item: Item) {
     }
 }
 
-/// What adopting one item's verdict files: the refusals met on the way, each name's reads and verdict as the baseline's record holds them, and the polarity vector of each registry entry the item declares.
+/// What adopting one item's verdict files: the refusals met on the way, each name's verdict as the baseline's record holds it, and the polarity vector of each registry entry the item declares.
 struct Adopted {
     refusals: Vec<Refusal>,
-    reads: Vec<(Global, Reads)>,
     totalities: Vec<(Global, Totality)>,
     vectors: Vec<(Global, Vec<Polarity>)>,
     variances: Vec<(Global, Vec<Variance>)>,
@@ -1926,12 +1920,12 @@ struct Adopted {
 
 /// Take the baseline's verdict on `item`: each of its names stands as the walk leaves an item it does not judge, at its type with its real body, read where the baseline holds it; its registry entries' polarity vectors are filed in the environment; and what the baseline's record holds for it is handed back.
 ///
-/// `certified` is the baseline's record of each name `item` declares, in the order it declares them ([`Adopting::adopts`]).
+/// `totalities` is the baseline's verdict on each name `item` declares, in the order it declares them ([`Adopting::adopts`]).
 fn adopt(
     certifier: &mut Certifier,
     baseline: Filed<'_>,
     item: &Item,
-    certified: &[(Totality, &Reads)],
+    totalities: &[Totality],
 ) -> Adopted {
     let names = item.declared_names();
     let mut adopted = Adopted {
@@ -1943,14 +1937,12 @@ fn adopt(
                 error,
             })
             .collect(),
-        reads: Vec::new(),
         totalities: Vec::new(),
         vectors: Vec::new(),
         variances: Vec::new(),
     };
 
-    for (name, (totality, reads)) in names.into_iter().zip(certified) {
-        adopted.reads.push((name, (*reads).clone()));
+    for (name, totality) in names.into_iter().zip(totalities) {
         adopted.totalities.push((name, *totality));
         if item.nominal(&name).is_some() {
             let vector = baseline
@@ -2024,18 +2016,17 @@ fn positivity_refusal(refusal: PositivityRefusal<Error>) -> Refusal {
 ///
 /// **Sizing** — a literal result sort, sized constructors, each index target typed against the arity — is the clause the item's typing cannot supply, because it computes each signature's sort and compares it to nothing.
 ///
-/// What the three read joins what typing each former did: a registry entry is accepted as part of its type former, which every declaration has under its own name.
+/// What the three read is handed back, for the record of each former to hold beside what typing it did: a registry entry is accepted as part of its type former, which every declaration has under its own name.
 fn accept(
     certifier: &mut Certifier,
     inducts: &BTreeMap<Global, InductDecl>,
     structs: &BTreeMap<Global, StructDecl>,
     verdicts: &mut Vec<Refusal>,
-    reads: &mut BTreeMap<Global, Reads>,
     polarities: &mut BTreeMap<Global, Vec<Polarity>>,
     variances: &mut BTreeMap<Global, Vec<Variance>>,
-) {
+) -> Reads {
     if inducts.is_empty() && structs.is_empty() {
-        return;
+        return Reads::default();
     }
 
     certifier.restore_budget();
@@ -2112,10 +2103,5 @@ fn accept(
         }
     }
 
-    let read = certifier.take_reads();
-    for name in inducts.keys().chain(structs.keys()) {
-        if let Some(reads) = reads.get_mut(name) {
-            reads.extend(read.clone());
-        }
-    }
+    certifier.take_reads()
 }
