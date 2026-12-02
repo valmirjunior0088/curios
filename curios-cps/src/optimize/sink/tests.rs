@@ -1,5 +1,55 @@
 use {super::*, crate::*, curios_num::Natural};
 
+/// [`sink_computations`], with placement's index held to the module as the pass leaves it.
+///
+/// Mutation-checked: with a computation moved to the head of a continuation's body left in the chain it came from, the index is refused.
+fn sunk(module: &mut Module) -> bool {
+    let pass = Sink::placed(module);
+    check_index(&pass);
+
+    pass.changed
+}
+
+/// Hold placement's index, its owners and its chains, to the module as `pass` leaves it: each live block's chain walked once from its head, each live function's own nodes once.
+fn check_index(pass: &Sink<'_>) {
+    let blocks = pass
+        .module
+        .live_continuations()
+        .map(|(id, definition)| (Holder::Continuation(id), definition.body))
+        .chain(
+            pass.module
+                .live_functions()
+                .map(|(id, definition)| (Holder::Function(id), definition.body)),
+        )
+        .collect::<Vec<_>>();
+    for (holder, body) in blocks {
+        let chain = pass.chain.get(&body).copied();
+        assert_eq!(
+            chain.and_then(|chain| pass.contains.get(&chain).copied()),
+            Some(holder),
+            "placement's index holds {holder:?}'s body"
+        );
+        let mut at = Some(body);
+        while let Some(node) = at {
+            assert_eq!(
+                pass.chain.get(&node).copied(),
+                chain,
+                "placement's index holds {node} in its chain"
+            );
+            at = pass.successor(node);
+        }
+    }
+    for (function, _) in pass.module.live_functions() {
+        for node in function_nodes(pass.module, function) {
+            assert_eq!(
+                pass.owner.get(&node),
+                Some(&function),
+                "placement's index holds {node}'s owner"
+            );
+        }
+    }
+}
+
 fn nat(value: u32) -> Atom {
     Atom::Literal(Literal::Nat(Natural::from(value)))
 }
@@ -143,7 +193,7 @@ fn a_construction_one_arm_reads_moves_into_that_arm() {
     });
     main(&mut module, vec![a], return_cont, vec![], build);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     assert_eq!(module.continuation(returns_tuple).unwrap().body, build);
     assert!(matches!(module.node(build), Some(Node::LetValue { next, .. }) if *next == tuple));
     module.verify().unwrap();
@@ -175,7 +225,7 @@ fn a_call_a_conjunctions_second_operand_reads_runs_only_where_the_first_holds() 
     let held = holding(&mut module, vec![resume], call);
     main(&mut module, vec![a, n], return_cont, vec![g], held);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     assert!(matches!(
         module.node(call),
         Some(Node::ApplyFun { return_to, .. }) if *return_to == return_cont
@@ -224,7 +274,7 @@ fn a_disjunction_runs_its_second_operand_where_the_first_is_false() {
     let held = holding(&mut module, vec![resume], call);
     main(&mut module, vec![a, n], return_cont, vec![g], held);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     let arm = holder_of(&module, call).expect("the call is an arm's body");
     let Some(Node::LetCont { body, .. }) = module.node(either) else {
         panic!("the disjunction is a branch");
@@ -256,7 +306,7 @@ fn a_conjunction_of_values_keeps_its_one_instruction() {
     });
     main(&mut module, vec![a, b], return_cont, vec![], both);
 
-    assert!(!sink_computations(&mut module));
+    assert!(!sunk(&mut module));
     assert!(matches!(
         module.node(both),
         Some(Node::LetIntrinsic {
@@ -311,7 +361,7 @@ fn work_stays_out_of_a_loop_it_ran_before() {
     });
     let entry = main(&mut module, vec![a], return_cont, vec![], build);
 
-    sink_computations(&mut module);
+    sunk(&mut module);
     assert_eq!(module.function(entry).unwrap().body, build);
     module.verify().unwrap();
 }
@@ -363,7 +413,7 @@ fn a_closure_and_what_it_captures_move_into_the_arm_that_calls_it() {
     });
     main(&mut module, vec![a], return_cont, vec![], build);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     assert_eq!(module.continuation(calls_f).unwrap().body, build);
     assert!(matches!(module.node(build), Some(Node::LetValue { next, .. }) if *next == defines));
     module.verify().unwrap();
@@ -419,7 +469,7 @@ fn work_that_may_trap_does_not_move_past_a_call_where_total_work_does() {
     });
     let entry = main(&mut module, vec![a], return_cont, vec![h], quotient);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     assert_eq!(module.continuation(returns_both).unwrap().body, sum);
     let Some(Node::LetFun { body, .. }) = module.node(module.function(entry).unwrap().body) else {
         panic!("main binds h first");
@@ -462,7 +512,7 @@ fn work_every_run_reads_stays_where_it_is() {
     });
     main(&mut module, vec![a], return_cont, vec![h], sum);
 
-    assert!(!sink_computations(&mut module));
+    assert!(!sunk(&mut module));
     assert_eq!(module.continuation(resume).unwrap().body, gather);
     module.verify().unwrap();
 }
@@ -499,7 +549,7 @@ fn only_a_droppable_call_moves_into_the_arm_that_reads_it() {
         let held = holding(&mut module, vec![resume], call);
         main(&mut module, vec![a, n], return_cont, vec![h], held);
 
-        assert_eq!(sink_computations(&mut module), moves);
+        assert_eq!(sunk(&mut module), moves);
         assert_eq!(
             holder_of(&module, call) == Some(returns_result),
             moves,
@@ -535,7 +585,7 @@ fn an_argument_of_one_switch_edge_moves_onto_a_landing_on_that_edge() {
     });
     main(&mut module, vec![a], return_cont, vec![], build);
 
-    assert!(sink_computations(&mut module));
+    assert!(sunk(&mut module));
     let Some(Node::Switch { cases, .. }) = module.node(choice) else {
         panic!("the switch stays a switch");
     };

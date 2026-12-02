@@ -10,7 +10,7 @@
 //!
 //! **A moved call returns where its result went on.** Moved to a continuation whose body only hands the call's results on, the call returns to where they are handed, so a call into a branch that returns its answer is a tail call, and a recursion closed by a conjunction a loop that ends at the first operand that decides it.
 //!
-//! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, a landing that takes a whole body hands that chain to the landing, and a split names its smaller side afresh, so every split together costs a node the logarithm of its chain. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. Debug builds hold the index to the chains where a placement ends.
+//! **A reader's place is read off the census, never climbed.** The census files each node's owning function and its chain, and each chain's continuation or function, kept exact through every move — a node moved or added takes the chain it joins, a landing that takes a whole body hands that chain to the landing, and a split names its smaller side afresh, so every split together costs a node the logarithm of its chain. A reader's site then climbs only the functions it is defined in, a node's container is a lookup, and the innermost continuation holding a computation's readers is read off the continuations between them, each once: the first reader's climbed to the computation's chain, every other's until it meets one already climbed, as [Every stage but reduction costs the graph it is handed](../../../documentation/design/compilation/every-stage-but-reduction-costs-the-graph-it-is-handed.md) has a read visit a node once. The pass's tests hold the index to the chains where a placement ends.
 
 #[cfg(test)]
 mod tests;
@@ -26,18 +26,7 @@ use {
 
 /// Move every droppable computation to where it is read, answering whether anything moved.
 pub fn sink_computations(module: &mut Module) -> bool {
-    let mut pass = Sink::new(module);
-    let functions = pass
-        .module
-        .live_functions()
-        .map(|(id, _)| id)
-        .collect::<Vec<_>>();
-    for function in functions {
-        pass.place_in(function);
-    }
-    #[cfg(debug_assertions)]
-    pass.check_index();
-    pass.changed
+    Sink::placed(module).changed
 }
 
 /// What holds a node, a continuation or a function in the lexical tree.
@@ -171,45 +160,19 @@ impl<'m> Sink<'m> {
         pass
     }
 
-    /// Hold the owners and the chains to the module as the pass leaves it: each live block's chain walked once from its head, each live function's own nodes once, as debug builds verify every round.
-    #[cfg(debug_assertions)]
-    fn check_index(&self) {
-        let blocks = self
+    /// The pass over `module` once every live function's computations are placed.
+    fn placed(module: &'m mut Module) -> Self {
+        let mut pass = Sink::new(module);
+        let functions = pass
             .module
-            .live_continuations()
-            .map(|(id, definition)| (Holder::Continuation(id), definition.body))
-            .chain(
-                self.module
-                    .live_functions()
-                    .map(|(id, definition)| (Holder::Function(id), definition.body)),
-            )
+            .live_functions()
+            .map(|(id, _)| id)
             .collect::<Vec<_>>();
-        for (holder, body) in blocks {
-            let chain = self.chain.get(&body).copied();
-            assert_eq!(
-                chain.and_then(|chain| self.contains.get(&chain).copied()),
-                Some(holder),
-                "placement's index holds {holder:?}'s body"
-            );
-            let mut at = Some(body);
-            while let Some(node) = at {
-                assert_eq!(
-                    self.chain.get(&node).copied(),
-                    chain,
-                    "placement's index holds {node} in its chain"
-                );
-                at = self.successor(node);
-            }
+        for function in functions {
+            pass.place_in(function);
         }
-        for (function, _) in self.module.live_functions() {
-            for node in function_nodes(self.module, function) {
-                assert_eq!(
-                    self.owner.get(&node),
-                    Some(&function),
-                    "placement's index holds {node}'s owner"
-                );
-            }
-        }
+
+        pass
     }
 
     /// File what the node at `id` names, transfers to, binds and is followed by.

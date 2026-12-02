@@ -348,6 +348,35 @@ fn a_nested_callback_calling_the_loop_is_not_duplicated() {
     }
 }
 
+/// A loop's copy is called from outside itself by the call it was made for alone, which contification makes the copy's continuation: copied bare, and with the helpers it captures.
+///
+/// Mutation-checked: with the call left on the loop, the copy has no caller outside it.
+#[test]
+fn a_loop_copy_is_called_from_outside_by_its_call_alone() {
+    for nested in [false, true] {
+        let PolymorphicLoop {
+            mut module,
+            loop_fn,
+            ..
+        } = polymorphic_loop(true, 0);
+        if nested {
+            nest_helpers(&mut module, loop_fn, 0);
+        }
+        let plan = LoopEntryPlan::prepare(&module, &module.calls(), loop_fn, 1)
+            .expect("the loop's second call is given a copy");
+
+        let (copy, call) = plan.copied(&mut module);
+
+        let analysis = module.calls();
+        let outside = analysis.call_sites[&copy]
+            .iter()
+            .copied()
+            .filter(|site| analysis.node_owners[site] != copy)
+            .collect::<Vec<_>>();
+        assert_eq!(outside, vec![call], "with its helpers: {nested}");
+    }
+}
+
 #[test]
 fn a_loop_copy_is_contified_immediately_with_its_capturing_helpers() {
     let PolymorphicLoop {

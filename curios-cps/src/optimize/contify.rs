@@ -154,7 +154,8 @@ impl LoopEntryPlan {
         })
     }
 
-    fn apply(self, module: &mut Module) {
+    /// Copy the loop beside itself and retarget the plan's call to the copy, answering the copy and that call, its one caller outside it.
+    fn copied(self, module: &mut Module) -> (FunctionId, NodeId) {
         let copy = copy_bodies(module, self.copy).functions[&self.function];
         let Node::LetFun { functions, .. } = module.node_mut(self.intro).unwrap() else {
             unreachable!()
@@ -164,17 +165,14 @@ impl LoopEntryPlan {
             unreachable!()
         };
         *callee = Callee::Known(copy);
-        #[cfg(debug_assertions)]
-        {
-            let analysis = module.calls();
-            let external = analysis.call_sites[&copy]
-                .iter()
-                .copied()
-                .filter(|site| analysis.node_owners[site] != copy)
-                .collect::<Vec<_>>();
-            debug_assert_eq!(external, vec![self.call]);
-        }
-        contify_call(module, copy, self.call);
+
+        (copy, self.call)
+    }
+
+    /// Copy the loop for the plan's call and contify the copy into it.
+    fn apply(self, module: &mut Module) {
+        let (copy, call) = self.copied(module);
+        contify_call(module, copy, call);
         assert!(
             module.function(copy).is_none(),
             "a contified copy is a function no more"
