@@ -110,7 +110,7 @@ pub enum Instruction {
         words: Vec<Word>,
         directory: Option<Word>,
     },
-    /// A file written whole: where, under its directory where it states one, `{ in = directory, write = path, contents = text }`, and from the repository's root else_, and what it holds.
+    /// A file written whole: where, under its directory where it states one, `{ in = directory, write = path, contents = text }`, and from the repository's root otherwise, and what it holds.
     Write {
         path: Word,
         contents: Word,
@@ -1488,7 +1488,6 @@ fn hosts_of<'a>(
     Ok(table.iter().collect())
 }
 
-/// The variable `item` declares.
 /// What the command line gives a run as `item` declares it: a flag, by its spellings, or a positional argument, by its placeholder and what it is where none is given.
 fn given_of(file: &File<'_>, item: &Item) -> Result<Given, Refusal> {
     let table = item.as_table_like().ok_or_else(|| {
@@ -1536,6 +1535,7 @@ fn given_of(file: &File<'_>, item: &Item) -> Result<Given, Refusal> {
     ))
 }
 
+/// The variable `item` declares.
 fn variable_of(file: &File<'_>, item: &Item) -> Result<Variable, Refusal> {
     if let Some(text) = item.as_str() {
         return Ok(Variable::Words(vec![runner_word(file, text, item.span())?]));
@@ -1735,7 +1735,6 @@ fn command_of(
     })
 }
 
-/// The word `text` writes, its braces resolved in `file`'s scope.
 /// A variable's word as written: its text and the values the runner fills, `{!name}`, and no name of the tree's, so a variable is a constant of the run whatever step reads it, and no variable reads another.
 fn runner_word(file: &File<'_>, text: &str, span: Option<Range<usize>>) -> Result<Word, Refusal> {
     if text
@@ -1758,6 +1757,7 @@ fn runner_word(file: &File<'_>, text: &str, span: Option<Range<usize>>) -> Resul
     )
 }
 
+/// The word `text` writes, its braces resolved in `file`'s scope.
 fn word_of(
     file: &File<'_>,
     text: &str,
