@@ -2,11 +2,11 @@
 //!
 //! **What a layer is, is the table's.** `Intrinsic::algebra` says which intrinsic is an operation and which of its operands its meaning reads. An operation is a node of the walk, and anything else, once forced, is an opaque atom. No reader is asked what it reads through, so the walk and the readers cannot come to say two things.
 //!
-//! **An opaque atom is classed by its checker.** [`atoms_of`] hands out the atoms of a pair, a checker says of two of them whether they convert ([`Classes::of`]), and each is spelled as its class's representative. Nothing here asks a judgment: the question is the caller's closure, asked by the checker that holds the answer. A reader that reads its terms one at a time and compares none of them with another asks the same of each ([`atoms_in`], [`Classes::join`], [`classed_in`]). An atom is put to its checker only against the representatives it can be one with, read off a key its head carries ([`Pairing`]), the first opened first.
+//! **An opaque atom is classed by its checker.** [`atoms_of`] hands out the atoms of a pair, a checker says of two of them whether they convert ([`Classes::of`]), and each is spelled as its class's representative. Nothing here asks a judgment: the question is the caller's closure, asked by the checker that holds the answer. A reader that reads its terms one at a time and compares none of them with another asks the same of each ([`atoms_in`], [`Classes::join`], [`classed_in`]). An atom is put to its checker against every representative it can be one with, read off a key its form carries ([`Pairing`]), the first opened first.
 //!
 //! **A node is classed by the readers.** A node's operands are spelled first, and the node over them is held to the nodes of its operation spelled before it, by the chain's readers alone ([`agree`]), and takes the first one's spelling. So an operation one reader reads and the reader above it takes whole is one atom of the reader above wherever its own reader holds it one, and no checker is asked what a node's operands are. The walk folds nothing but a choice a fold made by its atoms' order: a magnitude is spelled by its own fold over its spelled operand ([`Operation::oriented`]), since which monomial leads it is the order of its operand's atoms, and the representatives may stand in another. It is Shostak's combined canonizer, the theory's canonizer taken once a term's subterms are replaced by their representatives (Rueß and Shankar, [*Combining Shostak Theories*](https://www.csl.sri.com/people/shankar/rta02.pdf)), for the operations whose canonizer is their fold. Any other fold over operands spelled alike is a reducer's to take again, where it takes one ([`refold`]).
 //!
-//! **A node is held by its reader's identity, and read against no other node.** Holding a node asks a reading against each earlier node its reader may hold it one with, and a term holds many of one operation: a long sum would be read pair by pair, at every fold above it. The readers that pair operands hold two operations one where their operands pair off, each over one set of atoms, so the earlier nodes are kept by the operation and the atoms each stands over (`bucket`), and two nodes over two sets are told apart with nothing read. The reader of a carrier's sum normal form — a sum, a product and a successor floor at `Nat`, a sum and a product at `Int` — holds two nodes one exactly where they are one polynomial over their atoms, and a product the fold leaves stuck is one polynomial with the sum it distributes to; so such a node is kept by its carrier, its atoms with no literal among them, and its image in a prime field under one assignment of its atoms ([`image_under`]), which two spellings of one polynomial share and two polynomials share with the chance a hash collision has, and two nodes of one bucket are read in the normal form the reader reads, a stuck product distributed on either side as the chain distributes one before its peels, charged as every normalization gate is and written back nowhere ([`agree_spines`]). Whether two products of sums are one polynomial is polynomial identity testing, which nothing decides in polynomial time short of the expansion a web of products makes exponential, so the image is what keeps a web's levels apart with nothing distributed. Each is a cost filter failing toward refusal, as the one on two atoms' heads is.
+//! **A node is held by its reader's identity, and read against no other node.** Holding a node asks a reading against each earlier node its reader may hold it one with, and a term holds many of one operation: a long sum would be read pair by pair, at every fold above it. The readers that pair operands hold two operations one where their operands pair off, each over one set of atoms, so the earlier nodes are kept by the operation and the atoms each stands over (`bucket`), and two nodes over two sets are told apart with nothing read. The reader of a carrier's sum normal form — a sum, a product and a successor floor at `Nat`, a sum and a product at `Int` — holds two nodes one exactly where they are one polynomial over their atoms, and a product the fold leaves stuck is one polynomial with the sum it distributes to; so such a node is kept by its carrier, its atoms with no literal among them, and its image in a prime field under one assignment of its atoms ([`image_under`]), which two spellings of one polynomial share and two polynomials share with the chance a hash collision has, and two nodes of one bucket are read in the normal form the reader reads, a stuck product distributed on either side as the chain distributes one before its peels, charged as every normalization gate is and written back nowhere ([`agree_spines`]). Whether two products of sums are one polynomial is polynomial identity testing, which nothing decides in polynomial time short of the expansion a web of products makes exponential, so the image is what keeps a web's levels apart with nothing distributed. Each passes over only a pair its reader holds two, as the key on two atoms passes over only a pair conversion does ([`Pairing`]).
 //!
 //! **A node the table leaves an operand out of is one with another of its kind where the operands it reads are.** A quotient carries a proof its meaning does not read, and its value is a function of its dividend and its divisor: two quotients of one dividend by one divisor are one, whatever their proofs, with no checker asked. Such a node is handed out as an atom once the operands its meaning reads are walked, no checker is asked whether two of them convert, and a walk that spells it holds it to the first node of its kind spelled over the same operands ([`Classes`]'s `unread`).
 //!
@@ -31,7 +31,7 @@ use {
     curios_common::{Ordered, Persistent, recurse},
     curios_core::{
         Apply, Cost, Declaration, Free, Intrinsic, Nat, Probe, ReduceError, Reducer, Subterm, Term,
-        Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic,
+        Var, Visit, int_normalize, int_stuck_product, reduce_intrinsic, value_former,
     },
     curios_num::{Integer, Natural},
     std::{
@@ -54,80 +54,59 @@ type Bucket = (Kind, u64);
 /// The nodes a walk has met, by identity and by whether the node above holds them, beside what each was keyed and spelled as: the terms kept alive in the answers, since an identity is an address.
 type Walked = Persistent<(usize, bool), (Term, Term)>;
 
-/// What an atom can be one with, read off its head once forced: the one statement of which two atoms a checker is asked about.
+/// What a term can be one with, read off its form once forced: the one statement of which two terms a checker is asked about, two atoms of a classing ([`Classes::of`]) and a stuck form beside the reduced spelling of an equation's scrutinee alike ([`crate::answers`]).
 ///
-/// A variable converts with nothing but itself, and a metavariable with nothing a comparison that solves nothing can say, so neither has a key. Two applications may be one where they are of one head, up to its universe instances, to as many arguments; two stuck operations where they are of one kind, a quotient never, its value read by its operands ([`Classes`]'s `unread`); and a stuck operation with nothing else. Any other two — a call beside a stuck `match`, which a folded recursive call and its own unfolding are — may be one. A cost filter failing toward refusal: a pair it skips stays two atoms.
+/// **A pair is passed over only where conversion answers no of it**, so the classes are what asking every pair would make them (`documentation/design/arithmetic/a-term-is-one-where-conversion-says-so.md`), and an equation answers every term its checker's conversion holds one with its key. A neutral term is a path of calls and projections over a root ([`Term::call_root`]), and conversion compares two neutral terms by their roots first, as every conversion that unfolds lazily does: a root no reduction opens is one only with itself, and a root a checker may unfold is one with whatever it unfolds to. So the key is the root where reduction leaves it rigid, a value's former where the term is one, and one key holds every other form: two calls may be one whatever their heads, as two definitions whose bodies convert give one number, and a call may be one with a stuck `match`, as a definition's call is with its own unfolding. Case by case:
+///
+/// - A variable converts with nothing but itself, and a metavariable with nothing a comparison that solves nothing can say, so neither has a key.
+/// - A path over a variable or a metavariable is one only with a path over that root. The term is forced, and forcing reduces a local its checker holds a value of and a solved metavariable at a path's root as it does anywhere, so a root left standing is one the checker's conversion cannot open either.
+/// - A stuck intrinsic is one only with a stuck intrinsic of its own kind, compared by its operands. A term here is in weak-head form, and a strategy keeps a call as its own weak-head form only where the call's unfolding is a stuck `match` ([`curios_core::Reducer::unfold_kept`]), so no form beside it unfolds to an intrinsic, and no rule of conversion takes two intrinsics of two kinds to one. Two comparisons of two kinds that state one proposition, `x < y` and `x + 1 <= y`, are one to the `Bool` readers, which know a comparison by what it states ([`curios_core::same_atom`]), and no classing is asked to make them so.
+/// - A quotient has no key: its value is read by its operands ([`Classes`]'s `unread`).
+/// - A value or a type, a former reduction leaves as it is ([`value_former`]), is one only with a term of its own former. No rule of conversion takes a neutral term to a constructor or a type, and eta reads one as a tuple or a structure only at a type with eta, which no two terms put here are at: a classing's atoms are a carrier's, and a probe one with an equation's key is at the type of the scrutinee the key spells, which a `match` takes apart and eta never builds. A function is no such former: one eta reduces is the term it applies.
+///
+/// **What conversion answers here, it answers by the two terms' forms**, read at no type. Eta at a type of one inhabitant and irrelevance at a proposition hold any two terms of such a type one, and the statement reads neither: a classing's atoms are values of a carrier, which is neither, and an equation over a scrutinee of such a type assumes of it a value every term of the type is one with already.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum Pairing {
-    /// An application, by its head up to universe instances and its arity.
-    Applied(Term, usize),
     /// An intrinsic whose meaning reads every operand it has, by its kind.
     Intrinsic(mem::Discriminant<Intrinsic>),
-    /// Any other atom that is no variable or metavariable.
-    Other,
+    /// A path over a variable or a metavariable, by that root.
+    Over(Term),
+    /// A value or a type, by its former.
+    Former(mem::Discriminant<Subterm>),
+    /// Every other form that is no variable or metavariable: a stuck `match`, and a path over a root a checker may unfold.
+    Unfolding,
 }
 
 impl Pairing {
-    /// `atom`'s key, where it has one.
-    fn of(atom: &Term) -> Option<Self> {
-        match &**atom {
+    /// `term`'s key, where it has one.
+    fn of(term: &Term) -> Option<Self> {
+        match &**term {
             Subterm::Var(_) | Subterm::Metavar(_) => None,
-            Subterm::Apply(apply) => Some(Pairing::Applied(
-                apply.head.erased_universes(),
-                apply.arguments.len(),
-            )),
             Subterm::Intrinsic(intrinsic) => (!leaves_one_out(intrinsic))
                 .then(|| Pairing::Intrinsic(mem::discriminant(intrinsic))),
-            _ => Some(Pairing::Other),
-        }
-    }
-
-    /// What an atom of this key may be one with besides an atom of its own key: an application with any atom of no other kind, and an atom of no other kind with any application.
-    fn beside(&self) -> Beside {
-        match self {
-            Pairing::Applied(..) => Beside::Others,
-            Pairing::Other => Beside::Applications,
-            Pairing::Intrinsic(_) => Beside::Nothing,
+            former if value_former(term) => Some(Pairing::Former(mem::discriminant(former))),
+            _ => Some(match &**term.call_root() {
+                Subterm::Var(_) | Subterm::Metavar(_) => Pairing::Over(term.call_root().clone()),
+                _ => Pairing::Unfolding,
+            }),
         }
     }
 }
 
-/// The atoms of other keys an atom may be one with ([`Pairing::beside`]).
-enum Beside {
-    Nothing,
-    /// Every atom of no other kind.
-    Others,
-    /// Every application, whatever its head.
-    Applications,
-}
-
-/// How many atoms of each key a classification holds: what says whether a new atom could be one with any of them.
+/// The keys of the atoms a classification holds: what says whether a new atom could be one with any of them.
 #[derive(Debug, Clone, Default)]
 struct Census {
-    keys: Persistent<Pairing, usize>,
-    applied: usize,
-    other: usize,
+    keys: Persistent<Pairing, ()>,
 }
 
 impl Census {
     fn count(&mut self, key: &Pairing) {
-        let held = self.keys.get(key).copied().unwrap_or(0);
-        self.keys.insert(key.clone(), held + 1);
-        match key {
-            Pairing::Applied(..) => self.applied += 1,
-            Pairing::Other => self.other += 1,
-            Pairing::Intrinsic(_) => {}
-        }
+        self.keys.insert(key.clone(), ());
     }
 
     /// Whether some atom counted may be one with an atom of `key`.
     fn meets(&self, key: &Pairing) -> bool {
         self.keys.contains_key(key)
-            || match key.beside() {
-                Beside::Nothing => false,
-                Beside::Others => self.other > 0,
-                Beside::Applications => self.applied > 0,
-            }
     }
 }
 
@@ -141,8 +120,6 @@ pub struct Classes {
     opened: Persistent<Term, i64>,
     /// The representatives of each pairing key, by place.
     keyed: Persistent<Pairing, Ordered<Term>>,
-    /// The representatives that are applications, by place: what an atom of no other kind may be one with, beside its own kind.
-    applications: Ordered<Term>,
     /// Every atom classed, by its key.
     census: Census,
     /// Whether some pair was put to the checker, so that the classes rest on what its conversion answered.
@@ -172,7 +149,7 @@ pub struct Classes {
 impl Classes {
     /// `atoms` classed by `same`, in the order they were handed out: an atom joins the first class whose representative `same` says it converts with, and otherwise opens one.
     ///
-    /// **A pair is asked only where it may be one**, read off the two atoms' keys (`Pairing`). It is a cost filter failing toward refusal: a pair it skips stays two atoms, as every pair was before any was classed.
+    /// **A pair is asked unless conversion answers no of it**, read off the two atoms' keys (`Pairing`): a pair it skips is one no checker holds one, so the classes are what asking every pair would make them.
     ///
     /// **Two applications apart in their heads' universe instances are asked about by their arguments.** Each written call of a universe-polymorphic definition takes a level of its own, so `size(f(a + b))` written twice is two heads, and a checker handed the two whole compares the levels first, which no value of the two reads: an atom the walks hand out is a value of a carrier that holds no type, an operand of an operation the table declares at one or a term its reader reads at one, and a universe instance is no part of such a value ([`curios_core::same_atom`]). So `same` is asked of each pair of arguments in turn, the heads being one head already, and the two are one where every pair is.
     ///
@@ -192,6 +169,8 @@ impl Classes {
         atoms: &[Term],
         mut same: impl FnMut(&Term, &Term) -> Result<bool, E>,
     ) -> Result<(), E> {
+        // How many pairs this classing puts to its checker: what a wider pairing costs.
+        let mut asked = 0;
         for atom in atoms {
             if self.representatives.contains_key(atom) || self.opened.contains_key(atom) {
                 continue;
@@ -201,6 +180,7 @@ impl Classes {
             if let Some(key) = &key {
                 for representative in self.candidates(key) {
                     self.asked = true;
+                    asked += 1;
                     if one_up_to_instances(&representative, atom, &mut same)? {
                         joined = Some(representative);
                         break;
@@ -218,36 +198,18 @@ impl Classes {
                 }
             }
         }
+        curios_tracing::sample!("classify::asked", asked);
         Ok(())
     }
 
     /// The representatives an atom of `key` may be one with, in the order they were opened.
     fn candidates(&self, key: &Pairing) -> Vec<Term> {
-        let own = self.keyed.get(key);
-        let beside = match key.beside() {
-            Beside::Nothing => None,
-            Beside::Others => self.keyed.get(&Pairing::Other),
-            Beside::Applications => Some(&self.applications),
-        };
-        let mut own = own.into_iter().flat_map(|keyed| keyed.iter()).peekable();
-        let mut beside = beside
+        self.keyed
+            .get(key)
             .into_iter()
-            .flat_map(|beside| beside.iter())
-            .peekable();
-        let mut candidates = Vec::new();
-        loop {
-            let take_own = match (own.peek(), beside.peek()) {
-                (None, None) => return candidates,
-                (Some(_), None) => true,
-                (None, Some(_)) => false,
-                (Some((at, _)), Some((beside_at, _))) => at < beside_at,
-            };
-            let next = match take_own {
-                true => own.next(),
-                false => beside.next(),
-            };
-            candidates.extend(next.map(|(_, representative)| representative.clone()));
-        }
+            .flat_map(|keyed| keyed.iter())
+            .map(|(_, representative)| representative.clone())
+            .collect()
     }
 
     /// The place the next class or node takes.
@@ -264,22 +226,16 @@ impl Classes {
             let mut keyed = self.keyed.get(key).cloned().unwrap_or_default();
             keyed.insert(place, atom.clone());
             self.keyed.insert(key.clone(), keyed);
-            if matches!(key, Pairing::Applied(..)) {
-                self.applications.insert(place, atom.clone());
-            }
         }
     }
 
     /// `atom`, a representative, taken out of the place it was opened at.
     fn close(&mut self, atom: &Term, key: Option<&Pairing>, place: i64) {
-        if let Some(key) = key {
-            if let Some(mut keyed) = self.keyed.get(key).cloned() {
-                keyed.remove(place);
-                self.keyed.insert(key.clone(), keyed);
-            }
-            if matches!(key, Pairing::Applied(..)) {
-                self.applications.remove(place);
-            }
+        if let Some(key) = key
+            && let Some(mut keyed) = self.keyed.get(key).cloned()
+        {
+            keyed.remove(place);
+            self.keyed.insert(key.clone(), keyed);
         }
         self.opened.remove(atom);
     }

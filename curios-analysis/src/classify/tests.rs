@@ -5,7 +5,8 @@ use {
     curios_algebra::Operation,
     curios_common::Qualifier,
     curios_core::{
-        Free, Global, Intrinsic, Level, Nat, Reducer, Subterm, Term, int_same, reduce_intrinsic,
+        Cases, Free, Global, Intrinsic, Level, Match, Nat, Reducer, Subterm, Term, int_same,
+        reduce_intrinsic,
     },
     std::convert::Infallible,
 };
@@ -13,6 +14,14 @@ use {
 fn applied(head: u32, hint: &'static str, argument: Term) -> Term {
     Term::apply(
         Term::free_var(&Free::local(u64::from(head), Some(hint))),
+        [argument],
+    )
+}
+
+/// A call of the definition `name`, over one argument.
+fn defined(name: &'static str, argument: Term) -> Term {
+    Term::apply(
+        Term::instance(Global::Authored(Qualifier::from([name])), Vec::new()),
         [argument],
     )
 }
@@ -137,14 +146,14 @@ fn atoms(this: &Term, that: &Term) -> Vec<Term> {
     atoms_of(&mut Inert, this, that).expect("the inert reducer spends nothing")
 }
 
-/// The judge a checker's conversion is here: two applications are one where their arguments are one sum up to the order of its summands.
+/// The judge a checker's conversion is here: two applications are one where they are of one head and their arguments are one sum up to the order of its summands.
 fn commuted(this: &Term, that: &Term) -> Result<bool, Infallible> {
     let argument = |term: &Term| match &**term {
-        Subterm::Apply(apply) => Some(apply.arguments[0].term.clone()),
+        Subterm::Apply(apply) => Some((apply.head.clone(), apply.arguments[0].term.clone())),
         _ => None,
     };
     Ok(match (argument(this), argument(that)) {
-        (Some(this), Some(that)) => {
+        (Some((this_head, this)), Some((that_head, that))) if this_head == that_head => {
             let (this, mut that) = (summands(&this), summands(&that));
             this.len() == that.len()
                 && this.iter().all(|summand| {
@@ -205,24 +214,70 @@ fn a_pair_neither_side_of_which_is_read_into_has_no_atoms() {
 }
 
 #[test]
-fn two_calls_of_one_head_may_be_one_and_two_heads_may_not() {
+fn two_calls_of_definitions_may_be_one_whatever_their_heads_and_two_paths_over_locals_only_over_one()
+ {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
-    let this = applied(10, "f", add(a.clone(), b.clone()));
-    let that = applied(10, "f", add(b.clone(), a.clone()));
-    let other = applied(11, "g", add(b, a.clone()));
+    let this = defined("f", add(a.clone(), b.clone()));
+    let that = defined("f", add(b.clone(), a.clone()));
+    let other = defined("g", add(b.clone(), a.clone()));
     assert!(classable(&[this.clone(), that]));
-    assert!(!classable(&[this.clone(), other]));
-    // A variable converts with nothing but itself, so no judge is asked about one.
-    assert!(!classable(&[this, a]));
+    assert!(classable(&[this.clone(), other]));
+    // A call may be one with a stuck `match`, as a definition's call is with its own unfolding.
+    let matched = Term::from(Subterm::Match(Match {
+        head: sym(3, "p"),
+        goal: Term::intrinsic(Intrinsic::NatType),
+        cases: Cases::Bool {
+            false_case: a.clone(),
+            true_case: b.clone(),
+        },
+    }));
+    assert!(classable(&[this.clone(), matched.clone()]));
+    // A value is one only with a value of its own former, which no call or `match` is.
+    let paired = Term::tuple([a.clone(), b.clone()]);
+    assert!(classable(&[
+        paired.clone(),
+        Term::tuple([b.clone(), a.clone()])
+    ]));
+    assert!(!classable(&[paired.clone(), this.clone()]));
+    assert!(!classable(&[paired, matched.clone()]));
+    // A variable converts with nothing but itself, so no judge is asked about one, and a path over a local is one only with a path over that local: a call through it, or a field of it, beside a call through it.
+    assert!(!classable(&[this.clone(), a.clone()]));
+    let through = applied(10, "h", add(a.clone(), b.clone()));
+    assert!(classable(&[
+        through.clone(),
+        applied(10, "h", add(b.clone(), a.clone()))
+    ]));
+    assert!(classable(&[through.clone(), Term::proj(sym(10, "h"), 0)]));
+    assert!(!classable(&[
+        through.clone(),
+        applied(11, "k", add(a.clone(), b.clone()))
+    ]));
+    assert!(!classable(&[through.clone(), this.clone()]));
+    assert!(!classable(&[through, matched]));
+    assert!(!classable(&[Term::proj(a.clone(), 0), this.clone()]));
+
+    let length = |bytes: Term| Term::intrinsic(Intrinsic::bytes_len(bytes));
+    let (s, t) = (sym(3, "s"), sym(4, "t"));
+    let truncated = Term::intrinsic(Intrinsic::FltToNat {
+        flt: sym(5, "f"),
+        non_neg: sym(6, "p"),
+    });
+    assert!(classable(&[length(s.clone()), length(t)]));
+    assert!(!classable(&[length(s.clone()), truncated]));
+    assert!(!classable(&[length(s), this]));
 }
 
 #[test]
-fn a_judge_is_asked_only_about_pairs_that_may_be_one() {
+fn a_judge_is_asked_about_every_pair_but_one_conversion_answers_no_of() {
     let (a, b) = (sym(1, "a"), sym(2, "b"));
+    let length = Term::intrinsic(Intrinsic::bytes_len(sym(3, "s")));
     let atoms = [
-        applied(10, "f", add(a.clone(), b.clone())),
-        applied(11, "g", add(a.clone(), b.clone())),
-        applied(10, "f", add(b.clone(), a.clone())),
+        defined("f", add(a.clone(), b.clone())),
+        defined("g", add(a.clone(), b.clone())),
+        defined("f", add(b.clone(), a.clone())),
+        length,
+        applied(12, "h", add(a.clone(), b.clone())),
+        applied(12, "h", add(b.clone(), a.clone())),
         a,
     ];
     let mut asked = Vec::new();
@@ -230,7 +285,14 @@ fn a_judge_is_asked_only_about_pairs_that_may_be_one() {
         asked.push((this.clone(), that.clone()));
         commuted(this, that)
     });
-    assert_eq!(asked, vec![(atoms[0].clone(), atoms[2].clone())]);
+    assert_eq!(
+        asked,
+        vec![
+            (atoms[0].clone(), atoms[1].clone()),
+            (atoms[0].clone(), atoms[2].clone()),
+            (atoms[4].clone(), atoms[5].clone()),
+        ]
+    );
     assert!(joined(&classes));
 }
 
@@ -400,7 +462,7 @@ fn a_fold_that_decides_no_more_keeps_its_spelling() {
 
     let product = Term::intrinsic(Intrinsic::NatMul(that, c.clone()));
     assert_eq!(taken_again(Intrinsic::nat_lt(this.clone(), product)), None);
-    // Nothing classed is nothing taken again: two heads are two atoms to every judge.
+    // Nothing classed is nothing taken again: two heads are two atoms to this judge.
     let other = applied(11, "g", c);
     assert_eq!(taken_again(Intrinsic::nat_eql(this, other)), None);
 }

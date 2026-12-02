@@ -1880,6 +1880,52 @@ fn two_recursive_functions_whose_bodies_convert_are_one() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
+/// Two functions over `Bool` whose bodies convert, `small` and `tiny`, a function that only calls `small`, and two over `Nat` whose bodies convert, `big` and `huge`; beside each a function whose body differs, `large` and `other`.
+const TWO_HEADS: &str = "use /std/{Bool, Nat, Eq, Io}
+let small(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+let tiny(n: Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+let calls(n: Nat) -> Bool => small(n);
+let large(n: Nat) -> Bool => match n | 0 => false | _ + 1 => true end;
+let big(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
+let huge(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 2 end;
+let other(n: Nat) -> Nat => match n | 0 => 1 | _ + 1 => 3 end;";
+
+#[test]
+fn calls_of_two_functions_whose_bodies_convert_are_one_inside_an_operation() {
+    // Each call is an atom of the operation around it, and a classing puts two atoms to conversion whatever their heads: under `||`, through a caller and in a sum, as they stand alone. The rows after them differ in a body, and stay apart.
+    let name = "two heads";
+    let rows = [
+        ("x: Nat, y: Nat", "Eq()(small(x + y), tiny(y + x))"),
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat",
+            "Eq()(small(x + y) || small(z + w), tiny(y + x) || tiny(w + z))",
+        ),
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat",
+            "Eq()(small(x + y) || small(z + w), calls(y + x) || calls(w + z))",
+        ),
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat",
+            "Eq()(big(x + y) + big(z + w), huge(y + x) + huge(w + z))",
+        ),
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat",
+            "Eq()(small(x + y) || small(z + w), large(y + x) || large(w + z))",
+        ),
+        (
+            "x: Nat, y: Nat, z: Nat, w: Nat",
+            "Eq()(big(x + y) + big(z + w), other(y + x) + other(w + z))",
+        ),
+    ]
+    .map(|(binders, claim)| (binders.to_owned(), claim.to_owned()));
+    if let Err(failures) = closes(TWO_HEADS, &rows[..4]) {
+        panic!("{}", failures.join("\n"));
+    }
+    let mut found = misplaced(TWO_HEADS, name, &rows, 4);
+    found.extend(misplaced_by_the_certifier(TWO_HEADS, name, &rows, 4));
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
 #[test]
 fn a_step_taken_through_an_annotation_is_one_the_certifier_takes_in_one() {
     // The elaborator compares a value's type with a `let`'s annotation and the annotation with the result type, each pair leaving one unpaired factor; the certifier compares the first type with the last, which leaves two. Both accept at every order only where conversion is transitive over them.

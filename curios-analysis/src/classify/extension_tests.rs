@@ -40,11 +40,13 @@ fn quotient(dividend: Term, divisor: Term, non_zero: Term) -> Term {
 /// The judge a checker's conversion is here: two applications of one head are one where their arguments are one number.
 fn judge(this: &Term, that: &Term) -> Result<bool, Infallible> {
     let argument = |term: &Term| match &**term {
-        Subterm::Apply(apply) => Some(apply.arguments[0].term.clone()),
+        Subterm::Apply(apply) => Some((apply.head.clone(), apply.arguments[0].term.clone())),
         _ => None,
     };
     Ok(match (argument(this), argument(that)) {
-        (Some(this), Some(that)) => Nat::same(&this, &that),
+        (Some((this_head, this)), Some((that_head, that))) if this_head == that_head => {
+            Nat::same(&this, &that)
+        }
         _ => false,
     })
 }

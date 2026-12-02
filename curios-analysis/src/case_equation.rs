@@ -16,7 +16,7 @@ use {
         bool_value, int_has_stuck_product, is_bool_connective, value_former,
     },
     curios_num::Integer,
-    std::{collections::HashMap, mem, slice},
+    std::{collections::HashMap, slice},
 };
 
 /// How many application layers a dispatched scrutinee is opened through to reach the spelling it resolves to: each step consumes one layer of an elaborated dispatch, and a spine that has not settled in this many is not a dispatch.
@@ -443,7 +443,7 @@ pub enum Answered {
     Silent,
     /// The readers decide nothing of the term against the key, and some two of the pair's atoms may be one: the checker classes them by its own conversion ([`Classes::of`]) and asks [`answers_classed`].
     Atoms(Vec<Term>),
-    /// The term and the key are no two operations of the algebra, and may be one term, being one former over heads that may be one: the checker asks its own conversion whether they are, with the equation and every equation inside it withheld, as the key's reduced spelling was settled — under its own equation the key is its case value, and nothing would be the key.
+    /// The term and the key are no two operations of the algebra, and may be one term by the roots of their paths, the key a classing reads its atoms by: the checker asks its own conversion whether they are, with the equation and every equation inside it withheld, as the key's reduced spelling was settled — under its own equation the key is its case value, and nothing would be the key.
     Whole,
 }
 
@@ -475,10 +475,8 @@ pub fn answers(
         _ => None,
     };
     let Some((this, that)) = operations else {
-        // No two operations of one kind: one term only where the two are one former whose heads say they may be — which a variable, a metavariable and two operations of different kinds never are, and a spelling still to be unfolded is not until it is reduced.
-        let whole = mem::discriminant(&**term) == mem::discriminant(&**key)
-            && classable(&[term.clone(), key.clone()]);
-        return Ok(match whole {
+        // No two operations of one kind: the whole pair is conversion's to decide, wherever the two may be one by the statement a classing reads its atoms by.
+        return Ok(match classable(&[term.clone(), key.clone()]) {
             true => Answered::Whole,
             false => Answered::Silent,
         });

@@ -244,6 +244,46 @@ fn a_guard_whose_definition_is_a_match_answers_that_match() {
     assert_eq!(run(source), b"5");
 }
 
+// The `match` a guard's definition unfolds to and a call of that definition meet whichever is the scrutinee: each checker reads a call it keeps at the stuck `match` its unfolding is, at the probe and at the equation's reduced spelling alike, so the two are one term to the equation, as they are to conversion.
+const WRITTEN_OUT: &str = r#"
+    use /std/{Nat, Bool}
+    use /std/Bool/{True, Holds}
+
+    let zero(n : Nat) -> Bool => match n | 0 => true | _ + 1 => false end;
+    let positive(n : Nat) -> Bool => match n | 0 => false | _ + 1 => true end;
+
+    let through_the_call(k : Nat) -> Nat =>
+        match (match k | 0 => true | _ + 1 => false end)
+        | true => let _p : Holds(zero(k)) = True/qed(); 7
+        | false => 1
+        end;
+
+    let through_the_match(k : Nat) -> Nat =>
+        match zero(k)
+        | true => let _p : Holds(match k | 0 => true | _ + 1 => false end) = True/qed(); 7
+        | false => 1
+        end;
+
+    /std/print(Nat/to_str(through_the_call(0) + through_the_match(0)))
+    "#;
+
+// A scrutinee written out as a `match` answers a call that unfolds to it, and a call as the scrutinee answers its unfolding written out. The controls put another definition on the call's side, whose `match` states the other result, and are refused.
+#[test]
+fn a_guard_and_the_match_its_definition_unfolds_to_answer_each_other() {
+    assert_eq!(run(WRITTEN_OUT), b"14");
+    for (written, control) in [
+        ("Holds(zero(k))", "Holds(positive(k))"),
+        ("match zero(k)", "match positive(k)"),
+    ] {
+        assert_eq!(WRITTEN_OUT.matches(written).count(), 1);
+        let message = error(&WRITTEN_OUT.replacen(written, control, 1));
+        assert!(
+            message.contains("type mismatch"),
+            "the equation answered another definition's call:\n{message}"
+        );
+    }
+}
+
 // A guard decides a bound spelled across the `<`/`<=` seam. `List/slice`'s precondition is `s + l <= len`, so slicing one element at `i` asks for `i + 1 <= len(l)`, while the guard a program writes to establish it is `i < len(l)` — one proposition, two spellings, and the arm records only the one the author wrote. Both reducers retry a miss on the successor spelling, so a bound discharges without the author having to spell the comparison the way the standard library's signature happens to.
 //
 // It certifies, which is the half that matters: the seam is a rule only when both checkers look in the same two places.

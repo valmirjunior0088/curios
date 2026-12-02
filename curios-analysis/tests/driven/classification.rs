@@ -503,7 +503,7 @@ fn a_call_apart_from_the_key_in_its_instance_alone_is_asked_about_by_its_argumen
     }
 }
 
-/// Past what the readers decide, the rule hands a question back and calls no judgment: the atoms of two operations of one kind, where some two may be one, and the whole pair where the two are no operations of the algebra and their heads say they may be one term. Asked again with the atoms classed, it reads the pair one spelling to a class, for the key and for the key negated. What cannot be one term is answered with silence, so a checker is asked nothing about it.
+/// Past what the readers decide, the rule hands a question back and calls no judgment: the atoms of two operations of one kind, where some two may be one, and the whole pair where the two are no operations of the algebra and may be one term by the roots of their paths: two calls of definitions whatever their heads, or two calls through one local. Asked again with the atoms classed, it reads the pair one spelling to a class, for the key and for the key negated. What cannot be one term is answered with silence, so a checker is asked nothing about it.
 ///
 /// The judge here stands for a checker's conversion and says every pair it is asked about is one, so what is held is the rule's half: which pairs it asks about, and what it makes of the answer.
 #[test]
@@ -524,11 +524,21 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         let sum = Intrinsic::nat_add(Term::free_var(left), Term::free_var(right));
         Term::apply(Term::free_var(head), [Term::intrinsic(sum)])
     };
+    let defined = |name: &'static str, left: &Free, right: &Free| {
+        let sum = Intrinsic::nat_add(Term::free_var(left), Term::free_var(right));
+        Term::apply(
+            Term::instance(Global::Authored(Qualifier::from([name])), Vec::new()),
+            [Term::intrinsic(sum)],
+        )
+    };
 
     let key = Term::intrinsic(Intrinsic::nat_lt(call(&f, &a, &b), nat(10)));
     let respelled = Term::intrinsic(Intrinsic::nat_lt(call(&f, &b, &a), nat(10)));
     let dual = Term::intrinsic(Intrinsic::nat_le(nat(10), call(&f, &b, &a)));
     let other = Term::intrinsic(Intrinsic::nat_lt(call(&g, &b, &a), nat(10)));
+    let defined_key = Term::intrinsic(Intrinsic::nat_lt(defined("f", &a, &b), nat(10)));
+    let defined_other = Term::intrinsic(Intrinsic::nat_lt(defined("g", &b, &a), nat(10)));
+    let variable = Term::intrinsic(Intrinsic::nat_lt(Term::free_var(&a), nat(10)));
 
     let Ok(Answered::Atoms(atoms)) =
         certifier.reading(|certifier| answers(certifier, &respelled, &key, &truth(true)))
@@ -536,10 +546,23 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         panic!("two calls of one head may be one, and which is the checker's to say");
     };
     assert!(atoms.contains(&call(&f, &b, &a)) && atoms.contains(&call(&f, &a, &b)));
+    let Ok(Answered::Atoms(atoms_apart)) = certifier
+        .reading(|certifier| answers(certifier, &defined_other, &defined_key, &truth(true)))
+    else {
+        panic!("two calls of two definitions may be one, and which is the checker's to say");
+    };
+    assert!(
+        atoms_apart.contains(&defined("g", &b, &a)) && atoms_apart.contains(&defined("f", &a, &b))
+    );
     assert_eq!(
         certifier.reading(|certifier| answers(certifier, &other, &key, &truth(true))),
         Ok(Answered::Silent),
-        "two heads are two atoms to every checker"
+        "two calls through two locals are apart"
+    );
+    assert_eq!(
+        certifier.reading(|certifier| answers(certifier, &variable, &key, &truth(true))),
+        Ok(Answered::Silent),
+        "a variable converts with nothing but itself"
     );
 
     let Ok(mut one) = Classes::of(&atoms, |_, _| Ok::<_, std::convert::Infallible>(true));
@@ -586,6 +609,17 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
     );
     assert_eq!(
         certifier.reading(|certifier| {
+            answers(
+                certifier,
+                &defined("g", &b, &a),
+                &defined("f", &a, &b),
+                &nat(0),
+            )
+        }),
+        Ok(Answered::Whole)
+    );
+    assert_eq!(
+        certifier.reading(|certifier| {
             answers(certifier, &call(&g, &b, &a), &call(&f, &a, &b), &nat(0))
         }),
         Ok(Answered::Silent)
@@ -596,10 +630,12 @@ fn an_equation_hands_back_what_its_checker_is_to_ask() {
         }),
         Ok(Answered::Silent)
     );
-    // Nor two formers: a spelling still to be unfolded is put to nothing until it is reduced, or every stuck form beside it would be a question.
+    // Nor a path over a local beside a call of a definition: no unfolding reaches a local's field.
     let projected = Term::proj(Term::free_var(&a), 0);
     assert_eq!(
-        certifier.reading(|certifier| answers(certifier, &projected, &call(&f, &a, &b), &nat(0))),
+        certifier.reading(|certifier| {
+            answers(certifier, &projected, &defined("f", &a, &b), &nat(0))
+        }),
         Ok(Answered::Silent)
     );
 }
