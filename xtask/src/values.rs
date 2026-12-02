@@ -1,14 +1,16 @@
 //! What a run fills a command's braces with.
 //!
 //! **A variable is a constant of the run.** Each has one value for the whole run: what its file writes, what the command line gave, what a command printed, or what a key of another file holds, the last two asked once and only where a step that runs uses them. A value the runner fills, written after a `!`, is what the [`Setting`] states for it, computed before the run by whoever hands the setting over; a tool stands for its executable's path, kept for the host the run is on, and data for its kept directory; and a produced file stands for its path, from the root wherever a step runs.
+//!
+//! **A value is a list of words, and none fails the step that reads it unless it states an `else`.** A command's output that printed nothing, or a flag the command line did not give, stands for the words of its `else`, `else = []` saying that none is fine; with no `else` the step fails, so a pattern that matches no file never turns the check of those files into a pass. Where a string writes `{.x}`, `x` is exactly one word, and the step fails otherwise.
 
 use {
     crate::{
-        Fill, Given, Name, Piece, Setting, Tree, Variable, Word, ask_launched, data_kept,
-        executable, from_top, launch,
+        Fill, Given, Item, Name, Piece, Setting, Tree, Variable, Word, ask_launched, data_kept,
+        executable, from_top, launch, not_one_word,
     },
     std::{cell::RefCell, collections::BTreeMap, fs, path::PathBuf},
-    toml_edit::{DocumentMut, Item},
+    toml_edit::DocumentMut,
 };
 
 #[cfg(test)]
@@ -52,17 +54,28 @@ impl<'a> Values<'a> {
         }
     }
 
-    /// The words a command is, or `None` where a command's output it reads came back empty, so the command has nothing to run on.
-    pub fn command(&self, words: &[Word]) -> Result<Option<Vec<String>>, String> {
+    /// The words a command is: each string one word, and each list its strings in order once for each word of the value it marks, `{.x[]}` standing for that word.
+    pub fn command(&self, items: &[Item]) -> Result<Vec<String>, String> {
         let mut command = Vec::new();
-        for word in words {
-            match self.word(word)? {
-                Some(words) => command.extend(words),
-                None => return Ok(None),
+        for item in items {
+            match item {
+                Item::Word(word) => command.push(self.text(word)?),
+                Item::Each { value, words } => {
+                    for each in self.words(value)? {
+                        for marked in words {
+                            let around = marked
+                                .around
+                                .iter()
+                                .map(|word| self.text(word))
+                                .collect::<Result<Vec<_>, _>>()?;
+                            command.push(around.join(&each));
+                        }
+                    }
+                }
             }
         }
 
-        Ok(Some(command))
+        Ok(command)
     }
 
     /// Where the produced file `name` is.
@@ -72,89 +85,79 @@ impl<'a> Values<'a> {
         Ok(self.setting.root.join(path))
     }
 
-    /// The words `word` stands for, or `None` where it reads a command's output that came back empty.
-    fn word(&self, word: &Word) -> Result<Option<Vec<String>>, String> {
-        let Some(fill) = word.alone() else {
-            return self.text(word).map(|text| Some(vec![text]));
-        };
-
+    /// The words the value `fill` stands for: a variable's as written, printed or read, the values the command line gave, in order, and one word for a value the runner fills, a produced file, a tool and data; the words of its `else` where a command printed nothing or the command line gave nothing, and a refusal where that leaves none and it states no `else`.
+    fn words(&self, fill: &Fill) -> Result<Vec<String>, String> {
         match fill {
             Fill::Variable(name) => match &self.tree.variables[name] {
-                Variable::Words(words) => words
-                    .iter()
-                    .map(|word| self.text(word))
-                    .collect::<Result<_, _>>()
-                    .map(Some),
-                Variable::Output(command) => {
+                Variable::Words(words) => self.texts(words),
+                Variable::Output { command, else_ } => {
                     let printed = self.printed(name, command)?;
-                    Ok((!printed.is_empty()).then_some(printed))
+                    match (printed.is_empty(), else_) {
+                        (false, _) => Ok(printed),
+                        (true, Some(else_)) => self.texts(else_),
+                        (true, None) => Err(format!(
+                            "`{}` is what `{}` prints, which printed nothing, and it states no `else`",
+                            from_top(name),
+                            command.join(" ")
+                        )),
+                    }
                 }
-                Variable::Read { path, key } => Ok(Some(vec![self.read(name, path, key)?])),
+                Variable::Read { path, key } => Ok(vec![self.read(name, path, key)?]),
             },
             Fill::Given(name) => match &self.tree.given[name] {
-                // The command is handed the long spelling where the flag has one, so the echoed line reads by itself.
-                Given::Flag { flags, .. } => {
-                    let spelling = flags
-                        .iter()
-                        .find(|flag| flag.starts_with("--"))
-                        .or(flags.first());
-                    Ok(Some(
-                        self.given
-                            .get(name)
-                            .into_iter()
-                            .flatten()
-                            .zip(spelling.into_iter().cycle())
-                            .flat_map(|(value, spelling)| [spelling.clone(), value.clone()])
-                            .collect(),
-                    ))
+                Given::Flag { else_, .. } => {
+                    match (
+                        self.given.get(name).filter(|given| !given.is_empty()),
+                        else_,
+                    ) {
+                        (Some(given), _) => Ok(given.clone()),
+                        (None, Some(else_)) => self.texts(else_),
+                        (None, None) => Err(format!(
+                            "`{}` was not given, and it states no `else`",
+                            from_top(name)
+                        )),
+                    }
                 }
-                Given::Argument { else_, .. } => Ok(Some(vec![argued(
-                    self.given.get(name),
-                    else_.as_ref(),
-                    name,
-                )])),
+                Given::Argument { else_, .. } => {
+                    Ok(vec![argued(self.given.get(name), else_.as_ref(), name)])
+                }
             },
-            Fill::Filled(_) | Fill::Produced(_) | Fill::Tool(_) | Fill::Data(_) => {
-                self.text(word).map(|text| Some(vec![text]))
-            }
+            Fill::Filled(name) => Ok(vec![self.setting.filled[name].clone()]),
+            Fill::Produced(name) => Ok(vec![self.path(name)?.to_string_lossy().into_owned()]),
+            Fill::Tool(name) => Ok(vec![
+                executable(self.setting, self.tree, name)
+                    .to_string_lossy()
+                    .into_owned(),
+            ]),
+            Fill::Data(name) => Ok(vec![
+                data_kept(self.setting, self.tree, name)
+                    .to_string_lossy()
+                    .into_owned(),
+            ]),
         }
     }
 
-    /// The one string `word` stands for: its text, and each value it holds as the one word that value is.
+    /// The strings `words` stand for, each one word.
+    fn texts(&self, words: &[Word]) -> Result<Vec<String>, String> {
+        words.iter().map(|word| self.text(word)).collect()
+    }
+
+    /// The one string `word` stands for: its text, each `{.x}` the one word `x` is, and each `{.x[, ]}` every word of `x` joined.
     pub fn text(&self, word: &Word) -> Result<String, String> {
         let mut text = String::new();
         for piece in &word.0 {
             match piece {
                 Piece::Text(written) => text.push_str(written),
-                Piece::Value(Fill::Filled(name)) => text.push_str(&self.setting.filled[name]),
-                Piece::Value(Fill::Produced(name)) => {
-                    text.push_str(&self.path(name)?.to_string_lossy())
+                Piece::Value(fill) => {
+                    let words = self.words(fill)?;
+                    let count = words.len();
+                    let [one] =
+                        <[String; 1]>::try_from(words).map_err(|_| not_one_word(fill, count))?;
+                    text.push_str(&one);
                 }
-                Piece::Value(Fill::Tool(name)) => {
-                    text.push_str(&executable(self.setting, self.tree, name).to_string_lossy())
+                Piece::Joined { value, between } => {
+                    text.push_str(&self.words(value)?.join(between));
                 }
-                Piece::Value(Fill::Data(name)) => {
-                    text.push_str(&data_kept(self.setting, self.tree, name).to_string_lossy())
-                }
-                Piece::Value(Fill::Variable(name)) => match &self.tree.variables[name] {
-                    Variable::Words(words) => {
-                        for word in words {
-                            text.push_str(&self.text(word)?);
-                        }
-                    }
-                    Variable::Read { path, key } => text.push_str(&self.read(name, path, key)?),
-                    Variable::Output(_) => {
-                        unreachable!("the reader keeps `{}` a word of its own", from_top(name))
-                    }
-                },
-                Piece::Value(Fill::Given(name)) => match &self.tree.given[name] {
-                    Given::Argument { else_, .. } => {
-                        text.push_str(&argued(self.given.get(name), else_.as_ref(), name))
-                    }
-                    Given::Flag { .. } => {
-                        unreachable!("the reader keeps `{}` a word of its own", from_top(name))
-                    }
-                },
             }
         }
 
@@ -182,7 +185,7 @@ impl<'a> Values<'a> {
         let read = key
             .iter()
             .try_fold(document.as_item(), |item, key| item.get(key))
-            .and_then(Item::as_str)
+            .and_then(toml_edit::Item::as_str)
             .ok_or_else(|| refused("no string stands there".to_string()))?
             .to_string();
         self.read.borrow_mut().insert(name.clone(), read.clone());

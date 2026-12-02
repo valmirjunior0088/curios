@@ -80,17 +80,17 @@ fn a_tool_is_kept_by_its_name_and_version() {
         kept.join("bare-1.1")
     );
 
-    let Instruction::Command { words, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
     assert_eq!(
-        Values::new(&setting, &tree, &GivenValues::new()).command(words),
-        Ok(Some(vec![
+        Values::new(&setting, &tree, &GivenValues::new()).command(items),
+        Ok(vec![
             kept.join("bare-1.0").to_string_lossy().into_owned(),
             kept.join("packed-1.0/bin/shipped")
                 .to_string_lossy()
                 .into_owned(),
-        ]))
+        ])
     );
 }
 

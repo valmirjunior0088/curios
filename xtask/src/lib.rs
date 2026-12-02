@@ -23,8 +23,8 @@ use download::*;
 mod tree;
 use tree::*;
 pub use tree::{
-    Data, Fetched, Fill, Form, Given, Group, Instruction, Name, Piece, Produced, Published, Shape,
-    Step, Tool, Tree, Variable, Word, dotted, spelled,
+    Data, Fetched, Fill, Form, Given, Group, Instruction, Item, Marked, Name, Piece, Produced,
+    Published, Shape, Step, Tool, Tree, Variable, Word, dotted, spelled,
 };
 
 mod values;

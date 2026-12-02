@@ -47,10 +47,10 @@ fn data_is_read_with_its_version_its_archive_its_directory_and_its_digest() {
         data.url.0[1],
         Piece::Value(Fill::Variable(name("data.cases.version")))
     );
-    let Instruction::Command { words, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
-    assert_eq!(words[1].alone(), Some(&Fill::Data(name("data.cases"))));
+    assert_eq!(items[1], alone(Fill::Data(name("data.cases"))));
 }
 
 /// Files a site publishes one by one are listed by their paths under the address, and data a build reads names the directory it is kept beside.

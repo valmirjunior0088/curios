@@ -47,8 +47,8 @@ run = [
 what = "Parse the standard library, the corpus and the board's Curios/Core without an error, and compile each Zed highlight query against its grammar, so a renamed node cannot orphan a capture silently"
 consumes = [".tree-sitter.build.curios.produces.library", ".tree-sitter.build.curios-core.produces.library"]
 run = [
-    ["{.tools.tree-sitter}", "parse", "-q", "--lib-path", "{.tree-sitter.build.curios.produces.library}", "--lang-name", "curios", "{.tree-sitter.programs}"],
-    ["{.tools.tree-sitter}", "parse", "-q", "--lib-path", "{.tree-sitter.build.curios-core.produces.library}", "--lang-name", "curios_core", "{.tree-sitter.curios-core}"],
-    ["{.tools.tree-sitter}", "query", "-q", "--lib-path", "{.tree-sitter.build.curios.produces.library}", "--lang-name", "curios", "editors/zed/languages/curios/highlights.scm", "{.tree-sitter.programs}"],
-    ["{.tools.tree-sitter}", "query", "-q", "--lib-path", "{.tree-sitter.build.curios-core.produces.library}", "--lang-name", "curios_core", "editors/zed/languages/curios-core/highlights.scm", "{.tree-sitter.curios-core}"],
+    ["{.tools.tree-sitter}", "parse", "-q", "--lib-path", "{.tree-sitter.build.curios.produces.library}", "--lang-name", "curios", ["{.tree-sitter.programs[]}"]],
+    ["{.tools.tree-sitter}", "parse", "-q", "--lib-path", "{.tree-sitter.build.curios-core.produces.library}", "--lang-name", "curios_core", ["{.tree-sitter.curios-core[]}"]],
+    ["{.tools.tree-sitter}", "query", "-q", "--lib-path", "{.tree-sitter.build.curios.produces.library}", "--lang-name", "curios", "editors/zed/languages/curios/highlights.scm", ["{.tree-sitter.programs[]}"]],
+    ["{.tools.tree-sitter}", "query", "-q", "--lib-path", "{.tree-sitter.build.curios-core.produces.library}", "--lang-name", "curios_core", "editors/zed/languages/curios-core/highlights.scm", ["{.tree-sitter.curios-core[]}"]],
 ]

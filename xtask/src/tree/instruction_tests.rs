@@ -27,14 +27,14 @@ fn a_command_carries_its_directory_where_it_is_a_table() {
             ..
         }
     ));
-    let Instruction::Command { words, directory } = &run[1] else {
+    let Instruction::Command { items, directory } = &run[1] else {
         panic!("the second instruction is a command");
     };
     assert_eq!(
         directory.as_ref().map(Word::written).as_deref(),
         Some("tools/editor")
     );
-    assert_eq!(words.len(), 2);
+    assert_eq!(items.len(), 2);
 }
 
 /// A command's table holds its words and its directory and nothing else.
@@ -66,7 +66,10 @@ fn a_write_names_its_file_and_what_it_holds_beside_the_commands() {
             Piece::Text("/landing".to_string())
         ]
     );
-    assert_eq!(contents.alone(), Some(&Fill::Variable(name("a.landing"))));
+    assert_eq!(
+        contents.0,
+        [Piece::Value(Fill::Variable(name("a.landing")))]
+    );
 }
 
 #[test]
@@ -88,15 +91,22 @@ fn a_write_holds_its_file_and_its_contents_or_template_and_nothing_else() {
     assert!(run_refused("", "[{ contents = \"b\" }]").contains("names the file it writes"));
 }
 
-/// A flag stands for two words or none and a command's output for as many as it prints, so neither is the one string a file's name or contents is.
+/// A write's name, contents and directory are each one string, so each holds `{.x}` as a string does, and a value the files say is two words is refused there as it is in a command.
 #[test]
-fn a_write_of_a_value_that_may_be_several_words_is_refused() {
-    let flag = "only.flag = \"-E\"\nonly.help = \"H\"\n";
+fn a_write_of_a_value_the_files_say_is_not_one_word_is_refused() {
+    let list = "two = [\"x\", \"y\"]\n";
 
-    assert!(
-        run_refused(flag, "[{ write = \"a\", contents = \"{.a.only}\" }]")
-            .contains("may stand for several words or none")
-    );
+    for write in [
+        "{ write = \"a\", contents = \"{.a.two}\" }",
+        "{ write = \"{.a.two}\", contents = \"b\" }",
+        "{ in = \"{.a.two}\", write = \"a\", contents = \"b\" }",
+    ] {
+        let refusal = run_refused(list, &format!("[{write}]"));
+        assert!(
+            refusal.contains("`{.a.two}` stands for one word, and `.a.two` is 2"),
+            "{write}: {refusal}"
+        );
+    }
 }
 
 /// A flag is a short spelling, a long one, or one of each: two of a kind, a word with no dash, a dash with no name and a list of none are refused where they are written.

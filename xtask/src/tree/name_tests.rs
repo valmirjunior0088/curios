@@ -24,10 +24,10 @@ fn a_name_is_the_path_from_the_top_to_its_declaration_in_every_file() {
         let step = tree.steps_of(&name(step))[0];
         assert_eq!(tree.steps[step].consumes, [name("a.build.produces.binary")]);
         assert_eq!(tree.prerequisites(step), tree.steps_of(&name("a.build")));
-        let Instruction::Command { words, .. } = &tree.steps[step].run[0] else {
+        let Instruction::Command { items, .. } = &tree.steps[step].run[0] else {
             panic!("the step runs a command");
         };
-        assert_eq!(words[2].0, [Piece::Value(Fill::Variable(name("a.flavor")))]);
+        assert_eq!(items[2], alone(Fill::Variable(name("a.flavor"))));
     }
 }
 
@@ -41,11 +41,11 @@ fn a_word_is_written_back_as_its_task_file_writes_it() {
     .unwrap();
 
     let step = tree.steps_of(&name("a.test"))[0];
-    let Instruction::Command { words, .. } = &tree.steps[step].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[step].run[0] else {
         panic!("the step runs a command");
     };
     assert_eq!(
-        words.iter().map(Word::written).collect::<Vec<_>>(),
+        items.iter().map(Item::written).collect::<Vec<_>>(),
         ["true", "--flavor={.a.flavor}", "{!platform}"]
     );
 }
@@ -79,13 +79,10 @@ fn a_table_of_values_names_each_value_by_its_path() {
     )])
     .unwrap();
 
-    let Instruction::Command { words, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
-    assert_eq!(
-        words[1].0,
-        [Piece::Value(Fill::Variable(name("a.scripts.pins")))]
-    );
+    assert_eq!(items[1], alone(Fill::Variable(name("a.scripts.pins"))));
     assert_eq!(tree.steps.len(), 1, "a table of values was read as a task");
 }
 
@@ -180,18 +177,6 @@ fn steps_that_run_after_each_other_are_refused() {
             "what = \"A\"\n[x]\nwhat = \"X\"\nrequires = [\".a.y\"]\nrun = [[\"true\"]]\n[y]\nwhat = \"Y\"\nrequires = [\".a.x\"]\nrun = [[\"true\"]]\n"
         )])
         .contains("run after each other")
-    );
-}
-
-/// A list stands for several words, a flag for two or none, and a command's output for as many as it prints, so none can sit beside text in one word.
-#[test]
-fn a_value_of_several_words_inside_a_word_is_refused() {
-    assert!(
-        refused(&[(
-            "a",
-            "what = \"A\"\nlist = [\"x\", \"y\"]\n[s]\nwhat = \"S\"\nrun = [[\"true\", \"--{.a.list}\"]]\n"
-        )])
-        .contains("a word of its own")
     );
 }
 

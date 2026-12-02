@@ -11,8 +11,8 @@ fn step(top: &str, command: &str) -> Tree {
     .unwrap()
 }
 
-/// The words the step's one command is under `given`.
-fn words(tree: &Tree, given: &[(&str, &str)]) -> Option<Vec<String>> {
+/// The words the step's one command is under `given`, or why the step fails.
+fn words(tree: &Tree, given: &[(&str, &str)]) -> Result<Vec<String>, String> {
     let mut gathered = GivenValues::new();
     for (name, value) in given {
         gathered
@@ -22,20 +22,95 @@ fn words(tree: &Tree, given: &[(&str, &str)]) -> Option<Vec<String>> {
     }
     let given = gathered;
 
-    let Instruction::Command { words: command, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
 
-    Values::new(&setting(), tree, &given)
-        .command(command)
-        .unwrap()
+    Values::new(&setting(), tree, &given).command(items)
 }
 
+/// A list in a command is written once for each word of the value it marks, whether the mark is a word of its own or stands inside one, so an option is repeated before each value or around it.
 #[test]
-fn a_list_stands_for_its_words() {
-    let tree = step("list = [\"x\", \"y\"]", "[\"echo\", \"{.a.list}\", \"z\"]");
+fn a_list_is_written_once_for_each_word_of_the_value_it_marks() {
+    let list = "list = [\"x\", \"y\"]";
 
-    assert_eq!(words(&tree, &[]).unwrap(), ["echo", "x", "y", "z"]);
+    assert_eq!(
+        words(&step(list, "[\"echo\", [\"{.a.list[]}\"], \"z\"]"), &[]).unwrap(),
+        ["echo", "x", "y", "z"]
+    );
+    assert_eq!(
+        words(&step(list, "[\"echo\", [\"-p\", \"{.a.list[]}\"]]"), &[]).unwrap(),
+        ["echo", "-p", "x", "-p", "y"]
+    );
+    assert_eq!(
+        words(&step(list, "[\"echo\", [\"--package={.a.list[]}\"]]"), &[]).unwrap(),
+        ["echo", "--package=x", "--package=y"]
+    );
+}
+
+/// A list may name its value more than once, and other values beside it as a string does, each standing for the same words each time.
+#[test]
+fn a_list_names_its_value_again_and_others_beside_it() {
+    let tree = step(
+        "list = [\"x\", \"y\"]\nname = \"n\"",
+        "[\"echo\", [\"{.a.list[]}\", \"{.a.name}/{.a.list[]}.{.a.list[]}\", \"{.a.list[,]}\"]]",
+    );
+
+    assert_eq!(
+        words(&tree, &[]).unwrap(),
+        ["echo", "x", "n/x.x", "x,y", "y", "n/y.y", "x,y"]
+    );
+}
+
+/// A join is every word of its value with what its brackets hold between each two, in one word beside the text around it, and none where the value is no word.
+#[test]
+fn a_join_is_every_word_of_its_value_with_the_text_between() {
+    let tree = step(
+        "only = { flag = \"-E\", else = [] }",
+        "[\"echo\", \"--all={.a.only[, ]}.\"]",
+    );
+
+    assert_eq!(words(&tree, &[]).unwrap(), ["echo", "--all=."]);
+    assert_eq!(
+        words(&tree, &[("a.only", "x"), ("a.only", "y z")]).unwrap(),
+        ["echo", "--all=x, y z."]
+    );
+}
+
+/// A word given with a space in it stays one word wherever it stands, since a value's words are what was given and nothing splits them.
+#[test]
+fn a_value_with_a_space_stays_one_word() {
+    let tree = step(
+        "only = { flag = \"-E\", else = [] }",
+        "[\"echo\", [\"-E\", \"{.a.only[]}\"], \"{.a.only}\"]",
+    );
+
+    assert_eq!(
+        words(&tree, &[("a.only", "a b")]).unwrap(),
+        ["echo", "-E", "a b", "a b"]
+    );
+}
+
+/// Where `{.x}` stands, `x` is exactly one word: a value the files cannot count is held to that as the run fills it, so a flag given twice or not at all fails the step.
+#[test]
+fn a_string_s_value_that_comes_to_other_than_one_word_fails_its_step() {
+    let tree = step(
+        "only = { flag = \"-E\", else = [] }",
+        "[\"echo\", \"--only={.a.only}\"]",
+    );
+
+    assert_eq!(
+        words(&tree, &[("a.only", "x")]).unwrap(),
+        ["echo", "--only=x"]
+    );
+    for given in [&[][..], &[("a.only", "x"), ("a.only", "y")][..]] {
+        assert!(
+            words(&tree, given)
+                .unwrap_err()
+                .starts_with("`{.a.only}` stands for one word, and `.a.only` is "),
+            "{given:?}"
+        );
+    }
 }
 
 #[test]
@@ -56,11 +131,15 @@ fn a_variables_word_holds_what_the_runner_fills() {
     );
 }
 
+/// A flag stands for the values given and nothing of its own, its spelling none of them, so the step says what option each is handed as; where none is given it stands for its `else`.
 #[test]
-fn a_flag_is_its_flag_and_value_where_given_and_nothing_where_not() {
-    let tree = step("only = { flag = \"-E\" }", "[\"echo\", \"{.a.only}\"]");
+fn a_flag_is_the_values_given_and_its_else_where_none_is() {
+    let tree = step(
+        "only = { flag = [\"-E\", \"--filterset\"], else = [\"all()\"] }",
+        "[\"echo\", [\"-E\", \"{.a.only[]}\"]]",
+    );
 
-    assert_eq!(words(&tree, &[]).unwrap(), ["echo"]);
+    assert_eq!(words(&tree, &[]).unwrap(), ["echo", "-E", "all()"]);
     assert_eq!(
         words(&tree, &[("a.only", "test(~x)")]).unwrap(),
         ["echo", "-E", "test(~x)"]
@@ -71,27 +150,28 @@ fn a_flag_is_its_flag_and_value_where_given_and_nothing_where_not() {
 #[test]
 fn a_flag_given_twice_is_handed_on_twice() {
     let tree = step(
-        "package = { flag = [\"-p\", \"--package\"] }",
-        "[\"echo\", \"{.a.package}\"]",
+        "package = { flag = [\"-p\", \"--package\"], else = [] }",
+        "[\"echo\", [\"--package\", \"{.a.package[]}\"]]",
     );
 
     assert_eq!(
         words(&tree, &[("a.package", "first"), ("a.package", "second")]).unwrap(),
         ["echo", "--package", "first", "--package", "second"]
     );
+    assert_eq!(words(&tree, &[]).unwrap(), ["echo"]);
 }
 
-/// A flag of a short spelling and a long one is handed to its command by the long one, so the echoed line reads by itself.
+/// A flag the command line did not give and that states no `else` fails the step that reads it, rather than leaving its words out of a command that would then do something else.
 #[test]
-fn a_flag_of_two_spellings_is_handed_on_by_its_long_one() {
+fn a_flag_not_given_with_no_else_fails_its_step() {
     let tree = step(
-        "only = { flag = [\"-E\", \"--filterset\"] }",
-        "[\"echo\", \"{.a.only}\"]",
+        "only = { flag = \"-E\" }",
+        "[\"echo\", [\"-E\", \"{.a.only[]}\"]]",
     );
 
     assert_eq!(
-        words(&tree, &[("a.only", "test(~x)")]).unwrap(),
-        ["echo", "--filterset", "test(~x)"]
+        words(&tree, &[]),
+        Err("`.a.only` was not given, and it states no `else`".to_string())
     );
 }
 
@@ -109,17 +189,38 @@ fn an_argument_is_its_default_where_none_is_given() {
     );
 }
 
-/// A tool handed no paths reads its standard input or the whole directory, so a command whose list came back empty has nothing to run on.
+/// A command's output that printed nothing fails the step that reads it unless it states an `else`, so a pattern that matches no file never turns the check of those files into a pass: `else = []` says that none is fine.
 #[test]
-fn a_command_whose_printed_list_is_empty_is_not_run() {
-    let empty = step("files = { run = [\"true\"] }", "[\"echo\", \"{.a.files}\"]");
-    let printed = step(
-        "files = { run = [\"echo\", \"one\"] }",
-        "[\"echo\", \"{.a.files}\"]",
-    );
+fn an_output_that_printed_nothing_fails_its_step_unless_it_states_an_else() {
+    let command = "[\"echo\", [\"{.a.files[]}\"], \"end\"]";
 
-    assert_eq!(words(&empty, &[]), None);
-    assert_eq!(words(&printed, &[]).unwrap(), ["echo", "one"]);
+    assert_eq!(
+        words(&step("files = { run = [\"true\"] }", command), &[]),
+        Err(
+            "`.a.files` is what `true` prints, which printed nothing, and it states no `else`"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        words(
+            &step("files = { run = [\"true\"], else = [] }", command),
+            &[]
+        )
+        .unwrap(),
+        ["echo", "end"]
+    );
+    assert_eq!(
+        words(
+            &step("files = { run = [\"true\"], else = \"none\" }", command),
+            &[]
+        )
+        .unwrap(),
+        ["echo", "none", "end"]
+    );
+    assert_eq!(
+        words(&step("files = { run = [\"echo\", \"one\"] }", command), &[]).unwrap(),
+        ["echo", "one", "end"]
+    );
 }
 
 #[test]
@@ -151,12 +252,12 @@ fn a_variables_command_naming_a_missing_program_is_refused_naming_both() {
         "what = \"A\"\nlisted.run = [\"no-such-lister\"]\n[s]\nwhat = \"S\"\nrun = [[\"echo\", \"{.a.listed}\"]]\n",
     )])
     .unwrap();
-    let Instruction::Command { words: command, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
 
     let refusal = Values::new(&setting(), &tree, &GivenValues::new())
-        .command(command)
+        .command(items)
         .unwrap_err();
     assert!(
         refusal
@@ -203,12 +304,12 @@ fn a_key_a_file_does_not_hold_as_a_string_is_refused_naming_both() {
             ),
             "[\"format\", \"{.a.edition}\"]",
         );
-        let Instruction::Command { words: command, .. } = &tree.steps[0].run[0] else {
+        let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
             panic!("the step runs a command");
         };
 
         Values::new(&setting(), &tree, &GivenValues::new())
-            .command(command)
+            .command(items)
             .unwrap_err()
     };
 

@@ -40,3 +40,8 @@ pub fn refused(files: &[(&str, &str)]) -> String {
 pub fn name(text: &str) -> Name {
     text.split('.').map(str::to_string).collect()
 }
+
+/// The item that is the value `fill` alone, `{.x}`.
+pub fn alone(fill: Fill) -> Item {
+    Item::Word(Word(vec![Piece::Value(fill)]))
+}

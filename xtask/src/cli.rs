@@ -75,7 +75,7 @@ fn task(tree: &Tree, name: &Name) -> Command {
 fn argument(tree: &Tree, name: &Name) -> Arg {
     let id = dotted(name);
     match &tree.given[name] {
-        Given::Flag { flags, help } => {
+        Given::Flag { flags, help, .. } => {
             let value = name
                 .last()
                 .expect("a given value has a name")

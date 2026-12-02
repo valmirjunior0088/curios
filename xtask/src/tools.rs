@@ -8,8 +8,8 @@
 
 use {
     crate::{
-        Download, Fetched, Fill, Form, Gathered, Name, Setting, Shape, Tool, Tree, Unpacked,
-        Values, from_top, gunzipped, keep_executable, unpack,
+        Download, Fetched, Fill, Form, Gathered, Instruction, Name, Setting, Shape, Tool, Tree,
+        Unpacked, Values, from_top, gunzipped, keep_executable, unpack,
     },
     std::{
         fs,
@@ -91,12 +91,7 @@ struct Named {
 fn named(tree: &Tree, steps: &[usize]) -> Named {
     let (mut tools, mut data) = (Vec::new(), Vec::new());
     for &step in steps {
-        for fill in tree.steps[step]
-            .run
-            .iter()
-            .flat_map(|instruction| instruction.words())
-            .flat_map(|word| word.fills())
-        {
+        for fill in tree.steps[step].run.iter().flat_map(Instruction::fills) {
             let (named, name) = match fill {
                 Fill::Tool(name) => (&mut tools, name),
                 Fill::Data(name) => (&mut data, name),

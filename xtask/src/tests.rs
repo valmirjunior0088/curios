@@ -3,7 +3,9 @@
 use {
     crate::*,
     std::collections::BTreeSet,
-    xtask::{GivenValues, Instruction, Name, Piece, Step, Tool, dotted, schedule, spelled},
+    xtask::{
+        GivenValues, Instruction, Item, Name, Piece, Step, Tool, Word, dotted, schedule, spelled,
+    },
 };
 
 /// The check workflow, whose jobs are the machines the steps run on.
@@ -25,7 +27,18 @@ fn tree() -> Tree {
     read(&checkout().unwrap()).unwrap()
 }
 
-/// Every word of every command of the steps `group` holds.
+/// The text of `word`, each value in it `{}`.
+fn shown(word: &Word) -> String {
+    word.0
+        .iter()
+        .map(|piece| match piece {
+            Piece::Text(text) => text.clone(),
+            Piece::Value(_) | Piece::Joined { .. } => "{}".to_string(),
+        })
+        .collect()
+}
+
+/// Every string of every command of the steps `group` holds, each value in it `{}` and a list's strings among them.
 fn commands_of<'a>(tree: &'a Tree, group: &str) -> Vec<(&'a Step, Vec<String>)> {
     tree.steps_of(&[group.to_string()])
         .into_iter()
@@ -34,22 +47,27 @@ fn commands_of<'a>(tree: &'a Tree, group: &str) -> Vec<(&'a Step, Vec<String>)> 
             step.run
                 .iter()
                 .filter_map(move |instruction| match instruction {
-                    Instruction::Command { words: command, .. } => Some(command),
+                    Instruction::Command { items, .. } => Some(items),
                     Instruction::Write { .. } => None,
                 })
-                .map(move |command| {
+                .map(move |items| {
                     (
                         step,
-                        command
+                        items
                             .iter()
-                            .map(|word| {
-                                word.0
+                            .flat_map(|item| match item {
+                                Item::Word(word) => vec![shown(word)],
+                                Item::Each { words, .. } => words
                                     .iter()
-                                    .map(|piece| match piece {
-                                        Piece::Text(text) => text.clone(),
-                                        Piece::Value(_) => "{}".to_string(),
+                                    .map(|marked| {
+                                        marked
+                                            .around
+                                            .iter()
+                                            .map(shown)
+                                            .collect::<Vec<_>>()
+                                            .join("{}")
                                     })
-                                    .collect::<String>()
+                                    .collect(),
                             })
                             .collect(),
                     )

@@ -1,8 +1,10 @@
 //! The task files read into one tree, and every refusal reading them can make.
 //!
-//! **A file is a group, and a key's meaning is where it sits.** The top's file is the group every other file belongs to, each a group under the name it is handed with. A file's top level holds `what`, its values and its steps and groups, and the top's holds `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run`), a key of another file (`read` and `key`), or what the command line gives (`flag`, or `argument` and its `else`) — or a table of values, each named by its path, `.app.scripts.check`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
+//! **A file is a group, and a key's meaning is where it sits.** The top's file is the group every other file belongs to, each a group under the name it is handed with. A file's top level holds `what`, its values and its steps and groups, and the top's holds `tools` and `data` beside them: a table that states its `what` is a task, and every other key a value — words, a command's output (`run` and its `else`), a key of another file (`read` and `key`), or what the command line gives (`flag` and its `else`, or `argument` and its `else`) — or a table of values, each named by its path, `.app.scripts.check`. A group holds its `what` and its steps and groups; a step holds `what`, `requires`, `consumes`, `produces` and `run`, and no table of its own. So whether a key is an attribute, a value or a child is read off where it sits, and one out of place is refused rather than guessed at.
 //!
 //! **A name is the path to where it is declared, written from the top with a leading `.`, and it names one thing.** Each segment is a key, read from the top one projection at a time: a step or a group is its tables, `.app.lint.style`; a value sits at its file's top, `.app.edition`; a tool under the top's `tools`, `.tools.engine`, and its version beneath it, `.tools.engine.version`; data under the top's `data`, `.data.cases`; and a produced file under its step's `produces`, `.app.build.produces.binary`. So a name reads the same wherever it is written, and says where to find what it names. `requires` names steps and groups, `consumes` produced files, and the braces in a command a variable, a tool, data or a produced file, or, with a `!` where the `.` stands, a value the runner fills, one the [`Setting`] states. Each resolves as the tree is read, so a name that names nothing, one written without its `.`, or one naming the wrong kind of thing, is refused before anything runs, and so is a command that reads a file its step does not consume, which would run without the edge that orders it.
+//!
+//! **A value is a list of words, and a command says where each word goes.** A command's items are strings and lists ([`Item`]). A string is one word: in it `{.x}` is the one word `x` is, and `{.x[, ]}` every word of `x` with what the brackets hold between each two. A list is written once for each word of the one value it marks, `{.x[]}`, which it may name more than once beside other values, so `["--package", "{.app.package[]}"]` is the option before each package and nothing where there is none. A form means the same alone and beside other text, and braces change nothing outside them. Where the files say how many words a value is, a `{.x}` of any other number is refused as they are read, and otherwise as the run fills it ([`values`](mod@crate::values)); a mark outside a list, a list that marks no value or two, and a list inside a list are refused here.
 
 use {
     crate::{Refusal, Setting},
@@ -11,7 +13,7 @@ use {
         fs,
         ops::Range,
     },
-    toml_edit::{Array, Document, Item, TableLike},
+    toml_edit::{Array, Document, TableLike},
 };
 
 #[cfg(test)]
@@ -27,6 +29,8 @@ mod layout_tests;
 mod name_tests;
 #[cfg(test)]
 mod tool_tests;
+#[cfg(test)]
+mod word_tests;
 
 /// The keys a step may hold.
 const STEP_KEYS: [&str; 5] = ["what", "requires", "consumes", "produces", "run"];
@@ -91,9 +95,9 @@ pub struct Step {
 /// One thing a step runs.
 #[derive(Debug)]
 pub enum Instruction {
-    /// A command: the words a person would type, the program first, and the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = words }`.
+    /// A command: what a person would type, the program first, each item a word or a list ([`Item`]), and the directory it runs in, from the repository's root, where it states one, `{ in = directory, do = items }`.
     Command {
-        words: Vec<Word>,
+        items: Vec<Item>,
         directory: Option<Word>,
     },
     /// A file written whole: where, under its directory where it states one, `{ in = directory, write = path, contents = text }`, and from the repository's root otherwise, and what it holds.
@@ -105,19 +109,82 @@ pub enum Instruction {
 }
 
 impl Instruction {
-    /// Every word the instruction holds.
-    pub fn words(&self) -> impl Iterator<Item = &Word> {
+    /// Every value the instruction's braces stand for.
+    pub fn fills(&self) -> impl Iterator<Item = &Fill> {
         match self {
-            Instruction::Command { words, directory } => {
-                words.iter().chain(directory).collect::<Vec<_>>()
-            }
+            Instruction::Command { items, directory } => items
+                .iter()
+                .flat_map(Item::fills)
+                .chain(directory.iter().flat_map(Word::fills))
+                .collect::<Vec<_>>(),
             Instruction::Write {
                 path,
                 contents,
                 directory,
-            } => [path, contents].into_iter().chain(directory).collect(),
+            } => [path, contents]
+                .into_iter()
+                .chain(directory)
+                .flat_map(Word::fills)
+                .collect(),
         }
         .into_iter()
+    }
+}
+
+/// One item of a command: a string, which is one word, or a list, written once for each word of the one value it marks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Item {
+    /// A string: `--all`, `{.tools.engine}`, `--target={!platform}`.
+    Word(Word),
+    /// A list, `["--package", "{.app.package[]}"]`: its strings in order, once for each word of `value`, the value it marks `{.x[]}`, and nothing where that is no word.
+    Each { value: Fill, words: Vec<Marked> },
+}
+
+/// A string of a list: the words around each place it marks, the word of the list's value standing between each two, so `--package={.x[]}` is `--package=` and an empty word, and a string that marks nothing is one word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Marked {
+    pub around: Vec<Word>,
+}
+
+impl Item {
+    /// Every value the item's braces stand for.
+    pub fn fills(&self) -> impl Iterator<Item = &Fill> {
+        match self {
+            Item::Word(word) => word.fills().collect::<Vec<_>>(),
+            Item::Each { value, words } => [value]
+                .into_iter()
+                .chain(
+                    words
+                        .iter()
+                        .flat_map(|marked| &marked.around)
+                        .flat_map(Word::fills),
+                )
+                .collect(),
+        }
+        .into_iter()
+    }
+
+    /// The item as a task file writes it, a list in brackets and its value marked where it stands, `[--package {.app.package[]}]`.
+    pub fn written(&self) -> String {
+        match self {
+            Item::Word(word) => word.written(),
+            Item::Each { value, words } => {
+                let mark = format!("{{{}[]}}", value.written());
+                let strings = words
+                    .iter()
+                    .map(|marked| {
+                        marked
+                            .around
+                            .iter()
+                            .map(Word::written)
+                            .collect::<Vec<_>>()
+                            .join(&mark)
+                    })
+                    .collect::<Vec<_>>();
+
+                format!("[{}]", strings.join(" "))
+            }
+        }
     }
 }
 
@@ -210,24 +277,27 @@ fn data_at_the_top(top: &str) -> String {
 const FETCHED_KEYS: [&str; 4] = ["version", "url", "sha256", "path"];
 const SHIPPED_KEYS: [&str; 2] = ["archive", "path"];
 
-/// A named value of a file, the same for the whole run.
+/// A named value of a file, the same for the whole run: a list of words, wherever it is from.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Variable {
-    /// Words as written, each of which may hold a value the runner fills (`runner_word`): a string is one, a list each of its items.
+    /// Words as written, at least one, each of which may hold a value the runner fills (`runner_word`): a string is one, a list each of its items.
     Words(Vec<Word>),
-    /// What a command prints, a word to a line, asked once a run and only where a step that uses it runs.
-    Output(Vec<String>),
+    /// What a command prints, a word to a line, asked once a run and only where a step that uses it runs, and the words of its `else` where it prints none: a step that reads it fails where it prints none and states no `else`.
+    Output {
+        command: Vec<String>,
+        else_: Option<Vec<Word>>,
+    },
     /// The string a key of a TOML file holds, `key` its keys from the file's top, read once a run and only where a step that uses it runs: a value another file owns, stated there alone.
     Read { path: String, key: Vec<String> },
 }
 
 impl Variable {
-    /// Whether the variable always stands for one word, so it may sit inside a word beside other text.
-    fn is_one_word(&self) -> bool {
+    /// How many words the variable stands for, where the files say: not for a command's output.
+    fn counted(&self) -> Option<usize> {
         match self {
-            Variable::Words(words) => words.len() == 1,
-            Variable::Read { .. } => true,
-            Variable::Output(_) => false,
+            Variable::Words(words) => Some(words.len()),
+            Variable::Read { .. } => Some(1),
+            Variable::Output { .. } => None,
         }
     }
 }
@@ -235,8 +305,12 @@ impl Variable {
 /// What the command line may give a run, which a file's `given` declares: a value the person running chose, which also narrows the run to the steps that read it, where a variable is a constant of the run.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Given {
-    /// Given with a value by any of `flags`, a short spelling, a long one or both: the flag and the value for each time it is given, nothing where it is not. Whether the command takes it more than once is the command's to say.
-    Flag { flags: Vec<String>, help: String },
+    /// Given with a value by any of `flags`, a short spelling, a long one or both: the values given, in order, and the words of its `else` where none is, a step that reads it failing where none is and it states no `else`. Whether the command takes more than one is the command's to say.
+    Flag {
+        flags: Vec<String>,
+        help: String,
+        else_: Option<Vec<Word>>,
+    },
     /// Given as a positional argument: its `else` where it is not given and states one, and required where it states none, the command line refusing it missing before anything runs.
     Argument {
         placeholder: String,
@@ -246,11 +320,11 @@ pub enum Given {
 }
 
 impl Given {
-    /// Whether the value always stands for one word, so it may sit inside a word beside other text.
-    fn is_one_word(&self) -> bool {
+    /// How many words the value stands for, where the files say: not for a flag.
+    fn counted(&self) -> Option<usize> {
         match self {
-            Given::Argument { .. } => true,
-            Given::Flag { .. } => false,
+            Given::Argument { .. } => Some(1),
+            Given::Flag { .. } => None,
         }
     }
 }
@@ -262,7 +336,13 @@ pub struct Word(pub Vec<Piece>);
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Piece {
     Text(String),
+    /// `{.x}`: the one word the value is, and a refusal where it is any other number of words.
     Value(Fill),
+    /// `{.x[, ]}`: every word of the value, `between` standing between each two.
+    Joined {
+        value: Fill,
+        between: String,
+    },
 }
 
 /// What a pair of braces stands for.
@@ -301,13 +381,16 @@ impl Word {
         Self(vec![Piece::Text(text)])
     }
 
-    /// The word as a task file writes it, each value by its braces: what a reader looks the value up by.
+    /// The word as a task file writes it, each value by its braces, what a reader looks the value up by, and each control character escaped as TOML writes it, so a row is one line.
     pub fn written(&self) -> String {
         self.0
             .iter()
             .map(|piece| match piece {
-                Piece::Text(text) => text.clone(),
+                Piece::Text(text) => escaped(text),
                 Piece::Value(fill) => format!("{{{}}}", fill.written()),
+                Piece::Joined { value, between } => {
+                    format!("{{{}[{}]}}", value.written(), escaped(between))
+                }
             })
             .collect()
     }
@@ -315,18 +398,33 @@ impl Word {
     /// The values the word's braces stand for.
     pub fn fills(&self) -> impl Iterator<Item = &Fill> {
         self.0.iter().filter_map(|piece| match piece {
-            Piece::Value(fill) => Some(fill),
+            Piece::Value(fill) | Piece::Joined { value: fill, .. } => Some(fill),
             Piece::Text(_) => None,
         })
     }
+}
 
-    /// The one value the word is, where it is nothing but a pair of braces.
-    pub fn alone(&self) -> Option<&Fill> {
-        match self.0.as_slice() {
-            [Piece::Value(fill)] => Some(fill),
-            _ => None,
-        }
-    }
+/// `text` with each control character escaped as a TOML string writes it: `\t`, `\n`, `\u001F`.
+fn escaped(text: &str) -> String {
+    text.chars()
+        .map(|character| match character {
+            '\u{8}' => "\\b".to_string(),
+            '\t' => "\\t".to_string(),
+            '\n' => "\\n".to_string(),
+            '\u{c}' => "\\f".to_string(),
+            '\r' => "\\r".to_string(),
+            _ if character.is_control() => format!("\\u{:04X}", u32::from(character)),
+            _ => character.to_string(),
+        })
+        .collect()
+}
+
+/// The refusal of `{.x}` where `fill` is `count` words, since it stands for exactly one.
+pub fn not_one_word(fill: &Fill, count: usize) -> String {
+    let written = fill.written();
+    format!(
+        "`{{{written}}}` stands for one word, and `{written}` is {count}: a list, `[\"{{{written}[]}}\"]`, is written once for each of its words, and `{{{written}[ ]}}` joins them in one"
+    )
 }
 
 /// One file as read: its text, as a refusal quotes it, the name its group takes, the setting it is read in, and the top's file's path, as a refusal of what belongs there names it.
@@ -653,7 +751,11 @@ impl Tree {
             }
 
             let mut produces = Vec::new();
-            if let Some(table) = step.table.get("produces").and_then(Item::as_table_like) {
+            if let Some(table) = step
+                .table
+                .get("produces")
+                .and_then(toml_edit::Item::as_table_like)
+            {
                 for (name, value) in table.iter() {
                     let path = value.as_str().ok_or_else(|| {
                         file.refuse(
@@ -681,48 +783,56 @@ impl Tree {
                 }
             }
 
-            // A word of what the step runs, held to reading only the produced files the step is ordered after.
-            let word = |word: &toml_edit::Value| -> Result<Word, Refusal> {
-                let text = word
+            // What the step runs is held to reading only the produced files the step is ordered after.
+            let out_of_order = |name: &Name, span: Option<Range<usize>>| {
+                file.refuse(
+                    span,
+                    format!("`{}` is a file this step neither consumes nor produces, so nothing orders it after the step that makes it", from_top(name)),
+                )
+            };
+            let word = |value: &toml_edit::Value| -> Result<Word, Refusal> {
+                let text = value
                     .as_str()
-                    .ok_or_else(|| file.refuse(word.span(), "a word is a string".to_string()))?;
-                let word_value = word_of(
+                    .ok_or_else(|| file.refuse(value.span(), "a word is a string".to_string()))?;
+                let word = word_of(
                     file,
                     text,
-                    word.span(),
+                    value.span(),
                     &kinds,
                     &tree.variables,
                     &tree.given,
                 )?;
-                for fill in word_value.fills() {
-                    if let Fill::Produced(name) = fill
-                        && !consumes.contains(name)
-                        && !produces.contains(name)
-                    {
-                        return Err(file.refuse(
-                            word.span(),
-                            format!("`{}` is a file this step neither consumes nor produces, so nothing orders it after the step that makes it", from_top(name)),
-                        ));
-                    }
+                match unordered(word.fills(), &consumes, &produces) {
+                    Some(name) => Err(out_of_order(name, value.span())),
+                    None => Ok(word),
                 }
-                Ok(word_value)
+            };
+            let item = |value: &toml_edit::Value| -> Result<Item, Refusal> {
+                let Some(list) = value.as_array() else {
+                    return word(value).map(Item::Word);
+                };
+                let item = each_of(
+                    file,
+                    list,
+                    value.span(),
+                    &kinds,
+                    &tree.variables,
+                    &tree.given,
+                )?;
+                match unordered(item.fills(), &consumes, &produces) {
+                    Some(name) => Err(out_of_order(name, value.span())),
+                    None => Ok(item),
+                }
             };
             let mut run = Vec::new();
-            if let Some(item) = step.table.get("run") {
-                let instructions = item.as_array().ok_or_else(|| {
-                    file.refuse(item.span(), "`run` is a list of instructions".to_string())
+            if let Some(listed) = step.table.get("run") {
+                let instructions = listed.as_array().ok_or_else(|| {
+                    file.refuse(listed.span(), "`run` is a list of instructions".to_string())
                 })?;
                 for instruction in instructions.iter() {
                     if let Some(table) = instruction.as_inline_table() {
                         run.push(match table.contains_key("do") {
-                            true => command_of(
-                                file,
-                                table,
-                                instruction.span(),
-                                &tree.variables,
-                                &tree.given,
-                                &word,
-                            )?,
+                            true => command_of(file, table, instruction.span(), &item, &word)?,
                             false => write_of(
                                 file,
                                 table,
@@ -735,18 +845,18 @@ impl Tree {
                         });
                         continue;
                     }
-                    let words = instruction
+                    let items = instruction
                         .as_array()
-                        .filter(|words| !words.is_empty())
+                        .filter(|items| !items.is_empty())
                         .ok_or_else(|| {
                             file.refuse(
                                 instruction.span(),
-                                "an instruction is a command, a list of words or `{ in = directory, do = words }`, or a write, `{ write = path, contents = text }`".to_string(),
+                                "an instruction is a command, a list of words and lists or `{ in = directory, do = items }`, or a write, `{ write = path, contents = text }`".to_string(),
                             )
                         })?;
-                    let words = words.iter().map(&word).collect::<Result<Vec<_>, _>>()?;
+                    let items = items.iter().map(&item).collect::<Result<Vec<_>, _>>()?;
                     run.push(Instruction::Command {
-                        words,
+                        items,
                         directory: None,
                     });
                 }
@@ -825,8 +935,7 @@ impl Tree {
         self.steps[step]
             .run
             .iter()
-            .flat_map(Instruction::words)
-            .flat_map(Word::fills)
+            .flat_map(Instruction::fills)
             .filter_map(|fill| match fill {
                 Fill::Given(name) => Some(name.clone()),
                 _ => None,
@@ -966,7 +1075,7 @@ fn declare(
 const VALUE_KEYS: [&str; 7] = ["run", "read", "key", "flag", "argument", "else", "help"];
 
 /// Whether `item`, at a file's top, is a value rather than a task: a string or a list of words, or a table that states no `what` and holds a value's keys alone, a `run` among them a list of words rather than of instructions.
-fn valued(item: &Item) -> bool {
+fn valued(item: &toml_edit::Item) -> bool {
     match item.as_table_like() {
         None => {
             item.is_str()
@@ -986,7 +1095,7 @@ fn valued(item: &Item) -> bool {
 }
 
 /// Whether `item`, at a file's top, is a table of values: a table that is no value and holds no key of a task's, `what` among them, each of whose entries is a value or a table of values in turn, named by its path, `.app.scripts.check`. A table holding a task's key is a task, refused where it states no `what`.
-fn of_values(item: &Item) -> bool {
+fn of_values(item: &toml_edit::Item) -> bool {
     item.as_table_like().is_some_and(|table| {
         !table.is_empty()
             && !table.iter().any(|(key, _)| STEP_KEYS.contains(&key))
@@ -1000,7 +1109,7 @@ fn of_values(item: &Item) -> bool {
 fn values_of(
     file: &File<'_>,
     name: Name,
-    item: &Item,
+    item: &toml_edit::Item,
     span: Option<Range<usize>>,
     kinds: &mut BTreeMap<Name, Kind>,
     tree: &mut Tree,
@@ -1121,14 +1230,14 @@ fn walk<'a>(
 }
 
 /// The string `item` holds, as the value of `key`.
-fn text_of(file: &File<'_>, item: &Item, key: &str) -> Result<String, Refusal> {
+fn text_of(file: &File<'_>, item: &toml_edit::Item, key: &str) -> Result<String, Refusal> {
     item.as_str()
         .map(str::to_string)
         .ok_or_else(|| file.refuse(item.span(), format!("`{key}` is a string")))
 }
 
 /// The spellings `item` states for a flag: one string, or a list of a short spelling and a long one, `-E` and `--filterset`, each kind once.
-fn flags_of(file: &File<'_>, item: &Item) -> Result<Vec<String>, Refusal> {
+fn flags_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Vec<String>, Refusal> {
     let spellings = match (item.as_str(), item.as_array()) {
         (Some(spelling), _) => vec![spelling.to_string()],
         (None, Some(list)) => words_of(file, list)?,
@@ -1157,7 +1266,11 @@ fn flags_of(file: &File<'_>, item: &Item) -> Result<Vec<String>, Refusal> {
 type Placed = (String, Option<Range<usize>>);
 
 /// The strings of the list `item` holds, as the value of `key`, each with where it stands.
-fn strings_of(file: &File<'_>, item: Option<&Item>, key: &str) -> Result<Vec<Placed>, Refusal> {
+fn strings_of(
+    file: &File<'_>,
+    item: Option<&toml_edit::Item>,
+    key: &str,
+) -> Result<Vec<Placed>, Refusal> {
     let Some(item) = item else {
         return Ok(Vec::new());
     };
@@ -1271,7 +1384,7 @@ fn tool_of(
             Some(Piece::Text(tail)) if tail.ends_with(".tar.gz") => Shape::Tarball,
             Some(Piece::Text(tail)) if tail.ends_with(".gz") => Shape::Gzipped,
             Some(Piece::Text(_)) => Shape::Bare,
-            Some(Piece::Value(_)) | None => {
+            Some(Piece::Value(_) | Piece::Joined { .. }) | None => {
                 return Err(file.refuse(
                     item.span(),
                     "a download's URL ends in the file it names, which a value in braces is not"
@@ -1428,9 +1541,9 @@ fn data_of(
 /// The entries of the table `item` holds under `key`, a value a host, by its triple.
 fn hosts_of<'a>(
     file: &File<'_>,
-    item: Option<&'a Item>,
+    item: Option<&'a toml_edit::Item>,
     key: &str,
-) -> Result<Vec<(&'a str, &'a Item)>, Refusal> {
+) -> Result<Vec<(&'a str, &'a toml_edit::Item)>, Refusal> {
     let Some(item) = item else {
         return Ok(Vec::new());
     };
@@ -1445,7 +1558,7 @@ fn hosts_of<'a>(
 }
 
 /// What the command line gives a run as `item` declares it: a flag, by its spellings, or a positional argument, by its placeholder and what it is where none is given.
-fn given_of(file: &File<'_>, item: &Item) -> Result<Given, Refusal> {
+fn given_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Given, Refusal> {
     let table = item.as_table_like().ok_or_else(|| {
         file.refuse(
             item.span(),
@@ -1470,10 +1583,11 @@ fn given_of(file: &File<'_>, item: &Item) -> Result<Given, Refusal> {
     };
 
     if let Some(flag) = table.get("flag") {
-        only(&["flag", "help"])?;
+        only(&["flag", "help", "else"])?;
         return Ok(Given::Flag {
             flags: flags_of(file, flag)?,
             help: text("help")?.unwrap_or_default(),
+            else_: else_of(file, table.get("else"))?,
         });
     }
     if let Some(placeholder) = text("argument")? {
@@ -1492,21 +1606,15 @@ fn given_of(file: &File<'_>, item: &Item) -> Result<Given, Refusal> {
 }
 
 /// The variable `item` declares.
-fn variable_of(file: &File<'_>, item: &Item) -> Result<Variable, Refusal> {
-    if let Some(text) = item.as_str() {
-        return Ok(Variable::Words(vec![runner_word(file, text, item.span())?]));
-    }
-    if let Some(list) = item.as_array() {
-        let words = list
-            .iter()
-            .map(|value| {
-                let text = value
-                    .as_str()
-                    .ok_or_else(|| file.refuse(value.span(), "a word is a string".to_string()))?;
-
-                runner_word(file, text, value.span())
-            })
-            .collect::<Result<_, _>>()?;
+fn variable_of(file: &File<'_>, item: &toml_edit::Item) -> Result<Variable, Refusal> {
+    if let Some(words) = written_words(file, item) {
+        let words = words?;
+        if words.is_empty() {
+            return Err(file.refuse(
+                item.span(),
+                "a variable written as words holds at least one, and `else = []` is how a command's output or a flag says that none is fine".to_string(),
+            ));
+        }
 
         return Ok(Variable::Words(words));
     }
@@ -1536,7 +1644,7 @@ fn variable_of(file: &File<'_>, item: &Item) -> Result<Variable, Refusal> {
     };
 
     if let Some(command) = table.get("run") {
-        only(&["run"])?;
+        only(&["run", "else"])?;
         let list = command
             .as_array()
             .filter(|words| !words.is_empty())
@@ -1546,7 +1654,10 @@ fn variable_of(file: &File<'_>, item: &Item) -> Result<Variable, Refusal> {
                     "`run` is a command, a list of words".to_string(),
                 )
             })?;
-        return Ok(Variable::Output(words_of(file, list)?));
+        return Ok(Variable::Output {
+            command: words_of(file, list)?,
+            else_: else_of(file, table.get("else"))?,
+        });
     }
     if let Some(path) = text("read")? {
         only(&["read", "key"])?;
@@ -1568,49 +1679,45 @@ fn variable_of(file: &File<'_>, item: &Item) -> Result<Variable, Refusal> {
     ))
 }
 
-/// The value `value` stands for as one string, where an instruction's `key` takes one: never a value that stands for several words or none.
-fn single(
-    file: &File<'_>,
-    value: &toml_edit::Value,
-    key: &str,
-    variables: &BTreeMap<Name, Variable>,
-    given: &BTreeMap<Name, Given>,
-    word: &dyn Fn(&toml_edit::Value) -> Result<Word, Refusal>,
-) -> Result<Word, Refusal> {
-    let written = word(value)?;
-    let several = match written.alone() {
-        Some(Fill::Variable(name)) => {
-            matches!(variables.get(name), Some(Variable::Output(_))).then_some(name)
-        }
-        Some(Fill::Given(name)) => {
-            matches!(given.get(name), Some(Given::Flag { .. })).then_some(name)
-        }
-        _ => None,
-    };
-    match several {
-        Some(name) => Err(file.refuse(
-            value.span(),
-            format!(
-                "an instruction's `{key}` is one string, and `{}` may stand for several words or none",
-                from_top(name)
-            ),
-        )),
-        None => Ok(written),
+/// The words `item` writes where it writes words, `None` where it is a table: a string is one, and a list each of its items, each holding only what the runner fills (`runner_word`).
+fn written_words(file: &File<'_>, item: &toml_edit::Item) -> Option<Result<Vec<Word>, Refusal>> {
+    if let Some(text) = item.as_str() {
+        return Some(runner_word(file, text, item.span()).map(|word| vec![word]));
     }
+    let list = item.as_array()?;
+
+    Some(
+        list.iter()
+            .map(|value| {
+                let text = value
+                    .as_str()
+                    .ok_or_else(|| file.refuse(value.span(), "a word is a string".to_string()))?;
+
+                runner_word(file, text, value.span())
+            })
+            .collect(),
+    )
+}
+
+/// The words a value's `else` states, where it states one: what the value stands for where a command printed nothing or the command line gave nothing, `else = []` saying that none is fine.
+fn else_of(file: &File<'_>, item: Option<&toml_edit::Item>) -> Result<Option<Vec<Word>>, Refusal> {
+    item.map(|item| {
+        written_words(file, item).unwrap_or_else(|| {
+            Err(file.refuse(
+                item.span(),
+                "`else` is words: a string, or a list of them".to_string(),
+            ))
+        })
+    })
+    .transpose()
 }
 
 /// The directory an instruction states, `in`, one string read from the repository's root, or `None` where it states none and so stands at the root.
 fn directory_of(
-    file: &File<'_>,
     table: &toml_edit::InlineTable,
-    variables: &BTreeMap<Name, Variable>,
-    given: &BTreeMap<Name, Given>,
     word: &dyn Fn(&toml_edit::Value) -> Result<Word, Refusal>,
 ) -> Result<Option<Word>, Refusal> {
-    table
-        .get("in")
-        .map(|value| single(file, value, "in", variables, given, word))
-        .transpose()
+    table.get("in").map(word).transpose()
 }
 
 /// The write `table` states: the file its `write` names, under its `in` where it states one, and the `contents` it holds, each one string.
@@ -1636,7 +1743,7 @@ fn write_of(
         )
     })?;
     let contents = match (table.get("contents"), table.get("template")) {
-        (Some(contents), None) => single(file, contents, "contents", variables, given, word)?,
+        (Some(contents), None) => word(contents)?,
         (None, Some(template)) => template_of(file, template, kinds, variables, given)?,
         _ => {
             return Err(file.refuse(
@@ -1648,19 +1755,18 @@ fn write_of(
     };
 
     Ok(Instruction::Write {
-        path: single(file, path, "write", variables, given, word)?,
+        path: word(path)?,
         contents,
-        directory: directory_of(file, table, variables, given, word)?,
+        directory: directory_of(table, word)?,
     })
 }
 
-/// A command written as a table: its words, `do`, and the directory it runs in, `in`, read from the repository's root as every path a step states is.
+/// A command written as a table: its items, `do`, and the directory it runs in, `in`, read from the repository's root as every path a step states is.
 fn command_of(
     file: &File<'_>,
     table: &toml_edit::InlineTable,
     span: Option<Range<usize>>,
-    variables: &BTreeMap<Name, Variable>,
-    given: &BTreeMap<Name, Given>,
+    item: &dyn Fn(&toml_edit::Value) -> Result<Item, Refusal>,
     word: &dyn Fn(&toml_edit::Value) -> Result<Word, Refusal>,
 ) -> Result<Instruction, Refusal> {
     if let Some((key, _)) = table.iter().find(|(key, _)| !COMMAND_KEYS.contains(key)) {
@@ -1671,23 +1777,23 @@ fn command_of(
             ),
         ));
     }
-    let words = table
+    let items = table
         .get("do")
         .and_then(toml_edit::Value::as_array)
-        .filter(|words| !words.is_empty())
+        .filter(|items| !items.is_empty())
         .ok_or_else(|| {
             file.refuse(
                 span.clone(),
-                "a command's `do` is its words, a list of strings".to_string(),
+                "a command's `do` is its items, a list of strings and lists".to_string(),
             )
         })?
         .iter()
-        .map(word)
+        .map(item)
         .collect::<Result<Vec<_>, _>>()?;
 
     Ok(Instruction::Command {
-        words,
-        directory: directory_of(file, table, variables, given, word)?,
+        items,
+        directory: directory_of(table, word)?,
     })
 }
 
@@ -1713,7 +1819,55 @@ fn runner_word(file: &File<'_>, text: &str, span: Option<Range<usize>>) -> Resul
     )
 }
 
-/// The word `text` writes, its braces resolved in `file`'s scope.
+/// A piece of a string as read, before what holds the string says whether a list's mark may stand there.
+enum Lexed {
+    Piece(Piece),
+    /// `{.x[]}`, which stands in a list alone.
+    Mark(Fill),
+}
+
+/// What `text` writes, its braces resolved in `file`'s scope ([`braced`]).
+fn lexed(
+    file: &File<'_>,
+    text: &str,
+    span: Option<Range<usize>>,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
+    given: &BTreeMap<Name, Given>,
+) -> Result<Vec<Lexed>, Refusal> {
+    let refuse = |message: String| file.refuse(span.clone(), message);
+
+    let mut lexed = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find('{') {
+        if open > 0 {
+            lexed.push(Lexed::Piece(Piece::Text(rest[..open].to_string())));
+        }
+        let close = rest[open..]
+            .find('}')
+            .map(|close| open + close)
+            .ok_or_else(|| refuse(format!("`{text}` opens a brace it does not close")))?;
+        lexed.push(braced(
+            file,
+            &rest[open + 1..close],
+            kinds,
+            variables,
+            given,
+            &refuse,
+        )?);
+        rest = &rest[close + 1..];
+    }
+    if rest.contains('}') {
+        return Err(refuse(format!("`{text}` closes a brace it did not open")));
+    }
+    if !rest.is_empty() {
+        lexed.push(Lexed::Piece(Piece::Text(rest.to_string())));
+    }
+
+    Ok(lexed)
+}
+
+/// The word `text` writes, its braces resolved in `file`'s scope: one word, so a list's mark is refused in it.
 fn word_of(
     file: &File<'_>,
     text: &str,
@@ -1722,42 +1876,132 @@ fn word_of(
     variables: &BTreeMap<Name, Variable>,
     given: &BTreeMap<Name, Given>,
 ) -> Result<Word, Refusal> {
-    let refuse = |message: String| file.refuse(span.clone(), message);
+    lexed(file, text, span.clone(), kinds, variables, given)?
+        .into_iter()
+        .map(|lexed| match lexed {
+            Lexed::Piece(piece) => Ok(piece),
+            Lexed::Mark(fill) => Err(file.refuse(
+                span.clone(),
+                format!(
+                    "`{{{}[]}}` marks the value a list is written once for each word of, and stands in a list alone: `[\"{text}\"]`",
+                    fill.written()
+                ),
+            )),
+        })
+        .collect::<Result<_, _>>()
+        .map(Word)
+}
 
-    let mut pieces = Vec::new();
-    let mut rest = text;
-    while let Some(open) = rest.find('{') {
-        if open > 0 {
-            pieces.push(Piece::Text(rest[..open].to_string()));
+/// The list a command holds, `["--package", "{.app.package[]}"]`: its strings, each the words around the places it marks, and the one value it marks, `{.x[]}`, however many times it marks it.
+fn each_of(
+    file: &File<'_>,
+    list: &Array,
+    span: Option<Range<usize>>,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
+    given: &BTreeMap<Name, Given>,
+) -> Result<Item, Refusal> {
+    let mut value: Option<Fill> = None;
+    let mut words = Vec::new();
+    for entry in list.iter() {
+        let text = entry.as_str().ok_or_else(|| {
+            file.refuse(
+                entry.span(),
+                "a list in a command holds strings, and nothing nested".to_string(),
+            )
+        })?;
+        let mut around = vec![Vec::new()];
+        for lexed in lexed(file, text, entry.span(), kinds, variables, given)? {
+            match lexed {
+                Lexed::Piece(piece) => around
+                    .last_mut()
+                    .expect("a word stands before every mark")
+                    .push(piece),
+                Lexed::Mark(fill) => {
+                    if let Some(marked) = value.as_ref().filter(|marked| **marked != fill) {
+                        return Err(file.refuse(
+                            entry.span(),
+                            format!(
+                                "a list is written once for each word of one value, and this one marks `{{{}[]}}` and `{{{}[]}}`",
+                                marked.written(),
+                                fill.written()
+                            ),
+                        ));
+                    }
+                    value = Some(fill);
+                    around.push(Vec::new());
+                }
+            }
         }
-        let close = rest[open..]
-            .find('}')
-            .map(|close| open + close)
-            .ok_or_else(|| refuse(format!("`{text}` opens a brace it does not close")))?;
-        let fill = fill_of(file, &rest[open + 1..close], kinds, &refuse)?;
-        pieces.push(Piece::Value(fill));
-        rest = &rest[close + 1..];
+        words.push(Marked {
+            around: around.into_iter().map(Word).collect(),
+        });
     }
-    if rest.contains('}') {
-        return Err(refuse(format!("`{text}` closes a brace it did not open")));
-    }
-    if !rest.is_empty() {
-        pieces.push(Piece::Text(rest.to_string()));
-    }
+    let value = value.ok_or_else(|| {
+        file.refuse(
+            span,
+            "a list in a command is written once for each word of the value it marks, `{.x[]}`, and this one marks none".to_string(),
+        )
+    })?;
 
-    let word = Word(pieces);
-    if word.alone().is_none()
-        && let Some(name) = word
-            .fills()
-            .find_map(|fill| several(fill, variables, given))
-    {
-        return Err(refuse(format!(
-            "`{}` stands for several words or none, so it is a word of its own",
-            from_top(name)
-        )));
-    }
+    Ok(Item::Each { value, words })
+}
 
-    Ok(word)
+/// What one pair of braces stands for, `written` being what stands between them, in a string or a template alike: `{.x}` the one word the value is, refused here where the files say it is any other number of words and otherwise where a run fills it; `{.x[, ]}` its words joined by what the brackets hold; and `{.x[]}` a list's mark.
+fn braced(
+    file: &File<'_>,
+    written: &str,
+    kinds: &BTreeMap<Name, Kind>,
+    variables: &BTreeMap<Name, Variable>,
+    given: &BTreeMap<Name, Given>,
+    refuse: &dyn Fn(String) -> Refusal,
+) -> Result<Lexed, Refusal> {
+    let Some((name, bracketed)) = written.split_once('[') else {
+        let fill = fill_of(file, written, kinds, refuse)?;
+        return match counted(&fill, variables, given) {
+            Some(count) if count != 1 => Err(refuse(not_one_word(&fill, count))),
+            _ => Ok(Lexed::Piece(Piece::Value(fill))),
+        };
+    };
+    let between = bracketed.strip_suffix(']').ok_or_else(|| {
+        refuse(format!(
+            "`{{{written}}}` opens a bracket that does not close where the braces do"
+        ))
+    })?;
+    let fill = fill_of(file, name, kinds, refuse)?;
+
+    Ok(match between {
+        "" => Lexed::Mark(fill),
+        _ => Lexed::Piece(Piece::Joined {
+            value: fill,
+            between: between.to_string(),
+        }),
+    })
+}
+
+/// How many words `fill` stands for, where the files say: a value the runner fills, a produced file, a tool and data are one each, and a command's output and a flag are what the run makes them.
+fn counted(
+    fill: &Fill,
+    variables: &BTreeMap<Name, Variable>,
+    given: &BTreeMap<Name, Given>,
+) -> Option<usize> {
+    match fill {
+        Fill::Variable(name) => variables.get(name).and_then(Variable::counted),
+        Fill::Given(name) => given.get(name).and_then(Given::counted),
+        Fill::Filled(_) | Fill::Produced(_) | Fill::Tool(_) | Fill::Data(_) => Some(1),
+    }
+}
+
+/// The produced file among `fills` that a step neither consumes nor produces, so that nothing orders the step after the one that makes it.
+fn unordered<'a>(
+    mut fills: impl Iterator<Item = &'a Fill>,
+    consumes: &[Name],
+    produces: &[Name],
+) -> Option<&'a Name> {
+    fills.find_map(|fill| match fill {
+        Fill::Produced(name) if !consumes.contains(name) && !produces.contains(name) => Some(name),
+        _ => None,
+    })
 }
 
 /// The value braces hold, `written` being what stands between them, in a word or a template alike: a value the runner fills where it opens with `!`, and otherwise the name of a variable, a given value, a tool, data or a produced file, read from the top.
@@ -1797,26 +2041,7 @@ fn fill_of(
     }
 }
 
-/// The name of the variable or the given value `fill` is, where it stands for several words or none, and so cannot sit beside other text.
-fn several<'a>(
-    fill: &'a Fill,
-    variables: &BTreeMap<Name, Variable>,
-    given: &BTreeMap<Name, Given>,
-) -> Option<&'a Name> {
-    match fill {
-        Fill::Variable(name) => variables
-            .get(name)
-            .is_some_and(|variable| !variable.is_one_word())
-            .then_some(name),
-        Fill::Given(name) => given
-            .get(name)
-            .is_some_and(|given| !given.is_one_word())
-            .then_some(name),
-        _ => None,
-    }
-}
-
-/// The template `value` names, a file read from the root, as one string: its text with each value it holds filled, written as the task files write one, `{.path}` or `{!name}` up to the next `}`, and every other brace kept as text, since a template is a file of another language whose braces are its own.
+/// The template `value` names, a file read from the root, as one string: its text with each value it holds filled, written as the task files write one in a string ([`braced`]), `{.path}` or `{!name}` up to the next `}`, and every other brace kept as text, since a template is a file of another language whose braces are its own.
 fn template_of(
     file: &File<'_>,
     value: &toml_edit::Value,
@@ -1848,14 +2073,22 @@ fn template_of(
             .find('}')
             .map(|close| open + close)
             .ok_or_else(|| refuse("a value opens with no `}` to close it".to_string()))?;
-        let fill = fill_of(file, &rest[open + 1..close], kinds, &refuse)?;
-        if let Some(name) = several(&fill, variables, given) {
-            return Err(refuse(format!(
-                "`{}` stands for several words or none, and a template is one string",
-                from_top(name)
-            )));
+        match braced(
+            file,
+            &rest[open + 1..close],
+            kinds,
+            variables,
+            given,
+            &refuse,
+        )? {
+            Lexed::Piece(piece) => pieces.push(piece),
+            Lexed::Mark(fill) => {
+                return Err(refuse(format!(
+                    "`{{{}[]}}` marks the value a list is written once for each word of, and a template is one string",
+                    fill.written()
+                )));
+            }
         }
-        pieces.push(Piece::Value(fill));
         rest = &rest[close + 1..];
     }
     if !rest.is_empty() {

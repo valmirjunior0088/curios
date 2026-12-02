@@ -131,6 +131,21 @@ run = [["sh", "-c", 'test "$(echo "$PATH" | cut -d: -f1)" = "$(dirname "$0")"', 
     assert_eq!(outcome, Ok(true));
 }
 
+/// A step reading a command's output that printed nothing fails where the output states no `else`, rather than leaving its command out and passing, so the check of files a pattern no longer matches never passes. Mutation-checked: with a command whose words cannot be had skipped, the step passes.
+#[test]
+fn a_step_reading_an_output_that_printed_nothing_fails() {
+    let setting = scratch("unprinted");
+    let tree = tree(
+        &setting,
+        "files = { run = [\"true\"] }\n[s]\nwhat = \"S\"\nrun = [[\"true\", [\"{.a.files[]}\"]]]\n",
+    );
+
+    let performed = perform(&setting, &tree, &group(), &GivenValues::new());
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(performed, Ok(false));
+}
+
 /// A write from a template, read from the root, leaves the template's text with each of its values filled and every other brace kept, a shell's `${HOME}` and `{ …; }` among them. Mutation-checked: with each value read as the setting's first filled value, the variable's value is not written.
 #[test]
 fn a_write_from_a_template_fills_its_values() {
@@ -154,4 +169,51 @@ fn a_write_from_a_template_fills_its_values() {
         held.expect("the write lands"),
         "v=held home=${HOME} f() { y; }\n"
     );
+}
+
+/// A template joins a value's words as a string does, with what the brackets hold between each two.
+#[test]
+fn a_template_joins_a_value_s_words() {
+    let setting = scratch("joined");
+    fs::write(setting.root.join("page.in"), "all={.a.list[, ]}\n").unwrap();
+    let tree = tree(
+        &setting,
+        "list = [\"x\", \"y\"]\n[w]\nwhat = \"W\"\nrun = [\n    { write = \"page.out\", template = \"page.in\" },\n]\n",
+    );
+
+    let performed = perform(&setting, &tree, &group(), &GivenValues::new());
+    let held = fs::read_to_string(setting.root.join("page.out"));
+    let _ = fs::remove_dir_all(&setting.root);
+
+    assert_eq!(performed, Ok(true));
+    assert_eq!(held.expect("the write lands"), "all=x, y\n");
+}
+
+/// A template is one string, so it refuses a list's mark and a value the files say is two words, as the files are read.
+#[test]
+fn a_template_refuses_a_mark_and_a_value_of_two_words() {
+    let setting = scratch("unjoined");
+    let refused = [
+        ("{.a.list[]}", "a template is one string"),
+        ("{.a.list}", "`{.a.list}` stands for one word, and `.a.list` is 2"),
+    ]
+    .map(|(written, reason)| {
+        fs::write(setting.root.join("page.in"), written).unwrap();
+        let refusal = tree_in(
+            &setting,
+            TOP,
+            &[(
+                "a",
+                "what = \"A\"\nlist = [\"x\", \"y\"]\n[w]\nwhat = \"W\"\nrun = [{ write = \"page.out\", template = \"page.in\" }]\n",
+            )],
+        )
+        .unwrap_err()
+        .headline;
+        (refusal, reason)
+    });
+    let _ = fs::remove_dir_all(&setting.root);
+
+    for (refusal, reason) in refused {
+        assert!(refusal.contains(reason), "{refusal}");
+    }
 }

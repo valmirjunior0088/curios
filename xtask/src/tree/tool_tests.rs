@@ -51,10 +51,10 @@ fn a_tool_s_url_writes_its_version_and_a_step_names_the_tool() {
             .any(|fill| *fill == Fill::Variable(name("tools.t.version")))
     );
     assert_eq!(published.sha256, DIGEST);
-    let Instruction::Command { words, .. } = &tree.steps[0].run[0] else {
+    let Instruction::Command { items, .. } = &tree.steps[0].run[0] else {
         panic!("the step runs a command");
     };
-    assert_eq!(words[0].alone(), Some(&Fill::Tool(name("tools.t"))));
+    assert_eq!(items[0], alone(Fill::Tool(name("tools.t"))));
 }
 
 /// A download is kept by what its URL ends in: a tarball unpacked, a gzipped file decoded, anything else as it is.

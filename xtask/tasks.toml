@@ -161,7 +161,7 @@ requires = [
 [release]
 what = "Cut a release: the workspace's version and the standard library's compiler moved to the one the argument names, the lock updated, then one commit, one tag and the push that publishes them"
 run = [
-    ["sh", "{.scripts.release}", "{.bump}", "{.manifests}"],
+    ["sh", "{.scripts.release}", "{.bump}", ["{.manifests[]}"]],
 ]
 
 # The version is baked in when the script is rendered rather than discovered when it runs, so the script a release ships installs that release's binary and a pinned URL stays pinned; what ships is a build product, never a mutated checkout.

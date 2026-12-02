@@ -6,7 +6,7 @@
 
 use {
     crate::{
-        GivenValues, Instruction, Name, Setting, Tree, Values, Word, concluded, directories,
+        GivenValues, Instruction, Item, Name, Setting, Tree, Values, Word, concluded, directories,
         ending, fetch, launch, launch_in, say_apart, schedule, spelled,
     },
     std::{env, fs, path::PathBuf, time::Instant},
@@ -91,7 +91,7 @@ fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Resu
 
     for instruction in &step.run {
         let (command, directory) = match instruction {
-            Instruction::Command { words, directory } => (words, directory),
+            Instruction::Command { items, directory } => (items, directory),
             Instruction::Write {
                 path,
                 contents,
@@ -106,16 +106,14 @@ fn run(setting: &Setting, tree: &Tree, values: &Values<'_>, step: usize) -> Resu
                 continue;
             }
         };
-        let Some(words) = values.command(command)? else {
-            continue;
-        };
+        let words = values.command(command)?;
         let mut launched = launch(setting, &words)?;
         if let Some(path) = &path {
             launched.command.env("PATH", path);
         }
         let written = command
             .iter()
-            .map(Word::written)
+            .map(Item::written)
             .collect::<Vec<_>>()
             .join(" ");
         // A command run elsewhere than the root says where, beside the command and no part of it.
