@@ -1,6 +1,6 @@
 //! Index inversion as one problem: what an arm learns from its index equations, solved in order over one set of flexible variables, and what it may not learn.
 
-use {super::test_support::*, curios_elab::Error};
+use {super::test_support::*, crate::test_support::*, curios_elab::Error};
 
 // A variable forced twice is one equation between its two forcings. `refl()` forces its binder at `some(x)` and at `some(y)`, and the second, read through the first, is `some(y) ~ some(x)`, which injectivity takes apart, refining `y` to `x`. The refusal claims `y + 1`, which that solution does not give.
 #[test]
@@ -778,4 +778,180 @@ fn a_solution_across_a_standing_type_equation_is_not_taken() {
         ("        let _ = zero(0, 3, Same/mk(3));\n", ""),
     ])
     .by_elaborator_in("/zero", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A record literal against a side a lookup types at the literal's record is one equation per slot, the literal's field against the side's projection: Agda's `EtaExpandEquation`, taken where conversion takes the literal's eta. So `refl()` over `(m, n) ~ g(c)` teaches `n = g(c).1`, in either orientation and through a nested literal. The refusal claims the other slot.
+#[test]
+fn a_literal_against_a_call_is_solved_by_its_fields() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let first(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()((m, n), g(c))) -> Eq()(n, g(c).1) =>
+            let refl() = h;
+            Eq/refl();
+
+        let swapped(g: (Nat) -> {Nat, Nat}, c: Nat, m: Nat, n: Nat, h: Eq()(g(c), (m, n))) -> Eq()(m, g(c).0) =>
+            let refl() = h;
+            Eq/refl();
+
+        let nested(g: (Nat) -> {{Nat, Nat}, Nat}, c: Nat, m: Nat, n: Nat, k: Nat, h: Eq()(((m, n), k), g(c))) -> Eq()(n, g(c).0.1) =>
+            let refl() = h;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> Eq()(n, g(c).1) =>", "-> Eq()(n, g(c).0) =>")])
+    .by_elaborator_in("/first", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A structure literal is taken apart slot by slot in its normal form, every slot of the field telescope in order, so a hidden field written before a plain one is read at its own slot and the plain one at its: `l = g(c).len` and `m = g(c).v`. The refusal claims `m` at the hidden slot.
+#[test]
+fn a_hidden_field_is_taken_at_its_own_slot() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        struct S: Type {
+            @len: Nat,
+            v: Nat,
+        }
+
+        let hidden(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(l, g(c).len) =>
+            let refl() = h;
+            Eq/refl();
+
+        let plain(g: (Nat) -> S, c: Nat, l: Nat, m: Nat, h: Eq()(S { @len = l, v = m }, g(c))) -> Eq()(m, g(c).v) =>
+            let refl() = h;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> Eq()(l, g(c).len) =>", "-> Eq()(m, g(c).len) =>")])
+    .by_elaborator_in("/hidden", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A variable a literal reads is no solution of the literal, which the occurs check refuses, and the literal is taken apart instead: `p ~ (p.0, 5)` is `p.0 ~ p.0`, one term, and `p.1 ~ 5`, a field read solved. The refusal claims `p.0`, which nothing solves.
+#[test]
+fn a_literal_against_a_variable_it_reaches_is_solved_by_its_fields() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let second(p: {Nat, Nat}, h: Eq()(p, (p.0, 5))) -> Eq()(p.1, 5) =>
+            let refl() = h;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> Eq()(p.1, 5) =>", "-> Eq()(p.0, 5) =>")])
+    .by_elaborator_in("/second", |error| {
+        matches!(error, Error::TypeMismatch { .. })
+    });
+}
+
+// A slot whose projection reaches its own variable leaves it unsolved, as the occurs check leaves any: `(m, n) ~ g(m)` is `m ~ g(m).0`, which `m` cannot be solved to, and `n ~ g(m).1`, which solves `n`. The refusal claims `m`.
+#[test]
+fn a_variable_reaching_its_own_field_is_left_unsolved() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let own(g: (Nat) -> {Nat, Nat}, m: Nat, n: Nat, h: Eq()((m, n), g(m))) -> Eq()(n, g(m).1) =>
+            let refl() = h;
+            Eq/refl();
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("-> Eq()(n, g(m).1) =>", "-> Eq()(m, g(m).0) =>")])
+    .by_elaborator_in("/own", |error| matches!(error, Error::TypeMismatch { .. }));
+}
+
+// A slot is a clash only where its two values are apart: under the arm that takes `g(c).0` to be `1`, `(0, n) ~ g(c)` is `0 ~ 1` at its first slot, which no value is, so the match on `h` needs no arm. The refusal takes `g(c).0` to be `0`, where the case is reachable.
+#[test]
+fn a_clash_through_a_field_is_one_only_where_its_values_are_apart() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        let apart(g: (Nat) -> {Nat, Nat}, c: Nat, n: Nat, h: Eq()((0, n), g(c))) -> Nat =>
+            match g(c).0
+            | 1 => match h end
+            | _ => 0
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("| 1 => match h end", "| 0 => match h end")])
+    .by_elaborator_in("/apart", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
+// Two proofs of one proposition met at a slot are one, as they are anywhere inversion meets them: under the arm that takes `g(c).t` to be `b()`, `S { t = a() } ~ g(c)` is `a() ~ b()` at its slot, a clash where `Two` is data and no equation where it is a proposition. The refusal declares `Two` a proposition, where the case is reachable.
+#[test]
+fn two_proofs_of_one_proposition_at_a_slot_are_one() {
+    control(
+        r#"
+        use /std/{Nat, Eq}
+
+        induct Two: Type
+        | a()
+        | b()
+        end
+
+        struct S: Type { t: Two }
+
+        let apart(g: (Nat) -> S, c: Nat, h: Eq()(S { t = Two/a() }, g(c))) -> Eq()(1, 1) =>
+            match g(c).t
+            | b() => match h end
+            | a() => Eq/refl()
+            end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[("induct Two: Type", "induct Two: Prop")])
+    .by_elaborator_in("/apart", |error| {
+        matches!(error, Error::MatrixUncovered { .. })
+    });
+}
+
+// A literal is taken apart only against a side a lookup types at its record, and only where its equation is homogeneous: over `{A: Type, a: A}`, `({Nat, Nat}, (m, n)) ~ (W, f(0))` leaves `{Nat, Nat} ~ W` standing, and `f(0)` is a `W`, of which no projection is a component of `(m, n)`. Taken apart it would write `f(0).0` at a structure, read as a tuple's component.
+#[test]
+fn a_literal_against_a_side_of_another_record_is_not_taken_apart() {
+    assert_eq!(
+        run(r#"
+        use /std/{Nat}
+
+        struct W: Type { a: Nat, b: Nat }
+
+        induct F: ({A: Type, a: A}) -> Type
+        | mk(f: (Nat) -> W): ((W, f(0)))
+        end
+
+        let arm(m: Nat, n: Nat, x: F(({Nat, Nat}, (m, n)))) -> Nat =>
+            match x
+            | mk(_) => m + n
+            end;
+
+        /std/print("ok")
+        "#),
+        b"ok"
+    );
 }

@@ -147,6 +147,11 @@ pub fn as_sort(certifier: &mut Certifier, universe: &Term) -> Result<Sort, Error
     })
 }
 
+/// The type a lookup reads for `term` where conversion holds a literal to it, read by value ([`ByValue::looked_up`]).
+pub fn looked_up(certifier: &mut Certifier, term: &Term) -> Result<Option<Term>, Error> {
+    certifier.read_by_value([term], |certifier, [term]| certifier.looked_up(&term))
+}
+
 /// The type of a neutral spine, read by value ([`ByValue::synth_neutral`]).
 pub fn synth_neutral(certifier: &mut Certifier, term: &Term) -> Result<Option<Term>, Error> {
     certifier.read_by_value([term], |certifier, [term]| certifier.synth_neutral(&term))

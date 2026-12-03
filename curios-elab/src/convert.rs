@@ -3763,7 +3763,7 @@ fn directs(context: &mut Context, binders: &Binders, type_: &Term) -> Result<boo
 }
 
 /// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. `curios-cert`'s function of the same name reads the same two.
-fn looked_up(
+pub fn looked_up(
     context: &mut Context,
     binders: &Binders,
     term: &Term,

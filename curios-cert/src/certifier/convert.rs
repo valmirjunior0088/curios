@@ -365,7 +365,7 @@ fn forced(
 
 /// The type a pair its position hands no type is compared at: the one a lookup gives both its sides, where it directs a comparison ([`directs`]), and the one a lookup gives one side where the other is a literal of it.
 ///
-/// **It is the typed rule, with the type looked up.** Conversion is asked about two terms of one type, and here that is checked rather than assumed: each side's type is read by [`looked_up`], a lookup, a substitution and a reduction, and the two are compared. A literal's type is its parts', which no lookup reads, so it is held to the former of the other side's, and where that is another former, or a type only a case equation makes the literal's, no rule equates the two. Without it nothing reads what a stuck elimination's scrutinee is of, two eliminations of two proofs of one proposition stay apart, and two neutrals are told apart by their heads where guards fix what they hold.
+/// **It is the typed rule, with the type looked up.** Conversion is asked about two terms of one type, and here that is checked rather than assumed: each side's type is read by [`ByValue::looked_up`], a lookup, a substitution and a reduction, and the two are compared. A literal's type is its parts', which no lookup reads, so it is held to the former of the other side's, and where that is another former, or a type only a case equation makes the literal's, no rule equates the two. Without it nothing reads what a stuck elimination's scrutinee is of, two eliminations of two proofs of one proposition stay apart, and two neutrals are told apart by their heads where guards fix what they hold.
 ///
 /// **It ends, since a head is asked no type.** Eta at the type poses goals about the two sides applied or projected, each at the type its position then has; where one is left to its structure, its head is what the side applied or projected, a strictly smaller term no rule expands. Were a head looked up too, eta would project it again and pose the goal in hand, without end.
 ///
@@ -376,7 +376,7 @@ fn own_type(
     this: &Term,
     that: &Term,
 ) -> Result<Option<Term>, Error> {
-    let (type_, literal) = match (looked_up(certifier, this)?, looked_up(certifier, that)?) {
+    let (type_, literal) = match (certifier.looked_up(this)?, certifier.looked_up(that)?) {
         (Some(this_type), Some(that_type)) => {
             let one = directs(certifier, &this_type)?
                 && two_types(certifier, pairs, &this_type, &that_type)?;
@@ -406,36 +406,38 @@ fn directs(certifier: &mut ByValue, type_: &Term) -> Result<bool, Error> {
             .is_some_and(|sort| sort.is_prop()))
 }
 
-/// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`ByValue::synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. Each is a lookup and a substitution, and neither reaches conversion. `None` where the side is neither, or its declaration refuses the occurrence.
-fn looked_up(certifier: &mut ByValue, term: &Term) -> Result<Option<Term>, Error> {
-    match &**term {
-        Subterm::Variant(Variant {
-            name,
-            universes,
-            params,
-            tag,
-            payload,
-        }) => {
-            let Ok(at) = certifier.induct_at_params(name, universes, params) else {
-                return Ok(None);
-            };
-            let Ok(Some(signature)) = at.signature(certifier, tag) else {
-                return Ok(None);
-            };
-            if signature.len() != payload.len() {
-                return Ok(None);
-            }
-            let targets = signature.open(&payload.iter().collect::<Vec<_>>());
+impl ByValue<'_, '_> {
+    /// The type a lookup reads for one side of a pair its position handed no type: a neutral's, off its head's binder or declaration ([`ByValue::synth_neutral`]), and a constructor's value's off its declaration — the family at the value's parameters and at the index targets its constructor states for its payload. Each is a lookup and a substitution, and neither reaches conversion. `None` where the side is neither, or its declaration refuses the occurrence.
+    pub(crate) fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Error> {
+        match &**term {
+            Subterm::Variant(Variant {
+                name,
+                universes,
+                params,
+                tag,
+                payload,
+            }) => {
+                let Ok(at) = self.induct_at_params(name, universes, params) else {
+                    return Ok(None);
+                };
+                let Ok(Some(signature)) = at.signature(self, tag) else {
+                    return Ok(None);
+                };
+                if signature.len() != payload.len() {
+                    return Ok(None);
+                }
+                let targets = signature.open(&payload.iter().collect::<Vec<_>>());
 
-            Ok(Some(Term::induct_type_at(
-                *name,
-                universes.clone(),
-                params.clone(),
-                targets,
-            )))
+                Ok(Some(Term::induct_type_at(
+                    *name,
+                    universes.clone(),
+                    params.clone(),
+                    targets,
+                )))
+            }
+            _ if names_a_type(term) => Ok(self.synth_neutral(term).probed()?.flatten()),
+            _ => Ok(None),
         }
-        _ if names_a_type(term) => Ok(certifier.synth_neutral(term).probed()?.flatten()),
-        _ => Ok(None),
     }
 }
 
@@ -1250,7 +1252,7 @@ fn rec_instances(certifier: &mut ByValue, this: &Term, that: &Term) -> Option<bo
 
 /// The type of two eliminations' scrutinee, in weak-head normal form, read by a lookup once the two are one term. `None` where no lookup types it, which leaves the arms' binders at the stand-in.
 fn scrutinee_type(certifier: &mut ByValue, head: &Term) -> Result<Option<Term>, Error> {
-    let Some(type_) = looked_up(certifier, head)? else {
+    let Some(type_) = certifier.looked_up(head)? else {
         return Ok(None);
     };
 

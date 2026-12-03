@@ -14,7 +14,7 @@
 //!
 //! # The concession this records
 //!
-//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds two judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels, and the judgment's reduction, whose questions its driver's conversion answers. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: today `invert` is the only consumer of [`Judge`], which asks the first of a variable whose type is a sort before solving it, and reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
+//! [`Driver`] is environment queries only — nothing it answers is a judgment, so an analysis needing no more than `Driver` borrows no opinion from its driver. [`Judge`] adds three judgments: whether a type's sort sits below a universe, so an analysis requiring it takes its driver's word on the levels, the judgment's reduction, whose questions its driver's conversion answers, and the type a lookup reads for a side, so an analysis taking a literal apart against it takes its driver's word on what that side is. That is a real concession and the split exists to keep it visible in the type system rather than buried in a call graph: today `invert` is the only consumer of [`Judge`], which asks the first of a variable whose type is a sort before solving it, reads each side of an index equation by the second, so the indices an arm is specialized by are read as the arm's typing reads them, and takes a record literal apart only against a side the third types at the literal's record, as conversion takes the literal's eta. If its products are ever emitted as certificates the certifier type-checks instead, `Judge` losing its last implementor is the signal the concession is gone.
 //!
 //! # Errors belong to the driver
 //!
@@ -141,4 +141,9 @@ pub trait Judge: Driver {
     ///
     /// **Inversion reads by it, and totality does not.** An arm is typed under what its scrutinee's indices are to the arm's typing, which an equation in force answers up to conversion; read plainly, an index that is a guard only up to conversion would be no value the unifier can decide. The size order reads nothing an inversion concluded ([`refined_by_arm`](crate::refined_by_arm)), so the argument [`Driver::force`] states, that totality's reading rests on no verdict of conversion's, still holds.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error>;
+
+    /// The type a lookup reads for `term`, as this checker's conversion reads one for a side it holds a literal to ([`Subterm::is_literal_of`]): a neutral's, off its head's binder or declaration, and a constructor's value's, off its declaration. `None` where no lookup types it.
+    ///
+    /// **Inversion takes a literal apart against such a side alone** ([`invert_indices`](crate::invert_indices)), as conversion takes a literal's eta against it and against no side by its shape. A lookup, as [`Judge::sort_below`]'s classification is, and no inference.
+    fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error>;
 }

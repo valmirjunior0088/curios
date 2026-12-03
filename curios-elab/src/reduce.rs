@@ -26,7 +26,7 @@ use {
     },
     crate::{
         Binders, Error, apply_param_types, asked_of_atoms, classing, is_prop,
-        locals_outside_spines, reduce_with, same_uncommitted, sort_of, unfolded_with,
+        locals_outside_spines, looked_up, reduce_with, same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
         Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
@@ -288,6 +288,15 @@ impl Judge for Context<'_> {
     /// Typing's reduction, outside `Context::plainly`: a missed equation and two atoms that may be one are asked of this checker's conversion.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error> {
         reduce_with(self, term)
+    }
+
+    /// Conversion's lookup (`looked_up`), under no binder: the unifier hands closed terms.
+    fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
+        looked_up(self, &Binders::default(), term).map_err(|error| {
+            Error::from_reduce(error, |refusal| {
+                Error::reduce_exhausted(term.clone(), refusal)
+            })
+        })
     }
 }
 

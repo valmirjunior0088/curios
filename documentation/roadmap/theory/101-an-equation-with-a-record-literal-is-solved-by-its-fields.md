@@ -2,13 +2,7 @@
 
 This is an incompleteness, and a quiet one: a proof that a record literal equals a term that is no literal is taken apart, accepted, and teaches nothing, so a true equation is refused further on and no report says that the step before it taught nothing.
 
-**Its next step is a delivery, stage 2.**
-
-## What is wrong today
-
-- **A literal against a call solves nothing.** Over `g: (Nat) -> {Nat, Nat}`, `c`, `m` and `n` of `Nat` and `h: Eq()((m, n), g(c))`, `let refl() = h` is accepted, and `Eq/refl()` at `Eq()(m, g(c).0)` after it is refused as a mismatch, `` inferred: `Eq(@Nat)(m, m)` ``. With a variable `p: {Nat, Nat}` in place of `g(c)`, the same step and the same proof are accepted. A struct literal, a literal nested in another and either orientation of the equation are refused alike, each checked on standard input over the code of `340eb7ec8`.
-- **A literal against a variable it cannot be solved to solves nothing.** Over `p: {Nat, Nat}` and `h: Eq()(p, (p.0, 5))`, `let refl() = h` is accepted and `Eq/refl()` at `Eq()(p.1, 5)` after it is refused: `p` is no solution of a literal that reads it, and the literal is not taken apart.
-- **Inversion takes a literal apart against another literal alone** (`decompose`, `curios-analysis/src/invert.rs`), and solves a variable or a field read whole ([An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)); every other equation stands aside and specializes nothing. What a program writes instead is `Eq/cong((p) => p.0, h)` for each field; no program in the tree is written around it.
+**Its next step is its retirement.**
 
 ## Settled
 
@@ -21,10 +15,6 @@ This is an incompleteness, and a quiet one: a proof that a record literal equals
 - **Both checkers read the one unifier**, so a wrong solution is admitted by both. The questions about an arm's field equations that [the soundness findings](../soundness/000-findings.md) hold as uncertain are about solutions of the kind the rule adds where a literal's field is a field read. This waits on none of them, and its attacks cover each where it adds to it.
 - **An equation left undecided is told by the judgment trace** ([A verdict is read as the tree of questions that reached it](../tooling/102-a-verdict-is-read-as-the-tree-of-questions-that-reached-it.md)), which records inversion's outcome as one of its nodes; a match that teaches nothing keeps its arm mandatory, as it does today.
 
-## Stages
-
-2. **The rule.** The step in the code both checkers share, with the lookup it reads. Check: the programs above are accepted by both checkers, and each attack is a test, in the crate [the soundness board](../../design/soundness/the-soundness-board.md) places one: a hidden field before a plain one read at its own slot, a literal against a side of another record, a variable reaching its own field through what is in force, a clash only where two values are apart, a field at a sort held to it, and two proofs of one proposition taken for one. One admitted at `False` is a ticket before anything else. Every verdict of `/std` is the one it was.
-
 ## Verification and retirement
 
-Each stage's check holds, and the arm's own rules are no weaker over a variable. The specification is retired with [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md) stating what a record literal is solved by.
+Each stage's check holds, as the tests the stages landed show — `curios`'s `tests::rules::inversion`, `curios-analysis`'s driven `forcing` — and every verdict of `/std` is the one it was; the arm's own rules are no weaker over a variable. The specification is retired with [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md) stating what a record literal is solved by.

@@ -16,7 +16,7 @@ pub use at::*;
 mod by_value;
 pub use by_value::{
     ByValue, as_sort, bears_proof, binds_a_value, carries_information, convert, erased_half,
-    local_head, sort_of_intrinsic, synth_neutral,
+    local_head, looked_up, sort_of_intrinsic, synth_neutral,
 };
 
 mod convert;
@@ -641,6 +641,11 @@ impl Judge for Certifier<'_> {
     /// Typing's reduction, by its door ([`Reducer::reduce_forced`]): the term read by value, its questions asked of this checker's conversion.
     fn force_asking(&mut self, term: &Term) -> Result<Term, Self::Error> {
         Ok(Reducer::reduce_forced(self, term.clone())?)
+    }
+
+    /// Conversion's lookup, by value (`ByValue::looked_up`).
+    fn looked_up(&mut self, term: &Term) -> Result<Option<Term>, Self::Error> {
+        looked_up(self, term)
     }
 }
 

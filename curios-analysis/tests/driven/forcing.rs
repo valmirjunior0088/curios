@@ -1,4 +1,4 @@
-//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, a field read solved, and a solution held back while an equation its type names stands.
+//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, a field read solved, a solution held back while an equation its type names stands, and a literal taken apart against a call.
 
 use {
     super::test_support::*,
@@ -761,5 +761,49 @@ fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
             panic!("{label}: a reachable case was reported unreachable");
         };
         assert_eq!(variables, solved, "{label}");
+    }
+}
+
+/// A literal taken apart against a call is one equation per slot, each solved as any is, and a variable at a sort keeps only a value its sort holds there too: `(A) ~ g(c)`, `g` returning a record whose one field is declared at `Type 5`, is `A ~ g(c).0`, whose value's sort is `Type 5`. Assumed at `Type 5`, `A` holds it and is solved; assumed at `Type 0` it does not, and the slot stands.
+#[test]
+fn a_slot_a_literal_is_taken_apart_at_keeps_only_a_value_its_variable_holds() {
+    let (g, c, a) = (
+        Free::local(900, Some("g")),
+        Free::local(901, Some("c")),
+        Free::local(902, Some("A")),
+    );
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let call = Term::apply(Term::free_var(&g), [Term::free_var(&c)]);
+
+    for (declared, solved) in [(5, true), (0, false)] {
+        let mut certifier = certifier();
+        certifier.assume(
+            &g,
+            &Term::func_type(
+                [(Free::local(903, Some("x")), nat_type.clone())],
+                Term::tuple_type([(
+                    Free::local(904, Some("T")),
+                    Term::type_at(Level::constant(5)),
+                )]),
+            ),
+        );
+        certifier.assume(&c, &nat_type);
+        certifier.assume(&a, &Term::type_at(Level::constant(declared)));
+
+        let Invert::Solved { variables, .. } = solve_indices(
+            &mut certifier,
+            None,
+            &[Term::tuple([Term::free_var(&a)])],
+            slice::from_ref(&call),
+            &[],
+        )
+        .expect("the certifier answers") else {
+            panic!("at {declared}: a reachable case was reported unreachable");
+        };
+        let expected = match solved {
+            true => vec![(a, Term::proj(call.clone(), 0))],
+            false => Vec::new(),
+        };
+        assert_eq!(variables, expected, "at {declared}");
     }
 }
