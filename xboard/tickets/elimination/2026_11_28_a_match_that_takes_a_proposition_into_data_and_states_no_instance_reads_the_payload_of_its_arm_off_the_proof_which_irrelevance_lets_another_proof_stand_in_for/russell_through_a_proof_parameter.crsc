@@ -13,7 +13,10 @@ induct /Kd3(
         #{node = InductType, universes = {levels = [v]}}
         /TEq()(#{level = u} Type, #{level = u} Type),
 ): pub #{level = v} Type
-| c(T: #{goal = #{level = v} Type} match p | trefl(@C) => C end)
+| c(
+    T:
+        #{goal = #{level = v} Type, cases = {family = /TEq}}
+        match p | trefl(@C) => C end)
 end
 
 let /coerce: (
@@ -31,7 +34,7 @@ let /coerce: (
 
 let /down: (A: #{level = 1} Type) -> #{level = 0} Type =
     (A: #{level = 1} Type) =>
-        #{goal = #{level = 0} Type}
+        #{goal = #{level = 0} Type, cases = {family = /Kd3}}
         match /coerce(
             #{node = Variant, universes = {levels = [1, 2]}}
             /Kd3/c(@(#{universes = {levels = [2]}} /TEq/trefl)(@#{level = 1} Type), A))
@@ -48,7 +51,7 @@ end
 
 let /Mem: (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) -> #{level = 1} Type =
     (x: #{node = InductType} /Fam(), y: #{node = InductType} /Fam()) =>
-        #{goal = #{level = 1} Type}
+        #{goal = #{level = 1} Type, cases = {family = /Fam}}
         match y
         | mk(A, f) => {a: A, e: #{node = InductType} /Id(#{node = InductType} /Fam())(f(a), x)}
         end;
@@ -73,7 +76,9 @@ let /tr: (
         y: #{node = InductType} /Fam(),
         e: #{node = InductType} /Id(#{node = InductType} /Fam())(x, y),
         h: /NotSelf(x),
-    ) => #{goal = /NotSelf(y)} match e | idrefl(@z) => h end;
+    ) =>
+        #{goal = /NotSelf(y), cases = {family = /Id}}
+        match e | idrefl(@z) => h end;
 
 let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
     (m: /Mem(/R, /R)) => /tr(m.0.0, /R, m.1, m.0.1)(m);
@@ -81,4 +86,5 @@ let /bad: (m: /Mem(/R, /R)) -> #{node = InductType} /Void() =
 let /self: (h: /NotSelf(/R)) -> /Mem(/R, /R) =
     (h: /NotSelf(/R)) => ((/R, h), /Id/idrefl(@#{node = InductType} /Fam(), @/R));
 
-#{goal = /sys/Bool/False} match /bad(/self(/bad)) end
+#{goal = /sys/Bool/False, cases = {family = /Void}}
+match /bad(/self(/bad)) end

@@ -1014,6 +1014,7 @@ impl<D: Driver> Walk<'_, D> {
 
             // The arm's binders are the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from.
             Cases::Induct {
+                family: _,
                 cases,
                 default,
                 stated,

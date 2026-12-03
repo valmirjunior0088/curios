@@ -277,7 +277,7 @@ let /lib/unbox : (
             #{node = InductType, universes = {levels = [u]}}
             /lib/Box(P)
     ) =>
-        #{goal = P}
+        #{goal = P, cases = {family = /lib/Box}}
         match b
         | box(p) =>
             p
@@ -339,7 +339,7 @@ let /lib/f : (
         #{
             goal = 
                 #{node = InductType}
-                /lib/Q()(t)}
+                /lib/Q()(t), cases = {family = /lib/T}}
         match t
         | a() =>
             /lib/Q/qa()

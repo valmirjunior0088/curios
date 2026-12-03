@@ -1013,6 +1013,7 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
         },
 
         Cases::Induct {
+            family,
             cases,
             default,
             stated,
@@ -1038,6 +1039,7 @@ fn step_match(forced: Term, goal: Term, cases: Cases) -> Step {
                 head: forced,
                 goal,
                 cases: Cases::Induct {
+                    family,
                     cases,
                     default,
                     stated,

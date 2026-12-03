@@ -48,7 +48,7 @@ induct /Through(A: Sort): pub Type
 end
 let /get : (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#BoolType)) -> #BoolType =
     (t: #{node = InductType, universes = {qualities = [Type]}} /Through(#BoolType)) =>
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {family = /Through}}
         match t
         | through(x) => x
         end;
@@ -146,7 +146,7 @@ let /bad : (
                 /Two/b()
             )
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Is}}
         match w
         end;
 /bad(
@@ -198,14 +198,14 @@ struct /InAField(A: Sort): pub #{level = 1} Type { f: #{quality = Param(1)} Sort
 #{universe_context = {quality_count = 1}}
 let /in_a_stated_instance : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> #NatType =
     (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) =>
-        #{goal = #NatType, cases = {stated = #{node = InductType, universes = {qualities = [Param(1)]}} /Same(A)(x, y)}}
+        #{goal = #NatType, cases = {family = /Same, stated = #{node = InductType, universes = {qualities = [Param(1)]}} /Same(A)(x, y)}}
         match h
         | refl(@z) => 0
         end;
 #{universe_context = {quality_count = 1}}
 let /in_a_goal : (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) -> Prop =
     (@A: Sort, x: A, y: A, h: #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)) =>
-        #{goal = #{level = 1, quality = Param(1)} Sort} match h
+        #{goal = #{level = 1, quality = Param(1)} Sort, cases = {family = /Same}} match h
         | refl(@z) =>
             #{node = InductType}
             /std/Bool/True()
@@ -247,7 +247,7 @@ induct /F(
 ): pub Type
 | mk(
     f:
-        #{goal = Prop, cases = {stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)}}
+        #{goal = Prop, cases = {family = /Same, stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)}}
         match h
         | refl(@z) =>
             (b: B) ->
@@ -285,10 +285,10 @@ let /neg : (
             #{node = InductType}
             /G()
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /G}}
         match x
         | g(w) =>
-            #{goal = #{node = InductType} /std/Bool/False()}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /F}}
             match w
             | mk(f) => f(x)
             end
@@ -330,7 +330,7 @@ induct /Lv(
 ): pub #{level = u + 2} Type
 | mk(
     f:
-        #{goal = #{level = u + 2} Type, cases = {stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)}}
+        #{goal = #{level = u + 2} Type, cases = {family = /Same, stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Same(A)(x, y)}}
         match h
         | refl(@z) =>
             #{level = u} Type

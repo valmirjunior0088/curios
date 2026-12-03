@@ -39,7 +39,8 @@ let /case: (
             #{
                 goal =
                     #{node = InductType, universes = {levels = [0], qualities = [Type]}}
-                    /std/Eq/Eq(#BoolType)(true, X(false))}
+                    /std/Eq/Eq(#BoolType)(true, X(false)),
+                cases = {family = /sys/Bool/False}}
             match h end
         | true =>
             (#{universes = {levels = [0], qualities = [Type]}} /std/Eq/Eq/refl)(
@@ -71,8 +72,11 @@ let /no: (
         #{goal = #{node = InductType} /sys/Bool/False()}
         match b
         | false =>
-            #{goal = #{node = InductType} /sys/Bool/False()} match e end
-        | true => #{goal = #{node = InductType} /sys/Bool/False()} match e end
+            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /std/Eq/Eq}}
+            match e end
+        | true =>
+            #{goal = #{node = InductType} /sys/Bool/False(), cases = {family = /std/Eq/Eq}}
+            match e end
         end;
 
 let /absurd: (c: #BoolType, h: /sys/Bool/Holds(c)) -> #{node = InductType} /sys/Bool/False() =

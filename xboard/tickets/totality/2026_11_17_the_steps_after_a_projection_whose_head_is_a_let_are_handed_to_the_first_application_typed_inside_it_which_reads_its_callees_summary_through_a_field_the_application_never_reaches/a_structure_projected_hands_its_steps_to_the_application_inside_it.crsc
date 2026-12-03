@@ -15,7 +15,11 @@ let /g: (
             u(0),
             (f: (#NatType) -> #{node = InductType} /sys/Bool/False()) =>
                 #{goal = #NatType}
-                match n | 0 => 0 | k + 1 => #{goal = #NatType} match f(k) end end);
+                match n
+                | 0 => 0
+                | k + 1 =>
+                    #{goal = #NatType, cases = {family = /sys/Bool/False}} match f(k) end
+                end);
 
 #{node = Rec, proof = true}
 let /spin: (n: #NatType) -> #{node = InductType} /sys/Bool/False() =

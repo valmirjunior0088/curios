@@ -7,7 +7,11 @@ let /g: (
         (
             (m: #NatType) =>
                 #{goal = #NatType}
-                match n | 0 => 0 | k + 1 => #{goal = #NatType} match w(k) end end,
+                match n
+                | 0 => 0
+                | k + 1 =>
+                    #{goal = #NatType, cases = {family = /sys/Bool/False}} match w(k) end
+                end,
             w(n));
 
 #{node = Rec, proof = true}

@@ -443,7 +443,7 @@ let /f : (k: #{node = InductType} /N()) -> #NatType =
     #{node = Rec}
     (let m: (k: #{node = InductType} /N()) -> #NatType =
         (k2: #{node = InductType} /N()) =>
-            #{goal = #NatType}
+            #{goal = #NatType, cases = {family = /N}}
             match k2
             | z() => 0
             | s(p) => /next(m(/N/s(p)))

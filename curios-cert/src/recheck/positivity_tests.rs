@@ -42,7 +42,7 @@ end
             h: /std/Bool/Holds(#NatLt(0, m))
     }
 ) =>
-    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /std/Bool/Holds(#NatLt(0, mp))) => (#{goal = (h2: /std/Bool/Holds(#NatLt(0, mp))) -> /std/Bool/False} match xp
+    ((mp: #NatType, xp: #{node = InductType} /Bad()(mp), hp: /std/Bool/Holds(#NatLt(0, mp))) => (#{goal = (h2: /std/Bool/Holds(#NatLt(0, mp))) -> /std/Bool/False, cases = {family = /Bad}} match xp
     | c(payload) =>
         (
             h3: /std/Bool/Holds(
@@ -102,7 +102,7 @@ end
                                 h: /std/Bool/Holds(#NatLt(0, m))
                         }
                     ) =>
-                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /std/Bool/Holds(#NatLt(0, mp2))) => (#{goal = (h4: /std/Bool/Holds(#NatLt(0, mp2))) -> /std/Bool/False} match xp2
+                        ((mp2: #NatType, xp2: #{node = InductType} /Bad()(mp2), hp2: /std/Bool/Holds(#NatLt(0, mp2))) => (#{goal = (h4: /std/Bool/Holds(#NatLt(0, mp2))) -> /std/Bool/False, cases = {family = /Bad}} match xp2
                         | c(payload2) =>
                             (
                                 h5: /std/Bool/Holds(
@@ -445,7 +445,7 @@ end
 induct /D(r: #{node = InductType} /Opt(Type)): pub Type
 | c(
     f:
-        #{goal = Type}
+        #{goal = Type, cases = {family = /Opt}}
         match r
         | none() => {}
         | some(X) => (x: X) -> #{node = InductType} /Void()
@@ -483,7 +483,7 @@ const A_DATUM_TAKING_ITS_FAMILY_APART: &str = r#"
 #{node = Rec}
 let /size : (t: #{node = InductType} /T()) -> #NatType =
     (t: #{node = InductType} /T()) =>
-        #{goal = #NatType}
+        #{goal = #NatType, cases = {family = /T}}
         match t
         | leaf() => 0
         | node(u, ok) => /size(u)
@@ -615,7 +615,7 @@ end
 
 let /G: (x: #{node = InductType} /F()(1), A: Type) -> Type =
     (x: #{node = InductType} /F()(1), A: Type) =>
-        #{goal = Type} match x | c() => A end;
+        #{goal = Type, cases = {family = /F}} match x | c() => A end;
 
 #{node = Rec}
 let /loop: (u: {}) -> #{node = InductType} /F()(1) =
@@ -674,10 +674,10 @@ end
 
 let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
     (d2: #{node = InductType} /Other(#NatType)) =>
-        #{goal = Type}
+        #{goal = Type, cases = {family = /Other}}
         match d2
         | wrap(m) =>
-            #{goal = Type}
+            #{goal = Type, cases = {family = /Mix}}
             match m
             | base(x) => {}
             | hold(o) => {}
@@ -820,7 +820,7 @@ end
 induct /D(X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)): pub Type
 | c(
     f:
-        #{goal = Type, cases = {stated = #{node = InductType} /TEq()(X, Y)}}
+        #{goal = Type, cases = {family = /TEq, stated = #{node = InductType} /TEq()(X, Y)}}
         match h
         | trefl(@C) => ${arm}
         end
@@ -835,16 +835,16 @@ induct /G: pub Type
 end
 
 ((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
-    #{goal = /std/Bool/False}
+    #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
             #{node = Variant}
             /D/c(@#{node = InductType} /G(), @#{node = InductType} /G(), @/pf, sa)))
     end)((x2: #{node = InductType} /G()) =>
-    #{goal = #{node = InductType} /Void()}
+    #{goal = #{node = InductType} /Void(), cases = {family = /G}}
     match x2
-    | g(d) => #{goal = #{node = InductType} /Void()} match d | c(f) => f(x2) end
+    | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
     end)
 "#,
         arm
@@ -891,7 +891,7 @@ end
 induct /D(X: Type, w: #{node = InductType} /W3()(X)): pub Type
 | c(
     f:
-        #{goal = Type}
+        #{goal = Type, cases = {family = /W3}}
         match w
         | mk(@C) => (x: C) -> #{node = InductType} /Void()
         end
@@ -907,16 +907,16 @@ induct /G: pub Type
 end
 
 ((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
-    #{goal = /std/Bool/False}
+    #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
             #{node = Variant}
             /D/c(@#{node = InductType} /G(), @/W3/mk(@#{node = InductType} /G()), sa)))
     end)((x2: #{node = InductType} /G()) =>
-    #{goal = #{node = InductType} /Void()}
+    #{goal = #{node = InductType} /Void(), cases = {family = /G}}
     match x2
-    | g(d) => #{goal = #{node = InductType} /Void()} match d | c(f) => f(x2) end
+    | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
     end)
 "#;
 

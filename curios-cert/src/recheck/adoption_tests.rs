@@ -451,7 +451,7 @@ end
 
 let /f: (X: ${assumed}, b: #{node = InductType} /Big()(X)) -> X =
     (X: ${assumed}, b: #{node = InductType} /Big()(X)) =>
-        #{goal = X} match b | big() => ${body} end;
+        #{goal = X, cases = {family = /Big}} match b | big() => ${body} end;
 "#;
 
 /// [`REFINING`] at `target`, `assumed` and `body`.

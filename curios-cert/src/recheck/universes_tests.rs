@@ -490,7 +490,7 @@ fn a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance() 
         (
             "through the arm",
             fill!(
-                "#{goal = ${at_one}}\n        match (#{universes = {levels = [0]}} /f)(x)\n        | wrap(T) => q\n        end",
+                "#{goal = ${at_one}, cases = {family = /E}}\n        match (#{universes = {levels = [0]}} /f)(x)\n        | wrap(T) => q\n        end",
                 at_one
             ),
         ),
@@ -530,7 +530,7 @@ fn a_case_equation_still_refines_the_occurrence_it_scrutinized() {
     assert_eq!(
         text_certified_within(
             &fill!(
-                "${WRAPPED}\nlet /coerce: (x: #NatType, q: ${at_zero}) -> ${at_zero} =\n    (x: #NatType, q: ${at_zero}) =>\n        #{goal = ${at_zero}} match (#{universes = {levels = [0]}} /f)(x) | wrap(T) => q end;",
+                "${WRAPPED}\nlet /coerce: (x: #NatType, q: ${at_zero}) -> ${at_zero} =\n    (x: #NatType, q: ${at_zero}) =>\n        #{goal = ${at_zero}, cases = {family = /E}} match (#{universes = {levels = [0]}} /f)(x) | wrap(T) => q end;",
                 WRAPPED,
                 at_zero
             ),

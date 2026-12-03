@@ -82,7 +82,7 @@ fn iota_selects_an_inductive_arm_and_binds_its_payload() {
     let mut certifier = certifier();
 
     let matched = term(
-        "#{goal = #NatType} match #{node = Variant} /E/some(42) | none() => 0 | some(a) => a end",
+        "#{goal = #NatType, cases = {family = /E}} match #{node = Variant} /E/some(42) | none() => 0 | some(a) => a end",
     );
 
     assert_eq!(certifier.reduce(matched), Ok(term("42")));

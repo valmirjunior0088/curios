@@ -300,6 +300,7 @@ impl Subterm {
                         default.collect_construction_names(names);
                     }
                     Cases::Induct {
+                        family: _,
                         cases,
                         default,
                         stated,
@@ -406,6 +407,7 @@ impl Subterm {
                             keys.bodies().any(&mut *pred) || pred(default)
                         }
                         Cases::Induct {
+                            family: _,
                             cases,
                             default,
                             stated,
@@ -797,10 +799,12 @@ impl Bound for Subterm {
                         default: visit.visit_subterm(default),
                     },
                     Cases::Induct {
+                        family,
                         cases,
                         default,
                         stated,
                     } => Cases::Induct {
+                        family: *family,
                         cases: cases
                             .iter()
                             .map(|(atom, arm)| {
@@ -944,6 +948,7 @@ impl Bound for Subterm {
                         max_reach(keys.bodies()).max(default.reach())
                     }
                     Cases::Induct {
+                        family: _,
                         cases,
                         default,
                         stated,

@@ -13,10 +13,10 @@ end
 
 let /Ex: (d: #{node = InductType} /Other(#NatType)) -> Type =
     (d2: #{node = InductType} /Other(#NatType)) =>
-        #{goal = Type}
+        #{goal = Type, cases = {family = /Other}}
         match d2
         | wrap(m) =>
-            #{goal = Type}
+            #{goal = Type, cases = {family = /Mix}}
             match m | base(x) => {} | hold(o) => {} | ty(t) => t end
         end;
 
@@ -41,7 +41,7 @@ induct /Bad: pub Type
 end
 
 ((nb: (b: #{node = InductType} /Bad()) -> #{node = InductType} /E()) =>
-    #{goal = /sys/Bool/False}
+    #{goal = /sys/Bool/False, cases = {family = /E}}
     match nb(
         #{node = Variant}
         /Bad/c(
@@ -58,12 +58,13 @@ end
                             #{node = Variant} /Mix/ty(@#NatType, #{node = InductType} /Bad())),
                     nb))))
     end)((b2: #{node = InductType} /Bad()) =>
-    #{goal = #{node = InductType} /E()}
+    #{goal = #{node = InductType} /E(), cases = {family = /Bad}}
     match b2
     | c(w) =>
-        #{goal = #{node = InductType} /E()}
+        #{goal = #{node = InductType} /E(), cases = {family = /W}}
         match w
         | mk(g) =>
-            #{goal = #{node = InductType} /E()} match g | mk(f) => f(b2) end
+            #{goal = #{node = InductType} /E(), cases = {family = /G}}
+            match g | mk(f) => f(b2) end
         end
     end)

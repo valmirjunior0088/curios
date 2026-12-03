@@ -50,14 +50,19 @@ pub fn family_at(path: &str, indices: &str) -> String {
     }
 }
 
-/// `#{goal = ${goal}} match subject | arms end`, the elimination of a scrutinee `subject`: its goal stated at the scrutinee's own indices, each arm `tag(binders) => body`.
-pub fn eliminating(goal: &str, arms: &[&str]) -> String {
+/// `#{goal = ${goal}, cases = {family = /${family}}} match subject | arms end`, the elimination of a scrutinee `subject` of `family`: its goal stated at the scrutinee's own indices, each arm `tag(binders) => body`.
+pub fn eliminating(family: &str, goal: &str, arms: &[&str]) -> String {
     let arms = arms
         .iter()
         .map(|arm| fill!(" | ${arm}", arm))
         .collect::<String>();
 
-    fill!("#{goal = ${goal}} match subject${arms} end", goal, arms)
+    fill!(
+        "#{goal = ${goal}, cases = {family = /${family}}} match subject${arms} end",
+        goal,
+        family,
+        arms
+    )
 }
 
 /// A name `path` at `type_` with no body, declared in `certifier` as a judgment declares one before its body: an opaque type former, for observing which instance a term checks at.

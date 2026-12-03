@@ -166,6 +166,7 @@ fn inductive_match_case_binders_are_captured() {
     let value = Free::local(1, Some("value"));
     // match r : #m => Type; | success(value) => value;
     let term = Term::induct_match(
+        Global::Authored(curios_common::Qualifier::from(["Result"])),
         Term::free_var(&r),
         Term::type_ground(),
         [("success", vec![value], Term::free_var(&value))],

@@ -276,7 +276,7 @@ induct /Pick: pub Type
 end
 
 let /early: #NatType =
-    #{goal = #NatType}
+    #{goal = #NatType, cases = {family = /Pick}}
     match
         #{node = Variant}
         /Pick/l()
@@ -339,7 +339,7 @@ induct /Pick: pub Type
 | r()
 end
 
-#{goal = #NatType}
+#{goal = #NatType, cases = {family = /Pick}}
 match
     #{node = Variant}
     /Pick/l()

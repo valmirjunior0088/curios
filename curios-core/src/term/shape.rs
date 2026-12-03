@@ -587,6 +587,8 @@ pub enum Cases {
     Switch { keys: Keys, default: Term },
     /// The intrinsic eliminator of a nominal inductive: one arm per constructor, each arm's arity equal to that constructor's payload arity. `default` is the optional catch-all arm (`| _ =>`, mirroring [`Cases::Switch`]'s): present iff the surface match ended in a bare `_`. It binds nothing and stands in for every constructor tag absent from `cases`; `None` means the arms structurally cover every constructor (a true elimination). The enumerated arms are checked at their own case target indices and the default at the scrutinee's actual ones, so a catch-all is legal on an indexed family too.
     Induct {
+        /// The family the scrutinee is a value of, whose declaration states each arm's payload: what a reading with no types reads a constructor's proofs and the family's sort and indices off. The certifier holds it to the scrutinee's type.
+        family: Global,
         /// The enumerated arms, in the owning inductive's *declaration order* — the same order `InductDecl::constructor_order` reports, which is what makes this a canonical form: two matches whose arms are written in different source order elaborate to the same sequence, so arm order never enters term identity. Elaboration establishes that by building the arms from `constructor_order` rather than from the written order (`elaborate_induct_match`). A subsequence is legal — an arm may be absent under a `default`, or where index inversion prunes it.
         cases: Vec<(Atom, InductArm)>,
         default: Option<Term>,

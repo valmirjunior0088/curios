@@ -397,6 +397,7 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
         Specimen::of(&mut markers, |markers| {
             let arm = Scope::close(Many(1), &[&binder(2)], markers.visited());
             let cases = Cases::Induct {
+                family: Global::Authored(Qualifier::from(["F"])),
                 cases: vec![("mk".into(), InductArm::new(arm, vec![Plicity::Explicit]))],
                 default: Some(markers.visited()),
                 stated: Some(markers.visited()),
@@ -610,6 +611,7 @@ fn an_application_of_a_constructor_payload_descends_only_from_its_arm() {
             Term::func(
                 [(a, self_type.clone())],
                 Term::induct_match(
+                    name,
                     Term::free_var(&a),
                     nat(),
                     [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
@@ -680,7 +682,7 @@ fn a_lambda_applied_to_the_arm_payload_descends() {
                 Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
                 Term::func(
                     [(a, self_type.clone()), (b, self_type.clone())],
-                    Term::induct_match(Term::free_var(&a), nat(), [("c", vec![t], redex)]),
+                    Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], redex)]),
                 ),
             )],
             Term::free_var(&f),
@@ -739,7 +741,7 @@ fn a_let_alias_of_the_arm_payload_descends() {
                 Term::func_type([(a, self_type.clone()), (b, self_type.clone())], nat()),
                 Term::func(
                     [(a, self_type.clone()), (b, self_type.clone())],
-                    Term::induct_match(Term::free_var(&a), nat(), [("c", vec![t], arm)]),
+                    Term::induct_match(name, Term::free_var(&a), nat(), [("c", vec![t], arm)]),
                 ),
             )],
             Term::free_var(&f),
@@ -961,6 +963,7 @@ fn a_call_argument_stuck_on_a_neutral_grades_unread() {
             Term::func(
                 [(a, self_type.clone())],
                 Term::induct_match(
+                    name,
                     Term::free_var(&a),
                     nat(),
                     [("c", vec![t], Term::apply(Term::free_var(&f), [argument]))],
@@ -1007,6 +1010,7 @@ fn an_arm_of_another_case_than_its_scrutinee_holds_no_call() {
                 f,
                 nat(),
                 Term::induct_match(
+                    family,
                     Term::variant(family, Vec::<Term>::new(), "a", Vec::<Term>::new()),
                     nat(),
                     [("a", vec![], taken), ("b", vec![], ruled_out)],

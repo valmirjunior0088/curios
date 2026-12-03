@@ -1313,6 +1313,7 @@ impl NominalSplit {
             head: self.head.clone(),
             goal: self.goal.clone(),
             cases: Cases::Induct {
+                family: self.name,
                 cases,
                 default,
                 stated,

@@ -32,6 +32,7 @@ fn a_goal_whose_sort_its_index_decides_is_no_goal() {
         &fill!(
             "${matched},",
             matched = eliminating(
+                "Side",
                 &goal,
                 &["left() => #{node = Variant} /Unit/u()", "right() => 7"]
             )
@@ -69,6 +70,7 @@ fn a_proposition_with_two_constructors_does_not_eliminate_into_a_universe() {
         &fill!(
             "${matched},",
             matched = eliminating(
+                "Two",
                 "Prop",
                 &[
                     &fill!("here() => ${target}", target = family_at("Target", "0")),
@@ -102,6 +104,7 @@ fn a_proposition_with_one_bare_constructor_eliminates_into_a_universe() {
         &fill!(
             "${matched},",
             matched = eliminating(
+                "One",
                 "Prop",
                 &[&fill!(
                     "it() => ${target}",
@@ -126,7 +129,7 @@ fn a_closed_match_stating_an_instance_its_scrutinee_is_not_at_is_refused() {
         &["same(z: #NatType): (z, z)"],
     );
     let matched = term(&fill!(
-        "#{goal = #NatType, cases = {stated = ${stated}}} match #{node = Variant} /Same/same(0) | same(z) => z end",
+        "#{goal = #NatType, cases = {family = /Same, stated = ${stated}}} match #{node = Variant} /Same/same(0) | same(z) => z end",
         stated = family_at("Same", "1, 1")
     ));
 

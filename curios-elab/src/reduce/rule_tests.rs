@@ -331,6 +331,7 @@ fn inductive_match_selects_case_and_projects_payload() {
 
     // Dispatch inspects the reduced head's `Variant`; the arm's binder is bound call-by-name to the flat projection `head.1`, which then reduces to the payload component.
     let term: Term = Term::induct_match(
+        nominal("E"),
         Term::variant(nominal("E"), Vec::<Term>::new(), "some", [nat(42)]),
         Term::intrinsic(Intrinsic::NatType),
         [
@@ -348,6 +349,7 @@ fn inductive_match_absent_tag_takes_default() {
 
     // The scrutinee is `some(42)`, but only `none` has an explicit arm; the `some` tag is absent from the cases, so dispatch falls through to the binding-free `| _ =>` default (no payload projected).
     let term: Term = Term::induct_match_default(
+        nominal("E"),
         Term::variant(nominal("E"), Vec::<Term>::new(), "some", [nat(42)]),
         Term::intrinsic(Intrinsic::NatType),
         [("none", Vec::<Free>::new(), nat(0))],
@@ -364,6 +366,7 @@ fn inductive_match_present_tag_ignores_default() {
 
     // With the `some` arm present, dispatch selects it (binding the payload) rather than the default — the default is only for absent tags.
     let term: Term = Term::induct_match_default(
+        nominal("E"),
         Term::variant(nominal("E"), Vec::<Term>::new(), "some", [nat(42)]),
         Term::intrinsic(Intrinsic::NatType),
         [
@@ -408,6 +411,7 @@ fn a_proofs_match_stands_while_the_instance_it_states_is_open() {
     let stated = Term::induct_type(zero, Vec::<Term>::new(), [Term::hole(0)]);
     let eliminated = |proof: Term| {
         Term::induct_match(
+            zero,
             proof,
             nat_type.clone(),
             [("zero", Vec::<Free>::new(), nat(7))],

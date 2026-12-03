@@ -38,7 +38,7 @@ fn a_case_value_is_bound_at_its_own_type() {
         ),
         &fill!(
             "${matched},",
-            matched = eliminating("#NatType", &["s(p) => /need(p, subject)"])
+            matched = eliminating("Ix", "#NatType", &["s(p) => /need(p, subject)"])
         ),
     );
 
@@ -211,7 +211,7 @@ fn a_guard_over_eliminations_of_re_typed_binders_answers_nothing_after_the_split
 }
 
 /// `(A, B : Type, p : SameType(former(A), former(B))) => match p | same(z) => same(A) end`, the former applied at `${at_a}` and `${at_b}`.
-const LEARNED_THROUGH: &str = "(A: Type, B: Type, p: #{node = InductType} /SameType()(${at_a}, ${at_b})) => #{goal = #{node = InductType} /SameType()(A, B)} match p | same(z) => #{node = Variant} /SameType/same(A) end";
+const LEARNED_THROUGH: &str = "(A: Type, B: Type, p: #{node = InductType} /SameType()(${at_a}, ${at_b})) => #{goal = #{node = InductType} /SameType()(A, B), cases = {family = /SameType}} match p | same(z) => #{node = Variant} /SameType/same(A) end";
 
 /// An equation between two types one former builds teaches an arm nothing of what the former was applied to: inversion decomposes literals, a relevant family's values and tuples, and refuses a type former, so an injective type constructor, the half of Hur's route to `False` that excluded middle or impredicativity completes, is nowhere a case's lesson. Asked of an intrinsic former, `List`, of a declared family, of an opaque global and of a function type; the control is the equation between the two variables themselves, which the arm solves.
 #[test]
@@ -288,7 +288,7 @@ fn a_guard_settled_where_inversion_solves_its_operands_type_answers_nothing_afte
     );
     let inverted = |arm: &str| {
         fill!(
-            "#{goal = #NatType} match e | yes() => ${arm} | no() => 0 end",
+            "#{goal = #NatType, cases = {family = /Is}} match e | yes() => ${arm} | no() => 0 end",
             arm
         )
     };

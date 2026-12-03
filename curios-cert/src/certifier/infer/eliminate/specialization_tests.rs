@@ -23,7 +23,7 @@ fn a_forced_index_equation_refines_an_outer_hypothesis() {
         ),
         &fill!(
             "${matched}, /P(b)",
-            matched = eliminating("/P(b)", &["s(p) => w"])
+            matched = eliminating("Ix", "/P(b)", &["s(p) => w"])
         ),
     );
 
@@ -50,7 +50,7 @@ fn a_cyclic_index_equation_is_impossible_or_refines_nothing() {
             ),
             &fill!(
                 "${matched},",
-                matched = eliminating("/P(b)", &["mk() => w"])
+                matched = eliminating("Cyc", "/P(b)", &["mk() => w"])
             ),
         );
         let b = locals[0].index();
@@ -147,7 +147,10 @@ fn a_clash_between_two_forcings_of_one_binder_excuses_the_arm() {
                 "subject: ${same}",
                 same = family_at("Same", &fill!("${a}, ${b}", a, b))
             ),
-            &fill!("${matched},", matched = eliminating("#NatType", &[])),
+            &fill!(
+                "${matched},",
+                matched = eliminating("Same", "#NatType", &[])
+            ),
         );
 
         omitted(&mut certifier, label, omission_stands, &matched);
@@ -180,7 +183,10 @@ fn an_outer_variable_forced_two_ways_excuses_the_arm() {
                 bit,
                 apart = family_at("Apart", "x, x")
             ),
-            &fill!("${matched},", matched = eliminating("#NatType", &[])),
+            &fill!(
+                "${matched},",
+                matched = eliminating("Apart", "#NatType", &[])
+            ),
         );
 
         omitted(&mut certifier, label, omission_stands, &matched);
@@ -209,11 +215,11 @@ fn over_same(
     let arm = fill!("same(z) => ${body}", body);
     let matched = match stated {
         Some(stated) => fill!(
-            "#{goal = #NatType, cases = {stated = ${instance}}} match subject | ${arm} end",
+            "#{goal = #NatType, cases = {family = /Same, stated = ${instance}}} match subject | ${arm} end",
             instance = family_at("Same", stated),
             arm
         ),
-        None => eliminating("#NatType", &[&arm]),
+        None => eliminating("Same", "#NatType", &[&arm]),
     };
 
     under(

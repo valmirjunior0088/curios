@@ -48,6 +48,7 @@ pub fn opened<D: Driver>(driver: &mut D, matched: &Match) -> Opened {
             opened.arms.push(default.clone());
         }
         Cases::Induct {
+            family: _,
             cases,
             default,
             stated,

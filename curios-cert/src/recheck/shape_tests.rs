@@ -124,7 +124,7 @@ let /read : (
     ) =>
         #{
             goal = #NatType,
-            cases = {
+            cases = {family = /Q, 
                 stated =
                     #{node = InductType}
                     /Q()(m)}}

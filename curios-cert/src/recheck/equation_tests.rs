@@ -78,7 +78,7 @@ const A_GUARD_SETTLED_UNDER_AN_INNER_ARMS_EQUATION: &str = r#"
         k(0)
     end
     | false =>
-        #{goal = /std/Bool/Holds(k(0))} match guard
+        #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Bool/False}} match guard
         end
     | true =>
         let w:
@@ -142,9 +142,9 @@ end
         #{node = InductType}
         /Two()(n)) =>
     let split: #BoolType =
-        #{goal = #BoolType} match w(())
+        #{goal = #BoolType, cases = {family = /Two}} match w(())
         | a() =>
-            let inside: /std/Bool/Holds(#{goal = #BoolType} match w(())
+            let inside: /std/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
                 | a() =>
                     true
                 | b() =>
@@ -156,7 +156,7 @@ end
         | b() =>
             false
         end;
-    let after: /std/Bool/Holds(#{goal = #BoolType} match w(())
+    let after: /std/Bool/Holds(#{goal = #BoolType, cases = {family = /Two}} match w(())
         | a() =>
             true
         | b() =>
@@ -242,7 +242,7 @@ const A_READERS_ANSWER_UNDER_A_SPLIT: &str = r#"
             /std/Bool/True/qed();
         after
     | true =>
-        #{goal = /std/Bool/Holds(#NatLe(b, a))} match guard
+        #{goal = /std/Bool/Holds(#NatLe(b, a)), cases = {family = /std/Bool/False}} match guard
         end
     end)(
     false,
@@ -315,7 +315,7 @@ const A_CONVERSIONS_ANSWER_UNDER_A_SPLIT: &str = r#"
         k(m(r))
     end
     | false =>
-        #{goal = /std/Bool/Holds(k(m(s)))} match guard
+        #{goal = /std/Bool/Holds(k(m(s))), cases = {family = /std/Bool/False}} match guard
         end
     | true =>
         let w:
@@ -386,7 +386,7 @@ let /w : (g: (b: #BoolType) -> #BoolType, e: #BoolType, h: /std/Bool/Holds(g(e))
         | false =>
             let k: /std/Bool/Holds(#BoolEql(g(e), false)) =
                 /std/Bool/True/qed();
-            #{goal = /std/Bool/False} match h
+            #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match h
             end
         | true =>
             /std/Bool/True/qed()
@@ -427,12 +427,12 @@ let /f : (x: #NatType, h: /std/Bool/Holds(#NatLt(/G(x), 5))) -> #BoolType =
             | 0 =>
                 let l: #BoolType = ((z: #BoolType) => z)(true);
                 ((k: /std/Bool/Holds(#NatEql(
-                    #{goal = #NatType}
+                    #{goal = #NatType, cases = {family = /std/Bool/True}}
                     match h
                     | qed() =>
                         3
                     end,
-                    #{goal = #NatType}
+                    #{goal = #NatType, cases = {family = /std/Bool/True}}
                     match h
                     | qed() =>
                         3
@@ -511,7 +511,7 @@ struct /C: pub Type { code: #NatType }
         #{goal = #BoolType} match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end)) =>
     #{goal = /std/Bool/Holds(k(0))}
     match #{goal = #BoolType} match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end
-    | false => #{goal = /std/Bool/Holds(k(0))} match guard end
+    | false => #{goal = /std/Bool/Holds(k(0)), cases = {family = /std/Bool/False}} match guard end
     | true =>
         let w: #{node = InductType} /std/Bool/True() =
             #{goal = #{node = InductType} /std/Bool/True()}
@@ -646,7 +646,7 @@ end
             match #{goal = #BoolType} match #NatEql(x, y) | false => k(1) | true => k(0) end
             | false => true
             | true => k(0)
-            end)}
+            end), cases = {family = /Same}}
     match ex
     | refl(n1) =>
         #{
@@ -655,7 +655,7 @@ end
                 match #{goal = #BoolType} match #NatEql(n1, y) | false => k(1) | true => k(0) end
                 | false => true
                 | true => k(0)
-                end)}
+                end), cases = {family = /Same}}
         match ey
         | refl(n2) =>
             #{
@@ -883,7 +883,7 @@ fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
             " | k + 1 => 2 end end",
         ),
         (
-            "#{goal = #NatType} match t(c) | zero() => ",
+            "#{goal = #NatType, cases = {family = /Tag}} match t(c) | zero() => ",
             " | succ(k) => 2 end",
         ),
     ] {

@@ -928,8 +928,8 @@ impl Term {
         Self::struct_at(name, Vec::<Level>::new(), params, fields)
     }
 
-    /// Build the intrinsic eliminator of a nominal inductive ([`Cases::Induct`]) at `goal`: one arm per constructor tag, each closed over its payload binders (all-explicit). `Term::induct_match_marked` carries per-binder plicity.
-    pub fn induct_match<H, G, I, A, B>(head: H, goal: G, cases: I) -> Self
+    /// Build the intrinsic eliminator of `family`, a nominal inductive ([`Cases::Induct`]), at `goal`: one arm per constructor tag, each closed over its payload binders (all-explicit). `Term::induct_match_marked` carries per-binder plicity.
+    pub fn induct_match<H, G, I, A, B>(family: Global, head: H, goal: G, cases: I) -> Self
     where
         H: Into<Term>,
         G: Into<Term>,
@@ -938,6 +938,7 @@ impl Term {
         B: Into<Term>,
     {
         Self::induct_match_marked(
+            family,
             head,
             goal,
             cases
@@ -949,6 +950,7 @@ impl Term {
 
     /// [`Term::induct_match`] carrying the written constructor-pattern plicity of each payload binder, with the optional `| _ =>` catch-all folded in.
     pub fn induct_match_marked<H, G, I, A, B>(
+        family: Global,
         head: H,
         goal: G,
         cases: I,
@@ -965,6 +967,7 @@ impl Term {
             head.into(),
             goal.into(),
             Cases::Induct {
+                family,
                 cases: Self::induct_cases_marked(cases),
                 default,
                 stated: None,
@@ -978,11 +981,18 @@ impl Term {
             Subterm::Match(Match {
                 head,
                 goal,
-                cases: Cases::Induct { cases, default, .. },
+                cases:
+                    Cases::Induct {
+                        family,
+                        cases,
+                        default,
+                        ..
+                    },
             }) => Self::from(Subterm::Match(Match {
                 head,
                 goal,
                 cases: Cases::Induct {
+                    family,
                     cases,
                     default,
                     stated: Some(instance),

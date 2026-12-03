@@ -19,6 +19,7 @@ fn recursive_matcher(context: &mut Context, head: &Free, none_value: usize) -> T
     Term::func(
         [(scrutinee, Term::intrinsic(Intrinsic::NatType))],
         Term::induct_match(
+            nominal("Option"),
             Term::free_var(&scrutinee),
             Term::intrinsic(Intrinsic::NatType),
             [
@@ -47,6 +48,7 @@ fn folded_recursive_call_against_its_unfolding() {
 
     // The literal stuck body, spelled reducibly (the η-redex around `p`) so the sides are not syntactically equal: the folded call meets a non-apply shape, lazy delta unfolds it once, and the two stuck matches compare structurally.
     let unfolded = Term::induct_match(
+        nominal("Option"),
         Term::free_var(&a),
         Term::intrinsic(Intrinsic::NatType),
         [
@@ -415,6 +417,7 @@ fn growing_recursive_unfolding_spends_the_budget() {
         Term::func(
             [(x, Term::intrinsic(Intrinsic::NatType))],
             Term::induct_match(
+                nominal("Option"),
                 Term::free_var(&x),
                 Term::intrinsic(Intrinsic::NatType),
                 [

@@ -12,7 +12,7 @@ fn at_zero(certifier: &mut Certifier, family: &str, goal: &str, arms: &[&str]) -
     let [matched] = under(
         certifier,
         &fill!("subject: ${at}", at = family_at(family, "0")),
-        &fill!("${matched},", matched = eliminating(goal, arms)),
+        &fill!("${matched},", matched = eliminating(family, goal, arms)),
     );
 
     matched
@@ -33,7 +33,7 @@ fn a_singleton_whose_index_pins_its_payload_eliminates_into_a_type() {
         &mut certifier,
         &fill!("subject: ${at}", at = family_at("Pinned", "0")),
         &fill!(
-            "#{goal = #NatType, cases = {stated = ${at}}} match subject | refl(z) => z end,",
+            "#{goal = #NatType, cases = {family = /Pinned, stated = ${at}}} match subject | refl(z) => z end,",
             at = family_at("Pinned", "0")
         ),
     );

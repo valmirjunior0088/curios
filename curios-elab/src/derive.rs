@@ -159,6 +159,15 @@ enum Subject {
     },
 }
 
+impl Subject {
+    /// The family or record derived for.
+    fn name(&self) -> Global {
+        match self {
+            Subject::Induct { name, .. } | Subject::Struct { name, .. } => *name,
+        }
+    }
+}
+
 fn subject(context: &mut Context, site: &Site<'_>) -> Result<Subject, Error> {
     match &**site.key {
         Subterm::InductType(InductType {
@@ -694,6 +703,7 @@ fn spell_body(
 
             let goal = goal(context);
             site.at(Term::induct_match_marked(
+                subject.name(),
                 Term::free_var(&value),
                 goal,
                 arms,
@@ -795,6 +805,7 @@ fn encoding(
 
             let goal = goal(context);
             site.at(Term::induct_match_marked(
+                subject.name(),
                 Term::free_var(value),
                 goal,
                 arms,
@@ -923,6 +934,7 @@ fn paired(
             facing.push(arm(&apart, other, &payloads, reflexive(context, site)));
         }
         let inner = site.at(Term::induct_match_marked(
+            *family.0,
             Term::free_var(right),
             goal(context),
             facing,
@@ -932,6 +944,7 @@ fn paired(
     }
 
     Ok(site.at(Term::induct_match_marked(
+        *family.0,
         Term::free_var(left),
         goal(context),
         arms,
@@ -1347,6 +1360,7 @@ fn compare(
 
                 // The inner match names the one constructor the outer arm already committed to; every other tag is the default.
                 let inner = site.at(Term::induct_match_marked(
+                    subject.name(),
                     Term::free_var(right),
                     goal(context),
                     [(
@@ -1365,6 +1379,7 @@ fn compare(
 
             let goal = goal(context);
             Ok(site.at(Term::induct_match_marked(
+                subject.name(),
                 Term::free_var(left),
                 goal,
                 arms,
@@ -1435,6 +1450,7 @@ fn equal_where_eql(
                 }
 
                 let inner = site.at(Term::induct_match_marked(
+                    subject.name(),
                     Term::free_var(&right),
                     goal(context),
                     facing,
@@ -1453,6 +1469,7 @@ fn equal_where_eql(
 
             let goal = goal(context);
             site.at(Term::induct_match_marked(
+                subject.name(),
                 Term::free_var(&left),
                 goal,
                 arms,
@@ -1485,6 +1502,7 @@ fn equal_where_eql(
 /// The zero-arm match on `held`: the arm of two constructors `eql` holds apart, where the hypothesis reduces to a proposition with no proof.
 fn refuted(context: &mut Context, site: &Site<'_>, held: &Free) -> Term {
     site.at(Term::induct_match_marked(
+        Global::Authored(context.syntax().proof.false_type.qualifier()),
         Term::free_var(held),
         goal(context),
         Vec::<(Atom, Vec<(Plicity, Free)>, Term)>::new(),
@@ -1579,6 +1597,7 @@ fn matched(context: &mut Context, site: &Site<'_>, equations: Vec<Term>, closing
         // The constructor's one payload is hidden, the value both sides are.
         let payload = context.fresh(None);
         proof = site.at(Term::induct_match_marked(
+            Global::Authored(context.syntax().equality.family.qualifier()),
             equation,
             goal(context),
             [(
@@ -1646,6 +1665,7 @@ fn eql_to_itself(
 
             let goal = goal(context);
             site.at(Term::induct_match_marked(
+                subject.name(),
                 Term::free_var(&value),
                 goal,
                 arms,
@@ -1859,7 +1879,13 @@ impl<'c> Pieces<'c> {
                     let arms = [(lt, syn_call(lt, [])), (eq, answer), (gt, syn_call(gt, []))].map(
                         |(name, body)| (Atom::from(name.qualifier().last()), Vec::new(), body),
                     );
-                    site.at(Term::induct_match_marked(before, goal(context), arms, None))
+                    site.at(Term::induct_match_marked(
+                        Global::Authored(lt.qualifier().without_last()),
+                        before,
+                        goal(context),
+                        arms,
+                        None,
+                    ))
                 }
             });
         }
@@ -2099,6 +2125,7 @@ fn ordinal(
 
     let goal = goal(context);
     site.at(Term::induct_match_marked(
+        *name,
         Term::free_var(value),
         goal,
         arms,
@@ -2134,6 +2161,7 @@ fn lockstep(
 
         // The default is unreachable — `by_tag` consults this term only where the ordinals already agreed, so the right is at the same constructor — but a one-arm match still owes one.
         let inner = site.at(Term::induct_match_marked(
+            *name,
             Term::free_var(right),
             goal(context),
             [(
@@ -2159,6 +2187,7 @@ fn lockstep(
 
     let goal = goal(context);
     Ok(site.at(Term::induct_match_marked(
+        *name,
         Term::free_var(left),
         goal,
         arms,
@@ -2225,6 +2254,7 @@ fn facing<const N: usize>(
                 let apart = constructor(other, other_signature);
                 let payloads = apart.binders(context);
                 let closed = site.at(Term::induct_match_marked(
+                    Global::Authored(context.syntax().equality.family.qualifier()),
                     Term::free_var(tie),
                     goal(context),
                     Vec::<(Atom, Vec<(Plicity, Free)>, Term)>::new(),
@@ -2233,6 +2263,7 @@ fn facing<const N: usize>(
                 facing.push(arm(&apart, other, &payloads, closed));
             }
             body = site.at(Term::induct_match_marked(
+                *name,
                 Term::free_var(value),
                 goal(context),
                 facing,
@@ -2244,6 +2275,7 @@ fn facing<const N: usize>(
 
     let goal = goal(context);
     Ok(site.at(Term::induct_match_marked(
+        *name,
         Term::free_var(values[0]),
         goal,
         arms,

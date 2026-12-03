@@ -628,7 +628,7 @@ induct /Kd(
     T:
         #{
             goal = #{level = v} Type,
-            cases = {
+            cases = {family = /TEq, 
                 stated =
                     #{node = InductType, universes = {levels = [v]}}
                     /TEq()(#{level = u} Type, #{level = u} Type)}}
@@ -896,13 +896,13 @@ let /attack0: (x: #BoolType) -> (
         #{node = Rec}
         (let m: (k: #NatType) -> #{level = 5} Type =
             (k: #NatType) =>
-                #{goal = #{level = 5} Type}
+                #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                 match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
         m))(0)) -> (
     #{node = Rec}
     (let m: (k: #NatType) -> #{level = 5} Type =
         (k: #NatType) =>
-            #{goal = #{level = 5} Type}
+            #{goal = #{level = 5} Type, cases = {family = /Wrap}}
             match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
     m))(0) =
     (x: #BoolType) =>
@@ -912,15 +912,15 @@ let /attack0: (x: #BoolType) -> (
                     #{node = Rec}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
-                            #{goal = #{level = 5} Type}
+                            #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                             match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
                     m))(0)) -> (
                 #{node = Rec}
                 (let m: (k: #NatType) -> #{level = 5} Type =
                     (k: #NatType) =>
-                        #{goal = #{level = 5} Type}
+                        #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                         match (#{universes = {levels = [0]}} /g)(x) | wrap(S) => S end;
-                m))(0)}
+                m))(0), cases = {family = /Wrap}}
         match (#{universes = {levels = [u]}} /g)(x)
         | wrap(T) =>
             (
@@ -928,7 +928,7 @@ let /attack0: (x: #BoolType) -> (
                     #{node = Rec}
                     (let m: (k: #NatType) -> #{level = 5} Type =
                         (k: #NatType) =>
-                            #{goal = #{level = 5} Type}
+                            #{goal = #{level = 5} Type, cases = {family = /Wrap}}
                             match (#{universes = {levels = [1]}} /g)(x) | wrap(S) => S end;
                     m))(0)) => y
         end;

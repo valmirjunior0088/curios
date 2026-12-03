@@ -71,11 +71,13 @@ fn opaque_inductive_eliminators_are_rejected_before_shape_analysis() {
     context.assume(&scrutinee, &opt_type());
 
     let empty = Term::induct_match(
+        nominal("Opt"),
         Term::free_var(&scrutinee),
         nat(),
         Vec::<(Atom, Vec<Free>, Term)>::new(),
     );
     let named = Term::induct_match(
+        nominal("Opt"),
         Term::free_var(&scrutinee),
         nat(),
         [
@@ -84,6 +86,7 @@ fn opaque_inductive_eliminators_are_rejected_before_shape_analysis() {
         ],
     );
     let defaulted = Term::induct_match_default(
+        nominal("Opt"),
         Term::free_var(&scrutinee),
         nat(),
         [("none", Vec::<Free>::new(), nat_lit(0))],

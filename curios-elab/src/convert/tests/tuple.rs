@@ -451,6 +451,7 @@ fn two_calls_of_one_definition_convert_by_their_spines_whatever_spells_them() {
             head: Term::free_var(&e),
             goal: nat_type(),
             cases: Cases::Induct {
+                family: Global::Authored(Qualifier::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -558,6 +559,7 @@ fn two_neutrals_converge_where_a_lookup_gives_them_a_type_with_one_inhabitant() 
             head: proof.clone(),
             goal: nat_type(),
             cases: Cases::Induct {
+                family: Global::Authored(Qualifier::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -692,6 +694,7 @@ fn eta_by_a_literal_is_taken_against_a_neutral_alone() {
             head: Term::free_var(&c),
             goal,
             cases: Cases::Induct {
+                family: Global::Authored(Qualifier::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,

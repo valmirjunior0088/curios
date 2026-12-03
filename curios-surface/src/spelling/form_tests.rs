@@ -418,6 +418,7 @@ fn a_match_with_a_default_prints_its_catch_all_last() {
     let a = Free::local(1, Some("a"));
     let b = Free::local(2, Some("b"));
     let term = Term::induct_match_default(
+        Global::Authored(Qualifier::from(["Option"])),
         Term::free_var(&r),
         Term::type_ground(),
         [("none", Vec::<Free>::new(), Term::free_var(&a))],

@@ -31,7 +31,7 @@ end
         #{node = InductType}
         /A(0)
 ) =>
-    #{goal = /std/Bool/False} match x
+    #{goal = /std/Bool/False, cases = {family = /A}} match x
     | mkA(h, o) =>
         h
     end)(
@@ -87,7 +87,7 @@ let /read : (
             /Lift()(X)
     ) =>
         #{goal = #{level = 1} Type, 
-            cases = {
+            cases = {family = /Lift, 
                 stated =
                     #{node = InductType, universes = {levels = [${level}]}}
                     /Lift()(X)}}
@@ -157,7 +157,7 @@ let /Code : (
             #{node = InductType}
             /T()(x)
     ) =>
-        #{goal = Prop}
+        #{goal = Prop, cases = {family = /T}}
         match t
         | ta() =>
             #{node = InductType}
@@ -174,7 +174,7 @@ let /Code : (
             /Two/a()
         )
 ) =>
-    #{goal = /Code(#{node = Variant} /Two/a(), t)} match t
+    #{goal = /Code(#{node = Variant} /Two/a(), t), cases = {family = /T}} match t
     | ta() =>
         /std/Bool/True/qed()
     end)(
@@ -215,7 +215,7 @@ end
 let /prop :
     #{node = InductType}
     /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True()}
+    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Two}}
     match
         #{node = Variant}
         /Two/a()
@@ -227,7 +227,7 @@ let /prop :
 let /data :
     #{node = InductType}
     /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True()}
+    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pick}}
     match
         #{node = Variant}
         /Pick/l()
@@ -276,7 +276,7 @@ end
 let /prop :
     #{node = InductType}
     /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True()}
+    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Two}}
     match
         /Two/a()
     | a() =>
@@ -287,7 +287,7 @@ let /prop :
 let /data :
     #{node = InductType}
     /std/Bool/True() =
-    #{goal = #{node = InductType} /std/Bool/True()}
+    #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pick}}
     match
         /Pick/l(true)
     | l(x) =>
@@ -348,7 +348,7 @@ let /through : (
                 #{node = InductType}
                 /Code()(Y)
         ) =>
-            #{goal = (a: Y) -> Y} match c2
+            #{goal = (a: Y) -> Y, cases = {family = /Code}} match c2
             | big() =>
                 (A: X) => A
             end)(c);
@@ -401,7 +401,7 @@ let /only_zero : (
             #{node = InductType}
             /Ix()(#NatAdd(j, j))
     ) =>
-        #{goal = #NatType}
+        #{goal = #NatType, cases = {family = /Ix}}
         match v
         | zero() =>
             0
@@ -418,7 +418,7 @@ let /only_succ : (
             #{node = InductType}
             /Ix()(#NatAdd(j, j))
     ) =>
-        #{goal = #NatType}
+        #{goal = #NatType, cases = {family = /Ix}}
         match v
         | succ(k) =>
             k
@@ -435,7 +435,7 @@ let /excused : (
             #{node = InductType}
             /Ix()(#NatAdd(j, 1))
     ) =>
-        #{goal = #NatType}
+        #{goal = #NatType, cases = {family = /Ix}}
         match v
         | succ(k) =>
             k
@@ -588,7 +588,7 @@ let /sum : (
             #{node = InductType}
             /Ix()(#NatAdd(a, b))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
         end;
 let /product : (
     a: #NatType,
@@ -604,7 +604,7 @@ let /product : (
             #{node = InductType}
             /Ix()(#NatMul(a, b))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
         end;
 let /difference : (
     a: #NatType,
@@ -620,7 +620,7 @@ let /difference : (
             #{node = InductType}
             /Ix()(#NatSub(a, b))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
         end;
 let /power : (
     a: #NatType,
@@ -636,7 +636,7 @@ let /power : (
             #{node = InductType}
             /Iz()(#NatPow(a, #NatAdd(b, 1)))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Iz}} match v
         end;
 let /window : (
     xs: #BytesType,
@@ -656,7 +656,7 @@ let /window : (
             #{node = InductType}
             /By()(#BytesSlice(xs, s, l, p))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 let /chunks : (
     xs: #BytesType,
@@ -672,7 +672,7 @@ let /chunks : (
             #{node = InductType}
             /By()(#BytesConcat([xs, ys]))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 let /fill : (
     n: #NatType,
@@ -688,7 +688,7 @@ let /fill : (
             #{node = InductType}
             /By()(#BytesReplicate(n, c))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 let /successor : (
     a: #NatType,
@@ -702,7 +702,7 @@ let /successor : (
             #{node = InductType}
             /Iz()(#NatAdd(a, 1))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Iz}} match v
         end;
 let /trailing : (
     xs: #BytesType,
@@ -716,7 +716,7 @@ let /trailing : (
             #{node = InductType}
             /By()(#BytesConcat([xs, 0x[0x01]]))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 let /single : (
     xs: #BytesType,
@@ -732,7 +732,7 @@ let /single : (
             #{node = InductType}
             /By()(#BytesAppend(xs, c))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 let /filled : (
     n: #NatType,
@@ -748,7 +748,7 @@ let /filled : (
             #{node = InductType}
             /By()(#BytesReplicate(#NatAdd(n, 1), c))
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /By}} match v
         end;
 /sum(
     1,
@@ -831,7 +831,7 @@ let /absurd : (
                 )
             )
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
         end;
 let /apart : (
     v:
@@ -855,7 +855,7 @@ let /apart : (
                 )
             )
     ) =>
-        #{goal = /std/Bool/False} match v
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v
         end;
 /absurd(/Ix/mk())
 "#;
@@ -905,7 +905,7 @@ let /drain : (
         v: #{node = InductType} /Wit(),
         q: #{node = InductType} /Q()(/Wit/s(v))
     ) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Q}}
         match q
         | cons(w, inner) => /drain(w, inner)
         end;
@@ -996,49 +996,49 @@ const RECURSIONS_OMITTING_BASE: &str = r#"
 #{node = Rec, proof = true}
 let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pbox}}
         match p
         | step(q) => /fbox(q)
         end;
 #{node = Rec, proof = true}
 let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Ptuple}}
         match p
         | step(q) => /ftuple(q)
         end;
 #{node = Rec, proof = true}
 let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Popt}}
         match p
         | step(q) => /fopt(q)
         end;
 #{node = Rec, proof = true}
 let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Phigh}}
         match p
         | step(q) => /fhigh(q)
         end;
 #{node = Rec, proof = true}
 let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pgroup}}
         match p
         | step(q) => /fgroup(q)
         end;
 #{node = Rec, proof = true}
 let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/False(), cases = {stated = #{node = InductType} /Pwit()(/Wit/a())}}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
         match p
         | step(q) => /fstated(q)
         end;
 #{node = Rec, proof = true}
 let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/False() =
     (p: /Alias(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Pwit}}
         match p
         | step(q) => /falias(q)
         end;
@@ -1050,7 +1050,7 @@ const RECURSIONS_WRITING_BASE: &str = r#"
 #{node = Rec, proof = true}
 let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pbox}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /fbox(q)
@@ -1058,7 +1058,7 @@ let /fbox : (p: #{node = InductType} /Pbox()(/Box/box(/Wit/b()))) -> #{node = In
 #{node = Rec, proof = true}
 let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Ptuple}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /ftuple(q)
@@ -1066,7 +1066,7 @@ let /ftuple : (p: #{node = InductType} /Ptuple()((/Wit/b(), /Wit/b()))) -> #{nod
 #{node = Rec, proof = true}
 let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wit(), /Wit/b()))) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Popt}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /fopt(q)
@@ -1074,7 +1074,7 @@ let /fopt : (p: #{node = InductType} /Popt()(/Opt/some(@#{node = InductType} /Wi
 #{node = Rec, proof = true}
 let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Phigh()(/High/hb())) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Phigh}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /fhigh(q)
@@ -1082,7 +1082,7 @@ let /fhigh : (p: #{node = InductType} /Phigh()(/High/hb())) -> #{node = InductTy
 #{node = Rec, proof = true}
 let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pgroup}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /fgroup(q)
@@ -1090,7 +1090,7 @@ let /fgroup : (p: #{node = InductType} /Pgroup()(/G/gb(/G2/d()))) -> #{node = In
 #{node = Rec, proof = true}
 let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
     (p: #{node = InductType} /Pwit()(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/True(), cases = {stated = #{node = InductType} /Pwit()(/Wit/a())}}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit, stated = #{node = InductType} /Pwit()(/Wit/a())}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /fstated(q)
@@ -1098,7 +1098,7 @@ let /fstated : (p: #{node = InductType} /Pwit()(/Wit/b())) -> #{node = InductTyp
 #{node = Rec, proof = true}
 let /falias : (p: /Alias(/Wit/b())) -> #{node = InductType} /std/Bool/True() =
     (p: /Alias(/Wit/b())) =>
-        #{goal = #{node = InductType} /std/Bool/True()}
+        #{goal = #{node = InductType} /std/Bool/True(), cases = {family = /Pwit}}
         match p
         | base() => /std/Bool/True/qed()
         | step(q) => /falias(q)
@@ -1202,14 +1202,14 @@ end
 let /swapped : (
     v: #{node = InductType} /Ix()(#List(#{node = InductType} /Pr(), [/Pr/b(), /Pr/a()]))) -> /std/Bool/False =
     (v: #{node = InductType} /Ix()(#List(#{node = InductType} /Pr(), [/Pr/b(), /Pr/a()]))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Ix}} match v end;
 let /mixed : (
     v: #{node = InductType} /Mx()(#List({#{node = InductType} /Pr(), #NatType}, [(/Pr/b(), 0)]))) -> /std/Bool/False =
     (v: #{node = InductType} /Mx()(#List({#{node = InductType} /Pr(), #NatType}, [(/Pr/b(), 0)]))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Mx}} match v end;
 let /open : (x: #NatType, v: #{node = InductType} /Ln()(#List(#NatType, [x]))) -> /std/Bool/False =
     (x: #NatType, v: #{node = InductType} /Ln()(#List(#NatType, [x]))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
 let /spread : (
     x: #NatType,
     xs: #ListType(#NatType),
@@ -1218,7 +1218,7 @@ let /spread : (
         x: #NatType,
         xs: #ListType(#NatType),
         v: #{node = InductType} /Ln()(#ListConcat(#NatType, [#List(#NatType, [x]), xs]))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
 let /appended : (
     x: #NatType,
     xs: #ListType(#NatType),
@@ -1227,7 +1227,7 @@ let /appended : (
         x: #NatType,
         xs: #ListType(#NatType),
         v: #{node = InductType} /Ln()(#ListAppend(#NatType, xs, x))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
 let /window : (
     xs: #ListType(#NatType),
     s: #NatType,
@@ -1238,14 +1238,14 @@ let /window : (
         s: #NatType,
         p: /std/Bool/Holds(#NatLe(#NatAdd(s, 1), #ListLen(#NatType, xs))),
         v: #{node = InductType} /Ln()(#ListSlice(#NatType, xs, s, 1, p))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /Ln}} match v end;
 let /twice : (
     v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) -> /std/Bool/False =
     (v: #{node = InductType} /D()(#List(#{node = InductType} /Pr(), [/Pr/a()]), #List(#{node = InductType} /Pr(), [/Pr/b()]))) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /D}} match v end;
 let /bytes : (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 0x[0x01])) -> /std/Bool/False =
     (c: #ByteType, v: #{node = InductType} /E()(#BytesAppend(0x[], c), 0x[0x01])) =>
-        #{goal = /std/Bool/False} match v end;
+        #{goal = /std/Bool/False, cases = {family = /E}} match v end;
 /swapped(#{node = Variant} /Ix/mk())
 "#;
 
@@ -1290,7 +1290,7 @@ induct /Box: pub Type
 end
 let /pick : (b: #{node = InductType} /Box()) -> #BoolType =
     (b: #{node = InductType} /Box()) =>
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {family = /Box}}
         match b
         | mk(x, y) => y
         end;

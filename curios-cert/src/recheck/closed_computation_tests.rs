@@ -81,7 +81,7 @@ let /stall : (n: #NatType) -> /std/Bool/Holds(true) =
 let /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {family = /Pk}}
         match /Pk/mk(
             /stall(100000000000),
             c
@@ -95,7 +95,7 @@ let /lemma : (
     (
         c: #BoolType,
         h: /std/Bool/Holds(
-            #{goal = #BoolType}
+            #{goal = #BoolType, cases = {family = /Pk}}
             match /Pk/mk(
                 /stall(100000000000),
                 c
@@ -211,7 +211,7 @@ let /lemma : (
     h: /std/Bool/Holds(
         #{
             goal = #BoolType,
-            cases = {
+            cases = {family = /R2, 
                 stated =
                     #{node = InductType}
                     /R2()(5, 9)}}
@@ -222,7 +222,7 @@ let /lemma : (
                 #BoolOr(#NatNeq(x, 5), #NatNeq(y, 9)),
                 #{
                     goal = #BoolType,
-                    cases = {
+                    cases = {family = /Same, 
                         stated =
                             #{node = InductType}
                             /Same()(true, true)}}
@@ -240,7 +240,7 @@ let /lemma : (
         h: /std/Bool/Holds(
             #{
                 goal = #BoolType,
-                cases = {
+                cases = {family = /R2, 
                     stated =
                         #{node = InductType}
                         /R2()(5, 9)}}
@@ -251,7 +251,7 @@ let /lemma : (
                     #BoolOr(#NatNeq(x, 5), #NatNeq(y, 9)),
                     #{
                         goal = #BoolType,
-                        cases = {
+                        cases = {family = /Same, 
                             stated =
                                 #{node = InductType}
                                 /Same()(true, true)}}
@@ -291,7 +291,7 @@ end
 let /elsewhere : /std/Bool/Holds(
     #{
         goal = #BoolType,
-        cases = {
+        cases = {family = /R2, 
             stated =
                 #{node = InductType}
                 /R2()(7, 1)}}
@@ -388,7 +388,7 @@ end
 let /lemma : (
     c: #BoolType,
     h: /std/Bool/Holds(
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {family = /Bx}}
         match /Bx/mk(
             @#BoolType,
             @true,
@@ -405,7 +405,7 @@ let /lemma : (
     (
         c: #BoolType,
         h: /std/Bool/Holds(
-            #{goal = #BoolType}
+            #{goal = #BoolType, cases = {family = /Bx}}
             match /Bx/mk(
                 @#BoolType,
                 @true,
@@ -676,11 +676,11 @@ end
 let /loop : (u: {}) -> #{node = InductType} /F()(1) =
     (u: {}) => /loop(u);
 let /forged : #{node = InductType} /std/Bool/False() =
-    #{goal = #{node = InductType} /std/Bool/False()}
+    #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /F}}
     match /loop(())
     | c() => /std/Bool/True/qed()
     end;
-let /typed : #{goal = Prop} match /loop(()) | c() => #{node = InductType} /std/Bool/True() end =
+let /typed : #{goal = Prop, cases = {family = /F}} match /loop(()) | c() => #{node = InductType} /std/Bool/True() end =
     /std/Bool/True/qed();
 /forged
 "#;

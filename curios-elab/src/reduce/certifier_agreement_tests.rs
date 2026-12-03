@@ -93,6 +93,7 @@ fn iota_agrees_despite_different_arm_binding() {
     let payload = context.fresh(Some("a"));
 
     agree(Term::induct_match(
+        nominal("E"),
         Term::variant(nominal("E"), Vec::<Term>::new(), "some", [nat(42)]),
         Term::intrinsic(Intrinsic::NatType),
         [
@@ -781,6 +782,7 @@ fn a_match_on_data_over_a_name_with_no_value_stands_in_both_strategies() {
     context.assume(&n, &nat_type);
 
     let matched = Term::induct_match(
+        nominal("F"),
         Term::instance(looping, Universes::default()),
         nat_type.clone(),
         [("c", Vec::<Free>::new(), nat(7))],

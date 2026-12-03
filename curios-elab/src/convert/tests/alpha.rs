@@ -237,6 +237,7 @@ fn inductive_match_compares_cases() {
     let make = |binder: &Free| {
         let binder = *binder;
         Term::induct_match(
+            nominal("Option"),
             Term::free_var(&r),
             Term::intrinsic(Intrinsic::NatType),
             [
@@ -250,6 +251,7 @@ fn inductive_match_compares_cases() {
     assert_eq!(conv(&mut context, &make(&x), &make(&y)), Ok(true));
 
     let different = Term::induct_match(
+        nominal("Option"),
         Term::free_var(&r),
         Term::intrinsic(Intrinsic::NatType),
         [
@@ -268,6 +270,7 @@ fn inductive_match_compares_default() {
 
     let with_default = |d: usize| {
         Term::induct_match_default(
+            nominal("Option"),
             Term::free_var(&r),
             Term::intrinsic(Intrinsic::NatType),
             [("none", Vec::<Free>::new(), nat(0))],
@@ -289,6 +292,7 @@ fn inductive_match_compares_default() {
 
     // A defaulted match never converts with an otherwise-identical bare one: presence of the catch-all is itself a difference.
     let bare = Term::induct_match(
+        nominal("Option"),
         Term::free_var(&r),
         Term::intrinsic(Intrinsic::NatType),
         [("none", Vec::<Free>::new(), nat(0))],

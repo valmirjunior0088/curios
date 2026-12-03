@@ -1050,6 +1050,7 @@ fn reduce_match(forced: Term, goal: Term, cases: Cases) -> Reduce {
 
         // Dispatch on the reduced scrutinee — a `Variant` directly, or one reached through a match-arm refinement (`refine_head` registers `head := ctor_val`, which `reduce` follows). The selected arm is opened at the constructor's own payload components; `Scope::open` is what holds an arm and the constructor it dispatches on to the same arity.
         Cases::Induct {
+            family,
             cases,
             default,
             stated,
@@ -1071,6 +1072,7 @@ fn reduce_match(forced: Term, goal: Term, cases: Cases) -> Reduce {
                 head: forced,
                 goal,
                 cases: Cases::Induct {
+                    family,
                     cases,
                     default,
                     stated,

@@ -28,7 +28,7 @@ let /held: #{node = InductType} /Held()(#{node = Variant} /Two/b()) =
     #{node = Variant} /Held/mk();
 
 let /forged: #{node = InductType} /False() =
-    #{goal = #{node = InductType} /False()} match /held end;
+    #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 
 /forged
 : #{node = InductType} /False()
@@ -52,7 +52,7 @@ let /vacuous: (x: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
     #{node = InductType}
     /False() =
     (x: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
-        #{goal = #{node = InductType} /False()} match x end;
+        #{goal = #{node = InductType} /False(), cases = {family = /Held}} match x end;
 "#;
 
 /// `False`, `Held : Prop` with `qed`, and `Pin(n : Nat) : Prop` with `yes() : (0)` and `no() : (1)`.
@@ -79,7 +79,7 @@ end
 
 let /extract: (p: #{node = InductType} /P()(0)) -> #NatType =
     (p: #{node = InductType} /P()(0)) =>
-        #{goal = #{goal = ${sort}} match 0 | 0 => #NatType | _ => #NatType end} match p
+        #{goal = #{goal = ${sort}} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P}} match p
         | mk() => 7
         | mk2() => 9
         end;
@@ -94,7 +94,7 @@ end
 
 let /extract: (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) -> #NatType =
     (p: #{node = InductType, universes = {levels = [${level}]}} /P()(0)) =>
-        #{goal = #{goal = Type} match 0 | 0 => #NatType | _ => #NatType end} match p
+        #{goal = #{goal = Type} match 0 | 0 => #NatType | _ => #NatType end, cases = {family = /P}} match p
         ${arms}
         end;
 "#;
@@ -113,7 +113,7 @@ end
 const PINNED_ARM: &str = r#"${PINNED}
 let /bad: (p: #{node = InductType} /Pinned()(0, 1)) -> #{node = InductType} /False() =
     (p: #{node = InductType} /Pinned()(0, 1)) =>
-        #{goal = #{node = InductType} /False(), cases = {stated = #{node = InductType} /Pinned()(0, 1)}}
+        #{goal = #{node = InductType} /False(), cases = {family = /Pinned, stated = #{node = InductType} /Pinned()(0, 1)}}
         match p | ${arm} => Prop end;
 "#;
 
@@ -125,7 +125,7 @@ end
 
 let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
     (V: ${variable}, h: #{node = InductType} /Fixed()(V)) =>
-        #{goal = {}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
+        #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
 
 /// [`REFINED`] with `Fixed` at `Type 10`, `Universe.{u} : Type (u + 2) = Type (u + 1)`, and `read` declared at `u = 8`, its variable at `${variable}`.
@@ -141,7 +141,7 @@ let /Universe: #{level = u + 2} Type =
 #{universe_context = {parameter_count = 1, constraints = [8 <= u, u <= 8]}}
 let /read: (V: ${variable}, h: #{node = InductType} /Fixed()(V)) -> {} =
     (V: ${variable}, h: #{node = InductType} /Fixed()(V)) =>
-        #{goal = {}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
+        #{goal = {}, cases = {family = /Fixed}} match h | mk() => (let y: V = #{level = 2} Type; ()) end;
 "#;
 
 /// A declared result sort that merely *reduces* to `Prop` silences the index guard that reads it syntactically.
@@ -200,7 +200,7 @@ let /vacuous: (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) ->
     #{node = InductType}
     /False() =
     (h: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
-        #{goal = #{node = InductType} /False()} match h end;
+        #{goal = #{node = InductType} /False(), cases = {family = /Held}} match h end;
 "#,
         TWO_HELD = fill!(TWO_HELD, sort)
     ));
@@ -226,7 +226,7 @@ fn a_sole_arm_elimination_must_still_rule_out_the_constructors_it_omits() {
         r#"${PIN}
 let /forged: (p: #{node = InductType} /Pin()(1)) -> #{node = InductType} /False() =
     (p: #{node = InductType} /Pin()(1)) =>
-        #{goal = #{node = InductType} /False(), cases = {stated = #{node = InductType} /Pin()(1)}}
+        #{goal = #{node = InductType} /False(), cases = {family = /Pin, stated = #{node = InductType} /Pin()(1)}}
         match p | yes() => Prop end;
 
 /forged(#{node = Variant} /Pin/no())
@@ -254,7 +254,7 @@ let /cast: (p: #{node = InductType} /Pin()(0), h: #{node = InductType} /Held()) 
     #{node = InductType}
     /Held() =
     (p: #{node = InductType} /Pin()(0), h: #{node = InductType} /Held()) =>
-        #{goal = #{node = InductType} /Held(), cases = {stated = #{node = InductType} /Pin()(0)}}
+        #{goal = #{node = InductType} /Held(), cases = {family = /Pin, stated = #{node = InductType} /Pin()(0)}}
         match p | yes() => h end;
 "#,
         PIN
@@ -368,7 +368,7 @@ let /vacuous: (
     n: #NatType,
     s: #{node = InductType} /Held()(#{node = Variant} /Two/b())) -> #NatType =
     (n: #NatType, s: #{node = InductType} /Held()(#{node = Variant} /Two/b())) =>
-        #{goal = #{goal = Prop} match n | 0 => #NatType | _ => #NatType end} match s end;
+        #{goal = #{goal = Prop} match n | 0 => #NatType | _ => #NatType end, cases = {family = /Held}} match s end;
 "#,
     );
 
@@ -484,7 +484,7 @@ let /read: (
             #{node = InductType, universes = {levels = [0]}}
             /Ixd(#NatType)(
                 #{node = Variant, universes = {levels = [1]}} /Wrap/wrap(@#NatType, 3))) =>
-        #{goal = #NatType} match x${arms} end;
+        #{goal = #NatType, cases = {family = /Ixd}} match x${arms} end;
 "#,
             arms
         ))
@@ -510,7 +510,7 @@ fn a_metavariable_the_match_gate_reads_as_closed_is_still_refused() {
     let verdicts = text_refusals(&fill!(
         r#"${PINNED}
 let /bad: #{node = InductType} /False() =
-    #{goal = #{node = InductType} /False(), cases = {stated = #{node = InductType} /Pinned()(0, 1)}}
+    #{goal = #{node = InductType} /False(), cases = {family = /Pinned, stated = #{node = InductType} /Pinned()(0, 1)}}
     match #{id = 0, origin = Hole} ?
     | mk(x) => Prop
     end;
@@ -629,7 +629,7 @@ end
 
 let /forged: (d: #{node = InductType} /F()(0)) -> #NatType =
     (d: #{node = InductType} /F()(0)) =>
-        #{goal = #NatType, cases = {stated = #{node = InductType} /F()(0)}}
+        #{goal = #NatType, cases = {family = /F, stated = #{node = InductType} /F()(0)}}
         match d
         | c() => 0
         end;
@@ -657,7 +657,7 @@ end
 
 let /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
     (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) =>
-        #{goal = Type${stated}}
+        #{goal = Type, cases = {family = /TEq${stated}}}
         match h
         | trefl(@C) => C
         end;
@@ -667,7 +667,7 @@ let /read: (X: Type, Y: Type, h: #{node = InductType} /TEq()(X, Y)) -> Type =
     };
 
     assert_eq!(
-        read(", cases = {stated = #{node = InductType} /TEq()(X, Y)}"),
+        read(", stated = #{node = InductType} /TEq()(X, Y)"),
         Vec::new(),
         "a match stating the instance it eliminates was refused",
     );
@@ -698,7 +698,7 @@ end
 #{node = Rec}
 let /Shape: (f: #{node = InductType} /F()) -> Type =
     (f: #{node = InductType} /F()) =>
-        #{goal = Type}
+        #{goal = Type, cases = {family = /F}}
         match f
         | stop() => {}
         | more(rest) => #{node = InductType} /Sink(/Shape(rest))
@@ -716,9 +716,9 @@ let /delta: (t: #{node = InductType} /Trap(${instance})) ->
     #{node = InductType}
     /std/Bool/False() =
     (t: #{node = InductType} /Trap(${instance})) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Trap}}
         match t
-        | mk(x) => #{goal = #{node = InductType} /std/Bool/False()} match x | sink(g) => g(()) end
+        | mk(x) => #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /Sink}} match x | sink(g) => g(()) end
         end;
 
 /std/Bool/True/qed()

@@ -768,7 +768,7 @@ let /g : (
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/False()}
+                /std/Bool/False(), cases = {family = /S}}
         match s
         | mk(v) =>
             /h(v)
@@ -788,7 +788,7 @@ and /h : (
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/False()}
+                /std/Bool/False(), cases = {family = /W}}
         match w
         | base() =>
             /g(w, /S/mk(w))
@@ -832,7 +832,7 @@ let /X : (
             #{node = InductType}
             /S()(n)
     ) =>
-        #{goal = Type, cases = {stated = #{node = InductType} /S()(n)}}
+        #{goal = Type, cases = {family = /S, stated = #{node = InductType} /S()(n)}}
         match p
         | mk(m) =>
             /X(m, /S/mk(m))
@@ -869,10 +869,10 @@ end
 (let f: (w: #{node = InductType} /W(), b: /std/Bool/Holds(false)) -> /std/Bool/False =
     (w2: #{node = InductType} /W(), b2: /std/Bool/Holds(false)) =>
         ((x: #{node = InductType} /W()) =>
-            #{goal = /std/Bool/False} match w2
-            | base() => #{goal = /std/Bool/False} match b2 end
+            #{goal = /std/Bool/False, cases = {family = /W}} match w2
+            | base() => #{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end
             | up(u) =>
-                #{goal = /std/Bool/False} match x
+                #{goal = /std/Bool/False, cases = {family = /W}} match x
                 | base() => ${dead}
                 | up(j) => ${live}
                 end
@@ -891,7 +891,10 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
         ))
     };
 
-    let attack = group("f(w2, b2)", "#{goal = /std/Bool/False} match b2 end");
+    let attack = group(
+        "f(w2, b2)",
+        "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
+    );
     assert!(
         attack
             .iter()
@@ -899,7 +902,10 @@ fn a_dead_case_of_an_applied_lambdas_binder_is_no_descent() {
         "{attack:?}"
     );
 
-    let control = group("#{goal = /std/Bool/False} match b2 end", "f(j, b2)");
+    let control = group(
+        "#{goal = /std/Bool/False, cases = {family = /std/Bool/False}} match b2 end",
+        "f(j, b2)",
+    );
     assert!(
         !control.iter().any(|verdict| matches!(
             verdict.error,

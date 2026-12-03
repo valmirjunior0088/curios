@@ -2567,7 +2567,8 @@ pub fn split(context: &mut Context, head: &Term, false_case: Term, true_case: Te
 pub fn eliminate(context: &mut Context, refuted: Term) -> Term {
     let goal = Term::hole(context.mint_metavar());
     let cases = Vec::<(curios_core::Atom, Vec<(Plicity, Free)>, Term)>::new();
-    Term::induct_match_marked(refuted, goal, cases, None)
+    let empty = Global::Authored(context.syntax().proof.false_type.qualifier());
+    Term::induct_match_marked(empty, refuted, goal, cases, None)
 }
 
 /// `let x: statement = body; x`: `body` elaborated against `statement` rather than against whatever position it is put in.

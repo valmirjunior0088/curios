@@ -87,7 +87,7 @@ fn a_definition_reduction_discards_is_no_reach_and_one_it_keeps_is() {
 fn a_matchs_scrutinee_is_read_before_the_match_reduces() {
     let stated = |scrutinee: &str, arm: &str| {
         fill!(
-            "#{goal = #NatType, cases = {stated = #{node = InductType} /P()}} match ${scrutinee} | c() => ${arm} end",
+            "#{goal = #NatType, cases = {family = /P, stated = #{node = InductType} /P()}} match ${scrutinee} | c() => ${arm} end",
             scrutinee,
             arm
         )

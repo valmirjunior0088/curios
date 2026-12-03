@@ -327,13 +327,13 @@ induct /Two: pub Prop
 end
 let /T : (p: #{node = InductType} /Two()) -> Type =
     (p: #{node = InductType} /Two()) =>
-        #{goal = Type}
+        #{goal = Type, cases = {family = /Two}}
         match p
         | a() => #{node = InductType} /U()
         | b() => #{node = InductType} /E()
         end;
 ((h: (x: /T(#{node = Variant} /Two/a())) -> /T(#{node = Variant} /Two/b())) =>
-    #{goal = /std/Bool/False}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
     end)(
     (x: /T(#{node = Variant} /Two/a())) => x
@@ -387,22 +387,22 @@ let /T : (b: #BoolType) -> Type =
         end;
 let /read : (p: #{node = InductType} /Bx()) -> #BoolType =
     (p: #{node = InductType} /Bx()) =>
-        #{goal = #BoolType}
+        #{goal = #BoolType, cases = {family = /Bx}}
         match p
         | mk(n) => n
         end;
 let /readUnder : (x: #{node = InductType} /W(), p: #{node = InductType} /Under()(x)) -> #BoolType =
     (x: #{node = InductType} /W(), p: #{node = InductType} /Under()(x)) =>
-        #{goal = #BoolType} match p
+        #{goal = #BoolType, cases = {family = /Under}} match p
         | mk(n) => n
         end;
 let /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
     (b: #BoolType, p: #{node = InductType} /Pin()(b)) =>
-        #{goal = #BoolType, cases = {stated = #{node = InductType} /Pin()(b)}} match p
+        #{goal = #BoolType, cases = {family = /Pin, stated = #{node = InductType} /Pin()(b)}} match p
         | mk(n) => n
         end;
 ((h: (x: /T(/read(#{node = Variant} /Bx/mk(true)))) -> /T(/read(#{node = Variant} /Bx/mk(false)))) =>
-    #{goal = /std/Bool/False}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
     end)(
     (x: /T(/read(#{node = Variant} /Bx/mk(true)))) => x
@@ -518,7 +518,7 @@ end
 let /lower : (x: #{node = InductType, universes = {levels = [1]}} /A()) -> #{node = InductType, universes = {levels = [0]}} /A() =
     (x: #{node = InductType, universes = {levels = [1]}} /A()) => x;
 let /small : Type =
-    #{goal = Type}
+    #{goal = Type, cases = {family = /A}}
     match
         /lower(
             #{node = Variant, universes = {levels = [1]}}
@@ -528,7 +528,7 @@ let /small : Type =
             )
         )
     | a(b) =>
-        #{goal = Type}
+        #{goal = Type, cases = {family = /B}}
         match b
         | b(T) => T
         end
@@ -566,7 +566,7 @@ end
 #{node = Rec}
 let /down : (o: #{node = InductType} /O1()) -> /std/Bool/False =
     (o: #{node = InductType} /O1()) =>
-        #{goal = /std/Bool/False} match o
+        #{goal = /std/Bool/False, cases = {family = /O1}} match o
         | l(f) =>
             /down(f(#{node = InductType} /O1())(o))
         end;
@@ -670,10 +670,10 @@ end
 induct /A: pub Prop
 | mk(b: #{node = InductType} /B((a: #{node = InductType} /A()) -> #{node = InductType} /std/Bool/False())(
     (a: #{node = InductType} /A()) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /A}}
         match a
         | mk(b2) =>
-            #{goal = #{node = InductType} /std/Bool/False()}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /B}}
             match b2
             | c(k) =>
                 k(a)
@@ -692,10 +692,10 @@ end
 induct /A(P: Prop): pub Prop
 | mk(b: #{node = InductType} /B((a: #{node = InductType} /A(P)) -> P)(
     (a: #{node = InductType} /A(P)) =>
-        #{goal = P}
+        #{goal = P, cases = {family = /A}}
         match a
         | mk(b2) =>
-            #{goal = P}
+            #{goal = P, cases = {family = /B}}
             match b2
             | c(k) =>
                 k(a)
@@ -711,10 +711,10 @@ const A_GROUP_WHOSE_PAYLOAD_TYPES_ITSELF_THROUGH_AN_INDEX: &str = r#"
 induct /A: pub Prop
 | mk(b: #{node = InductType} /B()(
     (a: #{node = InductType} /A()) =>
-        #{goal = #{node = InductType} /std/Bool/False()}
+        #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /A}}
         match a
         | mk(b2) =>
-            #{goal = #{node = InductType} /std/Bool/False()}
+            #{goal = #{node = InductType} /std/Bool/False(), cases = {family = /B}}
             match b2
             | c(k) =>
                 k(a)

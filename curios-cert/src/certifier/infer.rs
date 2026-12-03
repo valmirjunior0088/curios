@@ -682,6 +682,7 @@ fn check_cases(
 
     match cases {
         Cases::Induct {
+            family: named,
             cases,
             default,
             stated,
@@ -689,6 +690,12 @@ fn check_cases(
             let Some(family) = family else {
                 return Err(Error::Unclassified(scrutinee.clone()));
             };
+            if *named != family.name {
+                return Err(Error::ForeignFamily {
+                    named: *named,
+                    family: family.name,
+                });
+            }
             // The instance a match states is held to the type its scrutinee was inferred at, and typed, so that a call in it is one this check graded: reduction reads the payload of the one arm off it and looks no binder up ([`unread_payload`](super::unread_payload)). It is held to a proposition too, since a match that states one reads nothing of its scrutinee where it is closed, which is the step a proof's totality licenses and a value's does not.
             if let Some(stated) = stated {
                 let family_type: Term = Subterm::InductType(family.clone()).into();

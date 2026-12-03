@@ -440,6 +440,7 @@ fn a_variant_match_binds_payload_without_projections() {
         [nat_lit(6)],
     );
     let body = curios_core::Term::induct_match(
+        nominal("Opt"),
         scrutinee,
         curios_core::Term::intrinsic(curios_core::Intrinsic::NatType),
         [

@@ -23,7 +23,7 @@ induct /False: pub Prop
 end
 
 let /unbox: (b: #{node = InductType} /Box()) -> Type =
-    (b: #{node = InductType} /Box()) => #{goal = Type} match b | mk(a) => a end;
+    (b: #{node = InductType} /Box()) => #{goal = Type, cases = {family = /Box}} match b | mk(a) => a end;
 
 let /boxes_equal: (A: Type, B: Type) ->
     #{node = InductType}
@@ -33,14 +33,14 @@ let /boxes_equal: (A: Type, B: Type) ->
 
 let /types_equal: (A: Type, B: Type) -> #{node = InductType} /Eq(Type)(A, B) =
     (A: Type, B: Type) =>
-        #{goal = #{node = InductType} /Eq(Type)(/unbox(#{node = Variant} /Box/mk(A)), /unbox(#{node = Variant} /Box/mk(B)))}
+        #{goal = #{node = InductType} /Eq(Type)(/unbox(#{node = Variant} /Box/mk(A)), /unbox(#{node = Variant} /Box/mk(B))), cases = {family = /Eq}}
         match /boxes_equal(A, B)
         | refl(z) => #{node = Variant} /Eq/refl(@Type, /unbox(z))
         end;
 
 let /cast: (A: Type, B: Type, v: A) -> B =
     (A: Type, B: Type, v: A) =>
-        (#{goal = (w: A) -> B} match /types_equal(A, B) | refl(z) => (w2: z) => w2 end)(v);
+        (#{goal = (w: A) -> B, cases = {family = /Eq}} match /types_equal(A, B) | refl(z) => (w2: z) => w2 end)(v);
 
 let /forged: #{node = InductType} /False() =
     /cast({}, #{node = InductType} /False(), ());
@@ -170,7 +170,7 @@ let /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(
     #{goal =
         (w: #{node = InductType} /Held()(#{field = Struct(/Wrap, 0)} (/Wrap(true) { 0 }).0)) ->
             #{node = InductType}
-            /Held()(#{field = Struct(/Wrap, 0)} (/Wrap(true) { 1 }).0)}
+            /Held()(#{field = Struct(/Wrap, 0)} (/Wrap(true) { 1 }).0), cases = {family = /Eq}}
     match /forged
     | refl(z) => (w2: #{node = InductType} /Held()(#{field = Struct(/Wrap, 0)} z.0)) => w2
     end;
@@ -179,7 +179,7 @@ let /held: #{node = InductType} /Held()(1) =
     /cast(#{node = Variant} /Held/yes());
 
 let /boom: #{node = InductType} /False() =
-    #{goal = #{node = InductType} /False()} match /held end;
+    #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#;
 
 /// A declaration's domains are typed whatever sort the declaration lands in, a `Prop`-sorted one included.
@@ -333,7 +333,7 @@ let /H : (
             #{node = InductType, universes = {qualities = [Type]}}
             /Box(#BoolType)
     ) =>
-        #{goal = Prop} match b
+        #{goal = Prop, cases = {family = /Box}} match b
         | box(x) =>
             /std/Bool/Holds(x)
         end;
@@ -606,7 +606,7 @@ let /f : (
             #{node = InductType, universes = {levels = [0, 0]}}
             /Accessible(#NatType, /R)(n)
     ) =>
-        #{goal = #NatType}
+        #{goal = #NatType, cases = {family = /Accessible}}
         match a
         | intro(@x, below) =>
             /f(#NatAdd(n, 1), lt, below(#NatAdd(n, 1), lt(n)))

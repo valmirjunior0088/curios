@@ -358,8 +358,8 @@ induct /D: pub Type
 end
 "#;
 
-/// `match c end` at an ambient goal `${goal}`: an elimination with no arm, stuck on a variable.
-const STUCK: &str = "#{goal = ${goal}} match c end";
+/// `match c end` at an ambient goal `${goal}`: an elimination of an `E` with no arm, stuck on a variable.
+const STUCK: &str = "#{goal = ${goal}, cases = {family = /E}} match c end";
 
 /// A literal's eta is taken against a neutral, at the type a lookup gives it, and against no other head. A stuck elimination is one as a variable is: a lambda, a tuple literal and a struct literal each converge with the stuck elimination they expand, where the position gives no type and at the struct's own type — the lambda past a fold, since one that only forwards reduces to what it forwards — and each near miss beside them — a binder dropped, two components swapped, two fields swapped — is refused. A number and a lambda no lookup types, and a constructor's value is typed at its family, so none of them is one with a literal of another former, and the unit literal, with no field to compare, is equated with nothing. The elaborator's twin of this proposition shares the name.
 ///

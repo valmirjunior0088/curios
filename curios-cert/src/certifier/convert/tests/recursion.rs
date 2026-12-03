@@ -619,7 +619,7 @@ let /witness~/Sized(/Tree): (
         #{universes = {levels = [u]}}
         /Sized(#{node = InductType, universes = {levels = [u]}} /Tree(A)) {
             (t: #{node = InductType, universes = {levels = [u]}} /Tree(A)) =>
-                #{goal = #NatType}
+                #{goal = #NatType, cases = {family = /Tree}}
                 match t
                 | leaf(a) => (#{field = Struct(/Sized, 0)} x1.0)(a)
                 | node(l, r) =>
@@ -712,7 +712,7 @@ let /witness~/Walk(/Chain):
     #{universes = {levels = [0]}}
     /Walk(#{node = InductType} /Chain()) {
         (c: #{node = InductType} /Chain(), acc: #NatType) =>
-            #{goal = #NatType}
+            #{goal = #NatType, cases = {family = /Chain}}
             match c
             | stop() => acc
             | next(r) => (#{field = Struct(/Walk, 0)} /witness~/Walk(/Chain).0)(r, #NatAdd(acc, 1))

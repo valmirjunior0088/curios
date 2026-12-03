@@ -168,6 +168,7 @@ fn a_goal_surrendered_under_a_binder_is_retried_under_it() {
         };
 
         Term::induct_match(
+            nominal("Two"),
             Term::free_var(&scrutinee),
             result.clone(),
             [("two", vec![a, b], Term::tuple([handed, nat(1)]))],

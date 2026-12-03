@@ -238,7 +238,7 @@ fn an_arm_after_an_inversion_takes_apart_the_variable_a_call_names() {
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
     let group = term(
-        "#{node = Rec} (let d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => d(pred, #{node = Variant} /Q/c(pred)) end end; d)",
+        "#{node = Rec} (let d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match t | 0 => #NatType | pred + 1 => d(pred, #{node = Variant} /Q/c(pred)) end end; d)",
     );
 
     assert!(infer(&mut certifier, &group).is_ok());
@@ -253,7 +253,7 @@ fn a_guard_after_an_inversion_rules_zero_out_of_the_variable_a_call_names() {
         "induct /Q: (i: #NatType) -> pub Type\n| c(k: #NatType): (k)\nend",
     );
     let group = term(
-        "#{node = Rec} (let d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end; d)",
+        "#{node = Rec} (let d: (t: #NatType, q: #{node = InductType} /Q()(t)) -> Type = (t: #NatType, q: #{node = InductType} /Q()(t)) => #{goal = Type, cases = {family = /Q}} match q | c(k) => #{goal = Type} match #NatEql(t, 0) | false => d(#NatSub(t, 1), #{node = Variant} /Q/c(#NatSub(t, 1))) | true => #NatType end end; d)",
     );
 
     assert!(infer(&mut certifier, &group).is_ok());
@@ -269,7 +269,7 @@ fn a_case_on_a_field_takes_apart_what_is_below_the_record() {
     );
     let group = |call: &str| {
         term(&fill!(
-            "#{node = Rec} (let f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end; f)",
+            "#{node = Rec} (let f: (x: #{node = StructType} /S()) -> Type = (x: #{node = StructType} /S()) => #{goal = Type, cases = {family = /Opt}} match #{field = Struct(/S, 0)} x.0 | none() => #NatType | some(y) => ${call} end; f)",
             call
         ))
     };
@@ -292,7 +292,7 @@ fn a_field_read_an_inversion_equated_is_no_descent() {
     let read = "#{field = Struct(/P, 0)} p.0";
     let group = |call: &str| {
         term(&fill!(
-            "#{node = Rec} (let d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end; d)",
+            "#{node = Rec} (let d: (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) -> Type = (n: #NatType, p: #{node = StructType} /P(), w: (m: #NatType) -> #{node = InductType} /B()(${read}, m)) => #{goal = Type} match #NatEql(n, 0) | false => #{goal = Type, cases = {family = /B}} match w(#NatSub(n, 1)) | b(k) => ${call} end | true => #NatType end; d)",
             read,
             call
         ))

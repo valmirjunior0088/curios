@@ -166,7 +166,7 @@ let /each: (
     ) =>
         #{goal = /std/Bool/False}
         match n
-        | 0 => #{goal = /std/Bool/False} match t | more(x) => p(x)(r) end
+        | 0 => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(x) => p(x)(r) end
         | k + 1 => /each(k, t, r, p)
         end;
 
@@ -187,7 +187,7 @@ let /split: (
     ) =>
         #{goal = /std/Bool/False}
         match n
-        | 0 => #{goal = /std/Bool/False} match t | more(x) => p(x) end
+        | 0 => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(x) => p(x) end
         | k + 1 => q(r)
         end;
 
@@ -242,7 +242,7 @@ fn a_callbacks_sibling_is_bounded_by_its_own_applications() {
     assert!(spin_does_not_descend(&attack), "{attack:?}");
 
     let control = spin_refusals(
-        "/split(1, t, t, (c: #{node = InductType} /Never()) => /spin(c), (e: #{node = InductType} /Never()) => #{goal = /std/Bool/False} match t | more(y) => /spin(y) end)",
+        "/split(1, t, t, (c: #{node = InductType} /Never()) => /spin(c), (e: #{node = InductType} /Never()) => #{goal = /std/Bool/False, cases = {family = /Never}} match t | more(y) => /spin(y) end)",
     );
     assert!(
         !refuses(&control, Some("spin"), |error| matches!(

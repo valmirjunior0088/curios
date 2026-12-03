@@ -152,7 +152,7 @@ fn a_call_in_a_matchs_stated_instance_is_recorded() {
     let mut certifier = certifier();
     declared(&mut certifier, TRUE);
 
-    let body = "#{goal = Type, cases = {stated = ((y: Type) => #{node = InductType} /True())(f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
+    let body = "#{goal = Type, cases = {family = /True, stated = ((y: Type) => #{node = InductType} /True())(f(n))}} match #{node = Variant} /True/qed() | qed() => #NatType end";
 
     assert!(matches!(
         infer(&mut certifier, &group(body)),

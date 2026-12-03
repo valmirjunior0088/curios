@@ -347,8 +347,14 @@ impl Intrinsic {
 
 /// Case splits other crates' suites build, which no judgment does.
 impl Term {
-    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`Term::induct_match`], mirroring how [`Term::switch`] relates to [`Term::nat_match`].
-    pub fn induct_match_default<H, G, I, A, B, D>(head: H, goal: G, cases: I, default: D) -> Self
+    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms of `family` plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`Term::induct_match`], mirroring how [`Term::switch`] relates to [`Term::nat_match`].
+    pub fn induct_match_default<H, G, I, A, B, D>(
+        family: Global,
+        head: H,
+        goal: G,
+        cases: I,
+        default: D,
+    ) -> Self
     where
         H: Into<Term>,
         G: Into<Term>,
@@ -358,6 +364,7 @@ impl Term {
         D: Into<Term>,
     {
         Self::induct_match_marked(
+            family,
             head,
             goal,
             cases.into_iter().map(|(atom, binders, body)| {

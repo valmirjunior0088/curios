@@ -47,6 +47,7 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
     let n = assumed(&mut context, "n", &nat_type());
 
     let no_arm = || Cases::Induct {
+        family: Global::Authored(Qualifier::from(["Empty"])),
         cases: Vec::new(),
         default: None,
         stated: None,
@@ -95,6 +96,7 @@ fn two_eliminations_are_compared_at_the_instance_they_state() {
             head: proof.clone(),
             goal: nat_type(),
             cases: Cases::Induct {
+                family: Global::Authored(Qualifier::from(["Empty"])),
                 cases: Vec::new(),
                 default: None,
                 stated: None,
@@ -253,6 +255,7 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
             };
 
             Term::induct_match(
+                Global::Authored(Qualifier::from(["Option"])),
                 Term::free_var(scrutinee),
                 result.clone(),
                 [(

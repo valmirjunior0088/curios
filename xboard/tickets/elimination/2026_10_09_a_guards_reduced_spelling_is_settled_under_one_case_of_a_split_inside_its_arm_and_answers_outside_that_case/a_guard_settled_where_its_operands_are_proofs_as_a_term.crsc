@@ -27,7 +27,9 @@ end
     match
         #{goal = #BoolType}
         match #NatEql(h(p), h(q)) | false => k(1) | true => k(0) end
-    | false => #{goal = /sys/Bool/Holds(k(0))} match guard end
+    | false =>
+        #{goal = /sys/Bool/Holds(k(0)), cases = {family = /sys/Bool/False}}
+        match guard end
     | true =>
         let w: #{node = InductType} /sys/Bool/True() =
             #{goal = #{node = InductType} /sys/Bool/True()}

@@ -119,7 +119,7 @@ fn the_closed_machine_agrees_with_the_strategy() {
 
     let projection = "(10, 20, 30).2";
 
-    let induct = "#{goal = #NatType} match #{node = Variant} /E/some(#NatAdd(40, 2)) | none() => 0 | some(a) => a end";
+    let induct = "#{goal = #NatType, cases = {family = /E}} match #{node = Variant} /E/some(#NatAdd(40, 2)) | none() => 0 | some(a) => a end";
 
     // A run that forces a *bare* member selection and then asks a plain demand for a call on the same member. Both demands are exercised in one term, so that one run records at the first and is probed at the second: the `let` value is an intrinsic operand, which is forced, and its tail is an ordinary application, which must come back folded. Keyed on the term alone, the memo would answer a projection recorded at the forced demand to the plain probe, and the machine would run the whole fold where the strategy stops at the folded spelling.
     let call = fill!("(${go})(${bytes})", go = WALK, bytes = bytes(&[1, 2, 3]));
@@ -251,7 +251,7 @@ fn the_closed_machine_reads_runs_past_the_fusion_cap_as_the_strategy_does() {
 fn the_closed_machine_reads_a_stated_proof_payload_as_the_strategy_does() {
     let family = "induct /P: (i: #NatType) -> pub Prop\n| mk(x: #NatType): (x)\nend";
     let matched = term(
-        "#{goal = #NatType, cases = {stated = #{node = InductType} /P()(5)}} match #{node = Variant} /P/mk(5) | mk(x) => x end",
+        "#{goal = #NatType, cases = {family = /P, stated = #{node = InductType} /P()(5)}} match #{node = Variant} /P/mk(5) | mk(x) => x end",
     );
 
     let mut machined = certifier();
@@ -600,9 +600,9 @@ fn declare_opaque_cases(certifier: &mut Certifier) {
 /// A closed one-arm match reads nothing of its scrutinee only where it states the proposition it eliminates, under the machine as under the strategy: `match held | q() => 7 end`, stating `Q(0)`, is `7` with `held` unread, while `match loop | c() => 7 end` on data is taken by its scrutinee's value and stands where `loop` unfolds to nothing, its arm being one the indices rule out and no judgment typed. Mutation-checked at the machine's statement and at the strategy's, each alone: firing on data by shape reads `7` past `loop`.
 #[test]
 fn a_closed_match_reads_nothing_of_its_scrutinee_only_where_it_states_a_proposition() {
-    let on_data = term("#{goal = #NatType} match /loop | c() => 7 end");
+    let on_data = term("#{goal = #NatType, cases = {family = /F}} match /loop | c() => 7 end");
     let on_a_proof = term(
-        "#{goal = #NatType, cases = {stated = #{node = InductType} /Q()(0)}} match /held | q() => 7 end",
+        "#{goal = #NatType, cases = {family = /Q, stated = #{node = InductType} /Q()(0)}} match /held | q() => 7 end",
     );
 
     for mut certifier in [certifier(), strategy_certifier()] {

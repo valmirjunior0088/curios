@@ -361,6 +361,11 @@ fn an_operation_that_does_not_fold_keeps_its_proof_as_written() {
     }
 }
 
+/// The family the matches below take apart, which no host here declares.
+fn boxed() -> Global {
+    Global::Authored(curios_common::Qualifier::from(["Box"]))
+}
+
 /// An argument no budget this file's hosts hold could reduce: a tower of powers, which a position that evaluates it is refused on.
 fn unaffordable() -> Term {
     Term::intrinsic(Intrinsic::NatPow(
@@ -436,6 +441,7 @@ fn a_let_and_an_arm_bind_a_proof_as_written() {
     let block = Term::let_(&x, nat_type(), unaffordable(), nat(5));
     let name = crate::Global::Authored(curios_common::Qualifier::from(["Box"]));
     let matched = Term::induct_match(
+        name,
         Term::variant(name, Vec::<Term>::new(), "box", [unaffordable()]),
         nat_type(),
         // A second arm, so this is a match that reads its scrutinee: with one arm naming no payload it is that arm's body, and nothing is bound.
@@ -467,8 +473,16 @@ fn a_let_and_an_arm_bind_a_proof_as_written() {
 #[test]
 fn a_match_stating_what_it_eliminates_reads_nothing_of_its_scrutinee() {
     let x = binder(0, "x");
-    let unread = || Term::induct_match(unaffordable(), nat_type(), [("box", vec![x], nat(5))]);
+    let unread = || {
+        Term::induct_match(
+            boxed(),
+            unaffordable(),
+            nat_type(),
+            [("box", vec![x], nat(5))],
+        )
+    };
     let read = Term::induct_match(
+        boxed(),
         unaffordable(),
         nat_type(),
         [("box", vec![x], Term::free_var(&x))],
@@ -496,6 +510,7 @@ fn an_arm_that_names_its_payload_is_bound_to_what_the_host_states() {
     let x = binder(0, "x");
     let read = || {
         Term::induct_match(
+            boxed(),
             unaffordable(),
             nat_type(),
             [("box", vec![x], Term::free_var(&x))],

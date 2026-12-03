@@ -337,7 +337,7 @@ end
 #{universe_context = {quality_count = 1}}
 let /pick: (A: Sort, t: #{node = InductType} /Two(), x: A, y: A) -> A =
     (A: Sort, t: #{node = InductType} /Two(), x: A, y: A) =>
-        #{goal = A} match t | a() => x | b() => y end;
+        #{goal = A, cases = {family = /Two}} match t | a() => x | b() => y end;
 "#,
     );
 
@@ -451,7 +451,7 @@ induct /Bad(
 ): pub Type
 | c(
         f:
-            #{goal = Prop, cases = {stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Eq(A)(x, y)}}
+            #{goal = Prop, cases = {family = /Eq, stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Eq(A)(x, y)}}
             match h
             | refl(@z) =>
                 (
@@ -491,7 +491,7 @@ induct /Lv(
 ): pub #{level = u} Type
 | mk(
         f:
-            #{goal = #{level = u} Type, cases = {stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Eq(A)(x, y)}}
+            #{goal = #{level = u} Type, cases = {family = /Eq, stated = #{node = InductType, universes = {qualities = [Param(0)]}} /Eq(A)(x, y)}}
             match h | refl(@z) => #NatType end)
 end
 
@@ -535,7 +535,7 @@ induct /Box(A: Sort): pub Type
 | box(x: A)
 end
 ((h: /std/Bool/Holds(
-    #{goal = #BoolType}
+    #{goal = #BoolType, cases = {family = /Box}}
     match (
         #{universes = {qualities = [Type]}}
         /Box/box)(@#BoolType, false)

@@ -340,7 +340,7 @@ let /forged: #{node = InductType} /Eq(#{node = InductType} /True())(0, 1) =
     #{node = Variant} /Eq/refl(@#{node = InductType} /True(), #{node = Variant} /True/qed());
 
 let /cast: (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1) =
-    #{goal = (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1)}
+    #{goal = (w: #{node = InductType} /Held()(0)) -> #{node = InductType} /Held()(1), cases = {family = /Eq}}
     match /forged
     | refl(z) => (w2: #{node = InductType} /Held()(z)) => w2
     end;
@@ -349,7 +349,7 @@ let /held: #{node = InductType} /Held()(1) =
     /cast(#{node = Variant} /Held/yes());
 
 let /boom: #{node = InductType} /False() =
-    #{goal = #{node = InductType} /False()} match /held end;
+    #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#,
         EQUALITY
     ));
@@ -453,7 +453,7 @@ let /cast: (v: #NatType, w: #NatType) -> (u: #{node = InductType} /Held()(v)) ->
         match /idl(#List(#{node = InductType} /Eq(#{node = InductType} /True())(#{node = Variant} /True/qed(), #{node = Variant} /True/qed()), [#{node = Variant} /Eq/refl(@#{node = InductType} /True(), #{node = Variant} /True/qed())]))
         | [] => 0
         | [h, ..t] =>
-            #{goal = (u: #{node = InductType} /Held()(v)) -> #{node = InductType} /Held()(w)}
+            #{goal = (u: #{node = InductType} /Held()(v)) -> #{node = InductType} /Held()(w), cases = {family = /Eq}}
             match h
             | refl(z) => (u2: #{node = InductType} /Held()(z)) => u2
             end
@@ -463,7 +463,7 @@ let /held: #{node = InductType} /Held()(1) =
     /cast(0, 1)(#{node = Variant} /Held/yes());
 
 let /boom: #{node = InductType} /False() =
-    #{goal = #{node = InductType} /False()} match /held end;
+    #{goal = #{node = InductType} /False(), cases = {family = /Held}} match /held end;
 "#,
         EQUALITY
     ));

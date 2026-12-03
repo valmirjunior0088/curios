@@ -8,7 +8,9 @@ end
     ((w: #{node = InductType} /sys/Bool/True()) =>
         (
             k: /sys/Bool/Holds(
-                #{goal = #BoolType, cases = {stated = #{node = InductType} /Read()(b)}}
+                #{
+                    goal = #BoolType,
+                    cases = {family = /Read, stated = #{node = InductType} /Read()(b)}}
                 match p | mk(x) => x end),
         ) => k)(
         #{goal = #{node = InductType} /sys/Bool/True()}
@@ -17,7 +19,9 @@ end
         | true =>
             ((
                 h: /sys/Bool/Holds(
-                    #{goal = #BoolType, cases = {stated = #{node = InductType} /Read()(b)}}
+                    #{
+                        goal = #BoolType,
+                        cases = {family = /Read, stated = #{node = InductType} /Read()(b)}}
                     match p | mk(x2) => x2 end),
             ) => #{node = Variant} /sys/Bool/True/qed())(#{node = Variant} /sys/Bool/True/qed())
         end)(#{node = Variant} /sys/Bool/True/qed()))(false, #{node = Variant} /Read/mk(false))

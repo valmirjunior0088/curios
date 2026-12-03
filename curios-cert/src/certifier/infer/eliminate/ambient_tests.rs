@@ -23,7 +23,7 @@ fn family(certifier: &mut Certifier) {
 /// `#{goal = goal} match scrutinee | a() => body | b(m) => body end`: the two arms of an elimination of `F`, each `body`, at an ambient goal.
 fn ambient(scrutinee: &str, goal: &str, body: &str) -> String {
     fill!(
-        "#{goal = ${goal}} match ${scrutinee} | a() => ${body} | b(m) => ${body} end",
+        "#{goal = ${goal}, cases = {family = /F}} match ${scrutinee} | a() => ${body} | b(m) => ${body} end",
         goal,
         scrutinee,
         body

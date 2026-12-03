@@ -1,11 +1,11 @@
 //! A match, in the surface's spellings of its cases.
 //!
-//! **A match is `match head` and one arm per case, closed by `end`**: a boolean match's `| false` and `| true`, a dispatch's literal keys and its `| _`, a family's arms by their constructors' tags with their payloads' binders under their marks and its catch-all `| _`, and a case split's `| 0` and `| p + 1`, `| []` and `| [h, ..t]`, `| 0x[]` and `| 0x[h, ..t]`. **A match states the goal its arms inhabit, `#{goal = T}`.** What a match's cases hold beside their arms is set in its `cases` field: the instance a family's match states, `#{cases = {stated = T}}`, and a list split's element type, `#{cases = {carrier = {elem = T}}}`, which no arm writes.
+//! **A match is `match head` and one arm per case, closed by `end`**: a boolean match's `| false` and `| true`, a dispatch's literal keys and its `| _`, a family's arms by their constructors' tags with their payloads' binders under their marks and its catch-all `| _`, and a case split's `| 0` and `| p + 1`, `| []` and `| [h, ..t]`, `| 0x[]` and `| 0x[h, ..t]`. **A match states the goal its arms inhabit, `#{goal = T}`.** What a match's cases hold beside their arms is set in its `cases` field: the family a family's match takes apart, `#{cases = {family = /F}}`, the instance it states, `#{cases = {family = /F, stated = T}}`, and a list split's element type, `#{cases = {carrier = {elem = T}}}`, which no arm writes.
 
 use {
     super::{
         Decoration, Fields, LabelRead, ReadError, Reader, Refusal, byte_read, core_read, nested,
-        numeral, stated_proofs, tree, value, value_fields, value_term,
+        numeral, stated_proofs, tree, value, value_fields, value_global, value_term,
     },
     crate::{
         Binder, CoreIntrinsic, CoreText, DecoratorField, Elements, Frame, Label, MatchPattern,
@@ -58,10 +58,12 @@ pub fn match_written<D: Rendered>(
             }))
             .collect(),
         Cases::Induct {
+            family,
             cases,
             default,
             stated,
         } => {
+            held.push(("family", value(frame.global(&family))));
             if let Some(stated) = stated {
                 held.push(("stated", value(sub(stated, frame))));
             }
@@ -248,9 +250,10 @@ pub fn match_read(
         Some(value) => core_read(&value_term(value)?, reader)?,
         None => return Err(refused("a match's goal, `#{goal = T}`")),
     };
-    let (mut stated, mut carrier) = (None, None);
+    let (mut family, mut stated, mut carrier) = (None, None, None);
     if let Some(value) = fields.take("cases") {
         let mut held = value_fields(value)?;
+        family = held.take("family").map(value_global).transpose()?;
         // Read where it is taken, before the arms, the order the writer meets it in.
         stated = held
             .take("stated")
@@ -408,13 +411,16 @@ pub fn match_read(
                 }
             }
             Cases::Induct {
+                family: family.take().ok_or_else(|| {
+                    refused("a family's match's family, `#{cases = {family = /F}}`")
+                })?,
                 cases,
                 default,
                 stated: stated.take(),
             }
         }
     };
-    if stated.is_some() || carrier.is_some() {
+    if family.is_some() || stated.is_some() || carrier.is_some() {
         return Err(refused("`cases` fields this match's cases hold"));
     }
 

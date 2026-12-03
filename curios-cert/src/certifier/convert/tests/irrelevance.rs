@@ -21,8 +21,8 @@ fn any_two_inhabitants_of_a_proposition_convert() {
     );
 }
 
-/// `${name}(e: ${family}) -> ${result} = match e end`, an elimination with no arm, stuck on a variable.
-const STUCK_ON_ITS_ARGUMENT: &str = "let /${name}: (e: ${family}) -> ${result} = (e: ${family}) => #{goal = ${result}} match e end;";
+/// `${name}(e: ${family}) -> ${result} = match e end`, an elimination of `F`, declared at `${family}`, with no arm, stuck on a variable.
+const STUCK_ON_ITS_ARGUMENT: &str = "let /${name}: (e: ${family}) -> ${result} = (e: ${family}) => #{goal = ${result}, cases = {family = /F}} match e end;";
 
 /// **Two applications of one definition are compared by their spines before either is unfolded**, so two proofs passed to it meet irrelevance at the parameter's own type, and neither call is opened to say so. `tests::rules`'s row of the same name is the program.
 ///
@@ -136,8 +136,8 @@ fn a_spines_arguments_are_typed_under_a_curried_and_a_projected_head() {
     assert_eq!(judged("Type"), [Ok(false), Ok(false)]);
 }
 
-/// `#{goal = #NatType} match ${scrutinee} end`, an elimination with no arm at `Nat`.
-const AT_A_NUMBER: &str = "#{goal = #NatType} match ${scrutinee} end";
+/// `#{goal = #NatType} match ${scrutinee} end`, an elimination of a `P` with no arm at `Nat`.
+const AT_A_NUMBER: &str = "#{goal = #NatType, cases = {family = /P}} match ${scrutinee} end";
 
 /// Where a child is compared with no type, what a type directs between two neutrals is read off the type a lookup gives both: two proofs of one proposition converge, and so do two variables at the empty record, at a record of units, at a function into a unit, at a struct that declares no field, at a struct of a unit and at a recursive definition's call that unfolds to one of these, at whatever depth; and two eliminations of two such proofs, whose scrutinees are compared with no type, are one term. It is what keeps a verdict from following whether a definition's call was unfolded before the pair was posed. The elaborator's twin of this proposition shares the name.
 ///
@@ -244,7 +244,11 @@ fn a_stuck_elimination_is_typed_by_its_goal() {
     let empty = declare(&mut certifier, "E", "Type");
     let units = "{a: {}, b: {}}";
     let eliminated = |scrutinee: &str, goal: &str| {
-        fill!("#{goal = ${goal}} match ${scrutinee} end", scrutinee, goal)
+        fill!(
+            "#{goal = ${goal}, cases = {family = /E}} match ${scrutinee} end",
+            scrutinee,
+            goal
+        )
     };
     let [c_at_p, p, d_at_p, c_at_units, r, c_at_a_number, n, q] = under(
         &mut certifier,
@@ -288,18 +292,19 @@ fn two_eliminations_are_compared_at_the_instance_they_state() {
     let mut certifier = certifier();
     let proposition = declare(&mut certifier, "P", "Prop");
     let another = declare(&mut certifier, "Q", "Prop");
-    let stating = |proof: &str, instance: &str| {
+    let stating = |proof: &str, family: &str, instance: &str| {
         fill!(
-            "#{goal = #NatType, cases = {stated = ${instance}}} match ${proof} end",
+            "#{goal = #NatType, cases = {family = /${family}, stated = ${instance}}} match ${proof} end",
             proof,
+            family,
             instance
         )
     };
     let [p_at_p, q_at_p, q_at_q, p_bare, q_bare] = terms(&fill!(
         "(${p_at_p}, ${q_at_p}, ${q_at_q}, ${p_bare}, ${q_bare})",
-        p_at_p = stating("p", &proposition),
-        q_at_p = stating("q", &proposition),
-        q_at_q = stating("q", &another),
+        p_at_p = stating("p", "P", &proposition),
+        q_at_p = stating("q", "P", &proposition),
+        q_at_q = stating("q", "Q", &another),
         p_bare = fill!(AT_A_NUMBER, scrutinee = "p"),
         q_bare = fill!(AT_A_NUMBER, scrutinee = "q")
     ));
@@ -395,7 +400,7 @@ fn an_arms_binders_are_opened_at_the_types_their_constructor_gives_them() {
         // `match t | two(a, b) => (<chosen>, 1) end`, at the ambient `{F, Nat}`.
         let handing_on = |scrutinee: &str, chosen: &str| {
             fill!(
-                "#{goal = ${result}} match ${scrutinee} | two(a, b) => (${chosen}, 1) end",
+                "#{goal = ${result}, cases = {family = /Pair}} match ${scrutinee} | two(a, b) => (${chosen}, 1) end",
                 scrutinee,
                 result,
                 chosen
@@ -729,7 +734,7 @@ fn an_elimination_of_a_local_groups_stuck_call_opens_its_binders_at_their_types(
         // `match (let f(k) -> Pair => match k | 0 => t | pred + 1 => f(pred) end; f(n)) | two(a, b) => (<chosen>, 1) end`.
         let handing_on = |chosen: &str| {
             fill!(
-                "#{goal = {x: ${held}, y: #NatType}} match (#{node = Rec} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
+                "#{goal = {x: ${held}, y: #NatType}, cases = {family = /Pair}} match (#{node = Rec} (let f: (k: #NatType) -> #{node = InductType} /Pair() = (k: #NatType) => #{goal = #{node = InductType} /Pair()} match k | 0 => t | pred + 1 => f(pred) end; f(n))) | two(a, b) => (${chosen}, 1) end",
                 held,
                 chosen
             )

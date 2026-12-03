@@ -84,7 +84,7 @@ const FORMER_STATED_OTHERWISE: &str = r#"
 induct /E: pub Prop
 end
 ((x: /E) =>
-    #{goal = /std/Bool/False}
+    #{goal = /std/Bool/False, cases = {family = /E}}
     match x
     end)(
     #{node = Variant}
@@ -121,7 +121,7 @@ induct /D: pub Type
 | mk()
 | mk(h: /std/Bool/False)
 end
-#{goal = /std/Bool/False}
+#{goal = /std/Bool/False, cases = {family = /D}}
 match
     #{node = Variant}
     /D/mk()

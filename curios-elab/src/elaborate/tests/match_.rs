@@ -15,8 +15,9 @@ fn inductive_match_default_relaxes_coverage() {
     let mut context = context();
     register_opt(&mut context);
 
-    // `#{goal = Nat} match some(5) | none() => 0 | _ => 99 end` — only `none` is enumerated; the un-written `some` constructor is covered by the catch-all, so this otherwise-incomplete match elaborates, at its goal.
+    // `#{goal = Nat, cases = {family = /Opt}} match some(5) | none() => 0 | _ => 99 end` — only `none` is enumerated; the un-written `some` constructor is covered by the catch-all, so this otherwise-incomplete match elaborates, at its goal.
     let term = Term::induct_match_default(
+        nominal("Opt"),
         Term::variant(nominal("Opt"), Vec::<Term>::new(), "some", [nat_lit(5)]),
         nat(),
         [("none", Vec::<Free>::new(), nat_lit(0))],
@@ -34,6 +35,7 @@ fn inductive_match_missing_arm_without_default_is_rejected() {
 
     // The same match without the catch-all: `some` is genuinely missing from an unindexed inductive, so coverage fails.
     let term = Term::induct_match(
+        nominal("Opt"),
         Term::variant(nominal("Opt"), Vec::<Term>::new(), "some", [nat_lit(5)]),
         nat(),
         [("none", Vec::<Free>::new(), nat_lit(0))],
@@ -70,7 +72,7 @@ fn register_tagged(context: &mut Context) {
         .unwrap();
 }
 
-// `#{goal = Nat} match tag(3, 5) | tag(<binders>) => <body> end`, the arm's binders under the marks written.
+// `#{goal = Nat, cases = {family = /Tagged}} match tag(3, 5) | tag(<binders>) => <body> end`, the arm's binders under the marks written.
 fn match_tagged(binders: &[(Plicity, &Free)], body: Term) -> Term {
     let names = binders.iter().map(|(_, name)| *name).collect::<Vec<_>>();
     Subterm::Match(Match {
@@ -82,6 +84,7 @@ fn match_tagged(binders: &[(Plicity, &Free)], body: Term) -> Term {
         ),
         goal: nat(),
         cases: Cases::Induct {
+            family: nominal("Tagged"),
             cases: Vec::from([(
                 Atom::from("tag"),
                 InductArm::new(
@@ -253,6 +256,7 @@ fn inductive_match_default_is_allowed_on_an_indexed_family() {
         ),
         goal: nat(),
         cases: Cases::Induct {
+            family: nominal("Flag"),
             cases: Vec::from([(
                 Atom::from("on"),
                 InductArm::new(Scope::close(Many(0), &[], nat_lit(0)), vec![]),

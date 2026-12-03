@@ -701,10 +701,12 @@ impl Writing {
                 default: self.term(context, default),
             },
             Cases::Induct {
+                family,
                 cases,
                 default,
                 stated,
             } => Cases::Induct {
+                family: *family,
                 cases: cases
                     .iter()
                     .map(|(tag, arm)| (tag.clone(), self.induct_arm(context, &opened, tag, arm)))

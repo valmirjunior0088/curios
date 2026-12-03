@@ -1168,6 +1168,7 @@ impl Machine {
             },
 
             Cases::Induct {
+                family,
                 cases,
                 default,
                 stated,
@@ -1206,6 +1207,7 @@ impl Machine {
                     head: scrutinee,
                     goal,
                     cases: Cases::Induct {
+                        family,
                         cases,
                         default,
                         stated,

@@ -527,10 +527,12 @@ impl<'a> Zonk<'a> {
                         default: self.zonk_term(default)?,
                     },
                     Cases::Induct {
+                        family,
                         cases,
                         default,
                         stated,
                     } => Cases::Induct {
+                        family: *family,
                         cases: cases
                             .iter()
                             .map(|(atom, arm)| {

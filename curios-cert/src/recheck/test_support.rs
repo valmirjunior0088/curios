@@ -193,7 +193,7 @@ induct /F: pub Type
 | mk(x: #NatType)
 end
 
-let /held: #{goal = Type} match #{node = Variant} /F/mk(3) | ${arm} => #NatType end =
+let /held: #{goal = Type, cases = {family = /F}} match #{node = Variant} /F/mk(3) | ${arm} => #NatType end =
     3;
 "#;
 

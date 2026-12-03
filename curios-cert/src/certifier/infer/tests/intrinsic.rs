@@ -175,7 +175,7 @@ fn a_dispatch_requires_a_natural_scrutinee() {
 const HELD: &str = "pair: ${pair}, record: ${record}, refuted: ${refuted}, truth: ${truth}, count: ${count}, list: ${list}";
 
 /// Each form that takes a value apart, over the values [`HELD`] holds: a tuple's and a record's projection, a match on an empty family, a boolean elimination, a dispatch, a natural-number fold and a list fold.
-const FORMS: &str = "pair.0, #{field = Struct(/Boxed, 0)} record.0, #{goal = #NatType} match refuted end, #{goal = #NatType} match truth | false => 0 | true => 1 end, #{goal = #NatType} match count | 0 => 1 | _ => 2 end, #{goal = #NatType} match count | 0 => 0 | head + 1 => 1 end, #{goal = #NatType, cases = {carrier = {elem = #NatType}}} match list | [] => 0 | [head, ..tail] => 1 end";
+const FORMS: &str = "pair.0, #{field = Struct(/Boxed, 0)} record.0, #{goal = #NatType, cases = {family = /Absurd}} match refuted end, #{goal = #NatType} match truth | false => 0 | true => 1 end, #{goal = #NatType} match count | 0 => 1 | _ => 2 end, #{goal = #NatType} match count | 0 => 0 | head + 1 => 1 end, #{goal = #NatType, cases = {carrier = {elem = #NatType}}} match list | [] => 0 | [head, ..tail] => 1 end";
 
 /// A description and a box are eliminated by nothing, so no term reads the value one holds or describes: each form that takes a value apart — a tuple's or a record's projection, a match on a family, and each carrier's own case forms — is refused over one, however well its arms would type at what it carries. Read, a description of `{False, Nat}` that exits would hand back the `False` it never returns.
 #[test]

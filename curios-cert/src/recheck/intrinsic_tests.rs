@@ -124,7 +124,7 @@ let /matched : (
         #{
             goal = 
                 #{node = InductType}
-                /std/Bool/False()}
+                /std/Bool/False(), cases = {family = /Wrap}}
         match io
         | mk(a) =>
             a

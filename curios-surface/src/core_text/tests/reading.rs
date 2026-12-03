@@ -452,6 +452,23 @@ fn a_form_only_a_program_writes_is_refused_by_name_where_it_stands() {
     }
 }
 
+/// A family's match names the family it takes apart, `#{cases = {family = /F}}`, which a reading with no types reads its arms' payloads off: one naming none is refused where it stands, and so is a split of a boolean naming one, since it takes no family apart.
+#[test]
+fn a_familys_match_names_its_family_and_no_other_match_names_one() {
+    for (text, what) in [
+        (
+            "(x: #NatType) => #{goal = #NatType} match x | a() => 0 end",
+            "a family's match's family, `#{cases = {family = /F}}`",
+        ),
+        (
+            "#{goal = #NatType, cases = {family = /F}} match true | false => 0 | true => 1 end",
+            "`cases` fields this match's cases hold",
+        ),
+    ] {
+        assert_eq!(refused(text).0, Refusal::Malformed(what), "{text}");
+    }
+}
+
 /// A test's form and a foreign row's are made against the scope a reader is handed, and none is refused.
 #[test]
 fn a_form_that_implies_a_definition_needs_a_scope() {
