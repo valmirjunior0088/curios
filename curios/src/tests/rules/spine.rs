@@ -184,3 +184,32 @@ fn a_recursive_function_matching_its_proof_converts() {
 fn a_proof_is_not_reduced_to_compare_it_with_another() {
     assert_eq!(run(A_PROOF_IS_NOT_REDUCED_TO_COMPARE_IT_WITH_ANOTHER), b"1");
 }
+
+// **A later argument is checked at the type the earlier ones state as they elaborated.** `At`'s second index and `Tag`'s second parameter are typed by the first, so `(W, w)` checks `w` at the type `W` names. Opened at `W` as written, a name not yet resolved, the entry was no type `w` has, and every family, constructor and structure whose telescope a name typed was refused, `` inferred: `/stdin/W` `` against `` expected: `/stdin/W` ``. The refusal puts a value of another type at the dependent index.
+#[test]
+fn a_later_argument_is_checked_at_the_type_an_earlier_one_elaborated_to() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        struct W: pub Type { a: Nat }
+
+        induct At: (A: Type, a: A) -> Type
+        | mk(w: W): (W, w)
+        end
+
+        struct Tag(A: Type, a: A): pub Type { n: Nat }
+
+        let read(w: W, x: At(W, w)) -> Nat =>
+            match x | mk(v) => v.a end;
+
+        let w = W { a = 3 };
+        let t: Tag(W, w) = Tag(W, w) { n = 4 };
+
+        /std/print(Nat/to_str(read(w, At/mk(w)) + t.n))
+        "#,
+        b"7",
+    )
+    .refused(&[("x: At(W, w)", "x: At(W, 3)")])
+    .by_elaborator_in("/read", |error| matches!(error, Error::TypeMismatch { .. }));
+}

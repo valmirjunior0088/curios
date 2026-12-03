@@ -298,17 +298,20 @@ fn slot(telescope: &Telescope<()>, field: &Field) -> Result<usize, Error> {
 }
 
 /// Check `args` pointwise against the dependent telescope `signature` — each arg under the earlier ones — collecting the rebuilt args and returning the telescope's terminal, opened at those args. The caller checks arity first; the arity error differs by site. The given-args counterpart to `check_telescope_entries`.
+///
+/// Each entry is opened at the args before it as they elaborated, not as they were written: `a: A` after `A: Type` is checked at the type the elaborated `A` states, which is the one every reader of the rebuilt args reads.
 pub fn check_args_against<B: Bound>(
     context: &mut Context,
     signature: Telescope<B>,
     args: &[Term],
 ) -> Result<(Vec<Term>, B), Error> {
-    let mut elaborated = Vec::with_capacity(args.len());
-    let terminal = signature.walk(args, |_, arg, ty| -> Result<(), Error> {
-        elaborated.push(check(context, arg, ty.clone())?);
-        Ok(())
-    })?;
-    Ok((elaborated, terminal))
+    assert_eq!(
+        signature.len(),
+        args.len(),
+        "a caller checks a telescope's arity before its arguments"
+    );
+
+    signature.walk_producing(|index, _, ty| check(context, &args[index], ty))
 }
 
 /// Type an intrinsic inductive type against its registry entry: the parameters are checked pointwise (dependently) through the declaration's arity, then the indices through the telescope that arity terminates in, and the whole node is a `Type`. `extent` is where the node is written, which a fresh instance of the family's scheme is an occurrence at.
