@@ -189,6 +189,18 @@ pub fn define_as_stated(
     }
 }
 
+/// What a group's check closed it to, handed to its `within`: its verdict, and whether each member's signature or body enclosed a group of its own that does not descend.
+pub struct Closed {
+    pub totality: Totality,
+    pub enclosing: Vec<bool>,
+}
+
+/// What [`check_rec_group`] decided of a top-level group: which members are proofs, and whether the item's recursion does not descend, the group or a group a member encloses, which every member unfolds to nothing for.
+pub struct CheckedGroup {
+    pub proofs: Vec<bool>,
+    pub unfounded: bool,
+}
+
 /// Check every member of `group` against its declared type, then run `within` with the members in scope, beside what each is read as in the group's bodies: its selection out of the members known to terminate, or `None` for one withheld, which stands for nothing. `outside` names each member as it stands outside the group, where it has a name there: an item's members are its declarations.
 ///
 /// Each member is assumed under a *fresh binder identity* rather than opened over the group's own folded spelling. A member occurrence inside a body is then an ordinary local, gated by the scope stack like every other binder — which is what stops a body from naming a group nothing ever checked, and what stops checking a body from re-entering the check it is already inside. `within` runs within that scope, because a `rec` tail sees the members too; the names retract on every path out, so what the caller returns must not mention them.
@@ -200,7 +212,7 @@ pub fn check_group<R>(
     certifier: &mut Certifier,
     group: &RecGroup,
     outside: Option<&[Term]>,
-    within: impl FnOnce(&mut Certifier, &[Free], &[Option<Term>]) -> Result<R, Error>,
+    within: impl FnOnce(&mut Certifier, &[Free], &[Option<Term>], Closed) -> Result<R, Error>,
 ) -> Result<R, Error> {
     // A group carries no universe context of its own, so there is nothing to decide here and nothing to assume: its members' level and quality parameters are the enclosing declaration's, whose context `certify_definitions` decided closed and satisfiable before this walk assumed it, and whose sorts `at_every_sort` judges this group at every assignment of.
     certifier.scoped(|certifier| {
@@ -244,7 +256,7 @@ pub fn check_group<R>(
             proofs.push(sort.is_prop());
         }
 
-        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict takes both, total only where the typed calls close to a descent and no member is withheld (`Certifier::group_verdict`).
+        // The bodies are where the group's calls are: each one the walk types is recorded, graded under the arms around it, against the parameters the body's leading lambdas bind (see `certifier::calls`). The turns find calls by the elaborator's walk instead, the one call discovery both checkers take a turn by, so each reads the same members by value; the group's verdict takes both, total only where the typed calls close to a descent and no member is withheld (`Certifier::close_group`).
         certifier.open_group(group, &names);
         let mut known = vec![false; group.length()];
         for index in 0..group.length() {
@@ -308,7 +320,7 @@ pub fn check_group<R>(
             }
             enclosing[index] |= certifier.partial_groups() > before;
         }
-        let totality = certifier.close_group(group, enclosing, withheld.is_empty());
+        let totality = certifier.close_group(group, withheld.is_empty());
         // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group once the group is known not to descend: an item's member by its declaration, which a proof reaches only where its reduct still names it, and a member of a group in a term as that group closed, which the position encloses.
         if totality != Totality::Total {
             certifier.close_over_group(since, &names, outside);
@@ -325,7 +337,15 @@ pub fn check_group<R>(
             return Err(error);
         }
 
-        within(certifier, &names, &readings)
+        within(
+            certifier,
+            &names,
+            &readings,
+            Closed {
+                totality,
+                enclosing,
+            },
+        )
     })
 }
 
@@ -341,7 +361,7 @@ pub fn check_rec_group(
     members: &[(Global, &DefinitionKind)],
     group: &RecGroup,
     universes: &UniverseContext,
-) -> Result<Vec<bool>, Error> {
+) -> Result<CheckedGroup, Error> {
     let mut totality = Totality::Total;
     let mut enclosing = vec![false; group.length()];
     let mut proofs = members
@@ -363,13 +383,15 @@ pub fn check_rec_group(
             .iter()
             .map(|(name, _)| Term::instance(*name, universes.identity_instance()))
             .collect::<Vec<_>>();
-        check_group(certifier, group, Some(&declared), |_, _, _| Ok(()))?;
+        let closed = check_group(certifier, group, Some(&declared), |_, _, _, closed| {
+            Ok(closed)
+        })?;
 
         for (index, proof) in proofs.iter_mut().enumerate() {
             *proof = *proof && bears_proof(certifier, &group.member_type(index)).unwrap_or(false);
-            enclosing[index] |= certifier.member_encloses_partial(group, index);
+            enclosing[index] |= closed.enclosing[index];
         }
-        if certifier.group_verdict(group) != Some(Totality::Total) {
+        if closed.totality != Totality::Total {
             totality = Totality::Unfounded;
         }
 
@@ -377,9 +399,6 @@ pub fn check_rec_group(
     })?;
     // An item whose recursion does not descend is `Unfounded` whole (`Totals::locally`), every member unfolding to nothing from here on: a sibling's body reaches a looping member through the group's own spelling.
     let unfounded = !totality.is_total() || enclosing.iter().any(|encloses| *encloses);
-    if universes.quality_count != 0 {
-        certifier.file_group(group, totality, enclosing);
-    }
 
     for (index, ((name, _), proof)) in members.iter().zip(&proofs).enumerate() {
         define_as_stated(
@@ -393,7 +412,7 @@ pub fn check_rec_group(
         )?;
     }
 
-    Ok(proofs)
+    Ok(CheckedGroup { proofs, unfounded })
 }
 
 /// [`check_rec_group`]'s statements of a group whose verdict a record vouches for, the walk judging nothing of it: which members are proofs, at every assignment of its sorts, and each export defined by them, with no value where the record calls the group `unfounded`.

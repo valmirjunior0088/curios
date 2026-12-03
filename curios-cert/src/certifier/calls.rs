@@ -19,10 +19,7 @@ use {
     },
     curios_common::Keyed,
     curios_core::{Free, Global, Intrinsic, RecGroup, Subterm, Term, Totality},
-    std::{
-        collections::{HashMap, HashSet},
-        iter, mem,
-    },
+    std::{collections::HashSet, iter, mem},
 };
 
 #[derive(Default)]
@@ -31,14 +28,10 @@ pub struct Calls {
     context: SizeContext,
     /// The groups whose bodies are being checked, innermost last.
     frames: Vec<Frame>,
-    /// Each group this walk checked, with what its typed calls closed to; a group filed as it is stated ([`Certifier::file_group`]), with what every assignment's verdict said.
-    verdicts: HashMap<Keyed<RecGroup>, Totality>,
-    /// The groups a turn withheld a member of: those whose calls, as the walk both checkers take a turn by finds them, do not descend. Kept apart from what the typed calls closed to, a group's verdict being the worse of the two ([`Certifier::group_verdict`]).
+    /// The groups a turn withheld a member of: those whose calls, as the walk both checkers take a turn by finds them, do not descend. Kept apart from what the typed calls closed to, a group's verdict being the worse of the two ([`Certifier::close_group`]).
     withheld: HashSet<Keyed<RecGroup>>,
     /// How many groups that do not descend this walk has closed — or met again through a memo hit on a typing that closed one. A judgment compares it before and after to learn whether such a group was typed inside it, which is how a verdict reaches what encloses the group without anything looking the group up: the group is typed with its enclosing binders opened, and a term that holds it holds it closed.
     partial: usize,
-    /// For each group checked, whether each member's signature or body enclosed a group of its own that does not descend.
-    members_enclosing: HashMap<Keyed<RecGroup>, Vec<bool>>,
     /// Whether the next judgment types the head of an application spine, which is part of the call the spine makes rather than a call of its own.
     spine_head: bool,
     /// Whether the lambdas the next check opens are a member body's leading lambdas, whose binders are the member's parameters.
@@ -486,13 +479,10 @@ impl Certifier<'_> {
         }
     }
 
-    /// Close the innermost group to its verdict ([`Certifier::group_verdict`]), and remember for the rest of the walk what it rests on — what the group's recorded calls close to; `known`, whether the turns found every member known to terminate; and `enclosing`, whether each member's signature or body enclosed a group of its own that does not descend.
-    pub(super) fn close_group(
-        &mut self,
-        group: &RecGroup,
-        enclosing: Vec<bool>,
-        known: bool,
-    ) -> Totality {
+    /// Close the innermost group to its verdict, which it hands back for its check to hand on, and remember for the rest of the walk what it rests on: what the group's recorded calls close to, and `known`, whether the turns found every member known to terminate.
+    ///
+    /// **The worse of two answers.** A group's calls are found twice: by typing, whose recorded calls are closed once every body is checked, and by the turns, off the walk both checkers share, which withhold a member whose calls do not descend. The group is total only where the typed calls close to a descent and no member was withheld, so a call either discovery misses is one the other still grades.
+    pub(super) fn close_group(&mut self, group: &RecGroup, known: bool) -> Totality {
         let Some(frame) = self.calls.frames.last_mut() else {
             return Totality::Unfounded;
         };
@@ -504,13 +494,11 @@ impl Certifier<'_> {
             self.memos.begin_equations();
         }
         let group = Keyed::new(group.clone());
-        self.calls.verdicts.insert(group.clone(), typed);
         match known {
             true => self.calls.withheld.remove(&group),
             false => self.calls.withheld.insert(group.clone()),
         };
         let totality = self.calls.verdict(&group, typed);
-        self.calls.members_enclosing.insert(group, enclosing);
         // Not while a reader reads: its judgments are no item's check, deciding a position's erased half among them, and a group it types is not one the position's term holds.
         if totality != Totality::Total && !self.positions.suppressed() {
             self.calls.partial += 1;
@@ -918,37 +906,6 @@ impl Certifier<'_> {
     /// Within the current bracket, `binders` are a constructor's payloads.
     pub(super) fn assume_payloads(&mut self, binders: &[Free]) -> Result<(), Error> {
         self.enter_size(None, None, binders.to_vec())
-    }
-
-    /// File what the walk decided of `group` as it is stated, over every assignment of the sorts its declaration leaves: the verdict and the members' enclosures the obligations read under the group's own spelling, each assignment's being filed under the group at that assignment.
-    pub(super) fn file_group(
-        &mut self,
-        group: &RecGroup,
-        totality: Totality,
-        enclosing: Vec<bool>,
-    ) {
-        let group = Keyed::new(group.clone());
-        self.calls.verdicts.insert(group.clone(), totality);
-        self.calls.members_enclosing.insert(group, enclosing);
-    }
-
-    /// The verdict of `group`, when this walk checked it.
-    ///
-    /// **The worse of two answers.** A group's calls are found twice: by typing, whose recorded calls are closed once every body is checked, and by the turns, off the walk both checkers share, which withhold a member whose calls do not descend. The group is total only where the typed calls close to a descent and no member was withheld, so a call either discovery misses is one the other still grades.
-    pub(crate) fn group_verdict(&self, group: &RecGroup) -> Option<Totality> {
-        let group = Keyed::new(group.clone());
-        let typed = self.calls.verdicts.get(&group).copied()?;
-
-        Some(self.calls.verdict(&group, typed))
-    }
-
-    /// Whether member `index` of `group` enclosed a group of its own that does not descend — true for a group this walk never checked, which is the refusing direction.
-    pub(crate) fn member_encloses_partial(&self, group: &RecGroup, index: usize) -> bool {
-        self.calls
-            .members_enclosing
-            .get(&Keyed::new(group.clone()))
-            .and_then(|enclosing| enclosing.get(index).copied())
-            .unwrap_or(true)
     }
 
     /// How many groups that do not descend this walk has typed so far — compared before and after a check to learn whether it enclosed one.

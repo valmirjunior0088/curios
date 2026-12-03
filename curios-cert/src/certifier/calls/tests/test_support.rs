@@ -3,19 +3,12 @@
 use {
     crate::{test_support::*, *},
     curios_analysis::test_support::*,
-    curios_common::{Keyed, fill},
-    curios_core::{RecGroup, Term, Totality},
+    curios_common::fill,
+    curios_core::Term,
 };
 
 pub fn certifier() -> Certifier<'static> {
     Certifier::new(100_000, SYNTAX)
-}
-
-impl Certifier<'_> {
-    /// What `group`'s typed calls closed to where this walk checked it, apart from what its turns found: the call recorder's own answer, which the group's verdict is the worse of with the turns' ([`Certifier::group_verdict`]). A suite that holds the recorder reads this, since a module the turns refuse says nothing of what was recorded.
-    pub(crate) fn typed_calls_closed(&self, group: &RecGroup) -> Option<Totality> {
-        self.calls.verdicts.get(&Keyed::new(group.clone())).copied()
-    }
 }
 
 /// The group `rec f(n : Nat) -> Type = ${body}`, as the term that states it and names `f` in its tail: the member every fixture defines.

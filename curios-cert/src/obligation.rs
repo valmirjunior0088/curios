@@ -16,23 +16,10 @@ use {
     super::{ByValue, Certifier, Error, Globals, Position, declared_into_prop},
     curios_analysis::{Erased, reached_as_reduced},
     curios_core::{
-        Enter, Foreign, FuncType, Global, Item, RecGroup, Reducer, Sharing, Subterm, Term, Totality,
+        Enter, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
     },
     std::collections::{BTreeMap, BTreeSet, HashMap},
 };
-
-/// Whether `group`'s calls, as this walk typed them, close to a descent on every cycle — the verdict `check_group` recorded.
-///
-/// A group this walk never checked has no verdict and does not descend: its calls were never typed here, and nothing else is a source of them, so the answer for one is the refusing direction.
-fn descends(certifier: &Certifier, group: &RecGroup) -> bool {
-    certifier.group_verdict(group) == Some(Totality::Total)
-}
-
-/// Whether the recursion of the item `group` holds, with its `members`, does not descend: the group does not, or a member encloses a group that does not. Every definition of such an item is `Unfounded`, and unfolds to nothing, whether or not its check refused it.
-pub fn group_unfounded(certifier: &Certifier, group: &RecGroup, members: usize) -> bool {
-    !descends(certifier, group)
-        || (0..members).any(|index| certifier.member_encloses_partial(group, index))
-}
 
 /// Whether a term calls a host row that diverges — partial in itself, with no name to blame.
 ///

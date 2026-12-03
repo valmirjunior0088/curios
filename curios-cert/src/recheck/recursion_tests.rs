@@ -1206,3 +1206,27 @@ fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
         "{refused:?}"
     );
 }
+
+/// A group of `x = 5` and `bad = ${bad}`, then `t`, whose type reads `x`: `Nat` where `x` unfolds, and a match stuck on it where `x` stands with no value.
+const A_GROUP_THEN_A_READER: &str = r#"
+#{node = Rec}
+let /x: #NatType = 5
+and /bad: #NatType = ${bad};
+
+let /t: #{goal = Type} match /x | 0 => #BoolType | pred + 1 => #NatType end = 7;
+"#;
+
+/// A group whose check refused reached no verdict, and the walk takes it as not known to terminate, as it takes an item it refuses before it is judged: its members stand with no value, so `x` does not unfold where `t`'s type reads it, though its own body is `5`. The control is the same group well typed, where `t` is accepted.
+#[test]
+fn a_refused_groups_members_stand_with_no_value() {
+    let refused = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "true"));
+    assert!(
+        refused
+            .iter()
+            .any(|refusal| refusal.name == Some(global("t"))),
+        "`t` was accepted over a refused group: {refused:?}"
+    );
+
+    let control = text_refusals(&fill!(A_GROUP_THEN_A_READER, bad = "6"));
+    assert_eq!(control, Vec::new());
+}

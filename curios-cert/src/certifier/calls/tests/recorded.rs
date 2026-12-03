@@ -66,19 +66,19 @@ fn a_refused_walk_takes_back_the_calls_it_recorded() {
         };
         assert!(outcome.is_err());
 
-        certifier.close_group(rec.group(), vec![false], true)
+        certifier.close_group(rec.group(), true)
     };
 
     assert_eq!(closes(true), Totality::Total);
     assert_ne!(closes(false), Totality::Total);
 }
 
-/// An arm that is no arm of its elimination records no call: `f`'s body splits on `not(true)`, and its `true` arm adds `f` at the caller's own argument to a number applied, which no rule types. The call is typed, and graded, before its neighbour is refused. The arm is one no reduction takes, the call is taken back with it, and the typed calls close to a descent. The group owes no descent, so it stands, though its turn, which reads every arm, withholds `f`. The control is the same arm under `not(false)`, where it is the arm taken and its refusal is the group's.
+/// An arm that is no arm of its elimination records no call: `f`'s body splits on `not(true)`, and its `true` arm adds `f` at the caller's own argument to a number applied, which no rule types. The call is typed, and graded, before its neighbour is refused; the arm is one no reduction takes, so the call is taken back with it, and the group's frame holds none. The control is the same arm under `not(false)`, where it is the arm taken and its refusal is the body's.
 ///
-/// Mutation-checked: with what a refused walk recorded kept, the first group's typed calls hold the call and do not close to a descent.
+/// Mutation-checked: with what a refused walk recorded kept, the frame holds the call.
 #[test]
 fn an_arm_no_reduction_takes_records_no_call() {
-    let closes = |argument: &str| {
+    let checked = |argument: &str| {
         let group = term(&fill!(
             "#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match ((c: #BoolType) => #{goal = #BoolType} match c | false => true | true => false end)(${argument}) | false => 0 | true => #NatAdd(f(n), 0(0)) end; f)",
             argument
@@ -86,20 +86,23 @@ fn an_arm_no_reduction_takes_records_no_call() {
         let Subterm::Rec(rec) = &*group else {
             unreachable!("a group is a `rec`");
         };
+        let group = rec.group();
         let mut certifier = certifier();
+        let f = certifier.fresh(Some("f"));
+        certifier.assume(&f, &group.member_type(0));
+        let local = Term::free_var(&f);
+        let member = group.iter().next().expect("the group has one member");
+        let (body, type_) = (member.body.open(&[&local]), member.type_.open(&[&local]));
+        certifier.open_group(group, &[f]);
+        certifier.begin_member(0);
 
-        (
-            infer(&mut certifier, &group).is_ok(),
-            certifier.typed_calls_closed(rec.group()),
-            certifier.group_verdict(rec.group()),
-        )
+        let outcome = check(&mut certifier, &body, &type_);
+
+        (outcome.is_ok(), certifier.calls.frames[0].calls.is_empty())
     };
 
-    assert_eq!(
-        closes("true"),
-        (true, Some(Totality::Total), Some(Totality::Unfounded))
-    );
-    assert!(!closes("false").0);
+    assert_eq!(checked("true"), (true, true));
+    assert!(!checked("false").0);
 }
 
 // A group is total only where its typed calls close to a descent and no turn withheld a member, the worse of two discoveries of one group's calls. Closed with no call typed, which closes to a descent, the group is unfounded where a turn withheld a member: that is its verdict, and it is counted among the groups that do not descend, while what its typed calls closed to is kept as it was.
@@ -117,51 +120,13 @@ fn a_group_a_turn_withheld_a_member_of_is_unfounded_whatever_its_typed_calls_clo
 
         certifier.assume(&f, &rec.group().member_type(0));
         certifier.open_group(rec.group(), &[f]);
-        let closed = certifier.close_group(rec.group(), vec![false], known);
+        let closed = certifier.close_group(rec.group(), known);
 
-        (
-            closed,
-            certifier.group_verdict(rec.group()),
-            certifier.typed_calls_closed(rec.group()),
-            certifier.partial_groups(),
-        )
+        (closed, certifier.partial_groups())
     };
 
-    assert_eq!(
-        closes(true),
-        (
-            Totality::Total,
-            Some(Totality::Total),
-            Some(Totality::Total),
-            0
-        )
-    );
-    assert_eq!(
-        closes(false),
-        (
-            Totality::Unfounded,
-            Some(Totality::Unfounded),
-            Some(Totality::Total),
-            1
-        )
-    );
-}
-
-/// A group this walk never typed is read in the refusing direction: no verdict is on record, so it does not descend, and each member reads as enclosing a group that does not, which is what the obligations read of an item whose bodies nothing typed. The control is the same group once typed, whose check files the verdict and the enclosure it found.
-#[test]
-fn a_group_this_walk_never_typed_reads_as_one_that_does_not_descend() {
-    let term = group(&split("n", "f(pred)"));
-    let Subterm::Rec(rec) = &*term else {
-        panic!("`group` states a group: {term:?}");
-    };
-    let mut certifier = certifier();
-
-    assert_eq!(certifier.group_verdict(rec.group()), None);
-    assert!(certifier.member_encloses_partial(rec.group(), 0));
-
-    assert!(infer(&mut certifier, &term).is_ok());
-    assert_eq!(certifier.group_verdict(rec.group()), Some(Totality::Total));
-    assert!(!certifier.member_encloses_partial(rec.group(), 0));
+    assert_eq!(closes(true), (Totality::Total, 0));
+    assert_eq!(closes(false), (Totality::Unfounded, 1));
 }
 
 /// A carrier's element type is typed where the match states it, so a call standing there is recorded: `f(n)` sits in the element type of a split over `id(l)`, which no reduction reads past conversion and no variable's solution types. Mutation-checked: converting the element type without typing it leaves the group with no call, and it is accepted.
@@ -280,10 +245,7 @@ fn a_stored_field_records_its_calls_whatever_its_typing_recorded() {
             .iter()
             .map(|call| (call.caller, call.callee))
             .collect::<Vec<_>>();
-        (
-            calls,
-            certifier.close_group(group, vec![false, false], true),
-        )
+        (calls, certifier.close_group(group, true))
     };
 
     let (marked, descends) = closed(true);

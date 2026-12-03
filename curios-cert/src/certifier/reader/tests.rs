@@ -4,7 +4,7 @@ use {
     crate::{test_support::*, *},
     curios_analysis::{Erased, test_support::*},
     curios_common::{Qualifier, fill},
-    curios_core::{Cost, Free, Global, InductType, Subterm, Term, Totality},
+    curios_core::{Cost, Free, Global, InductType, Subterm, Term},
 };
 
 fn certifier() -> Certifier<'static> {
@@ -104,37 +104,18 @@ fn a_reader_records_no_position() {
     assert!(certifier.take_checked().0.is_empty());
 }
 
-/// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. What its typed calls close to is a descent after the reader and none after the walk, which alone counts the group among those that do not descend, with the memos on as with them off.
+/// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. The reader counts no group, and the walk, which types it again, counts it among those that do not descend, with the memos on as with them off.
 ///
-/// Mutation-checked: with the read's typings kept past it, the walk answers from the reader's, the typed calls stand closed to a descent and no group is counted.
+/// Mutation-checked: with the read's typings kept past it, the walk answers from the reader's and no group is counted.
 #[test]
 fn a_walk_types_again_what_a_reader_typed() {
     let group = term("#{node = Rec} (let f: (n: #NatType) -> #NatType = (n: #NatType) => f(n); f)");
-    let Subterm::Rec(rec) = &*group else {
-        panic!("a group is stated: {group:?}");
-    };
 
     for mut certifier in [certifier(), Certifier::uncached(100_000, SYNTAX)] {
         assert!(certifier.read(|reader| reader.infer(&group)).is_ok());
-        assert_eq!(
-            (
-                certifier.typed_calls_closed(rec.group()),
-                certifier.partial_groups()
-            ),
-            (Some(Totality::Total), 0)
-        );
+        assert_eq!(certifier.partial_groups(), 0);
         assert!(infer(&mut certifier, &group).is_ok());
-        assert_eq!(
-            (
-                certifier.typed_calls_closed(rec.group()),
-                certifier.partial_groups()
-            ),
-            (Some(Totality::Unfounded), 1)
-        );
-        assert_eq!(
-            certifier.group_verdict(rec.group()),
-            Some(Totality::Unfounded)
-        );
+        assert_eq!(certifier.partial_groups(), 1);
     }
 }
 

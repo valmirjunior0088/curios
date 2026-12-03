@@ -4,7 +4,7 @@ use {
     crate::certifier::infer::test_support::*,
     crate::{test_support::*, *},
     curios_common::fill,
-    curios_core::{Free, Reducer, Subterm, Term, Totality},
+    curios_core::{Free, Reducer, Term},
 };
 
 /// `match v | true => Nat | false => Bool`: a type that is `Nat` exactly where `v` is `true`, which every fixture here reads a `Bool` through.
@@ -220,14 +220,12 @@ fn a_position_over_a_let_bound_partial_group_says_so() {
 /// `countdown`, descending from its argument, whose step at `pred` is `${step}`, then `${tail}`.
 const COUNTDOWN: &str = "#{node = Rec} (let countdown: (n: #NatType) -> #NatType = (n: #NatType) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => ${step} end; ${tail})";
 
-/// The verdict filed for the group `term` states, once `term` is typed in `certifier` at `Nat`.
-fn verdict_once_typed(certifier: &mut Certifier, term: &Term, group: &Term) -> Option<Totality> {
+/// Whether `term`, typed in `certifier` at `Nat`, closes no group that does not descend: what its check counts of them.
+fn descends_once_typed(certifier: &mut Certifier, term: &Term) -> bool {
+    let before = certifier.partial_groups();
     assert_eq!(infer(certifier, term), Ok(self::term("#NatType")));
-    let Subterm::Rec(block) = &**group else {
-        panic!("a group: {group:?}");
-    };
 
-    certifier.group_verdict(block.group())
+    certifier.partial_groups() == before
 }
 
 /// A call is graded on what it passes: `k` stands for the predecessor, so `countdown(k)` descends as `countdown(pred)` does.
@@ -242,25 +240,7 @@ fn a_call_through_a_let_bound_argument_is_graded_by_value() {
         tail = "countdown(3)"
     ));
 
-    assert_eq!(
-        verdict_once_typed(&mut certifier, &group, &group),
-        Some(Totality::Total)
-    );
-}
-
-/// A recursive group is read by value: its verdict is filed under the group a substituted `let` leaves, which is the group a recorded position holds and the obligations look up.
-///
-/// Mutation-checked: with the group checked as it is written, its verdict is filed under a spelling that names the binder the certifier minted for `k`.
-#[test]
-fn a_group_under_a_let_is_filed_by_value() {
-    let mut certifier = certifier();
-    let block = term("(let k: #NatType = 5; #{node = Rec} (let f: #NatType = k; f))");
-    let by_value = term("#{node = Rec} (let f: #NatType = 5; f)");
-
-    assert_eq!(
-        verdict_once_typed(&mut certifier, &block, &by_value),
-        Some(Totality::Total)
-    );
+    assert!(descends_once_typed(&mut certifier, &group));
 }
 
 /// A member of a group that stands in a term is bound in the group's tail, as a `let` binds: `countdown(3)` computes there, so a type stated over it is the type it reduces to.

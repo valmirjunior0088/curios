@@ -563,33 +563,38 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
         // **A member withheld stands for nothing in the tail**, as it does in the bodies and as a top-level member filed `Unfounded` does past its item (`documentation/design/soundness/totality-of-the-erased-program.md`): bound to its folded selection, a type of the tail that reads it unfolds a loop. It is assumed bearing the partial mark a bound member's value bears, so a position naming it encloses a group that does not descend.
         Subterm::Rec(block) => {
             let (group, tail) = (block.group(), block.tail());
-            check_group(certifier, group, None, |certifier, names, readings| {
-                let total = certifier.group_verdict(group) == Some(Totality::Total);
-                let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
-                let refs = members.iter().collect::<Vec<_>>();
-                for (index, ((name, reading), member)) in
-                    names.iter().zip(readings).zip(group.iter()).enumerate()
-                {
-                    let type_ = member.type_.open(&refs);
-                    match reading {
-                        Some(reading) => {
-                            let partial = !total || certifier.member_encloses_partial(group, index);
-                            certifier.bind(name, &type_, reading, partial);
+            check_group(
+                certifier,
+                group,
+                None,
+                |certifier, names, readings, closed| {
+                    let total = closed.totality == Totality::Total;
+                    let members = names.iter().map(Term::free_var).collect::<Vec<_>>();
+                    let refs = members.iter().collect::<Vec<_>>();
+                    for (index, ((name, reading), member)) in
+                        names.iter().zip(readings).zip(group.iter()).enumerate()
+                    {
+                        let type_ = member.type_.open(&refs);
+                        match reading {
+                            Some(reading) => {
+                                let partial = !total || closed.enclosing[index];
+                                certifier.bind(name, &type_, reading, partial);
+                            }
+                            None => certifier.assume_partial(name, &type_),
                         }
-                        None => certifier.assume_partial(name, &type_),
                     }
-                }
 
-                let type_ = infer(certifier, &tail.open(&refs))?;
+                    let type_ = infer(certifier, &tail.open(&refs))?;
 
-                // The tail's type may name the members, whose binders retract with the group's scope: it leaves the block spelling each by its folded selection, which needs nothing in scope, as the elaborator's does, and is stated by value, as a `let`'s is.
-                let folded = names
-                    .iter()
-                    .copied()
-                    .zip(group.members())
-                    .collect::<Vec<_>>();
-                Ok(certifier.by_value(&type_.substitute(&folded)))
-            })
+                    // The tail's type may name the members, whose binders retract with the group's scope: it leaves the block spelling each by its folded selection, which needs nothing in scope, as the elaborator's does, and is stated by value, as a `let`'s is.
+                    let folded = names
+                        .iter()
+                        .copied()
+                        .zip(group.members())
+                        .collect::<Vec<_>>();
+                    Ok(certifier.by_value(&type_.substitute(&folded)))
+                },
+            )
         }
 
         // A polymorphic declaration at a stated instance: its scheme, substituted. It is no call a group records, since a group's members are assumed under locals while its bodies are checked, and an instance names a declaration.

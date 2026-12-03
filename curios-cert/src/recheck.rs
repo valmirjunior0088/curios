@@ -87,11 +87,11 @@ mod variance_tests;
 
 use {
     super::{
-        Adopting, Certifier, Error, Filed, Globals, PositionVerdicts, Stated, Totals, Unvisited,
-        bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
+        Adopting, Certifier, CheckedGroup, Error, Filed, Globals, PositionVerdicts, Stated, Totals,
+        Unvisited, bytes_of, carried_marks, check_case_counts, check_definition, check_entrypoint,
         check_induct_decl, check_positions, check_rec_group, check_struct_decl, define_as_stated,
-        group_unfounded, held_digest, read_digest, state_definition, state_rec_group,
-        stated_entrypoint, stated_marks, universe_verdict, unstated_entry,
+        held_digest, read_digest, state_definition, state_rec_group, stated_entrypoint,
+        stated_marks, universe_verdict, unstated_entry,
     },
     curios_analysis::{
         Declarations, PositivityRefusal, definition_applications, group_applications,
@@ -1092,9 +1092,9 @@ pub fn verdicts_visiting<'s>(
                     .collect::<Vec<_>>();
                 let universes = rec.universe_context().clone();
 
-                let (proofs, applied) =
+                let (proofs, applied, unfounded) =
                     match check_rec_group(certifier, &members, rec.group(), &universes) {
-                        Ok(proofs) => {
+                        Ok(CheckedGroup { proofs, unfounded }) => {
                             // How each member applies its parameters, read off the group as checked, within the item's judgment: what it reads is the item's. A budget that runs out leaves the group summarizing nothing, which grades a call through it as no summary does.
                             let applied = group_applications(certifier, rec.group())
                                 .unwrap_or_else(|_| vec![Applications::default(); members.len()]);
@@ -1104,15 +1104,15 @@ pub fn verdicts_visiting<'s>(
                                     applications.insert(*name, applied.clone());
                                 }
                             }
-                            (proofs, applied)
+                            (proofs, applied, unfounded)
                         }
                         Err(error) => {
                             verdicts.push(Refusal {
                                 name: item_name,
                                 error,
                             });
-                            // The define `check_rec_group` performs on success: each export is the folded selection of the member it names, with no value where the group's recursion does not descend.
-                            let unfounded = group_unfounded(certifier, rec.group(), members.len());
+                            // A group whose check refused reached no verdict the walk could vouch for, and is taken as not known to terminate, as an item refused before it is judged is (`Totals::refused`): each export is the folded selection of the member it names, with no value.
+                            let unfounded = true;
                             for (member, (name, _)) in members.iter().enumerate() {
                                 if let Err(error) = define_as_stated(
                                     certifier,
@@ -1133,10 +1133,10 @@ pub fn verdicts_visiting<'s>(
                             (
                                 vec![false; members.len()],
                                 vec![Applications::default(); members.len()],
+                                unfounded,
                             )
                         }
                     };
-                let unfounded = group_unfounded(certifier, rec.group(), members.len());
                 let applied = members
                     .iter()
                     .map(|(name, _)| *name)
