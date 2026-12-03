@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    crate::{Context, EveryPosition, Structural, reduce, unfold_rec},
+    crate::{Context, EveryPosition, Structural, reduce_forced, unfold_rec},
     curios_analysis::held_pairs,
     curios_common::SyntaxRegistry,
     curios_core::{
@@ -422,7 +422,7 @@ impl Binders {
     }
 }
 
-/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, a stuck elimination, an operation at a type its operands state, or a local group by its tail) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`.
+/// Synthesize the type of a neutral (a `Var`/`Apply`/`Proj` spine over a variable or a metavariable, a stuck elimination, an operation at a type its operands state, or a local group by its tail) *without* validating its subterms. Returns `None` when the head is out of scope or the spine is not a typeable neutral — callers fall back conservatively. Built only from the same intrinsics `infer` uses (`Context::assumption`, `reduce_forced`, `Telescope::open`/`nth`), so there is no duplicated typing judgment to drift from `infer`: a head's type is forced as an application and a projection force it, so a recursive member's call it is reaches the type it unfolds to.
 ///
 /// A variable is read off the binders a walk opened (`opened`), then the context, then the binders the problem in hand is posed under (`binders`).
 pub fn synth_neutral(
@@ -466,7 +466,7 @@ pub fn synth_neutral(
             };
             let params = apply.params().cloned().collect::<Vec<_>>();
 
-            match &*reduce(context, head_type)? {
+            match &*reduce_forced(context, head_type)? {
                 Subterm::FuncType(FuncType { telescope, .. })
                     if telescope.len() == params.len() =>
                 {
@@ -487,7 +487,7 @@ pub fn synth_neutral(
                 return Ok(None);
             };
 
-            match (&*reduce(context, head_type)?, field) {
+            match (&*reduce_forced(context, head_type)?, field) {
                 (Subterm::TupleType(TupleType { telescope, .. }), Field::Tuple(_)) => {
                     Ok(telescope.field_type_from(head, field))
                 }
@@ -529,7 +529,7 @@ pub fn synth_neutral(
     }
 }
 
-/// Recover the parameter types of an application from the head's function type, opening each successive entry with the actual arguments (dependency). `None` when the head's type is unavailable or not a `FuncType` of matching arity — callers fall back to comparing arguments at `Term::type_ground()`.
+/// Recover the parameter types of an application from the head's function type, forced as [`synth_neutral`] forces it, opening each successive entry with the actual arguments (dependency). `None` when the head's type is unavailable or not a `FuncType` of matching arity — callers fall back to comparing arguments at `Term::type_ground()`.
 pub fn apply_param_types(
     context: &mut Context,
     binders: &Binders,
@@ -540,7 +540,7 @@ pub fn apply_param_types(
         return Ok(None);
     };
 
-    let telescope = match Term::unwrap_or_clone(reduce(context, head_type)?) {
+    let telescope = match Term::unwrap_or_clone(reduce_forced(context, head_type)?) {
         Subterm::FuncType(FuncType { telescope, .. }) if telescope.len() == arguments.len() => {
             telescope
         }

@@ -1,8 +1,9 @@
-//! The binders a walk opens beside the types it reads, each found by its name.
+//! The binders a walk opens beside the types it reads, each found by its name, and the neutrals typed off them.
 
 use {
+    crate::convert::test_support::*,
     crate::*,
-    curios_core::{Free, Term},
+    curios_core::{DefinitionKind, Free, Intrinsic, RecGroup, Term, Universes},
 };
 
 /// A name opened again is read at its innermost type while that stands, and at the one before once it is closed.
@@ -42,4 +43,53 @@ fn a_type_names_an_opened_binder_through_its_free_names() {
         Term::free_var(&Free::local(3, None)),
         Term::free_var(&Free::local(4, None)),
     ])));
+}
+
+/// A slot of a local whose type is a recursive member's call is typed as elaboration types it, the call forced to the tuple type it unfolds to: plain reduction keeps such a call folded, and the slot would read as no typeable neutral. `Pairs(1)` is `{Nat, Pairs(0)}`.
+#[test]
+fn a_slot_of_a_recursive_members_call_is_typed() {
+    let mut context = context();
+    let [n, pred, member, head, tail, x] =
+        ["n", "pred", "member", "head", "tail", "x"].map(|hint| context.fresh(Some(hint)));
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let type_ = Term::func_type([(n, nat_type.clone())], Term::type_ground());
+    let body = Term::func(
+        [(n, nat_type.clone())],
+        Term::nat_match(
+            Term::free_var(&n),
+            Term::type_ground(),
+            nat_type.clone(),
+            &pred,
+            Term::tuple_type([
+                (head, nat_type.clone()),
+                (
+                    tail,
+                    Term::apply(Term::free_var(&member), [Term::free_var(&pred)]),
+                ),
+            ]),
+        ),
+    );
+    let pairs = nominal("Pairs");
+    let group = RecGroup::closing(vec![(member, type_.clone(), body)]);
+    context.define_declaring(
+        &pairs,
+        &type_,
+        &Term::rec_proj(group, 0),
+        &DefinitionKind::Authored,
+    );
+    let mut opened = Opened::default();
+    opened.push(
+        x,
+        Term::apply(Term::instance(pairs, Universes::default()), [nat(1)]),
+    );
+
+    assert_eq!(
+        synth_neutral(
+            &mut context,
+            &Binders::default(),
+            &opened,
+            &Term::proj(Term::free_var(&x), 0),
+        ),
+        Ok(Some(nat_type)),
+    );
 }
