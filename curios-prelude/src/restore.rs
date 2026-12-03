@@ -10,31 +10,33 @@ use {
     std::{cell::LazyCell, sync::OnceLock},
 };
 
+// Every image is a `static`, never a `const`: the crate's metadata, kept beside its `rlib` and again inside it, holds a `const`'s value several times over and a `static`'s bytes once, and a workspace builds this crate once for each set of features it meets.
+//
 // From `OUT_DIR`, where the build script files them, by the names it sets for each root's place in the fold (`curios_prelude_build::image_files`).
 //
 // Two images rather than one paired file, because each is framed as a unit the cabinet keeps is: a pair would be a second framing beside the one `curios-unit` defines, and the fold that consumes these wants them separately anyway.
-const SYS_BYTES: &[u8] = include_bytes!(concat!(
+static SYS_BYTES: &[u8] = include_bytes!(concat!(
     env!("OUT_DIR"),
     "/",
     env!("CURIOS_PRELUDE_IMAGE_0")
 ));
-const STD_BYTES: &[u8] = include_bytes!(concat!(
+static STD_BYTES: &[u8] = include_bytes!(concat!(
     env!("OUT_DIR"),
     "/",
     env!("CURIOS_PRELUDE_IMAGE_1")
 ));
 
 // The blobs each image's index names, one pack beside each, as a cabinet keeps an object's packs beside its unit file.
-const SYS_PACK: &[u8] =
+static SYS_PACK: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/", env!("CURIOS_PRELUDE_PACK_0")));
-const STD_PACK: &[u8] =
+static STD_PACK: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/", env!("CURIOS_PRELUDE_PACK_1")));
 
 /// The documentation record of each root, in the fold's order: an image of its own, which nothing that compiles reads.
-const DOCUMENTATION_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/documentation.rkyv"));
+static DOCUMENTATION_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/documentation.rkyv"));
 
 /// The prelude's roots in dependency order, as the build script folded them, each by the word the build script names it by (`curios_prelude_build::prelude_roots`): `/sys` is lowered against nothing and `/std` against `/sys`, so restoring them in any other order would hand a successor a scope its own names were never resolved in.
-const ROOTS: [(&str, &[u8], &[u8]); 2] = [
+static ROOTS: [(&str, &[u8], &[u8]); 2] = [
     (env!("CURIOS_PRELUDE_ROOT_0"), SYS_BYTES, SYS_PACK),
     (env!("CURIOS_PRELUDE_ROOT_1"), STD_BYTES, STD_PACK),
 ];
