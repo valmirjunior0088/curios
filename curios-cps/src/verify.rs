@@ -14,7 +14,7 @@ use {
 };
 
 /// The names a region may use: what encloses it, with what it binds, persistent, so a region's set is its parent's with the names it adds and shares every node of it. A region nested n deep sees every function, value and continuation bound above it, so a set copied into each region would cost the square of the nesting.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct InScope<T>(Sorted<T, ()>);
 
 impl<T> Default for InScope<T> {

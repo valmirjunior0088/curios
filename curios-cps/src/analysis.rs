@@ -10,7 +10,7 @@ use {
     },
 };
 
-#[derive(Default, PartialEq)]
+#[derive(Default)]
 pub struct CallAnalysis {
     pub call_sites: BTreeMap<FunctionId, Vec<NodeId>>,
     pub call_graph: BTreeMap<FunctionId, BTreeSet<FunctionId>>,
@@ -23,7 +23,6 @@ pub struct CallAnalysis {
 }
 /// Strongly-connected components of a graph, the known-callee call graph's by default, computed at an explicit phase boundary. `SccId` is a dense index into `members`; each component lists its nodes in their order.
 pub type SccId = usize;
-#[derive(PartialEq)]
 pub struct SccAnalysis<K = FunctionId> {
     pub component_of: BTreeMap<K, SccId>,
     pub members: Vec<Vec<K>>,
@@ -245,7 +244,7 @@ pub fn analyze_calls(module: &Module) -> CallAnalysis {
 }
 
 /// The functions a body may name, each function's and each continuation's, and the values a continuation's may, read off the one walk `verify_lexical_scopes` performs rather than restated here: what a pass that forwards a function reference or a value into a body asks, known-value propagation and component specialization alone, so it is built where one of them first meets a function a call hands or a value a loop is handed, and by no other reader of the call analysis.
-#[derive(Default, PartialEq)]
+#[derive(Default)]
 pub struct Scopes {
     /// Each function's: its own `LetFun` group, every group enclosing it, and every group bound before it along the chain from the entry. Where the walk does not reach a live function, the entry is the owner-chain subset instead, which refuses more than the rule does and never less.
     pub functions: BTreeMap<FunctionId, InScope<FunctionId>>,

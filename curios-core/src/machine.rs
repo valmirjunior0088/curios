@@ -521,11 +521,6 @@ impl Machine {
     ) -> Result<Step, ReduceError> {
         host.spend(Cost::STEP)?;
 
-        #[cfg(test)]
-        if std::env::var_os("CURIOS_MACHINE_TRACE").is_some() {
-            eprintln!("eval depth={} {term:?}", self.stack.len());
-        }
-
         // A projection is the fixed point of `rec` unfolding: opening its tail yields the same term, so at a plain demand it *is* its own weak-head form, decided from the shape.
         if matches!(demand, Demand::Whnf) && term.as_rec_proj().is_some() {
             return Ok(Step::Value(term));

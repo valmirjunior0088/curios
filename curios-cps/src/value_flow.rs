@@ -449,7 +449,6 @@ enum FlowKey {
 }
 
 /// What each value of a module may be, solved over the module as it stands.
-#[derive(PartialEq)]
 pub struct ValueFlow {
     facts: BTreeMap<FlowKey, ValueFact>,
     numbering: Numbering,
