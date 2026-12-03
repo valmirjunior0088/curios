@@ -412,7 +412,7 @@ fn reduces_to_a_sort(context: &mut Context, cache: &mut Zonked, type_: &Term) ->
     sort
 }
 
-/// `term` with each local binding it names read as what the binding stands for: what a position reaches is what the certifier reads it by, which a label hides — a member of a local group stands for the group, and a `let`'s binding for whatever its value reaches. The values name no binding, each read by value where its block ended, so one substitution reads them all.
+/// `term` with each local binding it names read as what the binding stands for: what a position reaches is what the certifier reads it by, which a label hides — a member of a local group stands for the group, and a `let`'s binding for whatever its value reaches. The values name no binding the list holds, each read through the bindings of the blocks enclosing its own ([`Context::checked_labels`]), so one substitution reads them all.
 fn by_value(term: &Term, labels: &[(Free, Term)]) -> Term {
     match term.has_local_free() {
         true => term.substitute(labels),

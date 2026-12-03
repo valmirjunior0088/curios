@@ -176,6 +176,40 @@ fn a_type_holding_a_loop_it_writes_is_refused() {
     });
 }
 
+// A position naming a `let`'s binding reaches what the binding's value reaches, a local group among it: `g` applies `spin`, a member of a group bound around the `let`, which the group's block reads as its projection out of the group only where it ends, after the `let`'s, so `g`'s value is read through it. A proof or a type applying `g`, or a type over a datum `spin` computes, reaches the group as one applying `spin` does. The control's `spin` descends.
+#[test]
+fn a_position_reaches_the_local_group_a_bindings_value_applies() {
+    for position in [
+        "let p : True = match g(n) | true => True/qed() | false => True/qed() end;",
+        "let T : Type = match g(n) | true => Nat | false => Bool end;",
+        "let b = spin(n);\n            let T : Type = match b | true => Nat | false => Bool end;",
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Bool, print}
+        use /std/Bool/{True}
+        let reach(n : Nat) -> Nat =>
+            let spin(k : Nat) -> Bool => match k | 0 => true | m + 1 => spin(m) end;
+            let g = (k : Nat) => spin(k);
+            ${position}
+            n;
+        print(Nat/to_str(reach(0)))
+        "#,
+                position = position
+            ),
+            b"0",
+        )
+        .refused(&[("| m + 1 => spin(m) end", "| m + 1 => spin(k) end")])
+        .by_elaborator_in("/reach", |error| {
+            matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+        })
+        .by_certifier_in("/reach", |error| {
+            matches!(error, curios_cert::Error::NotTotal { .. })
+        });
+    }
+}
+
 // Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. The declared result is a proposition, which obliges the group to descend, and an engine crediting `n - 1` as strictly smaller would certify a recursion that does not terminate, and `False` follows, erasure deleting the proof. The elaborator refuses through the reach obligation and the certifier through its own local gate: two rules, two crates, one program. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
 #[test]
 fn saturating_subtraction_is_not_descent() {

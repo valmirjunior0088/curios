@@ -333,12 +333,20 @@ impl<'s> Context<'s> {
     }
 
     /// Each binding recorded since `mark`, with what it stands for: what a term recorded since `mark` names by a label is read as.
+    ///
+    /// Each value is read through the bindings recorded after it, which are those of the blocks enclosing its own: a value names no binding of its own block, each read where the block ended, but may name one of a block that encloses it and ended after it, as a `let` in a local group's tail names a member the group's block reads as its projection out of the group only where it ends. Read so, the values name no binding, and one substitution reads a term through them all.
     pub(crate) fn checked_labels(&self, mark: usize) -> Vec<(Free, Term)> {
-        self.underway
-            .checked
-            .labels_since(mark)
-            .map(|(_, label, value)| (*label, value.clone()))
-            .collect()
+        let recorded = self.underway.checked.labels_since(mark).collect::<Vec<_>>();
+        let mut read = Vec::<(Free, Term)>::with_capacity(recorded.len());
+        for (_, label, value) in recorded.into_iter().rev() {
+            let value = match value.has_local_free() {
+                true => value.substitute(&read),
+                false => value.clone(),
+            };
+            read.push((*label, value));
+        }
+
+        read
     }
 
     /// Begin a unit's items: the declarations they make, which place each of its names, and the names of those its walk is to decide, none finished yet; every other declaration of the unit is a baseline's, and finished. No lemma of the unit is on offer until its walk says so ([`Context::offer_lemmas`]).
