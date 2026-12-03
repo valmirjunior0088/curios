@@ -15,9 +15,9 @@ use {
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail, fail_after, fail_from, is_blank, look_ahead,
-        many0, many1, mark, memoize, not_ahead, preceded_by_space, pure, sep_by0_trailing, shown,
-        spanned, take_eof, take_exact, take_n, take_while, unseen,
+        Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, many1,
+        mark, memoize, not_ahead, preceded_by_space, pure, sep_by0_trailing, shown, spanned,
+        take_eof, take_exact, take_n, take_while, unseen,
     },
     std::iter,
 };
@@ -27,32 +27,6 @@ const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
     "a definition with parameters states its result before its body",
     "write `let double(n: Nat) -> Nat => …`",
 ];
-
-/// What refuses a lambda written with a bare parameter.
-pub const LAMBDA_TAKES_PARENTHESES: &[&str] = &[
-    "a lambda's parameters are written in parentheses",
-    "write `(x) => x + 1`",
-];
-
-/// `refusal` where `literal` stands, and nothing where it does not: the literal is consumed, so the refusal is past the choice point and outranks the token the form around it wanted there, with its caret on the literal.
-pub fn refusing<'a>(
-    literal: &'static str,
-    refusal: &'static [&'static str],
-) -> impl Parser<'a, ()> {
-    move |state: ParserState<'a>| {
-        look_ahead(take_exact(literal))
-            .map(|()| true)
-            .or(pure(false))
-            .flat_map(move |stands| match stands {
-                true => mark()
-                    .and_drop(take_exact(literal))
-                    .flat_map(move |start| fail_from(&start, refusal))
-                    .boxed(),
-                false => pure(()).boxed(),
-            })
-            .parse(state)
-    }
-}
 
 // A plain-label binding with a mandatory type: a member of a local group after the first, whose name binds.
 pub fn parse_binding<'a, D: Grammar>(
@@ -79,7 +53,6 @@ fn parse_let_group<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetGrou
                     signature,
                 })
         }))
-        .and_drop(refusing("=>", LAMBDA_TAKES_PARENTHESES))
         .and_drop(parse_terminator("a `let`"))
         .and_drop(parse_whitespace)
         .map(|(first, rest)| LetGroup {
@@ -334,10 +307,7 @@ pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix
             .and_keep(sep_by0_trailing(parse_apply_argument, || {
                 parse_literal(",")
             }))
-            // A bare parameter and its arrow are a term and then no closer, so the list's own `)` would be the complaint.
-            .and_drop(commit(
-                refusing("=>", LAMBDA_TAKES_PARENTHESES).and_keep(parse_literal(")")),
-            ))
+            .and_drop(commit(parse_literal(")")))
             .map(Suffix::Apply))
         // A postfix `!` — but not the `!=` operator, whose `!` would otherwise be eaten here as a bang, stranding the `=`.
         .or(take_exact("!")
@@ -612,7 +582,6 @@ const TERMS_SIDE_BY_SIDE: &[&str] = &[
 //
 // **What is left alone.** A term on a later line is a sequence, which the enclosing form words: the `;` an item owes, a program's end. `and` follows a term and begins none where it opens the next member of a `let` group, and is a contextual word the name reader would take. A `/` opening an absolute path is what a missing `end` looks like, which the enclosing form names as [`refuse_asymmetric_operator`] leaves it to. A `(` never reaches here, being a call's own list wherever it stands, and a sign glued to a literal is that probe's too.
 //
-// **A word another language reserves is named.** `if c then a` and `return x` are two terms side by side to the grammar, and their author wrote neither a call nor an operator: where the word that ends the first term or begins the second is one another language reserves, a line says what Curios writes in its place ([`written_instead_of`]).
 fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A zero-width span: the term's own parser has consumed the whitespace after it, so the probe stands where the next token begins and reads back what was skipped.
     spanned(pure(()))
@@ -645,29 +614,6 @@ fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
                 return pure(()).boxed();
             }
 
-            let first = before.trim_end_matches(is_blank);
-            let ending = first
-                .chars()
-                .rev()
-                .take_while(|char| is_identifier_char(*char))
-                .map(char::len_utf8)
-                .sum::<usize>();
-            // The word that ends the first term stands where the first ends, and the one that begins the second where the second begins.
-            let ends_first = here.start - skipped.len() - ending;
-            let foreign = [
-                (&first[first.len() - ending..], ends_first),
-                (&rest[..word_length], here.start),
-            ]
-            .into_iter()
-            .find_map(|(word, at)| written_instead_of(word).map(|form| (word, form, at)));
-            // A word another language reserves is the whole of what the author meant by it, so it is said alone, where it is written.
-            if let Some((word, form, at)) = foreign {
-                let mut placed = here.clone();
-                placed.start = at;
-                placed.end = at;
-                let refusal = vec![format!("`{word}` is no keyword of Curios: {form}")];
-                return commit(fail_after(&placed, refusal)).boxed();
-            }
             let refusal = TERMS_SIDE_BY_SIDE
                 .iter()
                 .map(|fact| fact.to_string())
@@ -678,32 +624,6 @@ fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
                 .boxed()
         })
         .parse(state)
-}
-
-/// What Curios writes where another language writes `word`, for a word one reserves and Curios does not; `None` for every other.
-///
-/// **A note, and no verdict.** It is read where a refusal already stands and adds a line to it. Each of these words is a name like any other, so a program that declares a function under one and calls it compiles as it did.
-fn written_instead_of(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "if" | "then" | "else" => {
-            "a choice is a `match` on its condition, `match c | true => a | false => b end`"
-        }
-        "return" => "a function's body is its result, and nothing returns it",
-        "fn" | "def" | "fun" | "function" => {
-            "a function is declared with `let`, as in `let double(n: Nat) -> Nat => n + n;`"
-        }
-        "var" | "const" => {
-            "a name is bound once, with `let name = value;`, and is never assigned again"
-        }
-        "type" | "enum" | "data" | "class" => {
-            "a type is declared with `struct` or `induct`, and named with `let Name: Type = …;`"
-        }
-        "import" => "a module's names are brought into scope with `use /path/{name}`",
-        "for" | "while" => {
-            "a loop is a recursive function, `match n | 0 => … | k + 1 => … f(k) … end` in the body of `f`"
-        }
-        _ => return None,
-    })
 }
 
 pub fn parse_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {

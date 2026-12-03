@@ -219,10 +219,7 @@ fn use_brace_group_empty() {
 #[test]
 fn an_unclosed_use_group_is_reported_as_a_missing_brace() {
     let error = "use /std/{Nat;".parse::<Module>().unwrap_err().format();
-    assert!(
-        error.contains("expected: `}`") && !error.contains("bare `use path;`"),
-        "unexpected error: {error}"
-    );
+    assert!(error.contains("expected: `}`"), "unexpected error: {error}");
 }
 
 #[test]
@@ -265,11 +262,8 @@ fn a_malformed_item_is_reported_by_the_head_it_names() {
     for (source, expected) in [
         ("pub let a : /std/Nat -> 1;", "expected: `=`"),
         ("satisfy => /std/Equal { }", "expected: an identifier"),
-        // The `use` arm names the rule rather than the token that introduces a group.
-        (
-            "use /std/Nat, /std/Bool;",
-            "a `use` imports through a group",
-        ),
+        // The `use` arm names the token its group begins with, where the path ends.
+        ("use /std/Nat, /std/Bool;", "expected: `/`"),
     ] {
         let report = source.parse::<Module>().unwrap_err().format();
         assert!(

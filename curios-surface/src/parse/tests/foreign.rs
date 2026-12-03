@@ -134,11 +134,6 @@ fn top_foreign_refuses_a_single_result_in_braces() {
 fn top_foreign_refuses_a_result_as_the_form_it_began() {
     for (source, expected, caret) in [
         (
-            "foreign m(Nat) -> ();",
-            "`()` is the unit value, and a result is a type\n│  a row that answers nothing is written `-> {}`",
-            "                  ^^",
-        ),
-        (
             "foreign m(Nat) -> (Nat) -> Nat;",
             "expected: a wire result\n│  a wire type, a braced list of labelled wire types, `{}` for none, or `Never`",
             "                  ^",

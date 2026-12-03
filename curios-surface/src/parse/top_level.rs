@@ -1,13 +1,13 @@
 use {
     super::{
         CONCEPT_FIELD_TAKES_NO_IMPLICIT, Grammar, HIDDEN_FIELD_IS_NAMED, IMPLICIT_MEMBER_IS_NAMED,
-        INDEX_TAKES_NO_MARK, LAMBDA_TAKES_PARENTHESES, PAYLOAD_TAKES_NO_USE,
-        STRUCT_FIELD_TAKES_NO_USE, members, name_from_segments, parse_apply_argument,
-        parse_bound_word, parse_field_equals, parse_field_member, parse_func_pattern_param,
-        parse_func_sugar_param, parse_func_type_param, parse_identifier, parse_keyword,
-        parse_keyword_at, parse_let_signature, parse_literal, parse_mark, parse_name,
-        parse_named_premise, parse_prop, parse_terminator, parse_type, parse_word_raw,
-        parse_written_word, raised, refusing, trimmed,
+        INDEX_TAKES_NO_MARK, PAYLOAD_TAKES_NO_USE, STRUCT_FIELD_TAKES_NO_USE, members,
+        name_from_segments, parse_apply_argument, parse_bound_word, parse_field_equals,
+        parse_field_member, parse_func_pattern_param, parse_func_sugar_param,
+        parse_func_type_param, parse_identifier, parse_keyword, parse_keyword_at,
+        parse_let_signature, parse_literal, parse_mark, parse_name, parse_named_premise,
+        parse_prop, parse_terminator, parse_type, parse_word_raw, parse_written_word, raised,
+        trimmed,
     },
     crate::{
         CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
@@ -187,9 +187,7 @@ pub fn parse_top_let<'a>(doc: Option<Doc>, vis_pub: bool) -> impl Parser<'a, Top
                     })
                     // Committed for the body's reason: a first member read to the end of its body is a declaration and nothing else, the local reading being the same text failing the same way, so the `;` it owes is the item's own to report and the loop recovers past it.
                     .and_drop(commit(
-                        refusing("=>", LAMBDA_TAKES_PARENTHESES)
-                            .and_keep(parse_terminator("a `let`"))
-                            .and_drop(parse_whitespace),
+                        parse_terminator("a `let`").and_drop(parse_whitespace),
                     )),
                 )
                 .map(move |rest| (first, rest))
@@ -242,12 +240,6 @@ fn wire_result_expected() -> Vec<String> {
         format!("a wire type, a braced list of labelled wire types, `{{}}` for none, or `{NEVER}`"),
     ]
 }
-
-/// What refuses `()` where a result stands.
-const WIRE_RESULT_IS_A_TYPE: &[&str] = &[
-    "`()` is the unit value, and a result is a type",
-    "a row that answers nothing is written `-> {}`",
-];
 
 // A `List` or `Option` element type — the wire grammar minus `List` and `Option` themselves. Splitting it out of `parse_wire_type` is what makes `List(List(T))` and `Option(List(T))` unwritable: codegen forces and embeds exactly one level at the host boundary, so a second one would silently hand the host rope structs instead of flat arrays.
 fn parse_wire_leaf<'a>(state: ParserState<'a>) -> Parsed<'a, WireLeaf> {
@@ -383,7 +375,6 @@ fn wire_fields<'a>(start: &Mark, fields: Vec<WireField>) -> Boxed<'a, WireResult
 fn parse_wire_return<'a>(state: ParserState<'a>) -> Parsed<'a, WireReturn> {
     parse_wire_record
         .map(WireReturn::Answers)
-        .or(refuse_wire_unit_value)
         .or(parse_wire_word)
         .or(commit(fail(wire_result_expected())))
         .parse(state)
@@ -400,15 +391,6 @@ fn parse_wire_record<'a>(state: ParserState<'a>) -> Parsed<'a, WireResults> {
                 .flat_map(|(start, fields)| wire_fields(&start, fields))
                 .and_drop(parse_literal("}")),
         ))
-        .parse(state)
-}
-
-// `()` where a result stands: the unit value, which never stands here. Refused by name, since `{}` is what its writer meant.
-fn refuse_wire_unit_value<'a>(state: ParserState<'a>) -> Parsed<'a, WireReturn> {
-    mark()
-        .and_drop(parse_literal("("))
-        .and_drop(take_exact(")"))
-        .flat_map(|start| commit(fail_from(&start, WIRE_RESULT_IS_A_TYPE)))
         .parse(state)
 }
 
@@ -547,13 +529,6 @@ pub fn parse_use_group<'a>(state: ParserState<'a>) -> Parsed<'a, UseGroup> {
         .or(take_exact("/")
             .and_keep(parse_literal("*"))
             .map(|()| UseGroup::Glob))
-        // The path is read, so what stands here is a group or a mistake — `use` is reserved and begins no term, and the arm that dispatched it has already committed. Left to the alternatives above, a bare `use /std/Nat;` would ask for the `/` that introduces a group and never say a group was what it wanted.
-        .or(commit(fail(&[
-            "a `use` imports through a group, and there is no bare `use path;` form",
-            "write `use /std/{Nat}` for one name",
-            "`use /std/{Nat, Bool}` for several",
-            "or `use /std/*` for the exported surface",
-        ])))
         .parse(state)
 }
 

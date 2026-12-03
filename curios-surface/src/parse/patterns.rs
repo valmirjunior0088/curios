@@ -267,43 +267,17 @@ fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Patt
         .parse(state)
 }
 
-/// What refuses an alternative written inside a pattern.
-const ALTERNATIVES_STAND_AT_THE_TOP: &[&str] = &[
-    "alternatives stand at the top of an arm, each a whole pattern",
-    "write `some('a') | some('b')`, not `some('a' | 'b')`",
-];
-
-// A pattern written inside another — a constructor's payload, a tuple's or a struct's field, a parenthesized group. An alternative stands at the top of an arm alone, so a bar after one is refused by name, where it stands, rather than left for the enclosing form to report as the token it did not expect; `||` is no bar and is left to it.
-fn parse_inner_match_pattern<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, MatchPattern<D>> {
-    parse_match_pattern::<D>
-        .and_drop(
-            look_ahead(parse_literal("|").and_drop(not_ahead("|")))
-                .map(|_| true)
-                .or(pure(false))
-                .flat_map(|alternative| match alternative {
-                    true => parse_whitespace
-                        .and_keep(mark)
-                        .flat_map(|start| commit(fail_from(&start, ALTERNATIVES_STAND_AT_THE_TOP)))
-                        .boxed(),
-                    false => pure(()).boxed(),
-                }),
-        )
-        .parse(state)
-}
-
 // A match-arm field: `label = pattern` or a bare positional pattern — the `MatchPattern` counterpart of `parse_pattern_field`.
 pub fn parse_match_pattern_field<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPatternField<D>> {
     parse_pattern_field_prefix
-        .and(parse_inner_match_pattern::<D>)
+        .and(parse_match_pattern::<D>)
         .map(|(label, value)| MatchPatternField {
             label: Some(label),
             value,
         })
-        .or(parse_inner_match_pattern::<D>.map(|value| MatchPatternField { label: None, value }))
+        .or(parse_match_pattern::<D>.map(|value| MatchPatternField { label: None, value }))
         .parse(state)
 }
 
@@ -320,7 +294,7 @@ pub fn parse_tuple_match_pattern<'a, D: Grammar>(
         .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
         .or(parse_literal("(")
             .and_keep(parse_pattern_field_prefix)
-            .and(parse_inner_match_pattern::<D>)
+            .and(parse_match_pattern::<D>)
             .map(|(label, value)| {
                 vec![MatchPatternField {
                     label: Some(label),
@@ -365,7 +339,7 @@ pub fn parse_ctor_arg<'a, D: Grammar>(
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
             Plicity::Witness => commit(fail_from(&start, PATTERN_TAKES_NO_USE)).boxed(),
-            Plicity::Explicit | Plicity::Implicit => parse_inner_match_pattern::<D>
+            Plicity::Explicit | Plicity::Implicit => parse_match_pattern::<D>
                 .map(move |pattern| (plicity, pattern))
                 .boxed(),
         })
@@ -576,9 +550,9 @@ fn parse_run<'a, D: Grammar>(open: &'static str) -> impl Parser<'a, Elements<D>>
 
 // A nonempty run's entries: its elements, then its rest where it is open, and one trailing comma.
 fn parse_run_entries<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Elements<D>> {
-    parse_inner_match_pattern::<D>
+    parse_match_pattern::<D>
         .and(many0(|| {
-            parse_literal(",").and_keep(parse_inner_match_pattern::<D>)
+            parse_literal(",").and_keep(parse_match_pattern::<D>)
         }))
         .and(
             parse_literal(",")
@@ -635,7 +609,7 @@ fn parse_match_pattern_inner<'a, D: Grammar>(
         .or(parse_list_match_pattern::<D>)
         .or(parse_tuple_match_pattern::<D>)
         .or(parse_literal("(")
-            .and_keep(parse_inner_match_pattern::<D>)
+            .and_keep(parse_match_pattern::<D>)
             .and_drop(parse_literal(")")))
         .or(refuse_misread_successor::<D>)
         .or(parse_decorated_binder::<D>.map(MatchPattern::Binder))

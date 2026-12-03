@@ -72,14 +72,6 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
             "let double(n : Nat) = n + n;\ndouble(1)",
             "a definition with parameters states its result",
         ),
-        (
-            "List/map(xs, x => x + 1)",
-            "a lambda's parameters are written in parentheses",
-        ),
-        (
-            "let f = x => x + 1; f(1)",
-            "a lambda's parameters are written in parentheses",
-        ),
         // Written in parentheses, a parameter that is no pattern is refused as what it is, where it stands.
         (
             "let f = ((1)) => 1; f(1)",
@@ -98,10 +90,6 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
             "induct Color : Type | red | green end\n0",
             "a constructor is declared with its payload list",
         ),
-        (
-            "match n { 0 => 1, _ => 2 }",
-            "a `match` writes its arms after bars",
-        ),
     ] {
         let report = refusal(source);
         assert!(report.contains(said), "{source:?} reported {report}");
@@ -119,51 +107,6 @@ fn a_match_on_a_structure_literal_is_still_a_match() {
             panic!("{source:?} stopped parsing: {}", error.format());
         }
     }
-}
-
-/// A word another language reserves, standing in the refusal of two terms, is named with what Curios writes in its place, whether it ends the first term or begins the second, and is the whole of the refusal: the lines on calls and operators say nothing its author meant, and the caret stands on the word. Each is a name like any other: a function declared under one and called compiles as it did.
-#[test]
-fn a_word_another_language_reserves_is_named_with_the_form_written_instead() {
-    let leading = [
-        "if", "return", "fn", "def", "fun", "function", "var", "const", "type", "enum", "data",
-        "class", "import", "for", "while",
-    ];
-    let trailing = ["then", "else"];
-    let written = leading
-        .iter()
-        .map(|word| (word, format!("let f(n : Nat) -> Nat => {word} n;\nf(1)")))
-        .chain(
-            trailing
-                .iter()
-                .map(|word| (word, format!("let f(n : Nat) -> Nat => n {word} 1;\nf(1)"))),
-        );
-    for (word, source) in written {
-        let error = source.parse::<Entrypoint>().unwrap_err();
-        let report = error.format();
-        let column = source
-            .find(&format!("{word} "))
-            .expect("the word is written")
-            + 1;
-        assert!(
-            report.contains(&format!("`{word}` is no keyword of Curios"))
-                && !report.contains("two terms stand side by side"),
-            "{source:?} reported {report}"
-        );
-        assert_eq!(
-            error.report().span().expect("located").line_column(),
-            (1, column),
-            "{source:?} reported {report}"
-        );
-
-        let declared = format!("let {word}(n : Nat) -> Nat => n;\n{word}(1)");
-        if let Err(error) = declared.parse::<Entrypoint>() {
-            panic!("{declared:?} stopped parsing: {}", error.format());
-        }
-    }
-
-    // A refusal that names no such word says nothing of one.
-    let plain = refusal("let three : Nat = add 1 2;\nthree");
-    assert!(!plain.contains("is no keyword of Curios"), "{plain}");
 }
 
 /// A literal missed names the token standing in its place whole: a word to its end, and punctuation up to the next blank or word, where the literal's own length would cut a word to a letter that names nothing.

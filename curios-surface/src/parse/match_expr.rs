@@ -1,7 +1,7 @@
 use {
     super::{
         Grammar, members, parse_func_pattern_param, parse_infix_expr, parse_keyword, parse_literal,
-        parse_match_pattern, parse_name, trimmed, with_span,
+        parse_match_pattern, trimmed, with_span,
     },
     crate::{
         Alternative, Func, Guard, HeadlessArm, HeadlessMatch, Match, MatrixArm, Subterm, Term,
@@ -28,41 +28,9 @@ pub fn parse_func<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>>
         .parse(state)
 }
 
-/// What refuses a `match` whose arms are written in braces.
-const MATCH_TAKES_BARS: &[&str] = &[
-    "a `match` writes its arms after bars and closes with `end`, with no braces",
-    "write `match n | 0 => … | _ => … end`",
-];
-
-// A `match` written as another language writes it, `match n { 0 => …, _ => … }`, reads as a scrutinee that is a structure literal, which commits at its brace and reports the `}` it wanted at the first arrow. Probed before the scrutinee: a name, a brace, a pattern that opens with no parenthesis and an arrow are no literal's beginning — an entry is a term, and a lambda's parameters are parenthesized — so the refusal is exact, and stands at the brace.
-//
-// A refusal the pattern grammar commits to stays in the probe: where the scrutinee is a structure literal, what stands in its braces is a term, `match Wrap { Option/some(7) } | …`, which no pattern's rule judges.
-fn refuse_braced_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    look_ahead(
-        parse_name
-            .and_drop(parse_literal("{"))
-            .and_drop(not_ahead("("))
-            .and_drop(uncommit(parse_match_pattern::<D>))
-            .and_drop(take_exact("=>")),
-    )
-    .map(|_| true)
-    .or(pure(false))
-    .flat_map(|braced| match braced {
-        true => parse_name
-            .and_keep(mark)
-            .and_drop(take_exact("{"))
-            .flat_map(|start| commit(fail_from(&start, MATCH_TAKES_BARS)))
-            .boxed(),
-        false => pure(()).boxed(),
-    })
-    .parse(state)
-}
-
 // The head of a `match` past its keyword. It cannot run into the arms because `|` is not an infix operator (`parse_infix_symbol` has `||` but no bare `|`), so the head always terminates at the first `|`.
 fn parse_match_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    refuse_braced_match::<D>
-        .and_keep(parse_term::<D>)
-        .parse(state)
+    parse_term::<D>(state)
 }
 
 // One of an arm's alternatives: a pattern, beside where it is written.

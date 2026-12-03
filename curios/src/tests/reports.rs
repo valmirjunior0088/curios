@@ -278,12 +278,6 @@ fn each_refusal_kind_reads_as_its_reader_wrote_at_its_place() {
             "no witness\n│  wanted: `/std/ops/Monad/Lift(Io, Option)`\n│  needed to return an `Io` action where this `Option` region's is expected\n",
             "│  2 │ let wrap() -> Option(Nat) => Io/pure(1);\n│    │                              ^^^^^^^^^^",
         ),
-        // A word another language reserves.
-        (
-            "use /std/{Nat}\nlet big(n: Nat) -> Nat => if n > 10 then 1 else 0;\n/std/print(\"\")\n",
-            "syntax error\n│  `if` is no keyword of Curios: a choice is a `match` on its condition, `match c | true => a | false => b end`\n",
-            "│  2 │ let big(n: Nat) -> Nat => if n > 10 then 1 else 0;\n│    │                           ^",
-        ),
         // A run between single quotes.
         (
             "use /std/{Str}\nlet s: Str = 'hello';\n/std/print(s)\n",

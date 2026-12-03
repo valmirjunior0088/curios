@@ -488,23 +488,6 @@ fn an_arm_writes_each_alternative_after_a_bar() {
     assert_eq!(matched.arms[1].alternatives.len(), 1);
 }
 
-/// A pattern holds no alternatives: a bar inside one is refused by name where it stands, in each place a pattern nests, rather than reported as the token the enclosing form did not expect.
-#[test]
-fn an_alternative_inside_a_pattern_is_refused_by_name() {
-    for source in [
-        "match o | some(0 | 1) => 1 | _ => 0 end",
-        "match p | (0 | 1, x) => x | _ => 0 end",
-        "match p | Point { x = 0 | 1, y } => y | _ => 0 end",
-        "match o | (some(0) | none()) => 1 | _ => 0 end",
-    ] {
-        let report = source.parse::<Term>().unwrap_err().format();
-        assert!(
-            report.contains("alternatives stand at the top of an arm"),
-            "{source:?} reported {report}"
-        );
-    }
-}
-
 #[test]
 fn an_arm_of_alternatives_round_trips() {
     for source in [
