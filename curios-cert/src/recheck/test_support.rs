@@ -333,6 +333,7 @@ pub fn doctored(
                     .applications(name)
                     .cloned()
                     .unwrap_or_default(),
+                obtains: certification.obtains(name).cloned(),
                 reads: certification
                     .reads(name)
                     .cloned()

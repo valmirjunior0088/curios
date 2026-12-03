@@ -271,7 +271,7 @@ fn certified(
 
     // The root is the module the certifier stated, so every mark it carries is the walk's own.
     let stated = match rechecked {
-        Rechecked::Accepted(stated) => stated,
+        Rechecked::Accepted(stated) => *stated,
         Rechecked::Refused(verdicts) => {
             let verdict = &verdicts[0];
             // The name, not only the error: a `curios_cert::Error` renders terms and sorts and never the top-level item it came from, so without this the one diagnostic this build exists to produce points nowhere in a prelude of a thousand items.

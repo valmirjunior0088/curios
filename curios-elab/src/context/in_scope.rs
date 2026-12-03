@@ -7,7 +7,7 @@
 use {
     curios_common::Qualifier,
     curios_core::{
-        Applications, FuncType, Global, ParameterField, RecGroup, Subterm, Term, Totality,
+        Applications, FuncType, Global, Obtains, ParameterField, RecGroup, Subterm, Term, Totality,
         UniverseContext, Variance,
     },
 };
@@ -30,6 +30,8 @@ pub struct Defined<'a> {
     pub totality: Totality,
     /// How it applies its parameters, where its publication filed that ([`crate::Classified::applications`]).
     pub applications: Option<&'a Applications>,
+    /// What applying it is, where its publication filed that ([`crate::Classified::obtains`]).
+    pub obtains: Option<&'a Obtains>,
     /// The vector its publication filed, empty where it filed none ([`crate::Vectors::variances`]).
     pub variances: &'a [Variance],
     /// The vector of each field of its value its publication filed, empty where it filed none ([`crate::Vectors::field_variances`]).

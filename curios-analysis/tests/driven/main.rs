@@ -10,6 +10,7 @@ mod test_support;
 
 mod classification;
 mod forcing;
+mod obtained;
 mod positivity;
 mod reduced;
 mod walk;

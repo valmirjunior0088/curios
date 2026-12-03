@@ -22,8 +22,8 @@ use {
     super::Error,
     crate::Filed,
     curios_core::{
-        Applications, Definitions, Global, InductDecl, InductParts, Item, Place, Places, Polarity,
-        StructDecl, Term, Totality, UniverseContext, Universes, Variance,
+        Applications, Definitions, Global, InductDecl, InductParts, Item, Obtains, Place, Places,
+        Polarity, StructDecl, Term, Totality, UniverseContext, Universes, Variance,
     },
     std::collections::{BTreeMap, HashMap, HashSet},
 };
@@ -306,6 +306,11 @@ impl<'s> Globals<'s> {
         self.holding(name).and_then(|unit| unit.applications(name))
     }
 
+    /// What applying the definition `name` is, as the record of the unit holding it files it.
+    pub(crate) fn obtains(&self, name: &Global) -> Option<&'s Obtains> {
+        self.holding(name).and_then(|unit| unit.obtains(name))
+    }
+
     /// The variance vector the record of the unit holding the registry entry `name` files for it.
     pub(crate) fn variances(&self, name: &Global) -> Option<&'s [Variance]> {
         self.holding(name).and_then(|unit| unit.variances(name))
@@ -377,6 +382,8 @@ pub struct Environment<'s> {
     variances: BTreeMap<Global, Vec<Variance>>,
     /// How each definition the walk judged or took applies its parameters, where it applies one every use of which is seen: what a later judgment grades a call in a callback the definition is handed by.
     applications: BTreeMap<Global, Applications>,
+    /// What applying each definition the walk accepted or took is: what a later proof reads a call of it by.
+    obtains: BTreeMap<Global, Obtains>,
 }
 
 impl<'s> Environment<'s> {
@@ -544,6 +551,22 @@ impl<'s> Environment<'s> {
                     .and_then(|baseline| baseline.applications(name))
             })
             .or_else(|| self.scope.and_then(|scope| scope.applications(name)))
+    }
+
+    /// File what applying the definition `name` is: what the walk in progress concluded of it, or took, read from then on by every proof that calls it.
+    pub fn file_obtains(&mut self, name: &Global, obtains: Obtains) {
+        self.obtains.insert(*name, obtains);
+    }
+
+    /// What applying the definition `name` is, by what this walk filed for it, the baseline's record where this walk has passed it, or the record of its unit in scope.
+    pub fn obtains(&self, name: &Global) -> Option<&Obtains> {
+        self.obtains
+            .get(name)
+            .or_else(|| {
+                self.passed_vectors(name)
+                    .and_then(|baseline| baseline.obtains(name))
+            })
+            .or_else(|| self.scope.and_then(|scope| scope.obtains(name)))
     }
 
     /// File `vector` as the polarity vector of the registry entry under `name`: what the walk in progress computed for it, or adopted, written as it accepts the entry and read from then on by every judgment that composes through the family.

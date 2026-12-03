@@ -1,0 +1,159 @@
+//! Where a proof obtains a proposition from what is no value, through a real certifier: whether a total term is known to inhabit a type, what a proof's summary says it obtains a proposition from, and how the reading takes a head rooted at a local by what the checker found it to be.
+
+use {
+    super::test_support::*,
+    curios_analysis::{
+        FromNoValue, LocalHead, Obtaining, definition_obtains, known_inhabited,
+        obtained_from_no_value,
+    },
+    curios_cert::{Certifier, test_support::*},
+    curios_core::{Free, Func, Subterm, Term},
+};
+
+/// A family with no case, one holding a natural, one whose only case needs one of itself, a proposition with no case and one with a case, a family at an index, and one holding a value of the family with no case.
+const DECLARATIONS: &str = r#"
+induct /Empty: pub Type
+end
+
+induct /Box: pub Type
+| box(n: #NatType)
+end
+
+induct /W: pub Type
+| sup(w: #{node = InductType} /W())
+end
+
+induct /False: pub Prop
+end
+
+induct /True: pub Prop
+| qed()
+end
+
+induct /Zero: (n: #NatType) -> pub Type
+| zero(): (0)
+end
+
+induct /Hold: pub Type
+| hold(e: #{node = InductType} /Empty())
+end
+"#;
+
+fn over_declarations() -> Certifier<'static> {
+    let mut certifier = certifier();
+    declared(&mut certifier, DECLARATIONS);
+    certifier
+}
+
+/// Whether a total term is known to inhabit the type `text` writes.
+fn inhabited(text: &str) -> bool {
+    known_inhabited(&mut over_declarations(), &term(text))
+        .expect("the reading is within its budget")
+}
+
+// A natural, a box of one, and a function answering one are built by a total term; a family with no case, a family whose one case needs one of itself, a proposition, and a family at an index are not known to be, so a function answering one is no value where no checker judged it.
+#[test]
+fn a_total_term_is_known_to_inhabit_a_type_only_through_a_case_it_builds_from_such_types() {
+    assert!(inhabited("#NatType"));
+    assert!(inhabited("#{node = InductType} /Box()"));
+    assert!(inhabited("(n: #NatType) -> #{node = InductType} /Box()"));
+    assert!(!inhabited("#{node = InductType} /Empty()"));
+    assert!(!inhabited("(n: #NatType) -> #{node = InductType} /Empty()"));
+    assert!(!inhabited("#{node = InductType} /W()"));
+    assert!(!inhabited("#{node = InductType} /False()"));
+    assert!(!inhabited("#{node = InductType} /Zero()(0)"));
+}
+
+// A proof that takes its first parameter apart obtains `False` from it, and one it only holds is obtained from by nothing: a caller handing the first what is no value is refused, and one handing the second is not.
+#[test]
+fn a_proof_obtains_from_a_parameter_it_takes_apart_and_not_from_one_it_holds() {
+    let body = term(
+        "(e: #{node = InductType} /Empty(), n: #NatType) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match e end",
+    );
+
+    assert_eq!(
+        definition_obtains(&mut over_declarations(), &body)
+            .expect("the reading is within its budget"),
+        [true, false]
+    );
+}
+
+/// The proof the lambda `text` writes opens to, its one parameter a local `f` the checker read as `head` where it recorded the proof.
+fn read_with(text: &str, head: Option<LocalHead>) -> (Free, Option<FromNoValue>) {
+    let lambda = term(text);
+    let Subterm::Func(Func { telescope, .. }) = &*lambda else {
+        panic!("the fixture writes a lambda");
+    };
+    let f = Free::local(1_000_000, Some("f"));
+    let mut cursor = telescope.cursor();
+    cursor.advance(Term::free_var(&f));
+    let proof = cursor.body().expect("the lambda has one parameter");
+    let found = obtained_from_no_value(&mut over_declarations(), &proof, &|_| head)
+        .expect("the reading is within its budget");
+
+    (f, found)
+}
+
+// `f(0)` is taken apart by a match with no arm. Where the checker found `f` a function no checker judged, or said nothing of it, the proof obtains `False` from no value; where it found `f` a value's head or a law, whose application erasure deletes unevaluated, it does not.
+#[test]
+fn a_match_with_no_arm_obtains_from_an_application_of_a_function_no_checker_judged() {
+    let proof = "(f: (n: #NatType) -> #{node = InductType} /Empty()) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match f(0) end";
+    for head in [Some(LocalHead::Unjudged), None] {
+        let (f, found) = read_with(proof, head);
+        assert_eq!(
+            found,
+            Some(FromNoValue {
+                obtaining: Obtaining::NoArm,
+                applied: Term::free_var(&f),
+            }),
+            "read with `f` as {head:?}"
+        );
+    }
+    for head in [LocalHead::Value, LocalHead::Law] {
+        assert_eq!(
+            read_with(proof, Some(head)).1,
+            None,
+            "read with `f` as {head:?}"
+        );
+    }
+}
+
+// An arm on `f(0)` binds its payload to a part of what is no value, and a match with no arm on the payload obtains `False` from it: the reading names `f`, whose application the payload is a part of, and not the variable it bound.
+#[test]
+fn a_payload_an_arm_binds_of_what_is_no_value_is_read_as_the_function_applied() {
+    let proof = "(f: (n: #NatType) -> #{node = InductType} /Hold()) => #{goal = #{node = InductType} /False(), cases = {family = /Hold}} match f(0) | hold(e) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match e end end";
+    let (f, found) = read_with(proof, Some(LocalHead::Unjudged));
+
+    assert_eq!(
+        found,
+        Some(FromNoValue {
+            obtaining: Obtaining::NoArm,
+            applied: Term::free_var(&f),
+        })
+    );
+}
+
+// `hold(f(0))` builds a value holding what `f(0)` is and takes nothing apart: a constructor handed what is no value obtains nothing, as a computed definition's application does, where a lemma's would obtain from it.
+#[test]
+fn a_constructor_handed_what_is_no_value_obtains_nothing() {
+    let proof = "(f: (n: #NatType) -> #{node = InductType} /Empty()) => /Hold/hold(f(0))";
+
+    assert_eq!(read_with(proof, Some(LocalHead::Unjudged)).1, None);
+}
+
+// `(f(0), qed()).1` reduces to `qed()`: the redex drops what `f(0)` is, so the proof obtains nothing from it, though as it stands it projects a slot out of a tuple holding it. Where the reduct still holds it, as a match with no arm on `(f(0), 0).0` does, it is obtained from.
+#[test]
+fn a_redex_that_drops_what_is_no_value_obtains_nothing_from_it() {
+    let dropped = "(f: (n: #NatType) -> #{node = InductType} /Empty()) => ((f(0), /True/qed())).1";
+    let kept = "(f: (n: #NatType) -> #{node = InductType} /Empty()) => #{goal = #{node = InductType} /False(), cases = {family = /Empty}} match ((f(0), 0)).0 end";
+
+    assert_eq!(read_with(dropped, Some(LocalHead::Unjudged)).1, None);
+    let (f, found) = read_with(kept, Some(LocalHead::Unjudged));
+    assert_eq!(
+        found,
+        Some(FromNoValue {
+            obtaining: Obtaining::NoArm,
+            applied: Term::free_var(&f),
+        })
+    );
+}

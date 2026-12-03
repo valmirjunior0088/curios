@@ -4,8 +4,8 @@ use {
     crate::{Answered, Classified, Context, Declared, Error, Question, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
-        Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, ParameterField, StructDecl,
-        Term, Totality, UniverseContext, Variance, WitnessKey,
+        Applications, Atom, ConceptDecl, Global, HeadKey, InductDecl, Obtains, ParameterField,
+        StructDecl, Term, Totality, UniverseContext, Variance, WitnessKey,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -123,12 +123,22 @@ impl<'s> Context<'s> {
         self.typing.program.definition_applications(name).cloned()
     }
 
+    pub(crate) fn record_definition_obtains(&mut self, name: &Global, obtains: Option<Obtains>) {
+        self.typing.program.record_definition_obtains(name, obtains);
+    }
+
+    /// What applying a definition is ([`Program::definition_obtains`](crate::Program::definition_obtains)), asked of it.
+    pub(crate) fn definition_obtains(&self, name: &Global) -> Option<Obtains> {
+        self.asks(name, Question::Obtains);
+        self.typing.program.definition_obtains(name).cloned()
+    }
+
     /// [`Program::record_vectors`](crate::Program::record_vectors).
     pub(crate) fn record_vectors(&mut self, name: &Global, type_: &Term, vectors: &Vectors) {
         self.typing.program.record_vectors(name, type_, vectors);
     }
 
-    /// File what an earlier elaboration concluded of the definition `name` of type `type_`, a declaration taken from a record of it: its totality and its vectors, as its own publication filed them.
+    /// File what an earlier elaboration concluded of the definition `name` of type `type_`, a declaration taken from a record of it: its totality, how it applies its parameters, what applying it is and its vectors, as its own publication filed them.
     pub(crate) fn record_classified(
         &mut self,
         name: &Global,
@@ -137,6 +147,7 @@ impl<'s> Context<'s> {
     ) {
         self.record_definition_totality(name, classified.totality);
         self.record_definition_applications(name, classified.applications.clone());
+        self.record_definition_obtains(name, classified.obtains.clone());
         self.record_vectors(name, type_, &classified.vectors);
     }
 

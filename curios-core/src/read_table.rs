@@ -6,7 +6,7 @@
 mod tests;
 
 use {
-    crate::{Applications, Concluded, Global, Polarity, Reads, Totality, Variance},
+    crate::{Applications, Concluded, Global, Obtains, Polarity, Reads, Totality, Variance},
     curios_common::Digest,
     std::collections::HashMap,
 };
@@ -41,6 +41,7 @@ struct TabledJudged {
     bodies: Vec<Option<Option<[u8; 32]>>>,
     totality: Totality,
     applications: Applications,
+    obtains: Option<Obtains>,
     vectors: Option<(Vec<Polarity>, Vec<Variance>)>,
 }
 
@@ -65,6 +66,7 @@ impl TabledReads {
             bodies: made.bodies,
             totality: made.totality,
             applications: made.applications,
+            obtains: made.obtains,
             vectors: made.vectors,
         });
 
@@ -98,6 +100,7 @@ impl ReadTable {
                     bodies: made.bodies.clone(),
                     totality: made.totality,
                     applications: made.applications.clone(),
+                    obtains: made.obtains.clone(),
                     vectors: made.vectors.clone(),
                 }),
             })

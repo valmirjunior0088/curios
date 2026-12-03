@@ -3,7 +3,8 @@
 use {
     crate::totality::*,
     curios_core::{
-        Applications, CallMatrix, Free, Global, InductDecl, Polarity, Size, StructDecl, Term,
+        Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, Size, StructDecl,
+        Term,
     },
     std::cell::Cell,
 };
@@ -70,6 +71,10 @@ impl Driver for Unreducing {
             .iter()
             .find(|(filed, _)| filed == name)
             .map(|(_, applications)| applications.clone())
+    }
+
+    fn obtains(&self, _: &Global) -> Option<Obtains> {
+        None
     }
 
     fn refined(&self) -> Vec<(Term, Term)> {

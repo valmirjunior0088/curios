@@ -284,7 +284,7 @@ pub fn compile_read(
     };
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
-        Rechecked::Accepted(accepted) => accepted,
+        Rechecked::Accepted(accepted) => *accepted,
         Rechecked::Refused(verdicts) => {
             let verdict = verdicts.into_iter().next();
             return Err(Unmade::Certifier(Box::new(

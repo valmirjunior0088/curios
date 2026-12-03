@@ -21,8 +21,8 @@
 //! Both traits report through an associated [`Driver::Error`] rather than through [`ReduceError`](curios_core::ReduceError). The certifier's failures are `curios_cert::Error`s and the elaborator's are spanned diagnostics that name the offending term, and a shared analysis should not have to know which. This is the rule `ReduceError` already states from the other direction — a reducer reports what the *term* did, and the driver that owns the user-facing diagnostic decides how to phrase it.
 
 use curios_core::{
-    Applications, Bound, Exhaustion, Free, Global, InductDecl, Polarity, StructDecl, Subterm, Term,
-    Variance,
+    Applications, Bound, Exhaustion, Free, Global, InductDecl, Obtains, Polarity, StructDecl,
+    Subterm, Term, Variance,
 };
 
 /// Whether it is both meaningful and *safe* to hand `term` to [`Driver::force`] — the guard a shared analysis takes before spending a reduction on a term it only wants to read.
@@ -97,6 +97,9 @@ pub trait Driver {
     ///
     /// Asked of the checker for the reason [`Driver::polarity`] is: the certifier's is the one its own walk filed of the definition, the elaborator's the one its publication filed.
     fn applications(&self, name: &Global) -> Option<Applications>;
+
+    /// What applying the definition `name` is, as the record this checker reads it by files it ([`Obtains`]): `None` where nothing is filed, which a proof's reading takes as a definition obtaining a proposition from every argument. Asked of the checker for the reason [`Driver::applications`] is.
+    fn obtains(&self, name: &Global) -> Option<Obtains>;
 
     /// What the arms in force refine, each as a term naming the locals the refined term names and the value it stands for there: a scrutinee an arm matched on, a projection of one, and in the elaborator a variable. A reader meets a refined term's value in its place as it meets a definition's, so a term reaches every local such a value names wherever it names one of the refined term's ([`invert_indices`](crate::invert_indices)'s occurs check). Empty where no arm is entered.
     fn refined(&self) -> Vec<(Term, Term)>;

@@ -17,8 +17,8 @@ use {
     crate::{Answered, Question},
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted, candidate_name},
     curios_core::{
-        Applications, Bound, Extent, Free, Global, Lint, Order, ParameterField, Sharing, Subterm,
-        Term, Totality, Trace, Var, Variance, Visit, WitnessKey, WrittenBinder,
+        Applications, Bound, Extent, Free, Global, Lint, Obtains, Order, ParameterField, Sharing,
+        Subterm, Term, Totality, Trace, Var, Variance, Visit, WitnessKey, WrittenBinder,
     },
     std::{
         cell::OnceCell,
@@ -242,6 +242,8 @@ pub struct Classified {
     pub totality: Totality,
     /// How the definition applies its parameters, where it applies one every use of which is seen ([`Applications`]): what a recursion through a callback it is handed is graded by.
     pub applications: Applications,
+    /// What applying the definition is ([`Obtains`]), where it was published: what a proof that calls it reads the call by. `None` where nothing was concluded, which such a proof reads as obtaining a proposition from every argument.
+    pub obtains: Option<Obtains>,
     /// Where the definition's universe parameters reach its value ([`Vectors`]).
     pub vectors: Vectors,
 }
@@ -460,8 +462,9 @@ impl Parts {
     pub const CONCEPT: Parts = Parts(1 << 7);
     pub const SORT: Parts = Parts(1 << 8);
     pub const APPLICATIONS: Parts = Parts(1 << 9);
+    pub const OBTAINS: Parts = Parts(1 << 10);
     /// Every part: what a declaration made or taken away moves of what it declares.
-    pub const ALL: Parts = Parts((1 << 10) - 1);
+    pub const ALL: Parts = Parts((1 << 11) - 1);
 
     /// The part `question` asks of the name it is about, where it asks one: a witness's key, whether one is declared and whether lemmas are on offer ask none.
     pub fn of(question: &Question) -> Option<Parts> {
@@ -472,6 +475,7 @@ impl Parts {
             Question::Totality(_) => Parts::TOTALITY,
             Question::Variances(_) => Parts::VARIANCES,
             Question::Applications(_) => Parts::APPLICATIONS,
+            Question::Obtains(_) => Parts::OBTAINS,
             Question::Sort(_) => Parts::SORT,
             Question::Induct(_) => Parts::INDUCT,
             Question::Struct(_) => Parts::STRUCT,
@@ -491,6 +495,7 @@ impl Parts {
             (Parts::TOTALITY, Question::Totality(name)),
             (Parts::VARIANCES, Question::Variances(name)),
             (Parts::APPLICATIONS, Question::Applications(name)),
+            (Parts::OBTAINS, Question::Obtains(name)),
             (Parts::SORT, Question::Sort(name)),
             (Parts::INDUCT, Question::Induct(name)),
             (Parts::STRUCT, Question::Struct(name)),

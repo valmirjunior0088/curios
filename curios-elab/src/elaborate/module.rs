@@ -24,14 +24,17 @@ use {
         validate_entry_universes, validate_universes, zonk, zonk_arity, zonk_entry, zonk_published,
         zonk_solved_term_metas,
     },
-    curios_analysis::{definition_applications, group_applications, group_totality},
+    curios_analysis::{
+        definition_applications, definition_obtains, group_applications, group_obtains,
+        group_totality,
+    },
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown},
     curios_core::{
         Advance, Bound, Declarations, Definition, DefinitionKind, Definitions, Entrypoint, Free,
         FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level, Made, Minted, Names,
-        Nominal, Nominals, Order, Places, Quality, RecItem, Revised, Sort, StructDecl, Subterm,
-        Telescope, Term, Totality, Transient, UniverseConstraintOrigin, UniverseContext, Universes,
-        Visit, stamp_declaration_instance,
+        Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl,
+        Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin, UniverseContext,
+        Universes, Visit, stamp_declaration_instance,
     },
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -829,6 +832,7 @@ fn elaborate_module_nominal(context: &mut Context, nominals: &Nominals) -> Resul
         context.define_made(name, &former.body);
         context.set_universe_context(name, universe_context.clone());
         context.record_definition_totality(name, Totality::Total);
+        context.record_definition_obtains(name, Some(Obtains::Computed));
     }
     // A later item may compare two instances of a declaration this item declares, so each one's variance is settled here, with the formers defined and the entries stamped.
     record_variances(context, &names)?;
@@ -1050,6 +1054,46 @@ fn record_applications(context: &mut Context, rec: &RecItem) {
     };
     for (definition, applications) in rec.exports().iter().zip(applied) {
         context.record_definition_applications(&definition.name, applications);
+    }
+}
+
+/// Record what applying each definition of `item` is, as the certifier files it of what it certifies: read once its binders have said whether it is a proof ([`state_proof_binders`]), which the item's elaboration had not, and before its own proof totality reads a member's call by it. A budget that runs out leaves each proof's summary stating nothing of any parameter, which reads as obtaining a proposition from every one.
+fn record_obtains(context: &mut Context, item: &Item) {
+    let obtained = match item {
+        Item::Let(definition) => vec![(
+            definition.name,
+            match definition.proof {
+                true => Obtains::Proof(
+                    definition_obtains(context, &definition.body).unwrap_or_default(),
+                ),
+                false => Obtains::Computed,
+            },
+        )],
+        Item::Rec(rec) => {
+            let proofs = rec
+                .exports()
+                .iter()
+                .map(|definition| definition.proof)
+                .collect::<Vec<_>>();
+            let obtained = group_obtains(context, rec.group(), &proofs).unwrap_or_else(|_| {
+                proofs
+                    .iter()
+                    .map(|proof| match proof {
+                        true => Obtains::Proof(Vec::new()),
+                        false => Obtains::Computed,
+                    })
+                    .collect()
+            });
+            rec.exports()
+                .iter()
+                .map(|definition| definition.name)
+                .zip(obtained)
+                .collect()
+        }
+        Item::Nominal(_) => Vec::new(),
+    };
+    for (name, obtains) in obtained {
+        context.record_definition_obtains(&name, Some(obtains));
     }
 }
 
@@ -1480,6 +1524,8 @@ fn settle_published(
     context.restore_budget();
     classify_totality(context, &published.item)?;
     context.withhold_unfounded(&published.item);
+    context.restore_budget();
+    record_obtains(context, &published.item);
 
     context.restore_budget();
     let alone = Definitions {

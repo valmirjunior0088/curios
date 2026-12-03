@@ -91,7 +91,7 @@ use {
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
-        Mints, Nominal, Subterm, Term, Transient, WrittenBinder,
+        Mints, Nominal, Obtains, Subterm, Term, Transient, WrittenBinder,
     },
     std::{
         collections::{BTreeSet, HashMap},
@@ -553,6 +553,7 @@ impl<'s> Context<'s> {
             self.define_published(&name, &made.body, None, false);
             self.set_universe_context(&name, made.universe_context.clone());
             self.record_definition_totality(&name, curios_core::Totality::Total);
+            self.record_definition_obtains(&name, Some(Obtains::Computed));
             self.typing
                 .program
                 .record_definition_value_sort(&name, made.value_sort.as_ref());

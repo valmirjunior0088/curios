@@ -194,7 +194,7 @@ pub fn compile_lowered_over(
     );
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
-        Rechecked::Accepted(accepted) => accepted,
+        Rechecked::Accepted(accepted) => *accepted,
         Rechecked::Refused(verdicts) => {
             let refusal = certifier_refusal(
                 &verdicts[0],

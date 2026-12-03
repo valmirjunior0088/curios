@@ -15,10 +15,10 @@ use {
     curios_common::{Digest, Qualifier, digest},
     curios_core::{
         Applications, Certification, Concluded, Definition, DefinitionKind, Definitions, Global,
-        InductDecl, Item, ItemRun, Nominal, Nominals, Places, Polarity, Reads, RecDefinition,
-        RecItem, Sharing, StructDecl, Totality, Variance,
+        InductDecl, Item, ItemRun, Nominal, Nominals, Obtains, Places, Polarity, Reads,
+        RecDefinition, RecItem, Sharing, StructDecl, Totality, Variance,
     },
-    std::collections::{BTreeMap, HashMap},
+    std::collections::HashMap,
 };
 
 /// A unit as its walk filed it: the module the walk accepted, where that module holds each name, and the record the walk filed of it. How the certifier reads a unit it does not judge again: a unit in scope (`Globals::mount`), a baseline a walk over another text of the unit adopts verdicts from, and a unit a stage outside the certifier digests a part of ([`part_digest`]).
@@ -62,6 +62,11 @@ impl<'a> Filed<'a> {
         self.certification.applications(name)
     }
 
+    /// What applying the definition `name`, which this unit holds, is, where its record files it.
+    pub fn obtains(&self, name: &Global) -> Option<&'a Obtains> {
+        self.certification.obtains(name)
+    }
+
     /// What a signature read of `name`, a definition this unit holds, reads beside its terms.
     pub fn beside(&self, name: &Global) -> Beside<'a> {
         (
@@ -69,6 +74,7 @@ impl<'a> Filed<'a> {
             self.polarities(name),
             self.variances(name),
             self.applications(name),
+            self.obtains(name),
         )
     }
 
@@ -211,7 +217,7 @@ pub fn held_digest(
     definitions: &Definitions,
     places: &Places,
     name: &Global,
-    (totality, polarities, variances, applications): Beside<'_>,
+    (totality, polarities, variances, applications, obtains): Beside<'_>,
     body: bool,
 ) -> Result<Option<String>, String> {
     let Some(held) = held(definitions, places, name) else {
@@ -226,17 +232,19 @@ pub fn held_digest(
         polarities,
         variances,
         applications,
+        obtains,
     };
 
     read.digest(body).map(Some)
 }
 
-/// What a signature read of a definition reads beside its terms: the certifier's verdict on it, the vectors of the entry it is the former of, and how it applies its parameters.
+/// What a signature read of a definition reads beside its terms: the certifier's verdict on it, the vectors of the entry it is the former of, how it applies its parameters, and what applying it is.
 pub type Beside<'a> = (
     Totality,
     Option<&'a [Polarity]>,
     Option<&'a [Variance]>,
     Option<&'a Applications>,
+    Option<&'a Obtains>,
 );
 
 /// The certifier's digest of what a read reads of `name`, a declaration `unit` holds, under the verdict and vectors its record files for it: of its body where `body`, and otherwise of its signature, as a walk digests a part it read of a unit in scope (`read_digest`). It is what a stage that reads declarations through the certifier records of a read and asks the read again by, so what it compares is the certifier's own digest. `Ok(None)` where the unit holds no such name.
@@ -257,6 +265,7 @@ struct Readable<'a> {
     polarities: Option<&'a [Polarity]>,
     variances: Option<&'a [Variance]>,
     applications: Option<&'a Applications>,
+    obtains: Option<&'a Obtains>,
 }
 
 impl Readable<'_> {
@@ -303,6 +312,7 @@ impl Readable<'_> {
             self.polarities.map(<[Polarity]>::to_vec),
             self.variances.map(<[Variance]>::to_vec),
             self.applications.cloned(),
+            self.obtains.cloned(),
         );
 
         curios_archive::to_bytes(&part).map(|bytes| digest(&bytes))
@@ -372,6 +382,7 @@ impl Completing<'_> {
             bodies,
             totality: certification.totality(name).expect(ANSWERS),
             applications: self.unit.applications(name).cloned().unwrap_or_default(),
+            obtains: self.unit.obtains(name).cloned(),
             vectors: self
                 .unit
                 .polarities(name)
@@ -497,28 +508,19 @@ impl<'a> Adopting<'a> {
         }
     }
 
-    /// Record how `item`, judged by this walk where `module` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `totality` is the walk's classification of a name once the item is classified, and `polarities` and `variances` the vectors it has filed.
+    /// Record how `item`, judged by this walk where `module` holds it at the places `places` gives, came out against the baseline's declaration under each of its names: `beside` is what the walk holds beside a name's terms once the item is classified, its classification and what it has filed.
     ///
     /// **Told by the digest a read records** ([`held_digest`]), of the declaration as the walk settled it and as the baseline holds it, read through its record ([`part_digest`]): a part that digests alike is one to every judgment, and one that differs in a binder's name alone is told apart, so a record carried from the baseline digests what a walk that judged every declaration would.
-    pub fn judged(
+    pub fn judged<'b>(
         &mut self,
         (definitions, places): (&Definitions, &Places),
         item: &Item,
-        totality: impl Fn(&Global) -> Totality,
-        polarities: &BTreeMap<Global, Vec<Polarity>>,
-        variances: &BTreeMap<Global, Vec<Variance>>,
-        applications: &BTreeMap<Global, Applications>,
+        beside: impl Fn(&Global) -> Beside<'b>,
     ) {
         let baseline = self.baseline;
         for name in item.declared_names() {
             let now = |body| {
-                let verdict = (
-                    totality(&name),
-                    polarities.get(&name).map(Vec::as_slice),
-                    variances.get(&name).map(Vec::as_slice),
-                    applications.get(&name),
-                );
-                held_digest(definitions, places, &name, verdict, body)
+                held_digest(definitions, places, &name, beside(&name), body)
                     .ok()
                     .flatten()
             };

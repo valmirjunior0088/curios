@@ -405,6 +405,7 @@ fn a_forged_total_verdict_mounted_in_scope_admits_a_looping_proof() {
                         Certified {
                             totality,
                             applications: Applications::default(),
+                            obtains: None,
                             reads: Reads::default(),
                         },
                     )

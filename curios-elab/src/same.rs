@@ -28,6 +28,7 @@ pub struct Same {
     totality: bool,
     variances: bool,
     applications: bool,
+    obtains: bool,
     sort: bool,
     induct: bool,
     struct_: bool,
@@ -43,6 +44,7 @@ impl Same {
             // A field's vector, and the field of a binder the value is, are read as a question about the definition's vectors, so all three are this one part.
             variances: made_classified.vectors == held_classified.vectors,
             applications: made_classified.applications == held_classified.applications,
+            obtains: made_classified.obtains == held_classified.obtains,
             ..Self::default()
         };
         match (made, held) {
@@ -71,6 +73,7 @@ impl Same {
             totality,
             variances: classified.variances,
             applications: classified.applications,
+            obtains: classified.obtains,
             // Read through the mark, as the body part is: a proof publishes neither, so neither part may be compared off the field alone (`curios_core::Definition::published`).
             sort: match (made.published().1, held.published().1) {
                 (Some(made), Some(held)) => spelled_alike(made, held),
@@ -97,6 +100,7 @@ impl Same {
             totality,
             variances: classified.variances,
             applications: classified.applications,
+            obtains: classified.obtains,
             // A group's member files no sort.
             sort: true,
             ..Self::default()
@@ -125,6 +129,7 @@ impl Same {
             totality,
             variances: classified.variances,
             applications: classified.applications,
+            obtains: classified.obtains,
             sort: match (&mine.value_sort, &theirs.value_sort) {
                 (Some(mine), Some(theirs)) => spelled_alike(mine, theirs),
                 (mine, theirs) => mine.is_none() && theirs.is_none(),
@@ -142,6 +147,7 @@ impl Same {
             totality: alike,
             variances: alike,
             applications: alike,
+            obtains: alike,
             sort: alike,
             induct: alike,
             struct_: alike,
@@ -168,6 +174,7 @@ impl Same {
             (self.totality, Parts::TOTALITY),
             (self.variances, Parts::VARIANCES),
             (self.applications, Parts::APPLICATIONS),
+            (self.obtains, Parts::OBTAINS),
             (self.sort, Parts::SORT),
             (self.induct, Parts::INDUCT),
             (self.struct_, Parts::STRUCT),
@@ -187,6 +194,7 @@ impl Same {
             Question::Totality(_) => self.totality,
             Question::Variances(_) => self.variances,
             Question::Applications(_) => self.applications,
+            Question::Obtains(_) => self.obtains,
             Question::Sort(_) => self.sort,
             Question::Induct(_) => self.induct,
             Question::Struct(_) => self.struct_,
@@ -377,6 +385,7 @@ pub fn item_part_digest(
         Question::Applications(_) => {
             sealed(curios_archive::to_bytes(&classified.applications)).map(Some)
         }
+        Question::Obtains(_) => sealed(curios_archive::to_bytes(&classified.obtains)).map(Some),
         Question::Sort(_) => {
             // A group's member files none.
             let sort = plain

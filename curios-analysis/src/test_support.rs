@@ -13,7 +13,7 @@ use {
         OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
         SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
-    curios_core::{Applications, Free, Global, InductDecl, Polarity, StructDecl, Term},
+    curios_core::{Applications, Free, Global, InductDecl, Obtains, Polarity, StructDecl, Term},
     std::{collections::BTreeMap, convert::Infallible},
 };
 
@@ -260,6 +260,10 @@ impl Driver for Scope {
     }
 
     fn applications(&self, _: &Global) -> Option<Applications> {
+        None
+    }
+
+    fn obtains(&self, _: &Global) -> Option<Obtains> {
         None
     }
 

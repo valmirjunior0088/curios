@@ -6,7 +6,7 @@ use {
     crate::{Classified, Error, Established, Vectors, Witness},
     curios_common::{Mount, Qualifier},
     curios_core::{
-        Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, ParameterField,
+        Applications, ConceptDecl, FuncType, Global, HeadKey, InductDecl, Obtains, ParameterField,
         StructDecl, Subterm, Term, Totality, UniverseContext, Variance, WitnessKey,
     },
     std::collections::BTreeMap,
@@ -29,6 +29,8 @@ pub struct Program<'s> {
     totality: BTreeMap<Global, Totality>,
     /// How each definition of the unit applies its parameters, where it applies one every use of which is seen.
     applications: BTreeMap<Global, Applications>,
+    /// What applying each definition of the unit is, where it was elaborated ([`Obtains`]).
+    obtains: BTreeMap<Global, Obtains>,
     /// Each finished definition's variance vector with how many arguments one spine applies it in full by, kept for a definition irrelevant in some level: any other is compared level by level, which is what a name with no entry answers.
     variances: BTreeMap<Global, (Vec<Variance>, usize)>,
     /// Each finished record-valued definition's field vectors with its arity, kept for a definition one of whose fields is irrelevant in some level: a projection of any other is read by the definition's own vector, which is what a name with no entry answers.
@@ -303,6 +305,18 @@ impl<'s> Program<'s> {
         }
     }
 
+    /// Record what applying a definition is the moment its item is classified, or take out what an earlier elaboration of the name left where nothing is concluded.
+    pub fn record_definition_obtains(&mut self, name: &Global, obtains: Option<Obtains>) {
+        match obtains {
+            Some(obtains) => {
+                self.obtains.insert(*name, obtains);
+            }
+            None => {
+                self.obtains.remove(name);
+            }
+        }
+    }
+
     /// File the vectors read off the finished definition `name` of type `type_`, its own and its fields', for conversion's level alignment: with the length of its type's outer telescope, which is the one spine that applies it in full.
     pub fn record_vectors(&mut self, name: &Global, type_: &Term, vectors: &Vectors) {
         let arity = match &**type_ {
@@ -319,6 +333,7 @@ impl<'s> Program<'s> {
         Classified {
             totality: self.totality.get(name).copied().unwrap_or_default(),
             applications: self.applications.get(name).cloned().unwrap_or_default(),
+            obtains: self.obtains.get(name).cloned(),
             vectors: Vectors {
                 variances: self
                     .variances
@@ -412,6 +427,13 @@ impl<'s> Program<'s> {
         self.applications
             .get(name)
             .or_else(|| self.scope?.definition(name)?.applications)
+    }
+
+    /// What applying a definition is, as this unit or the unit in scope declaring it filed it: `None` where nothing is filed.
+    pub fn definition_obtains(&self, name: &Global) -> Option<&Obtains> {
+        self.obtains
+            .get(name)
+            .or_else(|| self.scope?.definition(name)?.obtains)
     }
 
     /// A definition's recorded totality, or `None` for a name not yet classified — a member of the group currently elaborating, which `group_totality` settles for the group as a whole.

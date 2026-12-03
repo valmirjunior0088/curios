@@ -9,9 +9,9 @@
 use {
     super::{
         Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Free, Func, FuncType, Global,
-        InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions, Place, Places,
-        Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, Sort, StructDecl,
-        StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
+        InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions, Obtains, Place,
+        Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, Sort,
+        StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
         UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
@@ -68,6 +68,9 @@ pub struct Certification {
     /// How each judged definition applies its parameters, where it applies one every use of which is seen: what a later walk grades a call in a callback the definition is handed by.
     #[archived_with(InKeyOrder)]
     applications: Sorted<Global, Applications>,
+    /// What applying each judged definition is, and of a proof each parameter its body obtains a proposition from ([`Obtains`]): what a later walk reads a call of the definition in a proof by.
+    #[archived_with(InKeyOrder)]
+    obtains: Sorted<Global, Obtains>,
     /// How each `induct` and `struct` entry the walk accepted uses its parameters, as the walk computed it: what a later walk composes through where a family it judges mentions this one. The vector the entry itself carries is elaboration's, which no walk reads.
     #[archived_with(InKeyOrder)]
     polarities: Sorted<Global, Vec<Polarity>>,
@@ -195,6 +198,8 @@ pub struct Concluded {
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
+    /// What applying it is ([`Obtains`]), where its judgment accepted it.
+    pub obtains: Option<Obtains>,
     /// The vectors of the registry entry it is the former of, where it is a former.
     pub vectors: Option<(Vec<Polarity>, Vec<Variance>)>,
 }
@@ -347,6 +352,7 @@ impl PartialEq for Certification {
     fn eq(&self, other: &Self) -> bool {
         self.totalities == other.totalities
             && self.applications == other.applications
+            && self.obtains == other.obtains
             && self.polarities == other.polarities
             && self.variances == other.variances
             && self.read() == other.read()
@@ -363,6 +369,8 @@ pub struct Certified {
     pub totality: Totality,
     /// How it applies its parameters ([`Applications`]).
     pub applications: Applications,
+    /// What applying it is ([`Obtains`]), where its judgment accepted it: a refused definition files none, which a proof's reading takes as obtaining a proposition from every argument.
+    pub obtains: Option<Obtains>,
     /// What judging it read of other items. A recursive group is judged as one item, so each of its members holds the group's reads; a declaration's registry entry is accepted as part of its type former, whose entry holds what that acceptance read.
     pub reads: Reads,
 }
@@ -421,6 +429,7 @@ impl Certification {
         Revision {
             totalities: self.totalities.clone(),
             applications: self.applications.clone(),
+            obtains: self.obtains.clone(),
             polarities: self.polarities.clone(),
             variances: self.variances.clone(),
             by: read.by.clone(),
@@ -489,6 +498,11 @@ impl Certification {
         self.applications.get(name)
     }
 
+    /// What applying `name` is, where this record files it ([`Obtains`]): every definition the walk accepted has it filed.
+    pub fn obtains(&self, name: &Global) -> Option<&Obtains> {
+        self.obtains.get(name)
+    }
+
     /// What judging `name` read of other items, where this record files it.
     pub fn reads(&self, name: &Global) -> Option<&Reads> {
         self.read().by.get(name).map(|held| &***held)
@@ -522,6 +536,7 @@ impl Certification {
 pub struct Revision {
     totalities: Sorted<Global, Totality>,
     applications: Sorted<Global, Applications>,
+    obtains: Sorted<Global, Obtains>,
     polarities: Sorted<Global, Vec<Polarity>>,
     variances: Sorted<Global, Vec<Variance>>,
     by: Sorted<Global, HeldReads>,
@@ -533,6 +548,7 @@ impl Revision {
     pub fn judged(&mut self, name: Global, certified: Certified) {
         self.totalities.insert(name, certified.totality);
         self.applied(name, certified.applications);
+        self.obtained(name, certified.obtains);
         self.by
             .insert(name, Rc::new(ReadRecord::new(certified.reads)));
     }
@@ -542,6 +558,7 @@ impl Revision {
         if let Some(made) = record.made() {
             self.totalities.insert(name, made.totality);
             self.applied(name, made.applications.clone());
+            self.obtained(name, made.obtains.clone());
         }
         self.by.insert(name, record);
     }
@@ -550,6 +567,7 @@ impl Revision {
     pub fn dropped(&mut self, name: &Global) {
         self.totalities.remove(name);
         self.applications.remove(name);
+        self.obtains.remove(name);
         self.by.remove(name);
         self.polarities.remove(name);
         self.variances.remove(name);
@@ -563,6 +581,18 @@ impl Revision {
             }
             false => {
                 self.applications.insert(name, applications);
+            }
+        }
+    }
+
+    /// File what applying `name` is, or take out what was filed where its judgment filed nothing.
+    fn obtained(&mut self, name: Global, obtains: Option<Obtains>) {
+        match obtains {
+            Some(obtains) => {
+                self.obtains.insert(name, obtains);
+            }
+            None => {
+                self.obtains.remove(&name);
             }
         }
     }
@@ -601,6 +631,7 @@ impl Revision {
         Certification {
             totalities: self.totalities,
             applications: self.applications,
+            obtains: self.obtains,
             polarities: self.polarities,
             variances: self.variances,
             reads: Recorded::held(Read {

@@ -25,6 +25,7 @@ fn judged(input: &[u8]) -> Concluded {
         bodies: Vec::new(),
         totality: Totality::Total,
         applications: Applications::default(),
+        obtains: Some(Obtains::Computed),
         vectors: None,
     }
 }

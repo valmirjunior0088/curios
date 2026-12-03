@@ -1458,7 +1458,7 @@ pub fn judged(
     };
     // The program as the certifier stated it, the one it is erased from: it refused nothing of it, so it accepted it.
     let program = match rechecked {
-        Rechecked::Accepted(accepted) => accepted,
+        Rechecked::Accepted(accepted) => *accepted,
         Rechecked::Refused(verdicts) => {
             return Err(program_refusal(
                 &verdicts[0],
@@ -1705,7 +1705,7 @@ pub fn compile_lowered(
     let (rechecked, mut certifier) = certify_definitions(&core, budget, &globals, *syntax);
     // The unit is the module the certifier stated, so every mark it carries is the walk's own.
     let core = match rechecked {
-        Rechecked::Accepted(accepted) => accepted,
+        Rechecked::Accepted(accepted) => *accepted,
         Rechecked::Refused(verdicts) => {
             let refusal = certifier_refusal(
                 &verdicts[0],

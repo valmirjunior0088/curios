@@ -76,7 +76,7 @@ use {
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
         Advance, Applications, Atom, Consumption, Cost, Exhaustion, Free, Global, InductDecl,
-        Level, LevelHead, Names, Notation, Polarity, Quality, Reads, ReduceError, Reducer,
+        Level, LevelHead, Names, Notation, Obtains, Polarity, Quality, Reads, ReduceError, Reducer,
         StructDecl, Term, Totality, UniverseConstraint, UniverseContext, UniverseError, Universes,
         Variance, instantiate_qualities,
     },
@@ -975,6 +975,17 @@ impl<'s> Certifier<'s> {
     pub(crate) fn applications(&self, name: &Global) -> Option<Applications> {
         self.reads.signature(name);
         self.globals.applications(name).cloned()
+    }
+
+    /// File what applying the definition `name`, which the walk judged or took, is: what every later proof that calls it reads.
+    pub(crate) fn file_obtains(&mut self, name: &Global, obtains: Obtains) {
+        self.globals.file_obtains(name, obtains);
+    }
+
+    /// What applying the definition `name` is, by what this walk or the walk over its unit filed: a read of its signature, as a read of its verdict is.
+    pub(crate) fn obtains(&self, name: &Global) -> Option<Obtains> {
+        self.reads.signature(name);
+        self.globals.obtains(name).cloned()
     }
 
     /// A read of the verdict on `name`, which an item or the entry reaches outside itself, before it is judged ([`Totals::outside`](crate::Totals::outside)): a read of its signature, as typing a mention is, and the one read of a name mentioned where no rule types, an arm no reduction takes.

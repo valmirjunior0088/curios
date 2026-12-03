@@ -21,8 +21,8 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Polarity,
-        Probe, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
+        Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Obtains,
+        Polarity, Probe, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
     },
     std::{mem, ops::Deref, rc::Rc},
 };
@@ -657,6 +657,10 @@ impl Driver for ByValue<'_, '_> {
         Driver::applications(&**self, name)
     }
 
+    fn obtains(&self, name: &Global) -> Option<Obtains> {
+        Driver::obtains(&**self, name)
+    }
+
     fn refined(&self) -> Vec<(Term, Term)> {
         Driver::refined(&**self)
     }
@@ -753,6 +757,10 @@ impl Driver for Certifier<'_> {
 
     fn applications(&self, name: &Global) -> Option<Applications> {
         Certifier::applications(self, name)
+    }
+
+    fn obtains(&self, name: &Global) -> Option<Obtains> {
+        Certifier::obtains(self, name)
     }
 
     /// The case equations of the arms in force, each keyed by value where it was recorded (`Certifier::refine`) and restated under an arm's solution (`Scope::restate`), so none names a `let`-bound local.

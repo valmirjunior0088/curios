@@ -18,7 +18,7 @@ use {
 };
 
 /// Every function of the shared layer a judgment of this crate calls, by its crate's path.
-const ROSTER: [&str; 70] = [
+const ROSTER: [&str; 72] = [
     "curios_analysis::another_case",
     "curios_analysis::answers",
     "curios_analysis::answers_classed",
@@ -36,11 +36,13 @@ const ROSTER: [&str; 70] = [
     "curios_analysis::could_answer",
     "curios_analysis::decide",
     "curios_analysis::definition_applications",
+    "curios_analysis::definition_obtains",
     "curios_analysis::entails",
     "curios_analysis::equation_threshold",
     "curios_analysis::foreign_congruence",
     "curios_analysis::grade",
     "curios_analysis::group_applications",
+    "curios_analysis::group_obtains",
     "curios_analysis::group_parts",
     "curios_analysis::handed",
     "curios_analysis::handed_member",

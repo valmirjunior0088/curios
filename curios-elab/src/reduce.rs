@@ -38,12 +38,12 @@ use {
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Carrier, Cases, ClosedHost,
         ClosedMemo, Cost, Demand, Free, FreeMonoid, Func, FuncType, Global, InductDecl, InductType,
-        Instance, Intrinsic, Layer, Let, Match, Metavar, Operand, Polarity, Probe, Proj, Quality,
-        Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
-        Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Var,
-        Variant, Visit, accelerable, eta_head, instantiate_universes, probe_spellings,
-        project_literal, reduce_closed, reduce_intrinsic, switch_arm, universe_params,
-        weak_head_value,
+        Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity, Probe, Proj,
+        Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl, StructType,
+        Subterm, Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam,
+        Universes, Var, Variant, Visit, accelerable, eta_head, instantiate_universes,
+        probe_spellings, project_literal, reduce_closed, reduce_intrinsic, switch_arm,
+        universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     std::{
@@ -218,6 +218,10 @@ impl Driver for Context<'_> {
 
     fn applications(&self, name: &Global) -> Option<Applications> {
         self.definition_applications(name)
+    }
+
+    fn obtains(&self, name: &Global) -> Option<Obtains> {
+        self.definition_obtains(name)
     }
 
     /// What the arms in force refine (`Context::in_force_refinements`), their solved metavariables materialized. A solved one stands over a spine of the locals in scope where it was born and would read as naming them, so a case value holding one, as a proof's does whose type argument was inferred, would reach every local there, and the occurs check would refuse a solution the certifier takes. Nothing else is respelled: a refined variable and a local definition stay the names a reader follows to what they stand for.

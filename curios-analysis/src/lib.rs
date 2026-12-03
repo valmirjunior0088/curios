@@ -76,6 +76,12 @@ pub use totality::{
 mod erased;
 pub use erased::{Erased, reached_as_reduced};
 
+mod obtain;
+pub use obtain::{
+    FromNoValue, LocalHead, Obtaining, definition_obtains, group_obtains, known_inhabited,
+    local_heads, local_root, obtained_from_no_value,
+};
+
 mod level_model;
 pub use level_model::LevelModel;
 use level_model::*;

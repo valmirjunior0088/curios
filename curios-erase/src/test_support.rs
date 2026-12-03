@@ -95,7 +95,7 @@ pub fn erase_alone(unit: &curios_core::Definitions) -> Result<ErasedUnit, Error>
 #[cfg(test)]
 pub fn accepted<T>(rechecked: curios_cert::Rechecked<T>) -> curios_cert::Accepted<T> {
     match rechecked {
-        curios_cert::Rechecked::Accepted(accepted) => accepted,
+        curios_cert::Rechecked::Accepted(accepted) => *accepted,
         curios_cert::Rechecked::Refused(verdicts) => {
             panic!("the fixture is certified: {verdicts:?}")
         }
