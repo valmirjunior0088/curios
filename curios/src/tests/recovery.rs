@@ -1,12 +1,12 @@
 //! What a run reports when more than one declaration is refused: every independent refusal, nothing from a declaration that reaches a refused one, and both erasure obligations when both fail.
 
 use {
-    crate::{test_support::*, *},
+    crate::test_support::*,
     curios_common::{Qualifier, RootKind},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{RootSource, supply_entrypoint},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
-    curios_pipeline::{Fold, TestProgram},
+    curios_pipeline::{CompileError, Fold, TestProgram},
     curios_surface::Entrypoint,
 };
 
@@ -242,9 +242,10 @@ fn a_broken_declaration_is_reported_beside_a_refusal_after_it() {
 /// A program whose final term a broken declaration took is refused, where a run reads it, by each broken declaration it read: the text never became a program, so the refusal is the reading's own, the one that took the term and each before it.
 #[test]
 fn a_program_that_lost_its_final_term_is_refused_by_each_broken_declaration() {
-    let Err(refused) = supplied(
+    let Err(refused) = supply_entrypoint(
         "use /std/{Nat}\n\nlet _a : Nat = (1 +;\nlet _b : Nat = 2;\nlet _c : Nat = );\n/std/print(\"\")\n",
-    ) else {
+    )
+    .map_err(|unread| CompileError::Failure(unread.reports())) else {
         panic!("the final term was taken");
     };
     let report = refused.to_string();

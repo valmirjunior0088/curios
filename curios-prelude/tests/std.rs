@@ -3,12 +3,12 @@
 //! One Rust test per module of tests, because nextest runs each in a process of its own: the modules' back ends run on every core, and a failure names the module. Each process compiles the tested `/std` over the archived one, so only its tests are elaborated, and files what it compiled into one cabinet under the build's scratch directory, which a rerun of an unchanged build takes whole.
 
 use {
-    curios::{Outcome, TestSubject, test_subjects, test_support::*},
+    curios::{Cwasm, Outcome, TestSubject, test_subjects, test_support::*},
     curios_common::{Qualifier, Style, fill},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
     curios_native::{ForeignBindings, TestEnd, test_support::*},
-    curios_package::{Cabinet, Selection, Spelling, Target},
+    curios_package::{Cabinet, Selection, Sought},
     curios_pipeline::compile_with_prelude,
     curios_prelude_build::{std_directory, std_source},
     curios_surface::Entrypoint,
@@ -18,7 +18,7 @@ use {
     },
     curios_verdict::Verdicts,
     curios_wonder::{Severity, Subject, diagnostics},
-    std::path::Path,
+    std::{path::Path, slice},
 };
 
 /// One `#[test]` per module of tests `/std` declares, each by the subject it stands in — none for the root's own — and the roster [`every_test_stands_in_a_rostered_module`] holds the library against, declared from one list so the two cannot disagree.
@@ -89,12 +89,11 @@ fn opened() -> Verdicts {
 /// The library's one test subject: the package at [`std_directory`] as `curios test` selects it there.
 fn library() -> TestSubject {
     let selection = Selection::of(
-        Spelling::of(None),
+        Sought::Nothing,
         None,
         &std_directory(),
         &Overlay::default(),
         None,
-        || unreachable!("the package entire reads nothing on standard input"),
     )
     .unwrap_or_else(|refusal| {
         panic!(
@@ -142,14 +141,7 @@ fn declared() -> Vec<Qualifier> {
     let verdicts = subject.filed(|_| Some(opened()));
 
     subject
-        .compile(
-            DEFAULT_BUDGET,
-            verdicts.as_ref(),
-            &[],
-            Target::Native,
-            |_| {},
-            |_| {},
-        )
+        .compile::<Cwasm>(DEFAULT_BUDGET, verdicts.as_ref(), &[], |_| {}, |_| {})
         .unwrap_or_else(|error| panic!("the standard library failed to compile:\n{error}"))
         .declared()
         .copied()
@@ -163,11 +155,10 @@ fn run_module(module: &Qualifier) {
     let subject = library();
     let verdicts = subject.filed(|_| Some(opened()));
     let tested = subject
-        .compile(
+        .compile::<Cwasm>(
             DEFAULT_BUDGET,
             verdicts.as_ref(),
-            std::slice::from_ref(module),
-            Target::Native,
+            slice::from_ref(module),
             |_| {},
             |_| {},
         )

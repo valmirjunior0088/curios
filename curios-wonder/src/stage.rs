@@ -1,6 +1,6 @@
 //! The `stage` query: the program's representation at one rung of the pipeline, reprinted, and a unit's — a library's or a loose module's — at the rungs a unit has; beside `--name`, the part of either that one declaration is.
 //!
-//! The rungs are [`Stage::NAMES`], each observed exactly where the driver emits it.
+//! The rungs are [`Rung::ALL`], each observed exactly where the driver emits it.
 
 use {
     crate::{
@@ -13,7 +13,9 @@ use {
     curios_cps::held,
     curios_emit::emitted_functions,
     curios_module::{Overlay, PreparedText, RootSource, SYNTAX, read_module},
-    curios_pipeline::{Cache, EntryTail, Fold, Progress, Stage},
+    curios_pipeline::{
+        Cache, EntryTail, Fold, PartRung, PartView, Progress, Reached, Rung, Stage, UnitRung,
+    },
     curios_surface::{Entrypoint, FormScope, Module, Spellable, Spelling},
     curios_unit::Unit,
     curios_verdict::Verdicts,
@@ -33,49 +35,59 @@ pub struct Rendering {
     pub diagnostics: Vec<Diagnosis>,
 }
 
-/// Why a rung could not be shown.
+/// Why a rung went unanswered: what a reader of any rung may be refused with.
+#[derive(Debug)]
+pub enum Unanswered {
+    /// The program did not compile *as far as* the rung: what stopped it. A failure past the rung is not a refusal — see [`Rendering::diagnostics`].
+    Diagnostics(Vec<Diagnosis>),
+    /// A rung no lowering made, `text` or `core`, asked of Curios/Core, which is lowered by nothing: its rungs begin at `core-elab`.
+    Lowered,
+}
+
+/// Why a program's rung could not be shown.
 #[derive(Debug)]
 pub enum Refusal {
     /// The subject is a unit rather than a program: it is written as a module, with no final term to compile a program from, and only a program has rungs.
     Unit,
-    /// No rung of that name — the question could not be asked.
-    NoSuchStage { asked: String },
-    /// The program did not compile *as far as* the rung: what stopped it. A failure past the rung is not a refusal — see [`Rendering::diagnostics`].
-    Diagnostics(Vec<Diagnosis>),
+    Unanswered(Unanswered),
+}
+
+/// Why a declaration's part at a unit's rung could not be shown.
+#[derive(Debug)]
+pub enum UnitPartRefusal {
+    Unanswered(Unanswered),
     /// A declaration's part at `core` is asked of a unit in scope, which keeps no lowering: asked of `file`, the one that holds it where one does, it is the subject's own.
-    Kept { file: Option<PathBuf> },
-    /// A rung no lowering made, `text` or `core`, asked of Curios/Core, which is lowered by nothing: its rungs begin at `core-elab`.
-    Lowered,
+    Kept {
+        file: Option<PathBuf>,
+    },
+}
+
+/// Why a declaration's part at a rung past a unit's could not be shown.
+#[derive(Debug)]
+pub enum PartRefusal {
+    /// The subject is a unit, which has no rung past its own.
+    Unit,
+    /// The program did not compile as far as the rung: what stopped it.
+    Diagnostics(Vec<Diagnosis>),
     /// A rung past a unit's asked of a witness: a program's rungs find a declaration's part by its path, and a witness has none, so its rungs end at `core-elab`.
     Witness,
 }
 
-/// `subject`'s representation at the rung `name`, compiled against its units and the prelude, handed to `shown` where the driver emits it: nothing a later rung does unmakes a rung already handed on, a panic on an invariant of its own among it.
+/// `subject`'s representation at the rung `rung`, compiled against its units and the prelude, handed to `shown` where the driver emits it: nothing a later rung does unmakes a rung already handed on, a panic on an invariant of its own among it.
 pub fn stage(
     budget: u64,
     subject: Subject,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
-    name: &str,
+    rung: Rung,
     mut shown: impl FnMut(&str),
     progress: &mut dyn FnMut(Progress<'_>),
 ) -> Result<Rendering, Refusal> {
-    let Some(name) = Stage::NAMES.into_iter().find(|known| *known == name) else {
-        return Err(Refusal::NoSuchStage {
-            asked: name.to_string(),
-        });
-    };
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let cache = reached.as_ref().map(|cache| cache as &dyn Cache);
-    let mut reached = false;
-    let mut observe = |stage: Stage<'_>| {
-        if stage.name() == name {
-            shown(&stage.to_string());
-            reached = true;
-        }
-    };
+    let show = |stage: Stage<'_>| shown(&stage.to_string());
 
-    let compiled = match subject {
+    let reached = match subject {
         Subject::Unit { .. } => return Err(Refusal::Unit),
         Subject::Entry {
             units,
@@ -83,48 +95,45 @@ pub fn stage(
             declares,
             package,
         } => {
-            let (entrypoint, loader) =
-                open(origin, declares, package.as_ref(), overlay).map_err(Refusal::Diagnostics)?;
+            let (entrypoint, loader) = open(origin, declares, package.as_ref(), overlay)
+                .map_err(|diagnostics| Refusal::Unanswered(Unanswered::Diagnostics(diagnostics)))?;
             let units = overlaid(units, overlay);
 
-            Fold::new(budget, &units, cache)
-                .compile(&entrypoint, &loader, &mut observe, &mut *progress)
-                .map(|_| ())
+            Fold::new(budget, &units, cache).rung(&entrypoint, &loader, rung, show, &mut *progress)
         }
         Subject::CoreText { origin } => {
-            if !Stage::of_core_text(name) {
-                return Err(Refusal::Lowered);
+            if let Rung::Unit(unit) = rung
+                && !unit.of_core_text()
+            {
+                return Err(Refusal::Unanswered(Unanswered::Lowered));
             }
             let (source, module) = origin
                 .read(overlay)
-                .map_err(|refusal| Refusal::Diagnostics(vec![*refusal]))?;
+                .map_err(|refusal| Refusal::Unanswered(Unanswered::Diagnostics(vec![*refusal])))?;
 
-            match Fold::new(budget, &[], cache).compile_core_text(
-                &source,
-                module,
-                &mut observe,
-                &mut *progress,
-            ) {
-                Ok(None) => return Err(Refusal::Unit),
-                compiled => compiled.map(|_| ()),
-            }
+            Fold::new(budget, &[], cache)
+                .core_text_rung(&source, module, rung, show, &mut *progress)
+                .ok_or(Refusal::Unit)?
         }
     };
 
     // A rung the driver emitted has been answered, whatever happens downstream of it. Asking for `core` on a program that fails to elaborate is asking what the lowering produced — which is most of why one asks — and discarding it because a later stage refused answers a question nobody put. What the transport's contract refuses is a program that stopped *before* the rung, which is exactly the case where nothing was observed.
-    match (reached, compiled) {
-        (true, Ok(_)) => Ok(Rendering {
+    match reached {
+        Reached::Made { then: Ok(()), .. } => Ok(Rendering {
             diagnostics: Vec::new(),
         }),
-        (true, Err(error)) => Ok(Rendering {
+        Reached::Made {
+            then: Err(error), ..
+        } => Ok(Rendering {
             diagnostics: of_error(error),
         }),
-        (false, Ok(_)) => unreachable!("a compile that ends emits every rung"),
-        (false, Err(error)) => Err(Refusal::Diagnostics(of_error(error))),
+        Reached::Unmade(error) => Err(Refusal::Unanswered(Unanswered::Diagnostics(of_error(
+            error,
+        )))),
     }
 }
 
-/// The rung `name` of a unit — a library or a loose module, the last of `units`, compiled against the ones before it and the prelude — asked through `through`, as its rendering. A unit has the rungs [`Stage::of_a_unit`] names and no other: every rung from `anf` on is rooted at a program's entry, and is [`Refusal::Unit`] here.
+/// The rung `rung` of a unit — a library or a loose module, the last of `units`, compiled against the ones before it and the prelude — asked through `through`, as its rendering. A unit has the rungs [`UnitRung`] names and no other: every rung from `anf` on is rooted at a program's entry.
 ///
 /// **Each rung reprints what the unit holds of it, and none prints an entry.** `text` is the parse of the text asked through — a file, read through `overlay`, or what standard input held — since a unit is several files and the rung's printer reprints one. `core` is the unit's lowering, made over the units before it as a question about a place makes one, and the unit checked nowhere (`Fold::lowered_unit`). `core-elab` is its elaborated module as it stands, compiled over `cache` as a build compiles it.
 pub fn unit_stage(
@@ -133,23 +142,14 @@ pub fn unit_stage(
     through: &Origin,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
-    name: &str,
+    rung: UnitRung,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<String, Refusal> {
-    let Some(name) = Stage::NAMES.into_iter().find(|known| *known == name) else {
-        return Err(Refusal::NoSuchStage {
-            asked: name.to_string(),
-        });
-    };
-    if !Stage::of_a_unit(name) {
-        return Err(Refusal::Unit);
-    }
-
+) -> Result<String, Unanswered> {
     let units = overlaid(units, overlay);
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let cached = reached.as_ref().map(|cache| cache as &dyn Cache);
-    let rendered = match name {
-        "text" => {
+    let rendered = match rung {
+        UnitRung::Text => {
             let parsed = match through {
                 Origin::File(file) => match overlay.get(file) {
                     Some(text) => Module::overlaid(file, text).map_err(|error| error.report()),
@@ -170,7 +170,7 @@ pub fn unit_stage(
                     }]
                 })
         }
-        "core" => Fold::new(budget, &units, cached)
+        UnitRung::Core => Fold::new(budget, &units, cached)
             .lowered_unit(&mut *progress, |scope, lowered| {
                 lowered
                     .core()
@@ -178,37 +178,29 @@ pub fn unit_stage(
                     .to_string()
             })
             .map_err(of_error),
-        _ => last_unit(budget, &units, cached, progress, |unit, spelling| {
+        UnitRung::CoreElab => last_unit(budget, &units, cached, progress, |unit, spelling| {
             unit.core().spelled(spelling).to_string()
         }),
     };
 
-    rendered.map_err(Refusal::Diagnostics)
+    rendered.map_err(Unanswered::Diagnostics)
 }
 
-/// The rung `name` of a loose module of Curios/Core, read over the prelude, as its rendering: `core-elab`, the unit it reads to — the one rung a unit of Curios/Core has, since a lowering's two make nothing of a text no lowering reads ([`Refusal::Lowered`]), and every rung from `anf` on is a program's ([`Refusal::Unit`]).
+/// The rung `rung` of a loose module of Curios/Core, read over the prelude, as its rendering: `core-elab`, the unit it reads to — the one rung a unit of Curios/Core has, since a lowering's two make nothing of a text no lowering reads ([`Unanswered::Lowered`]), and every rung from `anf` on is a program's.
 pub fn core_text_unit_stage(
     budget: u64,
     origin: &Origin,
     overlay: &Overlay,
-    name: &str,
+    rung: UnitRung,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<String, Refusal> {
-    let Some(name) = Stage::NAMES.into_iter().find(|known| *known == name) else {
-        return Err(Refusal::NoSuchStage {
-            asked: name.to_string(),
-        });
-    };
-    if !Stage::of_core_text(name) {
-        return Err(Refusal::Lowered);
-    }
-    if !Stage::of_a_unit(name) {
-        return Err(Refusal::Unit);
+) -> Result<String, Unanswered> {
+    if !rung.of_core_text() {
+        return Err(Unanswered::Lowered);
     }
 
     let (source, module) = origin
         .read(overlay)
-        .map_err(|refusal| Refusal::Diagnostics(vec![*refusal]))?;
+        .map_err(|refusal| Unanswered::Diagnostics(vec![*refusal]))?;
 
     Fold::new(budget, &[], None)
         .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
@@ -216,7 +208,7 @@ pub fn core_text_unit_stage(
                 .spelled(&dumped_over(prelude.iter().map(|unit| unit.core())))
                 .to_string()
         })
-        .map_err(|error| Refusal::Diagnostics(of_error(error)))
+        .map_err(|error| Unanswered::Diagnostics(of_error(error)))
 }
 
 /// What `read` makes of the last of `units` once the fold has compiled it over `cache`, under the spelling a dump of its Core is written in — a test's and a foreign row's forms made against the units before it, the prelude's roots first — or what stopped the fold.
@@ -244,44 +236,36 @@ fn last_unit(
         .map_err(of_error)
 }
 
-/// What `wonder --name PATH --stage RUNG` reprints: the declaration `asked` names in `subject`'s scope, as `--name` describes it, and its part at the rung `name`. `None` where nothing in scope is declared at `asked`.
+/// What `wonder --name PATH --stage RUNG` reprints: the declaration `asked` names in `subject`'s scope, as `--name` describes it, and its part at the rung `rung`. `None` where nothing in scope is declared at `asked`.
 ///
-/// **A declaration's part is what its text holds at the rung**, the items a type's constructors and methods lower to among them. `text` is that text parsed and reprinted. `core` is the items it lowered to in the subject's own lowering, which only the subject keeps: a unit in scope keeps none, so a declaration of one is refused with the file that holds it ([`Refusal::Kept`]). `core-elab` is its items in the elaborated module of the unit that declares it, the subject's own compiled as the subject is. A part is printed by the printer that prints a whole module, narrowed to its items ([`Spelling::narrowed_to`]), so each reads as it reads in the whole.
-pub fn named_stage(
+/// **A declaration's part is what its text holds at the rung**, the items a type's constructors and methods lower to among them. `text` is that text parsed and reprinted. `core` is the items it lowered to in the subject's own lowering, which only the subject keeps: a unit in scope keeps none, so a declaration of one is refused with the file that holds it ([`UnitPartRefusal::Kept`]). `core-elab` is its items in the elaborated module of the unit that declares it, the subject's own compiled as the subject is. A part is printed by the printer that prints a whole module, narrowed to its items ([`Spelling::narrowed_to`]), so each reads as it reads in the whole.
+pub fn named_unit_stage(
     budget: u64,
     subject: Subject,
     asked: &Global,
-    name: &str,
+    unit: UnitRung,
     overlay: &Overlay,
     cache: Option<&Verdicts>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<Option<(Described, String)>, Refusal> {
-    let Some(name) = Stage::NAMES.into_iter().find(|known| *known == name) else {
-        return Err(Refusal::NoSuchStage {
-            asked: name.to_string(),
-        });
-    };
+) -> Result<Option<(Described, String)>, UnitPartRefusal> {
     let reached = cache.map(|cache| Overlaid::over(cache, overlay));
     let through = reached.as_ref().map(|cache| cache as &dyn Cache);
-    if !Stage::of_a_unit(name) {
-        return program_part(budget, subject, asked, name, overlay, through, progress);
-    }
 
     match subject {
         Subject::Unit { units } => {
             let units = tested_last(overlaid(units, overlay));
             let Some(described) = described_unit(budget, &units, asked, through, &mut *progress)
-                .map_err(Refusal::Diagnostics)?
+                .map_err(stopped_part)?
             else {
                 return Ok(None);
             };
-            let part = match name {
-                "text" => text_part(&described)?,
-                "core" => Fold::new(budget, &units, through)
+            let part = match unit {
+                UnitRung::Text => text_part(&described)?,
+                UnitRung::Core => Fold::new(budget, &units, through)
                     .lowered_unit(&mut *progress, |scope, own| lowered_part(asked, scope, own))
                     .map_err(of_error)
-                    .map_err(Refusal::Diagnostics)??,
-                _ => Fold::new(budget, &units, through)
+                    .map_err(stopped_part)??,
+                UnitRung::CoreElab => Fold::new(budget, &units, through)
                     .units(&mut *progress, |prelude, produced| {
                         let Some((last, before)) = produced.split_last() else {
                             return Ok(String::new());
@@ -292,7 +276,7 @@ pub fn named_stage(
                         Ok(elaborated_part(asked, &scope, own, Some(last.core())))
                     })
                     .map_err(of_error)
-                    .map_err(Refusal::Diagnostics)?,
+                    .map_err(stopped_part)?,
             };
 
             Ok(Some((described, part)))
@@ -304,7 +288,7 @@ pub fn named_stage(
             package,
         } => {
             let (entrypoint, loader) =
-                open(origin, declares, package.as_ref(), overlay).map_err(Refusal::Diagnostics)?;
+                open(origin, declares, package.as_ref(), overlay).map_err(stopped_part)?;
             let units = overlaid(units, overlay);
             let loader = loader.tested();
             let Some(described) = described_entry(
@@ -316,7 +300,7 @@ pub fn named_stage(
                 through,
                 &mut *progress,
             )
-            .map_err(Refusal::Diagnostics)?
+            .map_err(stopped_part)?
             else {
                 return Ok(None);
             };
@@ -327,13 +311,13 @@ pub fn named_stage(
                 entrypoint: &entrypoint,
                 loader: &loader,
             };
-            let part = match name {
-                "text" => text_part(&described)?,
-                "core" => {
+            let part = match unit {
+                UnitRung::Text => text_part(&described)?,
+                UnitRung::Core => {
                     lowered.read(&mut *progress, |scope, own| lowered_part(asked, scope, own))?
                 }
                 // The program's own declaration is read off the program as elaborated, which its lowering does not hold.
-                _ => match lowered.read(&mut *progress, |scope, own| {
+                UnitRung::CoreElab => match lowered.read(&mut *progress, |scope, own| {
                     Ok(elaborated_part(asked, scope, own, None))
                 })? {
                     part if !part.is_empty() => part,
@@ -344,7 +328,7 @@ pub fn named_stage(
                             })
                             .and_then(|checked| checked.verdict)
                             .map_err(of_error)
-                            .map_err(Refusal::Diagnostics)?;
+                            .map_err(stopped_part)?;
 
                         lowered.read(&mut *progress, |scope, own| {
                             Ok(elaborated_part(
@@ -362,12 +346,12 @@ pub fn named_stage(
         }
         // A declaration the text writes is read off the unit it reads to, its part at `core-elab` its items there; any other is the prelude's, a text being compiled against the prelude alone.
         Subject::CoreText { origin } => {
-            if name != "core-elab" {
-                return Err(Refusal::Lowered);
+            if !unit.of_core_text() {
+                return Err(UnitPartRefusal::Unanswered(Unanswered::Lowered));
             }
             let (source, module) = origin
                 .read(overlay)
-                .map_err(|refusal| Refusal::Diagnostics(vec![*refusal]))?;
+                .map_err(|refusal| stopped_part(vec![*refusal]))?;
             let own = Fold::new(budget, &[], through)
                 .core_text_unit(&source, module, &mut *progress, |prelude, unit| {
                     let described = described_in_text(prelude, unit, asked)?;
@@ -383,15 +367,15 @@ pub fn named_stage(
                     Some((described, part))
                 })
                 .map_err(of_error)
-                .map_err(Refusal::Diagnostics)?;
+                .map_err(stopped_part)?;
 
             match own {
                 Some(own) => Ok(Some(own)),
-                None => named_stage(
+                None => named_unit_stage(
                     budget,
                     Subject::prelude(),
                     asked,
-                    name,
+                    unit,
                     overlay,
                     cache,
                     progress,
@@ -399,6 +383,27 @@ pub fn named_stage(
             }
         }
     }
+}
+
+/// What `wonder --name PATH --stage RUNG` reprints at a rung past a unit's: the declaration `asked` names in the program `subject` is, and its part at `rung`, read off the program it compiles to ([`program_part`]).
+pub fn named_part(
+    budget: u64,
+    subject: Subject,
+    asked: &Global,
+    rung: PartRung,
+    overlay: &Overlay,
+    cache: Option<&Verdicts>,
+    progress: &mut dyn FnMut(Progress<'_>),
+) -> Result<Option<(Described, String)>, PartRefusal> {
+    let reached = cache.map(|cache| Overlaid::over(cache, overlay));
+    let through = reached.as_ref().map(|cache| cache as &dyn Cache);
+
+    program_part(budget, subject, asked, rung, overlay, through, progress)
+}
+
+/// What stopped a declaration's part at a unit's rung from being read.
+fn stopped_part(diagnostics: Vec<Diagnosis>) -> UnitPartRefusal {
+    UnitPartRefusal::Unanswered(Unanswered::Diagnostics(diagnostics))
 }
 
 /// A program's lowering against the units it stands on, which a declaration's part is read off.
@@ -415,14 +420,14 @@ impl Lowered<'_> {
     fn read(
         &self,
         progress: &mut dyn FnMut(Progress<'_>),
-        read: impl FnOnce(&[&Unit], &PreparedText) -> Result<String, Refusal>,
-    ) -> Result<String, Refusal> {
+        read: impl FnOnce(&[&Unit], &PreparedText) -> Result<String, UnitPartRefusal>,
+    ) -> Result<String, UnitPartRefusal> {
         Fold::new(self.budget, self.units, self.through)
             .lowered(self.entrypoint, self.loader, progress, |scope, own, _| {
                 read(scope, own)
             })
             .map_err(of_error)
-            .map_err(Refusal::Diagnostics)?
+            .map_err(stopped_part)?
     }
 }
 
@@ -431,13 +436,13 @@ fn program_part(
     budget: u64,
     subject: Subject,
     asked: &Global,
-    name: &str,
+    rung: PartRung,
     overlay: &Overlay,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<Option<(Described, String)>, Refusal> {
+) -> Result<Option<(Described, String)>, PartRefusal> {
     if matches!(asked, Global::Witness(_)) {
-        return Err(Refusal::Witness);
+        return Err(PartRefusal::Witness);
     }
     let (units, origin, declares, package) = match subject {
         Subject::Entry {
@@ -446,13 +451,13 @@ fn program_part(
             declares,
             package,
         } => (units, origin, declares, package),
-        Subject::Unit { .. } => return Err(Refusal::Unit),
+        Subject::Unit { .. } => return Err(PartRefusal::Unit),
         Subject::CoreText { origin } => {
-            return core_text_part(budget, origin, asked, name, overlay, through, progress);
+            return core_text_part(budget, origin, asked, rung, overlay, through, progress);
         }
     };
     let (entrypoint, loader) =
-        open(origin, declares, package.as_ref(), overlay).map_err(Refusal::Diagnostics)?;
+        open(origin, declares, package.as_ref(), overlay).map_err(PartRefusal::Diagnostics)?;
     let units = overlaid(units, overlay);
     // Asked as a question reads the program, with its tests, then compiled as a build compiles it.
     let loader = loader.tested();
@@ -465,7 +470,7 @@ fn program_part(
         through,
         &mut *progress,
     )
-    .map_err(Refusal::Diagnostics)?
+    .map_err(PartRefusal::Diagnostics)?
     else {
         return Ok(None);
     };
@@ -478,32 +483,18 @@ fn program_part(
             .collect::<Vec<_>>(),
     );
 
-    let mut part = None;
-    let mut names = HashSet::new();
-    let compiled = Fold::new(budget, &units, through).compile(
+    let reached = Fold::new(budget, &units, through).part(
         &entrypoint,
         &loader,
-        |stage| match (stage, name) {
-            (Stage::Anf(module), "anf") | (Stage::AnfOptm(module), "anf-optm") => {
-                part = Some(module.part(declaration).to_string());
-            }
-            (Stage::Cps(module), "cps") | (Stage::CpsOptm(module), "cps-optm") => {
-                part = Some(module.part(declaration).to_string());
-            }
-            (Stage::CpsOptm(module), "wasm") => names = emitted_names(module, &declaration),
-            (Stage::Wasm(module), "wasm") => {
-                part = Some(module.part_within(&names, MAX_LINE_WIDTH).to_string());
-            }
-            _ => {}
-        },
+        rung,
+        |view| part_of_view(view, &declaration),
         &mut *progress,
     );
 
     // A rung reached is an answer whatever stops the program after it, as a whole rung is.
-    match (part, compiled) {
-        (Some(part), _) => Ok(Some((described, part))),
-        (None, Err(error)) => Err(Refusal::Diagnostics(of_error(error))),
-        (None, Ok(_)) => unreachable!("a compile that ends emits every rung"),
+    match reached {
+        Reached::Made { read, .. } => Ok(Some((described, read))),
+        Reached::Unmade(error) => Err(PartRefusal::Diagnostics(of_error(error))),
     }
 }
 
@@ -512,11 +503,11 @@ fn core_text_part(
     budget: u64,
     origin: Origin,
     asked: &Global,
-    name: &str,
+    rung: PartRung,
     overlay: &Overlay,
     through: Option<&dyn Cache>,
     progress: &mut dyn FnMut(Progress<'_>),
-) -> Result<Option<(Described, String)>, Refusal> {
+) -> Result<Option<(Described, String)>, PartRefusal> {
     let Some(described) = described_core_text(
         budget,
         &origin,
@@ -525,13 +516,13 @@ fn core_text_part(
         (None, through),
         &mut *progress,
     )
-    .map_err(Refusal::Diagnostics)?
+    .map_err(PartRefusal::Diagnostics)?
     else {
         return Ok(None);
     };
     let (source, module) = origin
         .read(overlay)
-        .map_err(|refusal| Refusal::Diagnostics(vec![*refusal]))?;
+        .map_err(|refusal| PartRefusal::Diagnostics(vec![*refusal]))?;
     let declaration = Qualifier::from(
         described
             .path
@@ -540,32 +531,30 @@ fn core_text_part(
             .collect::<Vec<_>>(),
     );
 
-    let mut part = None;
-    let mut names = HashSet::new();
-    let compiled = Fold::new(budget, &[], through).compile_core_text(
-        &source,
-        module,
-        |stage| match (stage, name) {
-            (Stage::Anf(module), "anf") | (Stage::AnfOptm(module), "anf-optm") => {
-                part = Some(module.part(declaration).to_string());
-            }
-            (Stage::Cps(module), "cps") | (Stage::CpsOptm(module), "cps-optm") => {
-                part = Some(module.part(declaration).to_string());
-            }
-            (Stage::CpsOptm(module), "wasm") => names = emitted_names(module, &declaration),
-            (Stage::Wasm(module), "wasm") => {
-                part = Some(module.part_within(&names, MAX_LINE_WIDTH).to_string());
-            }
-            _ => {}
-        },
-        &mut *progress,
-    );
+    let reached = Fold::new(budget, &[], through)
+        .core_text_part(
+            &source,
+            module,
+            rung,
+            |view| part_of_view(view, &declaration),
+            &mut *progress,
+        )
+        .ok_or(PartRefusal::Unit)?;
 
-    match (part, compiled) {
-        (Some(part), _) => Ok(Some((described, part))),
-        (None, Ok(None)) => Err(Refusal::Unit),
-        (None, Err(error)) => Err(Refusal::Diagnostics(of_error(error))),
-        (None, Ok(Some(_))) => unreachable!("a compile that ends emits every rung"),
+    match reached {
+        Reached::Made { read, .. } => Ok(Some((described, read))),
+        Reached::Unmade(error) => Err(PartRefusal::Diagnostics(of_error(error))),
+    }
+}
+
+/// The declaration at `declaration`'s part of what a part rung holds: what an ANF or a CPS module holds of its lineage, and of the emitted module the functions the CPS module it was emitted from names for it.
+fn part_of_view(view: PartView<'_>, declaration: &Qualifier) -> String {
+    match view {
+        PartView::Anf(module) => module.part(*declaration).to_string(),
+        PartView::Cps(module) => module.part(*declaration).to_string(),
+        PartView::Wasm { module, from } => module
+            .part_within(&emitted_names(from, declaration), MAX_LINE_WIDTH)
+            .to_string(),
     }
 }
 
@@ -589,7 +578,7 @@ fn emitted_names(module: &curios_cps::Module, declaration: &Qualifier) -> HashSe
 }
 
 /// The declaration's text as its author wrote it, parsed and reprinted.
-fn text_part(described: &Described) -> Result<String, Refusal> {
+fn text_part(described: &Described) -> Result<String, UnitPartRefusal> {
     let Some(declaration) = &described.declaration else {
         return Ok(String::new());
     };
@@ -599,7 +588,7 @@ fn text_part(described: &Described) -> Result<String, Refusal> {
     Module::overlaid(file, declaration.written())
         .map(|module| module.printed(&SYNTAX).to_string())
         .map_err(|error| {
-            Refusal::Diagnostics(vec![Diagnosis {
+            stopped_part(vec![Diagnosis {
                 severity: Severity::Error,
                 report: error.report(),
             }])
@@ -607,7 +596,11 @@ fn text_part(described: &Described) -> Result<String, Refusal> {
 }
 
 /// The items the declaration `asked` names lowered to in the subject's own lowering `own`, over the units in `scope`; refused for a unit in scope's declaration, which keeps no lowering, with the file that holds it.
-fn lowered_part(asked: &Global, scope: &[&Unit], own: &PreparedText) -> Result<String, Refusal> {
+fn lowered_part(
+    asked: &Global,
+    scope: &[&Unit],
+    own: &PreparedText,
+) -> Result<String, UnitPartRefusal> {
     let Some((name, lowered, unit)) = declared_where(scope, own, asked) else {
         return Ok(String::new());
     };
@@ -617,7 +610,7 @@ fn lowered_part(asked: &Global, scope: &[&Unit], own: &PreparedText) -> Result<S
             .written(&name)
             .and_then(|(text, _)| text.source.file().map(Path::to_path_buf));
 
-        return Err(Refusal::Kept { file });
+        return Err(UnitPartRefusal::Kept { file });
     }
     let part = part_of(own.core(), own.anchors(), &name);
 

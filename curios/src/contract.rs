@@ -13,9 +13,9 @@ use {
     curios_module::Overlay,
     curios_package::{
         Cabinet, Entire, Entry, FormatSettings, Governing, Library, Program, Refused, Selection,
-        Spelling, Supplied, nearest_manifest,
+        Sought, Spelling, Supplied, Target, nearest_manifest,
     },
-    curios_pipeline::Stage,
+    curios_pipeline::Rung,
     curios_surface::{Format, WrittenIn},
     curios_verdict::{Verdicts, collect_project},
     curios_wonder::{Scope, Staged, file_subject, not_a_program},
@@ -92,10 +92,20 @@ pub enum Product {
     Manifest,
 }
 
-impl Product {
-    /// Whether what is left is filed under the package that declared its subject unless the command is told where else, so a subject no package declares has to be told.
-    fn filed_under_a_package(self) -> bool {
-        matches!(self, Self::Executable | Self::Pages | Self::Sources)
+/// Where what a program is built into is written.
+pub enum Output {
+    /// The path `--output` names.
+    Named(PathBuf),
+    /// The place the package that declares the program files what it builds, which the build owns whole.
+    Filed(PathBuf),
+}
+
+impl Output {
+    /// The path written.
+    pub fn path(&self) -> &Path {
+        match self {
+            Output::Named(path) | Output::Filed(path) => path,
+        }
     }
 }
 
@@ -247,7 +257,7 @@ pub const STAGE: Contract = Contract {
     product: Product::Nothing,
 };
 
-/// `wonder --stage` at a rung a unit has ([`Stage::of_a_unit`]): a library's file is reprinted there as a program is, where every rung past them is a program's alone.
+/// `wonder --stage` at a rung a unit has ([`Rung::Unit`]): a library's file is reprinted there as a program is, where every rung past them is a program's alone.
 pub const STAGE_OF_A_UNIT: Contract = Contract {
     command: "wonder --stage",
     accepts: Accepts::ProgramOrLibrary,
@@ -363,17 +373,15 @@ impl Mode {
             Mode::Format { .. } => &FORMAT,
             Mode::Wonder { query, .. } => match query {
                 Query::Tests => &TESTS,
-                Query::Stage(name) if Stage::of_a_unit(name) => &STAGE_OF_A_UNIT,
-                Query::Stage(_) => &STAGE,
+                Query::Stage(Rung::Unit(_)) => &STAGE_OF_A_UNIT,
+                Query::Stage(Rung::Part(_)) => &STAGE,
                 Query::At(_) => &AT,
                 Query::Classes => &CLASSES,
                 Query::Name(_, None) => &NAME,
                 Query::Name(_, Some(View::Witnesses)) => &WITNESSES,
                 Query::Name(_, Some(View::Footprint)) => &FOOTPRINT,
-                Query::Name(_, Some(View::Stage(name))) if Stage::of_a_unit(name) => {
-                    &NAMED_STAGE_OF_A_UNIT
-                }
-                Query::Name(_, Some(View::Stage(_))) => &NAMED_STAGE,
+                Query::Name(_, Some(View::Stage(Rung::Unit(_)))) => &NAMED_STAGE_OF_A_UNIT,
+                Query::Name(_, Some(View::Stage(Rung::Part(_)))) => &NAMED_STAGE,
                 Query::False => &FALSE,
                 Query::Server => &SERVER,
             },
@@ -423,24 +431,6 @@ impl Mode {
     /// The manifest the command was told governs — `None` when it was told none, or reads no manifest.
     pub fn manifest(&self) -> Option<&Path> {
         self.manifest_flag()?.manifest.as_deref()
-    }
-
-    /// Where the command was told to write what it builds — `None` when it was told nowhere, or builds nothing it could be told about.
-    pub fn output(&self) -> Option<&Path> {
-        match self {
-            Mode::Compile { output_path, .. } | Mode::Document { output_path, .. } => {
-                output_path.as_deref()
-            }
-            Mode::Run { .. }
-            | Mode::Test { .. }
-            | Mode::Curate { .. }
-            | Mode::New { .. }
-            | Mode::Pin { .. }
-            | Mode::Check { .. }
-            | Mode::Format { .. }
-            | Mode::Wonder { .. } => None,
-            Mode::Profile { .. } => None,
-        }
     }
 
     /// The `--manifest` flag, for a command that resolves against a package.
@@ -533,25 +523,30 @@ impl Contract {
         stdin: &StandardInput,
     ) -> Result<Selection, Box<Report>> {
         let written = Self::stdin_written_in(stdin.core, subject)?;
-        let spelling = match Spelling::of(subject) {
-            // A file is placed by what declares it, which starts from a file the disk holds: a path it does not hold is refused here, in the words the read would have failed with.
-            Spelling::File(path) => Spelling::File(self.read_here(file_subject(path)?)?),
-            spelling => spelling,
-        };
-
-        Selection::of(
-            spelling,
-            manifest,
-            directory,
-            &Overlay::default(),
-            cabinet,
-            || {
-                Ok(Supplied {
+        let sought = match Spelling::of(subject) {
+            // Answered before anything looks for a manifest, which is also why no manifest can govern it, and refused before standard input is drained.
+            Spelling::Stdin => {
+                if let Some(manifest) = manifest {
+                    return Err(Refused::of("surplus flag")
+                        .stating("`-` is standard input, which no manifest governs")
+                        .stating(format_args!("drop `--manifest {}`", manifest.display()))
+                        .about_named("--manifest"));
+                }
+                let supplied = Supplied {
                     text: (stdin.read)()?,
                     written,
-                })
-            },
-        )
+                };
+
+                return Selection::stdin(supplied, &Overlay::default());
+            }
+            // A file is placed by what declares it, which starts from a file the disk holds: a path it does not hold is refused here, in the words the read would have failed with.
+            Spelling::Sought(Sought::File(path)) => {
+                Sought::File(self.read_here(file_subject(path)?)?)
+            }
+            Spelling::Sought(sought) => sought,
+        };
+
+        Selection::of(sought, manifest, directory, &Overlay::default(), cabinet)
     }
 
     /// `path`, where the command reads what its name says it is written in: a command that reads no Curios/Core refuses a `.crsc` before anything reads it, rather than reading it as the program it is not.
@@ -577,12 +572,14 @@ impl Contract {
             (true, spelling) => Err(Refused::of("surplus flag")
                 .stating("`--core` says the text on standard input is Curios/Core")
                 .stating(match spelling {
-                    Spelling::File(_) => format!(
+                    Spelling::Sought(Sought::File(_)) => format!(
                         "a file says what it is written in by its name: a `.{}` is Curios/Core",
                         WrittenIn::CoreText.extension()
                     ),
-                    Spelling::Name(name) => format!("`{name}` names an executable, a program"),
-                    Spelling::Nothing | Spelling::Stdin => {
+                    Spelling::Sought(Sought::Name(name)) => {
+                        format!("`{name}` names an executable, a program")
+                    }
+                    Spelling::Sought(Sought::Nothing) | Spelling::Stdin => {
                         "with no subject nothing reads standard input; `-` does".to_string()
                     }
                 })
@@ -590,12 +587,11 @@ impl Contract {
         }
     }
 
-    /// The program `subject` selects: a program, or the package entire's sole or `default` one — named by its own file where the contract says so, and with somewhere to put what is built, `output` included.
+    /// The program `subject` selects: a program, or the package entire's sole or `default` one, named by its own file where the contract says so.
     pub fn admit_program(
         &self,
         subject: Option<&str>,
         manifest: Option<&Path>,
-        output: Option<&Path>,
         directory: &Path,
         cabinet: Option<&Path>,
         stdin: &StandardInput,
@@ -638,11 +634,23 @@ impl Contract {
                 .about_path(module));
         }
 
-        if self.product.filed_under_a_package() && program.home().is_none() && output.is_none() {
-            return Err(homeless(self.command, program.entry()));
-        }
-
         Ok(program)
+    }
+
+    /// Where what `program` is built into for `target` is written: the path `output` names, or the place the package that declares it files it — refused for a program no package declares, which has none.
+    pub fn output(
+        &self,
+        program: &Program,
+        output: Option<&Path>,
+        target: Target,
+    ) -> Result<Output, Box<Report>> {
+        assert_eq!(self.product, Product::Executable, "{}", self.command);
+
+        match (output, program.home()) {
+            (Some(output), _) => Ok(Output::Named(output.to_path_buf())),
+            (None, Some(home)) => Ok(Output::Filed(home.built(target))),
+            (None, None) => Err(homeless(self.command, program.entry())),
+        }
     }
 
     /// What `subject` selects for a rung a unit has: a program as [`Contract::admit_program`] admits one, or the library a file of one selects.
@@ -806,7 +814,7 @@ impl Contract {
         stdin: &StandardInput,
     ) -> Result<Rewritten, Box<Report>> {
         Ok(match Spelling::of(subject) {
-            Spelling::File(path) => {
+            Spelling::Sought(Sought::File(path)) => {
                 Self::stdin_written_in(stdin.core, subject)?;
                 let path = file_subject(path)?;
                 let format = settings.format_of_file(&path, manifest, cabinet)?;

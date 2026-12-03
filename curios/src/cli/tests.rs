@@ -1,6 +1,6 @@
 //! The boundary between compiler options, the optional subject and opaque program arguments.
 
-use {super::*, curios_elab::DEFAULT_BUDGET, std::iter};
+use {super::*, curios_elab::DEFAULT_BUDGET, curios_pipeline::UnitRung, std::iter};
 
 fn run(words: &[&str]) -> (Option<String>, Vec<OsString>, Elaboration) {
     let cli = Cli::try_parse_from(iter::once("curios").chain(words.iter().copied())).unwrap();
@@ -30,11 +30,11 @@ fn wonder(words: &[&str]) -> Query {
 fn a_stage_is_a_query_alone_and_a_view_beside_a_name() {
     assert!(matches!(
         wonder(&["wonder", "--stage", "core"]),
-        Query::Stage(name) if name == "core"
+        Query::Stage(Rung::Unit(UnitRung::Core))
     ));
     assert!(matches!(
         wonder(&["wonder", "--name", "/std/Bool/not", "--stage", "core"]),
-        Query::Name(_, Some(View::Stage(name))) if name == "core"
+        Query::Name(_, Some(View::Stage(Rung::Unit(UnitRung::Core))))
     ));
 }
 

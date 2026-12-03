@@ -246,8 +246,8 @@ impl Standing<'_> {
         let written = written.replace("<root>", &self.root.display().to_string());
 
         match Spelling::of(Some(&written)) {
-            Spelling::File(path) => self.directory.join(path).display().to_string(),
-            Spelling::Stdin | Spelling::Name(_) | Spelling::Nothing => written,
+            Spelling::Sought(Sought::File(path)) => self.directory.join(path).display().to_string(),
+            Spelling::Stdin | Spelling::Sought(_) => written,
         }
     }
 
@@ -334,8 +334,20 @@ impl Standing<'_> {
 
         let admitted = match contract.accepts {
             Accepts::Program => contract
-                .admit_program(subject, None, mode.output(), directory, None, &stdin)
-                .map(|program| self.program(&program)),
+                .admit_program(subject, None, directory, None, &stdin)
+                .and_then(|program| {
+                    // What `compile` builds goes somewhere, which admission answers beside the program.
+                    if let Mode::Compile {
+                        target: TargetValue(target),
+                        output_path,
+                        ..
+                    } = mode
+                    {
+                        contract.output(&program, output_path.as_deref(), *target)?;
+                    }
+
+                    Ok(self.program(&program))
+                }),
             Accepts::ProgramOrLibrary => contract
                 .admit_staged(subject, None, directory, None, &stdin)
                 .map(|staged| match staged {
@@ -1068,4 +1080,35 @@ fn every_command_the_parser_knows_is_in_the_table() {
         .collect::<BTreeSet<_>>();
 
     assert_eq!(listed, known);
+}
+
+/// Standard input is answered before any manifest is looked for, so naming one beside it is refused rather than ignored, and before standard input is drained.
+#[test]
+fn standard_input_is_governed_by_no_manifest() {
+    let root = Temporary::new("contract", "stdin-manifest");
+    fs::create_dir_all(&root).expect("the package's directory is made");
+    fs::write(
+        root.join("curios.toml"),
+        format!(
+            "compiler = \"{}\"\nname = \"app\"\n",
+            env!("CARGO_PKG_VERSION")
+        ),
+    )
+    .expect("the manifest is written");
+    let stdin = StandardInput {
+        core: false,
+        read: &|| panic!("standard input is refused before it is drained"),
+    };
+
+    let Err(refusal) = RUN.admit_program(
+        Some("-"),
+        Some(&root.join("curios.toml")),
+        &root,
+        None,
+        &stdin,
+    ) else {
+        panic!("a manifest cannot govern standard input");
+    };
+    let refusal = refusal.render();
+    assert!(refusal.contains("no manifest governs"), "{refusal}");
 }

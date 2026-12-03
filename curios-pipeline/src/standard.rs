@@ -9,10 +9,10 @@ mod tests;
 
 use {
     crate::{
-        Cache, Checked, CompileError, EntryTail, Listeners, Progress, ReadElaborated, ReadLowering,
-        ReadRefusal, Stage, Telling, TestProgram, Told, check_entrypoint, compile_entrypoint,
-        compile_unit, compile_units, declared_test_paths, enter_core_text, lower_from_anf,
-        lower_subject,
+        Cache, Checked, CompileError, EntryTail, Listeners, PartRung, PartView, Progress, Reached,
+        ReadElaborated, ReadLowering, ReadRefusal, Rung, Stage, Telling, TestProgram, Told,
+        check_entrypoint, compile_entrypoint, compile_unit, compile_units, declared_test_paths,
+        enter_core_text, lower_from_anf, lower_subject,
     },
     curios_abi::ForeignStore,
     curios_common::{Qualifier, Source, SourceName},
@@ -151,6 +151,67 @@ impl<'a> Fold<'a> {
         })
     }
 
+    /// [`Fold::compile`] asked for the one rung `rung`, read by `read` where the driver emits it: what was read of it, beside how the compile went on past it, or why the compile stopped before it.
+    pub fn rung<P, T>(
+        self,
+        entrypoint: &curios_surface::Entrypoint,
+        loader: &RootSource,
+        rung: Rung,
+        read: impl FnOnce(Stage<'_>) -> T,
+        progress: P,
+    ) -> Reached<T>
+    where
+        P: FnMut(Progress<'_>),
+    {
+        let mut read = Some(read);
+        let mut made = None;
+        let compiled = self.compile(
+            entrypoint,
+            loader,
+            |stage| {
+                if stage.rung() == rung
+                    && let Some(read) = read.take()
+                {
+                    made = Some(read(stage));
+                }
+            },
+            progress,
+        );
+
+        Reached::of(made, compiled.map(|_| ()))
+    }
+
+    /// [`Fold::rung`] of the part rung `rung`, read by `read` off what the rung holds as a declaration's part is read off it.
+    pub fn part<P, T>(
+        self,
+        entrypoint: &curios_surface::Entrypoint,
+        loader: &RootSource,
+        rung: PartRung,
+        read: impl FnOnce(PartView<'_>) -> T,
+        progress: P,
+    ) -> Reached<T>
+    where
+        P: FnMut(Progress<'_>),
+    {
+        let mut read = Some(read);
+        let mut made = None;
+        let compiled = self.compile(
+            entrypoint,
+            loader,
+            |stage| {
+                if stage.rung() == Rung::Part(rung)
+                    && let Some(view) = stage.part()
+                    && let Some(read) = read.take()
+                {
+                    made = Some(read(view));
+                }
+            },
+            progress,
+        );
+
+        Reached::of(made, compiled.map(|_| ()))
+    }
+
     /// [`Fold::compile`] with the entry compiled as a test program: the authored tail, or a library's absence of one, replaced by the synthesized `/test/main([...])` over the tests in scope at or under any of `under` ([`EntryTail::Test`]) — which are tests of the one unit marked tested, the entry's own where `loader` is ([`RootSource::tested`]) — and closed over `/test`, compiled here over the prelude's roots. Everything else is the ordinary pipeline, certifier judgment included, and a selection meeting no test builds no program ([`TestProgram`]).
     pub fn tests<O, P>(
         self,
@@ -271,6 +332,73 @@ impl<'a> Fold<'a> {
                 .linked
                 .map(|linked| lower_from_anf(linked, &mut observe)))
         })
+    }
+
+    /// [`Fold::rung`] of the program the Curios/Core `source` holds: `None` where the text closes no program and is a unit.
+    pub fn core_text_rung<P, T>(
+        self,
+        source: &Arc<Source>,
+        module: Qualifier,
+        rung: Rung,
+        read: impl FnOnce(Stage<'_>) -> T,
+        progress: P,
+    ) -> Option<Reached<T>>
+    where
+        P: FnMut(Progress<'_>),
+    {
+        let mut read = Some(read);
+        let mut made = None;
+        let compiled = self.compile_core_text(
+            source,
+            module,
+            |stage| {
+                if stage.rung() == rung
+                    && let Some(read) = read.take()
+                {
+                    made = Some(read(stage));
+                }
+            },
+            progress,
+        );
+
+        match compiled {
+            Ok(None) => None,
+            compiled => Some(Reached::of(made, compiled.map(|_| ()))),
+        }
+    }
+
+    /// [`Fold::part`] of the program the Curios/Core `source` holds: `None` where the text closes no program and is a unit.
+    pub fn core_text_part<P, T>(
+        self,
+        source: &Arc<Source>,
+        module: Qualifier,
+        rung: PartRung,
+        read: impl FnOnce(PartView<'_>) -> T,
+        progress: P,
+    ) -> Option<Reached<T>>
+    where
+        P: FnMut(Progress<'_>),
+    {
+        let mut read = Some(read);
+        let mut made = None;
+        let compiled = self.compile_core_text(
+            source,
+            module,
+            |stage| {
+                if stage.rung() == Rung::Part(rung)
+                    && let Some(view) = stage.part()
+                    && let Some(read) = read.take()
+                {
+                    made = Some(read(view));
+                }
+            },
+            progress,
+        );
+
+        match compiled {
+            Ok(None) => None,
+            compiled => Some(Reached::of(made, compiled.map(|_| ()))),
+        }
     }
 
     /// The unit the Curios/Core `source` holds reads to, compiled on top of the fold as [`Fold::check_core_text`] compiles it, handed to `then` with the prelude's roots before it: what a question about what a text declares reads.

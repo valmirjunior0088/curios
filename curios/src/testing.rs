@@ -12,7 +12,7 @@ use {
     curios_abi::{ForeignStore, HostOps, RunAs},
     curios_browser::page,
     curios_common::{Location, Qualifier, Report, Source, SourceName},
-    curios_module::{PackageRoot, RootSource, open_entrypoint, supply_entrypoint},
+    curios_module::{PackageRoot, RootSource},
     curios_native::{Compiled, Stop, TestEnd},
     curios_package::{
         Cabinet, Entry, LIBRARY, Named, Runs, Selection, Spelling, Target, order, tests_filed_as,
@@ -66,14 +66,16 @@ pub struct TestSubject {
     filing: Option<Filing>,
 }
 
-/// Every subject `selection` declares tests in, in the order a run takes them: for the governing package entire its library, where it has one, then each executable in declaration order. A loose module is a unit of its own, and a loose program its entry.
-pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileError> {
-    // argv[0] is the entry as `run` passes it, which for standard input is the `-` that asked for it.
-    let invoked = |entry: &Entry| match entry {
+/// The entry as `run` passes it as `argv[0]`: a file's path, and for standard input the `-` that asked for it.
+fn invoked(entry: &Entry) -> PathBuf {
+    match entry {
         Entry::File(path) => path.clone(),
         Entry::Stdin(_) => PathBuf::from(Spelling::STDIN),
-    };
+    }
+}
 
+/// Every subject `selection` declares tests in, in the order a run takes them: for the governing package entire its library, where it has one, then each executable in declaration order. A loose module is a unit of its own, and a loose program its entry.
+pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileError> {
     match selection {
         Selection::Entire(entire) => {
             let governing = &entire.governing;
@@ -101,18 +103,11 @@ pub fn test_subjects(selection: Selection) -> Result<Vec<TestSubject>, CompileEr
         )]),
         Selection::Program(program) => match program.home() {
             Some(_) => Ok(vec![TestSubject::declared(program)?]),
-            None => {
-                let opened = match program.entry() {
-                    Entry::File(path) => opened(path, None)?,
-                    Entry::Stdin(stdin) => supplied(&stdin.text)?,
-                };
-
-                Ok(vec![TestSubject::loose_program(
-                    opened,
-                    &invoked(program.entry()),
-                    program.named(),
-                )])
-            }
+            None => Ok(vec![TestSubject::loose_program(
+                program.opened().map_err(CompileError::Failure)?,
+                &invoked(program.entry()),
+                program.named(),
+            )]),
         },
         Selection::Module(module) => Ok(vec![TestSubject::loose_module(
             module.unit()?,
@@ -166,11 +161,8 @@ impl TestSubject {
     fn declared(program: curios_package::Program) -> Result<Self, CompileError> {
         let home = program.home().expect("a declared program has a home");
         let name = home.executable.clone();
-        let declares = program.declares();
-        let Entry::File(entry) = program.entry().clone() else {
-            unreachable!("a declared program is written in a file");
-        };
-        let (entrypoint, loader, source) = opened(&entry, Some(&home.package_root()))?;
+        let (entrypoint, loader, source) = program.opened().map_err(CompileError::Failure)?;
+        let entry = invoked(program.entry());
         let filing = Filing {
             cabinet: home.cabinet.clone(),
             package: home.package.clone(),
@@ -182,11 +174,6 @@ impl TestSubject {
             reserved: tests_filed_as(Some(&home.executable)),
             manifest: home.manifest.clone(),
         };
-        let loader = match declares {
-            Some(declares) => loader.declaring(declares),
-            None => loader,
-        };
-
         Ok(Self {
             named: Named::Executable(name),
             units: program.into_units(),
@@ -258,16 +245,15 @@ impl TestSubject {
         })
     }
 
-    /// The subject's test program for `target`, scheduling its tests at or under any of `under` — from `verdicts` when nothing it was made from has changed and the prefixes are the ones it was filed under, and compiled and filed there otherwise, `progress` told each step of the compile. Without a cabinet, compiled and filed nowhere. A selection meeting none of the subject's tests is filed too, with no payload, so a second run under it reuses every subject.
-    pub fn compile(
+    /// The subject's test program for the target `P` is built for, scheduling its tests at or under any of `under` — from `verdicts` when nothing it was made from has changed and the prefixes are the ones it was filed under, and compiled and filed there otherwise, `progress` told each step of the compile. Without a cabinet, compiled and filed nowhere. A selection meeting none of the subject's tests is filed too, with no payload, so a second run under it reuses every subject.
+    pub fn compile<P: TargetPayload>(
         &self,
         budget: u64,
         verdicts: Option<&Verdicts>,
         under: &[Qualifier],
-        target: Target,
         observe: impl FnMut(Stage<'_>),
         progress: impl FnMut(Progress<'_>),
-    ) -> Result<Tested, CompileError> {
+    ) -> Result<Tested<P>, CompileError> {
         let sources = fold_sources(&self.units);
         let program = self.filing.as_ref().map(|filing| Program {
             package: &filing.package,
@@ -277,14 +263,14 @@ impl TestSubject {
             loader: &self.loader,
             tests: Some(under),
         });
-        let runs = match target {
+        let runs = match P::TARGET {
             Target::Native => Runs::Native { engine: engine() },
             Target::Browser => Runs::Browser,
         };
 
         if let Some((verdicts, program)) = verdicts.zip(program.as_ref())
             && let Some((bytes, foreigns)) = verdicts.payload_get(program, &sources, runs)
-            && let Some(tested) = decode(&bytes, foreigns, target, &self.packages())
+            && let Some(tested) = decode(&bytes, foreigns, &self.packages())
         {
             return Ok(tested);
         }
@@ -301,13 +287,9 @@ impl TestSubject {
             observe,
             progress,
         )?;
-        // What the target consumes, as `payload_of` makes it: machine code for the native runtime, and for a browser the module Binaryen wrote.
         let built = compiled
             .compiled
-            .map(|(module, foreigns)| match target {
-                Target::Native => to_cwasm(&module).map(|cwasm| (Payload::Cwasm(cwasm), foreigns)),
-                Target::Browser => Ok((Payload::Module(optimize(&module)), foreigns)),
-            })
+            .map(|(module, foreigns)| P::built(&module).map(|payload| (payload, foreigns)))
             .transpose()?;
         let tested = Tested {
             modules: compiled.modules,
@@ -331,40 +313,68 @@ impl TestSubject {
     }
 }
 
-/// A test program as the target it was compiled for consumes it.
-pub enum Payload {
-    /// Machine code the native runtime deserializes.
-    Cwasm(Vec<u8>),
-    /// The module Binaryen wrote, which any browser runs.
-    Module(Vec<u8>),
+/// A test program as the target it is built for consumes it, as `payload_of` makes one: what [`TestSubject::compile`] builds, the cabinet files under that target, and only that target's runner reads.
+pub trait TargetPayload: Sized {
+    /// The target it is built for.
+    const TARGET: Target;
+
+    /// `module` built as the target consumes it.
+    fn built(module: &curios_wasm::Module) -> Result<Self, Box<Report>>;
+
+    /// The bytes the cabinet files.
+    fn bytes(&self) -> &[u8];
+
+    /// The payload whose bytes the cabinet filed under its target.
+    fn filed(bytes: Vec<u8>) -> Self;
 }
 
-impl Payload {
-    /// The payload's bytes, whichever it is.
-    fn bytes(&self) -> &[u8] {
-        match self {
-            Payload::Cwasm(bytes) | Payload::Module(bytes) => bytes,
-        }
+/// Machine code the native runtime deserializes.
+pub struct Cwasm(Vec<u8>);
+
+impl TargetPayload for Cwasm {
+    const TARGET: Target = Target::Native;
+
+    fn built(module: &curios_wasm::Module) -> Result<Self, Box<Report>> {
+        to_cwasm(module).map(Self)
     }
 
-    /// `bytes` as the payload `target` consumes.
-    fn of(target: Target, bytes: Vec<u8>) -> Self {
-        match target {
-            Target::Native => Payload::Cwasm(bytes),
-            Target::Browser => Payload::Module(bytes),
-        }
+    fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    fn filed(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+}
+
+/// The module Binaryen wrote, which any browser runs.
+pub struct BrowserModule(Vec<u8>);
+
+impl TargetPayload for BrowserModule {
+    const TARGET: Target = Target::Browser;
+
+    fn built(module: &curios_wasm::Module) -> Result<Self, Box<Report>> {
+        Ok(Self(optimize(module)))
+    }
+
+    fn bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    fn filed(bytes: Vec<u8>) -> Self {
+        Self(bytes)
     }
 }
 
 /// One subject compiled as a test program for one target: every test it declares, module by module, scheduled or skipped, and its payload with the rows it imports — `None` where it schedules none — made by [`TestSubject::compile`] alone, in this process or read back from the project's own cabinet, which is what lets [`Tested::loaded`] load its machine code.
-pub struct Tested {
+pub struct Tested<P> {
     modules: Vec<TestModule>,
     unmatched: Vec<Qualifier>,
-    built: Option<(Payload, ForeignStore)>,
+    built: Option<(P, ForeignStore)>,
     reused: bool,
 }
 
-impl Tested {
+impl<P> Tested<P> {
     /// Every test the subject declares, module by module, in the order its program runs them.
     pub fn modules(&self) -> &[TestModule] {
         &self.modules
@@ -397,14 +407,13 @@ impl Tested {
     pub fn reused(&self) -> bool {
         self.reused
     }
+}
 
+impl Tested<Cwasm> {
     /// The program, compiled for the native target, loaded to run the tests of `subject` it schedules, with what answers each `foreign` row it reaches: `None` where it schedules none, and so was built no further than its judgment.
     pub fn loaded(&self, subject: &TestSubject) -> Result<Option<TestRun>, Box<Report>> {
-        let Some((payload, foreigns)) = &self.built else {
+        let Some((Cwasm(cwasm), foreigns)) = &self.built else {
             return Ok(None);
-        };
-        let Payload::Cwasm(cwasm) = payload else {
-            unreachable!("a test program is loaded for the target it was compiled for");
         };
         // SAFETY: a `Tested` is made by `TestSubject::compile` alone, from machine code this process precompiled or read back from the project's own cabinet, where a compilation of this compiler filed it.
         let compiled = unsafe { Compiled::deserialize(cwasm, foreigns.clone()) }
@@ -419,17 +428,16 @@ impl Tested {
             argv0: subject.entry.as_os_str().as_encoded_bytes().to_vec(),
         }))
     }
+}
 
+impl Tested<BrowserModule> {
     /// The program, compiled for a browser, laid out as the page that runs the tests of `subject` it schedules, every file by its page path, its rows linked to the gateways `subject`'s packages declare: `None` where it schedules none. A reached row no gateway answers is refused as `compile` refuses it, naming the row and the table.
     pub fn page(
         &self,
         subject: &TestSubject,
     ) -> Result<Option<BTreeMap<String, Vec<u8>>>, Box<Report>> {
-        let Some((payload, foreigns)) = &self.built else {
+        let Some((BrowserModule(module), foreigns)) = &self.built else {
             return Ok(None);
-        };
-        let Payload::Module(module) = payload else {
-            unreachable!("a test program is laid out for the target it was compiled for");
         };
         let linked = linked_of(subject.manifest(), foreigns, subject.cabinet(), RunAs::Test)?;
 
@@ -470,19 +478,6 @@ impl TestRun {
     }
 }
 
-/// The entry program written in `path`, what its own modules resolve against, and the text it was parsed from — refused, where the program grammar does not read it, in the grammar's words: a text admitted as a program is one by its declaration or by the term that closes it, so one that does not parse is a program written wrong.
-pub fn opened(
-    path: &Path,
-    package: Option<&PackageRoot>,
-) -> Result<(Entrypoint, RootSource, Arc<Source>), CompileError> {
-    open_entrypoint(path, package).map_err(|error| CompileError::Failure(error.reports()))
-}
-
-/// The program `text`, arrived on standard input, parsed — and refused as [`opened`] refuses a file.
-pub fn supplied(text: &str) -> Result<(Entrypoint, RootSource, Arc<Source>), CompileError> {
-    supply_entrypoint(text).map_err(|unread| CompileError::Failure(unread.reports()))
-}
-
 /// What the cabinet files for one test program: its modules and each prefix it was selected under that selects nothing, by their segments, beside the target's payload — none where it schedules no test — one archive as every other artifact in the cabinet is, under the target's own payload directory, which says what the bytes are. A corrupt or foreign payload fails to decode and is a miss, never an error.
 #[curios_archive::archived]
 struct TestPayload {
@@ -507,7 +502,7 @@ struct ScheduledPayload {
 }
 
 /// `tested` as the bytes the cabinet files — `None` when they will not serialize, on which the record is withheld exactly as a unit's is.
-fn encode(tested: &Tested) -> Option<curios_archive::Serialized> {
+fn encode<P: TargetPayload>(tested: &Tested<P>) -> Option<curios_archive::Serialized> {
     let payload = TestPayload {
         modules: tested
             .modules
@@ -543,13 +538,12 @@ fn encode(tested: &Tested) -> Option<curios_archive::Serialized> {
     curios_archive::to_bytes(&payload).ok()
 }
 
-/// The inverse of [`encode`], with the rows the cabinet filed beside the bytes and the target whose directory they were filed in, `None` on any malformation; each test's file found again through `packages`, those the subject reads its files for.
-fn decode(
+/// The inverse of [`encode`], with the rows the cabinet filed beside the bytes, read as the payload of the target whose directory they were filed in, `None` on any malformation; each test's file found again through `packages`, those the subject reads its files for.
+fn decode<P: TargetPayload>(
     bytes: &[u8],
     foreigns: ForeignStore,
-    target: Target,
     packages: &[PackageRoot],
-) -> Option<Tested> {
+) -> Option<Tested<P>> {
     let payload = curios_archive::from_bytes::<TestPayload>(bytes).ok()?;
     let located = |location: Option<Location>| {
         location.map(|location| Location {
@@ -580,9 +574,7 @@ fn decode(
     Some(Tested {
         modules,
         unmatched: payload.unmatched.into_iter().map(Qualifier::from).collect(),
-        built: payload
-            .payload
-            .map(|bytes| (Payload::of(target, bytes), foreigns)),
+        built: payload.payload.map(|bytes| (P::filed(bytes), foreigns)),
         reused: true,
     })
 }

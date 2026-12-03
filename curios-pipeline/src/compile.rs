@@ -1611,7 +1611,10 @@ where
 
     let (wasm_module, imported) = into_wasm(&cps_optm_module, turns);
 
-    observe(Stage::Wasm(&wasm_module));
+    observe(Stage::Wasm {
+        module: &wasm_module,
+        from: &cps_optm_module,
+    });
 
     (wasm_module, imported)
 }

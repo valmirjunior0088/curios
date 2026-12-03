@@ -31,7 +31,7 @@ use {
     curios_common::{Class, Source, Span, Style, identity, is_identifier_char},
     curios_core::Declared,
     curios_module::{Overlay, SYNTAX},
-    curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Spelling},
+    curios_package::{EXTENSION, FormatSettings, MANIFEST, Named, Selection, Sought},
     curios_surface::{Formatted, WrittenIn},
     curios_verdict::{Session, Verdicts, collect_project},
     lsp_server::{Connection, Message, RequestId, Response},
@@ -1308,20 +1308,19 @@ impl Analyst {
         session: &Session,
     ) -> Result<(), String> {
         // The document's own directory stands in for a working directory, which a file's placement never reads — so a server started somewhere since deleted still answers. A warming job names the workspace root rather than a file, and asks about the package governing it, which is the same question with no subject.
-        let (spelling, directory) = match raised {
-            Raised::Warming => (Spelling::Nothing, document),
+        let (sought, directory) = match raised {
+            Raised::Warming => (Sought::Nothing, document),
             Raised::Document => (
-                Spelling::File(document.to_path_buf()),
+                Sought::File(document.to_path_buf()),
                 document.parent().unwrap_or(document),
             ),
         };
         let selection = Selection::of(
-            spelling,
+            sought,
             self.manifest.as_deref(),
             directory,
             overlay,
             self.cabinet.as_deref(),
-            || unreachable!("a document or the workspace is asked about, never `-`"),
         );
         // The project a check that filed collects, where it files into the project's own cabinet: one the command line named for every project is collected within each address alone.
         let collected = match (&selection, &self.cabinet) {

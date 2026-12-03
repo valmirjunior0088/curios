@@ -7,12 +7,13 @@ use {
     curios_core::Global,
     curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, RootSource},
+    curios_pipeline::{PartRung, Rung, UnitRung},
     curios_surface::WrittenIn,
     std::path::Path,
 };
 
 /// One rung of `program`, asked for the way the one-shot transport asks: what the asker was handed, beside what the query answered.
-fn rung(name: &str, text: &str) -> Result<(String, crate::Rendering), crate::Refusal> {
+fn rung(asked: Rung, text: &str) -> Result<(String, crate::Rendering), crate::Refusal> {
     let mut handed = String::new();
     let reached = crate::stage(
         DEFAULT_BUDGET,
@@ -27,7 +28,7 @@ fn rung(name: &str, text: &str) -> Result<(String, crate::Rendering), crate::Ref
         },
         &Overlay::default(),
         None,
-        name,
+        asked,
         |rung| handed.push_str(rung),
         &mut |_| {},
     );
@@ -40,8 +41,9 @@ const REFUSED_LATER: &str = "use /std/{Nat}\nlet x : Nat = true;\n/std/print(\"o
 /// A rung the driver emitted is an answer, and a failure *after* it does not unmake one. Asking for `core` on a program that fails to elaborate is asking what the lowering produced, which is most of the reason to ask at all.
 #[test]
 fn a_rung_reached_before_the_failure_is_still_answered() {
-    for name in ["text", "core"] {
-        let (handed, rendering) = rung(name, REFUSED_LATER)
+    for asked in [UnitRung::Text, UnitRung::Core] {
+        let name = Rung::Unit(asked).name();
+        let (handed, rendering) = rung(Rung::Unit(asked), REFUSED_LATER)
             .unwrap_or_else(|_| panic!("{name} was observed before the refusal"));
         assert!(!handed.is_empty(), "{name} rendered nothing");
         assert!(
@@ -54,9 +56,9 @@ fn a_rung_reached_before_the_failure_is_still_answered() {
 /// The other side of the same boundary: a rung the program never reached has not been answered, and stays a refusal. `anf` sits past elaboration, which is where this program stops.
 #[test]
 fn a_rung_the_program_never_reached_is_refused() {
-    let refusal = rung("anf", REFUSED_LATER).expect_err("anf is never reached");
+    let refusal = rung(Rung::Part(PartRung::Anf), REFUSED_LATER).expect_err("anf is never reached");
     assert!(
-        matches!(refusal, crate::Refusal::Diagnostics(diagnostics) if !diagnostics.is_empty()),
+        matches!(refusal, crate::Refusal::Unanswered(crate::Unanswered::Diagnostics(diagnostics)) if !diagnostics.is_empty()),
         "expected the refusal to carry what stopped the program"
     );
 }
@@ -64,17 +66,18 @@ fn a_rung_the_program_never_reached_is_refused() {
 /// A program that compiles answers with nothing beside the rendering, so the added channel stays empty on the ordinary path.
 #[test]
 fn a_rung_of_a_program_that_compiles_carries_no_diagnostics() {
-    let (_, rendering) = rung("core", "/std/print(\"hi\\n\")").expect("core is reached");
+    let (_, rendering) =
+        rung(Rung::Unit(UnitRung::Core), "/std/print(\"hi\\n\")").expect("core is reached");
     assert!(rendering.diagnostics.is_empty());
 }
 
-/// A library has the rungs a unit has, each reprinting what the unit holds of it, and no rung past them: from `anf` on a program's entry roots what is rendered.
+/// A library has the rungs a unit has, each reprinting what the unit holds of it. A rung past them is no unit's, since from `anf` on a program's entry roots what is rendered, so none is asked of a library ([`UnitRung`]).
 #[test]
-fn a_library_is_reprinted_at_a_units_rungs_and_no_other() {
+fn a_library_is_reprinted_at_each_rung_a_unit_has() {
     const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 42;\n";
     let file = Path::new("answers.crs");
     let overlay = Overlay::of([(file.to_path_buf(), LIBRARY.to_string())]);
-    let rung = |name: &str| {
+    let rung = |asked: UnitRung| {
         let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
             .expect("the text is written as a module");
 
@@ -84,16 +87,16 @@ fn a_library_is_reprinted_at_a_units_rungs_and_no_other() {
             &Origin::File(file.to_path_buf()),
             &overlay,
             None,
-            name,
+            asked,
             &mut |_| {},
         )
     };
 
-    for name in ["text", "core", "core-elab"] {
-        let handed = rung(name).unwrap_or_else(|_| panic!("{name} is a unit's rung"));
+    for asked in [UnitRung::Text, UnitRung::Core, UnitRung::CoreElab] {
+        let name = Rung::Unit(asked).name();
+        let handed = rung(asked).unwrap_or_else(|_| panic!("{name} is a unit's rung"));
         assert!(handed.contains("answer"), "{name} reprinted {handed:?}");
     }
-    assert!(matches!(rung("anf"), Err(crate::Refusal::Unit)));
 }
 
 /// A library's `core` rung is its lowering, made over the units before it: the library is lowered and compiled nowhere, and what is printed is the lowering, its marks of what nothing has checked yet among it.
@@ -112,7 +115,7 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
         &Origin::File(file.to_path_buf()),
         &overlay,
         None,
-        "core",
+        UnitRung::Core,
         &mut |progress| {
             if let curios_pipeline::Progress::Compiling { unit: prefix, .. } = progress {
                 compiled.push(prefix.join());
@@ -129,21 +132,44 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
 /// A program of two declarations, `twice` holding a lambda and `other` beside it.
 const TWO: &str = "use /std/{Nat}\n\nlet twice(n: Nat) -> Nat =>\n    let step = (k: Nat) => k + n;\n    step(step(n));\n\nlet other(n: Nat) -> Nat => n + 1;\n\n/std/print(\"ok\\n\")\n";
 
-/// The declaration at `path`'s part of the rung `name` of `program`, asked the way the one-shot transport asks.
-fn part(name: &str, program: &str, path: &[&str]) -> Result<String, crate::Refusal> {
-    crate::named_stage(
-        DEFAULT_BUDGET,
-        Subject::Entry {
-            units: Vec::new(),
-            origin: Origin::Text {
-                text: program.to_string(),
-                written: WrittenIn::Program,
-            },
-            declares: None,
-            package: None,
+/// `program`, asked about as the one-shot transport asks.
+fn subject(program: &str) -> Subject {
+    Subject::Entry {
+        units: Vec::new(),
+        origin: Origin::Text {
+            text: program.to_string(),
+            written: WrittenIn::Program,
         },
+        declares: None,
+        package: None,
+    }
+}
+
+/// The declaration at `path`'s part of the unit's rung `rung` of `program`, asked the way the one-shot transport asks.
+fn unit_part(
+    rung: UnitRung,
+    program: &str,
+    path: &[&str],
+) -> Result<String, crate::UnitPartRefusal> {
+    crate::named_unit_stage(
+        DEFAULT_BUDGET,
+        subject(program),
         &Global::Authored(Qualifier::from(path.to_vec())),
-        name,
+        rung,
+        &Overlay::default(),
+        None,
+        &mut |_| {},
+    )
+    .map(|described| described.expect("the path names a declaration").1)
+}
+
+/// The declaration at `path`'s part of the rung past a unit's `rung` of `program`, asked the way the one-shot transport asks.
+fn part(rung: PartRung, program: &str, path: &[&str]) -> Result<String, crate::PartRefusal> {
+    crate::named_part(
+        DEFAULT_BUDGET,
+        subject(program),
+        &Global::Authored(Qualifier::from(path.to_vec())),
+        rung,
         &Overlay::default(),
         None,
         &mut |_| {},
@@ -154,8 +180,10 @@ fn part(name: &str, program: &str, path: &[&str]) -> Result<String, crate::Refus
 /// At each of a unit's rungs, the program's own declaration is printed and its neighbour is not.
 #[test]
 fn a_programs_own_declaration_is_its_part_of_each_rung_a_unit_has() {
-    for name in ["text", "core", "core-elab"] {
-        let printed = part(name, TWO, &["twice"]).unwrap_or_else(|_| panic!("{name} is answered"));
+    for asked in [UnitRung::Text, UnitRung::Core, UnitRung::CoreElab] {
+        let name = Rung::Unit(asked).name();
+        let printed =
+            unit_part(asked, TWO, &["twice"]).unwrap_or_else(|_| panic!("{name} is answered"));
 
         assert!(printed.contains("twice"), "{name}: {printed}");
         assert!(!printed.contains("other"), "{name}: {printed}");
@@ -166,16 +194,17 @@ fn a_programs_own_declaration_is_its_part_of_each_rung_a_unit_has() {
 #[test]
 fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
     const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 42;\npub let other: Nat = 7;\n";
-    for name in ["text", "core", "core-elab"] {
+    for asked in [UnitRung::Text, UnitRung::Core, UnitRung::CoreElab] {
+        let name = Rung::Unit(asked).name();
         let library = RootSource::supplied_module("answers", &Source::held("answers.crs", LIBRARY))
             .expect("the text is written as a module");
-        let printed = crate::named_stage(
+        let printed = crate::named_unit_stage(
             DEFAULT_BUDGET,
             Subject::Unit {
                 units: vec![library],
             },
             &Global::Authored(Qualifier::from(["answers", "answer"])),
-            name,
+            asked,
             &Overlay::default(),
             None,
             &mut |_| {},
@@ -193,13 +222,13 @@ fn a_librarys_own_declaration_is_its_part_of_each_rung_a_unit_has() {
 #[test]
 fn a_declaration_in_scope_is_its_units_elaborated_part_and_has_no_core() {
     let elaborated =
-        part("core-elab", TWO, &["std", "Bool", "not"]).expect("core-elab is answered");
+        unit_part(UnitRung::CoreElab, TWO, &["std", "Bool", "not"]).expect("core-elab is answered");
     assert!(elaborated.contains("/std/Bool/not"), "{elaborated}");
     assert!(!elaborated.contains("/std/Bool/and"), "{elaborated}");
 
     assert!(matches!(
-        part("core", TWO, &["std", "Bool", "not"]),
-        Err(crate::Refusal::Kept { .. })
+        unit_part(UnitRung::Core, TWO, &["std", "Bool", "not"]),
+        Err(crate::UnitPartRefusal::Kept { .. })
     ));
 }
 
@@ -227,9 +256,16 @@ execute()
 /// Past a unit's rungs, a declaration's part is what the rung holds of its lineages: a function kept on every rung prints on each, and a neighbour's code does not.
 #[test]
 fn each_rung_past_core_prints_the_declarations_part_and_nothing_else() {
-    for name in ["anf", "anf-optm", "cps", "cps-optm", "wasm"] {
+    for asked in [
+        PartRung::Anf,
+        PartRung::AnfOptm,
+        PartRung::Cps,
+        PartRung::CpsOptm,
+        PartRung::Wasm,
+    ] {
+        let name = Rung::Part(asked).name();
         let printed =
-            part(name, RECURSIONS, &["fib"]).unwrap_or_else(|_| panic!("{name} is answered"));
+            part(asked, RECURSIONS, &["fib"]).unwrap_or_else(|_| panic!("{name} is answered"));
 
         assert!(printed.contains("/fib"), "{name}: {printed}");
         assert!(!printed.contains("/count"), "{name}: {printed}");
@@ -239,7 +275,7 @@ fn each_rung_past_core_prints_the_declarations_part_and_nothing_else() {
 /// A declaration the optimizer made a loop of in its caller is answered at `cps-optm` with that loop, under the header of the function it stands in, and `…` for what that function's body holds besides.
 #[test]
 fn a_loop_made_of_a_declaration_is_answered_under_the_function_it_stands_in() {
-    let printed = part("cps-optm", RECURSIONS, &["count"]).expect("cps-optm is answered");
+    let printed = part(PartRung::CpsOptm, RECURSIONS, &["count"]).expect("cps-optm is answered");
 
     assert!(printed.contains("cont ~k"), "{printed}");
     assert!(printed.contains("$/count("), "{printed}");

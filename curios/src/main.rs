@@ -40,13 +40,13 @@ use {
         Entry, Fetch, Pinning, Products, Refused, Repoint, Spelling, Target, Transport, curate,
         pin, scaffold,
     },
-    curios_pipeline::CompileError,
+    curios_pipeline::{CompileError, Rung},
     curios_profile::{CountingAllocator, Destination, fold_at, install},
     curios_surface::Formatted,
     curios_wonder::{
-        Checked, Scope, Staged, answer, check, serve, std_documentation, wonder_at, wonder_classes,
-        wonder_false, wonder_footprint, wonder_name, wonder_named_stage, wonder_stage,
-        wonder_tests, wonder_witnesses,
+        Checked, answer, check, serve, std_documentation, wonder_at, wonder_classes, wonder_false,
+        wonder_footprint, wonder_name, wonder_named_part, wonder_named_stage, wonder_stage,
+        wonder_tests, wonder_unit_stage, wonder_witnesses,
     },
     std::{
         collections::BTreeSet,
@@ -243,8 +243,6 @@ fn dispatch() -> Result<(), Failure> {
     let subject = subject.as_deref();
     let manifest = mode.manifest().map(Path::to_path_buf);
     let manifest = manifest.as_deref();
-    let destination = mode.output().map(Path::to_path_buf);
-    let destination = destination.as_deref();
     // Read once, here, as `NO_COLOR` is, and handed to whatever opens a governing root (`curios::CABINET`).
     let cabinet = env::var_os(CABINET).map(PathBuf::from);
     let cabinet = cabinet.as_deref();
@@ -271,8 +269,7 @@ fn dispatch() -> Result<(), Failure> {
                     .into());
             }
 
-            let program =
-                contract.admit_program(subject, manifest, None, &here()?, cabinet, &stdin)?;
+            let program = contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?;
             let root = program.home().map(|home| home.root.clone());
 
             // The program's arguments reach it through the page's address, and its name is its first.
@@ -448,25 +445,9 @@ fn dispatch() -> Result<(), Failure> {
             elaboration,
             ..
         } => {
-            let program = contract.admit_program(
-                subject,
-                manifest,
-                destination,
-                &here()?,
-                cabinet,
-                &stdin,
-            )?;
+            let program = contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?;
+            let output = contract.output(&program, output_path.as_deref(), target)?;
             let root = program.home().map(|home| home.root.clone());
-
-            // Admission refuses a program with nowhere to go, so one no package declares came with `--output`.
-            let owned = output_path.is_none();
-            let output = match (output_path, program.home()) {
-                (Some(output), _) => output,
-                (None, Some(home)) => home.built(target),
-                (None, None) => unreachable!(
-                    "`compile` admits a program no package declares only with `--output`"
-                ),
-            };
             let verdicts = program.home().and_then(|home| {
                 let verdicts = contract.access.filed(&home.cabinet)?;
 
@@ -480,7 +461,7 @@ fn dispatch() -> Result<(), Failure> {
                     // `-o` can name the entry itself. Refuse before compiling rather than destroy the source.
                     if let Entry::File(entry) = program.entry()
                         && let (Ok(input), Ok(written)) =
-                            (entry.canonicalize(), output.canonicalize())
+                            (entry.canonicalize(), output.path().canonicalize())
                         && input == written
                     {
                         return Err(Refused::of("output is the input")
@@ -488,25 +469,25 @@ fn dispatch() -> Result<(), Failure> {
                                 "`--output` names {}, the file being compiled",
                                 entry.display()
                             ))
-                            .about_path(&output)
+                            .about_path(output.path())
                             .into());
                     }
                     // A directory takes no executable's place, and the write would say so only after the whole compilation.
-                    if output.is_dir() {
+                    if output.path().is_dir() {
                         return Err(Refused::of("not a file")
                             .stating("`--output` names the file to write")
                             .stating("this path is a directory")
-                            .about_path(&output)
+                            .about_path(output.path())
                             .into());
                     }
                 }
                 // A file takes no page's place — the entry among them — and the write would say so only after the whole compilation.
                 Target::Browser => {
-                    if output.is_file() {
+                    if output.path().is_file() {
                         return Err(Refused::of("not a directory")
                             .stating("`--output` names the directory the page is written in")
                             .stating("this path is a file")
-                            .about_path(&output)
+                            .about_path(output.path())
                             .into());
                     }
                 }
@@ -540,7 +521,7 @@ fn dispatch() -> Result<(), Failure> {
                             foreigns,
                             plugins,
                         },
-                        &output,
+                        output.path(),
                     );
 
                     (written, tree)
@@ -552,14 +533,17 @@ fn dispatch() -> Result<(), Failure> {
 
                     tree.open(Step::Write, true);
 
-                    (emit_page(&output, &files, owned), tree)
+                    (
+                        emit_page(output.path(), &files, matches!(output, Output::Filed(_))),
+                        tree,
+                    )
                 }
             };
 
             // Where it landed rather than what it was called: that is the one fact a finished build is read for. A directory is told from a file by its trailing separator.
             let place = match target {
-                Target::Native => from_here(&output),
-                Target::Browser => format!("{}/", from_here(&output)),
+                Target::Native => from_here(output.path()),
+                Target::Browser => format!("{}/", from_here(output.path())),
             };
 
             tree.stands(written, place)?;
@@ -876,30 +860,22 @@ fn dispatch() -> Result<(), Failure> {
                     contract.admit_any(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::checking(answered.clone()),
                 )?,
-                Query::Stage(name) => {
-                    let beside = wonder_stage(
-                        elaboration.budget,
-                        &name,
-                        // A rung a unit has is a library's as well as a program's, and the contract the rung selected says which.
-                        match contract.accepts {
-                            Accepts::ProgramOrLibrary => contract.admit_staged(
-                                subject,
-                                manifest,
-                                &here()?,
-                                cabinet,
-                                &stdin,
-                            )?,
-                            _ => Staged::Program(contract.admit_program(
-                                subject,
-                                manifest,
-                                None,
-                                &here()?,
-                                cabinet,
-                                &stdin,
-                            )?),
-                        },
-                        &mut Asking::reading(answered.clone()),
-                    )?;
+                Query::Stage(rung) => {
+                    // A rung a unit has is a library's or a loose module's as well as a program's, and a rung past them a program's alone.
+                    let beside = match rung {
+                        Rung::Unit(rung) => wonder_unit_stage(
+                            elaboration.budget,
+                            rung,
+                            contract.admit_staged(subject, manifest, &here()?, cabinet, &stdin)?,
+                            &mut Asking::reading(answered.clone()),
+                        )?,
+                        Rung::Part(_) => wonder_stage(
+                            elaboration.budget,
+                            rung,
+                            contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
+                            &mut Asking::reading(answered.clone()),
+                        )?,
+                    };
                     // What stopped the compilation past the rung is said beside it, on standard error, so a pipeline reading the rung is unaffected.
                     for diagnosis in &beside {
                         said(Piece::rendered(|style| diagnosis.rendered(style)));
@@ -931,31 +907,28 @@ fn dispatch() -> Result<(), Failure> {
                 )?,
                 Query::Name(path, Some(View::Footprint)) => wonder_footprint(
                     elaboration.budget,
-                    contract.admit_program(subject, manifest, None, &here()?, cabinet, &stdin)?,
+                    contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
                     &mut Asking::reading(answered.clone()),
                 )?,
-                // A unit's rung takes any scope `--name` takes, and a rung past them a program, as the contract the rung selected says.
-                Query::Name(path, Some(View::Stage(name))) => wonder_named_stage(
+                // A unit's rung takes any scope `--name` takes, and a rung past them a program.
+                Query::Name(path, Some(View::Stage(Rung::Unit(rung)))) => wonder_named_stage(
                     elaboration.budget,
-                    match contract.accepts {
-                        Accepts::Program => Scope::Program(contract.admit_program(
-                            subject,
-                            manifest,
-                            None,
-                            &here()?,
-                            cabinet,
-                            &stdin,
-                        )?),
-                        _ => contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
-                    },
+                    contract.admit_scope(subject, manifest, &here()?, cabinet, &stdin)?,
                     &path,
-                    &name,
+                    rung,
+                    &mut Asking::reading(answered.clone()),
+                )?,
+                Query::Name(path, Some(View::Stage(Rung::Part(rung)))) => wonder_named_part(
+                    elaboration.budget,
+                    contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
+                    &path,
+                    rung,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::False => wonder_false(
                     elaboration.budget,
-                    contract.admit_program(subject, manifest, None, &here()?, cabinet, &stdin)?,
+                    contract.admit_program(subject, manifest, &here()?, cabinet, &stdin)?,
                     &mut Asking::reading(answered.clone()),
                 )?,
                 Query::Server => serve(elaboration.budget, manifest, cabinet).map_err(|words| {

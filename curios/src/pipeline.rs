@@ -4,12 +4,12 @@
 
 use {
     crate::{Piece, Step, Subject, Tree, apart, planned, settle, settled},
-    curios::{engine, opened, optimize, supplied, to_cwasm},
+    curios::{engine, optimize, to_cwasm},
     curios_abi::ForeignStore,
-    curios_common::{OsError, Qualifier, Report, STDIN_NAME, Source, Style},
+    curios_common::{OsError, Qualifier, Report, STDIN_NAME, Style},
     curios_document::Documentation,
-    curios_module::{Compiled, PackageRoot, RootSource},
-    curios_package::{Entry, Home, Named, Program, Refused, Runs, Target},
+    curios_module::{Compiled, RootSource},
+    curios_package::{Named, Program, Refused, Runs, Target},
     curios_pipeline::{Cache, CompileError, Fold, Progress, Stage, fold_sources},
     curios_surface::Entrypoint,
     curios_verdict::Verdicts,
@@ -19,10 +19,7 @@ use {
         cell::RefCell,
         io, mem,
         path::{Path, PathBuf},
-        sync::{
-            Arc,
-            atomic::{AtomicBool, Ordering},
-        },
+        sync::atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -44,22 +41,14 @@ pub fn payload_of(
         Target::Browser => Runs::Browser,
     };
 
-    let entry = program.entry().clone();
     let declared = program
         .home()
         .map(|home| (home.package.clone(), home.executable.clone()));
-    let declares = program.declares();
     let manifest = program.home().map(|home| home.manifest.clone());
-    let package = program.home().map(Home::package_root);
-    let units = program.into_units();
 
     // Opened before the cabinet is consulted, because the entry's own text is half of what a stored payload is verified against — and it has to be the text that was *parsed*, not a re-read taken afterwards.
-    let (entrypoint, loader, source) = open(&entry, package.as_ref())?;
-    // What the manifest declared, onto the resolver the entry's own names go through. A loose program has no manifest, so it declares nothing and sees every open prefix — which is the whole scope it was given, since nothing mounted anything beside the prelude.
-    let loader = match declares {
-        Some(declares) => loader.declaring(declares),
-        None => loader,
-    };
+    let (entrypoint, loader, source) = program.opened().map_err(CompileError::Failure)?;
+    let units = program.into_units();
 
     // A payload is filed only where all three exist: a cabinet to put it in, a declared name to file it under, and an entry its package names to verify it against. Standard input has none of them, and reaches this as the `None` that skips both the get and the put.
     let filed = cache
@@ -149,17 +138,6 @@ pub fn documentation_of(
     steps.ended(&documented);
 
     documented.map(|documentation| (documentation, steps.into_tree()))
-}
-
-/// The entry program, what its own modules resolve against, and the text it was parsed from: a file, read for `package` where a package declares it, or what standard input held where its subject was admitted.
-pub fn open(
-    entry: &Entry,
-    package: Option<&PackageRoot>,
-) -> Result<(Entrypoint, RootSource, Arc<Source>), CompileError> {
-    match entry {
-        Entry::File(path) => opened(path, package),
-        Entry::Stdin(stdin) => supplied(&stdin.text),
-    }
 }
 
 /// Standard input, drained to end — once, by admission, since a second read finds nothing. The program's own standard input is gone once the compiler has read the source out of it, so a read of it reports the end of the input: unavoidable when both want one descriptor, and the reason a program that reads its input belongs in a file.

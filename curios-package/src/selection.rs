@@ -17,11 +17,14 @@ use {
         module_below, module_of, order, reachable,
     },
     curios_common::{Qualifier, Report, RootKind, Source, SourceName, identity, is_identifier},
-    curios_module::{Overlay, PackageRoot, RootSource, open_entrypoint, overlay_entrypoint},
-    curios_surface::{Form, WrittenIn},
+    curios_module::{
+        Overlay, PackageRoot, RootSource, open_entrypoint, overlay_entrypoint, supply_entrypoint,
+    },
+    curios_surface::{Entrypoint, Form, WrittenIn},
     std::{
         fs,
         path::{Path, PathBuf},
+        sync::Arc,
     },
 };
 
@@ -33,12 +36,8 @@ pub const STDIN_MOUNT: &str = "stdin";
 pub enum Spelling {
     /// `-`: the text on standard input, a program or a module.
     Stdin,
-    /// A path, by its `.crs` or `.crsc` suffix or a separator.
-    File(PathBuf),
-    /// An executable's name.
-    Name(String),
-    /// No argument: the governing package entire.
-    Nothing,
+    /// What is sought on disk: a path, by its `.crs` or `.crsc` suffix or a separator; an executable's name; or, with no argument, the governing package entire.
+    Sought(Sought),
 }
 
 impl Spelling {
@@ -48,10 +47,12 @@ impl Spelling {
     /// The spelling `argument` takes, by its text alone.
     pub fn of(argument: Option<&str>) -> Self {
         match argument {
-            None => Self::Nothing,
+            None => Self::Sought(Sought::Nothing),
             Some(Self::STDIN) => Self::Stdin,
-            Some(argument) if names_a_file(argument) => Self::File(PathBuf::from(argument)),
-            Some(argument) => Self::Name(argument.to_string()),
+            Some(argument) if names_a_file(argument) => {
+                Self::Sought(Sought::File(PathBuf::from(argument)))
+            }
+            Some(argument) => Self::Sought(Sought::Name(argument.to_string())),
         }
     }
 }
@@ -90,40 +91,45 @@ impl Selection {
         }
     }
 
-    /// What `spelling` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is drained by `stdin`, here and only where `-` asks for it, so what it holds travels with what is selected and nothing past admission reads it.
+    /// What `sought` selects, under the manifest `manifest` names or the one nearest `directory`, reading `overlay`'s text before the disk for every header a file's placement walks, and filing into the cabinet `cabinet` names or the governing root's own. Standard input is drained by `stdin`, here and only where `-` asks for it, so what it holds travels with what is selected and nothing past admission reads it.
     pub fn of(
-        spelling: Spelling,
+        sought: Sought,
         manifest: Option<&Path>,
         directory: &Path,
         overlay: &Overlay,
         cabinet: Option<&Path>,
-        stdin: impl FnOnce() -> Result<Supplied, Box<Report>>,
     ) -> Result<Self, Box<Report>> {
-        Ok(match spelling {
-            // Answered before anything looks for a manifest, which is also why no manifest can govern it, and refused before standard input is drained.
-            Spelling::Stdin => match manifest {
-                Some(manifest) => {
-                    return Err(Refused::of("surplus flag")
-                        .stating("`-` is standard input, which no manifest governs")
-                        .stating(format_args!("drop `--manifest {}`", manifest.display()))
-                        .about_named("--manifest"));
-                }
-                None => loose(Entry::Stdin(stdin()?), overlay)?,
-            },
-            Spelling::File(path) => placed(path, manifest, overlay, cabinet)?,
-            Spelling::Name(name) => {
+        Ok(match sought {
+            Sought::File(path) => placed(path, manifest, overlay, cabinet)?,
+            Sought::Name(name) => {
                 let governing = Governing::found(manifest, directory, cabinet)?;
                 governing.check_compiler()?;
                 let (name, executable) = named(&governing, &name)?;
                 Self::Program(program(&governing, name, executable)?)
             }
-            Spelling::Nothing => {
+            Sought::Nothing => {
                 let governing = Governing::found(manifest, directory, cabinet)?;
                 governing.check_compiler()?;
                 Self::Entire(Box::new(Entire { governing }))
             }
         })
     }
+
+    /// What standard input held, selected loose: a program compiled against the prelude alone where a term closes its declarations, and a module of its own otherwise. No manifest governs it, and nothing places it.
+    pub fn stdin(supplied: Supplied, overlay: &Overlay) -> Result<Self, Box<Report>> {
+        loose(Entry::Stdin(supplied), overlay)
+    }
+}
+
+/// What a selection is sought by on disk: a file, an executable's name, or the governing package entire. Standard input is no place on disk, and is selected loose ([`Selection::stdin`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sought {
+    /// A file, placed by what declares it.
+    File(PathBuf),
+    /// An executable of the governing package, by its name.
+    Name(String),
+    /// The governing package entire.
+    Nothing,
 }
 
 /// The governing package entire: its library, when it has one, and every program it declares.
@@ -327,6 +333,25 @@ impl Program {
             Scope::Loose => None,
             Scope::Declared { home, .. } => Some(home),
         }
+    }
+
+    /// The entry opened, as every command that compiles the program opens it: its text parsed, the loader its own modules resolve through, declaring the prefixes its manifest declares ([`Program::declares`]), and the source it was read from — a file read for its package where one declares it, or what standard input held.
+    pub fn opened(&self) -> Result<(Entrypoint, RootSource, Arc<Source>), Vec<Report>> {
+        let (entrypoint, loader, source) = match &self.entry {
+            Entry::File(path) => {
+                let package = self.home().map(Home::package_root);
+                open_entrypoint(path, package.as_ref()).map_err(|error| error.reports())?
+            }
+            Entry::Stdin(stdin) => {
+                supply_entrypoint(&stdin.text).map_err(|unread| unread.reports())?
+            }
+        };
+        let loader = match self.declares() {
+            Some(declares) => loader.declaring(declares),
+            None => loader,
+        };
+
+        Ok((entrypoint, loader, source))
     }
 
     /// The prefixes its entry may name, as its manifest declares them — `None` for a loose program, which declared nothing and so sees every open prefix in scope, which is the prelude's.

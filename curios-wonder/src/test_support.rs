@@ -4,7 +4,7 @@ use {
     crate::*,
     curios_document::Documentation,
     curios_module::{Overlay, RootSource},
-    curios_package::{Cabinet, Governing, Selection, Spelling, Supplied, order},
+    curios_package::{Cabinet, Governing, Selection, Sought, Supplied, order},
     curios_pipeline::{Cache, CompileError, Fold},
     curios_surface::WrittenIn,
     curios_verdict::{Session, Verdicts},
@@ -13,18 +13,12 @@ use {
 
 /// The subject `text`, on standard input and written in `written`, is asked about as, as `curios wonder -` admits it: a program where a term closes its declarations, and a module of its own at `/stdin` where none does.
 pub fn stdin_subject(text: &str, written: WrittenIn) -> Subject {
-    let selection = Selection::of(
-        Spelling::Stdin,
-        None,
-        Path::new("."),
-        &Overlay::default(),
-        None,
-        || {
-            Ok(Supplied {
-                text: text.to_string(),
-                written,
-            })
+    let selection = Selection::stdin(
+        Supplied {
+            text: text.to_string(),
+            written,
         },
+        &Overlay::default(),
     )
     .expect("standard input is selected wherever it is asked");
 
@@ -38,12 +32,11 @@ pub fn stdin_subject(text: &str, written: WrittenIn) -> Subject {
 /// The subject the file `path` is asked about as, its text read through `overlay` before the disk, as `curios wonder <path>` admits it standing in `directory`: the unit that declares it, or, where none does, the program or the module it is written as.
 pub fn file_subject(path: &Path, directory: &Path, overlay: &Overlay) -> Subject {
     let selection = Selection::of(
-        Spelling::File(path.to_path_buf()),
+        Sought::File(path.to_path_buf()),
         None,
         directory,
         overlay,
         None,
-        || unreachable!("a file is asked about, and standard input is never drained"),
     )
     .expect("the file is selected");
 

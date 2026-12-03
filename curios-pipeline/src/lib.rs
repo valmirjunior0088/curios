@@ -12,7 +12,7 @@
 mod tests;
 
 mod stage;
-pub use stage::{DumpScope, Stage};
+pub use stage::{DumpScope, PartRung, PartView, Reached, Rung, Stage, UnitRung};
 
 mod compile;
 use compile::*;

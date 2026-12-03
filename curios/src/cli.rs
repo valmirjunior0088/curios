@@ -11,7 +11,7 @@ use {
     clap::{
         Arg, ArgAction, ArgGroup, ArgMatches, Args, Command, CommandFactory, Error, FromArgMatches,
         Id, Parser, Subcommand, ValueEnum,
-        builder::{PossibleValue, PossibleValuesParser},
+        builder::PossibleValue,
         error::{ContextKind, ContextValue, ErrorKind},
         value_parser,
     },
@@ -19,7 +19,7 @@ use {
     curios_core::Global,
     curios_elab::DEFAULT_BUDGET,
     curios_package::{FormatSettings, Refused, Target},
-    curios_pipeline::Stage,
+    curios_pipeline::Rung,
     curios_surface::witness_named,
     curios_wonder::Place,
     std::{env, error::Error as _, ffi::OsString, mem, path::PathBuf, sync::LazyLock},
@@ -39,6 +39,23 @@ impl ValueEnum for TargetValue {
 
     fn to_possible_value(&self) -> Option<PossibleValue> {
         Some(PossibleValue::new(self.0.spelled()))
+    }
+}
+
+/// A rung as `--stage` takes it: its one name, read off [`Rung::ALL`] and [`Rung::name`], so the flag and `wonder`'s answers cannot name one rung two ways.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RungValue(pub Rung);
+
+impl ValueEnum for RungValue {
+    fn value_variants<'a>() -> &'a [Self] {
+        static VARIANTS: LazyLock<Vec<RungValue>> =
+            LazyLock::new(|| Rung::ALL.into_iter().map(RungValue).collect());
+
+        &VARIANTS
+    }
+
+    fn to_possible_value(&self) -> Option<PossibleValue> {
+        Some(PossibleValue::new(self.0.name()))
     }
 }
 
@@ -68,11 +85,11 @@ pub enum Color {
     Never,
 }
 
-/// [`curios_pipeline::Stage::NAMES`], each quoted and joined with `, `, computed once on first use — `wonder --stage`'s help text.
+/// Each of [`Rung::ALL`]'s names, quoted and joined with `, `, computed once on first use — `wonder --stage`'s help text.
 static NAMES: LazyLock<String> = LazyLock::new(|| {
-    Stage::NAMES
+    Rung::ALL
         .iter()
-        .map(|name| Code(name).to_string())
+        .map(|rung| Code(rung.name()).to_string())
         .collect::<Vec<_>>()
         .join(", ")
 });
@@ -464,8 +481,8 @@ pub struct CheckFlag {
 #[derive(Debug, Clone)]
 pub enum Query {
     Tests,
-    /// A rung of the pipeline, by its name ([`Stage::NAMES`]).
-    Stage(String),
+    /// A rung of the pipeline.
+    Stage(Rung),
     /// The place a report closed on, whose file is the subject: what stands there, a name with the declaration it names or the term written there, answered off the check of the subject, whose lowering answers whatever the check concludes, so a file that does not check answers as one that does.
     At(Place),
     /// Every span of the file the subject is asked through that the compiler classes, a row a line, answered off the check of the subject as a place is.
@@ -505,8 +522,8 @@ impl Query {
 /// What `--name` is asked beside its path, in place of the declaration's own text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum View {
-    /// The declaration's part of a rung of the pipeline, by the rung's name ([`Stage::NAMES`]).
-    Stage(String),
+    /// The declaration's part of a rung of the pipeline.
+    Stage(Rung),
     /// What the program holds of each function of the declaration's text, and what each weighs.
     Footprint,
     /// The witnesses in scope the declaration the path names takes part in.
@@ -555,7 +572,7 @@ impl Args for Query {
                 Arg::new("stage")
                     .long("stage")
                     .value_name("STAGE")
-                    .value_parser(PossibleValuesParser::new(Stage::NAMES))
+                    .value_parser(value_parser!(RungValue))
                     .hide_possible_values(true)
                     .help(STAGE.query_help(&format!(
                         "The program's representation at one rung of the pipeline, reprinted, and beside `--name` the declaration's part of a rung a unit has; one of: {}",
@@ -643,7 +660,7 @@ impl Args for Query {
 
 impl FromArgMatches for Query {
     fn from_arg_matches(matches: &ArgMatches) -> Result<Self, Error> {
-        let stage = matches.get_one::<String>("stage");
+        let stage = matches.get_one::<RungValue>("stage").map(|value| value.0);
 
         Ok(if matches.get_flag("tests") {
             Query::Tests
@@ -657,12 +674,12 @@ impl FromArgMatches for Query {
             } else if matches.get_flag("footprint") {
                 Some(View::Footprint)
             } else {
-                stage.map(|name| View::Stage(name.clone()))
+                stage.map(View::Stage)
             };
 
             Query::Name(*path, view)
         } else if let Some(name) = stage {
-            Query::Stage(name.clone())
+            Query::Stage(name)
         } else if matches.get_flag("false") {
             Query::False
         } else {

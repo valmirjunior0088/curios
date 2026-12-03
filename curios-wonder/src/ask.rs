@@ -7,9 +7,10 @@
 use {
     crate::{
         Answer, Classed, Declaration, DeclaredTest, Described, Diagnosed, Diagnosis, Exported,
-        Fact, Origin, Referent, Refusal, Rendering, Row, Severity, Stands, Subject, Unfooted,
-        Unput, checked, classed, core_text_unit_stage, declared_tests, described, diagnostics,
-        exposing, falsified, footprint, named_stage, placed, referent, stage, unit_stage,
+        Fact, Origin, PartRefusal, Referent, Refusal, Rendering, Row, Severity, Stands, Subject,
+        Unanswered, Unfooted, UnitPartRefusal, Unput, checked, classed, core_text_unit_stage,
+        declared_tests, described, diagnostics, exposing, falsified, footprint, named_part,
+        named_unit_stage, placed, referent, stage, unit_stage,
     },
     curios_common::{
         About, Kind, MAX_LINE_WIDTH, OsError, Qualifier, Report, STDIN_NAME, Said, Style,
@@ -17,7 +18,7 @@ use {
     curios_core::{Global, Unresolved},
     curios_module::{Brought, LoadError, Overlay},
     curios_package::{Entry, Home, Library, LooseModule, Program, Refused, Selection},
-    curios_pipeline::{CompileError, Progress, Put, Stage},
+    curios_pipeline::{CompileError, PartRung, Progress, Put, Rung, UnitRung},
     curios_surface::WrittenIn,
     curios_verdict::{Session, Verdicts},
     std::{
@@ -300,12 +301,12 @@ impl Asked {
         declared
     }
 
-    /// The subject's rung `name`, handed to `shown` where the driver emits it.
+    /// The subject's rung `rung`, handed to `shown` where the driver emits it.
     pub fn staged(
         self,
         budget: u64,
         overlay: &Overlay,
-        name: &str,
+        rung: Rung,
         shown: impl FnMut(&str),
         telling: &mut dyn Telling,
     ) -> Result<Rendering, Refusal> {
@@ -316,35 +317,37 @@ impl Asked {
             subject,
             overlay,
             cache,
-            name,
+            rung,
             shown,
             &mut |progress| telling.step(progress, cache),
         );
         telling.ended(match &reached {
             Ok(rendering) => Ended::of(&rendering.diagnostics),
-            Err(Refusal::Diagnostics(diagnostics)) => Ended::of(diagnostics),
+            Err(Refusal::Unanswered(Unanswered::Diagnostics(diagnostics))) => {
+                Ended::of(diagnostics)
+            }
             _ => Ended::Done,
         });
 
         reached
     }
 
-    /// What `path` names in the subject's scope, and its part at the rung `name` ([`named_stage`]).
-    pub fn named_staged(
+    /// What `path` names in the subject's scope, and its part at the unit's rung `rung` ([`named_unit_stage`]).
+    pub fn named_unit_staged(
         self,
         budget: u64,
         overlay: &Overlay,
         path: &Global,
-        name: &str,
+        rung: UnitRung,
         telling: &mut dyn Telling,
-    ) -> Result<Option<(Described, String)>, Refusal> {
+    ) -> Result<Option<(Described, String)>, UnitPartRefusal> {
         let (subject, verdicts) = self.taken(telling);
         let cache = verdicts.as_ref();
-        let staged = named_stage(
+        let staged = named_unit_stage(
             budget,
             subject,
             path,
-            name,
+            rung,
             overlay,
             cache,
             &mut |progress| {
@@ -352,7 +355,39 @@ impl Asked {
             },
         );
         telling.ended(match &staged {
-            Err(Refusal::Diagnostics(diagnostics)) => Ended::of(diagnostics),
+            Err(UnitPartRefusal::Unanswered(Unanswered::Diagnostics(diagnostics))) => {
+                Ended::of(diagnostics)
+            }
+            _ => Ended::Done,
+        });
+
+        staged
+    }
+
+    /// What `path` names in the program's scope, and its part at the rung past a unit's `rung` ([`named_part`]).
+    pub fn named_part(
+        self,
+        budget: u64,
+        overlay: &Overlay,
+        path: &Global,
+        rung: PartRung,
+        telling: &mut dyn Telling,
+    ) -> Result<Option<(Described, String)>, PartRefusal> {
+        let (subject, verdicts) = self.taken(telling);
+        let cache = verdicts.as_ref();
+        let staged = named_part(
+            budget,
+            subject,
+            path,
+            rung,
+            overlay,
+            cache,
+            &mut |progress| {
+                telling.step(progress, cache);
+            },
+        );
+        telling.ended(match &staged {
+            Err(PartRefusal::Diagnostics(diagnostics)) => Ended::of(diagnostics),
             _ => Ended::Done,
         });
 
@@ -548,47 +583,59 @@ impl Scope {
     }
 }
 
-/// `wonder --stage STAGE [SUBJECT]`: the rung of what `staged` is, reprinted by the driver's own rendering, to stdout. `telling` is told as [`check()`](crate::check())'s is.
-///
-/// What stopped the compilation past the rung comes back, for the caller to say beside the rendering: a rung the driver emitted is an answer, a later failure does not unmake it, and a pipeline reading the rendering is unaffected by what is said beside it.
-pub fn wonder_stage(
+/// `wonder --stage STAGE [SUBJECT]` at a rung a unit has: the rung of what `staged` is, a program's as [`wonder_stage`] answers it, and a library's or a loose module's its unit's, reprinted, to stdout. `telling` is told as [`check()`](crate::check())'s is.
+pub fn wonder_unit_stage(
     budget: u64,
-    name: &str,
+    rung: UnitRung,
     staged: Staged,
     telling: &mut dyn Telling,
 ) -> Result<Vec<Diagnosis>, CompileError> {
     let overlay = Overlay::default();
 
-    let program = match staged {
-        Staged::Program(program) => program,
+    match staged {
+        Staged::Program(program) => wonder_stage(budget, Rung::Unit(rung), program, telling),
         Staged::Library(library) => {
-            return library_stage(budget, name, library, &overlay, telling).map(|()| Vec::new());
+            library_stage(budget, rung, library, &overlay, telling).map(|()| Vec::new())
         }
         Staged::Module(module) => {
-            return module_stage(budget, name, module, &overlay, telling).map(|()| Vec::new());
+            module_stage(budget, rung, module, &overlay, telling).map(|()| Vec::new())
         }
-    };
+    }
+}
 
+/// `wonder --stage STAGE [SUBJECT]` of a program: the rung of what `program` is, reprinted by the driver's own rendering, to stdout. `telling` is told as [`check()`](crate::check())'s is.
+///
+/// What stopped the compilation past the rung comes back, for the caller to say beside the rendering: a rung the driver emitted is an answer, a later failure does not unmake it, and a pipeline reading the rendering is unaffected by what is said beside it.
+pub fn wonder_stage(
+    budget: u64,
+    rung: Rung,
+    program: Program,
+    telling: &mut dyn Telling,
+) -> Result<Vec<Diagnosis>, CompileError> {
     let refusal = not_a_program(program.entry());
     let asked = Asked::about_program(program)?;
 
     // The rung is the answer and goes to stdout, where the driver emits it: once every unit the program stands on is compiled, and before anything downstream of the rung is.
     let shown = |text: &str| answer(format_args!("{text}\n"));
-    let reached = asked.staged(budget, &overlay, name, shown, telling);
-    match reached {
+    match asked.staged(budget, &Overlay::default(), rung, shown, telling) {
         Ok(rendering) => Ok(rendering.diagnostics),
-        Err(Refusal::NoSuchStage { asked }) => Err(no_such_stage(&asked)),
         Err(Refusal::Unit) => Err(refusal.into()),
-        Err(Refusal::Diagnostics(diagnostics)) => Err(stopped(diagnostics)),
-        Err(Refusal::Lowered) => Err(no_lowering(name)),
-        Err(Refusal::Kept { .. } | Refusal::Witness) => {
-            unreachable!("a whole program's rung is asked of no declaration")
-        }
+        Err(Refusal::Unanswered(unanswered)) => Err(unanswered_rung(rung, unanswered)),
+    }
+}
+
+/// Why the rung `rung` went unanswered, in the words its reader is refused with.
+fn unanswered_rung(rung: Rung, unanswered: Unanswered) -> CompileError {
+    match unanswered {
+        Unanswered::Diagnostics(diagnostics) => stopped(diagnostics),
+        Unanswered::Lowered => no_lowering(rung),
     }
 }
 
 /// The refusal of a rung a lowering makes, `text` or `core`, asked of Curios/Core, which is lowered by nothing.
-fn no_lowering(name: &str) -> CompileError {
+fn no_lowering(rung: Rung) -> CompileError {
+    let name = rung.name();
+
     Refused::of("no such rung")
         .stating(format_args!(
             "`{name}` is a lowering's rung, and Curios/Core is lowered by nothing"
@@ -603,17 +650,13 @@ pub fn wonder_named_stage(
     budget: u64,
     scope: Scope,
     path: &Global,
-    name: &str,
+    rung: UnitRung,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
     let reader = telling.reader();
-    let refusal = match &scope {
-        Scope::Program(program) => Some(not_a_program(program.entry())),
-        Scope::Library(_) | Scope::Module(_) | Scope::Prelude => None,
-    };
     let staged = scope
         .asked()?
-        .named_staged(budget, &Overlay::default(), path, name, telling);
+        .named_unit_staged(budget, &Overlay::default(), path, rung, telling);
 
     match staged {
         Ok(Some((described, part))) => {
@@ -630,10 +673,10 @@ pub fn wonder_named_stage(
             Ok(())
         }
         Ok(None) => Err(unknown_declaration(path, None)),
-        Err(Refusal::NoSuchStage { asked }) => Err(no_such_stage(&asked)),
-        Err(Refusal::Diagnostics(diagnostics)) => Err(stopped(diagnostics)),
-        Err(Refusal::Lowered) => Err(no_lowering(name)),
-        Err(Refusal::Kept { file }) => {
+        Err(UnitPartRefusal::Unanswered(unanswered)) => {
+            Err(unanswered_rung(Rung::Unit(rung), unanswered))
+        }
+        Err(UnitPartRefusal::Kept { file }) => {
             let refused = Refused::of("not the subject's own")
                 .stating("`core` is the subject's own lowering, and a unit in scope keeps none")
                 .about_named(path.faithful().to_string());
@@ -647,18 +690,55 @@ pub fn wonder_named_stage(
             }
             .into())
         }
-        Err(Refusal::Witness) => Err(no_path(path, &format!("`{name}`, a program's rung,"))),
-        // Whoever admits a scope at a rung past a unit's admits a program alone.
-        Err(Refusal::Unit) => Err(refusal
-            .expect("a rung past a unit's is asked of a program")
-            .into()),
+    }
+}
+
+/// `wonder --name PATH --stage STAGE [SUBJECT]` at a rung past a unit's: [`wonder_named_stage`]'s answer of the declaration `path` names in `program`'s scope, its part read off the program it compiles to.
+pub fn wonder_named_part(
+    budget: u64,
+    program: Program,
+    path: &Global,
+    rung: PartRung,
+    telling: &mut dyn Telling,
+) -> Result<(), CompileError> {
+    let reader = telling.reader();
+    let refusal = not_a_program(program.entry());
+    let staged = Scope::Program(program).asked()?.named_part(
+        budget,
+        &Overlay::default(),
+        path,
+        rung,
+        telling,
+    );
+
+    match staged {
+        Ok(Some((described, part))) => {
+            telling.answering();
+            answer(format_args!(
+                "{}\n",
+                block(&described, None).rendered(Kind::Declaration, &reader)
+            ));
+            // A rung's printer may close its text on a line of its own or not; the answer closes each part on one.
+            let part = part.trim_end_matches('\n');
+            if !part.is_empty() {
+                answer(format_args!("\n{part}\n"));
+            }
+            Ok(())
+        }
+        Ok(None) => Err(unknown_declaration(path, None)),
+        Err(PartRefusal::Diagnostics(diagnostics)) => Err(stopped(diagnostics)),
+        Err(PartRefusal::Witness) => Err(no_path(
+            path,
+            &format!("`{}`, a program's rung,", Rung::Part(rung).name()),
+        )),
+        Err(PartRefusal::Unit) => Err(refusal.into()),
     }
 }
 
 /// [`wonder_stage`] for a library: its unit's rung, reprinted, to stdout. The file the library was selected through is the one whose text the `text` rung reprints, and its header where it was selected through none.
 fn library_stage(
     budget: u64,
-    name: &str,
+    rung: UnitRung,
     library: Library,
     overlay: &Overlay,
     telling: &mut dyn Telling,
@@ -673,17 +753,17 @@ fn library_stage(
         &Origin::File(file),
         overlay,
         Some(&verdicts),
-        name,
+        rung,
         &mut |progress| telling.step(progress, Some(&verdicts)),
     );
 
-    answered_rung(name, reached, telling)
+    answered_rung(rung, reached, telling)
 }
 
 /// [`wonder_stage`] for a loose module: its unit's rung, reprinted, to stdout, as a library's is — its own text the one the `text` rung reprints, a file's or what standard input held — and a module of Curios/Core's at `core-elab`, the one rung it has. No cabinet files a loose module, so nothing is read from one.
 fn module_stage(
     budget: u64,
-    name: &str,
+    rung: UnitRung,
     module: LooseModule,
     overlay: &Overlay,
     telling: &mut dyn Telling,
@@ -698,44 +778,37 @@ fn module_stage(
             &through,
             overlay,
             None,
-            name,
+            rung,
             &mut |progress| telling.step(progress, None),
         ),
         WrittenIn::CoreText => {
-            core_text_unit_stage(budget, &through, overlay, name, &mut |progress| {
+            core_text_unit_stage(budget, &through, overlay, rung, &mut |progress| {
                 telling.step(progress, None)
             })
         }
     };
 
-    answered_rung(name, reached, telling)
+    answered_rung(rung, reached, telling)
 }
 
-/// A unit's rung `name` as `reached`, to stdout where it was, `telling` told how the compile ended; a rung the unit has none of is refused in the words a program's would be.
+/// A unit's rung `rung` as `reached`, to stdout where it was, `telling` told how the compile ended.
 fn answered_rung(
-    name: &str,
-    reached: Result<String, Refusal>,
+    rung: UnitRung,
+    reached: Result<String, Unanswered>,
     telling: &mut dyn Telling,
 ) -> Result<(), CompileError> {
     telling.ended(match &reached {
-        Err(Refusal::Diagnostics(diagnostics)) => Ended::of(diagnostics),
+        Err(Unanswered::Diagnostics(diagnostics)) => Ended::of(diagnostics),
         _ => Ended::Done,
     });
     if let Ok(rendered) = &reached {
         telling.answering();
         answer(format_args!("{rendered}\n"));
     }
-    match reached {
-        Ok(_) => Ok(()),
-        Err(Refusal::NoSuchStage { asked }) => Err(no_such_stage(&asked)),
-        // Whoever admits a unit admits it at a rung a unit has, and refuses it at any other in its own words.
-        Err(Refusal::Unit) => unreachable!("a unit was admitted at a program's rung"),
-        Err(Refusal::Diagnostics(diagnostics)) => Err(stopped(diagnostics)),
-        Err(Refusal::Lowered) => Err(no_lowering(name)),
-        Err(Refusal::Kept { .. } | Refusal::Witness) => {
-            unreachable!("a whole unit's rung is asked of no declaration")
-        }
-    }
+
+    reached
+        .map(|_| ())
+        .map_err(|unanswered| unanswered_rung(Rung::Unit(rung), unanswered))
 }
 
 /// The file of `library` a question about one file is about: the one it was selected through, or its header, which leads the files a library is written in.
@@ -1219,18 +1292,6 @@ fn entry_file(entry: &Entry) -> PathBuf {
         Entry::File(path) => path.clone(),
         Entry::Stdin(_) => PathBuf::from(STDIN_NAME),
     }
-}
-
-/// What asking for a rung the pipeline has none of is refused with.
-fn no_such_stage(asked: &str) -> CompileError {
-    Refused::of("unknown stage")
-        .stating(format_args!("no stage is named `{asked}`"))
-        .stating(format_args!(
-            "the stages: {}",
-            Stage::NAMES.map(|name| format!("`{name}`")).join(", ")
-        ))
-        .about_named("--stage")
-        .into()
 }
 
 /// `wonder --name PATH --footprint [SUBJECT]`: what the program holds of each function of the text of the declaration `path` names, to stdout — the block `--name` answers with, without the source it holds there, then a row for each function in the order the declaration writes them, each heap twin under its function: its hint (`-` for none), what became of it, the bytes its bodies weigh in the emitted module and the values they rebuild in place, `-` for a function with no body of its own ([`Row`]). Four tab-separated fields a row, so `awk -F'\t' '$2 == "absorbed"'` is a whole question and a diff of two runs a diff of two files. A path that names nothing in scope is refused, as a subject written as a module is, which has no program. `telling` is told as [`check()`](crate::check())'s is.

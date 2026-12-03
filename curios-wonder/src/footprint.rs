@@ -299,7 +299,7 @@ impl Seen {
                     );
                 }
             }
-            Stage::Wasm(module) => self.sizes = code_sizes(module),
+            Stage::Wasm { module, .. } => self.sizes = code_sizes(module),
             _ => {}
         }
     }

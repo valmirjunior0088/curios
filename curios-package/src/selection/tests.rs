@@ -21,29 +21,26 @@ fn tree(name: &str, files: &[(&str, &str)]) -> Temporary {
 const STDIN: &str = "/std/print(\"\")\n";
 
 /// [`STDIN`], as standard input supplies it.
-fn supplied() -> Result<Supplied, Box<Report>> {
-    Ok(Supplied {
+fn supplied() -> Supplied {
+    Supplied {
         text: STDIN.to_string(),
         written: WrittenIn::Program,
-    })
+    }
 }
 
 /// What `argument` selects standing in `directory` — a file argument made whole under `directory`, since placement reads a file where it is and a test cannot move the process there — with [`STDIN`] on standard input.
 fn selection(argument: Option<&str>, directory: &Path) -> Result<Selection, String> {
-    let spelling = match Spelling::of(argument) {
-        Spelling::File(path) => Spelling::File(directory.join(path)),
-        spelling => spelling,
+    let sought = match Spelling::of(argument) {
+        Spelling::Stdin => {
+            return Selection::stdin(supplied(), &Overlay::default())
+                .map_err(|report| report.render());
+        }
+        Spelling::Sought(Sought::File(path)) => Sought::File(directory.join(path)),
+        Spelling::Sought(sought) => sought,
     };
 
-    Selection::of(
-        spelling,
-        None,
-        directory,
-        &Overlay::default(),
-        None,
-        supplied,
-    )
-    .map_err(|report| report.render())
+    Selection::of(sought, None, directory, &Overlay::default(), None)
+        .map_err(|report| report.render())
 }
 
 /// The program `argument` means to a command that needs one, standing in `directory`, or the refusal it earns.
@@ -85,7 +82,7 @@ fn prefixes(units: Vec<RootSource>) -> Vec<String> {
 /// **The dispatch.** A spelling is decided by its text alone — `-`, anything path-shaped, and every other word — before anything looks at the disk.
 #[test]
 fn a_spelling_is_decided_by_its_text_alone() {
-    assert_eq!(Spelling::of(None), Spelling::Nothing);
+    assert_eq!(Spelling::of(None), Spelling::Sought(Sought::Nothing));
     assert_eq!(Spelling::of(Some("-")), Spelling::Stdin);
     for file in [
         "scratch.crs",
@@ -96,13 +93,13 @@ fn a_spelling_is_decided_by_its_text_alone() {
     ] {
         assert_eq!(
             Spelling::of(Some(file)),
-            Spelling::File(PathBuf::from(file)),
+            Spelling::Sought(Sought::File(PathBuf::from(file))),
             "{file}"
         );
     }
     assert_eq!(
         Spelling::of(Some("serve")),
-        Spelling::Name("serve".to_string())
+        Spelling::Sought(Sought::Name("serve".to_string()))
     );
 }
 
@@ -317,36 +314,7 @@ fn a_dash_is_standard_input_everywhere() {
 fn standard_input_is_drained_where_it_is_selected() {
     let program = selected(Some("-"), Path::new(".")).expect("standard input");
 
-    assert_eq!(program.entry(), &Entry::Stdin(supplied().unwrap()));
-}
-
-/// Standard input is answered before any manifest is looked for, so naming one beside it is refused rather than ignored.
-#[test]
-fn standard_input_is_governed_by_no_manifest() {
-    let root = tree(
-        "stdin-manifest",
-        &[(
-            "curios.toml",
-            concat!(
-                "compiler = \"",
-                env!("CARGO_PKG_VERSION"),
-                "\"\nname = \"app\"\n"
-            ),
-        )],
-    );
-
-    let Err(refusal) = Selection::of(
-        Spelling::Stdin,
-        Some(&root.join("curios.toml")),
-        &root,
-        &Overlay::default(),
-        None,
-        || panic!("standard input is refused before it is drained"),
-    ) else {
-        panic!("a manifest cannot govern standard input");
-    };
-    let refusal = refusal.render();
-    assert!(refusal.contains("no manifest governs"), "{refusal}");
+    assert_eq!(program.entry(), &Entry::Stdin(supplied()));
 }
 
 /// A package of nothing but programs compiles them against its dependencies alone — there is no library of its own to put last.
@@ -526,15 +494,10 @@ fn no_argument_selects_the_package_entire() {
         ],
     );
 
-    let Selection::Entire(entire) = Selection::of(
-        Spelling::Nothing,
-        None,
-        &root,
-        &Overlay::default(),
-        None,
-        supplied,
-    )
-    .expect("a governed package") else {
+    let Selection::Entire(entire) =
+        Selection::of(Sought::Nothing, None, &root, &Overlay::default(), None)
+            .expect("a governed package")
+    else {
         panic!("no argument is the package entire");
     };
 
@@ -737,12 +700,11 @@ fn an_umbrella_named_outright_is_still_refused() {
     let root = umbrella("umbrella-named");
 
     let Err(refusal) = Selection::of(
-        Spelling::File(root.join("scratch.crs")),
+        Sought::File(root.join("scratch.crs")),
         Some(&root.join("curios.toml")),
         &root,
         &Overlay::default(),
         None,
-        supplied,
     ) else {
         panic!("an umbrella named by hand is refused");
     };
@@ -756,12 +718,11 @@ fn a_named_manifest_places_no_file_outside_its_package() {
     let root = umbrella("manifest-outside");
 
     let Err(refusal) = Selection::of(
-        Spelling::File(root.join("scratch.crs")),
+        Sought::File(root.join("scratch.crs")),
         Some(&root.join("app/curios.toml")),
         &root,
         &Overlay::default(),
         None,
-        supplied,
     ) else {
         panic!("a file outside the named package is refused");
     };
@@ -783,13 +744,17 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
             ("my-file.crs", MODULE),
         ],
     );
-    let select = |spelling, overlay: &Overlay, text: &str| {
-        Selection::of(spelling, None, &root, overlay, None, || {
-            Ok(Supplied {
+    let stdin = |text: &str| {
+        Selection::stdin(
+            Supplied {
                 text: text.to_string(),
                 written: WrittenIn::Program,
-            })
-        })
+            },
+            &Overlay::default(),
+        )
+    };
+    let file = |name: &str, overlay: &Overlay| {
+        Selection::of(Sought::File(root.join(name)), None, &root, overlay, None)
     };
     let mounted = |selection: Result<Selection, Box<Report>>| match selection {
         Ok(Selection::Module(module)) => prefixes(vec![module.unit().expect("its unit")]),
@@ -797,27 +762,20 @@ fn a_loose_text_is_selected_as_what_it_is_written_as() {
         Err(report) => vec![report.render()],
     };
     let none = Overlay::default();
-    let file = |name: &str| Spelling::File(root.join(name));
 
-    assert_eq!(mounted(select(file("double.crs"), &none, "")), ["/double"]);
-    assert_eq!(mounted(select(Spelling::Stdin, &none, MODULE)), ["/stdin"]);
-    assert_eq!(
-        mounted(select(file("program.crs"), &none, "")),
-        ["no module"]
-    );
-    assert_eq!(
-        mounted(select(Spelling::Stdin, &none, STDIN)),
-        ["no module"]
-    );
+    assert_eq!(mounted(file("double.crs", &none)), ["/double"]);
+    assert_eq!(mounted(stdin(MODULE)), ["/stdin"]);
+    assert_eq!(mounted(file("program.crs", &none)), ["no module"]);
+    assert_eq!(mounted(stdin(STDIN)), ["no module"]);
     assert!(matches!(
-        select(file("proof.crsc"), &none, ""),
+        file("proof.crsc", &none),
         Ok(Selection::Module(module)) if module.entry() == &Entry::File(root.join("proof.crsc"))
     ));
 
     let editing = Overlay::of([(root.join("held.crs"), MODULE.to_string())]);
-    assert_eq!(mounted(select(file("held.crs"), &editing, "")), ["/held"]);
+    assert_eq!(mounted(file("held.crs", &editing)), ["/held"]);
 
-    let refused = mounted(select(file("my-file.crs"), &none, "")).join("");
+    let refused = mounted(file("my-file.crs", &none)).join("");
     assert!(
         refused.contains("unnameable module") && refused.contains("its stem `my-file`"),
         "{refused}"

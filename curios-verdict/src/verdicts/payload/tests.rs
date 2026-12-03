@@ -46,13 +46,17 @@ fn invoke_over(
     cabinet: Option<&Path>,
     engine: &str,
 ) -> Invocation {
+    // These fixtures declare their executables, asked by name or, with none named, the package's default.
+    let sought = match target {
+        Some(name) => curios_package::Sought::Name(name.to_string()),
+        None => curios_package::Sought::Nothing,
+    };
     let program = match curios_package::Selection::of(
-        curios_package::Spelling::of(target),
+        sought,
         None,
         directory,
         &curios_module::Overlay::default(),
         cabinet,
-        || unreachable!("these fixtures declare their executables"),
     )
     .expect("a governed package")
     {

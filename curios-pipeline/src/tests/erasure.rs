@@ -21,9 +21,9 @@ fn repeated_compilation_restores_an_unmutated_anf_prefix() {
     );
 }
 
-/// `Stage::NAMES`, `Stage::name`, and the driver's emission order are three spellings of one fact, and only `name` is forced by the compiler when a stage is added — a variant missing from `NAMES` would leave `wonder --stage`'s roster silently incomplete. One compile pins all three to each other.
+/// [`Rung::ALL`], [`Stage::rung`] and the driver's emission order are three spellings of one fact, and only `rung` is forced by the compiler when a stage is added: a rung missing from `ALL` would leave `wonder --stage`'s roster silently incomplete, and one out of order would list the rungs as the driver does not emit them. One compile pins all three to each other.
 #[test]
-fn every_stage_is_observed_once_in_names_order() {
+fn every_stage_is_observed_once_in_the_order_of_every_rung() {
     let entrypoint = entrypoint_of(
         "let subject : /std/Nat = /std/Nat/add(20, 22);
 /std/Io/pure(())",
@@ -31,11 +31,11 @@ fn every_stage_is_observed_once_in_names_order() {
     let mut seen = Vec::new();
 
     compile_with_prelude(DEFAULT_BUDGET, &entrypoint, &RootSource::none(), |stage| {
-        seen.push(stage.name())
+        seen.push(stage.rung())
     })
     .unwrap();
 
-    assert_eq!(seen, Stage::NAMES);
+    assert_eq!(seen, Rung::ALL);
 }
 
 #[test]

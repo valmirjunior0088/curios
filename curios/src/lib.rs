@@ -12,7 +12,8 @@ pub use link::{bindings_of, linked_of, unlinked};
 
 mod testing;
 pub use testing::{
-    FailedCheck, Outcome, TestRun, TestSubject, Tested, opened, page_name, supplied, test_subjects,
+    BrowserModule, Cwasm, FailedCheck, Outcome, TargetPayload, TestRun, TestSubject, Tested,
+    page_name, test_subjects,
 };
 
 use curios_profile::Tally;

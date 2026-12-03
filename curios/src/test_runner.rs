@@ -16,11 +16,11 @@ use {
         Then, Tree, Wrote, alone, apart, bound, keep, kept, port_of, program_tree, reader, relay,
         said, serve_run, total, troubled, url,
     },
-    curios::{Outcome, TestSubject, Tested, test_subjects},
+    curios::{BrowserModule, Cwasm, Outcome, TargetPayload, TestSubject, Tested, test_subjects},
     curios_browser::{Posted, Stream},
     curios_common::{Code, Qualifier, Report},
     curios_native::{OsHost, Stop, TestEnd},
-    curios_package::{Refused, Selection, Target},
+    curios_package::{Refused, Selection},
     curios_pipeline::{CompileError, ScheduledTest, TestModule},
     curios_verdict::Verdicts,
     std::{
@@ -144,13 +144,12 @@ pub fn run_tests(
     for subject in test_subjects(selection)? {
         let shown = Subject::of(subject.named());
         let verdicts = subject.filed(|cabinet| access.filed(cabinet));
-        let (tested, tree) = compiled(
+        let (tested, tree) = compiled::<Cwasm>(
             budget,
             &subject,
             &shown,
             verdicts.as_ref(),
             printer.under(),
-            Target::Native,
             Then::More,
         )?;
         printer.took(&tested);
@@ -176,23 +175,21 @@ pub fn run_tests(
     printer.finish()
 }
 
-/// One subject's test program for `target`, compiled or reused, narrated as `run` narrates a compile: a tree for each unit it had to compile, and the subject's own, whose `emit` node lasts until its payload exists — a test program is the whole program the units link into, and its back end is most of what a cold run takes. One the cabinet held narrates nothing. The subject's tree comes back with the program, for the tests `then` says follow on it.
-pub fn compiled(
+/// One subject's test program for the target `P` is built for, compiled or reused, narrated as `run` narrates a compile: a tree for each unit it had to compile, and the subject's own, whose `emit` node lasts until its payload exists — a test program is the whole program the units link into, and its back end is most of what a cold run takes. One the cabinet held narrates nothing. The subject's tree comes back with the program, for the tests `then` says follow on it.
+pub fn compiled<P: TargetPayload>(
     budget: u64,
     subject: &TestSubject,
     shown: &Subject,
     verdicts: Option<&Verdicts>,
     under: &[Qualifier],
-    target: Target,
     then: Then,
-) -> Result<(Tested, Tree), CompileError> {
+) -> Result<(Tested<P>, Tree), CompileError> {
     // Two callbacks write one narration, so it is lent to each in turn.
     let steps = RefCell::new(Steps::tests(shown, subject.manifest(), then));
     let tested = subject.compile(
         budget,
         verdicts,
         under,
-        target,
         |stage| steps.borrow_mut().reached(&stage),
         |progress| steps.borrow_mut().told(progress, verdicts),
     );
@@ -318,7 +315,7 @@ impl<'a> Printer<'a> {
     }
 
     /// Take what a subject's compile declared and which filters it selected a test under.
-    pub fn took(&mut self, tested: &Tested) {
+    pub fn took<P>(&mut self, tested: &Tested<P>) {
         for (prefix, matched) in self.under.iter().zip(&mut self.matched) {
             *matched |= !tested.unmatched().contains(prefix);
         }
@@ -477,13 +474,12 @@ pub fn serve_tests(
     for subject in test_subjects(selection)? {
         let shown = Subject::of(subject.named());
         let verdicts = subject.filed(|cabinet| access.filed(cabinet));
-        let (tested, tree) = compiled(
+        let (tested, tree) = compiled::<BrowserModule>(
             budget,
             &subject,
             &shown,
             verdicts.as_ref(),
             printer.under(),
-            Target::Browser,
             Then::Nothing,
         )?;
         printer.took(&tested);
