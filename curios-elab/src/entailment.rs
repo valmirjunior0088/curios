@@ -48,7 +48,7 @@ use {
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
     curios_common::{InfixOp, Plicity, SyntaxName},
-    curios_core::{Cases, Global, LinearViews, Match, Probe, Subterm, Term},
+    curios_core::{Cases, Exhaustion, Global, LinearViews, Match, Probe, Subterm, Term},
 };
 
 /// What the procedure concluded about a bound.
@@ -622,13 +622,27 @@ fn arms_of(facts: &Facts) -> Vec<Arms> {
 fn check(context: &mut Context, candidate: &Term, bound: &Term) -> Result<Option<Term>, Error> {
     curios_tracing::profile!("entailment::check");
     let mark = context.solution_mark();
-    let result = context.with_oracle(|context| {
-        elaborate(
-            context,
-            candidate,
-            Mode::Check(Expectation::own(bound.clone())),
-        )
-    });
+    let result = context
+        .with_oracle(|context| {
+            elaborate(
+                context,
+                candidate,
+                Mode::Check(Expectation::own(bound.clone())),
+            )
+        })
+        .map_err(|refusal| match refusal.is_exhausted() {
+            true => refusal,
+            // A proof found and refused is the prover's own fault, and its refusal is the one account of what did not convert, since the bound's report says only that the proof did not check: noted with its report built where the attempt still stands.
+            false => {
+                let refusal = refusal.shown(context);
+                curios_tracing::note!(
+                    target: "curios_elab::entailment",
+                    refusal = %refusal.faithful(&context.syntax()),
+                    "a written proof did not check"
+                );
+                refusal
+            }
+        });
     let verdict = result
         .probed()
         .map(|checked| checked.map(|(proof, _)| proof));
