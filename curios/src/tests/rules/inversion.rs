@@ -742,3 +742,40 @@ fn a_recursion_only_a_field_equation_shows_descending_is_refused() {
         matches!(error, Error::PartialInErasedPosition { .. })
     });
 }
+
+// A variable is solved only where its equation is homogeneous, its type naming no equation that still stands, the precondition Agda's solution rule states. Over the indices `{A: Type, a: A}`, `bump`'s `({Nat, Nat}, (m, n)) ~ ({Bool, Bool}, (true, false))` leaves its first component standing, so its second is between values of two types, and `m` is no `true`: solved, the elaborator read `m` at `Nat` and took `m + n`, and the certifier, which binds a solution at its own type, refused it. `zero`'s first component is one term on both sides, so `m := 0`. The refusal makes `zero`'s case another type, which leaves its `m` unsolved as `bump`'s is.
+#[test]
+fn a_solution_across_a_standing_type_equation_is_not_taken() {
+    control(
+        r#"
+        use /std/{Nat, Bool, Eq}
+
+        induct Same: ({A: Type, a: A}) -> Type
+        | mk(u: Nat): (({Nat, Nat}, (0, u)))
+        end
+
+        induct Other: ({A: Type, a: A}) -> Type
+        | mk(u: Nat): (({Bool, Bool}, (true, false)))
+        end
+
+        let zero(m: Nat, n: Nat, x: Same(({Nat, Nat}, (m, n)))) -> Eq()(m, 0) =>
+            match x | mk(_) => Eq/refl() end;
+
+        let bump(m: Nat, n: Nat, x: Other(({Nat, Nat}, (m, n)))) -> Nat =>
+            match x | mk(_) => m + n end;
+
+        let _ = zero(0, 3, Same/mk(3));
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    )
+    .refused(&[
+        (
+            "| mk(u: Nat): (({Nat, Nat}, (0, u)))",
+            "| mk(u: Nat): (({Nat, Bool}, (0, true)))",
+        ),
+        ("        let _ = zero(0, 3, Same/mk(3));\n", ""),
+    ])
+    .by_elaborator_in("/zero", |error| matches!(error, Error::TypeMismatch { .. }));
+}

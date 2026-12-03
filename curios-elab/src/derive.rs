@@ -988,6 +988,7 @@ fn comparable(context: &mut Context, site: &Site<'_>, subject: &Subject) -> Resu
             site,
             (name, None),
             &decl.fields_at(params),
+            &Telescope::done(()),
             |()| Vec::new(),
             |context, fields| {
                 let fields = fields.iter().map(Term::free_var).collect::<Vec<_>>();
@@ -1009,6 +1010,7 @@ fn comparable(context: &mut Context, site: &Site<'_>, subject: &Subject) -> Resu
                     site,
                     (name, Some(tag.as_str())),
                     &signature.open(params),
+                    &decl.indices_at(params),
                     |targets| targets,
                     |context, binders| constructor.parts(context, site, binders, &value),
                 )?;
@@ -1018,7 +1020,7 @@ fn comparable(context: &mut Context, site: &Site<'_>, subject: &Subject) -> Resu
     }
 }
 
-/// Refuse the first payload of `telescope` that takes part as a value and has two types where two values each bring their own payloads, naming the first payload its type reads that the two need not share. `parts` classifies the payloads opened at the binders it is handed.
+/// Refuse the first payload of `telescope` that takes part as a value and has two types where two values each bring their own payloads, naming the first payload its type reads that the two need not share. `targets` reads the index targets off the telescope's terminal, which `indices` types, and `parts` classifies the payloads opened at the binders it is handed.
 ///
 /// **What an index fixes, two values share.** Both stand at one type, so their index targets are one, and the solution of those equations is the one an arm on the second value is specialized by ([`solve_case_indices`]). The types are compared under it by conversion, so a payload is refused only where its type is two, and never for what its type names alone.
 fn read_alike<B: Bound>(
@@ -1026,6 +1028,7 @@ fn read_alike<B: Bound>(
     site: &Site<'_>,
     (owner, tag): (&Global, Option<&str>),
     telescope: &Telescope<B>,
+    indices: &Telescope<()>,
     targets: impl Fn(B) -> Vec<Term>,
     parts: impl FnOnce(&mut Context, &[Free]) -> Result<Vec<Classified>, Error>,
 ) -> Result<(), Error> {
@@ -1051,7 +1054,7 @@ fn read_alike<B: Bound>(
         let parts = parts(context, &lefts)?;
 
         let Invert::Solved { variables, .. } =
-            solve_case_indices(context, &left_targets, &right_targets, &rights)?
+            solve_case_indices(context, indices, &left_targets, &right_targets, &rights)?
         else {
             return Ok(());
         };

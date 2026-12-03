@@ -94,6 +94,7 @@ pub fn another_case<J: Judge>(
     Ok(matches!(
         invert_indices(
             judge,
+            None,
             slice::from_ref(scrutinee),
             slice::from_ref(case),
             binders

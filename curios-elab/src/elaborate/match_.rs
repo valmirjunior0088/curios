@@ -1058,6 +1058,14 @@ impl NominalSplit {
             .expect("a resolved scrutinee's family is registered")
     }
 
+    /// The family's index telescope at the scrutinee's parameters and universes: what a case's index equations are read at ([`solve_case_indices`]).
+    fn indices(&self, context: &Context) -> Result<Telescope<()>, Error> {
+        self.family(context)
+            .at(&self.universes)
+            .indices_at(&self.params)
+            .map_err(Error::from)
+    }
+
     /// The constructors a match's arms are elaborated at, in the order the family declares them, which is the order its arms are stored in however they are written: two matches differing only in how their arms were written produce the same term. Where a catch-all stands, the ones `written` names, each once, the default taking the rest, so nothing else is read of the family; otherwise every one, each a written arm or a missing one to rule out. A tag the family does not declare is none of them ([`NominalSplit::declared`] refuses it).
     pub fn cases<'t>(
         &self,
@@ -1118,6 +1126,7 @@ impl NominalSplit {
         }
 
         let payload = self.payload(context, tag)?;
+        let indices = self.indices(context)?;
         let labels = (0..payload.len())
             .map(|_| context.fresh(None))
             .collect::<Vec<_>>();
@@ -1125,7 +1134,7 @@ impl NominalSplit {
         // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
         let inversion = context.with_frame(|context| {
             let ix_c = assume_payload(context, payload, &labels);
-            solve_case_indices(context, &self.actual_indices, &ix_c, &labels)
+            solve_case_indices(context, &indices, &self.actual_indices, &ix_c, &labels)
         })?;
 
         Ok(matches!(inversion, Invert::Impossible))
@@ -1202,7 +1211,9 @@ impl NominalSplit {
             .with_frame(|context| {
                 let ix_c = assume_payload(context, payload, labels);
                 // Before the arm is opened, which records the scrutinee as its case ([`solve_case_indices`]).
-                let inversion = solve_case_indices(context, &self.actual_indices, &ix_c, labels)?;
+                let indices = self.indices(context)?;
+                let inversion =
+                    solve_case_indices(context, &indices, &self.actual_indices, &ix_c, labels)?;
                 open_arm(context, &self.head, &ctor_val)?;
                 // The type the case's value has: the family at the case's targets.
                 let case = Term::induct_type_at(

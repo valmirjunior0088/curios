@@ -1444,11 +1444,12 @@ pub fn refine_head(context: &mut Context, head: &Term, value: &Term) -> Result<(
     Ok(())
 }
 
-/// The most-general solution of a case's index equations, `actuals ~ targets` over the case's `binders` and the outer variables, each side as the certifier is handed it ([`Context::certifier_spelling`]). A variable an arm in force refined is spelled as its value there, so the outer variables are the same locals to both checkers and none is one an arm already solved, and the occurs check reads what the elaborator's store would read back.
+/// The most-general solution of a case's index equations, `actuals ~ targets` over the case's `binders` and the outer variables, read at the family's index telescope `indices`, each side as the certifier is handed it ([`Context::certifier_spelling`]). A variable an arm in force refined is spelled as its value there, so the outer variables are the same locals to both checkers and none is one an arm already solved, and the occurs check reads what the elaborator's store would read back.
 ///
 /// **Asked before the scrutinee is recorded as its case** ([`refine_head`]), as the certifier solves a case before it assumes the case's value. The occurs check follows every equation in force, and the scrutinee's own leads from each local the scrutinee names to the case's binders: recorded first, `f(n)` standing for `refl(z)` leads from `n` to `z`, and `z` is not solved to the `g(n)` its index says it is.
 pub fn solve_case_indices(
     context: &mut Context,
+    indices: &Telescope<()>,
     actuals: &[Term],
     targets: &[Term],
     binders: &[Free],
@@ -1461,7 +1462,7 @@ pub fn solve_case_indices(
     };
     let (actuals, targets) = (spelled(actuals), spelled(targets));
 
-    solve_indices(context, &actuals, &targets, binders)
+    solve_indices(context, Some(indices), &actuals, &targets, binders)
 }
 
 /// The family a match's scrutinee is a value of, as an inductive arm is entered at (`enter_induct_case`): its name, its instance, its parameters and its actual indices.
@@ -1470,6 +1471,16 @@ pub struct InductCase<'a> {
     pub universes: &'a Universes,
     pub params: &'a [Term],
     pub actual_indices: &'a [Term],
+}
+
+impl InductCase<'_> {
+    /// The family's index telescope at its parameters and universes: what a case's index equations are read at ([`solve_case_indices`]).
+    fn indices(&self, context: &Context) -> Result<Telescope<()>, Error> {
+        context
+            .induct_facet(self.name, self.universes, |at| at.indices_at(self.params))
+            .expect("a case's family is registered")
+            .map_err(Error::from)
+    }
 }
 
 /// Enter the arm of the constructor `tag` of a match on `head`, a value of `family`, as it was elaborated: each payload binder of `labels`, standing as `vars`, assumed at the constructor's signature `telescope`, the scrutinee refined to the value the case constructs, and the index equations to their most-general solution, as elaboration and the certifier solve them ([`solve_case_indices`]), each field read it solves refined as an arm on it refines it ([`refine_head`]). Hands back the case's target indices and the value it constructs. Typing-only: it touches the context and builds nothing.
@@ -1501,7 +1512,8 @@ pub fn enter_induct_case(
         vars.to_vec(),
     );
     // Before the scrutinee is recorded as its case ([`solve_case_indices`]).
-    let inversion = solve_case_indices(context, family.actual_indices, &targets, labels)?;
+    let indices = family.indices(context)?;
+    let inversion = solve_case_indices(context, &indices, family.actual_indices, &targets, labels)?;
     refine_head(context, head, &value)?;
     if let Invert::Solved { variables, fields } = inversion {
         for (name, solution) in variables {

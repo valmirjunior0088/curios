@@ -479,6 +479,7 @@ fn constructor_fits(
             let Some(induct_decl) = context.induct_decl(name) else {
                 return;
             };
+            let telescope = induct_decl.indices_at(params);
             let tags: Vec<_> = induct_decl
                 .constructors()
                 .iter()
@@ -505,7 +506,7 @@ fn constructor_fits(
                 // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
                 let inverted = context.with_frame(|context| {
                     let targets = assume_payload(context, ctor_telescope, &labels);
-                    invert_indices(context, indices, &targets, &labels)
+                    invert_indices(context, Some(&telescope), indices, &targets, &labels)
                 });
                 let candidate = match inverted {
                     Ok(Invert::Solved {

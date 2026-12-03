@@ -75,6 +75,7 @@ pub fn check_induct_arms(
     }
 
     // Coverage: an absent arm must justify its absence. With no catch-all, every constructor with no arm must be *impossible* at the scrutinee's indices — its targets must clash with the actuals, decided by the call of the shared unifier that specializes the present arms, so an arm may be absent exactly where one written is typed by no rule. A case the unifier merely cannot decide is a refusal, not a pass: undecided is not absent.
+    let indices = at.indices();
     for tag in &at.tags(certifier) {
         if cases.iter().any(|(present, _)| present == tag) {
             continue;
@@ -92,7 +93,7 @@ pub fn check_induct_arms(
                 certifier,
                 signature,
                 |certifier, binders, _payload, targets| {
-                    solve_indices(certifier, &family.indices, targets, binders)
+                    solve_indices(certifier, Some(&indices), &family.indices, targets, binders)
                 },
             )
         });
@@ -158,7 +159,13 @@ fn check_arm(
                 let Invert::Solved {
                     variables: mut solutions,
                     fields,
-                } = solve_indices(certifier, &family.indices, targets, binders)?
+                } = solve_indices(
+                    certifier,
+                    Some(&at.indices()),
+                    &family.indices,
+                    targets,
+                    binders,
+                )?
                 else {
                     return Ok(());
                 };
@@ -216,8 +223,8 @@ pub fn enter_arm(
     tag: &Atom,
     binders: &[Free],
 ) -> Result<EnteredArm, Error> {
-    let signature = certifier
-        .induct_at(family)?
+    let at = certifier.induct_at(family)?;
+    let signature = at
         .signature(certifier, tag)?
         .ok_or_else(|| Error::UndeclaredCase {
             family: family.name,
@@ -243,11 +250,16 @@ pub fn enter_arm(
     let payload = cursor.into_args();
     let value = case_value(family, tag, &payload);
 
-    let (ruled_out, mut solutions, fields) =
-        match solve_indices(certifier, &family.indices, &targets, binders)? {
-            Invert::Solved { variables, fields } => (false, variables, fields),
-            Invert::Impossible => (true, Vec::new(), Vec::new()),
-        };
+    let (ruled_out, mut solutions, fields) = match solve_indices(
+        certifier,
+        Some(&at.indices()),
+        &family.indices,
+        &targets,
+        binders,
+    )? {
+        Invert::Solved { variables, fields } => (false, variables, fields),
+        Invert::Impossible => (true, Vec::new(), Vec::new()),
+    };
     assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
     bind_solutions(certifier, &solutions)?;
     assume_fields(certifier, &fields)?;

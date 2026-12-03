@@ -1,4 +1,4 @@
-//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, and a field read solved.
+//! Index forcings through a real checker: a binder forced twice, a binder or family out of reach, the outer solution a pinned binder is rewritten through, two struct literals taken apart, a field read solved, and a solution held back while an equation its type names stands.
 
 use {
     super::test_support::*,
@@ -54,6 +54,7 @@ fn a_field_at_a_sort_keeps_only_a_value_its_sort_holds() {
 
         let Invert::Solved { fields, .. } = solve_indices(
             &mut certifier,
+            None,
             slice::from_ref(&read),
             slice::from_ref(&target),
             &[],
@@ -98,7 +99,7 @@ fn a_variable_at_a_sort_keeps_only_a_value_its_sort_holds() {
         let Invert::Solved {
             variables: solutions,
             ..
-        } = solve_indices(&mut certifier, &actuals, &targets, &binders)
+        } = solve_indices(&mut certifier, None, &actuals, &targets, &binders)
             .expect("the certifier answers")
         else {
             panic!("{label}: a reachable case was reported unreachable");
@@ -123,6 +124,7 @@ fn a_variable_the_judge_holds_no_type_for_keeps_no_value() {
         ..
     } = solve_indices(
         &mut certifier,
+        None,
         slice::from_ref(&target),
         &[Term::free_var(&variable)],
         slice::from_ref(&variable),
@@ -193,6 +195,7 @@ fn a_binder_forced_twice_is_one_equation_between_its_forcings() {
 
         let outcome = invert_indices(
             &mut certifier,
+            None,
             &[inhabitant("a"), inhabitant("b")],
             &[target.clone(), target],
             slice::from_ref(&binder),
@@ -240,6 +243,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
     let family = Global::Authored(Qualifier::from(["Blind"]));
     let outcome = invert_indices(
         &mut blind,
+        None,
         &[inhabitant(&family, "a")],
         &[inhabitant(&family, "b")],
         &[],
@@ -266,6 +270,7 @@ fn a_family_the_registry_cannot_answer_for_does_not_clash() {
         let family = declare(&mut sighted, "Blind", sort);
         let outcome = invert_indices(
             &mut sighted,
+            None,
             &[inhabitant(&family, "a")],
             &[inhabitant(&family, "b")],
             &[],
@@ -293,8 +298,14 @@ fn an_outer_variable_inside_an_index_is_solved() {
         let Invert::Solved {
             variables: solutions,
             ..
-        } = solve_indices(&mut certifier, slice::from_ref(&actual), &[nat(1)], &[])
-            .expect("the certifier answers")
+        } = solve_indices(
+            &mut certifier,
+            None,
+            slice::from_ref(&actual),
+            &[nat(1)],
+            &[],
+        )
+        .expect("the certifier answers")
         else {
             panic!("{label}: a reachable case was reported unreachable");
         };
@@ -325,6 +336,7 @@ fn a_case_is_solved_as_one_idempotent_substitution() {
         ..
     } = solve_indices(
         &mut certifier,
+        None,
         &[actual.clone(), actual],
         &[Term::free_var(&k), nat(1)],
         slice::from_ref(&k),
@@ -381,8 +393,8 @@ fn an_outer_variable_forced_twice_clashes_only_where_its_forcings_are_told_apart
         let actuals = [Term::free_var(&x), Term::free_var(&x)];
         let targets = [inhabitant("a"), inhabitant("b")];
 
-        let outcome =
-            solve_indices(&mut certifier, &actuals, &targets, &[]).expect("the certifier answers");
+        let outcome = solve_indices(&mut certifier, None, &actuals, &targets, &[])
+            .expect("the certifier answers");
         assert_eq!(matches!(outcome, Invert::Impossible), impossible, "{label}");
     }
 }
@@ -510,6 +522,7 @@ fn a_deep_pair_of_index_terms_is_inverted_on_the_default_stack() {
     assert!(matches!(
         solve_indices(
             &mut certifier,
+            None,
             slice::from_ref(&actual),
             slice::from_ref(&target),
             &[]
@@ -535,7 +548,7 @@ fn two_list_literals_apart_in_an_element_or_in_length_are_impossible() {
         ("an element", list(&[0]), list(&[1])),
         ("a length", list(&[0]), list(&[1, 2])),
     ] {
-        let verdict = solve_indices(&mut certifier(), &[actual], &[target], &[])
+        let verdict = solve_indices(&mut certifier(), None, &[actual], &[target], &[])
             .expect("the certifier answers");
 
         assert!(matches!(verdict, Invert::Impossible), "{label}");
@@ -573,6 +586,7 @@ fn two_literals_of_one_structure_are_taken_apart_field_by_field() {
             ..
         } = solve_indices(
             &mut certifier,
+            None,
             slice::from_ref(&written),
             slice::from_ref(&target),
             &[],
@@ -615,6 +629,7 @@ fn a_variable_met_against_a_struct_literal_holding_it_is_a_cycle() {
     ] {
         let outcome = solve_indices(
             &mut certifier,
+            None,
             &[Term::free_var(&w)],
             &[holding(part.clone())],
             &[],
@@ -647,6 +662,7 @@ fn a_variable_is_not_solved_to_a_value_a_field_equation_holds_it_in() {
 
     let Invert::Solved { variables, fields } = solve_indices(
         &mut certifier,
+        None,
         &[read.clone(), Term::free_var(&q)],
         &[applied(&f, &q), applied(&g, &p)],
         &[],
@@ -675,7 +691,7 @@ fn a_root_solved_after_its_field_turns_the_fields_equation() {
         let actual = Term::tuple([Term::proj(Term::free_var(&p), 0), Term::free_var(&p)]);
         let target = Term::tuple([nat(3), Term::tuple([nat(held)])]);
 
-        let outcome = solve_indices(&mut certifier, &[actual], &[target], &[])
+        let outcome = solve_indices(&mut certifier, None, &[actual], &[target], &[])
             .expect("the certifier answers");
         match (outcome, impossible) {
             (Invert::Impossible, true) => {}
@@ -685,5 +701,65 @@ fn a_root_solved_after_its_field_turns_the_fields_equation() {
             }
             (_, impossible) => panic!("at ({held},): impossible should be {impossible}"),
         }
+    }
+}
+
+/// A variable is solved only where its equation is homogeneous: over the indices `(A: Type, a: A, k: Nat)`, actuals `(f(c), m, n)` against targets `(Nat, 0, 1)` leave `f(c) ~ Nat` standing, so `m ~ 0` is between values of two types and `m` stays unsolved, while `n ~ 1`, whose type names nothing, is solved. Over `(A: Type, a: Nat, k: Nat)` the second index names nothing either, and `m` is solved too.
+#[test]
+fn a_standing_equation_holds_back_the_ones_whose_type_names_it() {
+    let nat_type = Term::intrinsic(Intrinsic::NatType);
+    let nat = |value: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(value)));
+    let (f, c) = (Free::local(900, Some("f")), Free::local(901, Some("c")));
+    let (m, n) = (Free::local(902, Some("m")), Free::local(903, Some("n")));
+    let (a, k) = (Free::local(904, Some("A")), Free::local(905, Some("k")));
+    let held = Term::apply(Term::free_var(&f), [Term::free_var(&c)]);
+
+    for (label, named, solved) in [
+        (
+            "an index typed by the one before it",
+            true,
+            vec![(n, nat(1))],
+        ),
+        (
+            "an index typed by none before it",
+            false,
+            vec![(m, nat(0)), (n, nat(1))],
+        ),
+    ] {
+        let (second, type_of_m) = match named {
+            true => (Term::free_var(&a), held.clone()),
+            false => (nat_type.clone(), nat_type.clone()),
+        };
+        let mut certifier = certifier();
+        certifier.assume(
+            &f,
+            &Term::func_type(
+                [(Free::local(906, Some("x")), nat_type.clone())],
+                Term::type_at(Level::constant(0)),
+            ),
+        );
+        certifier.assume(&c, &nat_type);
+        certifier.assume(&m, &type_of_m);
+        certifier.assume(&n, &nat_type);
+        let indices = Telescope::build(
+            [
+                (a, Term::type_at(Level::constant(0))),
+                (Free::local(907, Some("a")), second),
+                (k, nat_type.clone()),
+            ],
+            (),
+        );
+
+        let Invert::Solved { variables, .. } = solve_indices(
+            &mut certifier,
+            Some(&indices),
+            &[held.clone(), Term::free_var(&m), Term::free_var(&n)],
+            &[nat_type.clone(), nat(0), nat(1)],
+            &[],
+        )
+        .expect("the certifier answers") else {
+            panic!("{label}: a reachable case was reported unreachable");
+        };
+        assert_eq!(variables, solved, "{label}");
     }
 }
