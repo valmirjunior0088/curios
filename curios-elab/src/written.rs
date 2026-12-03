@@ -670,10 +670,7 @@ impl Writing {
     /// A recursive group: each member's type and body, and the tail, walked under the members, each standing for itself. A member names its group, which here still stands under the binders entered, so the members a question is put over are the group's as it stands there.
     fn rec(&mut self, context: &mut Context, term: &Term, block: &Rec) -> Term {
         let (group, tail) = (block.group(), block.tail());
-        let members = match &*self.instantiated(term) {
-            Subterm::Rec(instantiated) => instantiated.group().members(),
-            _ => unreachable!("a recursive group instantiated is one"),
-        };
+        let members = self.instantiated(group).members();
         let before = self.entered.len();
         self.entered.extend(members.iter().rev().cloned());
         let group = group.map_members(|member| self.term(context, member));

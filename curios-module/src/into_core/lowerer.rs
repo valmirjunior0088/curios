@@ -1300,8 +1300,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let mut lowered = Vec::with_capacity(params.len());
         // The binders already minted for the leaves, consumed in the same pre-order `pattern_names` produced them, plus the field-`let` chains that put the compound patterns in scope — both advance with the walk.
         let mut seen = 0;
-        let mut chains: Vec<(&Pattern, curios_core::Free, &[Binder])> = Vec::new();
-        let mut shapes: Vec<(&Pattern, curios_core::Free)> = Vec::new();
+        let mut chains: Vec<(Compound, curios_core::Free, &[Binder])> = Vec::new();
+        let mut shapes: Vec<(Compound, curios_core::Free)> = Vec::new();
 
         let mut prefixes = self.prefixes(binders);
         for param in params {
@@ -1322,15 +1322,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             };
             // The mark applies to the outer function slot the parameter occupies, whatever the pattern shape: a compound pattern's fresh core binder still claims a slot of the written plicity.
             let leaves = &binders[seen..seen + pattern_names(pattern).len()];
-            match pattern {
-                Pattern::Binder(_) => lowered.push((*plicity, leaves[0].1, domain)),
-                Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
+            match Compound::of(pattern) {
+                None => lowered.push((*plicity, leaves[0].1, domain)),
+                Some(compound) => {
                     let synthetic = self.context.fresh_binder(None);
                     // A structure's held arm holds its shape as it binds its leaves; a tuple's chain reads fields a held shape outside it stands for.
-                    if let Pattern::Tuple(_) = pattern {
-                        shapes.push((pattern, synthetic));
+                    if let Compound::Tuple { .. } = compound {
+                        shapes.push((compound, synthetic));
                     }
-                    chains.push((pattern, synthetic, leaves));
+                    chains.push((compound, synthetic, leaves));
                     lowered.push((*plicity, synthetic, domain));
                 }
             }
@@ -1342,15 +1342,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let body = chains
             .iter()
             .rev()
-            .try_fold(body, |tail, (pattern, synthetic, leaves)| {
-                self.destructured(pattern, synthetic, leaves, tail)
+            .try_fold(body, |tail, (compound, synthetic, leaves)| {
+                self.destructured(*compound, synthetic, leaves, tail)
             })?;
         // Each tuple pattern's shape is held once, around the body its parameter stands over: an annotation that reads its fields is under the same parameter.
         let body = shapes
             .iter()
             .rev()
-            .try_fold(body, |tail, (pattern, synthetic)| {
-                self.held_to_shape(pattern, synthetic, tail)
+            .try_fold(body, |tail, (compound, synthetic)| {
+                self.held_to_shape(*compound, synthetic, tail)
             })?;
 
         Ok((lowered, body))
@@ -1359,16 +1359,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// Wraps a parameter annotation in what puts every preceding compound pattern's leaves in scope ([`Self::destructured`]), outermost first. Only a pattern whose leaf the annotation actually mentions is wrapped — every other domain keeps its written shape, so projections off an unrelated tuple parameter never show up in its error messages. (The *body* is wrapped unconditionally: it is the chain's original consumer and its shape is settled.)
     fn wrap_pattern_chains(
         &self,
-        chains: &[(&Pattern, curios_core::Free, &[Binder])],
+        chains: &[(Compound, curios_core::Free, &[Binder])],
         annotation: curios_core::Term,
     ) -> Result<curios_core::Term, Error> {
         chains
             .iter()
             .rev()
-            .try_fold(annotation, |tail, (pattern, synthetic, leaves)| {
+            .try_fold(annotation, |tail, (compound, synthetic, leaves)| {
                 // A leaf is mentioned iff one of the identities this chain binds occurs free — an exact test, where matching by spelling could only ever approximate one.
                 match leaves.iter().any(|(_, id)| tail.mentions_free(id)) {
-                    true => self.destructured(pattern, synthetic, leaves, tail),
+                    true => self.destructured(*compound, synthetic, leaves, tail),
                     false => Ok(tail),
                 }
             })
@@ -1517,8 +1517,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         frames: &mut Vec<RegionFrame>,
     ) -> Result<(), Error> {
         recurse(|| {
-            match pattern {
-                Pattern::Binder(_) => {
+            match Compound::of(pattern) {
+                None => {
                     let (_, binder) = binders.next().expect("one mint per written leaf");
                     frames.push(RegionFrame::Let {
                         binder: *binder,
@@ -1526,25 +1526,18 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         value,
                     });
                 }
-                Pattern::Tuple(TuplePattern { fields, .. }) => {
+                Some(compound) => {
                     let binder = self.context.fresh_binder(None);
                     frames.push(RegionFrame::Let {
                         binder,
                         type_,
                         value,
                     });
-                    frames.push(self.held_frame(pattern, binder, binders)?);
-                    self.pattern_field_frames(fields, binder, binders, frames)?;
-                }
-                // A structure's shape and a constructor's case are held by the arm that takes the value apart, which binds their leaves.
-                Pattern::Struct { .. } | Pattern::Variant { .. } => {
-                    let binder = self.context.fresh_binder(None);
-                    frames.push(RegionFrame::Let {
-                        binder,
-                        type_,
-                        value,
-                    });
-                    frames.push(self.held_frame(pattern, binder, binders)?);
+                    frames.push(self.held_frame(compound, binder, binders)?);
+                    // A structure's shape and a constructor's case are held by the arm that takes the value apart, which binds their leaves; a tuple's fields are bound here.
+                    if let Compound::Tuple { tuple, .. } = compound {
+                        self.pattern_field_frames(&tuple.fields, binder, binders, frames)?;
+                    }
                 }
             }
             Ok(())
@@ -1554,22 +1547,20 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// What holds `binder` to the shape the compound `pattern` writes. A struct pattern is held to the structure its head names by an arm that takes it apart, binding each of its leaves as an arm's — the next of `leaves`, in the pre-order [`pattern_names`] lists them — so its fields meet the structure's by their marks where the structure is known, as a literal's entries do. A tuple pattern is held to a tuple of as many fields, each field a `_` the projections after it read, and takes none of `leaves`.
     fn held_frame<'i>(
         &self,
-        pattern: &Pattern,
+        compound: Compound<'_>,
         binder: curios_core::Free,
         leaves: &mut impl Iterator<Item = &'i Binder>,
     ) -> Result<RegionFrame, Error> {
         let mut bound = Vec::new();
-        let (pattern, span) = match pattern {
-            Pattern::Binder(_) => unreachable!("a binder holds its value to no shape"),
-            Pattern::Struct { head, .. } => (
+        let (pattern, span) = match compound {
+            Compound::Held { pattern, head } => (
                 self.held_pattern(pattern, leaves, &mut bound)?,
-                head.span().cloned(),
+                head.cloned(),
             ),
-            Pattern::Variant { tag, .. } => (
-                self.held_pattern(pattern, leaves, &mut bound)?,
-                tag.span().cloned(),
-            ),
-            Pattern::Tuple(TuplePattern { fields, span }) => {
+            Compound::Tuple {
+                pattern,
+                tuple: TuplePattern { fields, span },
+            } => {
                 let held = curios_core::Pattern::Tuple(
                     fields
                         .iter()
@@ -1651,32 +1642,31 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// `tail` under the leaves of the compound parameter `pattern` over `synthetic`, each under its already-minted identity: a tuple's projected by the chain of `let`s that reads its fields, and a structure's bound by the held arm that takes it apart.
     fn destructured(
         &self,
-        pattern: &Pattern,
+        compound: Compound<'_>,
         synthetic: &curios_core::Free,
         leaves: &[Binder],
         tail: curios_core::Term,
     ) -> Result<curios_core::Term, Error> {
-        match pattern {
-            Pattern::Binder(_) => unreachable!("a binder is no compound parameter"),
-            Pattern::Tuple(TuplePattern { fields, .. }) => {
-                self.lower_pattern_fields(fields, synthetic, leaves, tail)
+        match compound {
+            Compound::Tuple { tuple, .. } => {
+                self.lower_pattern_fields(&tuple.fields, synthetic, leaves, tail)
             }
-            Pattern::Struct { .. } | Pattern::Variant { .. } => self.wrap(
-                vec![self.held_frame(pattern, *synthetic, &mut leaves.iter())?],
+            Compound::Held { .. } => self.wrap(
+                vec![self.held_frame(compound, *synthetic, &mut leaves.iter())?],
                 tail,
             ),
         }
     }
 
     /// Holds the scrutinee to the tuple its compound pattern writes, using the same resolved check as the region's lexical frames.
-    pub fn held_to_shape(
+    fn held_to_shape(
         &self,
-        pattern: &Pattern,
+        compound: Compound<'_>,
         binder: &curios_core::Free,
         tail: curios_core::Term,
     ) -> Result<curios_core::Term, Error> {
         self.wrap(
-            vec![self.held_frame(pattern, *binder, &mut std::iter::empty())?],
+            vec![self.held_frame(compound, *binder, &mut std::iter::empty())?],
             tail,
         )
     }
@@ -1728,25 +1718,26 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             bindings.reverse();
             curios_core::Term::let_block(std::mem::take(bindings), body)
         };
+        // Each frame but an ordinary binding closes the bindings gathered before it, then itself.
         for frame in frames.into_iter().rev() {
-            if let RegionFrame::Let {
-                binder,
-                type_,
-                value,
-            } = frame
-            {
-                bindings.push((binder, type_, value));
-                continue;
-            }
-            body = flush(&mut bindings, body);
             body = match frame {
-                RegionFrame::Let { .. } => unreachable!("ordinary bindings were accumulated above"),
-                RegionFrame::Rec(members) => curios_core::Term::rec(members, body),
+                RegionFrame::Let {
+                    binder,
+                    type_,
+                    value,
+                } => {
+                    bindings.push((binder, type_, value));
+                    continue;
+                }
+                RegionFrame::Rec(members) => {
+                    curios_core::Term::rec(members, flush(&mut bindings, body))
+                }
                 RegionFrame::Bang {
                     binder,
                     action,
                     span,
                 } => {
+                    let body = flush(&mut bindings, body);
                     let domain = curios_core::Term::hole(self.context.fresh_metavar());
                     let continuation = curios_core::Term::func([(binder, domain)], body);
                     let bang = curios_core::Term::bang(action, continuation);
@@ -1761,6 +1752,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     span,
                     bound,
                 } => {
+                    let body = flush(&mut bindings, body);
                     let held = curios_core::Term::matrix(curios_core::Matrix {
                         head: curios_core::Term::var(curios_core::Var::free(binder)),
                         arms: vec![curios_core::Arm {
@@ -2036,6 +2028,37 @@ fn pattern_labels(pattern: &Pattern) -> Vec<(String, Option<Span>)> {
             .iter()
             .flat_map(|(_, arg)| pattern_labels(arg))
             .collect(),
+    }
+}
+
+/// A pattern that takes its value apart, told from a binder once: a tuple, whose fields a chain projects, or a structure or a constructor, whose shape the arm holding it holds, beside where its head is written.
+#[derive(Clone, Copy)]
+enum Compound<'p> {
+    Tuple {
+        pattern: &'p Pattern,
+        tuple: &'p TuplePattern,
+    },
+    Held {
+        pattern: &'p Pattern,
+        head: Option<&'p Span>,
+    },
+}
+
+impl<'p> Compound<'p> {
+    /// What `pattern` takes apart: `None` for a binder, which takes nothing apart.
+    fn of(pattern: &'p Pattern) -> Option<Self> {
+        match pattern {
+            Pattern::Binder(_) => None,
+            Pattern::Tuple(tuple) => Some(Self::Tuple { pattern, tuple }),
+            Pattern::Struct { head, .. } => Some(Self::Held {
+                pattern,
+                head: head.span(),
+            }),
+            Pattern::Variant { tag, .. } => Some(Self::Held {
+                pattern,
+                head: tag.span(),
+            }),
+        }
     }
 }
 

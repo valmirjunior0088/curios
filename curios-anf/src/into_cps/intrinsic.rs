@@ -4,100 +4,138 @@
 
 use super::{BoxOperation, CellOperation, Operation, SequenceGrain, SequenceOp};
 
-/// The CPS intrinsic of a scalar [`Operation`]. `Bool` operations run on the `0`/`1` `Nat` carrier, the conjunction and the disjunction under operations of their own, which a first operand can decide (`curios_cps::Intrinsic::decided_by_first`), and `Byte` comparisons on the `Nat` carrier. The `Byte` conversions are handled before this table.
-pub fn operation_intrinsic(operation: Operation) -> curios_cps::Intrinsic {
+/// How a scalar [`Operation`] is lowered: the intrinsic of its name over its operands, or one of the `Byte` conversions, which a `Byte` held as a `Nat` below 256 makes no call of their own.
+pub enum ScalarLowering {
+    Intrinsic(curios_cps::Intrinsic),
+    /// The operand stands for the result: a `Byte` is already the `Nat` it converts to.
+    Operand,
+    /// The operand's low eight bits: a `Nat` taken to the `Byte` it wraps to.
+    LowByte,
+}
+
+/// How a [`SequenceOp`] is lowered: an intrinsic over its operands, or a list value holding them.
+pub enum SequenceLowering {
+    Intrinsic(curios_cps::Intrinsic),
+    List,
+}
+
+/// How a scalar [`Operation`] is lowered, the CPS intrinsic of its name where it has one. `Bool` operations run on the `0`/`1` `Nat` carrier, the conjunction and the disjunction under operations of their own, which a first operand can decide (`curios_cps::Intrinsic::decided_by_first`), and `Byte` comparisons on the `Nat` carrier.
+pub fn operation_lowering(operation: Operation) -> ScalarLowering {
     match operation {
-        Operation::BoolAnd => curios_cps::Intrinsic::BoolAnd,
-        Operation::BoolOr => curios_cps::Intrinsic::BoolOr,
-        Operation::BoolXor => curios_cps::Intrinsic::NatXor,
-        Operation::BoolEql => curios_cps::Intrinsic::NatEql,
-        Operation::NatEql => curios_cps::Intrinsic::NatEql,
-        Operation::NatNeq => curios_cps::Intrinsic::NatNeq,
-        Operation::NatAdd => curios_cps::Intrinsic::NatAdd,
-        Operation::NatSub => curios_cps::Intrinsic::NatSub,
-        Operation::NatMul => curios_cps::Intrinsic::NatMul,
-        Operation::NatLt => curios_cps::Intrinsic::NatLt,
-        Operation::NatDiv => curios_cps::Intrinsic::NatDiv,
-        Operation::NatRem => curios_cps::Intrinsic::NatRem,
-        Operation::NatLe => curios_cps::Intrinsic::NatLe,
-        Operation::NatAnd => curios_cps::Intrinsic::NatAnd,
-        Operation::NatOr => curios_cps::Intrinsic::NatOr,
-        Operation::NatXor => curios_cps::Intrinsic::NatXor,
-        Operation::NatMin => curios_cps::Intrinsic::NatMin,
-        Operation::NatMax => curios_cps::Intrinsic::NatMax,
-        Operation::NatShl => curios_cps::Intrinsic::NatShl,
-        Operation::NatPow => curios_cps::Intrinsic::NatPow,
-        Operation::NatShr => curios_cps::Intrinsic::NatShr,
-        Operation::IntEql => curios_cps::Intrinsic::IntEql,
-        Operation::IntNeq => curios_cps::Intrinsic::IntNeq,
-        Operation::IntAdd => curios_cps::Intrinsic::IntAdd,
-        Operation::IntSub => curios_cps::Intrinsic::IntSub,
-        Operation::IntMul => curios_cps::Intrinsic::IntMul,
-        Operation::IntDiv => curios_cps::Intrinsic::IntDiv,
-        Operation::IntRem => curios_cps::Intrinsic::IntRem,
-        Operation::IntLt => curios_cps::Intrinsic::IntLt,
-        Operation::IntLe => curios_cps::Intrinsic::IntLe,
-        Operation::IntAnd => curios_cps::Intrinsic::IntAnd,
-        Operation::IntOr => curios_cps::Intrinsic::IntOr,
-        Operation::IntXor => curios_cps::Intrinsic::IntXor,
-        Operation::IntMin => curios_cps::Intrinsic::IntMin,
-        Operation::IntMax => curios_cps::Intrinsic::IntMax,
-        Operation::IntShl => curios_cps::Intrinsic::IntShl,
-        Operation::IntShr => curios_cps::Intrinsic::IntShr,
-        Operation::FltAdd(rounding) => curios_cps::Intrinsic::FltAdd(rounding),
-        Operation::FltSub(rounding) => curios_cps::Intrinsic::FltSub(rounding),
-        Operation::FltMul(rounding) => curios_cps::Intrinsic::FltMul(rounding),
-        Operation::FltDiv(rounding) => curios_cps::Intrinsic::FltDiv(rounding),
-        Operation::FltFma(rounding) => curios_cps::Intrinsic::FltFma(rounding),
-        Operation::FltRem => curios_cps::Intrinsic::FltRem,
-        Operation::FltEql => curios_cps::Intrinsic::FltEql,
-        Operation::FltLt => curios_cps::Intrinsic::FltLt,
-        Operation::FltLe => curios_cps::Intrinsic::FltLe,
-        Operation::FltMin => curios_cps::Intrinsic::FltMin,
-        Operation::FltMax => curios_cps::Intrinsic::FltMax,
-        Operation::FltCopysign => curios_cps::Intrinsic::FltCopysign,
-        Operation::FltNeg => curios_cps::Intrinsic::FltNeg,
-        Operation::FltAbs => curios_cps::Intrinsic::FltAbs,
-        Operation::FltSqrt(rounding) => curios_cps::Intrinsic::FltSqrt(rounding),
-        Operation::FltRoundIntegral(rounding) => curios_cps::Intrinsic::FltRoundIntegral(rounding),
-        Operation::NatToInt => curios_cps::Intrinsic::NatToInt,
-        Operation::IntAbs => curios_cps::Intrinsic::IntAbs,
-        Operation::IntSign => curios_cps::Intrinsic::IntSign,
-        Operation::NatToFlt(rounding) => curios_cps::Intrinsic::NatToFlt(rounding),
-        Operation::IntToNat => curios_cps::Intrinsic::IntToNat,
-        Operation::IntToFlt(rounding) => curios_cps::Intrinsic::IntToFlt(rounding),
-        Operation::FltToNat => curios_cps::Intrinsic::FltToNat,
-        Operation::FltToInt => curios_cps::Intrinsic::FltToInt,
-        Operation::FltMantissa => curios_cps::Intrinsic::FltMantissa,
-        Operation::FltExponent => curios_cps::Intrinsic::FltExponent,
-        Operation::FltToLeBytes => curios_cps::Intrinsic::FltToLeBytes,
-        Operation::FltOfLeBytes => curios_cps::Intrinsic::FltOfLeBytes,
-        Operation::ByteToNat | Operation::NatToByte => {
-            unreachable!("Byte conversions are lowered before the intrinsic table")
+        Operation::BoolAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::BoolAnd),
+        Operation::BoolOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::BoolOr),
+        Operation::BoolXor => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatXor),
+        Operation::BoolEql => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatEql),
+        Operation::NatEql => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatEql),
+        Operation::NatNeq => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatNeq),
+        Operation::NatAdd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatAdd),
+        Operation::NatSub => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatSub),
+        Operation::NatMul => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatMul),
+        Operation::NatLt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatLt),
+        Operation::NatDiv => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatDiv),
+        Operation::NatRem => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatRem),
+        Operation::NatLe => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatLe),
+        Operation::NatAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatAnd),
+        Operation::NatOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatOr),
+        Operation::NatXor => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatXor),
+        Operation::NatMin => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatMin),
+        Operation::NatMax => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatMax),
+        Operation::NatShl => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatShl),
+        Operation::NatPow => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatPow),
+        Operation::NatShr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatShr),
+        Operation::IntEql => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntEql),
+        Operation::IntNeq => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntNeq),
+        Operation::IntAdd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAdd),
+        Operation::IntSub => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntSub),
+        Operation::IntMul => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMul),
+        Operation::IntDiv => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntDiv),
+        Operation::IntRem => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntRem),
+        Operation::IntLt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntLt),
+        Operation::IntLe => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntLe),
+        Operation::IntAnd => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAnd),
+        Operation::IntOr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntOr),
+        Operation::IntXor => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntXor),
+        Operation::IntMin => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMin),
+        Operation::IntMax => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntMax),
+        Operation::IntShl => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntShl),
+        Operation::IntShr => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntShr),
+        Operation::FltAdd(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltAdd(rounding))
         }
+        Operation::FltSub(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltSub(rounding))
+        }
+        Operation::FltMul(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltMul(rounding))
+        }
+        Operation::FltDiv(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltDiv(rounding))
+        }
+        Operation::FltFma(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltFma(rounding))
+        }
+        Operation::FltRem => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltRem),
+        Operation::FltEql => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltEql),
+        Operation::FltLt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltLt),
+        Operation::FltLe => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltLe),
+        Operation::FltMin => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltMin),
+        Operation::FltMax => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltMax),
+        Operation::FltCopysign => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltCopysign),
+        Operation::FltNeg => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltNeg),
+        Operation::FltAbs => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltAbs),
+        Operation::FltSqrt(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltSqrt(rounding))
+        }
+        Operation::FltRoundIntegral(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltRoundIntegral(rounding))
+        }
+        Operation::NatToInt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatToInt),
+        Operation::IntAbs => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntAbs),
+        Operation::IntSign => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntSign),
+        Operation::NatToFlt(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::NatToFlt(rounding))
+        }
+        Operation::IntToNat => ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntToNat),
+        Operation::IntToFlt(rounding) => {
+            ScalarLowering::Intrinsic(curios_cps::Intrinsic::IntToFlt(rounding))
+        }
+        Operation::FltToNat => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltToNat),
+        Operation::FltToInt => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltToInt),
+        Operation::FltMantissa => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltMantissa),
+        Operation::FltExponent => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltExponent),
+        Operation::FltToLeBytes => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltToLeBytes),
+        Operation::FltOfLeBytes => ScalarLowering::Intrinsic(curios_cps::Intrinsic::FltOfLeBytes),
+        Operation::ByteToNat => ScalarLowering::Operand,
+        Operation::NatToByte => ScalarLowering::LowByte,
     }
 }
 
-/// The CPS intrinsic of a [`SequenceOp`], threading the operand count into the variadic concatenations. `ListBuild` is a list value, never an intrinsic.
-pub fn sequence_intrinsic(operation: SequenceOp, arity: usize) -> curios_cps::Intrinsic {
+/// How a [`SequenceOp`] is lowered, threading the operand count into the variadic concatenations.
+pub fn sequence_lowering(operation: SequenceOp, arity: usize) -> SequenceLowering {
     match operation {
-        SequenceOp::BytesLen => curios_cps::Intrinsic::BytesLen,
-        SequenceOp::BytesEql => curios_cps::Intrinsic::BytesEql,
-        SequenceOp::BytesGet => curios_cps::Intrinsic::BytesGet,
-        SequenceOp::BytesSlice => curios_cps::Intrinsic::BytesSlice,
-        SequenceOp::BytesAppend => curios_cps::Intrinsic::BytesAppend,
-        SequenceOp::BytesConcat => curios_cps::Intrinsic::BytesConcat(arity),
-        SequenceOp::BytesReplicate => curios_cps::Intrinsic::BytesReplicate,
-        SequenceOp::BytesAnd => curios_cps::Intrinsic::BytesAnd,
-        SequenceOp::BytesOr => curios_cps::Intrinsic::BytesOr,
-        SequenceOp::BytesXor => curios_cps::Intrinsic::BytesXor,
-        SequenceOp::ListLen => curios_cps::Intrinsic::ListLen,
-        SequenceOp::ListGet => curios_cps::Intrinsic::ListGet,
-        SequenceOp::ListSlice => curios_cps::Intrinsic::ListSlice,
-        SequenceOp::ListSet => curios_cps::Intrinsic::ListSet,
-        SequenceOp::ListAppend => curios_cps::Intrinsic::ListAppend,
-        SequenceOp::ListConcat => curios_cps::Intrinsic::ListConcat(arity),
-        SequenceOp::ListBuild => unreachable!("ListBuild is lowered as a list value"),
+        SequenceOp::BytesLen => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesLen),
+        SequenceOp::BytesEql => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesEql),
+        SequenceOp::BytesGet => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesGet),
+        SequenceOp::BytesSlice => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesSlice),
+        SequenceOp::BytesAppend => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesAppend),
+        SequenceOp::BytesConcat => {
+            SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesConcat(arity))
+        }
+        SequenceOp::BytesReplicate => {
+            SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesReplicate)
+        }
+        SequenceOp::BytesAnd => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesAnd),
+        SequenceOp::BytesOr => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesOr),
+        SequenceOp::BytesXor => SequenceLowering::Intrinsic(curios_cps::Intrinsic::BytesXor),
+        SequenceOp::ListLen => SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListLen),
+        SequenceOp::ListGet => SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListGet),
+        SequenceOp::ListSlice => SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListSlice),
+        SequenceOp::ListSet => SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListSet),
+        SequenceOp::ListAppend => SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListAppend),
+        SequenceOp::ListConcat => {
+            SequenceLowering::Intrinsic(curios_cps::Intrinsic::ListConcat(arity))
+        }
+        SequenceOp::ListBuild => SequenceLowering::List,
     }
 }
 

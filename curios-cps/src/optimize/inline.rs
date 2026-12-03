@@ -180,12 +180,22 @@ pub fn inline_call(
         .zip(args.iter().cloned())
         .collect::<BTreeMap<_, _>>();
 
-    // Bail before minting anything: only a parameter can map a closure callee to a literal or a filler (locals map to fresh values below), so this check is complete against the parameter substitutions alone, and an aborted attempt must leave no orphaned arena entries behind. The filler half is what `split_workers`' padding and dead-parameter elimination can put in an argument position; neither is a callee `map_callee` could name, and reaching it there would panic after minting rather than declining here.
-    if nodes.values().any(|node| {
-        matches!(node, Node::ApplyFun { callee: Callee::Closure(value), .. }
-            if matches!(values.get(value), Some(Atom::Literal(_) | Atom::Filler)))
-    }) {
-        return false;
+    // Each closure callee a parameter maps, read as the callee its argument is, and a bail before minting anything where one is a literal or a filler: only a parameter can map a closure callee to one (locals map to fresh values below), so this check is complete against the parameter substitutions alone, and an aborted attempt must leave no orphaned arena entries behind. The filler half is what `split_workers`' padding and dead-parameter elimination can put in an argument position, and neither a literal nor a filler is a callee.
+    let mut callees = BTreeMap::new();
+    for node in nodes.values() {
+        if let Node::ApplyFun {
+            callee: Callee::Closure(value),
+            ..
+        } = node
+            && let Some(argument) = values.get(value)
+        {
+            let callee = match argument {
+                Atom::Value(argument) => Callee::Closure(*argument),
+                Atom::Fun(function) => Callee::Known(*function),
+                Atom::Literal(_) | Atom::Filler => return false,
+            };
+            callees.insert(*value, callee);
+        }
     }
 
     let mut owned: Vec<ValueId> = Vec::new();
@@ -261,12 +271,10 @@ pub fn inline_call(
     // A callee parameter may map to a function reference, which turns an indirect call in the body into a direct one as the copy is made.
     let map_callee = |callee: &Callee| match callee {
         Callee::Known(function) => Callee::Known(map_function(*function)),
-        Callee::Closure(value) => match map_atom(&Atom::Value(*value)) {
-            Atom::Value(value) => Callee::Closure(value),
-            Atom::Fun(function) => Callee::Known(function),
-            // The pre-minting bail above already rejected every closure callee a parameter maps to a literal or a filler, and bailing here would leak the minted values and reserved slots.
-            Atom::Literal(_) | Atom::Filler => unreachable!(),
-        },
+        Callee::Closure(value) => callees
+            .get(value)
+            .cloned()
+            .unwrap_or_else(|| Callee::Closure(map_value(*value))),
     };
     let map = Mapping {
         value: &map_value,

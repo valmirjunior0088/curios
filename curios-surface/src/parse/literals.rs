@@ -436,15 +436,20 @@ pub fn parse_line_str<'a>(state: ParserState<'a>) -> Parsed<'a, StrLit> {
         .parse(state)
 }
 
-/// One piece of a block string literal's body, read before the block's rules are applied.
+/// One piece of a block string literal's body, read before the block's rules are applied: what a line holds, or what ends one.
 enum BlockPiece<'a> {
+    Within(LinePiece<'a>),
+    Newline,
+    /// A backslash before a newline: the line joins the next.
+    Join,
+}
+
+/// What a line of a block string literal's body holds.
+enum LinePiece<'a> {
     /// A run holding no quote, backslash or newline.
     Text(&'a str),
     /// A `"` that does not begin the closer.
     Quote,
-    Newline,
-    /// A backslash before a newline: the line joins the next.
-    Join,
     /// A translated escape.
     Escape(String),
 }
@@ -453,15 +458,17 @@ fn parse_block_piece<'a>(state: ParserState<'a>) -> Parsed<'a, BlockPiece<'a>> {
     take_while(|char| char != '"' && char != '\\' && char != '\n')
         .flat_map(|run| match run.is_empty() {
             true => fail("empty run").boxed(),
-            false => pure(BlockPiece::Text(run)).boxed(),
+            false => pure(BlockPiece::Within(LinePiece::Text(run))).boxed(),
         })
         .or(take_exact("\n").map(|()| BlockPiece::Newline))
         // Tried before the general escape, where a backslash before a newline would stand beside it.
         .or(take_exact("\\\n").map(|()| BlockPiece::Join))
-        .or(take_exact("\\").and_keep(parse_escape_tail.map(BlockPiece::Escape)))
+        .or(take_exact("\\").and_keep(
+            parse_escape_tail.map(|escaped| BlockPiece::Within(LinePiece::Escape(escaped))),
+        ))
         .or(take_exact("\"")
             .and_drop(not_ahead("\"\""))
-            .map(|()| BlockPiece::Quote))
+            .map(|()| BlockPiece::Within(LinePiece::Quote)))
         .parse(state)
 }
 
@@ -536,7 +543,7 @@ fn written_block(body: &str, shared: usize) -> String {
 /// The value a block's pieces spell, under the rules `parse_block_string_literal` states, with the length of the indentation its lines share with its closer, or the refusal for a closer that shares its line with content.
 fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'static str> {
     // The physical lines, each with whether a backslash joined it to the next; the last is the closer's.
-    let mut lines: Vec<(Vec<BlockPiece<'_>>, bool)> = vec![(Vec::new(), false)];
+    let mut lines: Vec<(Vec<LinePiece<'_>>, bool)> = vec![(Vec::new(), false)];
     for piece in pieces {
         match piece {
             BlockPiece::Newline => lines.push((Vec::new(), false)),
@@ -544,14 +551,14 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
                 lines.last_mut().expect("one line at least").1 = true;
                 lines.push((Vec::new(), false));
             }
-            piece => lines.last_mut().expect("one line at least").0.push(piece),
+            BlockPiece::Within(piece) => lines.last_mut().expect("one line at least").0.push(piece),
         }
     }
 
     let (closer, _) = lines.pop().expect("one line at least");
     let closer_indent = match closer.as_slice() {
         [] => "",
-        [BlockPiece::Text(text)] if is_whitespace(text) => text,
+        [LinePiece::Text(text)] if is_whitespace(text) => text,
         _ => {
             return Err(
                 "a block string literal closes with a newline, its indentation and `\"\"\"`; three quotes inside it are spelled `\\\"\"\"`",
@@ -559,9 +566,9 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
         }
     };
 
-    let is_blank = |line: &[BlockPiece<'_>]| match line {
+    let is_blank = |line: &[LinePiece<'_>]| match line {
         [] => true,
-        [BlockPiece::Text(text)] => is_whitespace(text),
+        [LinePiece::Text(text)] => is_whitespace(text),
         _ => false,
     };
 
@@ -579,7 +586,7 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
             let last = line.len() - 1;
             for (position, piece) in line.iter().enumerate() {
                 match piece {
-                    BlockPiece::Text(text) => {
+                    LinePiece::Text(text) => {
                         let mut text: &str = text;
                         if position == 0 {
                             text = &text[shared.len()..];
@@ -589,9 +596,8 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
                         }
                         value.push_str(text);
                     }
-                    BlockPiece::Quote => value.push('"'),
-                    BlockPiece::Escape(escaped) => value.push_str(escaped),
-                    BlockPiece::Newline | BlockPiece::Join => unreachable!("split above"),
+                    LinePiece::Quote => value.push('"'),
+                    LinePiece::Escape(escaped) => value.push_str(escaped),
                 }
             }
         }
@@ -604,9 +610,9 @@ fn assemble_block(pieces: Vec<BlockPiece<'_>>) -> Result<(String, usize), &'stat
 }
 
 /// The whitespace a line opens with: the part of a leading run that the shared prefix is taken from.
-fn indent_of<'s>(line: &[BlockPiece<'s>]) -> &'s str {
+fn indent_of<'s>(line: &[LinePiece<'s>]) -> &'s str {
     match line.first() {
-        Some(BlockPiece::Text(text)) => {
+        Some(LinePiece::Text(text)) => {
             &text[..text.len() - text.trim_start_matches([' ', '\t']).len()]
         }
         _ => "",

@@ -11,9 +11,9 @@ use {
     curios_core::{
         Apply, Argument, Bound, Carrier, Cases, ConceptDecl, Definition, Definitions, Entrypoint,
         Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let, LetBinding,
-        Match, Metavar, MetavarId, MetavarOrigin, NodeMemo, Nominal, Nominals, Proj, Rec, Sort,
-        Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes, Var,
-        Variant, Visit,
+        Match, Metavar, MetavarId, MetavarOrigin, MetavarSpine, NodeMemo, Nominal, Nominals, Proj,
+        Rec, Sort, Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType,
+        Universes, Var, Variant, Visit,
     },
     std::{
         cell::RefCell,
@@ -212,11 +212,6 @@ impl<'a> Zonk<'a> {
         term: &Term,
         Metavar { id, spine, origin }: &Metavar,
     ) -> Result<Term, Error> {
-        // A written goal `?` never splices — the whole point of writing it was the report. Solved or not, error with what elaboration determined: the frozen scope, the goal's type, and the solution when one landed, at the place its birth recorded rather than this occurrence's, which a substitution may have placed.
-        if matches!(origin, MetavarOrigin::Goal) {
-            return Err(self.goal_report(*id).at_opt(self.goal_extent(*id).copied()));
-        }
-
         // A filled recursive slot is spelled by its member's name, for the reason the tolerant walk above gives: the body reaches this very occurrence again, and the name is what the group's binder captures.
         if let Some(name) = self.rec_slot_name(*id) {
             let member = Term::free_var(name);
@@ -226,89 +221,98 @@ impl<'a> Zonk<'a> {
             });
         }
 
-        let solution = self.metavar_solution(*id).ok_or_else(|| {
-            // An unsolved metavariable the *elaborator* minted (an omitted implicit or witness argument) is reported by the slot it filled — its binder, or its role to the callee — the provenance riding on the node itself, not as a bare hole: the user never wrote this metavariable, so a generic "cannot infer" would point at nothing they can see.
-            let error = match origin {
-                MetavarOrigin::Implicit(origin) => {
-                    // The birth record's `result` is the binder's instantiated type — the bound nothing discharged, or the type nothing determined, which the record decided at the mint since this walk cannot ask; display it through whatever solutions landed, keeping the raw spelling if holes survive, exactly as the witness branch below does with its goal.
-                    let entry = self.metavar_entry(*id);
-                    let bound = entry
-                        .map(|entry| entry.result().clone())
-                        .unwrap_or_else(Term::type_ground);
-                    let bound = self.zonk_term(&bound).unwrap_or(bound);
-                    // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
-                    let callee = callee(self, &origin.callee);
-                    let binder = origin.parameter.map(|name| name.as_str().to_string());
-                    let unsolved = match entry {
-                        Some(entry) if entry.proposition() => Error::undischarged_bound(
-                            callee,
-                            binder,
-                            bound,
-                            entry.reduct().cloned(),
-                            entry
-                                .reduct()
-                                .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
-                            entry.refusal().cloned(),
-                        ),
-                        _ => Error::uninferred_implicit(callee, binder, bound),
-                    };
-                    // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
-                    let unsolved = match entry
-                        .and_then(|entry| entry.frames().dead_arm().or(entry.dead_arm()))
-                    {
+        // An unsolved metavariable the *elaborator* minted (an omitted implicit or witness argument) is reported by the slot it filled — its binder, or its role to the callee — the provenance riding on the node itself, not as a bare hole: the user never wrote this metavariable, so a generic "cannot infer" would point at nothing they can see.
+        let error = match (origin, self.metavar_solution(*id)) {
+            // A written goal `?` never splices — the whole point of writing it was the report. Solved or not, error with what elaboration determined: the frozen scope, the goal's type, and the solution when one landed, at the place its birth recorded rather than this occurrence's, which a substitution may have placed.
+            (MetavarOrigin::Goal, _) => {
+                return Err(self.goal_report(*id).at_opt(self.goal_extent(*id).copied()));
+            }
+            (_, Some(solution)) => return self.spliced(term, *id, spine, solution),
+            (MetavarOrigin::Implicit(origin), None) => {
+                // The birth record's `result` is the binder's instantiated type — the bound nothing discharged, or the type nothing determined, which the record decided at the mint since this walk cannot ask; display it through whatever solutions landed, keeping the raw spelling if holes survive, exactly as the witness branch below does with its goal.
+                let entry = self.metavar_entry(*id);
+                let bound = entry
+                    .map(|entry| entry.result().clone())
+                    .unwrap_or_else(Term::type_ground);
+                let bound = self.zonk_term(&bound).unwrap_or(bound);
+                // Spelled for the scope the hole was born in, as a goal report's terms are, so a concept method projected off a witness reads as the method's call rather than as the witness's minted name. A member at a proposition is the bound procedure's to fill and any other unification's, and each is refused under the procedure that left it open.
+                let callee = callee(self, &origin.callee);
+                let binder = origin.parameter.map(|name| name.as_str().to_string());
+                let unsolved = match entry {
+                    Some(entry) if entry.proposition() => Error::undischarged_bound(
+                        callee,
+                        binder,
+                        bound,
+                        entry.reduct().cloned(),
+                        entry
+                            .reduct()
+                            .is_some_and(|reduct| reduces_to_false(self.context, reduct)),
+                        entry.refusal().cloned(),
+                    ),
+                    _ => Error::uninferred_implicit(callee, binder, bound),
+                };
+                // Minted in an arm no value reaches — one its scrutinee's indices rule out, or one a guard says is never taken, which was asked where the bound was given up — the hole is one no value reaches, which the report says beside it: the arm closed before this walk.
+                let unsolved =
+                    match entry.and_then(|entry| entry.frames().dead_arm().or(entry.dead_arm())) {
                         Some(dead) => unsolved.in_dead_arm(dead),
                         None => unsolved,
                     };
-                    match entry {
-                        Some(entry) => unsolved.in_scope(ReaderScope::held(
-                            entry.frames().witnesses().map(|(name, _)| *name).collect(),
-                            entry.frames().clone(),
-                        )),
-                        None => unsolved,
-                    }
+                match entry {
+                    Some(entry) => unsolved.in_scope(ReaderScope::held(
+                        entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                        entry.frames().clone(),
+                    )),
+                    None => unsolved,
                 }
-                MetavarOrigin::Witness(origin) => {
-                    // The birth record's `result` is the goal type; display it through whatever solutions landed, keeping the raw spelling if holes survive.
-                    let goal = self
-                        .metavar_entry(*id)
-                        .map(|entry| entry.result().clone())
-                        .unwrap_or_else(Term::type_ground);
-                    let goal = self.zonk_term(&goal).unwrap_or(goal);
-                    // No embedding or shape diagnosis on this path: both read the witness table through a mutable context to reduce, zonk holds it immutably, and a goal that survives to the splice report has already been reported richer by the resolution drains.
-                    Error::no_witness(
-                        goal,
-                        callee(self, &origin.func),
-                        origin.role.clone(),
-                        None,
-                        None,
-                        None,
-                    )
-                }
-                // The proof of `False` a leaf no arm reaches waited behind, which no search gave: the case's own refusal, over the facts as its last search read them, spelled for the scope they were read in.
-                MetavarOrigin::Hole => match self
-                    .metavar_entry(*id)
-                    .and_then(|entry| Some((entry, entry.unreached()?)))
-                {
-                    Some((entry, unreached)) => unreached
-                        .refused(entry.refusal().cloned().unwrap_or_default())
-                        .in_scope(ReaderScope::held(
-                            entry.frames().witnesses().map(|(name, _)| *name).collect(),
-                            entry.frames().clone(),
-                        )),
-                    None => Error::CannotInfer,
-                },
-                MetavarOrigin::Domain(binder) => Error::domain_never_determined(binder.clone()),
-                // Handled by the unconditional report above.
-                MetavarOrigin::Goal => unreachable!("a goal never reaches the splice path"),
-            };
-            // At the term the hole was minted for, where its birth was handed one: the occurrence met here may be one a substitution rebuilt, which carries no place.
-            let written = self.metavar_entry(*id).and_then(|entry| entry.written());
-            match written.or(term.extent()) {
-                Some(extent) => error.at(extent),
-                None => error,
             }
-        })?;
+            (MetavarOrigin::Witness(origin), None) => {
+                // The birth record's `result` is the goal type; display it through whatever solutions landed, keeping the raw spelling if holes survive.
+                let goal = self
+                    .metavar_entry(*id)
+                    .map(|entry| entry.result().clone())
+                    .unwrap_or_else(Term::type_ground);
+                let goal = self.zonk_term(&goal).unwrap_or(goal);
+                // No embedding or shape diagnosis on this path: both read the witness table through a mutable context to reduce, zonk holds it immutably, and a goal that survives to the splice report has already been reported richer by the resolution drains.
+                Error::no_witness(
+                    goal,
+                    callee(self, &origin.func),
+                    origin.role.clone(),
+                    None,
+                    None,
+                    None,
+                )
+            }
+            // The proof of `False` a leaf no arm reaches waited behind, which no search gave: the case's own refusal, over the facts as its last search read them, spelled for the scope they were read in.
+            (MetavarOrigin::Hole, None) => match self
+                .metavar_entry(*id)
+                .and_then(|entry| Some((entry, entry.unreached()?)))
+            {
+                Some((entry, unreached)) => unreached
+                    .refused(entry.refusal().cloned().unwrap_or_default())
+                    .in_scope(ReaderScope::held(
+                        entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                        entry.frames().clone(),
+                    )),
+                None => Error::CannotInfer,
+            },
+            (MetavarOrigin::Domain(binder), None) => Error::domain_never_determined(binder.clone()),
+        };
+        // At the term the hole was minted for, where its birth was handed one: the occurrence met here may be one a substitution rebuilt, which carries no place.
+        let written = self.metavar_entry(*id).and_then(|entry| entry.written());
+        Err(match written.or(term.extent()) {
+            Some(extent) => error.at(extent),
+            None => error,
+        })
+    }
 
+    /// The occurrence `term` of the metavariable `id`, solved as `solution`, under the spine it was met with.
+    fn spliced(
+        &self,
+        term: &Term,
+        id: MetavarId,
+        spine: &MetavarSpine,
+        solution: &Term,
+    ) -> Result<Term, Error> {
         // Resolve the solution in its own (named) frame first: nested solved metavariables are substituted before the spine splice below.
         let resolved = self.zonk_term(solution)?;
 
@@ -322,7 +326,7 @@ impl<'a> Zonk<'a> {
 
         // A contextual occurrence: the spine records, in this site's own (already de-Bruijn-correct) form, what each birth binder corresponds to here. Zonk the spine entries (they may embed solved metavariables), then splice the solution through them — birth names captured, spine terms released.
         let entry = self
-            .metavar_entry(*id)
+            .metavar_entry(id)
             .expect("a solved metavariable has a birth entry");
         assert_eq!(
             spine.len(),

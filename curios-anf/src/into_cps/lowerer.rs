@@ -5,10 +5,10 @@
 use {
     super::{
         Analysis, Atom, Block, BlockId, ConstructorId, Emitter, FamilyEncoding, FamilyId, Function,
-        FunctionId, KnotMember, Module, Operation, RecGroup, RecGroupId, Rhs, SequenceFacts,
-        SequenceGrain, SequenceOp, Statement, StatementId, Terminator, UnconsSequenceStep, ValueId,
-        VariantArm, box_op, cell_op, operation_intrinsic, sequence_census, sequence_intrinsic,
-        sequence_len_op,
+        FunctionId, KnotMember, Module, Operation, RecGroup, RecGroupId, Rhs, ScalarLowering,
+        SequenceFacts, SequenceGrain, SequenceLowering, Statement, StatementId, Terminator,
+        UnconsSequenceStep, ValueId, VariantArm, box_op, cell_op, operation_lowering,
+        sequence_census, sequence_len_op, sequence_lowering,
     },
     crate::{CellOperation, Intrinsic, Keys, SuspensionOperation, droppable_functions},
     curios_abi::ForeignFunction,
@@ -587,20 +587,23 @@ impl Lowerer<'_> {
                     .iter()
                     .map(|&atom| self.emitter.lower_atom(atom))
                     .collect();
-                if let SequenceOp::ListBuild = operation {
-                    return self.straight(site, move |bound, next| curios_cps::Node::LetValue {
-                        result: bound,
-                        value: curios_cps::ValueExpr::List(args),
-                        next,
-                    });
+                match sequence_lowering(*operation, args.len()) {
+                    SequenceLowering::List => {
+                        self.straight(site, move |bound, next| curios_cps::Node::LetValue {
+                            result: bound,
+                            value: curios_cps::ValueExpr::List(args),
+                            next,
+                        })
+                    }
+                    SequenceLowering::Intrinsic(op) => {
+                        self.straight(site, move |bound, next| curios_cps::Node::LetIntrinsic {
+                            result: bound,
+                            op,
+                            args,
+                            next,
+                        })
+                    }
                 }
-                let op = sequence_intrinsic(*operation, args.len());
-                self.straight(site, move |bound, next| curios_cps::Node::LetIntrinsic {
-                    result: bound,
-                    op,
-                    args,
-                    next,
-                })
             }
             Rhs::Apply { callee, arguments } => {
                 let callee = self.emitter.lower_callee(*callee);
@@ -1057,13 +1060,13 @@ impl Lowerer<'_> {
             terminator,
             target,
         } = site;
-        match operation {
-            Operation::ByteToNat => {
+        match operation_lowering(operation) {
+            ScalarLowering::Operand => {
                 let atom = self.emitter.lower_atom(operands[0]);
                 self.emitter.stand_for(result, atom);
                 self.lower_statements(rest, terminator, target)
             }
-            Operation::NatToByte => {
+            ScalarLowering::LowByte => {
                 let value = self.emitter.lower_atom(operands[0]);
                 self.straight(site, move |bound, next| curios_cps::Node::LetIntrinsic {
                     result: bound,
@@ -1075,8 +1078,7 @@ impl Lowerer<'_> {
                     next,
                 })
             }
-            _ => {
-                let op = operation_intrinsic(operation);
+            ScalarLowering::Intrinsic(op) => {
                 let args = operands
                     .iter()
                     .map(|&atom| self.emitter.lower_atom(atom))

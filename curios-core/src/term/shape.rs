@@ -4,9 +4,9 @@
 
 use {
     crate::{
-        ArgumentSite, Atom, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many, Matrix,
-        MetavarSpine, Nat, One, Quality, Scope, Subterm, Telescope, Term, Two, Universes, Var,
-        Visit,
+        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
+        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Subterm, Telescope, Term, Two,
+        Universes, Var, Visit,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -1044,8 +1044,11 @@ impl RecGroup {
         let refs = members.iter().collect::<Vec<_>>();
         self.item(index).body.open(&refs)
     }
+}
 
-    pub(super) fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+// A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
+impl Bound for RecGroup {
+    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
     where
         F: FnMut(usize, &Var) -> Option<Subterm>,
     {
@@ -1060,11 +1063,33 @@ impl RecGroup {
         )
     }
 
-    pub(super) fn reach(&self) -> usize {
+    fn reach(&self) -> usize {
         self.iter()
             .map(|member| member.type_.reach().max(member.body.reach()))
             .max()
             .unwrap_or(0)
+    }
+
+    fn mentions(&self) -> Mentions {
+        Mentions::union(
+            self.iter()
+                .flat_map(|member| [member.type_.mentions(), member.body.mentions()]),
+        )
+    }
+
+    fn has_metavar(&self) -> bool {
+        self.iter()
+            .any(|member| member.type_.has_metavar() || member.body.has_metavar())
+    }
+
+    fn has_transient(&self) -> bool {
+        self.iter()
+            .any(|member| member.type_.has_transient() || member.body.has_transient())
+    }
+
+    fn has_universe_meta(&self) -> bool {
+        self.iter()
+            .any(|member| member.type_.has_universe_meta() || member.body.has_universe_meta())
     }
 }
 

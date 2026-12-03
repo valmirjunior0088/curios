@@ -2421,7 +2421,7 @@ impl Convert {
         &mut self,
         context: &mut Context,
         flex: Apply,
-        rigid: Term,
+        rigid: Rigid,
         rigid_raw: &Term,
         problem: Problem,
     ) -> Result<bool, ReduceError> {
@@ -2436,8 +2436,8 @@ impl Convert {
         // The rigid side's arguments, how its node is rebuilt over other arguments at an instance, and, for a nominal node, the family and the instance the rigid side stands at.
         type MkBody = Box<dyn Fn(Universes, &[Term]) -> Term>;
         type Family = Option<(Global, Universes)>;
-        let (rigid_args, mk_body, family): (Vec<Term>, MkBody, Family) = match &*rigid {
-            Subterm::InductType(induct_decl) => {
+        let (rigid_args, mk_body, family): (Vec<Term>, MkBody, Family) = match &rigid {
+            Rigid::Induct(induct_decl) => {
                 let name = induct_decl.name;
                 let n_params = induct_decl.params.len();
                 let args = induct_decl
@@ -2461,7 +2461,7 @@ impl Convert {
                 )
             }
             // Struct types carry no indices.
-            Subterm::StructType(struct_decl) => {
+            Rigid::Struct(struct_decl) => {
                 let name = struct_decl.name;
                 (
                     struct_decl.params.clone(),
@@ -2472,22 +2472,14 @@ impl Convert {
                 )
             }
             // The unary intrinsic type formers: their argument rides inside the `Intrinsic` node, so the imitation body rebuilds the node over the binder (`?m := λT. List(T)` for `?m(?A) ≡ List(Nat)`). They carry no instance.
-            Subterm::Intrinsic(Intrinsic::ListType(elem)) => (
-                vec![elem.clone()],
-                Box::new(|_, vars| Term::intrinsic(Intrinsic::ListType(vars[0].clone()))),
-                None,
-            ),
-            Subterm::Intrinsic(Intrinsic::BoxType(elem)) => (
-                vec![elem.clone()],
-                Box::new(|_, vars| Term::intrinsic(Intrinsic::BoxType(vars[0].clone()))),
-                None,
-            ),
-            Subterm::Intrinsic(Intrinsic::IoType(elem)) => (
-                vec![elem.clone()],
-                Box::new(|_, vars| Term::intrinsic(Intrinsic::IoType(vars[0].clone()))),
-                None,
-            ),
-            _ => unreachable!("the callers pass a nominal or intrinsic-former rigid side"),
+            Rigid::Former(element, former) => {
+                let former = *former;
+                (
+                    vec![element.clone()],
+                    Box::new(move |_, vars| Term::intrinsic(former(vars[0].clone()))),
+                    None,
+                )
+            }
         };
         let arity = rigid_args.len();
         let spine = flex.arguments.len();
@@ -2510,7 +2502,7 @@ impl Convert {
         let (rigid_prefix, rigid_suffix) = rigid_args.split_at(arity - spine);
 
         // The invariant `solve_at_birth` protects, upheld here by hand ([`Self::spelled_at_birth`]): where the spelling at `?m`'s birth differs, the nominal shape may be the other refinements' doing — postpone rather than commit. Asked before the candidate's instance is minted, so every return past it has one transaction to close.
-        if !Self::spelled_at_birth(context, &metavar, &rigid, rigid_raw)? {
+        if !Self::spelled_at_birth(context, &metavar, &rigid.term(), rigid_raw)? {
             return self.block(problem);
         }
 
@@ -3011,19 +3003,19 @@ impl Convert {
                 };
                 let outcome =
                     Convert::new(reduced, self.extent, self.site.clone()).outcome(context);
-                let waits = match &outcome {
-                    Ok(Outcome::Blocked(_)) => true,
-                    Ok(Outcome::Mismatch(_)) => solvable,
-                    Ok(Outcome::Converts) | Err(_) => false,
+                // A mismatch a later solution may yet undo waits as a blocked pair does, what it solved rolled back.
+                let outcome = match outcome {
+                    Ok(Outcome::Mismatch(_)) if solvable => {
+                        context.rollback_solutions(mark);
+                        Ok(Outcome::Blocked(Vec::new()))
+                    }
+                    outcome => outcome,
                 };
-                if waits && matches!(outcome, Ok(Outcome::Mismatch(_))) {
-                    context.rollback_solutions(mark);
-                }
                 context.end_solutions(mark);
                 self.progress |= context.solutions_committed() != committed;
                 match outcome? {
                     Outcome::Converts => continue,
-                    _ if waits => {
+                    Outcome::Blocked(_) => {
                         self.blocked.push(raw_problem(&by));
                         continue;
                     }
@@ -3035,7 +3027,6 @@ impl Convert {
                         }
                         return Ok(false);
                     }
-                    Outcome::Blocked(_) => unreachable!("a blocked pair waits"),
                 }
             }
 
@@ -3576,8 +3567,37 @@ impl Convert {
                     true
                 }
                 // Flex-apply imitation: a stuck application against a nominal type constructor. The unsolved-metavariable-head guard (and the `eta_expand_neutral` fallthrough for every other `Apply`) lives inside `imitate_flex_apply`.
-                (Subterm::Apply(apply), Subterm::InductType(rigid)) => {
-                    let rigid: Term = Subterm::InductType(rigid).into();
+                (Subterm::Apply(apply), Subterm::InductType(rigid)) => self.imitate_flex_apply(
+                    context,
+                    apply,
+                    Rigid::Induct(rigid),
+                    &that_raw,
+                    raw_problem(&problem.by),
+                )?,
+                (Subterm::InductType(rigid), Subterm::Apply(apply)) => self.imitate_flex_apply(
+                    context,
+                    apply,
+                    Rigid::Induct(rigid),
+                    &this_raw,
+                    raw_problem(&problem.by),
+                )?,
+                (Subterm::Apply(apply), Subterm::StructType(rigid)) => self.imitate_flex_apply(
+                    context,
+                    apply,
+                    Rigid::Struct(rigid),
+                    &that_raw,
+                    raw_problem(&problem.by),
+                )?,
+                (Subterm::StructType(rigid), Subterm::Apply(apply)) => self.imitate_flex_apply(
+                    context,
+                    apply,
+                    Rigid::Struct(rigid),
+                    &this_raw,
+                    raw_problem(&problem.by),
+                )?,
+                (Subterm::Apply(apply), Subterm::Intrinsic(node))
+                    if let Some(rigid) = Rigid::former(&node) =>
+                {
                     self.imitate_flex_apply(
                         context,
                         apply,
@@ -3586,62 +3606,9 @@ impl Convert {
                         raw_problem(&problem.by),
                     )?
                 }
-                (Subterm::InductType(rigid), Subterm::Apply(apply)) => {
-                    let rigid: Term = Subterm::InductType(rigid).into();
-                    self.imitate_flex_apply(
-                        context,
-                        apply,
-                        rigid,
-                        &this_raw,
-                        raw_problem(&problem.by),
-                    )?
-                }
-                (Subterm::Apply(apply), Subterm::StructType(rigid)) => {
-                    let rigid: Term = Subterm::StructType(rigid).into();
-                    self.imitate_flex_apply(
-                        context,
-                        apply,
-                        rigid,
-                        &that_raw,
-                        raw_problem(&problem.by),
-                    )?
-                }
-                (Subterm::StructType(rigid), Subterm::Apply(apply)) => {
-                    let rigid: Term = Subterm::StructType(rigid).into();
-                    self.imitate_flex_apply(
-                        context,
-                        apply,
-                        rigid,
-                        &this_raw,
-                        raw_problem(&problem.by),
-                    )?
-                }
-                (
-                    Subterm::Apply(apply),
-                    Subterm::Intrinsic(
-                        rigid @ (Intrinsic::ListType(_)
-                        | Intrinsic::BoxType(_)
-                        | Intrinsic::IoType(_)),
-                    ),
-                ) => {
-                    let rigid: Term = Subterm::Intrinsic(rigid).into();
-                    self.imitate_flex_apply(
-                        context,
-                        apply,
-                        rigid,
-                        &that_raw,
-                        raw_problem(&problem.by),
-                    )?
-                }
-                (
-                    Subterm::Intrinsic(
-                        rigid @ (Intrinsic::ListType(_)
-                        | Intrinsic::BoxType(_)
-                        | Intrinsic::IoType(_)),
-                    ),
-                    Subterm::Apply(apply),
-                ) => {
-                    let rigid: Term = Subterm::Intrinsic(rigid).into();
+                (Subterm::Intrinsic(node), Subterm::Apply(apply))
+                    if let Some(rigid) = Rigid::former(&node) =>
+                {
                     self.imitate_flex_apply(
                         context,
                         apply,
@@ -3889,4 +3856,34 @@ fn both_restuck(context: &mut Context, calls: [(&Apply, &Term); 2]) -> Result<bo
     }
 
     Ok(true)
+}
+
+/// The rigid side a stuck application's head may imitate: a nominal type, or a unary intrinsic type former over its element, which rides inside the former's node.
+enum Rigid {
+    Induct(InductType),
+    Struct(StructType),
+    Former(Term, fn(Term) -> Intrinsic),
+}
+
+impl Rigid {
+    /// `node` as a unary intrinsic type former, where it is one.
+    fn former(node: &Intrinsic) -> Option<Self> {
+        match node {
+            Intrinsic::ListType(element) => {
+                Some(Self::Former(element.clone(), Intrinsic::ListType))
+            }
+            Intrinsic::BoxType(element) => Some(Self::Former(element.clone(), Intrinsic::BoxType)),
+            Intrinsic::IoType(element) => Some(Self::Former(element.clone(), Intrinsic::IoType)),
+            _ => None,
+        }
+    }
+
+    /// The rigid side as the term it is.
+    fn term(&self) -> Term {
+        match self {
+            Self::Induct(induct) => Subterm::InductType(induct.clone()).into(),
+            Self::Struct(struct_) => Subterm::StructType(struct_.clone()).into(),
+            Self::Former(element, former) => Term::intrinsic(former(element.clone())),
+        }
+    }
 }

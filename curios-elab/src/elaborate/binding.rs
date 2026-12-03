@@ -371,32 +371,38 @@ pub fn elaborate_num_lit(
     let int_type: Term = Subterm::Intrinsic(Intrinsic::IntType).into();
     let default_type = numeral_default(context, [num_lit]);
 
-    let target = match &mode {
-        Mode::Check(expected) => {
-            let reduced = reduce_with(context, &expected.type_)?;
-            match stuck_on_metavar(context, &reduced) {
-                true => {
-                    // A type some term awaits may still be given by what that term has yet to read, so the numeral waits for it and takes its default with the others that term awaits ([`Context::complete`]). Parked at the spelling the solutions so far give, so that what it watches is what the type is stuck on.
-                    let spelled = zonk_solved_term_metas(context, &expected.type_);
-                    if context.awaits_any(&spelled) && context.may_park() {
-                        return park_checking(context, term, &expected.at(spelled));
-                    }
-                    // No term awaits the type, so nothing more is coming: the shape default, at once. The closing `expect` solves a bare metavariable to it, and parks the comparison with a type stuck on one.
-                    Term::unwrap_or_clone(default_type.clone())
+    let expected = match &mode {
+        Mode::Check(expected) => expected,
+        // Inferred, a numeral is the value its variant states at the carrier the variant names, which is its default: nothing is realized, so nothing can be refused.
+        Mode::Infer => {
+            return match num_lit {
+                NumLit::Number(numeral) => Ok((Term::intrinsic(defaulted(numeral)), default_type)),
+                NumLit::Character(character) => {
+                    let value = character_value(context, *character);
+                    elaborate(context, &value, mode)
                 }
-                false => Term::unwrap_or_clone(reduced),
-            }
+            };
         }
-        Mode::Infer => Term::unwrap_or_clone(default_type.clone()),
+    };
+
+    let reduced = reduce_with(context, &expected.type_)?;
+    let target = match stuck_on_metavar(context, &reduced) {
+        true => {
+            // A type some term awaits may still be given by what that term has yet to read, so the numeral waits for it and takes its default with the others that term awaits ([`Context::complete`]). Parked at the spelling the solutions so far give, so that what it watches is what the type is stuck on.
+            let spelled = zonk_solved_term_metas(context, &expected.type_);
+            if context.awaits_any(&spelled) && context.may_park() {
+                return park_checking(context, term, &expected.at(spelled));
+            }
+            // No term awaits the type, so nothing more is coming: the shape default, at once. The closing `expect` solves a bare metavariable to it, and parks the comparison with a type stuck on one.
+            Term::unwrap_or_clone(default_type.clone())
+        }
+        false => Term::unwrap_or_clone(reduced),
     };
 
     let intrinsic = match (realize(num_lit, &target)?, num_lit) {
         (Some(intrinsic), _) => intrinsic,
         // A concrete expected type that is non-numeric — or `Nat` for a negative literal — has no realization: report against the literal's own shape, through the rendering every mismatch gets. Built from the raw expected term, the report would name the placeholder an operator's operand type arrives through rather than its solution: `"a" + 1` would refuse `1` against `?`.
         (None, NumLit::Number(numeral)) => {
-            let Mode::Check(expected) = &mode else {
-                unreachable!("Infer-mode target is always the Nat/Int shape default");
-            };
             let inferred = if numeral.is_negative() {
                 int_type
             } else {
@@ -412,12 +418,17 @@ pub fn elaborate_num_lit(
         }
     };
     let type_ = Term::from(target);
-
-    if let Mode::Check(expected) = &mode {
-        expect_as(context, term, &type_, expected)?;
-    }
+    expect_as(context, term, &type_, expected)?;
 
     Ok((Term::intrinsic(intrinsic), type_))
+}
+
+/// A numeral's value at the carrier its variant names, the default it takes inferred: an unsigned numeral's at `Nat`, a signed one's at `Int`.
+fn defaulted(numeral: &Numeral) -> Intrinsic {
+    match numeral {
+        Numeral::Natural(natural) => Intrinsic::Nat(Nat::new(natural.clone())),
+        Numeral::Integer(integer) => Intrinsic::Int(integer.clone()),
+    }
 }
 
 /// What a literal realizes as at `carrier`: the carrier's value it spells, `None` where the carrier takes no literal of its kind, and a refusal where it spells a value past the carrier's range. The one table a literal term is realized by at its expected type and a literal pattern at its column's.

@@ -885,62 +885,52 @@ pub fn wonder_at(
         Ok(None) => return Err(nothing_at(place)),
         Err(diagnostics) => return Err(stopped(diagnostics)),
     };
-    match answered {
-        Answer {
-            stands: Stands::Declaration {
-                described, brought, ..
-            },
-            ..
+    // A declaration and a module are answered whole; anything else is a place with what is known of it.
+    let (about, said, kind) = match &answered.stands {
+        Stands::Declaration {
+            described, brought, ..
         } => {
             answer(format_args!(
                 "{}\n",
                 drawn(
-                    &described,
+                    described,
                     brought.as_deref(),
                     Some(listing(&described.asked, Some(place.subject()))),
                     &reader
                 )
             ));
+
+            return Ok(());
         }
-        Answer {
-            stands: Stands::Module { path, place: at },
-            ..
-        } => {
+        Stands::Module { path, place: at } => {
             let about = match at {
-                Some(at) => About::Place(at),
+                Some(at) => About::Place(at.clone()),
                 None => About::Named(path.clone()),
             };
-            let report = Report::about(about, Said::line(&path))
+            let report = Report::about(about, Said::line(path))
                 .stating("module")
-                .trying(naming(&path, Some(place.subject())));
+                .trying(naming(path, Some(place.subject())));
             answer(format_args!("{}\n", report.rendered(Kind::Module, &reader)));
+
+            return Ok(());
         }
-        answered => {
-            let (about, said, kind) = match &answered.stands {
-                Stands::Local { name, bound, .. } => (
-                    bound.clone().unwrap_or_else(|| answered.range.clone()),
-                    name.clone(),
-                    Kind::Local,
-                ),
-                Stands::Field { label, bound, .. } => (
-                    bound.clone().unwrap_or_else(|| answered.range.clone()),
-                    label.clone(),
-                    Kind::Field,
-                ),
-                Stands::Term { written, .. } => {
-                    (answered.range.clone(), opening(written), Kind::Term)
-                }
-                Stands::Declaration { .. } | Stands::Module { .. } => {
-                    unreachable!("a declaration and a module are answered above")
-                }
-            };
-            let report = answered.facts().into_iter().fold(
-                Report::about(About::Place(about), Said::line(said)),
-                |report, fact| report.stating(stated(fact)),
-            );
-            answer(format_args!("{}\n", report.rendered(kind, &reader)));
-        }
-    }
+        Stands::Local { name, bound, .. } => (
+            bound.clone().unwrap_or_else(|| answered.range.clone()),
+            name.clone(),
+            Kind::Local,
+        ),
+        Stands::Field { label, bound, .. } => (
+            bound.clone().unwrap_or_else(|| answered.range.clone()),
+            label.clone(),
+            Kind::Field,
+        ),
+        Stands::Term { written, .. } => (answered.range.clone(), opening(written), Kind::Term),
+    };
+    let report = answered.facts().into_iter().fold(
+        Report::about(About::Place(about), Said::line(said)),
+        |report, fact| report.stating(stated(fact)),
+    );
+    answer(format_args!("{}\n", report.rendered(kind, &reader)));
 
     Ok(())
 }
