@@ -11,7 +11,7 @@ run = [
 what = "Format the tree's Curios sources with this tree's compiler, each as the package that governs it states"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "format", ["{.compiler.sources[]}"]],
+    ["cargo", "run", "--package", "curios", "--", "format", ["{.compiler.sources[]}"]],
 ]
 
 [markdown]

@@ -19,7 +19,10 @@ what = "Build the slim launcher in a cargo invocation of its own and file it whe
 produces.binary = "curios/.artifacts/{!host_triple}"
 produces.dep-info = "curios/.artifacts/{!host_triple}.d"
 run = [
-    { env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" }, do = ["cargo", "build", "--release", "--package", "curios-native", "--target", "{!host_triple}", "--keep-going"] },
+    {
+        env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" },
+        do = ["cargo", "build", "--release", "--package", "curios-native", "--target", "{!host_triple}", "--keep-going"],
+    },
     ["mkdir", "-p", "curios/.artifacts"],
     ["cp", "-p", "{!cargo_target_dir}/{!host_triple}/release/curios-native", "{.compiler.launcher.produces.binary}"],
     ["cp", "-p", "{!cargo_target_dir}/{!host_triple}/release/curios-native.d", "{.compiler.launcher.produces.dep-info}"],
@@ -39,7 +42,7 @@ run = [
 what = "Fail on formatting drift in the tree's Curios sources, as this tree's `curios format --check` reads each, under the package that governs it"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "format", "--check", ["{.compiler.sources[]}"]],
+    ["cargo", "run", "--package", "curios", "--", "format", "--check", ["{.compiler.sources[]}"]],
 ]
 
 # One `curios check` over every program, which takes several subjects into one report; `programs/` stays no package, since the corpus is loose by design, compiled against `/std` alone.
@@ -47,7 +50,7 @@ run = [
 what = "Fail on a lint in the programs the tree ships, as this tree's `curios check` reports each, loose as it places a file no unit declares: a lint is exact and always on, so one is fixed in the program rather than excused"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "check", ["{.compiler.programs[]}"]],
+    ["cargo", "run", "--package", "curios", "--", "check", ["{.compiler.programs[]}"]],
 ]
 
 [lint.clippy]
@@ -72,12 +75,21 @@ what = "Ask the two builds no other step makes, Binaryen's and the prelude's, wh
 what = "Hold that a second cargo mode reuses Binaryen's build rather than making it again; the first build after an edit to its build script makes it from source, since its cache is keyed by the script's hash"
 run = [
     ["cargo", "build", "--package", "curios-binaryen"],
-    { env = { CURIOS_BINARYEN_CACHED = "1" }, do = ["cargo", "clippy", "--package", "curios-binaryen", "--all-targets", "--keep-going"] },
+    {
+        env = { CURIOS_BINARYEN_CACHED = "1" },
+        do = ["cargo", "clippy", "--package", "curios-binaryen", "--all-targets", "--keep-going"],
+    },
 ]
 
 [caches.prelude]
 what = "Hold the prelude's images the checkout keeps: the prelude built alone, asked to compare, makes them again and refuses any the kept images hold otherwise for their state, and linted alone, asked to reuse, takes them rather than making them; each a unit no other step builds, so the step runs the script after every edit to a crate it links"
 run = [
-    { env = { CURIOS_PRELUDE_IMAGES = "compare" }, do = ["cargo", "build", "--package", "curios-prelude"] },
-    { env = { CURIOS_PRELUDE_IMAGES = "reuse" }, do = ["cargo", "clippy", "--package", "curios-prelude", "--all-targets", "--keep-going"] },
+    {
+        env = { CURIOS_PRELUDE_IMAGES = "compare" },
+        do = ["cargo", "build", "--package", "curios-prelude"],
+    },
+    {
+        env = { CURIOS_PRELUDE_IMAGES = "reuse" },
+        do = ["cargo", "clippy", "--package", "curios-prelude", "--all-targets", "--keep-going"],
+    },
 ]

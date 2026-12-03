@@ -5,14 +5,14 @@ what = "The standard library held to what stands outside the tree, each by a Cur
 what = "Decode every document of JSONTestSuite with `Json/decode`, each answered as its name's prefix asks: a `y_` document read, an `n_` one refused, an `i_` one either; fail naming every case answered otherwise"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "run", "xtask/tasks/conformance/json.crs", "{.data.json}"],
+    ["cargo", "run", "--package", "curios", "--", "run", "xtask/tasks/conformance/json.crs", "{.data.json}"],
 ]
 
 [toml]
 what = "Decode every TOML 1.0 document of toml-test with `Toml/decode`: each invalid one refused, each valid one read to the value the tagged JSON beside it states, its scalars read by `/std`'s own readers; fail naming every case answered otherwise"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "run", "xtask/tasks/conformance/toml.crs", "{.data.toml}"],
+    ["cargo", "run", "--package", "curios", "--", "run", "xtask/tasks/conformance/toml.crs", "{.data.toml}"],
 ]
 
 # The one check that needs the network on every run: the suite's scripted host resolves no name, makes no connection and completes no handshake, and the real host trusts the authorities the compiler bundles and no other, so no server of the tree's own can stand in for a public one.
@@ -20,5 +20,5 @@ run = [
 what = "Ask a public host for a page over TLS through the real host, a name resolved, a connection made and a handshake completed over the network: `https://example.com/` answers 200"
 consumes = [".compiler.launcher.produces.binary"]
 run = [
-    ["cargo", "run", "--quiet", "--package", "curios", "--", "run", "xtask/tasks/conformance/https.crs"],
+    ["cargo", "run", "--package", "curios", "--", "run", "xtask/tasks/conformance/https.crs"],
 ]

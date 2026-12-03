@@ -7,7 +7,10 @@ what = "Build the compiler as it is released, handing rustc the target directory
 consumes = [".compiler.launcher.produces.binary"]
 produces.binary = "{!cargo_target_dir}/release/curios"
 run = [
-    { env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" }, do = ["cargo", "build", "--release", "--package", "curios", "--keep-going"] },
+    {
+        env = { CARGO_ENCODED_RUSTFLAGS = "{.distribution.remapped[\u001F]}" },
+        do = ["cargo", "build", "--release", "--package", "curios", "--keep-going"],
+    },
 ]
 
 [test]
@@ -15,6 +18,12 @@ what = "Compile fixture packages for a browser with the compiler as it is releas
 # The compiler under test is the one this file's build filed, named to the suite rather than found on PATH, where an installed one would answer instead.
 consumes = [".distribution.build.produces.binary"]
 run = [
-    { env = { CURIOS = "{.distribution.build.produces.binary}" }, do = ["{.tools.node}", "--test", "curios-browser/src/page.test.mjs", "curios-browser/src/runner.test.mjs"] },
-    { env = { CURIOS = "{.distribution.build.produces.binary}", TARGET = "{!cargo_target_dir}", CARGO_HOME = "{!cargo_home}", SYSROOT = "{!rust_sysroot}" }, do = ["{.tools.node}", "--test", "curios-browser/src/released.test.mjs"] },
+    {
+        env = { CURIOS = "{.distribution.build.produces.binary}" },
+        do = ["{.tools.node}", "--test", "curios-browser/src/page.test.mjs", "curios-browser/src/runner.test.mjs"],
+    },
+    {
+        env = { CURIOS = "{.distribution.build.produces.binary}", TARGET = "{!cargo_target_dir}", CARGO_HOME = "{!cargo_home}", SYSROOT = "{!rust_sysroot}" },
+        do = ["{.tools.node}", "--test", "curios-browser/src/released.test.mjs"],
+    },
 ]
