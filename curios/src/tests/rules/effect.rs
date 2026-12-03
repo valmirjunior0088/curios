@@ -160,7 +160,7 @@ fn a_description_is_no_empty_type() {
     });
 }
 
-// No projection, which is the elimination that meets no guard at all: a field read answers whatever the record holds, so a description that read as a record of its payload would release it with nothing to check. Its own control projects a record it is handed.
+// No projection, which is the elimination that meets no guard at all: a field read answers whatever the record holds, so a description that read as a record of its payload would hand it out with nothing to check. Its own control projects a record it is handed.
 #[test]
 fn a_description_is_no_record() {
     control(
