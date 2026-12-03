@@ -113,3 +113,31 @@ fn a_former_holds_what_accepting_its_entry_read() {
         },
     );
 }
+
+/// A record holds what its item read of other items, and nothing of itself: `W`'s one constructor holds a `W`, so typing its payload reads `W`'s own entry, which is no read, the item being judged again whenever it changes.
+#[test]
+fn a_record_holds_no_read_of_its_own_item() {
+    let rechecked = text_certified(
+        r#"
+induct /W: pub Type
+| sup(w: #{node = InductType} /W())
+end
+"#,
+    );
+    assert_eq!(rechecked.refusals(), Vec::new());
+    let w = global("W");
+    let sup = Global::Authored(Qualifier::from(["W", "sup"]));
+
+    for name in [w, sup] {
+        let reads = rechecked
+            .certification()
+            .reads(&name)
+            .cloned()
+            .expect("the record covers every judged declaration");
+        assert!(
+            !reads.signatures.contains(&w) && !reads.bodies.contains(&w),
+            "{} reads its own item: {reads:?}",
+            name.faithful()
+        );
+    }
+}

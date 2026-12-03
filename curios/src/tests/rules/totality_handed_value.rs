@@ -405,6 +405,31 @@ fn a_lemma_obtaining_nothing_may_be_handed_what_a_function_answers() {
     );
 }
 
+// A constructor builds a value holding what it is handed and takes nothing apart, so applying one obtains nothing: each checker reads it by what was filed of it when its family's item was accepted, a constructor of the program's own family as much as one of the prelude's.
+#[test]
+fn a_constructor_of_the_programs_own_family_may_be_handed_what_a_function_answers() {
+    control(
+        r#"
+    use /std/{Nat, Str, print}
+
+    induct Empty : Type end
+
+    induct Wrap : Prop
+    | wrap(e : Empty)
+    end
+
+    let loop(k : Nat) -> Empty => loop(k);
+
+    let kept(f : (Nat) -> Empty) -> Str =>
+        let _ = Wrap/wrap(f(0));
+        "kept";
+
+    print(kept(loop))
+    "#,
+        b"kept",
+    );
+}
+
 // A member's own call is no function the program handed: its group is judged, and both checkers read the call by what the item files of it, so a proof may project a proof field out of a structural recursion's call of itself.
 #[test]
 fn a_proof_field_of_a_members_own_call_is_read_by_what_its_item_files() {

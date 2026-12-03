@@ -1058,6 +1058,11 @@ impl<'s> Certifier<'s> {
         self.reads.take()
     }
 
+    /// Note what is read from here on for the item declaring `own`, leaving out what it reads of itself ([`ReadRecorder::judging`]).
+    pub(crate) fn judging(&mut self, own: impl IntoIterator<Item = Global>) {
+        self.reads.judging(own);
+    }
+
     /// Open a binder: bring `name : type_` into scope for the walk in progress.
     ///
     /// Locals are a stack, and closing them is `Certifier::scoped`'s job rather than the caller's — it is the only bracket there is, so a binder opened here is closed on every path out of the walk that opened it.

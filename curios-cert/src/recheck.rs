@@ -887,6 +887,7 @@ pub fn verdicts_visiting<'s>(
         let item = &definitions.items[*place];
         let item_name = item.declared_names().first().copied();
         certifier.at(*place);
+        certifier.judging(item.declared_names());
 
         // A declaration whose terms are the baseline's and whose every recorded read stands takes the baseline's verdict, and stands as the walk leaves any item it does not judge. A read of a declaration the walk does not visit stands where the walk has passed it.
         if let Some(adopting) = &mut adopting
@@ -1210,6 +1211,8 @@ pub fn verdicts_visiting<'s>(
                             error,
                         });
                     }
+                    certifier.file_obtains(&former.name, Obtains::Computed);
+                    obtains.insert(former.name, Obtains::Computed);
                     applied.push((
                         former.name,
                         Applications::default(),
@@ -1239,7 +1242,7 @@ pub fn verdicts_visiting<'s>(
             &mut variances,
         );
 
-        // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry.
+        // A family's constructors are names the item declares beside its definitions, each defined as its family's entry makes it, once the entry it is made of is accepted: nothing judges one apart from that entry. Applying one computes, as applying a former does, and is filed so where a later item reads it, the one answer a proof reads a call of either by.
         for constructor in item.constructors() {
             if let Err(error) = define_as_stated(
                 certifier,
@@ -1255,6 +1258,8 @@ pub fn verdicts_visiting<'s>(
                     error,
                 });
             }
+            certifier.file_obtains(&constructor.name, Obtains::Computed);
+            obtains.insert(constructor.name, Obtains::Computed);
             applied.push((
                 constructor.name,
                 Applications::default(),
@@ -1317,8 +1322,9 @@ pub fn verdicts_visiting<'s>(
         }
         settled.extend(item.declared_names());
     }
-    // Past every item: the entry reads them all.
+    // Past every item: the entry reads them all, and declares none of them.
     certifier.at(usize::MAX);
+    certifier.judging([]);
 
     // A unit with no entrypoint has nothing here to judge — being the entry is what having one *means*, and a scope unit is not it.
     certifier.restore_budget();

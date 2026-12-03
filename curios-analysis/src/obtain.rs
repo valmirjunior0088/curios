@@ -344,7 +344,7 @@ impl<'a, D: Driver> Reading<'a, D> {
         Ok(summary)
     }
 
-    /// What is filed of applying `head` ([`Filed`]): a member's of the group a summary is read over, a definition's its checker filed, and a name's a declaration made, which is read as computed ([`made`]).
+    /// What is filed of applying `head` ([`Filed`]): a member's of the group a summary is read over, and a top-level name's its checker filed: a definition's by its judgment, and a former's or a constructor's as computed, applying one taking nothing apart.
     fn filed(&self, head: &Term) -> Filed {
         match &**head {
             Subterm::Var(var) => var
@@ -353,9 +353,6 @@ impl<'a, D: Driver> Reading<'a, D> {
                 .map_or(Filed::NoDefinition, |(_, obtains)| {
                     Filed::Summary(obtains.clone())
                 }),
-            Subterm::Instance(Instance { name, .. }) if made(self.driver, name) => {
-                Filed::Summary(Obtains::Computed)
-            }
             Subterm::Instance(Instance { name, .. }) => match self.driver.obtains(name) {
                 Some(obtains) => Filed::Summary(obtains),
                 None => Filed::Nothing,
@@ -888,17 +885,4 @@ fn obtaining_by(head: &Term) -> Obtaining {
         Subterm::Instance(Instance { name, .. }) => Obtaining::Lemma(*name),
         _ => Obtaining::Law,
     }
-}
-
-/// Whether `name` is made by a family's or a structure's declaration rather than defined: a former, or a constructor of a family `driver` holds. Applying one takes nothing apart, and what it builds holds what it was handed, as a computed definition's application does.
-fn made<D: Driver>(driver: &D, name: &Global) -> bool {
-    if driver.induct_decl(name).is_some() || driver.struct_decl(name).is_some() {
-        return true;
-    }
-    let Global::Authored(path) = name else {
-        return false;
-    };
-    driver
-        .induct_decl(&Global::Authored(path.without_last()))
-        .is_some_and(|declaration| declaration.constructor(&Atom::from(path.last())).is_some())
 }

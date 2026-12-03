@@ -9,7 +9,7 @@ use {
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
-        Certification, Definitions, Entrypoint, Free, Global, Item, Places, Subterm, Term,
+        Certification, Definitions, Entrypoint, Free, Global, Item, Obtains, Places, Subterm, Term,
         Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
@@ -217,6 +217,7 @@ pub fn declared(certifier: &mut Certifier, text: &str) {
             certifier
                 .define(&made.name, &made.type_, &made.body, &made.universe_context)
                 .expect("a name is declared once");
+            certifier.file_obtains(&made.name, Obtains::Computed);
         }
     }
 }
