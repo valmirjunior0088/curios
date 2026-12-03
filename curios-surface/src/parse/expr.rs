@@ -28,18 +28,6 @@ const DEFINITION_STATES_ITS_RESULT: &[&str] = &[
     "write `let double(n: Nat) -> Nat => …`",
 ];
 
-/// What refuses `:=` where a function's `=>` belongs.
-const FUNCTION_TAKES_ARROW: &[&str] = &[
-    "`:=` is no token of Curios",
-    "a function's body follows `=>`, as in `let double(n: Nat) -> Nat => n * 2;`",
-];
-
-/// What refuses `:=` where a definition's `=` belongs.
-const DEFINITION_TAKES_EQUALS: &[&str] = &[
-    "`:=` is no token of Curios",
-    "a definition is written with `=`, as in `let x: Nat = 3;`",
-];
-
 /// What refuses a lambda written with a bare parameter.
 pub const LAMBDA_TAKES_PARENTHESES: &[&str] = &[
     "a lambda's parameters are written in parentheses",
@@ -146,7 +134,6 @@ pub fn parse_func_let_signature<'a, D: Grammar>(
             // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
             .flat_map(members)
             .and(parse_result_type::<D>)
-            .and_drop(refusing(":=", FUNCTION_TAKES_ARROW))
             .and_drop(parse_literal("=>"))
             .and(body(owns_body))
             .map(|((params, output), body)| LetSignature::Func {
@@ -174,7 +161,6 @@ fn parse_local_lambda_signature<'a, D: Grammar>(
                 .map(Some)
                 .or(pure(None)),
         )
-        .and_drop(refusing(":=", FUNCTION_TAKES_ARROW))
         .and_drop(parse_literal("=>"))
         .and(parse_body::<D>)
         .map(|((params, output), body)| LetSignature::Lambda {
@@ -197,10 +183,8 @@ fn parse_required_name_signature<'a, D: Grammar>(
     placed: Placed,
 ) -> impl Parser<'a, LetSignature<D>> {
     move |state: ParserState<'a>| {
-        refusing(":=", DEFINITION_TAKES_EQUALS)
-            .and_keep(parse_literal(":"))
+        parse_literal(":")
             .and_keep(parse_term::<D>)
-            .and_drop(refusing(":=", DEFINITION_TAKES_EQUALS))
             .and_drop(parse_literal("="))
             .and(match placed {
                 Placed::Top => body(true).boxed(),
@@ -229,14 +213,10 @@ fn body<'a, D: Grammar>(owned: bool) -> impl Parser<'a, Term<D>> {
 pub fn parse_optional_name_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
-    refusing(":=", DEFINITION_TAKES_EQUALS)
-        .and_keep(
-            parse_literal(":")
-                .and_keep(parse_term::<D>)
-                .map(Some)
-                .or(pure(None)),
-        )
-        .and_drop(refusing(":=", DEFINITION_TAKES_EQUALS))
+    parse_literal(":")
+        .and_keep(parse_term::<D>)
+        .map(Some)
+        .or(pure(None))
         .and_drop(parse_literal("="))
         .and(parse_term::<D>)
         .map(|(type_, body)| LetSignature::Name { type_, body })

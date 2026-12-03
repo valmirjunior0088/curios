@@ -72,8 +72,6 @@ fn a_form_missing_its_part_is_refused_by_naming_the_part() {
             "let double(n : Nat) = n + n;\ndouble(1)",
             "a definition with parameters states its result",
         ),
-        ("let x : Nat := 3;\nx", "`:=` is no token of Curios"),
-        ("let x := 3; x", "`:=` is no token of Curios"),
         (
             "List/map(xs, x => x + 1)",
             "a lambda's parameters are written in parentheses",
