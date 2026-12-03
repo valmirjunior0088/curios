@@ -1232,6 +1232,32 @@ fn a_refused_bound_names_the_facts_it_considered_and_a_counterexample() {
     assert!(!silent.contains("facts in scope"), "{silent}");
 }
 
+/// A proposition in scope the procedure cannot read is named where it mentions a local the bound does, whatever it states: a family's proposition, an equation at a type that is no carrier, and a decision the view does not open alike. An equation over a type parameter, which says nothing of `x`, and a hypothesis that is no proposition are left out.
+#[test]
+fn a_refused_bound_names_each_proposition_it_could_not_read_that_mentions_it() {
+    let refusal = |declarations: &str, binders: &str| {
+        let program = format!(
+            "{HEADER}\n{declarations}\nlet row({binders}) -> Holds(x < 5) => prove(@Holds(x < 5));\nIo/pure(())"
+        );
+        typecheck(&program).expect_err("the control is refused")
+    };
+    let even = refusal(
+        "induct Even: (Nat) -> Prop\n| zero(): (0)\n| twice(n: Nat, e: Even(n)): (n + 2)\nend",
+        "x: Nat, h: Even(x)",
+    );
+    let option = refusal("", "x: Nat, o: Option(Nat), h: Eq()(o, Option/some(x))");
+    let decision = refusal("", "f: (Nat) -> Bool, x: Nat, h: Holds(f(x))");
+    let parameter = refusal("", "@A: Type, a: A, b: A, h: Eq()(a, b), x: Nat");
+
+    for report in [&even, &option, &decision] {
+        assert!(report.contains("not read: a hypothesis, `h`"), "{report}");
+    }
+    assert!(!parameter.contains("a hypothesis, `h`"), "{parameter}");
+    for report in [&even, &option, &decision, &parameter] {
+        assert!(!report.contains("a hypothesis, `x`"), "{report}");
+    }
+}
+
 /// An arm assumes again each hypothesis its case re-types, and the facts are read at each local's innermost binding: a refusal names such a hypothesis once, as the arm states it.
 #[test]
 fn a_refusal_names_a_hypothesis_its_arm_retypes_once() {

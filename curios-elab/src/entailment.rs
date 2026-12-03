@@ -41,14 +41,14 @@ mod tests;
 
 use {
     crate::{
-        Context, Error, Expectation, Mode, Resolution, elaborate, named_members, reduce_with,
-        resolve_witness, same_uncommitted, trivially_inhabited, unfolded_with,
+        Context, Error, Expectation, Mode, Resolution, elaborate, is_prop, named_members,
+        reduce_with, resolve_witness, same_uncommitted, trivially_inhabited, unfolded_with,
         zonk_solved_term_metas,
     },
     curios_algebra::{LinearForm, Monomial},
     curios_analysis::Classes,
     curios_common::{InfixOp, Plicity, SyntaxName},
-    curios_core::{Cases, Exhaustion, Global, LinearViews, Match, Probe, Subterm, Term},
+    curios_core::{Cases, Exhaustion, Global, LinearViews, Match, Names, Probe, Subterm, Term},
 };
 
 /// What the procedure concluded about a bound.
@@ -504,7 +504,21 @@ fn linear(
             }),
             Goal::Absurd | Goal::Disjunction(_) => None,
         };
-        let refusal = Refusal::of(&facts, views, outcome, absurd, refuted).of_goal(decided);
+        // A statement the reader passed over is named where it mentions a local the bound does and is a proposition, its sort asked here alone: `Even(x)` beside `x < 5`, and never `x : Nat`, or an equation over a type parameter, which says nothing of `x`.
+        let locals = Names::new(
+            zonk_solved_term_metas(context, bound)
+                .mentions()
+                .locals()
+                .copied(),
+        );
+        let mut passed = Vec::new();
+        for (origin, statement) in facts.passed() {
+            let statement = zonk_solved_term_metas(context, statement);
+            if statement.mentions_any(&locals) && is_prop(context, &statement)? {
+                passed.push((origin.clone(), statement));
+            }
+        }
+        let refusal = Refusal::of(&facts, views, outcome, absurd, refuted, passed).of_goal(decided);
         let inferred = match stated {
             Some(_) => Vec::new(),
             None => {

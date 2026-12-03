@@ -1,4 +1,4 @@
-//! What a refused bound's report says about the procedure: the facts it considered, each with where it came from, the propositions in scope it could not read, and an assignment of the atoms that satisfies the facts and falsifies the goal where the search produced one.
+//! What a refused bound's report says about the procedure: the facts it considered, each with where it came from, the propositions in scope it could not read that may bear on it, and an assignment of the atoms that satisfies the facts and falsifies the goal where the search produced one.
 //!
 //! Terms, not strings: the report is spelled where it is displayed, for the reader the bound's own spelling is for, so a fact reads as the author would write it.
 
@@ -15,7 +15,7 @@ use {
 pub struct Refusal {
     /// The facts it considered, each spelled as the comparison it states, beside where it came from. That a natural is at least zero, and what an operation defines, are left out: they hold of every program, and naming them buries the facts a reader can act on.
     considered: Vec<(Origin, Term)>,
-    /// The propositions in scope stating a decision the view does not read.
+    /// The propositions in scope it could not read that may bear on the bound: each stating a decision the view does not open, and each it does not read at all that mentions a local the bound does.
     unread: Vec<(Origin, Term)>,
     /// What the search concluded.
     conclusion: Conclusion,
@@ -182,13 +182,14 @@ impl Refusal {
         self
     }
 
-    /// The report of a search over `facts`, read by `views`, that ended in `outcome`.
+    /// The report of a search over `facts`, read by `views`, that ended in `outcome`, beside `passed`, the propositions the reader passed over that mention the bound.
     pub(super) fn of(
         facts: &Facts,
         views: &LinearViews,
         outcome: SearchOutcome,
         absurd: bool,
         refuted: bool,
+        passed: Vec<(Origin, Term)>,
     ) -> Self {
         let considered = considered(facts);
         let outcome = match outcome {
@@ -201,7 +202,7 @@ impl Refusal {
         };
         Refusal {
             considered,
-            unread: facts.unread().to_vec(),
+            unread: facts.unread().iter().cloned().chain(passed).collect(),
             conclusion: outcome,
             absurd,
             refuted,

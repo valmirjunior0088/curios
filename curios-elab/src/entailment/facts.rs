@@ -22,7 +22,7 @@
 //!
 //! **A fact is `left <= right` at its carrier**, as the proof's lemmas take it: a strict fact is the loose one of its successor, which conversion reads as one proposition at `Nat` as at `Int`, and an equation is two facts. Its form is `left - right` aligned to `<=`, read by the one reader every fact and the goal share, so their atoms are one table's.
 //!
-//! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report.
+//! **What is not read is recorded.** A proposition stating a decision the view does not read — a disjunction, an opaque `Bool` function — is kept for the report, and so is every statement the reader passes over, read whatever its sort, for a refusal to name those that are propositions about its bound.
 
 use {
     super::{crossed, crossing_in_scope, decision_of, global, in_scope, is_empty, stated},
@@ -161,6 +161,8 @@ pub struct Facts {
     common: Vec<Fact>,
     lifts: Vec<Lift>,
     unread: Vec<(Origin, Term)>,
+    /// What the scope states that the reader passed over: no decision, no empty proposition and no equation at a carrier. Kept whatever its sort, which is asked only of a refusal's ([`Facts::passed`]), so a proof pays nothing for it.
+    passed: Vec<(Origin, Term)>,
     /// What the scope states that is read last ([`disequalities`]).
     kept: Vec<Kept>,
     /// Each reduct an operand was read through, beside the operand as stated.
@@ -204,6 +206,11 @@ impl Facts {
 
     pub fn unread(&self) -> &[(Origin, Term)] {
         &self.unread
+    }
+
+    /// The statements the reader passed over, each beside where it came from: a proposition among them is one the view could not read at all, and the others are no proposition.
+    pub fn passed(&self) -> &[(Origin, Term)] {
+        &self.passed
     }
 
     /// `term` with every reduct an operand was read through written as the operand was stated: what the facts invent over atoms — a natural's sign, a quotient's bounds, a subtraction's cases — is built from the atoms' reducts, and is written over the spellings in scope. An outer reduct is replaced before one inside it.
@@ -318,6 +325,7 @@ impl<'a> Reader<'a> {
                 common: Vec::new(),
                 lifts: Vec::new(),
                 unread: Vec::new(),
+                passed: Vec::new(),
                 kept: Vec::new(),
                 spelled: Vec::new(),
             },
@@ -453,8 +461,9 @@ impl<'a> Reader<'a> {
             // The type parameter as elaborated names the carrier, `/std/Nat`, which reduces to the intrinsic it re-exports.
             && let Some(carrier) = carrier_of(&reduce_with(context, type_)?)
         {
-            self.equation(context, carrier, left, right, proof, origin)?;
+            return self.equation(context, carrier, left, right, proof, origin);
         }
+        self.read.passed.push((origin, type_.clone()));
         Ok(())
     }
 
