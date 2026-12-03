@@ -998,7 +998,7 @@ fn a_clash_of_sorts_leaves_a_spelling_beside_the_solvers_state_standing() {
     });
 }
 
-/// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, b + a)` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way. `h` is an argument of a call, which the readers leave to conversion, and not a part of a number, which they match up to its instances.
+/// An equation whose sorts clash with a form's keeps no other equation from answering it. The probe is `e(h, a + b)`, at one of two instances of `h` that cannot be held one ([`unheld`]). The older equation assumes `e(h, a + b)` `false` at the other instance, so the probe is compared with it and not answered. The newer one, assumed `true`, comes to `e(h, b + a)` at the probe's instance, which is the probe to conversion alone; conversion reduces both calls, and each is compared with the older equation on the way. `h` is an argument of a call, which the readers leave to conversion.
 ///
 /// Mutation-checked: with the levels held before the sorts, the probe stays stuck.
 #[test]

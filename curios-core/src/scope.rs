@@ -910,7 +910,7 @@ pub struct MaskedLevels {
 
 /// Whether a traversal remembers what it rebuilt, and under what key.
 ///
-/// **Orthogonal to [`Mode`], and stated separately because it is.** Doubling variants — `Plain` beside `PlainSharedAtDepth`, `Rewriting` beside `RewritingShared` — would make a walk's memo a property of *which mode it picked* rather than a decision its author made, and a mode left without a memoized twin a `2^n` walk waiting to be found, as the machine's forced recursive call and the universe-erased projection a `Nat` comparison takes would be.
+/// **Orthogonal to [`Mode`], and stated separately because it is.** Doubling variants — `Plain` beside `PlainSharedAtDepth`, `Rewriting` beside `RewritingShared` — would make a walk's memo a property of *which mode it picked* rather than a decision its author made, and a mode left without a memoized twin a `2^n` walk waiting to be found, as the machine's forced recursive call would be.
 ///
 /// **The law.** Within one pass over an immutable DAG a node's answer is determined by the node and by whatever else the visit is parameterised on, so a revisit of the same key may be skipped. A reduct is a DAG whose *tree* expansion doubles per level — one substitution landing a term in two positions is enough — so a walk that rebuilds per occurrence is exponential in a term the node count, and therefore the unit budget, reads as linear.
 ///

@@ -2,7 +2,7 @@
 //!
 //! A value is read as its segments — a literal as a run, a `Bytes/append`'s symbolic byte as a single element, a slice as a window of its base, anything else as an opaque chunk — into `curios-algebra`'s `Word`, which keeps the free monoid's normal form and decides what two words share. What is decided here is which terms are one symbol and which are one number, where a position lies inside the windows it is read through, and how a residual is rebuilt.
 //!
-//! **Symbols are compared as written.** A list element may be a type, where a level is part of the value, so an element, a symbolic byte, a chunk and a window's base are one symbol only where they are one term. **Numbers take the numeric identity:** a window's offset and length and a position are `Nat`s, compared by the carrier's cancellation up to universe instances ([`Nat::same`]) and summed as the fold sums them ([`Nat::sum`]), Euclid's recombination included.
+//! **Symbols are compared as written.** A list element may be a type, where a level is part of the value, so an element, a symbolic byte, a chunk and a window's base are one symbol only where they are one term. **Numbers take the numeric identity:** a window's offset and length and a position are `Nat`s, compared by the carrier's cancellation, which reads every summand as written ([`Nat::same`]) and summed as the fold sums them ([`Nat::sum`]), Euclid's recombination included.
 
 use {
     super::{Intrinsic, Nat, Subterm, Term},

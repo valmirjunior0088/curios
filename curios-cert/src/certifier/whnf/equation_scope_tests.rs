@@ -202,7 +202,7 @@ fn a_case_equation_answers_a_term_the_budget_cannot_reduce() {
 /// `n + (30 + 34)`, over a `Nat` `n`: a written term whose inner operand folds, so its reduct is a spelling that exists only as a reduct.
 const FOLDING: &str = "#NatAdd(n, #NatAdd(30, 34)),";
 
-/// The two consultation points answer one equation alike, and the match between them is structural — universe instances included, since the key is not a universe-erased projection.
+/// The two consultation points answer one equation alike, and the match between them is structural — universe instances included, since the key is compared as written.
 ///
 /// The key is taken as the certifier's own reduct of a written term whose inner operand folds, so it is a spelling that exists only as a reduct: the written form can reach it through reduction alone, which is what makes the ask at the stuck value the only probe that can see it. The control certifier — the same two reductions with no equation assumed — pins the two premises the subject rests on: the key differs from the written spelling, so the two probes below genuinely take different routes to it, and the key re-reduces to itself, which is the idempotence argument for merging the points in executable form. Each certifier's `n` is the first local it opens, so the control's key is a term the subject reads.
 ///
