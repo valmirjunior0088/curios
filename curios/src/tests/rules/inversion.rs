@@ -545,7 +545,7 @@ fn a_field_read_solved_to_another_is_read_through_it() {
     });
 }
 
-// A case's binder is solved to an index that names an argument of the scrutinee: an arm on `f(n)` is in the case `box(@k)` with `k` the `h(n)` its type states, whatever `f` is applied to, as an arm on a hypothesis is. The scrutinee's own equation leads from `n` to `k`, and is recorded once the case is solved, which is when the certifier assumes it. The refusals claim another index and another argument's.
+// A case's binder is solved to an index that names an argument of the scrutinee: an arm on `f(n)` is in the case `box(@k)` with `k` the `h(n)` its type states, whatever `f` is applied to, as an arm on a hypothesis is. The scrutinee's own equation leads from `n` to `k`, and is recorded once the case is solved, which is when the certifier assumes it. `sized` answers its proof beside a number, so the match is code the program runs, and the proof is read past a call the program computed. The refusals claim another index and another argument's.
 #[test]
 fn a_case_is_solved_before_its_scrutinee_is_recorded() {
     let control = control(
@@ -561,20 +561,20 @@ fn a_case_is_solved_before_its_scrutinee_is_recorded() {
         let equated(n: Nat, m: Nat, g: (Nat) -> Nat, f: (Nat) -> Eq()(g(n), m)) -> Eq()(g(n), m) =>
             match f(n) | refl() => Eq/refl() end;
 
-        let sized(n: Nat, m: Nat, h: (Nat) -> Nat, f: (k: Nat) -> Box(h(k))) -> Eq()(size(f(n)), h(n)) =>
-            match f(n) | box() => Eq/refl() end;
+        let sized(n: Nat, m: Nat, h: (Nat) -> Nat, f: (k: Nat) -> Box(h(k))) -> {Nat, Eq()(size(f(n)), h(n))} =>
+            match f(n) | box() => (0, Eq/refl()) end;
 
         /std/print("ok")
         "#,
         b"ok",
     );
     for to in [
-        "-> Eq()(size(f(n)), h(n) + 1) =>",
-        "-> Eq()(size(f(n)), h(m)) =>",
-        "-> Eq()(size(f(n)), n) =>",
+        "-> {Nat, Eq()(size(f(n)), h(n) + 1)} =>",
+        "-> {Nat, Eq()(size(f(n)), h(m))} =>",
+        "-> {Nat, Eq()(size(f(n)), n)} =>",
     ] {
         control
-            .refused(&[("-> Eq()(size(f(n)), h(n)) =>", to)])
+            .refused(&[("-> {Nat, Eq()(size(f(n)), h(n))} =>", to)])
             .by_elaborator_in("/sized", |error| {
                 matches!(error, Error::TypeMismatch { .. })
             });

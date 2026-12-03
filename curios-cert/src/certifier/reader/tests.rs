@@ -94,14 +94,14 @@ fn a_reader_records_no_position() {
 
     assert!(infer(&mut certifier, &proof).is_ok());
     assert_eq!(
-        certifier.take_checked().0.len(),
+        certifier.take_checked().positions.len(),
         1,
         "a check records the proof"
     );
 
     let typed = certifier.read(|reader| reader.infer(&proof));
     assert_eq!(typed, Ok(proposition));
-    assert!(certifier.take_checked().0.is_empty());
+    assert!(certifier.take_checked().positions.is_empty());
 }
 
 /// Nor does a walk take what a reader typed: `rec f(n : Nat) -> Nat = f(n)` does not descend and owes no descent, and a reader types it recording no call, so the walk that types it afterwards types it again and grades the call. The reader counts no group, and the walk, which types it again, counts it among those that do not descend, with the memos on as with them off.

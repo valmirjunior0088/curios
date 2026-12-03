@@ -1,6 +1,11 @@
-//! A proof releases a proposition only from a value: one the program computes before the proof, never what a function it was handed answers where only the proof applies it.
+//! A proof obtains a proposition only from a value: one the program computes before the proof, never what a function it was handed answers where only the proof applies it.
 
-use {super::test_support::*, curios_analysis::Erased};
+use {
+    super::test_support::*,
+    curios_analysis::{Erased, Obtaining, local_root},
+    curios_common::fill,
+    curios_core::{Free, Term},
+};
 
 /// A program whose `forged` computes `e` in retained code before a proof refutes it: the branch that would loop is never taken, so the control prints.
 const COMPUTED_FIRST: &str = r#"
@@ -153,5 +158,321 @@ fn a_let_in_a_lemmas_body_is_read_by_value() {
             ),
         ]),
         "/lemma",
+    );
+}
+
+/// A program whose `forged` is handed a function and computes what it answers in retained code before a proof refutes it: the branch that would loop is never taken, so the control prints.
+const HANDED: &str = r#"
+    use /std/{Nat, Str, Eq, print}
+    use /std/Bool/{False}
+
+    induct Empty : Type end
+
+    let loop(k : Nat) -> Empty => loop(k);
+
+    let refute(e : Empty) -> False => match e end;
+
+    let cast(@A : Type, @B : Type, p : Eq()(A, B), a : A) -> B => match p | refl() => a end;
+
+    let forged(f : (Nat) -> Empty, n : Nat) -> Str =>
+        match n
+        | 0 => "computed first"
+        | _ =>
+            let e = f(n);
+            cast(match refute(e) end, 5)
+        end;
+
+    print(forged(loop, 0))
+    "#;
+
+/// What both checkers refuse of a proof that obtains a proposition from what is no value, at `at`.
+fn refused_as_obtaining_from_no_value(refusals: &Refusals, at: &str) {
+    refusals
+        .by_elaborator_in(at, |error| {
+            matches!(error, curios_elab::Error::FromNoValue { .. })
+        })
+        .by_certifier_in(at, |error| {
+            matches!(error, curios_cert::Error::FromNoValue { .. })
+        });
+}
+
+// Handed what `f` answers, a lemma that takes its argument apart obtains `False` from it: the proof is erased, so the program never computes `f(n)`, and `forged` goes on with what `False` proves. Each checker reads the lemma by what its item filed of it, so the refusal names the lemma, and the match with no arm around it, on a lemma's application, which is a value, obtains nothing.
+#[test]
+fn a_lemma_handed_what_a_handed_function_answers_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    let by_refute = |obtaining: &Obtaining| obtaining == &Obtaining::Lemma(global("/refute"));
+    program
+        .refused(&[(
+            "let e = f(n);\n            cast(match refute(e) end, 5)",
+            "cast(match refute(f(n)) end, 5)",
+        )])
+        .by_elaborator_in("/forged", |error| {
+            matches!(error, curios_elab::Error::FromNoValue { found, .. } if by_refute(&found.obtaining))
+        })
+        .by_certifier_in("/forged", |error| {
+            matches!(error, curios_cert::Error::FromNoValue { found } if by_refute(&found.obtaining))
+        });
+}
+
+// A lemma handed the function itself takes apart what it answers: a variable is a value, so its caller is accepted, and the lemma's own body is refused, `g` being a function no checker judged.
+#[test]
+fn a_match_with_no_arm_on_what_a_parameter_answers_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "let refute(g : (Nat) -> Empty) -> False => match g(0) end;",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute(f) end, 5)",
+            ),
+        ]),
+        "/refute",
+    );
+}
+
+// A proof field projected out of what a function answers is obtained from no value: `Never` holds a proof no total term builds.
+#[test]
+fn a_proof_field_of_what_a_parameter_answers_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            ("use /std/Bool/{False}", "use /std/Bool/{False, Holds}"),
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "struct Never : Type { n : Nat, ok : Holds(n < 0) }\n\n    let refute(g : (Nat) -> Never) -> False => g(0).ok;\n\n    let never(k : Nat) -> Never => never(k);",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute(never) end, 5)",
+            ),
+        ]),
+        "/refute",
+    );
+}
+
+// A function applied only inside a library call: `List/map(xs, g)` applies `g` where the proof reads `List/get`'s answer, so no application of `g` stands in the proof, and the proof field projected out of it is obtained from an application of a definition handed what is no value.
+#[test]
+fn a_proof_field_of_what_a_library_call_builds_from_a_parameter_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "use /std/{Nat, Str, Eq, print}",
+                "use /std/{Nat, Str, Eq, List, print}",
+            ),
+            ("use /std/Bool/{False}", "use /std/Bool/{False, Holds, True}"),
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "struct Never : Type { n : Nat, ok : Holds(n < 0) }\n\n    let refute(xs : List(Nat), at : Holds(0 < List/length(xs)), g : (Nat) -> Never) -> False =>\n        List/get(List/map(xs, g), 0, @at).ok;\n\n    let never(k : Nat) -> Never => never(k);",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute([1], True/qed(), never) end, 5)",
+            ),
+        ]),
+        "/refute",
+    );
+}
+
+// A part an arm binds of what a function answers is no value either: `Wrap`'s one case holds what no total term builds, so a match with no arm on the payload obtains `False` from what `g` answers, whether the arm is on the application or on a local a `let` binds to it, and each checker's refusal names `g`, whose application the payload is a part of.
+#[test]
+fn a_payload_of_what_a_parameter_answers_obtains_from_no_value() {
+    let program = control(HANDED, b"computed first");
+    let names_g = |applied: &Term| local_root(applied).and_then(Free::hint) == Some("g");
+    for body in [
+        "match g(0) | wrap(e) => match e end end",
+        "let w = g(0);\n        match w | wrap(e) => match e end end",
+    ] {
+        let refute = fill!(
+            "induct Wrap : Type\n    | wrap(e : Empty)\n    end\n\n    let refute(g : (Nat) -> Wrap) -> False =>\n        ${body};\n\n    let wrapped(k : Nat) -> Wrap => wrapped(k);",
+            body
+        );
+        program
+            .refused(&[
+                ("let refute(e : Empty) -> False => match e end;", refute.as_str()),
+                (
+                    "let e = f(n);\n            cast(match refute(e) end, 5)",
+                    "cast(match refute(wrapped) end, 5)",
+                ),
+            ])
+            .by_elaborator_in("/refute", |error| {
+                matches!(error, curios_elab::Error::FromNoValue { found, .. } if names_g(&found.applied))
+            })
+            .by_certifier_in("/refute", |error| {
+                matches!(error, curios_cert::Error::FromNoValue { found } if names_g(&found.applied))
+            });
+    }
+}
+
+// A proof stored in a record, kept or handed to a function, is obtained later from a value, the record, so it is held to the rule where it is built: `lemma(f(n))` hands `lemma` no value.
+#[test]
+fn a_proof_stored_in_a_record_is_held_where_it_is_built() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "let lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "let r = Kept { n = 5, ok = lemma(f(n)) };\n            cast(r.ok, r.n)",
+            ),
+        ]),
+        "/forged",
+    );
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "let lemma(e : Empty) -> Eq()(Nat, Str) => match e end;\n\n    struct Kept : Type { n : Nat, ok : Eq()(Nat, Str) }\n\n    let use_it(r : Kept) -> Str => cast(r.ok, r.n);",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "use_it(Kept { n = 5, ok = lemma(f(n)) })",
+            ),
+        ]),
+        "/forged",
+    );
+}
+
+// What a function answers at a type variable, made `Empty` by an equality, is no value either: handed through `cast`, a definition the program computes, it is taken apart by a match with no arm.
+#[test]
+fn what_a_function_answers_at_a_type_variable_is_no_value() {
+    let program = control(HANDED, b"computed first");
+    refused_as_obtaining_from_no_value(
+        &program.refused(&[
+            (
+                "let refute(e : Empty) -> False => match e end;",
+                "let refute(@A : Type, g : (Nat) -> A, same : Eq()(A, Empty)) -> False => match cast(same, g(0)) end;",
+            ),
+            (
+                "let e = f(n);\n            cast(match refute(e) end, 5)",
+                "cast(match refute(f, Eq/refl()) end, 5)",
+            ),
+        ]),
+        "/refute",
+    );
+}
+
+// A case split with every case standing obtains nothing: whatever `f` answers, a case holds, so a proof may split on a function it was handed.
+#[test]
+fn a_case_split_with_every_case_standing_on_a_handed_function_is_accepted() {
+    control(
+        r#"
+    use /std/{Nat, Str, Bool, print}
+    use /std/Bool/{Holds}
+
+    let spin(k : Nat) -> Bool => spin(k);
+
+    let either(f : (Nat) -> Bool) -> Holds(true) =>
+        match f(0)
+        | true => /std/Bool/True/qed()
+        | false => /std/Bool/True/qed()
+        end;
+
+    let kept(f : (Nat) -> Bool) -> Str =>
+        let _ = either(f);
+        "kept";
+
+    print(kept(spin))
+    "#,
+        b"kept",
+    );
+}
+
+// A lemma that obtains nothing from its argument may be handed what a function answers, and a lemma handed its proof, `Eq/sym` over the archived prelude, obtains only from that proof.
+#[test]
+fn a_lemma_obtaining_nothing_may_be_handed_what_a_function_answers() {
+    control(
+        r#"
+    use /std/{Nat, Str, Eq, print}
+
+    let spin(k : Nat) -> Nat => spin(k);
+
+    let same(n : Nat) -> Eq()(n, n) => Eq/refl();
+
+    let kept(f : (Nat) -> Nat) -> Str =>
+        let _ = Eq/sym(same(f(0)));
+        "kept";
+
+    print(kept(spin))
+    "#,
+        b"kept",
+    );
+}
+
+// A member's own call is no function the program handed: its group is judged, and both checkers read the call by what the item files of it, so a proof may project a proof field out of a structural recursion's call of itself.
+#[test]
+fn a_proof_field_of_a_members_own_call_is_read_by_what_its_item_files() {
+    control(
+        r#"
+    use /std/{Nat, Str, print, prove}
+    use /std/Bool/{Holds}
+
+    struct Small : Type { n : Nat, below : Holds(n < 10) }
+
+    let small(k : Nat) -> Small =>
+        match k
+        | 0 => Small { n = 0, below = prove() }
+        | pred + 1 => Small { n = small(pred).n, below = small(pred).below }
+        end;
+
+    print(Nat/to_str(small(3).n))
+    "#,
+        b"0",
+    );
+}
+
+// A computing definition that drops what it is handed obtains nothing from it: the proof projected out of `packed`'s answer reduces to `Eq/refl()`, whatever `f(n)` and `e(n)` are.
+#[test]
+fn a_proof_projected_out_of_a_definition_that_drops_what_it_is_handed_obtains_nothing() {
+    control(
+        r#"
+    use /std/{Nat, Str, Eq, print}
+
+    let spin(k : Nat) -> Nat => spin(k);
+
+    let packed(@A : Type, a : A, b : A) -> {T : Type, left : T, proof : Eq(@T)(left, left)} =>
+        (A, a, Eq/refl());
+
+    let kept(f : (Nat) -> Nat, e : (Nat) -> Nat, n : Nat) -> Str =>
+        let _ = packed(f(n), e(n)).proof;
+        "kept";
+
+    print(kept(spin, spin, 0))
+    "#,
+        b"kept",
+    );
+}
+
+// A law projected out of a proof whose type a recursive member computes, read where an arm refines its index, is a law: typed at the type the arm restates the proof at, the member's call forced to the tuple it unfolds to, as `/std`'s trie lemmas read `twigs.0.agree` once their list is a cons.
+#[test]
+fn a_law_read_out_of_a_recursive_familys_refined_proof_is_a_law() {
+    control(
+        r#"
+    use /std/{Nat, Eq, List, print}
+    use /std/Bool/{True}
+
+    let Agrees(l : List(Nat)) -> Prop =>
+        match l
+        | [] => True
+        | [_, ..r] => {(k : Nat) -> Eq()(k, k), Agrees(r)}
+        end;
+
+    let flipped(l : List(Nat), agrees : Agrees(l)) -> True =>
+        match l
+        | [] => True/qed()
+        | [h, .._] =>
+            let _ = Eq/sym(agrees.0(h));
+            True/qed()
+        end;
+
+    print("agreed")
+    "#,
+        b"agreed",
     );
 }

@@ -68,12 +68,14 @@ pub fn local_root(term: &Term) -> Option<&Free> {
     }
 }
 
-/// Every head rooted at a local that `term` holds, each once: a local, and each field projected out of one, read through every binder `term` writes.
-pub fn local_heads(term: &Term) -> Vec<Term> {
+/// Every head rooted at a local that `terms` hold, each once, in the order they are met: a local, and each field projected out of one, read through every binder each term writes. A part the terms share is read once, so an item's proofs, each a part of the one around it, are read in their own size.
+pub fn local_heads<'t>(terms: impl IntoIterator<Item = &'t Term>) -> Vec<Term> {
     let mut found = Vec::new();
     let mut seen = HashSet::new();
     let mut visited = HashSet::new();
-    collect_heads(term, &mut found, &mut seen, &mut visited);
+    for term in terms {
+        collect_heads(term, &mut found, &mut seen, &mut visited);
+    }
     found
 }
 

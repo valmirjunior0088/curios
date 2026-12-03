@@ -6,7 +6,7 @@ mod tests;
 
 use {
     super::{Answer, Context, HeldFrames, Pending, Refusal, normalize, written},
-    curios_analysis::{DeclaredPart, Erased},
+    curios_analysis::{DeclaredPart, Erased, FromNoValue},
     curios_common::{
         Code, InfixOp, Note, Plicity, Qualifier, Report, Said, Span, SyntaxRegistry, variants,
     },
@@ -1016,6 +1016,11 @@ pub enum Error {
         site: ErasedSite,
         offender: Option<Global>,
     },
+    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and the head whose application is none — a function no checker judged, or a field of one, answering a type no total term is known to inhabit — or a variable bound to a part of such an application. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and the function may not return there.
+    FromNoValue {
+        site: ErasedSite,
+        found: Box<FromNoValue>,
+    },
     /// A struct literal's (or struct type's) head names a binding that is not a struct; `found` is that binding's type.
     NotAStructType {
         found: Box<Term>,
@@ -1424,6 +1429,7 @@ variants!(Error {
     NotStrictlyPositive,
     HoldsItself,
     PartialInErasedPosition,
+    FromNoValue,
     NotAStructType,
     StructArityMismatch,
     WrongNumberOfFields,

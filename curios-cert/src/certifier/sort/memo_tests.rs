@@ -93,7 +93,9 @@ fn a_position_is_classified_under_its_own_arm() {
             certifier.record_checked(&inhabitant, &hypothesis)
         })
     });
-    let (positions, failure) = certifier.take_checked();
+    let ItemPositions {
+        positions, failure, ..
+    } = certifier.take_checked();
 
     assert_eq!(recorded, [Some(0), None]);
     assert_eq!(
@@ -234,7 +236,9 @@ fn a_position_at_a_local_free_type_is_classified_under_its_own_arm() {
             record(certifier)
         });
         let after = record(&mut certifier);
-        let (positions, failure) = certifier.take_checked();
+        let ItemPositions {
+            positions, failure, ..
+        } = certifier.take_checked();
 
         assert_eq!(
             (before, inside, after),

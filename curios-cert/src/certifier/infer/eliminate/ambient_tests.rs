@@ -322,7 +322,9 @@ fn a_term_typed_in_an_arm_no_reduction_takes_is_recorded_when_typed_again() {
     let identity = "((x: #NatType) => x)";
     let judged = |certifier: &mut Certifier| {
         infer(certifier, &term(identity)).expect("the lambda types");
-        let (positions, failure) = certifier.take_checked();
+        let ItemPositions {
+            positions, failure, ..
+        } = certifier.take_checked();
         assert!(failure.is_none());
 
         positions.len()

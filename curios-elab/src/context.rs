@@ -307,7 +307,7 @@ impl<'s> Context<'s> {
         self.underway.checked.truncate(mark);
     }
 
-    /// Each term recorded since `mark`, its type and what each binding recorded since stands for, through `restate`: what a declaration recorded while its members were locals, which the obligations read after it has closed over them.
+    /// Each term recorded since `mark`, its type, what each binding recorded since stands for and the type of each local assumed since, through `restate`: what a declaration recorded while its members were locals, which the obligations read after it has closed over them.
     pub(crate) fn restate_checked(
         &mut self,
         mark: usize,
@@ -321,6 +321,7 @@ impl<'s> Context<'s> {
         self.underway.checked.replace_since(mark, restated);
         let mut labels = mem::take(&mut self.underway.checked);
         let restated = labels.restate_labels(mark, |value| restate(self, value));
+        labels.restate_locals(mark, |type_| restate(self, type_));
         self.underway.checked = labels;
 
         restated
@@ -790,6 +791,15 @@ impl<'s> Context<'s> {
             Some(done) => Ok(done.clone()),
             None => pass.zonk(self, value),
         });
+        labels.restate_locals(mark, |type_| {
+            if !type_.has_metavar() && !type_.has_universe_meta() {
+                return Ok(type_.clone());
+            }
+            match zonked.get(type_) {
+                Some(done) => Ok(done.clone()),
+                None => pass.zonk(self, type_),
+            }
+        });
         self.underway.checked = labels;
 
         settled
@@ -803,9 +813,22 @@ impl<'s> Context<'s> {
         self.underway.needs.finish(names);
     }
 
-    /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since go with them.
+    /// Each local assumed since `mark`, with every type it was assumed at, each once: what a head rooted at a local in a term recorded since is typed by, once the scope that bound it is gone. An arm that restates a local's type assumes it again.
+    pub(crate) fn checked_locals(&self, mark: usize) -> HashMap<Free, Vec<Term>> {
+        let mut locals = HashMap::<Free, Vec<Term>>::new();
+        for (_, local, type_) in self.underway.checked.locals_since(mark) {
+            let types = locals.entry(*local).or_default();
+            if !types.contains(type_) {
+                types.push(type_.clone());
+            }
+        }
+        locals
+    }
+
+    /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last. The bindings recorded since, and the locals assumed since, go with them.
     pub(crate) fn split_checked(&mut self, mark: usize) -> Vec<(Term, Term, Option<Global>)> {
         self.underway.checked.drop_labels(mark);
+        self.underway.checked.drop_locals(mark);
         self.underway.checked.split_off(mark)
     }
 

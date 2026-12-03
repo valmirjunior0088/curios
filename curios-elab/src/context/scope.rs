@@ -124,9 +124,10 @@ impl<'s> Context<'s> {
         self.typing.frames.open_body();
     }
 
-    /// [`Frames::assume`](super::Frames::assume), stamping the write.
+    /// [`Frames::assume`](super::Frames::assume), stamping the write, and filed with the terms recorded, so a proof's head rooted at the local is typed once its scope is gone ([`Context::checked_locals`]).
     pub(crate) fn assume(&mut self, name: &Free, type_: &Term) {
         self.typing.caches.note_write();
+        self.underway.checked.record_local(*name, type_.clone());
         self.typing.frames.assume(name, type_);
     }
 
@@ -139,6 +140,9 @@ impl<'s> Context<'s> {
     /// [`Context::assume`] of each of `bindings` in order, the scope restated once for all of them: an arm's retyped locals.
     pub(crate) fn assume_all(&mut self, bindings: Vec<(Free, Term)>) {
         self.typing.caches.note_write();
+        for (name, type_) in &bindings {
+            self.underway.checked.record_local(*name, type_.clone());
+        }
         self.typing.frames.assume_all(bindings);
     }
 

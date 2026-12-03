@@ -332,12 +332,11 @@ let /T : (p: #{node = InductType} /Two()) -> Type =
         | a() => #{node = InductType} /U()
         | b() => #{node = InductType} /E()
         end;
-((h: (x: /T(#{node = Variant} /Two/a())) -> /T(#{node = Variant} /Two/b())) =>
+(let h: (x: /T(#{node = Variant} /Two/a())) -> /T(#{node = Variant} /Two/b()) =
+    (x: /T(#{node = Variant} /Two/a())) => x;
     #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
-    end)(
-    (x: /T(#{node = Variant} /Two/a())) => x
-)
+    end)
 "#;
 
 /// The large-elimination guard refuses `/T`, and nothing else is refused: the closing term types at `False` once `/T` is admitted.
@@ -401,12 +400,11 @@ let /readPin : (b: #BoolType, p: #{node = InductType} /Pin()(b)) -> #BoolType =
         #{goal = #BoolType, cases = {family = /Pin, stated = #{node = InductType} /Pin()(b)}} match p
         | mk(n) => n
         end;
-((h: (x: /T(/read(#{node = Variant} /Bx/mk(true)))) -> /T(/read(#{node = Variant} /Bx/mk(false)))) =>
+(let h: (x: /T(/read(#{node = Variant} /Bx/mk(true)))) -> /T(/read(#{node = Variant} /Bx/mk(false))) =
+    (x: /T(/read(#{node = Variant} /Bx/mk(true)))) => x;
     #{goal = /std/Bool/False, cases = {family = /E}}
     match h(#{node = Variant} /U/u())
-    end)(
-    (x: /T(/read(#{node = Variant} /Bx/mk(true)))) => x
-)
+    end)
 "#;
 
 /// A proposition is taken apart into data only where its index targets pin every payload, a target being the payload itself and nothing built around it: `/read` and `/readUnder` are refused, `/readPin`, stating the instance its payload is read off, stands, and the closing term types at `False` once `/read` is admitted.

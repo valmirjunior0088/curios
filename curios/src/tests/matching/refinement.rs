@@ -548,16 +548,16 @@ end
 let F(n: Nat) -> Type => match n | 0 => (Nat, True) -> Bool | _ + 1 => (Nat, Nat) -> Bool end;
 "#;
 
-/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it, where no arm re-types it: its fact about `f(a, q)` answers `f(claimed, mk(z).1)`, another proof in the proof's place, where `claimed` is `a`.
+/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it, where no arm re-types it: its fact about `f(a, q)` answers `f(claimed, mk(z))`, another proof in the proof's place, which a law handed `mk` answers, where `claimed` is `a`.
 fn past_a_proof(of: &str, claimed: &str) -> String {
     fill!(
         r#"
-        let proved(f: F(${of}), a: Nat, q: True, z: Nat, mk: (Nat) -> {Nat, True}) -> Nat =>
+        let proved(f: F(${of}), a: Nat, q: True, z: Nat, mk: (Nat) -> True) -> Nat =>
             match f(a, q)
-            | true => let _: Holds(f(${claimed}, mk(z).1)) = True/qed(); 0
+            | true => let _: Holds(f(${claimed}, mk(z))) = True/qed(); 0
             | false => 1
             end;
-        proved((x, q) => true, 1, True/qed(), 2, (z) => (z, True/qed()))"#,
+        proved((x, q) => true, 1, True/qed(), 2, (z) => True/qed())"#,
         of,
         claimed
     )
@@ -612,10 +612,7 @@ fn a_fact_answers_past_a_proof_typed_by_a_variable_an_arm_refines() {
 
         assert_eq!(run(&program("a")), b"0", "{opens}");
         let refused = error(&program("z"));
-        assert!(
-            refused.contains("Holds(f(z, mk(z).1))"),
-            "{opens}: {refused}"
-        );
+        assert!(refused.contains("Holds(f(z, mk(z)))"), "{opens}: {refused}");
     }
 }
 
@@ -639,7 +636,7 @@ fn judged_claim_by_claim(claims: &[(&str, &str, &str)], program: impl Fn(&[&str]
 #[test]
 fn a_fact_is_read_by_the_variables_its_own_arm_refines() {
     // Each claim as it holds, as it does not, and what the second is refused at.
-    let proof = ("a", "z", "Holds(f(z, mk(z).1))");
+    let proof = ("a", "z", "Holds(f(z, mk(z)))");
     let number = ("q", "(q + 1)", "Holds(f(a, q + 1))");
     let under_a_guard = |body: String| {
         typed_by_a_variable(&fill!(

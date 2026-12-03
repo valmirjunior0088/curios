@@ -321,10 +321,13 @@ pub fn check_group<R>(
             enclosing[index] |= certifier.partial_groups() > before;
         }
         let totality = certifier.close_group(group, withheld.is_empty());
-        // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group once the group is known not to descend: an item's member by its declaration, which a proof reaches only where its reduct still names it, and a member of a group in a term as that group closed, which the position encloses.
-        if totality != Totality::Total {
-            certifier.close_over_group(since, &names, outside);
-        }
+        // A member stands in its group's own signatures and bodies as a local, which holds no group and names nothing, so a position there is read as it stands outside the group, as the elaborator's positions spell it: an item's member by its declaration, which a proof reaches only where its reduct still names it and whose call it reads by what the item files of it, and a member of a group in a term by its folded selection where the group descends, as the tail binds it, and otherwise as that group closed, which the position encloses.
+        let folded = match (outside, totality == Totality::Total) {
+            (Some(outside), _) => Some(outside.to_vec()),
+            (None, true) => Some(group.members()),
+            (None, false) => None,
+        };
+        certifier.close_over_group(since, &names, folded.as_deref());
 
         if let Some(type_) = erased_member
             && totality != Totality::Total

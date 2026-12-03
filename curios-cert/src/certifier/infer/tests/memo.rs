@@ -173,7 +173,9 @@ fn a_refused_walk_takes_back_the_positions_it_recorded() {
     };
     let judged = |certifier: &mut Certifier| {
         check(certifier, &term("#BoolType"), &term("Type")).expect("a type is typed");
-        let (positions, failure) = certifier.take_checked();
+        let ItemPositions {
+            positions, failure, ..
+        } = certifier.take_checked();
         assert!(failure.is_none());
 
         positions.len()
@@ -198,7 +200,9 @@ fn a_term_typed_in_a_refused_walk_is_recorded_when_typed_again() {
     let lambda = term("(x: #NatType) => x");
     let judged = |certifier: &mut Certifier| {
         infer(certifier, &lambda).expect("the lambda types");
-        let (positions, failure) = certifier.take_checked();
+        let ItemPositions {
+            positions, failure, ..
+        } = certifier.take_checked();
         assert!(failure.is_none());
 
         positions.len()
@@ -249,7 +253,7 @@ fn a_classification_that_failed_in_a_withdrawn_arm_fails_again_outside_it() {
             "nothing inhabits `alias`"
         );
         assert!(matches!(
-            certifier.take_checked().1,
+            certifier.take_checked().failure,
             Some(Error::Unclassified(_))
         ));
     }
@@ -268,7 +272,7 @@ fn a_classification_that_failed_only_in_a_withdrawn_arm_is_withdrawn_with_it() {
             ),
             Ok(term("#NatType"))
         );
-        assert!(certifier.take_checked().1.is_none());
+        assert!(certifier.take_checked().failure.is_none());
     }
 }
 

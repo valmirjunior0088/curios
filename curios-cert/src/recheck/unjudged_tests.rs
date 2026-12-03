@@ -281,19 +281,18 @@ struct /A: pub Type { g: (x: #{node = InductType} /B()) -> #{node = InductType} 
 induct /B: pub Type
 | b(x: #{node = StructType} /A())
 end
-((sa: (x: #{node = InductType} /B()) -> #{node = InductType} /E()) =>
+(let sa: (x: #{node = InductType} /B()) -> #{node = InductType} /E() =
+    (x: #{node = InductType} /B()) =>
+        #{goal = #{node = InductType} /E(), cases = {family = /B}}
+        match x
+        | b(y) => (#{field = Struct(/A, 0)} y.0)(x)
+        end;
     #{goal = /std/Bool/False, cases = {family = /E}}
     match sa(
         #{node = Variant}
         /B/b(/A() { sa })
     )
-    end)(
-    (x: #{node = InductType} /B()) =>
-        #{goal = #{node = InductType} /E(), cases = {family = /B}}
-        match x
-        | b(y) => (#{field = Struct(/A, 0)} y.0)(x)
-        end
-)
+    end)
 "#;
 
 // The cycle the formation ticket for two families declared apart closes, through a record: `A` reaches `B`, which no walk has judged where `A` is, so the occurrence reads as reaching `A` again at `Mixed`, and `A` is refused for its own part. `B` reaches `A` through the record's function, and by then the walk has refused `A`'s positivity and filed no vector of it: `B` is refused for the read, and not judged over a family nothing is known of.

@@ -738,7 +738,7 @@ fn a_definition_held_at_a_slot_and_called_beside_it_is_graded_by_each_call() {
     });
 }
 
-// A member handed to a definition held at a field of its own record is a call of each of its parts: `hold`'s field lambda applies what it is handed where it runs, which no part of `m` grades, so the argument is read as it stands where `m`'s record is answered. Handed `leaf`, no member, `m` calls nothing; each refusal hands it `m` itself, named bare or in a lambda calling it, so `m` does not descend and the proof reaching it is refused.
+// A member handed to a definition held at a field of its own record is a call of each of its parts: `hold`'s field lambda applies what it is handed where it runs, which no part of `m` grades, so the argument is read as it stands where `m`'s record is answered. The field lambda is a proof, so it hands the record it applies for to `kept`, which obtains nothing from it, where a proof projecting out of it would obtain from what a function it was handed answers. Handed `leaf`, no member, `m` calls nothing; each refusal hands it `m` itself, named bare or in a lambda calling it, so `m` does not descend and the proof reaching it is refused.
 #[test]
 fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_parts() {
     let control = control(
@@ -750,7 +750,9 @@ fn a_member_handed_to_a_definition_held_at_its_field_is_a_call_of_each_of_its_pa
 
         struct Outer: Type { a: Inner }
 
-        let hold(g: (Nat) -> Outer) -> Inner => Inner { step(k) => g(k).a.step(k) };
+        let kept(_: Outer) -> True => True/qed();
+
+        let hold(g: (Nat) -> Outer) -> Inner => Inner { step(k) => kept(g(k)) };
 
         let leaf(n: Nat) -> Outer => Outer { a = Inner { step(_) => True/qed() } };
 

@@ -834,17 +834,18 @@ induct /G: pub Type
 | g(d: #{node = InductType} /D(#{node = InductType} /G(), #{node = InductType} /G(), /pf))
 end
 
-((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
+(let sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void() =
+    (x2: #{node = InductType} /G()) =>
+        #{goal = #{node = InductType} /Void(), cases = {family = /G}}
+        match x2
+        | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
+        end;
     #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
             #{node = Variant}
             /D/c(@#{node = InductType} /G(), @#{node = InductType} /G(), @/pf, sa)))
-    end)((x2: #{node = InductType} /G()) =>
-    #{goal = #{node = InductType} /Void(), cases = {family = /G}}
-    match x2
-    | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
     end)
 "#,
         arm
@@ -906,17 +907,18 @@ induct /G: pub Type
 )
 end
 
-((sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void()) =>
+(let sa: (x: #{node = InductType} /G()) -> #{node = InductType} /Void() =
+    (x2: #{node = InductType} /G()) =>
+        #{goal = #{node = InductType} /Void(), cases = {family = /G}}
+        match x2
+        | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
+        end;
     #{goal = /std/Bool/False, cases = {family = /Void}}
     match sa(
         #{node = Variant}
         /G/g(
             #{node = Variant}
             /D/c(@#{node = InductType} /G(), @/W3/mk(@#{node = InductType} /G()), sa)))
-    end)((x2: #{node = InductType} /G()) =>
-    #{goal = #{node = InductType} /Void(), cases = {family = /G}}
-    match x2
-    | g(d) => #{goal = #{node = InductType} /Void(), cases = {family = /D}} match d | c(f) => f(x2) end
     end)
 "#;
 

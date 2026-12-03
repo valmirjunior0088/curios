@@ -172,7 +172,9 @@ fn a_recorded_position_is_stated_by_value() {
     let (locals, [block]) = hypotheses(&mut certifier, "P: Prop, p: P", "(let h: P = p; h),");
 
     infer(&mut certifier, &block).expect("the `let` is typed");
-    let (positions, failure) = certifier.take_checked();
+    let ItemPositions {
+        positions, failure, ..
+    } = certifier.take_checked();
 
     assert!(failure.is_none());
     assert!(!positions.is_empty());
@@ -192,7 +194,7 @@ fn a_recorded_position_is_stated_by_value() {
 /// The positions `term` records over a group, typed in `certifier`: each that holds one, or names a local, which in these fixtures is a member standing for nothing in its group's tail, with whether it reaches a group that does not descend.
 fn over_a_group(certifier: &mut Certifier, term: &Term) -> Vec<bool> {
     infer(certifier, term).expect("the term is typed");
-    let (positions, _) = certifier.take_checked();
+    let positions = certifier.take_checked().positions;
 
     positions
         .iter()

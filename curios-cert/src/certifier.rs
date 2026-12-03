@@ -16,7 +16,7 @@ pub use at::*;
 mod by_value;
 pub use by_value::{
     ByValue, as_sort, bears_proof, binds_a_value, carries_information, convert, erased_half,
-    sort_of_intrinsic, synth_neutral,
+    local_head, sort_of_intrinsic, synth_neutral,
 };
 
 mod convert;
@@ -37,7 +37,7 @@ mod module;
 pub use module::*;
 
 mod positions;
-pub use positions::Position;
+pub use positions::ItemPositions;
 use positions::*;
 
 mod calls;
@@ -71,7 +71,8 @@ mod test_support;
 use {
     crate::Filed,
     curios_analysis::{
-        Classification, DeclaredPart, Driver, Erased, Judge, MemberLabel, entails, retyped,
+        Classification, DeclaredPart, Driver, Erased, FromNoValue, Judge, MemberLabel, Obtaining,
+        entails, local_root, retyped,
     },
     curios_common::{Plicity, SyntaxRegistry, variants},
     curios_core::{
@@ -222,6 +223,8 @@ pub enum Error {
         erased: Erased,
         reached: Option<Global>,
     },
+    /// A proof that obtains a proposition from what is no value, and what the reading `found` of it: how it obtains it, and the head whose application is none — a function no checker judged, or a field of one, answering a type no total term is known to inhabit — or a variable bound to a part of such an application. Erasure deletes the proof unevaluated, so the program never computes what the proof took apart, and a function it handed the proof may not return there.
+    FromNoValue { found: Box<FromNoValue> },
     /// A field of a `Prop`-sorted structure that is not a proof. Irrelevance identifies every inhabitant of a proposition, while projection reads a field back out without meeting any elimination guard, so an informative field hands two convertible values to the same projection — a type-valued field included.
     Informative { field: Box<Term> },
     /// An entrypoint that states no type to judge it at. Elaboration writes the type it judged the body at, so an entry without one did not come through it; inferring one here would accept a program against a contract nobody checked.
@@ -269,6 +272,7 @@ variants!(Error {
     VarianceDenied,
     Oversized,
     NotTotal,
+    FromNoValue,
     Informative,
     UntypedEntry,
     UnclosedUniverses,
@@ -534,6 +538,21 @@ impl fmt::Display for Displayed<'_> {
                 formatter,
                 "a {erased} position does not terminate: it is a non-descending recursion or an exit",
             ),
+            Error::FromNoValue { found } => {
+                let how = match &found.obtaining {
+                    Obtaining::NoArm => "a match with no arm".to_string(),
+                    Obtaining::Index => "a match refining an index".to_string(),
+                    Obtaining::Payload => "an arm using a payload that may be a proof".to_string(),
+                    Obtaining::Field => "a projection of a field that may be a proof".to_string(),
+                    Obtaining::Lemma(lemma) => format!("handing it to `{}`", lemma.faithful()),
+                    Obtaining::Law => "handing it to a law".to_string(),
+                };
+                write!(
+                    formatter,
+                    "a proof obtains a proposition by {how} from an application of `{}`, which is no value: a proof obtains a proposition only from a value",
+                    notation.term(&found.applied),
+                )
+            }
             Error::NotPositive {
                 name,
                 part,
@@ -1336,14 +1355,17 @@ impl<'s> Certifier<'s> {
             return None;
         }
 
+        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
+        let recorded = self.scope.recorded(term);
+        // A head rooted at a local is found what its type makes it wherever a typing meets it, whatever half its type is, so a proof that applies it is read by every typing of it.
+        if local_root(&recorded).is_some() {
+            let found = local_head(self, type_).ok();
+            self.positions.found(recorded.clone(), found);
+        }
         let classified = erased_half(self, type_);
         let erased = self.positions.settle(classified)?;
-        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
         let (filed, encloses_partial) = match erased {
-            Erased::Proof => (
-                self.scope.recorded(term),
-                self.scope.names_partial_in_proof(term),
-            ),
+            Erased::Proof => (recorded, self.scope.names_partial_in_proof(term)),
             Erased::Type => (self.scope.by_value(term), self.scope.names_partial(term)),
         };
         let position = self.positions.push(&filed, erased);
@@ -1359,7 +1381,7 @@ impl<'s> Certifier<'s> {
         self.positions.recorded().0
     }
 
-    /// Each position recorded since `since` whose term names one of `members`, a group's that does not descend, read as it stands outside the group ([`Positions::close_over_group`](positions::Positions::close_over_group)).
+    /// Each position recorded since `since` whose term names one of `members`, a group's, read as it stands outside the group ([`Positions::close_over_group`](positions::Positions::close_over_group)).
     pub(crate) fn close_over_group(
         &mut self,
         since: usize,
@@ -1377,7 +1399,7 @@ impl<'s> Certifier<'s> {
     }
 
     /// Take this item's recorded positions and any classification that could not be decided, leaving both empty for the next item.
-    pub(crate) fn take_checked(&mut self) -> (Vec<Position>, Option<Error>) {
+    pub(crate) fn take_checked(&mut self) -> ItemPositions {
         self.positions.drain()
     }
 

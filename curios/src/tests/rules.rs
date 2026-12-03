@@ -46,7 +46,7 @@ mod totality_handed_value;
 mod totality_nested;
 mod totality_partiality;
 mod totality_projection;
-mod totality_proof_release;
+mod totality_proof_obtained;
 mod totality_record;
 mod totality_standing;
 mod totality_stored;

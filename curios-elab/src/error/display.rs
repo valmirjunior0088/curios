@@ -12,7 +12,7 @@ use {
         WrittenLiteral,
     },
     crate::{Answer, Conclusion, Origin, Refusal, ordinal, premise_label},
-    curios_analysis::{DeclaredPart, Erased, MemberLabel},
+    curios_analysis::{DeclaredPart, Erased, MemberLabel, Obtaining},
     curios_common::{Code, Kind, MAX_LINE_WIDTH, Plicity, Qualifier, Report, Said, Style},
     curios_core::{
         Anchors, ArgumentSite, CalleeId, Free, Global, HeadKey, Intrinsic, Level, Mention, Quality,
@@ -432,6 +432,37 @@ fn readable(type_: &Term) -> bool {
             | Subterm::Sort(_)
             | Subterm::Intrinsic(_)
     )
+}
+
+/// What a refusal of an erased position calls the term it refuses: a term met within a definition as the term it is there, a type or a proof in it, and every other site as the declaration's part it names, which a fact on `f` says first.
+fn erased_subject(
+    f: &mut Said,
+    site: &ErasedSite,
+    erased: Erased,
+    spelling: &Rc<Spelling>,
+) -> String {
+    match site {
+        ErasedSite::Within {
+            definition,
+            settled,
+        } => {
+            let place = match definition {
+                Some(name) => format!("`{}`", spelling.symbol(name)),
+                None => "the entrypoint".to_string(),
+            };
+            match settled {
+                Some(what) => format!("{what} in {place}"),
+                None => format!("a {erased} in {place}"),
+            }
+        }
+        site => {
+            f.stating(format_args!(
+                "{} is a {erased} position",
+                site.phrase(spelling)
+            ));
+            "it".to_string()
+        }
+    }
 }
 
 /// A declaration a refusal says is reached, as a reader finds it: a definition by its name, and a witness, which has none, by the concept it witnesses and the key it is declared at.
@@ -1291,29 +1322,7 @@ impl Displayed<'_> {
                     }
                 };
                 f.text("may not terminate");
-                // A term met within a definition is said as the term it is there, a type or a proof in it, and every other site as the declaration's part it names.
-                let subject = match site {
-                    ErasedSite::Within {
-                        definition,
-                        settled,
-                    } => {
-                        let place = match definition {
-                            Some(name) => format!("`{}`", spelling.symbol(name)),
-                            None => "the entrypoint".to_string(),
-                        };
-                        match settled {
-                            Some(what) => format!("{what} in {place}"),
-                            None => format!("a {erased} in {place}"),
-                        }
-                    }
-                    site => {
-                        f.stating(format_args!(
-                            "{} is a {erased} position",
-                            site.phrase(spelling)
-                        ));
-                        "it".to_string()
-                    }
-                };
+                let subject = erased_subject(f, site, *erased, spelling);
                 match offender {
                     Some(offender) => f.stating(format_args!(
                         "{subject} reaches {}, which is not known to terminate",
@@ -1322,6 +1331,25 @@ impl Displayed<'_> {
                     None => f.stating(format_args!("{subject} does not terminate on every input")),
                 }
                 f.stating(advice);
+            }
+            Error::FromNoValue { site, found } => {
+                f.text("obtains from no value");
+                let subject = erased_subject(f, site, Erased::Proof, spelling);
+                let how = match &found.obtaining {
+                    Obtaining::NoArm => "a match with no arm".to_string(),
+                    Obtaining::Index => "a match refining an index".to_string(),
+                    Obtaining::Payload => "an arm using a payload that may be a proof".to_string(),
+                    Obtaining::Field => "a projection of a field that may be a proof".to_string(),
+                    Obtaining::Lemma(lemma) => {
+                        format!("handing it to {}", reached(lemma, spelling))
+                    }
+                    Obtaining::Law => "handing it to a law".to_string(),
+                };
+                f.stating(format_args!(
+                    "{subject} obtains a proposition by {how} from what {} stands for, which is no value",
+                    Code(found.applied.spelled(spelling))
+                ));
+                f.stating("a proof obtains a proposition only from a value, and a function no checker judged may not return where a proof takes apart what it answers");
             }
             Error::NotAStructType { found } => {
                 f.text("not a struct");

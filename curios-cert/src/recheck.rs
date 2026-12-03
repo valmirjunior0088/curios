@@ -1263,8 +1263,8 @@ pub fn verdicts_visiting<'s>(
         }
 
         // Type totality and proof totality over every position the item's judgment recorded, its entries' typings among them, so each is refused under the item that declares it rather than under the next one judged. An entry's positions reach only names declared before it, each classified by now.
-        let (drained, failure) = certifier.take_checked();
-        if let Some(error) = failure {
+        let mut drained = certifier.take_checked();
+        if let Some(error) = drained.failure.take() {
             verdicts.push(Refusal {
                 name: item_name,
                 error,
@@ -1345,8 +1345,8 @@ pub fn verdicts_visiting<'s>(
 
     // The entrypoint is no definition, and nothing reads what it read: a later unit never names it.
     certifier.take_reads();
-    let (drained, failure) = certifier.take_checked();
-    if let Some(error) = failure {
+    let mut drained = certifier.take_checked();
+    if let Some(error) = drained.failure.take() {
         verdicts.push(Refusal { name: None, error });
     }
     if let Err(error) = check_positions(certifier, &drained, &totals, &[], &mut local_memo) {

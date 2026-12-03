@@ -17,7 +17,8 @@ use {
         proof_parts, resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{
-        By, Classification, Driver, Erased, ReadsProofs, Threshold, Thresholds, equation_threshold,
+        By, Classification, Driver, Erased, LocalHead, ReadsProofs, Threshold, Thresholds,
+        equation_threshold,
     },
     curios_common::recurse,
     curios_core::{
@@ -206,6 +207,11 @@ pub fn binds_a_value(certifier: &mut Certifier, type_: &Term) -> bool {
                 .reduce_forced(type_)
                 .is_ok_and(|reduced| !matches!(&*reduced, Subterm::FuncType(_)))
     })
+}
+
+/// What a head rooted at a local, of type `type_`, is ([`LocalHead`]), `type_` read by value ([`ByValue::local_head`]).
+pub fn local_head(certifier: &mut Certifier, type_: &Term) -> Result<LocalHead, Error> {
+    certifier.read_by_value([type_], |certifier, [type_]| certifier.local_head(&type_))
 }
 
 /// The doors to reduction, for typing and for a shared analysis typing started: each term read by value, then reduced in a reading, by [`ByValue`]'s `Reducer`.

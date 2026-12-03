@@ -806,22 +806,22 @@ let /F : (n: #NatType) -> Type =
         end;
 "#;
 
-/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it: its fact about `f(a, q)` answers `f(claimed, mk(z).1)`, another proof in the proof's place, where `claimed` is `a`.
+/// A block under an arm where `of` is `0`, which binds `f` at `F(of)` inside it: its fact about `f(a, q)` answers `f(claimed, mk(z))`, another proof in the proof's place, which a law handed `mk` answers, where `claimed` is `a`.
 fn past_a_proof(of: &str, claimed: &str) -> String {
     fill!(
         r#"
-        let proved: (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> {#NatType, #{node = InductType} /std/Bool/True()}) -> #NatType =
-            (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> {#NatType, #{node = InductType} /std/Bool/True()}) =>
+        let proved: (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /std/Bool/True()) -> #NatType =
+            (f: /F(${of}), a: #NatType, q: #{node = InductType} /std/Bool/True(), z: #NatType, mk: (y: #NatType) -> #{node = InductType} /std/Bool/True()) =>
                 #{goal = #NatType} match f(a, q)
                 | false => 1
-                | true => let held: /std/Bool/Holds(f(${claimed}, mk(z).1)) = #{node = Variant} /std/Bool/True/qed(); 0
+                | true => let held: /std/Bool/Holds(f(${claimed}, mk(z))) = #{node = Variant} /std/Bool/True/qed(); 0
                 end;
         proved(
             (x: #NatType, p: #{node = InductType} /std/Bool/True()) => true,
             1,
             #{node = Variant} /std/Bool/True/qed(),
             2,
-            (y: #NatType) => (y, #{node = Variant} /std/Bool/True/qed()))"#,
+            (y: #NatType) => #{node = Variant} /std/Bool/True/qed())"#,
         of,
         claimed
     )
