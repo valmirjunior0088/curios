@@ -388,3 +388,110 @@ fn a_bare_difference_is_read_across_its_comparison_where_the_adjunction_is_exact
         "read across, it holds none"
     );
 }
+
+// A view is the difference of the sides, so a summand both sides hold moves none of it, the adjunction's move included: a difference left alone once that summand cancels is read across as one written alone is. Each row of the adjunction's grid, moved or kept, written again with `w` on both sides is the view the row is and agrees with it at every sampled valuation; so is `x + 1 <= x + (n - x)` beside `1 <= n - x`, whose summand is the difference's own subtrahend, and a row at `Int` over widened naturals. The control keeps a difference beside another summand on its own side an atom: moved, `(x - y) + w <= z` would be read as `x + w <= y + z`, which a valuation refutes.
+#[test]
+fn a_summand_both_sides_hold_moves_no_view() {
+    let (x, y, z, w) = (sym(0, "x"), sym(1, "y"), sym(2, "z"), sym(3, "w"));
+    let difference = Term::intrinsic(Intrinsic::nat_sub(x.clone(), y.clone()));
+    let from_x = Term::intrinsic(Intrinsic::nat_sub(y.clone(), x.clone()));
+    let floored = |term: &Term| Nat::rebuild(1u32.into(), term.clone());
+    let with_w = |term: &Term| add(w.clone(), term.clone());
+    let d = &difference;
+    let rows = [
+        (
+            Intrinsic::NatLe(d.clone(), z.clone()),
+            Intrinsic::NatLe(with_w(d), with_w(&z)),
+        ),
+        (
+            Intrinsic::nat_lt(z.clone(), d.clone()),
+            Intrinsic::nat_lt(with_w(&z), with_w(d)),
+        ),
+        (
+            Intrinsic::nat_eql(d.clone(), nat(0)),
+            Intrinsic::nat_eql(with_w(d), w.clone()),
+        ),
+        (
+            Intrinsic::nat_neq(d.clone(), nat(0)),
+            Intrinsic::nat_neq(with_w(d), w.clone()),
+        ),
+        (
+            Intrinsic::nat_lt(d.clone(), floored(&z)),
+            Intrinsic::nat_lt(with_w(d), floored(&with_w(&z))),
+        ),
+        (
+            Intrinsic::NatLe(floored(&z), d.clone()),
+            Intrinsic::NatLe(floored(&with_w(&z)), with_w(d)),
+        ),
+        (
+            Intrinsic::nat_eql(d.clone(), floored(&z)),
+            Intrinsic::nat_eql(with_w(d), floored(&with_w(&z))),
+        ),
+        (
+            Intrinsic::NatLe(z.clone(), d.clone()),
+            Intrinsic::NatLe(with_w(&z), with_w(d)),
+        ),
+        (
+            Intrinsic::nat_lt(d.clone(), z.clone()),
+            Intrinsic::nat_lt(with_w(d), with_w(&z)),
+        ),
+        (
+            Intrinsic::nat_eql(d.clone(), z.clone()),
+            Intrinsic::nat_eql(with_w(d), with_w(&z)),
+        ),
+        (
+            Intrinsic::NatLe(floored(d), z.clone()),
+            Intrinsic::NatLe(floored(&with_w(d)), with_w(&z)),
+        ),
+        (
+            Intrinsic::NatLe(nat(1), from_x.clone()),
+            Intrinsic::NatLe(floored(&x), add(x.clone(), from_x.clone())),
+        ),
+        (
+            Intrinsic::IntLe(image(d), image(&z)),
+            Intrinsic::IntLe(
+                int_sum(&image(&w), &image(d)),
+                int_sum(&image(&w), &image(&z)),
+            ),
+        ),
+    ];
+
+    let symbols = [(0, "x"), (1, "y"), (2, "z"), (3, "w")];
+    let valuations = || {
+        (0..4).flat_map(|a| {
+            (0..4).flat_map(move |b| {
+                (0..4).flat_map(move |c| (0..4).map(move |e| [nat(a), nat(b), nat(c), nat(e)]))
+            })
+        })
+    };
+    for (alone, padded) in &rows {
+        let mut views = LinearViews::default();
+        assert_eq!(
+            views.view(alone),
+            views.view(padded),
+            "{padded:?} is the view {alone:?} is"
+        );
+        for values in valuations() {
+            assert_eq!(
+                value_at(alone, &symbols, &values),
+                value_at(padded, &symbols, &values),
+                "{alone:?} against {padded:?} at {values:?}"
+            );
+        }
+    }
+
+    let beside = Intrinsic::NatLe(add(d.clone(), w.clone()), z.clone());
+    let across = Intrinsic::NatLe(add(x.clone(), w.clone()), add(y.clone(), z.clone()));
+    let mut views = LinearViews::default();
+    assert_ne!(
+        views.view(&beside),
+        views.view(&across),
+        "a difference beside another summand on its own side stays an atom"
+    );
+    assert!(
+        valuations()
+            .any(|values| value_at(&beside, &symbols, &values)
+                != value_at(&across, &symbols, &values)),
+        "moving it would read another proposition"
+    );
+}

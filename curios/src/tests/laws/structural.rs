@@ -806,6 +806,29 @@ pub const SEEDS: &[Seeds] = &[
             ),
         ],
     },
+    // One call under two proofs of its bound, in a comparison whose sum cancels around a truncated difference: the classing spells the two calls alike, and the view reads the difference left alone across its comparison as it reads one written alone. The near miss leaves a summand beside the difference, across which no move is exact.
+    Seeds {
+        type_: "Bool",
+        binders: "a: Nat, n: Nat, f: (Holds(a < 10)) -> Nat, p1: Holds(a < 10), p2: Holds(a < 10)",
+        compound: None,
+        seeds: &[
+            held(
+                "one call under two proofs, alone once its sum cancels",
+                "f(p1) + 1 <= f(p2) + (n - f(p2))",
+                "0 < n - f(p2)",
+            ),
+            held(
+                "one call under two proofs, its difference written alone",
+                "1 <= n - f(p1)",
+                "0 < n - f(p2)",
+            ),
+            miss(
+                "one call under two proofs, a summand beside its difference",
+                "f(p1) + 1 <= f(p2) + (n - f(p2)) + a",
+                "0 < n - f(p2)",
+            ),
+        ],
+    },
 ];
 
 impl Seeds {

@@ -18,10 +18,10 @@
 //!
 //! 1. **Every atom cancelled**: the constant's sign is the answer. `x + y + 2 <= y + x + 3`.
 //! 2. **Every monomial of one sign over non-negative atoms**, and a constant that does not oppose them: a sum of naturals is at least its constant, so `0 < x + y + 1` is true and `x < 0` false, while `0 < x` stays open. At `Int` this holds where every atom is a widened natural.
-//! 3. **A side bounded by a literal, through an operand it never exceeds, or through the sum a difference is the residual of**: `x % 7 < 7`, `x - y <= x`, `x % 8 - y <= 7` — the bounds oracle, domination, and the adjunction `a - b <= c` iff `a <= b + c` for a difference standing as a whole side, strict or apart only past a positive `c`.
+//! 3. **A side bounded by a literal, through an operand it never exceeds, or through the sum a difference is the residual of**: `x % 7 < 7`, `x - y <= x`, `x % 8 - y <= 7` — the bounds oracle, domination, and the adjunction `a - b <= c` iff `a <= b + c` for a difference standing alone once what both sides hold cancels, strict or apart only past a positive `c`.
 //! 4. **An equality whose constant the gcd of its coefficients does not divide**, which is false: `2 · x + 1 == 2 · y`.
 //!
-//! And between two comparisons: 5. **two comparisons whose views agree once aligned** — `<` read as the `<=` of its successor, an equality oriented by its atoms, and an equality of a sum of naturals against zero read as the order comparison clause 2 makes it — are one proposition, whichever carrier each is at: `x + 1 <= y` and `x < y`, `Nat/to_int(m) + 1 <= Nat/to_int(n)` and `m < n`, `x != 0` and `0 < x`, `x + y == 0` and `x + y <= 0`; and so are a comparison with a bare truncated difference as one whole side and the comparison the adjunction gives it, where that is exact (`LinearViews::moved`): `x - y <= z` and `x <= y + z`, `z < x - y` and `y + z < x`, `x - y == 0` and `x <= y`, `x - y < z + 1` and `x < y + z + 1`. Otherwise both are respelled from their views before the congruence compares them ([`LinearViews::align`]).
+//! And between two comparisons: 5. **two comparisons whose views agree once aligned** — `<` read as the `<=` of its successor, an equality oriented by its atoms, and an equality of a sum of naturals against zero read as the order comparison clause 2 makes it — are one proposition, whichever carrier each is at: `x + 1 <= y` and `x < y`, `Nat/to_int(m) + 1 <= Nat/to_int(n)` and `m < n`, `x != 0` and `0 < x`, `x + y == 0` and `x + y <= 0`; and so are a comparison whose aligned difference holds a bare truncated difference alone and the comparison the adjunction gives it, where that is exact (`LinearViews::moved`): `x - y <= z` and `x <= y + z`, `z < x - y` and `y + z < x`, `x - y == 0` and `x <= y`, `x - y < z + 1` and `x < y + z + 1`, and `w + 1 <= w + (x - y)` and `y < x`, the summand both sides hold cancelling before the move. Otherwise both are respelled from their views before the congruence compares them ([`LinearViews::align`]).
 //!
 //! **It decides nothing else about a comparison whose view keeps an atom** — `x + 1 <= y`, `0 < x`, `i + 1 > 0` stay open. Each clause is a held row of `curios`'s law grid, carrier "What conversion decides about a comparison", with its complement a control beside it.
 //!
@@ -88,8 +88,10 @@ impl LinearViews {
         }
 
         let mut nonnegative = Vec::new();
+        let left = side(&mut self.atoms, &mut nonnegative, carrier, left);
+        let right = side(&mut self.atoms, &mut nonnegative, carrier, right);
         let moved = match moving {
-            true => self.moved(carrier, operation, left, right, &mut nonnegative),
+            true => self.moved(operation, &left, &right, &mut nonnegative),
             false => None,
         };
         let (relation, left, right) = match moved {
@@ -98,11 +100,7 @@ impl LinearViews {
                 left,
                 right,
             }) => (relation, left, right),
-            None => (
-                operation,
-                side(&mut self.atoms, &mut nonnegative, carrier, left),
-                side(&mut self.atoms, &mut nonnegative, carrier, right),
-            ),
+            None => (operation, left, right),
         };
         Some((
             carrier,
@@ -113,23 +111,62 @@ impl LinearViews {
         ))
     }
 
-    /// A comparison with a bare truncated difference as one whole side, read with the difference moved across as the adjunction `a - b <= c` iff `a <= b + c` allows: the relation and the two sides as combinations over this reader's atoms, or `None` where neither side is such a difference or the move is not exact there. At `Nat` the side is the difference itself, under no floor; at `Int` it is exactly `Nat/to_int` of one, and the other side must be natural-valued — every coefficient positive over atoms read as naturals, the constant not below zero — for the comparison to be the naturals' own.
+    /// A comparison whose aligned difference holds a bare truncated difference alone, read with the difference moved across as the adjunction `a - b <= c` iff `a <= b + c` allows: the relation and the two sides as combinations over this reader's atoms, or `None` where no such difference stands alone or the move is not exact there. The sides are read as their difference, so what both sides hold cancels before the move is decided: `x + (n - x)` against `x + 1` moves `n - x` as `n - x` against `1` does, which is what lets a view be a function of the difference alone, whatever summand the two sides were written with. The difference is an atom read as a natural — at `Nat` a summand under no coefficient but one, at `Int` exactly `Nat/to_int` of one — and what stands across from it must be natural-valued — every coefficient positive over atoms read as naturals, the constant not below zero — for the comparison to be the naturals' own.
     ///
-    /// **Where the move is exact.** With `D` the difference, `O` the other side and `k` its constant: `D <= O` always, and `O < D` always, the adjunction read at either polarity; `D < O` and `O <= D` only where `k` is at least one, since at `a < b` the difference is zero, which is below `O` or at least `O` only where `O` is positive; `D == O` and `D != O` likewise where `k` is at least one, where the difference is exact; and against the literal zero, `D == 0` is `a <= b` and `D != 0` is `b < a`, a difference being zero exactly where its subtrahend reaches its minuend. A floored difference, a difference inside a sum, and a second bare difference across from a moved one stay atoms: `x - y <= z - w` moves the left alone, the right then standing across a side with no constant. The difference's operands are read only once a move is decided, so a side that stays an atom hands out nothing for them.
+    /// **Where the move is exact.** With `D` the difference, `O` what stands across from it once the sides cancel and `k` its constant: `D <= O` always, and `O < D` always, the adjunction read at either polarity; `D < O` and `O <= D` only where `k` is at least one, since at `a < b` the difference is zero, which is below `O` or at least `O` only where `O` is positive; `D == O` and `D != O` likewise where `k` is at least one, where the difference is exact; and against the literal zero, `D == 0` is `a <= b` and `D != 0` is `b < a`, a difference being zero exactly where its subtrahend reaches its minuend. Cancelling a summand both sides hold is an equivalence over ℤ, and over ℕ, where a sum never truncates, so it moves no exactness. A difference beside another summand on its own side, a floored one, one under a coefficient, and a second bare difference across from a moved one stay atoms: `x - y <= z - w` moves the left, which stands first among the differences alone, the right then standing across with no constant. The difference's operands are read only once a move is decided, so a difference that stays an atom hands out nothing for them.
     fn moved(
         &mut self,
-        carrier: Carrier,
         relation: Operation,
-        left: &Term,
-        right: &Term,
+        left: &Combination<Integer, ()>,
+        right: &Combination<Integer, ()>,
         nonnegative: &mut Vec<Atom>,
     ) -> Option<Across> {
         let zero = Integer::from(0);
-        for (difference, other, lesser) in [(left, right, true), (right, left, false)] {
-            let Some((minuend, subtrahend)) = bare_difference(carrier, difference) else {
+        let aligned = Combination::collect(
+            left.constant.clone() - right.constant.clone(),
+            left.summands
+                .iter()
+                .cloned()
+                .chain(right.clone().negated().summands),
+        )
+        .without_zeros();
+        // A difference left on the left side of the aligned comparison stands at one, and on the right at minus one; the left is asked first, as a written comparison's left side was.
+        let candidates = [(Integer::from(1), true), (Integer::from(-1), false)]
+            .into_iter()
+            .flat_map(|(coefficient, lesser)| {
+                aligned
+                    .summands
+                    .iter()
+                    .enumerate()
+                    .filter(move |(_, summand)| summand.coefficient == coefficient)
+                    .map(move |(at, summand)| (at, summand, lesser))
+            })
+            .collect::<Vec<_>>();
+        for (at, summand, lesser) in candidates {
+            let [atom] = summand.monomial.atoms() else {
                 continue;
             };
-            let across = side(&mut self.atoms, nonnegative, carrier, other);
+            if !nonnegative.contains(atom) {
+                continue;
+            }
+            let Some((minuend, subtrahend)) = bare_difference(self.atoms.term(atom)) else {
+                continue;
+            };
+            // `D + rest ⋈ 0` is `D ⋈ -rest`, and `-D + rest ⋈ 0` is `rest ⋈ D`.
+            let rest = Combination {
+                constant: aligned.constant.clone(),
+                summands: aligned
+                    .summands
+                    .iter()
+                    .enumerate()
+                    .filter(|(other, _)| *other != at)
+                    .map(|(_, summand)| summand.clone())
+                    .collect(),
+            };
+            let across = match lesser {
+                true => rest.negated(),
+                false => rest,
+            };
             let natural_valued = across.constant >= zero
                 && across.summands.iter().all(|summand| {
                     summand.coefficient > zero
@@ -360,16 +397,8 @@ enum Moved {
     OperandsBelow,
 }
 
-/// `term` as the bare truncated difference it is at `carrier` — the difference itself under no floor at `Nat`, and exactly `Nat/to_int` of one at `Int` — as its minuend and subtrahend, or `None`.
-fn bare_difference(carrier: Carrier, term: &Term) -> Option<(Term, Term)> {
-    let natural = match carrier {
-        Carrier::Natural => term,
-        Carrier::Integer => match &**term {
-            Subterm::Intrinsic(Intrinsic::NatToInt(natural)) => natural,
-            _ => return None,
-        },
-        _ => return None,
-    };
+/// `natural`, an atom read as a natural, as the bare truncated difference it is — the difference itself under no floor — as its minuend and subtrahend, or `None`. An `Int` side reads a widened natural as the natural's own atom ([`side`]), so one reading serves both carriers.
+fn bare_difference(natural: &Term) -> Option<(Term, Term)> {
     let (floor, inner) = Nat::decompose(natural);
     match floor.is_zero() {
         true => Nat::residual(&inner),
