@@ -73,7 +73,8 @@ curios-cps = { workspace = true }
 curios-emit = { workspace = true }
 # Its test support too: a module's digest, the census's verdict and the weight of a description's copy, which the codegen and format suites pin.
 curios-anf = { workspace = true, features = ["test-support"] }
-curios-num = { workspace = true }
+# Its test support too: the model's rounding of an exact value, which the rounding suite holds `/std`'s twin to.
+curios-num = { workspace = true, features = ["test-support"] }
 # The prelude's units, for the suites that read them whole.
 curios-prelude = { workspace = true }
 # Where the standard library is authored, for the transport test that asks about one of its files.

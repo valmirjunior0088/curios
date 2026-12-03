@@ -303,11 +303,6 @@ impl Qualifier {
         }
     }
 
-    /// The qualifier suffix — everything but the leading (root) segment — a root's own qualifier for content nested under it. `[a, b, c]` → `[b, c]`; a single-segment or already-empty qualifier drops to empty.
-    pub fn without_first(&self) -> Qualifier {
-        Self::of(self.segments_slice().iter().skip(1).cloned().collect())
-    }
-
     /// Whether this qualifier lies within `ancestor`'s subtree — equal to it, or nested below it at any depth. The comparison is segment-wise, not textual, so `/Foobar` is not within `/Foo`; the empty qualifier is the root, and every qualifier lies within it.
     ///
     /// This is the module system's visibility intrinsic: a declaration written without `pub` in module `M` is visible exactly to the qualifiers within `M`.

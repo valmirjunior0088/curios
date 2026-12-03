@@ -44,13 +44,6 @@ impl Consumption {
         (self.peak_depth as u64).saturating_mul(Cost::FRAME.get())
     }
 
-    /// What it spent on everything other than depth.
-    ///
-    /// Saturating at zero rather than asserting: the identity above holds for a judgment that ran to completion, and a judgment that was *refused* stopped partway through a charge, so the two counters can disagree by less than one frame at exactly one point.
-    pub fn other_units(&self) -> u64 {
-        self.units.saturating_sub(self.frame_units())
-    }
-
     /// The heavier of two judgments, by units spent — each carrying its own depth, so the reported peak is the peak *of the declaration being reported*, not the deepest anything reached.
     pub fn heavier_of(self, other: Self) -> Self {
         match other.units > self.units {

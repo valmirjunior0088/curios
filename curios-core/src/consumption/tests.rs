@@ -6,16 +6,6 @@ fn depth_costs_its_peak_times_the_frame() {
     let consumption = Consumption::new(10_000, 3);
 
     assert_eq!(consumption.frame_units(), 3 * Cost::FRAME.get());
-    assert_eq!(consumption.other_units(), 10_000 - 3 * Cost::FRAME.get());
-}
-
-/// A refused judgment stops partway through a charge, so its two counters can disagree; the remainder floors at zero rather than wrapping into an enormous number.
-#[test]
-fn a_partial_judgment_reports_no_negative_remainder() {
-    let refused = Consumption::new(1, 400);
-
-    assert!(refused.frame_units() > refused.units());
-    assert_eq!(refused.other_units(), 0);
 }
 
 /// The fold reports the heaviest declaration *with its own* depth, not the heaviest units beside the deepest peak from somewhere else.

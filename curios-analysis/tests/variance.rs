@@ -183,14 +183,17 @@ fn a_level_a_payloads_type_mentions_is_invariant() {
 // `Over.{u}: (T: Type u) -> Type`, with no constructor: two instances apart in `u` are families over different index types.
 #[test]
 fn a_level_an_index_type_mentions_is_invariant() {
-    let over = family(
-        1,
-        Vec::new(),
-        vec![Term::type_at(level(0))],
-        |_| Vec::new(),
-        vec![nat()],
-    )
-    .with_constructors(Constructors::default());
+    let over = InductDecl::new(
+        scheme(1),
+        Telescope::build(
+            Vec::<(Free, Term)>::new(),
+            Telescope::build([(Free::local(300, Some("i")), Term::type_at(level(0)))], ()),
+        ),
+        Constructors::default(),
+        Term::type_ground(),
+        Qualifier::default(),
+        true,
+    );
 
     assert_eq!(vector("Over", over), "=");
 }

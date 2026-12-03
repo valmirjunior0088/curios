@@ -281,21 +281,6 @@ impl RootSource {
             .push((Mount::new(prefix, kind), Base::Supplied(modules)));
     }
 
-    /// File `module` at `path`, under the supplied root that owns it.
-    pub fn insert_module(&mut self, path: Qualifier, module: Module) {
-        assert!(!path.is_root(), "a supplied module path cannot be the root");
-
-        let joined = path.join();
-        let Some((_, Base::Supplied(modules))) = self.owning_mut(&path) else {
-            panic!("no supplied root claims '{joined}'");
-        };
-
-        assert!(
-            modules.insert(path, module).is_none(),
-            "module '{joined}' is already filed"
-        );
-    }
-
     /// Every file this source has read so far, by canonical path, with the text that was parsed from it.
     ///
     /// **This is a unit's input set, and it is closed.** A file can only join it by being declared `mod x` in a header, and that header is itself a read — so nothing can enter the set without changing something already in it. Cross-unit references read nothing at all: `Self::owning` claims only qualifiers inside this source's own mounts, so `use /json/Value` resolves against a compiled predecessor rather than a file. Together those are why a cache can verify a stored unit by re-reading exactly this list and needs no record of what was *looked for and not found*.
@@ -584,14 +569,6 @@ impl RootSource {
             .filter(|(mount, _)| qualifier.is_within(&mount.prefix))
             .max_by_key(|(mount, _)| mount.prefix.segments().len())
             .map(|(mount, base)| (mount, base))
-    }
-
-    fn owning_mut(&mut self, qualifier: &Qualifier) -> Option<(&Mount, &mut Base)> {
-        self.bases
-            .iter_mut()
-            .filter(|(mount, _)| qualifier.is_within(&mount.prefix))
-            .max_by_key(|(mount, _)| mount.prefix.segments().len())
-            .map(|(mount, base)| (&*mount, base))
     }
 }
 

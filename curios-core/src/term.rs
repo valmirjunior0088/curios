@@ -36,7 +36,7 @@ pub use subterm::*;
 use {
     super::{
         Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, LevelHead, Many,
-        MaskedLevels, Mention, One, Quality, QualityMetaId, Scope, Telescope, Two, UniverseMetaId,
+        MaskedLevels, Mention, One, Quality, QualityMetaId, Scope, Telescope, UniverseMetaId,
         Universes, Var, Variance, Visit, capture_placed, stamp_declaration_instance,
         universe_metas,
     },
@@ -992,26 +992,6 @@ impl Term {
         }
     }
 
-    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`Term::induct_match`], mirroring how [`Term::switch`] relates to [`Term::nat_match`].
-    pub fn induct_match_default<H, G, I, A, B, D>(head: H, goal: G, cases: I, default: D) -> Self
-    where
-        H: Into<Term>,
-        G: Into<Term>,
-        I: IntoIterator<Item = (A, Vec<Free>, B)>,
-        A: Into<Atom>,
-        B: Into<Term>,
-        D: Into<Term>,
-    {
-        Self::induct_match_marked(
-            head,
-            goal,
-            cases
-                .into_iter()
-                .map(|(atom, binders, body)| (atom, explicit_arm(binders), body)),
-            Some(default.into()),
-        )
-    }
-
     /// Build the arm map from `(tag, [(plicity, binder)], body)` triples, keeping one plicity mark per payload binder (the [`InductArm`] invariant).
     pub(crate) fn induct_cases_marked<I, A, B>(cases: I) -> Vec<(Atom, InductArm)>
     where
@@ -1079,61 +1059,6 @@ impl Term {
                 carrier: Carrier::Nat {
                     empty_case: zero_case.into(),
                     cons_case: Scope::close(One, &[pred_binder], succ_case.into()),
-                },
-            },
-        )
-    }
-
-    /// Build the `List` case split ([`Carrier::List`]) at `goal`: the element type `elem`, an empty arm, and a cons arm closed over `cons_binders`, `(head, tail)`.
-    pub fn list_match<H, G, EL, EC, CC>(
-        head: H,
-        elem: EL,
-        goal: G,
-        empty_case: EC,
-        cons_binders: &[&Free; 2],
-        cons_case: CC,
-    ) -> Self
-    where
-        H: Into<Term>,
-        G: Into<Term>,
-        EL: Into<Term>,
-        EC: Into<Term>,
-        CC: Into<Term>,
-    {
-        Self::match_at(
-            head.into(),
-            goal.into(),
-            Cases::FreeMonoid {
-                carrier: Carrier::List {
-                    elem: elem.into(),
-                    empty_case: empty_case.into(),
-                    cons_case: Scope::close(Two, cons_binders, cons_case.into()),
-                },
-            },
-        )
-    }
-
-    /// Build the `Bytes` case split ([`Carrier::Bytes`]) at `goal`: an empty arm plus a cons arm closed over `cons_binders`, `(head, tail)`.
-    pub fn bytes_match<H, G, EC, CC>(
-        head: H,
-        goal: G,
-        empty_case: EC,
-        cons_binders: &[&Free; 2],
-        cons_case: CC,
-    ) -> Self
-    where
-        H: Into<Term>,
-        G: Into<Term>,
-        EC: Into<Term>,
-        CC: Into<Term>,
-    {
-        Self::match_at(
-            head.into(),
-            goal.into(),
-            Cases::FreeMonoid {
-                carrier: Carrier::Bytes {
-                    empty_case: empty_case.into(),
-                    cons_case: Scope::close(Two, cons_binders, cons_case.into()),
                 },
             },
         )

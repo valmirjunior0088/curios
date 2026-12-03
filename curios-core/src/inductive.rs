@@ -350,20 +350,6 @@ impl InductDecl {
         Self { arity, ..self }
     }
 
-    /// This entry with `constructors` for its cases.
-    ///
-    /// # Panics
-    ///
-    /// Where a case is held under another count of parameters than the arity states ([`Self::new`]).
-    pub fn with_constructors(self, constructors: Constructors) -> Self {
-        held_under(&constructors, self.arity.len());
-
-        Self {
-            constructors,
-            ..self
-        }
-    }
-
     /// This entry with its cases `rewrite` makes of each, which keeps each one's parameters ([`InductParam::rewritten`]).
     pub fn with_cases(self, mut rewrite: impl FnMut(&InductParam) -> InductParam) -> Self {
         let Ok(rewritten) =

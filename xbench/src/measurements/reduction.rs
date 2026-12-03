@@ -258,7 +258,11 @@ fn read_cost(label: &str, size: Option<u64>, source: &str) {
         for (figure, value) in [
             ("units", consumed.units()),
             ("depth", consumed.peak_depth() as u64),
-            ("other", consumed.other_units()),
+            // A refused judgment stops partway through a charge, so its frame bill may pass its units: the remainder floors at zero.
+            (
+                "other",
+                consumed.units().saturating_sub(consumed.frame_units()),
+            ),
         ] {
             read(
                 &format!("{label}/{checker}/{figure}"),

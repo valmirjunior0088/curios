@@ -3,7 +3,7 @@
 use {
     crate::test_support::*,
     curios_common::fill,
-    curios_num::{Floating, Integer, Natural, Rounding},
+    curios_num::{Floating, Integer, Natural, Rounding, test_support::*},
 };
 
 /// The operand grid: both zeros and both infinities, the subnormal ends, the normal ends and the top power of two, odd and even significands and a value a step below one, halfway integers for the ties, a thirds and a tenth whose products and quotients are inexact, extremes whose products overflow and underflow, and two quiet NaNs with payloads of either sign.
@@ -242,7 +242,7 @@ fn the_exact_rounding_executes_as_the_model_rounds() {
                 for negative in [false, true] {
                     // A zero magnitude is written unsigned above: the rounding of an exact zero is `+0.0`.
                     let negative = negative && !magnitude.is_zero();
-                    let value = Floating::of_dyadic(negative, &magnitude, e, rounding);
+                    let value = of_dyadic(negative, &magnitude, e, rounding);
                     expected.push(value.to_bits());
                 }
             }
@@ -578,7 +578,7 @@ fn every_exception_is_raised_as_ieee_defines_it() {
                             0 => (fraction, -1074),
                             _ => (fraction | (1 << 52), field - 1075),
                         };
-                        let result = Floating::of_dyadic(
+                        let result = of_dyadic(
                             bits >> 63 == 1,
                             &Natural::from(magnitude),
                             exponent + n,

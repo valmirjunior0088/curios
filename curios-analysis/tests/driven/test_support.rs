@@ -47,6 +47,18 @@ pub fn declare(certifier: &mut Certifier, path: &str, result_sort: Term) -> Glob
     family
 }
 
+/// A family with no constructor at `result_sort`, as `False` is.
+pub fn no_constructors(result_sort: Term) -> InductDecl {
+    InductDecl::new(
+        UniverseContext::default(),
+        Telescope::done(Telescope::done(())),
+        Constructors::default(),
+        result_sort,
+        Qualifier::from(["T"]),
+        true,
+    )
+}
+
 /// A single-constructor family whose one payload is `payload_type`.
 pub fn single_payload(payload_type: Term, result_sort: Term) -> InductDecl {
     let binder = Free::local(0, Some("f"));

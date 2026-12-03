@@ -121,14 +121,6 @@ pub enum FileKind {
 }
 
 impl FileKind {
-    /// Every kind's code: the set a `file_stat` reply's kind is checked against.
-    pub const WIRE_CODES: &'static [u64] = &[
-        FileKindCodes::FILE,
-        FileKindCodes::DIRECTORY,
-        FileKindCodes::SYMLINK,
-        FileKindCodes::OTHER,
-    ];
-
     /// The `FileKindCodes` code the guest decodes.
     pub fn code(self) -> u64 {
         match self {

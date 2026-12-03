@@ -1,9 +1,7 @@
 //! The order items leave the lowering in, the groups it binds, and the modules it reads from a loader.
 
 use {
-    crate::into_core::test_support::*,
-    crate::*,
-    curios_common::{Qualifier, RootKind},
+    crate::into_core::test_support::*, crate::*, curios_common::RootKind,
     curios_surface::Entrypoint,
 };
 
@@ -111,16 +109,13 @@ fn file_backed_module_missing_from_loader_is_module_not_found() {
 /// The whole resolver contract is a qualifier in and a module out, and nothing above it may assume a filesystem: `curios-js` supplies every body inline and compiles with none at all, and a package fetched from anywhere arrives as bytes somebody else placed. So the two bases are written here against one another rather than each against itself — one of them being wrong is the interesting failure, not either of them being broken.
 #[test]
 fn a_supplied_source_and_a_directory_resolve_alike() {
-    const HEADER: &str = "pub mod Inner;";
-    const INNER: &str = "pub let x : Type = Type;";
+    const ROOT: &str = "pub let x : Type = Type;";
 
     let mut supplied = RootSource::supplied();
-    supplied.insert_root("pkg", RootKind::Ordinary, HEADER.parse().unwrap());
-    supplied.insert_module(Qualifier::from(["pkg", "Inner"]), INNER.parse().unwrap());
+    supplied.insert_root("pkg", RootKind::Ordinary, ROOT.parse().unwrap());
 
     let base = temp_dir("supplied-versus-disk");
-    write_module(&base, "pkg.crs", HEADER);
-    write_module(&base, "pkg/Inner.crs", INNER);
+    write_module(&base, "pkg.crs", ROOT);
     let disk = RootSource::mounted(
         "pkg",
         RootKind::Ordinary,
@@ -138,6 +133,6 @@ fn a_supplied_source_and_a_directory_resolve_alike() {
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(names(&supplied), vec!["/pkg/Inner/x".to_string()]);
+    assert_eq!(names(&supplied), vec!["/pkg/x".to_string()]);
     assert_eq!(names(&supplied), names(&disk));
 }

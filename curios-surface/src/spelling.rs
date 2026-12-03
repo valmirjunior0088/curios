@@ -256,12 +256,6 @@ impl Spelling {
         self
     }
 
-    /// Shorten global names against the symbols of a scope (axis (b)).
-    pub fn with_short_names(mut self, shorten: Rc<Shorten>) -> Self {
-        self.shorten = Some(shorten);
-        self
-    }
-
     /// Suppress universe instances and metavariable-headed levels (axis (c)).
     pub fn with_erased_universes(mut self) -> Self {
         self.erase_universes = true;
@@ -329,12 +323,6 @@ impl Spelling {
     /// Spell a certified string literal as its own text (axis (f)). `name` is the `Str` declaration a literal's head carries — [`SyntaxRegistry`]'s, since this crate may not spell it.
     pub fn with_string_literals(mut self, name: Global) -> Self {
         self.string_literal = Some(name);
-        self
-    }
-
-    /// Mark a nominal family's implicit parameters (axis (d)), from one unit's table of them ([`Lexicon`]): a table for each call, the reader's own unit's first.
-    pub fn with_nominal_plicities(mut self, plicities: Rc<Marks>) -> Self {
-        self.nominal_plicities.push(plicities);
         self
     }
 

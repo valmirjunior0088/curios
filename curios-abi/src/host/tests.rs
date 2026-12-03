@@ -201,19 +201,6 @@ fn a_variant_is_its_method_name_in_camel_case() {
     }
 }
 
-/// A file kind's codes are every kind's, and no other.
-#[test]
-fn a_file_kind_answers_one_of_its_codes() {
-    let kinds = [
-        FileKind::File,
-        FileKind::Directory,
-        FileKind::Symlink,
-        FileKind::Other,
-    ];
-
-    assert_eq!(FileKind::WIRE_CODES, kinds.map(FileKind::code));
-}
-
 /// Every closed code reads back as the variant it names, and a code past the table names none: an argument outside it is malformed rather than read as a neighbour.
 #[test]
 fn a_closed_code_reads_back_its_variant_and_nothing_past_it() {

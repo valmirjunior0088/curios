@@ -10,6 +10,7 @@ pub use machine::{MachineHost, binder, bytes, bytes_type, nat, nat_type, non_tai
 use {
     crate::*,
     curios_common::Plicity,
+    curios_num::Rounding,
     std::collections::{BTreeMap, BTreeSet, HashSet},
 };
 
@@ -183,4 +184,250 @@ pub fn unresolved(minted: &Minted) -> Result<(), String> {
         true => Ok(()),
         false => Err(filed.join("\n")),
     }
+}
+
+/// Constructors for [`Intrinsic`] operations no judgment ever builds.
+impl Intrinsic {
+    /// A `NatDiv` node from anything term-shaped.
+    pub fn nat_div<F, S, P>(left: F, right: S, non_zero: P) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+        P: Into<Term>,
+    {
+        Self::NatDiv {
+            dividend: left.into(),
+            divisor: right.into(),
+            non_zero: non_zero.into(),
+        }
+    }
+
+    /// A `NatRem` node from anything term-shaped.
+    pub fn nat_rem<F, S, P>(left: F, right: S, non_zero: P) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+        P: Into<Term>,
+    {
+        Self::NatRem {
+            dividend: left.into(),
+            divisor: right.into(),
+            non_zero: non_zero.into(),
+        }
+    }
+
+    /// An `IntEql` node from anything term-shaped.
+    pub fn int_eql<F, S>(left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::IntEql(left.into(), right.into())
+    }
+
+    /// An `IntAdd` node from anything term-shaped.
+    pub fn int_add<F, S>(left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::IntAdd(left.into(), right.into())
+    }
+
+    /// An `IntSub` node from anything term-shaped.
+    pub fn int_sub<F, S>(left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::IntSub(left.into(), right.into())
+    }
+
+    /// An `IntMul` node from anything term-shaped.
+    pub fn int_mul<F, S>(left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::IntMul(left.into(), right.into())
+    }
+
+    /// An `IntDiv` node from anything term-shaped.
+    pub fn int_div<F, S, P>(left: F, right: S, non_zero: P) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+        P: Into<Term>,
+    {
+        Self::IntDiv {
+            dividend: left.into(),
+            divisor: right.into(),
+            non_zero: non_zero.into(),
+        }
+    }
+
+    /// An `IntRem` node from anything term-shaped.
+    pub fn int_rem<F, S, P>(left: F, right: S, non_zero: P) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+        P: Into<Term>,
+    {
+        Self::IntRem {
+            dividend: left.into(),
+            divisor: right.into(),
+            non_zero: non_zero.into(),
+        }
+    }
+
+    /// A `FltMul` node rounded in `rounding`, from anything term-shaped.
+    pub fn flt_mul<F, S>(rounding: Rounding, left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::FltMul(rounding, left.into(), right.into())
+    }
+
+    /// A `FltNeg` node from anything term-shaped.
+    pub fn flt_neg<T>(inner: T) -> Self
+    where
+        T: Into<Term>,
+    {
+        Self::FltNeg(inner.into())
+    }
+
+    /// A `FltFma` node, `a · b + c` rounded once in `rounding`, from anything term-shaped.
+    pub fn flt_fma<A, B, C>(rounding: Rounding, a: A, b: B, c: C) -> Self
+    where
+        A: Into<Term>,
+        B: Into<Term>,
+        C: Into<Term>,
+    {
+        Self::FltFma(rounding, a.into(), b.into(), c.into())
+    }
+
+    /// A `FltRoundIntegral` node in `rounding`, from anything term-shaped.
+    pub fn flt_round_integral<T>(rounding: Rounding, inner: T) -> Self
+    where
+        T: Into<Term>,
+    {
+        Self::FltRoundIntegral(rounding, inner.into())
+    }
+
+    /// A `FltDiv` node rounded in `rounding`, from anything term-shaped.
+    pub fn flt_div<F, S>(rounding: Rounding, left: F, right: S) -> Self
+    where
+        F: Into<Term>,
+        S: Into<Term>,
+    {
+        Self::FltDiv(rounding, left.into(), right.into())
+    }
+
+    /// A `NatToInt` conversion node from anything term-shaped.
+    pub fn nat_to_int<T>(inner: T) -> Self
+    where
+        T: Into<Term>,
+    {
+        Self::NatToInt(inner.into())
+    }
+
+    /// A `NatToByte` conversion node from anything term-shaped, with the proof that its operand is below `256`.
+    pub fn nat_to_byte<T, P>(nat: T, below: P) -> Self
+    where
+        T: Into<Term>,
+        P: Into<Term>,
+    {
+        Self::NatToByte {
+            nat: nat.into(),
+            below: below.into(),
+        }
+    }
+}
+
+/// Case splits other crates' suites build, which no judgment does.
+impl Term {
+    /// The intrinsic eliminator of a nominal inductive with an explicit `| _ =>` catch-all ([`Cases::Induct`]'s `default`): the enumerated arms plus a binding-free default standing in for every other constructor tag. The dispatching analogue of [`Term::induct_match`], mirroring how [`Term::switch`] relates to [`Term::nat_match`].
+    pub fn induct_match_default<H, G, I, A, B, D>(head: H, goal: G, cases: I, default: D) -> Self
+    where
+        H: Into<Term>,
+        G: Into<Term>,
+        I: IntoIterator<Item = (A, Vec<Free>, B)>,
+        A: Into<Atom>,
+        B: Into<Term>,
+        D: Into<Term>,
+    {
+        Self::induct_match_marked(
+            head,
+            goal,
+            cases.into_iter().map(|(atom, binders, body)| {
+                let marked = binders
+                    .into_iter()
+                    .map(|label| (Plicity::Explicit, label))
+                    .collect::<Vec<_>>();
+                (atom, marked, body)
+            }),
+            Some(default.into()),
+        )
+    }
+
+    /// Build the `List` case split ([`Carrier::List`]) at `goal`: the element type `elem`, an empty arm, and a cons arm closed over `cons_binders`, `(head, tail)`.
+    pub fn list_match<H, G, EL, EC, CC>(
+        head: H,
+        elem: EL,
+        goal: G,
+        empty_case: EC,
+        cons_binders: &[&Free; 2],
+        cons_case: CC,
+    ) -> Self
+    where
+        H: Into<Term>,
+        G: Into<Term>,
+        EL: Into<Term>,
+        EC: Into<Term>,
+        CC: Into<Term>,
+    {
+        match_at(
+            head.into(),
+            goal.into(),
+            Cases::FreeMonoid {
+                carrier: Carrier::List {
+                    elem: elem.into(),
+                    empty_case: empty_case.into(),
+                    cons_case: Scope::close(Two, cons_binders, cons_case.into()),
+                },
+            },
+        )
+    }
+
+    /// Build the `Bytes` case split ([`Carrier::Bytes`]) at `goal`: an empty arm plus a cons arm closed over `cons_binders`, `(head, tail)`.
+    pub fn bytes_match<H, G, EC, CC>(
+        head: H,
+        goal: G,
+        empty_case: EC,
+        cons_binders: &[&Free; 2],
+        cons_case: CC,
+    ) -> Self
+    where
+        H: Into<Term>,
+        G: Into<Term>,
+        EC: Into<Term>,
+        CC: Into<Term>,
+    {
+        match_at(
+            head.into(),
+            goal.into(),
+            Cases::FreeMonoid {
+                carrier: Carrier::Bytes {
+                    empty_case: empty_case.into(),
+                    cons_case: Scope::close(Two, cons_binders, cons_case.into()),
+                },
+            },
+        )
+    }
+}
+
+/// A match node at `goal`, as `Term`'s own builders make one.
+fn match_at(head: Term, goal: Term, cases: Cases) -> Term {
+    Term::from(Subterm::Match(Match { head, goal, cases }))
 }

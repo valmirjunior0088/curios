@@ -92,7 +92,7 @@ fn is_odd(value: &Natural) -> bool {
 /// The one place the format's shape is written down. It owns three things nothing above it repeats: the subnormal grid, since a result below `2^-1022` is rounded on the `2^-1074` lattice directly from the same magnitude and so is never rounded twice; the carry out of the top significand bit, which renormalizes and which crosses a subnormal into the least normal with no special case, because that encoding already agrees; and the overflow past the largest finite value, which answers the infinity or that largest value of the sign as the direction says (§7.4).
 ///
 /// A caller that can lose bits — the divisions and the square root — must hand in an `exponent` low enough that at least one bit is dropped here, which is what makes `sticky` meaningful. The exact operations pass `false` and are normalized instead.
-fn round(
+pub fn round(
     negative: bool,
     magnitude: &Natural,
     exponent: i32,
@@ -756,16 +756,6 @@ impl Floating {
             Ok(magnitude) => round(false, &magnitude, 0, false, rounding),
             Err(_) => round(true, &value.magnitude(), 0, false, rounding),
         }
-    }
-
-    /// `magnitude · 2^exponent`, negated when `negative`, rounded once under `rounding`: the model's own rounding, over a value given exactly rather than as operands. `/std/Flt/internal/Dyadic/to_flt` is its Curios twin. An exact zero keeps the sign it is given.
-    pub fn of_dyadic(
-        negative: bool,
-        magnitude: &Natural,
-        exponent: i32,
-        rounding: Rounding,
-    ) -> Self {
-        round(negative, magnitude, exponent, false, rounding)
     }
 
     /// The exact natural this truncates toward zero to, refusing outside the domain `/std/Flt/NonNeg` states — a NaN, an infinity, or a negative value other than `-0.0`. That is the one refusal: the model decides what the truncation *is*, and no carrier adds a width on top of it.
