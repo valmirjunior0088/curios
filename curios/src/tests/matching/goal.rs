@@ -308,6 +308,26 @@ fn a_binder_spelled_like_a_tuple_label_that_cannot_capture_it_keeps_its_name() {
     );
 }
 
+// A projection out of a tuple is read in a report by the label the tuple's type gives its slot, as its source wrote it, and one out of a tuple with no label by its place.
+#[test]
+fn a_report_reads_a_tuple_field_by_its_label_and_an_unlabelled_one_by_its_place() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        let labelled(n: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
+        let placed(p: {Nat, Nat}) -> Holds(0 < p.0) => ?;
+        /std/print("")
+        "#,
+    );
+
+    assert!(
+        report.contains("`Holds(0 < n - back.at)` expected"),
+        "{report}"
+    );
+    assert!(report.contains("`Holds(0 < p.0)` expected"), "{report}");
+}
+
 // Where a field after a label reads a binder spelled like it, the label would capture the binder, which is the one suffixed: `pick`'s result read at the parameter `frame` names it in the field after the label `frame`.
 #[test]
 fn a_binder_a_tuple_label_would_capture_is_suffixed() {

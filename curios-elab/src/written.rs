@@ -15,10 +15,10 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Field, Free, Func, FuncType,
-        Global, InductArm, InductType, Infix, Instance, Intrinsic, Let, LetBinding, Match, Mention,
-        Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType, Subterm, Telescope, Term,
-        Transient, TupleType, Two, Visit, WitnessOrigin, method_labels,
+        Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Field, FieldLabel, Free,
+        Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let, LetBinding,
+        Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType, Subterm,
+        Telescope, Term, Transient, TupleType, Two, Visit, WitnessOrigin, WrittenAt, method_labels,
     },
     curios_num::Binary,
     std::{
@@ -166,6 +166,22 @@ impl Writing {
                 Some(called) => called,
                 None => self.children(context, term, &[]),
             },
+            // A tuple's slot is read by the label its type gives it, as its source wrote it: elaboration resolved the label to the slot, and the tuple's type is the label's one statement.
+            Subterm::Proj(Proj {
+                head,
+                field: Field::Tuple(index),
+            }) => {
+                let label = tuple_label(context, &self.instantiated(head), *index);
+                let head = self.term(context, head);
+                let field = match label {
+                    Some(text) => Field::Label(FieldLabel {
+                        text,
+                        at: WrittenAt::default(),
+                    }),
+                    None => Field::Tuple(*index),
+                };
+                rebuilt(term, Subterm::Proj(Proj { head, field }))
+            }
             Subterm::InductType(induct_type) => {
                 let marks = context
                     .induct_decl(&induct_type.name)
@@ -1073,6 +1089,22 @@ fn as_named(context: &mut Context, head: &Term) -> Option<Term> {
         })),
         _ => head.clone(),
     })
+}
+
+/// The label the slot `index` of the tuple `head` is has in its type, `head` standing where the context stands: `None` where its type cannot be synthesized, is no tuple's, or leaves the slot unlabelled.
+fn tuple_label(context: &mut Context, head: &Term, index: usize) -> Option<String> {
+    let type_ = synth_neutral(context, &Binders::default(), &Opened::default(), head)
+        .ok()
+        .flatten()?;
+    match &*reduce_with(context, &type_).ok()? {
+        Subterm::TupleType(TupleType { telescope }) => telescope
+            .hints()
+            .get(index)
+            .copied()
+            .flatten()
+            .map(str::to_string),
+        _ => None,
+    }
 }
 
 /// The parameters of the function `head` is, `head` standing where the context stands: `None` where its type cannot be synthesized or is no function's.

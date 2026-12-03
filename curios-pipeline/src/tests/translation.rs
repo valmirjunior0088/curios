@@ -157,13 +157,13 @@ fn a_tuple_and_its_type_are_written_with_their_labels() {
 }
 
 #[test]
-fn a_tuples_projection_is_written_by_its_place() {
+fn a_tuples_projection_is_written_by_the_label_its_type_gives_it() {
     let source = r#"
         use /std/{Nat, Bool}
         pub let subject(pair: {count: Nat, done: Bool}) -> Bool => pair.done;
     "#;
 
-    assert_eq!(body(source, "subject"), "(pair) => pair.1");
+    assert_eq!(body(source, "subject"), "(pair) => pair.done");
 }
 
 // The projection names its structure, so the field is written by the label its declaration gives it, and a plain one with none by its place among the plain ones: the hidden field ahead of it takes no position.
