@@ -2181,14 +2181,14 @@ impl Convert {
                     .map(|(_, birth)| Term::free_var(birth))
                     .collect::<Vec<_>>();
                 let refs = birth_vars.iter().collect::<Vec<_>>();
-                abstracted.capture(&binders).release(&refs)
+                abstracted.capture(&binders).instantiate(&refs)
             };
 
             // The equation must hold by construction: resolving the candidate solution back through this occurrence's spine must reproduce the candidate. This guards the whole abstraction/inversion pair — a missed occurrence or an unfaithful rename postpones instead of committing a wrong solution. Syntactic equality is the fast path; an abstraction that matched a *reduced* spelling resolves back to the raw one, so the fallback criterion is definitional — a strict conversion, which cannot solve anything here since past the embedded guard the sides carry at most context-contained metavariables, and an undecided verdict postpones.
             if !metavar.spine.is_empty() {
                 let binders = telescope.iter().map(|(name, _)| name).collect::<Vec<_>>();
                 let refs = entries.iter().collect::<Vec<_>>();
-                let resolved = inverted.capture(&binders).release(&refs);
+                let resolved = inverted.capture(&binders).instantiate(&refs);
                 let reproduced = resolved == *t
                     || matches!(
                         convert_under(
@@ -2391,7 +2391,7 @@ impl Convert {
                 .as_ref()
                 .unwrap_or(rigid)
                 .capture(&variables.iter().collect::<Vec<_>>())
-                .release(&binders.iter().collect::<Vec<_>>());
+                .instantiate(&binders.iter().collect::<Vec<_>>());
             let candidate = Term::func_marked(domains, body);
 
             self.solve(context, &metavar, &candidate)

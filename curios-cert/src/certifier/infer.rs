@@ -1024,8 +1024,8 @@ fn under_bindings<T>(
 
         for (index, binding) in bindings.iter().enumerate() {
             let refs = binders.iter().collect::<Vec<_>>();
-            let type_ = binding.type_().release(&refs);
-            let value = binding.value().release(&refs);
+            let type_ = binding.type_().instantiate(&refs);
+            let value = binding.value().instantiate(&refs);
 
             infer_type(certifier, &type_)?;
             let partial = certifier.partial_groups();

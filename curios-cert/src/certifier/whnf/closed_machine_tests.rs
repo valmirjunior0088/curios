@@ -96,7 +96,7 @@ const WALK: &str = "#{node = Rec} (let go: (b: #BytesType) -> #NatType = (b: #By
 /// `member`, which descends from `n` to its zero case, answering `${zero}` at `${result}` there and `${step}` at each successor over `pred`, as the projection out of its group a call names it by.
 const DESCENT: &str = "#{node = Rec} (let member: (n: #NatType) -> ${result} = (n: #NatType) => #{goal = ${result}} match n | 0 => ${zero} | pred + 1 => ${step} end; member)";
 
-/// **The differential fixture that holds the machine to the strategy.** The same closed terms are put to a certifier with the closed machine and to one without it — the recursive strategy — and the reducts must be identical, term for term, **at both demands**. The battery covers each rule the machine implements on its own: beta over eagerly-evaluated arguments, zeta's left-to-right release, all four match families, projection, recursive unfolding to a value, and the two recursion shapes over a packed carrier. Both evaluators determine these completely — a first-order value at the forced demand, and at the plain one either that or the folded spelling the demand stops at — so equality here is syntactic rather than up-to-anything.
+/// **The differential fixture that holds the machine to the strategy.** The same closed terms are put to a certifier with the closed machine and to one without it — the recursive strategy — and the reducts must be identical, term for term, **at both demands**. The battery covers each rule the machine implements on its own: beta over eagerly-evaluated arguments, zeta's left-to-right instantiation, all four match families, projection, recursive unfolding to a value, and the two recursion shapes over a packed carrier. Both evaluators determine these completely — a first-order value at the forced demand, and at the plain one either that or the folded spelling the demand stops at — so equality here is syntactic rather than up-to-anything.
 ///
 /// Both demands are asked because the plain one is where the machine and the strategy can disagree, on the forced-then-plain terms below: a `rec` block both evaluators leave unopened at a plain demand is compared there but reaches nothing.
 #[test]
@@ -155,9 +155,9 @@ fn the_closed_machine_agrees_with_the_strategy() {
         )
     );
 
-    // The same call demanded plainly and then forced, in one run: the `let` value is released at the plain demand, where the folded spine is the answer, and the tail's operand is forced. A forced probe reads the plain table as well, so the memo's guard must recognize the spine as folded and decline to record it — read one application deep, it would record the spine and serve it to the forced probe, and the sum would stick on it.
+    // The same call demanded plainly and then forced, in one run: the `let` value is instantiated at the plain demand, where the folded spine is the answer, and the tail's operand is forced. A forced probe reads the plain table as well, so the memo's guard must recognize the spine as folded and decline to record it — read one application deep, it would record the spine and serve it to the forced probe, and the sum would stick on it.
     let plain_then_forced = fill!(
-        "(let released: #NatType = ${call}; #NatAdd(${call}, 0))",
+        "(let value: #NatType = ${call}; #NatAdd(${call}, 0))",
         call = past_parameters
     );
 

@@ -1133,7 +1133,7 @@ fn reduce_let(context: &mut Context, let_: Let) -> Result<Reduce, ReduceError> {
     let mut values: Vec<Term> = Vec::with_capacity(let_.bindings().len());
     for binding in let_.bindings() {
         let refs = values.iter().collect::<Vec<_>>();
-        values.push(binding.value().release(&refs));
+        values.push(binding.value().instantiate(&refs));
     }
 
     let refs = values.iter().collect::<Vec<_>>();

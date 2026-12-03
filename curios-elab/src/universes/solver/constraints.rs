@@ -6,7 +6,7 @@
 //!
 //! Every rewrite records its pre-image, so a solver mark can restore the exact state it named. Truncating the trailing constraints is not enough once an assignment may edit an older one in place.
 //!
-//! That journal is recorded only while a speculative scope is open. A scope that succeeds releases, and once none is live the pre-images are unreachable — nothing can name a state before them — so they are neither kept nor, at depth zero, ever taken. Recording them unconditionally would make a declaration's peak footprint superlinear: a substitution *widens* the constraints it lands in, so an unconditional journal keeps every intermediate width of every constraint it ever rewrote.
+//! That journal is recorded only while a speculative scope is open. A scope that succeeds commits, and once none is live the pre-images are unreachable — nothing can name a state before them — so they are neither kept nor, at depth zero, ever taken. Recording them unconditionally would make a declaration's peak footprint superlinear: a substitution *widens* the constraints it lands in, so an unconditional journal keeps every intermediate width of every constraint it ever rewrote.
 //!
 //! **Each constraint is held beside where it was raised.** A scheme stores its constraints as their inequalities alone ([`UniverseConstraint`]), so where one was raised, what a conflict's report reads, is this store's alone: one entry holds the two, so a mark and a release move them as one, and a rewrite moves the inequality and never its origin.
 //!
@@ -108,7 +108,7 @@ impl ConstraintStore {
     /// End a scope, keeping whatever it left in place. Once nothing is open, the pre-images recorded under the closed scopes can no longer be named and are dropped.
     ///
     /// The depth may only ever be wrong in one direction. A bracket that returns without closing leaves it too *high*, so the journal is dropped later than it could be — wasted memory, and an enclosing close restores past it anyway. Forcing it low while a scope is still open is the unsafe direction: the drop below would take pre-images a pending rollback still needs, and that rollback would then silently restore nothing. Nothing resets this counter outright for exactly that reason.
-    pub fn release(&mut self, scope: StoreScope) {
+    pub fn commit(&mut self, scope: StoreScope) {
         self.speculation = scope.depth;
         if self.speculation == 0 {
             self.rewrites.clear();
@@ -166,7 +166,7 @@ impl ConstraintStore {
 
     /// Restore the store to where `scope` began: undo every rewrite recorded since, newest first, then drop the constraints appended since.
     ///
-    /// Undoing is not ending. A caller may roll back and keep working inside the same scope, so closing it is [`ConstraintStore::release`]'s job alone and the bracket that opened it is what calls that.
+    /// Undoing is not ending. A caller may roll back and keep working inside the same scope, so closing it is [`ConstraintStore::commit`]'s job alone and the bracket that opened it is what calls that.
     pub fn rollback(&mut self, scope: StoreScope) {
         while self.rewrites.len() > scope.mark.rewrites {
             let (position, previous) = self.rewrites.pop().expect("rewrite log is non-empty");

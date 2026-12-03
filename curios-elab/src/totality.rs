@@ -558,7 +558,7 @@ impl Turns {
         }
     }
 
-    /// Member `index`'s turn, `body` its body elaborated, before its slot is filled: filling the slot wakes what waits on it, which must find it released where it is. A member not known to terminate is withheld for good, and where a member's type yields a sort as it reads now, the group owes descent and is refused here, named by `site` for the members whose types do. A type that settles nothing yet is asked again once every turn is taken ([`Turns::close`]): a later body may settle a level a signature holds.
+    /// Member `index`'s turn, `body` its body elaborated, before its slot is filled: filling the slot wakes what waits on it, which must find it unfolded where it is. A member not known to terminate is withheld for good, and where a member's type yields a sort as it reads now, the group owes descent and is refused here, named by `site` for the members whose types do. A type that settles nothing yet is asked again once every turn is taken ([`Turns::close`]): a later body may settle a level a signature holds.
     pub fn take(
         &mut self,
         context: &mut Context,
@@ -569,7 +569,7 @@ impl Turns {
         self.bodies[index] = Some(zonk_solved_term_metas(context, body));
         if self.known_at_turn(context, &self.bodies, &self.known, index)? {
             self.known[index] = true;
-            context.release_rec_slot(self.slots[index]);
+            context.unfold_rec_slot(self.slots[index]);
             return Ok(());
         }
 

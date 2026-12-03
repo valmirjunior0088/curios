@@ -187,7 +187,9 @@ impl Eraser<'_> {
                 let (bindings, tail) = (block.bindings(), block.tail());
                 let mut values = Vec::<curios_core::Term>::with_capacity(bindings.len());
                 for binding in bindings {
-                    let value = binding.value().release(&values.iter().collect::<Vec<_>>());
+                    let value = binding
+                        .value()
+                        .instantiate(&values.iter().collect::<Vec<_>>());
                     values.push(value);
                 }
 

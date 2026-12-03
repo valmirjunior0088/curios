@@ -309,7 +309,7 @@ impl UniverseSolver {
             .and_then(|entry| entry.origin.as_ref())
     }
 
-    /// Open a speculative scope, which [`UniverseSolver::release`] closes. Paired by hand at every site — see `Context::solution_mark` for why a closure bracket is not used here.
+    /// Open a speculative scope, which [`UniverseSolver::commit`] closes. Paired by hand at every site — see `Context::solution_mark` for why a closure bracket is not used here.
     pub fn mark(&mut self) -> UniverseMark {
         UniverseMark {
             constraints: self.constraints.enter(),
@@ -321,8 +321,8 @@ impl UniverseSolver {
     }
 
     /// End a scope, keeping whatever it left in place. Restoring rather than decrementing, so closing an outer scope also closes any inner one left open.
-    pub fn release(&mut self, mark: UniverseMark) {
-        self.constraints.release(mark.constraints);
+    pub fn commit(&mut self, mark: UniverseMark) {
+        self.constraints.commit(mark.constraints);
     }
 
     pub fn state_token(&self) -> UniverseStateToken {
@@ -355,7 +355,7 @@ impl UniverseSolver {
         self.weak.clear();
     }
 
-    /// Close every speculative scope at once and drop the journal. Sound only where no bracket is live: an item boundary a refusal reached by unwinding the recursion the hand-paired brackets sit on, past every `release` they would have called. Anywhere a scope is still open the journal is what its rollback restores from, which is why this is the one place the depth is reset outright rather than restored.
+    /// Close every speculative scope at once and drop the journal. Sound only where no bracket is live: an item boundary a refusal reached by unwinding the recursion the hand-paired brackets sit on, past every `commit` they would have called. Anywhere a scope is still open the journal is what its rollback restores from, which is why this is the one place the depth is reset outright rather than restored.
     pub fn abandon_speculation(&mut self) {
         self.constraints.abandon();
     }
@@ -445,20 +445,20 @@ impl UniverseSolver {
         let mark = self.mark();
         if let Err(error) = self.default_shape_equal(&left, &right) {
             self.rollback(mark);
-            self.release(mark);
+            self.commit(mark);
             return Err(error);
         }
         if let Err(error) = self.add_leq(left.clone(), right.clone(), origin.clone()) {
             self.rollback(mark);
-            self.release(mark);
+            self.commit(mark);
             return Err(error);
         }
         if let Err(error) = self.add_leq(right, left, origin) {
             self.rollback(mark);
-            self.release(mark);
+            self.commit(mark);
             return Err(error);
         }
-        self.release(mark);
+        self.commit(mark);
         Ok(())
     }
 
@@ -525,11 +525,11 @@ impl UniverseSolver {
         }) && self.consistent()
             && before.is_some_and(|before| self.relations_stand(held, before));
         if joined {
-            self.release(mark);
+            self.commit(mark);
             return;
         }
         self.rollback(mark);
-        self.release(mark);
+        self.commit(mark);
 
         // The empty run is held, so a run that is not holds a pair: alone it is the one dropped.
         if pairs.len() > 1 {
@@ -609,7 +609,7 @@ impl UniverseSolver {
         if !held {
             self.rollback(mark);
         }
-        self.release(mark);
+        self.commit(mark);
 
         held
     }
@@ -928,7 +928,7 @@ impl UniverseSolver {
             if !committed {
                 self.rollback(mark);
             }
-            self.release(mark);
+            self.commit(mark);
             if committed {
                 woken.extend(dependents);
             }
@@ -1128,7 +1128,7 @@ impl UniverseSolver {
             {
                 (Ok(lower), Ok(upper)) => UniverseConstraint { lower, upper },
                 (Err(error), _) | (_, Err(error)) => {
-                    self.release(mark);
+                    self.commit(mark);
                     return Err(error);
                 }
             };
@@ -1141,11 +1141,11 @@ impl UniverseSolver {
                 },
             ) {
                 self.rollback(mark);
-                self.release(mark);
+                self.commit(mark);
                 return Err(error);
             }
         }
-        self.release(mark);
+        self.commit(mark);
         Ok(())
     }
 
@@ -1289,15 +1289,15 @@ impl UniverseSolver {
             let mark = self.mark();
             let settled = self.settle_round(metas, false)?;
             if settled == 0 {
-                self.release(mark);
+                self.commit(mark);
                 return Ok(());
             }
             if self.consistent() {
-                self.release(mark);
+                self.commit(mark);
                 continue;
             }
             self.rollback(mark);
-            self.release(mark);
+            self.commit(mark);
             if self.settle_round(metas, true)? == 0 {
                 return Ok(());
             }
@@ -1330,7 +1330,7 @@ impl UniverseSolver {
             if !committed {
                 self.rollback(mark);
             }
-            self.release(mark);
+            self.commit(mark);
             if committed {
                 settled += 1;
             }
@@ -1593,7 +1593,7 @@ impl UniverseSolver {
         if !committed {
             self.rollback(mark);
         }
-        self.release(mark);
+        self.commit(mark);
         Ok(())
     }
 

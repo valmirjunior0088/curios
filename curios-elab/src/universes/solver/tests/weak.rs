@@ -128,7 +128,7 @@ fn a_weak_equation_is_withdrawn_with_the_scope_that_met_it() {
     let mark = solver.mark();
     solver.add_weak_eq(Level::meta(u), Level::meta(v));
     solver.rollback(mark);
-    solver.release(mark);
+    solver.commit(mark);
 
     let context = solver.finalize([u, v], [], []).unwrap();
     assert_eq!(context.parameter_count, 2);

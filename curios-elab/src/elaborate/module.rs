@@ -1126,7 +1126,7 @@ impl Outside<'_> {
                 }),
             ));
 
-        Ok(occurrences.capture(self.locals).release(self.declared))
+        Ok(occurrences.capture(self.locals).instantiate(self.declared))
     }
 
     /// The solutions committed since `solved_from` and the terms settled since `checked_from`, each [`stored`](Self::stored): what the declaration recorded while its members were locals, which a later zonk, the obligations and the reports read once it has closed. `Eq()(a, a)` in a constructor's payload solves `Eq`'s `@A` to the member's reduct from before its generalization, with no instance, and `Eq()`'s recorded type carries it into the proof-totality check.

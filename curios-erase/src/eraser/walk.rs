@@ -430,7 +430,10 @@ impl<'s> Eraser<'s> {
             for (index, local) in binding.bindings().iter().enumerate() {
                 let (type_, value) = {
                     let refs = label_terms.iter().collect::<Vec<_>>();
-                    (local.type_().release(&refs), local.value().release(&refs))
+                    (
+                        local.type_().instantiate(&refs),
+                        local.value().instantiate(&refs),
+                    )
                 };
 
                 // The arena identity uniquifies by index, so the hint stays the clean source label; the `#`-uniquified fresh name is only the Core context key.

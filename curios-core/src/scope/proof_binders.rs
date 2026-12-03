@@ -2,7 +2,7 @@
 //!
 //! **Why a binder states it.** The closed machine substitutes a value for a binder with nothing in hand but the value and a closed body, and whether that position holds a proof is a question about the binder's type under the binders before it. So the answer is decided where those binders can be stood for, once, when the term's declaration is published, and kept on the binder for whoever substitutes.
 //!
-//! **The term is walked closed.** Opening each scope to reach the next rewrites everything under it, once per binder, and re-closing rebuilds every node, where all this walk changes is a label. It keeps instead the variables standing for the binders entered and releases one binder's type against them, the type alone, to put the question; the body is never opened. A node none of whose binders changed is handed back as it was, so a term keeps its sharing and whatever its nodes had cached.
+//! **The term is walked closed.** Opening each scope to reach the next rewrites everything under it, once per binder, and re-closing rebuilds every node, where all this walk changes is a label. It keeps instead the variables standing for the binders entered and instantiates one binder's type at them, the type alone, to put the question; the body is never opened. A node none of whose binders changed is handed back as it was, so a term keeps its sharing and whatever its nodes had cached.
 //!
 //! **What is asked, what is entered, and what is crossed.** A function literal's binders and a `let`'s are asked, since those are the positions a reducer substitutes at. A function type's and a tuple type's are entered at their types and not asked: nothing substitutes there, but a literal further in may name them. Every other scope — an arm, a recursive group's members — is crossed with a variable standing for each binder and no type, so a question about a type that reads one of those binders is answered by what its head's declaration says or conservatively: a binder left unmarked costs a reduction and changes no reduct. An arm states no mark of its own: where one fires, the closed machine asks its host which of its constructor's payloads the declaration states are proofs ([`ClosedHost::payload_proofs`](crate::ClosedHost::payload_proofs)).
 //!
@@ -129,8 +129,8 @@ impl<E: ProofBinders> Marking<'_, E> {
     }
 
     /// `value` as it stands under the binders entered, each loose index it reaches read off them, and no more of them read than it reaches.
-    fn released<B: Bound>(&self, value: &B) -> B {
-        value.release(&self.loose(value.reach()))
+    fn instantiated<B: Bound>(&self, value: &B) -> B {
+        value.instantiate(&self.loose(value.reach()))
     }
 
     /// The variables standing for the first `count` loose indices, innermost first: from the end of `entered`, with a `let` block's run read in the block's order.
@@ -167,7 +167,7 @@ impl<E: ProofBinders> Marking<'_, E> {
                         Ok(walked) => walked,
                         Err(refusal) => break Err(refusal),
                     };
-                    let opened = self.released(type_);
+                    let opened = self.instantiated(type_);
                     let proof = match asked {
                         true => match self.asked.proves(&opened) {
                             Ok(proof) => proof,
@@ -223,7 +223,7 @@ impl<E: ProofBinders> Marking<'_, E> {
                     (Ok(type_), Ok(value)) => (type_, value),
                     (Err(refusal), _) | (_, Err(refusal)) => break 'walk Err(refusal),
                 };
-                let opened = self.released(binding.type_());
+                let opened = self.instantiated(binding.type_());
                 let proof = match self.asked.proves(&opened) {
                     Ok(proof) => proof,
                     Err(refusal) => break 'walk Err(refusal),

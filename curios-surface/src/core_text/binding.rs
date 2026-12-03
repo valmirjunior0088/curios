@@ -42,8 +42,8 @@ pub fn let_written<D: Rendered>(block: Let, frame: Frame<'_, D>) -> crate::Term<
         .iter()
         .enumerate()
         .map(|(index, each)| {
-            let type_ = each.type_().release(&terms[..index]);
-            let value = each.value().release(&terms[..index]);
+            let type_ = each.type_().instantiate(&terms[..index]);
+            let value = each.value().instantiate(&terms[..index]);
             LetGroup {
                 members: vec![binding(
                     cores.next().unwrap_or_default(),

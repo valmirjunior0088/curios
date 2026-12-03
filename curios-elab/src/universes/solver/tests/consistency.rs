@@ -144,7 +144,7 @@ fn a_held_constraint_keeps_its_slot_through_a_rewrite_and_its_rollback() {
     assert_eq!(solver.constraints(), vec![(&rewritten, &held)]);
 
     solver.rollback(mark);
-    solver.release(mark);
+    solver.commit(mark);
     assert_eq!(solver.constraints(), vec![(&raised, &held)]);
 }
 

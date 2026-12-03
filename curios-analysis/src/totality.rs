@@ -1311,7 +1311,7 @@ impl<D: Driver> Walk<'_, D> {
                 arguments: args, ..
             }) => self.walks(args),
 
-            // A binding's type and value, and then the tail, are each walked with every binder before them standing for its value, for the reason an applied lambda is: a `let` is a redex, and a binder aliasing an arm's payload is below the scrutinee exactly as the payload is. Binding `i` is stored under the `i` binders before it, so it is released against the values already in hand before it is walked, as the certifier checks it against the binders before it: a call in a binding's value reads what an earlier binding stands for as a call in the tail does.
+            // A binding's type and value, and then the tail, are each walked with every binder before them standing for its value, for the reason an applied lambda is: a `let` is a redex, and a binder aliasing an arm's payload is below the scrutinee exactly as the payload is. Binding `i` is stored under the `i` binders before it, so it is instantiated at the values already in hand before it is walked, as the certifier checks it against the binders before it: a call in a binding's value reads what an earlier binding stands for as a call in the tail does.
             Subterm::Let(block) => {
                 let (bindings, tail) = (block.bindings(), block.tail());
                 let mut values: Vec<Term> = Vec::with_capacity(bindings.len());
@@ -1320,8 +1320,8 @@ impl<D: Driver> Walk<'_, D> {
                 let mut walked = Ok(());
                 for binding in bindings {
                     let refs = values.iter().collect::<Vec<_>>();
-                    let type_ = binding.type_().release(&refs);
-                    let value = binding.value().release(&refs);
+                    let type_ = binding.type_().instantiate(&refs);
+                    let value = binding.value().instantiate(&refs);
                     walked = self.walks([&type_, &value]);
                     if walked.is_err() {
                         break;

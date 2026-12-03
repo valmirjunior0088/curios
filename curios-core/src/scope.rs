@@ -140,14 +140,14 @@ impl Var {
 
 // === Bound ===================================================================
 
-/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `release` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
+/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
 pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
     /// Rebuild the term, invoking the visit callback at every variable with the binder depth it sits under; a `Some(replacement)` substitutes that variable. The single intrinsic the rest of the trait is defined from — implementations must route subterms through `Visit::visit_subterm`/`visit_scope` so depth tracking, pruning, and the rewrite hook fire.
     fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
     where
         F: FnMut(usize, &Var) -> Option<Subterm>;
 
-    /// Number of outer de Bruijn binders this term depends on: `1 + max escaping bound index`, or `0` if none. A term with `reach <= depth` contains no bound index `>= depth`, so `shift`/`release` at that depth are the identity on it.
+    /// Number of outer de Bruijn binders this term depends on: `1 + max escaping bound index`, or `0` if none. A term with `reach <= depth` contains no bound index `>= depth`, so `shift`/`instantiate` at that depth are the identity on it.
     fn reach(&self) -> usize;
 
     /// Whether an elaboration metavariable occurs in this value.
@@ -182,13 +182,13 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
         })
     }
 
-    /// The opening half of the locally-nameless discipline: substitute the outermost `terms.len()` loose bound indices with `terms` (each shifted by the depth it lands under) and re-tighten the loose indices beyond them. `Scope::open` is this plus the arity check; effects depend only on indices `>= depth`, so the traversal prunes by `reach`, and a node more than one owner holds is released once per depth.
-    fn release(&self, terms: &[&Term]) -> Self {
-        self.release_by(terms.len(), |delta| terms[delta].clone())
+    /// The opening half of the locally-nameless discipline: substitute the outermost `terms.len()` loose bound indices with `terms` (each shifted by the depth it lands under) and re-tighten the loose indices beyond them. `Scope::open` is this plus the arity check; effects depend only on indices `>= depth`, so the traversal prunes by `reach`, and a node more than one owner holds is instantiated once per depth.
+    fn instantiate(&self, terms: &[&Term]) -> Self {
+        self.instantiate_by(terms.len(), |delta| terms[delta].clone())
     }
 
-    /// [`Bound::release`] of `count` terms, `term` handing out the one for each index, innermost first, where an occurrence of it is met: for a caller that holds them in another order, or makes one only where it is read, so a release costs what the released value holds rather than every term it could have named.
-    fn release_by(&self, count: usize, mut term: impl FnMut(usize) -> Term) -> Self {
+    /// [`Bound::instantiate`] of `count` terms, `term` handing out the one for each index, innermost first, where an occurrence of it is met: for a caller that holds them in another order, or makes one only where it is read, so an instantiation costs what the instantiated value holds rather than every term it could have named.
+    fn instantiate_by(&self, count: usize, mut term: impl FnMut(usize) -> Term) -> Self {
         self.traverse(&mut Visit::pruning(|depth, var| {
             var.as_bound().and_then(|index| {
                 index.checked_sub(depth).map(|delta| match delta < count {
@@ -618,7 +618,7 @@ impl<A: Arity, B: Bound> Scope<A, B> {
             terms.as_ref().len()
         );
 
-        self.body.release(terms.as_ref())
+        self.body.instantiate(terms.as_ref())
     }
 
     pub fn constant(arity: A, body: B) -> Self {
@@ -924,7 +924,7 @@ enum Memo {
     None,
     /// Keyed on input node identity. Addresses are stable for the traversal because the caller's value holds every node alive.
     ByNode(HashMap<usize, Remembered>),
-    /// [`Memo::ByNodeAndDepth`] for the nodes more than one owner holds, and nothing for the rest: `shift` and `release` run at every β step over terms a few nodes large, where a table entry per node would cost more than the walk, and a node is met twice only where two owners hold it. Lean's kernel keeps the same rule in the `replace` its substitution and lifting go through — a cache of the shared subterms, by offset.
+    /// [`Memo::ByNodeAndDepth`] for the nodes more than one owner holds, and nothing for the rest: `shift` and `instantiate` run at every β step over terms a few nodes large, where a table entry per node would cost more than the walk, and a node is met twice only where two owners hold it. Lean's kernel keeps the same rule in the `replace` its substitution and lifting go through — a cache of the shared subterms, by offset.
     SharedByNodeAndDepth(HashMap<(usize, usize), Remembered>),
     /// Keyed on input node identity *and* the binder depth, for a visit whose effect depends on the depth it runs at — `capture` is the case, where a depth-blind memo would hand a second occurrence the wrong indices.
     ByNodeAndDepth(HashMap<(usize, usize), Remembered>),
@@ -1059,13 +1059,13 @@ where
         }
     }
 
-    /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `release`. Must NOT be used for `capture` (rewrites free names) or `mentions` (must observe every node).
+    /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture` (rewrites free names) or `mentions` (must observe every node).
     fn pruning(visit: F) -> Self {
         Self {
             term_depth: 0,
             visit,
             mode: Mode::Pruning,
-            // `shift` and `release` are pure in the node and the depth, and the read `Scope::uses` rides on them latches, so a depth-keyed memo is legal. A closed subterm never reaches it — `reach` answers that one first — so it is asked only over an *open* shared term: a body under its binders that holds one node twice, which each walked once per path without it.
+            // `shift` and `instantiate` are pure in the node and the depth, and the read `Scope::uses` rides on them latches, so a depth-keyed memo is legal. A closed subterm never reaches it — `reach` answers that one first — so it is asked only over an *open* shared term: a body under its binders that holds one node twice, which each walked once per path without it.
             memo: Memo::SharedByNodeAndDepth(HashMap::new()),
             spines: HashMap::new(),
         }
@@ -1383,7 +1383,7 @@ where
         Some(remembered.for_occurrence(at))
     }
 
-    /// Whether this visit remembers the spines it rewrote: where it remembers every node it rebuilt, a capture among them, and not for [`Memo::SharedByNodeAndDepth`], whose `shift` and `release` run at every β step over terms a few nodes large.
+    /// Whether this visit remembers the spines it rewrote: where it remembers every node it rebuilt, a capture among them, and not for [`Memo::SharedByNodeAndDepth`], whose `shift` and `instantiate` run at every β step over terms a few nodes large.
     fn remembers_spines(&self) -> bool {
         matches!(self.memo, Memo::ByNode(_) | Memo::ByNodeAndDepth(_))
     }

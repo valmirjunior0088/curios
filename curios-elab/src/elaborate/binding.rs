@@ -37,8 +37,8 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
             let (type_, body) = {
                 let refs = label_terms.iter().collect::<Vec<_>>();
                 (
-                    binding.type_().release(&refs),
-                    binding.value().release(&refs),
+                    binding.type_().instantiate(&refs),
+                    binding.value().instantiate(&refs),
                 )
             };
 

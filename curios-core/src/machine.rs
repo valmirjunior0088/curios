@@ -364,9 +364,9 @@ enum Frame {
         key: Term,
         demand: Demand,
     },
-    /// A `let` run evaluating its bindings left to right; `released` holds the values already in.
+    /// A `let` run evaluating its bindings left to right; `values` holds those already in.
     LetK {
-        released: Vec<Term>,
+        values: Vec<Term>,
         current: Term,
         bindings: Vec<LetBinding>,
         next: usize,
@@ -475,9 +475,9 @@ impl Machine {
                     self.stack.push(Frame::Args(args));
                     return Ok(Step::Value(original));
                 }
-                // A `let` value the hosts would have substituted unreduced: resume with the released spelling, deferring the error to whatever demands the binding.
+                // A `let` value the hosts would have substituted unreduced: resume with the instantiated spelling, deferring the error to whatever demands the binding.
                 Frame::LetK {
-                    released,
+                    values,
                     current,
                     bindings,
                     next,
@@ -486,7 +486,7 @@ impl Machine {
                 } => {
                     let original = current.clone();
                     self.stack.push(Frame::LetK {
-                        released,
+                        values,
                         current,
                         bindings,
                         next,
@@ -921,15 +921,15 @@ impl Machine {
             },
 
             Frame::LetK {
-                mut released,
+                mut values,
                 current: _,
                 bindings,
                 next,
                 tail,
                 demand,
             } => {
-                released.push(value);
-                self.let_advance(host, released, bindings, next, tail, demand)
+                values.push(value);
+                self.let_advance(host, values, bindings, next, tail, demand)
             }
 
             Frame::Memo { key, demand } => {
@@ -1091,25 +1091,25 @@ impl Machine {
         }
     }
 
-    /// Advance a `let` run: release the next binding against the values before it and evaluate it, or open the tail over all of them.
+    /// Advance a `let` run: instantiate the next binding at the values before it and evaluate it, or open the tail over all of them.
     fn let_advance<H: ClosedHost>(
         &mut self,
         host: &mut H,
-        released: Vec<Term>,
+        values: Vec<Term>,
         bindings: Vec<LetBinding>,
         next: usize,
         tail: Scope<Many>,
         demand: Demand,
     ) -> Result<Step, ReduceError> {
-        let (mut released, mut next) = (released, next);
+        let (mut values, mut next) = (values, next);
         while next < bindings.len() {
             let current = {
-                let refs = released.iter().collect::<Vec<_>>();
-                bindings[next].value().release(&refs)
+                let refs = values.iter().collect::<Vec<_>>();
+                bindings[next].value().instantiate(&refs)
             };
             // A proof is bound as it is written, as an argument at such a binder is ([`Args`]).
             if tail.binds_proof(next) {
-                released.push(current);
+                values.push(current);
                 next += 1;
                 continue;
             }
@@ -1117,7 +1117,7 @@ impl Machine {
             self.push(
                 host,
                 Frame::LetK {
-                    released,
+                    values,
                     current: current.clone(),
                     bindings,
                     next: next + 1,
@@ -1128,7 +1128,7 @@ impl Machine {
             return Ok(Step::Eval(current, Demand::Whnf));
         }
 
-        let refs = released.iter().collect::<Vec<_>>();
+        let refs = values.iter().collect::<Vec<_>>();
         Ok(Step::Eval(tail.open(&refs), demand))
     }
 

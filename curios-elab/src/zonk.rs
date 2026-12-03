@@ -340,7 +340,7 @@ impl<'a> Zonk<'a> {
                     .collect::<Vec<_>>();
                 let spine = self.zonk_terms(&spine.iter().cloned().collect::<Vec<_>>())?;
                 let refs = spine.iter().collect::<Vec<_>>();
-                resolved.capture(&binders).release(&refs)
+                resolved.capture(&binders).instantiate(&refs)
             }
         };
 
@@ -759,7 +759,7 @@ pub fn zonk_solved_term_metas<B: Bound>(context: &Context, value: &B) -> B {
                 rewrite_active.borrow_mut().remove(id);
                 let labels = labels.iter().map(|(name, _)| name).collect::<Vec<_>>();
                 let spine = spine.iter().collect::<Vec<_>>();
-                let zonked = resolved.capture(&labels).release(&spine);
+                let zonked = resolved.capture(&labels).instantiate(&spine);
                 Some(match term.extent() {
                     Some(extent) => zonked.with_extent(extent),
                     None => zonked,

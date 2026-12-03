@@ -154,10 +154,10 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.is_rec_slot(id)
     }
 
-    /// [`Solutions::release_rec_slot`](super::Solutions::release_rec_slot), stamped.
-    pub(crate) fn release_rec_slot(&mut self, id: MetavarId) {
+    /// [`Solutions::unfold_rec_slot`](super::Solutions::unfold_rec_slot), stamped.
+    pub(crate) fn unfold_rec_slot(&mut self, id: MetavarId) {
         self.typing.caches.note_write();
-        self.underway.attempt.solutions.release_rec_slot(id);
+        self.underway.attempt.solutions.unfold_rec_slot(id);
     }
 
     /// [`Solutions::is_withheld_rec_slot`](super::Solutions::is_withheld_rec_slot).
@@ -515,7 +515,7 @@ impl<'s> Context<'s> {
             .iter()
             .zip(&keep)
             .filter(|(_, kept)| **kept)
-            .map(|(entry, _)| entry.capture(&currents).release(&birth_refs))
+            .map(|(entry, _)| entry.capture(&currents).instantiate(&birth_refs))
             .collect::<Vec<_>>();
 
         // `inner`'s type, spelled over the stand-in's binders: every birth name it mentions is one of the arguments.
@@ -538,7 +538,7 @@ impl<'s> Context<'s> {
         let result = inner_entry
             .result()
             .capture(&mentioned)
-            .release(&binder_refs);
+            .instantiate(&binder_refs);
 
         Some(Restriction {
             telescope: telescope.into(),
@@ -709,7 +709,7 @@ impl<'s> Context<'s> {
 
     /// Close a [`Context::solution_mark`] transaction, keeping whatever it left in place. Undoing is [`Context::rollback_solutions`]; a path that undoes still ends here.
     pub(crate) fn end_solutions(&mut self, mark: SolutionMark) {
-        self.underway.attempt.universe_solver.release(mark.universe);
+        self.underway.attempt.universe_solver.commit(mark.universe);
     }
 
     /// Watermark for [`Context::rollback_solutions`]: how many solutions have been committed so far. Spans both unification stores, which is why it lives here rather than on either.

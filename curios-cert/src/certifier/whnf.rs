@@ -4,7 +4,7 @@
 //!
 //! It resembles the elaborator's reducer closely, and that resemblance is the point of writing it out rather than sharing it. Reduction decides which programs convert, and conversion decides which programs typecheck; a bug shared by both checkers is a bug neither can catch. The crate boundary enforces this — `curios-elab`'s reducer is not visible from here — so the duplication cannot quietly collapse back into a call.
 //!
-//! Two things *are* shared, and both are representation rather than judgment: the binder discipline that `open`/`release` implement, and [`reduce_intrinsic`], which decides what `2 + 2` folds to. Neither can admit an ill-typed program on its own.
+//! Two things *are* shared, and both are representation rather than judgment: the binder discipline that `open`/`instantiate` implement, and [`reduce_intrinsic`], which decides what `2 + 2` folds to. Neither can admit an ill-typed program on its own.
 
 #[cfg(test)]
 mod budget_tests;
@@ -850,7 +850,7 @@ fn step_let(certifier: &mut ByValue, let_: Let) -> Result<Term, ReduceError> {
 
     for binding in let_.bindings() {
         let refs = values.iter().collect::<Vec<_>>();
-        values.push(binding.value().release(&refs));
+        values.push(binding.value().instantiate(&refs));
     }
 
     let refs = values.iter().collect::<Vec<_>>();

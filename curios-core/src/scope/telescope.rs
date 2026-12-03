@@ -472,7 +472,7 @@ impl<B: Bound> Telescope<B> {
     {
         Some(
             self.entry_type(index)?
-                .release_by(index, |delta| sub(index - 1 - delta)),
+                .instantiate_by(index, |delta| sub(index - 1 - delta)),
         )
     }
 
@@ -507,7 +507,7 @@ pub fn open_field(
 ) -> Term {
     let count = outer.len();
 
-    written.release_by(index + count, |delta| match delta.checked_sub(index) {
+    written.instantiate_by(index + count, |delta| match delta.checked_sub(index) {
         None => {
             let earlier = field
                 .beside(index - 1 - delta)
@@ -612,10 +612,10 @@ impl<'a, B: Bound> Cursor<'a, B> {
         self.opened(self.at)
     }
 
-    /// `value` opened at every argument so far. Beneath `j` one-binder scopes the nearest binder is index 0, so the release reads the arguments innermost first, off the list kept outermost first rather than off a copy of it, which would cost every argument at every entry read.
+    /// `value` opened at every argument so far. Beneath `j` one-binder scopes the nearest binder is index 0, so the instantiation reads the arguments innermost first, off the list kept outermost first rather than off a copy of it, which would cost every argument at every entry read.
     fn opened<T: Bound>(&self, value: &T) -> T {
         let count = self.args.len();
-        value.release_by(count, |delta| self.args[count - 1 - delta].clone())
+        value.instantiate_by(count, |delta| self.args[count - 1 - delta].clone())
     }
 }
 /// A walk that can step past its current binder at a fresh variable: a [`Cursor`], or two cursors in [`Lockstep`]. What a checker's "mint the binder, assume it, step past it" encapsulates, so one helper serves both shapes.

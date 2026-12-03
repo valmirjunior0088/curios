@@ -456,8 +456,8 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
             let refs = terms.iter().collect::<Vec<_>>();
             let mut groups = Vec::with_capacity(bindings.len());
             for (index, binding) in bindings.iter().enumerate() {
-                let type_ = binding.type_().release(&refs[..index]);
-                let value = binding.value().release(&refs[..index]);
+                let type_ = binding.type_().instantiate(&refs[..index]);
+                let value = binding.value().instantiate(&refs[..index]);
                 groups.push(LetGroup {
                     members: vec![LetBinding {
                         word: WordAt::default(),

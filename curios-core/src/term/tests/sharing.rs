@@ -241,7 +241,7 @@ fn the_shared_level_walk_rebuilds_each_node_at_its_substituted_levels() {
     assert!(root_operands_shared(&shared));
 }
 
-/// Every walk this crate owns, over one doubling term — sixty levels, a tree no walk per path finishes and a graph of sixty-one nodes — answers in the graph's size, and each walk that rebuilds hands back a graph. A walk the crate adds joins this table, so one a change makes per-path again stalls its row here rather than waiting for a profile to find it; the fixtures above hold each walk's own contract beside it. `shift`, `release` and the read of a binder's use run over the same sixty levels with a loose index at their base: `reach` prunes nothing of an open term, so only the node each remembers keeps them in the graph.
+/// Every walk this crate owns, over one doubling term — sixty levels, a tree no walk per path finishes and a graph of sixty-one nodes — answers in the graph's size, and each walk that rebuilds hands back a graph. A walk the crate adds joins this table, so one a change makes per-path again stalls its row here rather than waiting for a profile to find it; the fixtures above hold each walk's own contract beside it. `shift`, `instantiate` and the read of a binder's use run over the same sixty levels with a loose index at their base: `reach` prunes nothing of an open term, so only the node each remembers keeps them in the graph.
 #[test]
 fn every_walk_answers_a_doubling_term_in_its_own_size() {
     let x = Free::local(0, Some("x"));
@@ -303,8 +303,8 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         ("capture", root_operands_shared(&term.capture(&[&x]))),
         ("shift", root_operands_shared(&open.shift(1))),
         (
-            "release",
-            root_operands_shared(&open.release(&[&Term::free_var(&y)])),
+            "instantiate",
+            root_operands_shared(&open.instantiate(&[&Term::free_var(&y)])),
         ),
         (
             "a binder's use read",

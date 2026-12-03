@@ -57,7 +57,7 @@ fn a_rollback_takes_back_the_qualities_solved_since_its_mark() {
     let mark = solver.mark();
     assert!(solver.unify_qualities(after, Quality::Prop, None));
     solver.rollback(mark);
-    solver.release(mark);
+    solver.commit(mark);
 
     assert_eq!(solver.quality(before), Quality::Type);
     assert_eq!(solver.quality(after), after);
@@ -201,7 +201,7 @@ fn a_rollback_forgets_the_records_noted_since_its_mark() {
     let mark = solver.mark();
     solver.note_quality_join(written[0], written[1], None);
     solver.rollback(mark);
-    solver.release(mark);
+    solver.commit(mark);
 
     assert_eq!(solver.generalize_qualities(), Ok(2));
     assert_eq!(solver.open_quality_join(), None);

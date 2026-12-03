@@ -1147,7 +1147,7 @@ pub fn metavar_spines(term: &Term, id: MetavarId) -> Vec<MetavarSpine> {
 pub fn read_by_value(term: Term, values: &[(Free, Term)]) -> Term {
     values.iter().rev().fold(term, |term, (label, value)| {
         match term.mentions_free(label) {
-            true => term.capture(&[label]).release(&[value]),
+            true => term.capture(&[label]).instantiate(&[value]),
             false => term,
         }
     })

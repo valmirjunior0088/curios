@@ -2,7 +2,7 @@
 //!
 //! **What a report leaves out for elaboration to fill is settled by the procedure that fills it, where the reader stands.** A witness has no spelling, so a report leaves one out exactly where resolution, run where the reader stands, answers with a dictionary that converts with it, and declines the term elsewhere. The answer is resolution's own ([`resolve_witness`]), under the binders the term opens, the equations of the arms it enters, and the definitions as they elaborated: a model of it beside the printer would be a second statement held to the first by nothing. A proof has a spelling, but not always one that reads back: the procedure that proves a bound writes its proof over the bound's reduct, the definitions it opened included. So a hidden member whose type is a proposition is left out exactly where what fills an omitted one, run where the reader stands, proves it ([`Writing::filled_again`]); the proof it gives converts with the term's, a proposition being proof-irrelevant. Why is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //!
-//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is released against them. A node nothing in changed comes back as it was, so a term keeps its sharing. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
+//! **The term is walked closed**, as `curios-core`'s marking walk walks one: no scope is opened and closed again, the variables standing for the binders entered are kept, and what is asked is instantiated at them. A node nothing in changed comes back as it was, so a term keeps its sharing. A binder is entered into the context at its type, under its mark, so a `use` one joins the witness scope; an arm is entered with the equations elaboration typed it under; a local `let` is entered at its definition. A scope the walk crosses with no type for its binders leaves a question about them unanswered, and an arm whose equations it could not install leaves every witness under it as it stands.
 //!
 //! **A question leaves the elaborator as it found it**: it runs as an oracle, so nothing parks, and every solution it lands is rolled back. What it needs of an unfinished declaration and what it asks of the declarations around it are set aside by [`written`]'s callers ([`Context::reporting`]).
 
@@ -137,7 +137,7 @@ impl Writing {
                     .iter()
                     .map(|argument| (argument.plicity, &argument.term))
                     .collect::<Vec<_>>();
-                let opened = self.released(head);
+                let opened = self.instantiated(head);
                 let filled = self.filled_again(context, &members, |context| {
                     let named = as_named(context, &opened)?;
                     parameters_of(context, &named)
@@ -205,7 +205,7 @@ impl Writing {
                     .unwrap_or_default();
                 let callee = CalleeId::Function(Mention::Declaration(variant.name));
                 let (leading, payload) = marks.split_at(variant.params.len().min(marks.len()));
-                let params = self.released_all(&variant.params);
+                let params = self.instantiated_all(&variant.params);
                 let filled =
                     self.filled_again(context, &with_marks(&variant.payload, payload), |context| {
                         let declaration = context.induct_decl(&variant.name)?;
@@ -239,7 +239,7 @@ impl Writing {
                 // A literal elaboration has not rebuilt holds its fields as written, under no declared slot.
                 let filled = match literal.entries.is_empty() {
                     true => {
-                        let params = self.released_all(&literal.params);
+                        let params = self.instantiated_all(&literal.params);
                         self.filled_again(
                             context,
                             &with_marks(&literal.fields, &fields),
@@ -342,7 +342,7 @@ impl Writing {
         }
         let opened = members
             .iter()
-            .map(|(_, member)| self.released(*member))
+            .map(|(_, member)| self.instantiated(*member))
             .collect::<Vec<_>>();
 
         context.asking(|context| {
@@ -384,7 +384,7 @@ impl Writing {
         if self.unrefined > 0 || matches!(&**witness, Subterm::Metavar(_)) {
             return false;
         }
-        let opened = self.released(witness);
+        let opened = self.instantiated(witness);
         let Some(goal) = dictionary_type(context, &opened) else {
             return false;
         };
@@ -448,7 +448,7 @@ impl Writing {
         }
 
         // A method's call takes the concept's parameters, then the witness, then — where it takes the method's own in its one group — the method's.
-        let opened = self.released(dictionary);
+        let opened = self.instantiated(dictionary);
         let type_ = dictionary_type(context, &opened)?;
         let application = reduce_with(context, &type_).ok()?;
         let Subterm::StructType(StructType { params, .. }) = &*application else {
@@ -573,7 +573,7 @@ impl Writing {
             return true;
         }
         let projection = Term::from(Subterm::Proj(Proj {
-            head: self.released(dictionary),
+            head: self.instantiated(dictionary),
             field: Field::Struct(*concept, index),
         }));
         let members = arguments
@@ -599,7 +599,7 @@ impl Writing {
             Telescope::Cons(mark, type_, rest, ..) => {
                 let mark = *mark;
                 let walked = self.term(context, type_);
-                let opened = self.released(type_);
+                let opened = self.instantiated(type_);
                 let rest = context.with_frame(|context| {
                     let binder = context.fresh(rest.first_hint());
                     context.enter(&binder, &opened, mark);
@@ -633,8 +633,8 @@ impl Writing {
                 self.entered.extend(binders.iter().rev().cloned());
                 let type_ = self.term(context, binding.type_());
                 let value = self.term(context, binding.value());
-                let opened_type = self.released(binding.type_());
-                let opened_value = self.released(binding.value());
+                let opened_type = self.instantiated(binding.type_());
+                let opened_value = self.instantiated(binding.value());
                 self.entered.truncate(before);
 
                 let binder = context.fresh(tail.hint(index));
@@ -654,9 +654,9 @@ impl Writing {
     /// A recursive group: each member's type and body, and the tail, walked under the members, each standing for itself. A member names its group, which here still stands under the binders entered, so the members a question is put over are the group's as it stands there.
     fn rec(&mut self, context: &mut Context, term: &Term, block: &Rec) -> Term {
         let (group, tail) = (block.group(), block.tail());
-        let members = match &*self.released(term) {
-            Subterm::Rec(released) => released.group().members(),
-            _ => unreachable!("a recursive group released is one"),
+        let members = match &*self.instantiated(term) {
+            Subterm::Rec(instantiated) => instantiated.group().members(),
+            _ => unreachable!("a recursive group instantiated is one"),
         };
         let before = self.entered.len();
         self.entered.extend(members.iter().rev().cloned());
@@ -676,7 +676,7 @@ impl Writing {
     ) -> Term {
         let walked_head = self.term(context, head);
         let goal = self.term(context, goal);
-        let opened = self.released(head);
+        let opened = self.instantiated(head);
 
         let cases = match cases {
             Cases::Bool {
@@ -826,7 +826,7 @@ impl Writing {
                 empty_case,
                 cons_case,
             } => {
-                let element = self.released(elem);
+                let element = self.instantiated(elem);
                 let sequence = Term::intrinsic(Intrinsic::ListType(element.clone()));
                 let empty = Term::intrinsic(Intrinsic::List {
                     element: element.clone(),
@@ -953,7 +953,7 @@ impl Writing {
         else {
             return None;
         };
-        let bound = self.released(&bound);
+        let bound = self.instantiated(&bound);
 
         context
             .asking(|context| proved_there(context, &bound))
@@ -969,12 +969,12 @@ impl Writing {
         let operands = intrinsic
             .operands()
             .into_iter()
-            .map(|operand| self.released(operand))
+            .map(|operand| self.instantiated(operand))
             .collect::<Vec<_>>();
         let types = signature
             .iter()
             .map(|operand| match operand {
-                Operand::At(type_) => Some(self.released(type_)),
+                Operand::At(type_) => Some(self.instantiated(type_)),
                 Operand::IsType | Operand::Function { .. } => None,
             })
             .collect::<Vec<_>>();
@@ -1032,15 +1032,18 @@ impl Writing {
     }
 
     /// `value` as it stands under the binders entered.
-    fn released<B: Bound>(&self, value: &B) -> B {
+    fn instantiated<B: Bound>(&self, value: &B) -> B {
         let terms = self.entered.iter().rev().collect::<Vec<_>>();
 
-        value.release(&terms)
+        value.instantiate(&terms)
     }
 
     /// Each of `values` as it stands under the binders entered.
-    fn released_all(&self, values: &[Term]) -> Vec<Term> {
-        values.iter().map(|value| self.released(value)).collect()
+    fn instantiated_all(&self, values: &[Term]) -> Vec<Term> {
+        values
+            .iter()
+            .map(|value| self.instantiated(value))
+            .collect()
     }
 
     /// `opened`, a term as it stands under the binders entered, with each binder entered as a variable bound again: what stands where the walk is.
