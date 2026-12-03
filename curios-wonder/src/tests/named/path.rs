@@ -290,11 +290,9 @@ fn a_definition_is_answered_with_its_totality() {
     );
 }
 
-/// A definition whose result is `Prop` is answered as a `proposition` and one whose result is `Type` as a `type`, the word its page says, beside the `proof` of what proves one: read off the result its type ends in, the program's own and the library's alike. One whose result is a `Sort` its use decides states neither.
-///
-/// Mutation-checked: with `answered` (`curios-module/src/into_core/document.rs`) answering a type at `Prop`, the two propositions are answered as types.
+/// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page; what proves a proposition still says `proof`, which its head does not.
 #[test]
-fn a_definition_into_a_sort_is_answered_with_what_it_answers() {
+fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
     let program = "use /std/{Nat, print}\nuse /std/Bool/{Holds, True}\nlet Small(n: Nat) -> Prop => Holds(n < 3);\nlet Pair(A: Type) -> Type => {A, A};\nlet small_two: Small(2) = True/qed();\nlet either(S: Sort) -> Sort => S;\nprint(\"\")";
     let words = |path| {
         described(program, path)
@@ -306,11 +304,11 @@ fn a_definition_into_a_sort_is_answered_with_what_it_answers() {
             .collect::<Vec<_>>()
     };
 
-    assert_eq!(words("/Small"), ["proposition"]);
-    assert_eq!(words("/Pair"), ["type"]);
+    assert_eq!(words("/Small"), Vec::<String>::new());
+    assert_eq!(words("/Pair"), Vec::<String>::new());
     assert_eq!(words("/small_two"), ["proof, total"]);
     assert_eq!(words("/either"), Vec::<String>::new());
-    assert_eq!(words("/std/Cli/WellFormed"), ["proposition"]);
+    assert_eq!(words("/std/Cli/WellFormed"), Vec::<String>::new());
 }
 
 /// A path that names nothing in scope answers nothing.

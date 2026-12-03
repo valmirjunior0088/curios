@@ -705,12 +705,11 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
             "└─ [declaration] facts.crs:28:5\n",
         )
     );
-    // A type its author wrote says that it is one, and states no totality: one that does not terminate is refused where it is written, so the word would say nothing.
+    // A type its author wrote states nothing beside its line: the sort its line ends in says it is a type, and one that does not terminate is refused where it is written, so a totality would say nothing.
     assert_eq!(
         named("/Sizes"),
         concat!(
             "/Sizes\n",
-            "│  type\n",
             "├─ --- A pair of sizes.\n",
             "│  let Sizes: Type\n",
             "└─ [declaration] facts.crs:38:5\n",
@@ -810,12 +809,10 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         )
     );
 
-    // A type the library's author wrote states none either, and one that ends in `Prop` says that it is a proposition.
+    // A type the library's author wrote states nothing either: one that ends in `Prop` says on its line that it is a proposition.
     let valid = named("/std/Char/Valid");
     assert!(
-        valid.starts_with(
-            "/std/Char/Valid\n│  proposition\n├─ --- That `code` is a Unicode scalar value"
-        ),
+        valid.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
         "{valid}"
     );
 
@@ -826,7 +823,7 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         "let n: /std/Nat = 1;\n/std/print(\"\")\n",
     ));
     assert!(
-        placed.starts_with("/std/Nat\n│  intrinsic, type\n│  witnesses: "),
+        placed.starts_with("/std/Nat\n│  intrinsic\n│  witnesses: "),
         "{placed}"
     );
     assert!(
@@ -834,16 +831,14 @@ fn what_the_compiler_provides_is_answered_on_the_path_asked() {
         "{placed}"
     );
 
-    // A type the library's author wrote states no totality at a place that mentions it either, answered off the unit in scope that declares it.
+    // A type the library's author wrote states nothing at a place that mentions it either, answered off the unit in scope that declares it.
     let mentioned = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:39"],
         "let kept(code: /std/Nat, p: /std/Char/Valid(code)) -> /std/Char/Valid(code) => p;\n/std/print(\"\")\n",
     ));
     assert!(
-        mentioned.starts_with(
-            "/std/Char/Valid\n│  proposition\n├─ --- That `code` is a Unicode scalar value"
-        ),
+        mentioned.starts_with("/std/Char/Valid\n├─ --- That `code` is a Unicode scalar value"),
         "{mentioned}"
     );
 }

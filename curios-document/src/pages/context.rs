@@ -7,8 +7,7 @@
 use {
     super::{Bundle, Paragraph, Span, paragraphs, spans, texts},
     crate::{
-        Answers, Cut, Declaration, Entry, Kind, Marked, Member, ModuleDocumentation, Signature,
-        Totality,
+        Cut, Declaration, Entry, Kind, Marked, Member, ModuleDocumentation, Signature, Totality,
     },
     askama::Template,
     curios_common::{Class, Keyword, Qualifier},
@@ -135,7 +134,7 @@ struct MemberBlock {
 /// A fact of a declaration its source does not show, or shows in one word easily passed over: the word a report says it in, how its pill is drawn, and what it means.
 struct Fact {
     word: String,
-    /// `plain` for a straight outline, `squared` for the one that says what a thing is, nothing for a dashed one.
+    /// `squared` for what a thing is where its line does not say it, `plain` for a straight outline, nothing for a dashed one.
     drawing: &'static str,
     meaning: &'static str,
 }
@@ -161,6 +160,8 @@ enum Segment {
         class: &'static str,
         text: String,
         href: Option<String>,
+        /// What the word means, said on it where no page of it is linked to: a sort's ([`sort_meaning`]).
+        title: Option<&'static str>,
     },
     Declared(String),
 }
@@ -524,6 +525,7 @@ fn lone(
         class: keyword.class().name(),
         text: keyword.spelling().to_string(),
         href: None,
+        title: None,
     };
 
     Cluster {
@@ -649,14 +651,6 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
             "the compiler provides it: no source a consumer can read declares it",
         )
     });
-    let answers = declaration.answers.map(|answers| match answers {
-        Answers::Proposition => fact(
-            answers.word(),
-            "squared",
-            "its result is a proposition: it states a fact, which a proof of it proves",
-        ),
-        Answers::Type => fact(answers.word(), "squared", "its result is a type"),
-    });
     let proof = declaration.proof.then(|| {
         fact(
             "proof",
@@ -678,10 +672,22 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
         ),
     });
 
-    [representation, adopted, answers, proof, total]
+    [representation, adopted, proof, total]
         .into_iter()
         .flatten()
         .collect()
+}
+
+/// What a sort word means, said on the word, which names no declaration a page could link to.
+fn sort_meaning(word: &str) -> Option<&'static str> {
+    match word {
+        "Type" => Some("the sort of types whose values a program computes with"),
+        "Prop" => Some(
+            "the sort of propositions: any two proofs of one are equal, so a proof is erased and only that it exists matters",
+        ),
+        "Sort" => Some("a sort the caller decides, Type or Prop, by what it hands"),
+        _ => None,
+    }
 }
 
 /// The signature cut at its marks: a mark within the unit is a link, one outside it a name, and the text between them is words, of which the keywords are set apart.
@@ -694,6 +700,9 @@ fn segments(bundle: &Bundle<'_>, depth: usize, signature: &Signature) -> Vec<Seg
         segments.push(match &mark.marked {
             Marked::Word(class) => Segment::Marked {
                 class: class.name(),
+                title: (*class == Class::Sort)
+                    .then(|| sort_meaning(&text))
+                    .flatten(),
                 text,
                 href: None,
             },
@@ -706,6 +715,7 @@ fn segments(bundle: &Bundle<'_>, depth: usize, signature: &Signature) -> Vec<Seg
                 class: class.map_or("name", Class::name),
                 text,
                 href: within.then(|| bundle.href(depth, referent)).flatten(),
+                title: None,
             },
         });
         at = mark.end;

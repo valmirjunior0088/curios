@@ -9,11 +9,15 @@
                     {%- if text.ends_with(' ') -%}
                         <wbr>
                     {%- endif -%}
-                {%- when Segment::Marked { class, text, href } -%}
+                {%- when Segment::Marked { class, text, href, title } -%}
                     {%- if let Some(href) = href -%}
                         <a class="{{ class }}" href="{{ href }}">{{ text }}</a>
                     {%- else -%}
-                        <span class="{{ class }}">{{ text }}</span>
+                        {%- if let Some(title) = title -%}
+                            <span class="{{ class }}" title="{{ title }}">{{ text }}</span>
+                        {%- else -%}
+                            <span class="{{ class }}">{{ text }}</span>
+                        {%- endif -%}
                     {%- endif -%}
                 {%- when Segment::Declared(name) -%}
                     <b class="declared">{{ name }}</b>

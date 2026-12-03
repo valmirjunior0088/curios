@@ -2,7 +2,7 @@
 
 use {
     curios_common::{Class, Qualifier, Source, test_support::*},
-    curios_document::{Answers, Entry, Kind, Marked, Signature, Totality},
+    curios_document::{Entry, Kind, Marked, Signature, Totality},
     curios_elab::DEFAULT_BUDGET,
     curios_module::{Overlay, SYNTAX},
     curios_package::{Governing, order},
@@ -57,23 +57,12 @@ fn the_standard_library_documents_from_the_archive() {
     assert_eq!(checked("try_get"), Some((false, Some(Totality::Total))));
     assert_eq!(checked("of_insert"), Some((true, Some(Totality::Total))));
 
-    // A definition says what it is: a function or a value its totality, a proof that it is one, and one whose result is a sort which sort, or the word of the root that provides it.
-    let answering = |module: &str, name: &str| {
-        documentation
-            .modules
-            .iter()
-            .find(|page| page.path.join() == module)
-            .and_then(|page| {
-                page.declarations()
-                    .find(|declaration| declaration.name == name)
-            })
-            .and_then(|declaration| declaration.answers)
+    // A definition says what it is: a function or a value by its totality, a proof by the word, what the compiler provides by the word of the root that provides it, and one whose result is a sort by that sort, the last word of its signature, which no pill says again.
+    let ends_on_a_sort = |signature: &Signature| {
+        signature.marks.last().is_some_and(|mark| {
+            mark.marked == Marked::Word(Class::Sort) && mark.end == signature.text.trim_end().len()
+        })
     };
-    assert_eq!(
-        answering("/std/Cli", "WellFormed"),
-        Some(Answers::Proposition)
-    );
-    assert_eq!(answering("/std/Parse", "Parse"), Some(Answers::Type));
     let silent = documentation
         .modules
         .iter()
@@ -83,8 +72,8 @@ fn the_standard_library_documents_from_the_archive() {
                 .filter(|declaration| {
                     !declaration.proof
                         && declaration.totality.is_none()
-                        && declaration.answers.is_none()
                         && declaration.chip.is_none()
+                        && !ends_on_a_sort(&declaration.signature)
                 })
                 .map(|declaration| format!("{}/{}", page.path.join(), declaration.name))
         })

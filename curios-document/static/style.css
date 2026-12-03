@@ -264,6 +264,10 @@ h2 .tally {
 .signature :is(.boolean, .sort) {
   color: var(--amber-bright);
 }
+/* A sort names no declaration a link could reach, so it says what it is on the word itself. */
+.signature .sort[title] {
+  cursor: help;
+}
 .signature :is(.type, .concept) {
   color: var(--ink);
 }
@@ -354,7 +358,7 @@ h2 .tally {
   margin-left: 0;
   color: var(--amber);
 }
-.ways .arrow {
+.ways .arrow:not(:first-child) {
   margin-left: 8px;
 }
 

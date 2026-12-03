@@ -20,7 +20,6 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         opaque: false,
         derived: false,
         proof: false,
-        answers: None,
         totality: None,
         named: home.with(name),
         chip: None,
@@ -98,7 +97,9 @@ fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
     let marked = segments
         .iter()
         .filter_map(|segment| match segment {
-            Segment::Marked { class, text, href } => Some((*class, text.as_str(), href.is_some())),
+            Segment::Marked {
+                class, text, href, ..
+            } => Some((*class, text.as_str(), href.is_some())),
             Segment::Text(_) | Segment::Declared(_) => None,
         })
         .collect::<Vec<_>>();
@@ -111,6 +112,46 @@ fn a_signature_is_cut_at_its_marks_each_painted_by_its_class() {
             ("type", "Colour", true),
             ("type", "Nat", false)
         ]
+    );
+}
+
+/// A sort names no declaration a page could link to, so its word says what it is: `Prop` and `Type` each carry their own meaning, and a word of another class carries none.
+#[test]
+fn a_sort_word_says_what_it_is() {
+    let record = record();
+    let bundle = Bundle::new(&record);
+    let signature = Signature {
+        text: "let Both(p: Prop) -> Type".to_string(),
+        marks: vec![
+            mark(0, 3, Marked::Word(Class::Keyword)),
+            mark(12, 16, Marked::Word(Class::Sort)),
+            mark(21, 25, Marked::Word(Class::Sort)),
+        ],
+    };
+
+    let titled = segments(&bundle, 0, &signature)
+        .into_iter()
+        .filter_map(|segment| match segment {
+            Segment::Marked { text, title, .. } => Some((text, title)),
+            Segment::Text(_) | Segment::Declared(_) => None,
+        })
+        .collect::<Vec<_>>();
+
+    assert_eq!(titled.len(), 3, "{titled:?}");
+    assert_eq!(titled[0], ("let".to_string(), None));
+    assert_eq!(titled[1].0, "Prop");
+    assert!(
+        titled[1]
+            .1
+            .is_some_and(|title| title.starts_with("the sort of propositions")),
+        "{titled:?}"
+    );
+    assert_eq!(titled[2].0, "Type");
+    assert!(
+        titled[2]
+            .1
+            .is_some_and(|title| title.starts_with("the sort of types")),
+        "{titled:?}"
     );
 }
 
@@ -225,18 +266,8 @@ fn a_declaration_states_what_its_source_does_not_show() {
         }),
         [fact("proof", "squared"), fact("total", "plain")]
     );
-    for (answers, word) in [
-        (Answers::Proposition, "proposition"),
-        (Answers::Type, "type"),
-    ] {
-        assert_eq!(
-            stated(&Declaration {
-                answers: Some(answers),
-                ..of(Kind::Definition, false)
-            }),
-            [fact(word, "squared")]
-        );
-    }
+    // A definition whose result is a sort says so in its signature's last word, so no pill says it again.
+    assert!(stated(&of(Kind::Definition, false)).is_empty());
     assert_eq!(
         stated(&Declaration {
             totality: Some(Totality::Partial),
