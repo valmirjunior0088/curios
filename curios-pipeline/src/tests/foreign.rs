@@ -137,7 +137,7 @@ fn a_report_spells_a_row_as_its_declaration_is_reached() {
         &[
             (
                 "lib.crs",
-                "mod inner;\n\nuse /std/{Eq, Io, Nat}\n\nlet deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\nlet p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
+                "mod inner\n\nuse /std/{Eq, Io, Nat}\n\nlet deep(n: Nat) -> Io(Nat) => Io/pure(n);\n\nlet p: Eq()(inner/deep(1), deep(1)) = Eq/refl();\n",
             ),
             ("inner.crs", "pub foreign deep(Nat) -> Nat;\n"),
         ],

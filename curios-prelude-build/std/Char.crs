@@ -1,25 +1,25 @@
-mod tests;
+mod tests
 
 --- That a code point is a Unicode scalar value, which is what `Char` carries, and deciding it where no guard has.
-pub mod Valid;
+pub mod Valid
 pub use Valid/{let Valid}
 
 --- The tables of the Unicode Character Database the toolchain pins, as `/sys/unicode` holds them: the searches that answer a character's class, its case mapping, its decomposition and the composite of a pair from one.
-mod unicode;
+mod unicode
 
 -- The Hangul syllables' decomposition and composition, by arithmetic over their jamo.
-mod hangul;
+mod hangul
 
 --- A character's `Grapheme_Cluster_Break` class (UAX #29).
-pub mod GraphemeBreak;
+pub mod GraphemeBreak
 pub use GraphemeBreak/{let GraphemeBreak}
 
 --- A character's `Indic_Conjunct_Break` class.
-pub mod IndicConjunctBreak;
+pub mod IndicConjunctBreak
 pub use IndicConjunctBreak/{let IndicConjunctBreak}
 
 --- A character's `East_Asian_Width` class (UAX #11).
-pub mod EastAsianWidth;
+pub mod EastAsianWidth
 pub use EastAsianWidth/{let EastAsianWidth}
 
 use /std/{Nat, Byte, Bool, Bytes, Option, Ordering, Eq, Str, Show, Spell, Fmt, prove}

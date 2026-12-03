@@ -7,14 +7,14 @@ fn private_use_does_not_expose_qualifier() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
-            pub mod Bar
+        pub mod Foo {
+            pub mod Bar {
                 pub let f : Type = Type;
-            end
-        end
-        pub mod MyMod
+            }
+        }
+        pub mod MyMod {
             use /Foo/{Bar}
-        end
+        }
         MyMod/Bar/f
     "#
         )
@@ -25,9 +25,9 @@ fn private_use_does_not_expose_qualifier() {
 #[test]
 fn imports_binding_by_path() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{x}
         x
     "#);
@@ -38,9 +38,9 @@ fn rejects_use_of_private_binding() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
+        pub mod Foo {
             let x : Type = Type;
-        end
+        }
         use /Foo/{x}
         x
     "#
@@ -52,12 +52,12 @@ fn rejects_use_of_private_binding() {
 #[test]
 fn pub_use_re_exports_binding() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             pub use /Foo/{x}
-        end
+        }
         use /Bar/{x}
         x
     "#);
@@ -66,12 +66,12 @@ fn pub_use_re_exports_binding() {
 #[test]
 fn pub_use_binding_aliases_to_canonical_path() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             pub use /Foo/{x}
-        end
+        }
         Bar/x
     "#);
 }
@@ -81,9 +81,9 @@ fn rejects_use_followed_by_local_let_of_same_name() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{x}
         let x : Type = Type;
         x
@@ -98,12 +98,12 @@ fn rejects_two_imports_of_same_name() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{x}
         use /Bar/{x}
         x
@@ -116,14 +116,14 @@ fn rejects_two_imports_of_same_name() {
 #[test]
 fn relative_use_imports_binding() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             use /{Foo}
             use Foo/{x}
             pub let y : Type = x;
-        end
+        }
         Bar/y
     "#);
 }
@@ -133,9 +133,9 @@ fn rejects_use_of_unknown_item() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{nope}
         Type
     "#
@@ -161,9 +161,9 @@ fn underline(report: &str) -> String {
 fn an_unknown_group_member_is_located_at_the_member() {
     let report = run_err_report(
         r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{nonesuch}
         Type
     "#,
@@ -178,9 +178,9 @@ fn an_unknown_group_member_is_located_at_the_member() {
 fn an_unknown_group_path_is_located_at_the_path() {
     let report = run_err_report(
         r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Nonesuch/{x}
         Type
     "#,
@@ -194,18 +194,18 @@ fn an_unknown_group_path_is_located_at_the_path() {
 #[test]
 fn brace_group_imports_all_labels() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
             pub let y : Type = Type;
-        end
+        }
         use /Foo/{x, y}
         x
     "#);
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
             pub let y : Type = Type;
-        end
+        }
         use /Foo/{x, y}
         y
     "#);
@@ -216,10 +216,10 @@ fn glob_imports_all_public_bindings() {
     assert_eq!(
         lowered(
             r#"
-            pub mod Foo
+            pub mod Foo {
                 pub let x : Type = Type;
                 pub let y : Type = Type;
-            end
+            }
             use /Foo/*
             x
         "#
@@ -238,11 +238,11 @@ fn glob_imports_all_public_bindings() {
 #[test]
 fn glob_imports_child_modules_as_qualifiers() {
     run(r#"
-        pub mod Foo
-            pub mod Bar
+        pub mod Foo {
+            pub mod Bar {
                 pub let f : Type = Type;
-            end
-        end
+            }
+        }
         use /Foo/*
         Bar/f
     "#);
@@ -253,14 +253,14 @@ fn glob_imports_child_modules_as_qualifiers() {
 fn an_unresolved_qualifier_names_the_modules_it_could_mean() {
     let report = run_err(
         r#"
-        pub mod Owner
-            pub mod Worker
+        pub mod Owner {
+            pub mod Worker {
                 pub let secret : Type = Type;
-            end
-            pub mod Other
+            }
+            pub mod Other {
                 pub let peek : Type = Worker/secret;
-            end
-        end
+            }
+        }
         ()
     "#,
     );
@@ -277,11 +277,11 @@ fn an_unresolved_qualifier_names_the_modules_it_could_mean() {
 fn an_unresolved_struct_name_names_the_binding_it_could_mean() {
     let report = run_err(
         r#"
-        pub mod Shapes
+        pub mod Shapes {
             pub struct Point: pub Type {
                 x: Type,
             }
-        end
+        }
         let p = Point { x = Type };
         ()
     "#,
@@ -299,11 +299,11 @@ fn glob_skips_private_child_modules() {
     assert!(
         run_err(
             r#"
-        pub mod Foo
-            mod Bar
+        pub mod Foo {
+            mod Bar {
                 pub let f : Type = Type;
-            end
-        end
+            }
+        }
         use /Foo/*
         Bar/f
     "#
@@ -315,9 +315,9 @@ fn glob_skips_private_child_modules() {
 #[test]
 fn relative_use_glob_imports_from_qualifier() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use Foo/*
         x
     "#);
@@ -326,15 +326,15 @@ fn relative_use_glob_imports_from_qualifier() {
 #[test]
 fn pub_use_glob_re_exports_all_public_labels() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-            pub mod Bar
+            pub mod Bar {
                 pub let f : Type = Type;
-            end
-        end
-        pub mod Mine
+            }
+        }
+        pub mod Mine {
             pub use /Foo/*
-        end
+        }
         use /Mine/{Bar}
         use /Mine/{x}
         Bar/f
@@ -347,17 +347,17 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
     //
     // Scope is point-of-use, per body: `before` was written above every import and sees none; `after` sees the module import but not the binding import below it; the tail sees both; and `Outer/M/inner`, inside its own body, sees what that body imported and nothing the root did.
     let src = r#"
-        pub mod Outer
-            pub mod M
+        pub mod Outer {
+            pub mod M {
                 use /Outer/{N}
                 pub let f: Type = Type;
                 pub let g: Type = Type;
                 pub let inner: Type = N/h;
-            end
-            pub mod N
+            }
+            pub mod N {
                 pub let h: Type = Type;
-            end
-        end
+            }
+        }
         let before: Type = Type;
         use Outer/{M, N}
         let after: Type = Type;
@@ -424,5 +424,5 @@ fn imports_record_each_binding_under_the_spelling_it_resolves_by() {
 // Without a prelude in scope nothing claims `/std`, so the user's own `mod std` is an ordinary, unreserved entry-rooted module, not a collision.
 #[test]
 fn user_own_mod_std_without_prelude_is_not_a_collision() {
-    run("mod std\n    pub let x : Type = Type;\nend\nuse std/{x}\nx");
+    run("mod std {\n    pub let x : Type = Type;\n}\nuse std/{x}\nx");
 }

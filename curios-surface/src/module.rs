@@ -30,7 +30,7 @@ impl PartialEq for Doc {
     }
 }
 
-/// A `mod` declaration: `module` is `Some` for an inline body (`mod m … end`) and `None` for the file-backed form (`mod m;`), whose body module discovery loads through the active `RootSource` (`curios-module`). The span locates a failed load at the declaration that requested it; like `Term`'s, it is excluded from `PartialEq`. The documentation comment above a `mod` documents the module it declares, which is the one place a module's prose lives.
+/// A `mod` declaration: `module` is `Some` for an inline body (`mod m { … }`) and `None` for the file-backed form (`mod m`), whose body module discovery loads through the active `RootSource` (`curios-module`). The span locates a failed load at the declaration that requested it; like `Term`'s, it is excluded from `PartialEq`. The documentation comment above a `mod` documents the module it declares, which is the one place a module's prose lives.
 #[derive(Debug, Clone)]
 pub struct TopMod {
     pub doc: Option<Doc>,

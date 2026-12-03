@@ -51,7 +51,7 @@ fn a_unit_compiled_after_the_package_std_is_judged_again_over_the_archived_std()
     let project = |name: &str, under: Option<&str>| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
-        write(&root, "std/lib.crs", "pub mod Nat;\n\npub mod Bool;\n");
+        write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
         write(
             &root,
             "std/Nat.crs",
@@ -135,7 +135,7 @@ fn a_verdict_filed_over_the_package_std_is_not_taken_over_the_archived_std() {
     let project = |name: &str, under: Option<&str>| {
         let root = temporary(name);
         write(&root, "std/curios.toml", &beside("std", None));
-        write(&root, "std/lib.crs", "pub mod Nat;\n\npub mod Bool;\n");
+        write(&root, "std/lib.crs", "pub mod Nat\n\npub mod Bool\n");
         write(
             &root,
             "std/Nat.crs",

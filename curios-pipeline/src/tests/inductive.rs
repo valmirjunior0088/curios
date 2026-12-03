@@ -99,11 +99,11 @@ fn non_pub_inductive_constructors_are_usable_in_the_declaring_module() {
 fn non_pub_inductive_constructors_stay_private_across_modules() {
     // The same inductive declared inside a submodule is not reachable from the parent: the inductive's own visibility still gates the outside.
     let source = r#"
-        pub mod m
+        pub mod m {
             induct Secret : Type
             | hide(/std/Nat)
             end
-        end
+        }
         m/Secret/hide(7)
     "#;
 

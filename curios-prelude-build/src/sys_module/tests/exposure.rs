@@ -28,7 +28,7 @@ fn a_private_signature_may_name_a_closed_roots_name_no_export_shows() {
 #[test]
 fn a_closed_roots_name_shown_publicly_may_stand_in_any_signature() {
     lower_with_prelude(
-        "pub mod M\n    pub let checked(p: /std/Bool/True) -> Type => Type;\nend\nType",
+        "pub mod M {\n    pub let checked(p: /std/Bool/True) -> Type => Type;\n}\nType",
     )
     .unwrap();
 }
@@ -37,7 +37,7 @@ fn a_closed_roots_name_shown_publicly_may_stand_in_any_signature() {
 #[test]
 fn a_constructor_of_a_type_shown_publicly_may_stand_in_any_signature() {
     lower_with_prelude(
-        "pub mod M\n    pub let checked(p: /std/Bool/True/qed()) -> Type => Type;\nend\nType",
+        "pub mod M {\n    pub let checked(p: /std/Bool/True/qed()) -> Type => Type;\n}\nType",
     )
     .unwrap();
 }

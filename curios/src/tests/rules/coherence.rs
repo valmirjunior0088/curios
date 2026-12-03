@@ -34,7 +34,7 @@ fn duplicate_witness_is_an_error() {
 fn duplicate_witness_reports_its_declaring_module() {
     control(
         r#"
-        mod M
+        mod M {
             pub concept C(A : Type) : pub Type {
                 f(A) -> A
             }
@@ -44,7 +44,7 @@ fn duplicate_witness_reports_its_declaring_module() {
             satisfy C(T) {
                 f(x) => x
             }
-        end
+        }
         /std/Io/pure(())
         "#,
         b"",
@@ -62,7 +62,7 @@ fn duplicate_witness_reports_its_declaring_module() {
 fn a_duplicate_across_two_modules_names_both() {
     control(
         r#"
-        mod A
+        mod A {
             pub induct T : pub Type
             | t()
             end
@@ -72,10 +72,10 @@ fn a_duplicate_across_two_modules_names_both() {
             satisfy C(T) {
                 f(x) => x
             }
-        end
-        mod B
+        }
+        mod B {
             use /A/{T, C}
-        end
+        }
         /std/Io/pure(())
         "#,
         b"",

@@ -1,6 +1,6 @@
-mod tests;
+mod tests
 
-mod parse;
+mod parse
 pub use parse/{decode, unescape}
 
 use /std/{Str, Char, Bool, List, Option, Spell, Show, Fmt}

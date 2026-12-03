@@ -13,8 +13,8 @@ fn an_entry_declares_what_its_mod_chain_reaches() {
     let root = tree(
         "entry-declares",
         &[
-            ("serve.crs", "mod helper;\n/std/print(\"\")\n"),
-            ("helper.crs", "mod deep;\n"),
+            ("serve.crs", "mod helper\n/std/print(\"\")\n"),
+            ("helper.crs", "mod deep\n"),
             ("helper/deep.crs", ""),
             ("stray.crs", ""),
         ],
@@ -38,11 +38,11 @@ fn the_declared_files_are_what_the_mod_chains_reach() {
     let root = tree(
         "declared-files",
         &[
-            ("lib.crs", "pub mod parse;\n"),
-            ("parse.crs", "pub mod lexer;\n"),
+            ("lib.crs", "pub mod parse\n"),
+            ("parse.crs", "pub mod lexer\n"),
             ("parse/lexer.crs", ""),
             ("stray.crs", ""),
-            ("serve.crs", "mod helper;\n/std/print(\"\")\n"),
+            ("serve.crs", "mod helper\n/std/print(\"\")\n"),
             ("helper.crs", ""),
         ],
     );
@@ -120,9 +120,9 @@ fn a_module_is_declared_when_a_mod_chain_from_the_header_reaches_it() {
         &[
             (
                 "lib.crs",
-                "pub mod parse;\n\npub mod inline\n    pub mod deep;\nend\n",
+                "pub mod parse\n\npub mod inline {\n    pub mod deep\n}\n",
             ),
-            ("parse.crs", "pub mod lexer;\n"),
+            ("parse.crs", "pub mod lexer\n"),
             ("parse/lexer.crs", ""),
             ("inline/deep.crs", ""),
             ("stray.crs", ""),
@@ -158,7 +158,7 @@ fn a_module_is_declared_when_a_mod_chain_from_the_header_reaches_it() {
 #[test]
 fn an_unsaved_mod_declares_its_module_through_the_overlay() {
     let root = tree("declares-overlay", &[("lib.crs", ""), ("fresh.crs", "")]);
-    let overlay = Overlay::of([(root.join("lib.crs"), "pub mod fresh;\n".to_string())]);
+    let overlay = Overlay::of([(root.join("lib.crs"), "pub mod fresh\n".to_string())]);
     let source = RootSource::mounted(
         "json",
         RootKind::Ordinary,
@@ -192,7 +192,7 @@ fn header_read(source: &RootSource) -> Arc<Source> {
 fn an_unchanged_file_is_parsed_once_per_thread() {
     let root = tree(
         "memo-unchanged",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let qualifier = Qualifier::from(["json"]);
 
@@ -211,22 +211,19 @@ fn an_unchanged_file_is_parsed_once_per_thread() {
 fn a_changed_file_is_parsed_again() {
     let root = tree(
         "memo-changed",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let qualifier = Qualifier::from(["json"]);
 
     let before = json(&root);
     before.load(&qualifier).unwrap();
 
-    fs::write(root.join("lib.crs"), "pub mod parse;\npub mod more;\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod parse\npub mod more\n").unwrap();
     let after = json(&root);
     let module = after.load(&qualifier).unwrap();
 
     assert!(!Arc::ptr_eq(&header_read(&before), &header_read(&after)));
-    assert_eq!(
-        header_read(&after).text(),
-        "pub mod parse;\npub mod more;\n"
-    );
+    assert_eq!(header_read(&after).text(), "pub mod parse\npub mod more\n");
     assert_eq!(module.items.len(), 2, "and the new text is what was parsed");
 }
 
@@ -235,14 +232,14 @@ fn a_changed_file_is_parsed_again() {
 fn an_overlay_holding_the_disks_text_shares_the_disks_parse() {
     let root = tree(
         "memo-overlay",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let qualifier = Qualifier::from(["json"]);
 
     let disk = json(&root);
     disk.load(&qualifier).unwrap();
 
-    let overlay = Overlay::of([(root.join("lib.crs"), "pub mod parse;\n".to_string())]);
+    let overlay = Overlay::of([(root.join("lib.crs"), "pub mod parse\n".to_string())]);
     let held = json(&root).with_overlay(overlay);
     held.load(&qualifier).unwrap();
 
@@ -254,14 +251,14 @@ fn an_overlay_holding_the_disks_text_shares_the_disks_parse() {
 fn a_parse_failure_is_reported_and_leaves_the_last_good_parse_in_place() {
     let root = tree(
         "memo-failure",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let qualifier = Qualifier::from(["json"]);
 
     let good = json(&root);
     good.load(&qualifier).unwrap();
 
-    fs::write(root.join("lib.crs"), "pub mod parse;\n%%%\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod parse\n%%%\n").unwrap();
     let broken = json(&root);
     assert!(matches!(
         broken.load(&qualifier),
@@ -272,7 +269,7 @@ fn a_parse_failure_is_reported_and_leaves_the_last_good_parse_in_place() {
         "nothing is recorded for a read that did not parse"
     );
 
-    fs::write(root.join("lib.crs"), "pub mod parse;\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod parse\n").unwrap();
     let restored = json(&root);
     restored.load(&qualifier).unwrap();
 
@@ -287,7 +284,7 @@ fn a_parse_failure_is_reported_and_leaves_the_last_good_parse_in_place() {
 fn a_package_names_each_file_it_reads_by_its_path_below_its_root() {
     let root = tree(
         "names-library",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let source = json(&root).reading_for(PackageRoot::new("json", root.to_path_buf()));
     source.load(&Qualifier::from(["json"])).unwrap();
@@ -311,7 +308,7 @@ fn an_entry_opened_for_its_package_is_named_with_what_it_reads() {
     let root = tree(
         "names-entry",
         &[
-            ("src/main.crs", "mod util;\n/std/print(\"\")\n"),
+            ("src/main.crs", "mod util\n/std/print(\"\")\n"),
             ("src/util.crs", ""),
         ],
     );
@@ -360,7 +357,7 @@ fn a_file_read_loose_and_then_for_a_package_is_a_source_of_its_own() {
 fn a_text_read_is_the_source_its_parse_lies_in() {
     let root = tree(
         "memo-read",
-        &[("lib.crs", "pub mod parse;\n"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse\n"), ("parse.crs", "")],
     );
     let qualifier = Qualifier::from(["json"]);
 
@@ -372,10 +369,10 @@ fn a_text_read_is_the_source_its_parse_lies_in() {
     first.load(&qualifier).unwrap();
     assert!(Arc::ptr_eq(&read, &header_read(&first)));
 
-    fs::write(root.join("lib.crs"), "pub mod parse;\n\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod parse\n\n").unwrap();
     json(&root).read(&qualifier).unwrap();
 
-    fs::write(root.join("lib.crs"), "pub mod parse;\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod parse\n").unwrap();
     let restored = json(&root);
     restored.load(&qualifier).unwrap();
     assert!(

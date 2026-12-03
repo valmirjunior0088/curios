@@ -1,5 +1,5 @@
 --- A URL's scheme, `http` or `https`, and the port it implies.
-pub mod Scheme;
+pub mod Scheme
 pub use Scheme/{let Scheme}
 
 use /std/{Bytes, Byte, Char, Str, Nat, Bool, List, Option, Result, Parse, Spell, Fmt}

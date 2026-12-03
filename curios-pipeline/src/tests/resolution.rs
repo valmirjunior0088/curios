@@ -172,12 +172,12 @@ fn a_private_member_is_said_to_be_private_to_its_module() {
         r#"
         use /std/{Nat}
 
-        mod Inner
+        mod Inner {
             use /std/{Nat}
 
             let hidden: Nat = 1;
             pub let shown: Nat = 2;
-        end
+        }
 
         let a: Nat = Inner/hidden;
 

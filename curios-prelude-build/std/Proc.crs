@@ -1,9 +1,9 @@
 --- How a child ended: with an exit code, or by a signal.
-pub mod Exit;
+pub mod Exit
 pub use Exit/{let Exit}
 
 --- A child this process started: starting it, the pipes to its streams, waiting for it, and ending it.
-pub mod Child;
+pub mod Child
 pub use Child/{let Child}
 
 use /std/{Byte, Bytes, Str, List, Option, Path, Try, Io}

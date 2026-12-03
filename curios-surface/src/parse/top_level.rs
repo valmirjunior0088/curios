@@ -451,15 +451,18 @@ pub fn parse_top_mod<'a>(doc: Option<Doc>, vis_pub: bool, start: Mark) -> impl P
                 // Named for nothing: a module declares a scope rather than a binding, and a broken item inside its body is the module's, not the binding the body's item named.
                 tagging(
                     None,
-                    many0(|| spanned(parse_top_item))
-                        .and_drop(parse_keyword(Keyword::End))
-                        .map(|items| {
-                            let (spans, items) = items.into_iter().unzip();
+                    parse_literal("{").and_keep(commit(
+                        many0(|| spanned(parse_top_item))
+                            .and_drop(parse_literal("}"))
+                            .map(|items| {
+                                let (spans, items) = items.into_iter().unzip();
 
-                            Some(Module { items, spans })
-                        }),
+                                Some(Module { items, spans })
+                            }),
+                    )),
                 )
-                .or(parse_literal(";").map(|()| None))
+                // A module whose body is a file ends at its name.
+                .or(pure(None))
                 // The span reaches back to the mark the dispatch took before `pub`, since the head it covers was consumed there.
                 .and(mark)
                 .map(move |(module, end)| {

@@ -1,9 +1,9 @@
 --- A field's name: a token.
-pub mod Name;
+pub mod Name
 pub use Name/{let Name}
 
 --- A field's value: octets, none of them a control octet but the tab.
-pub mod Value;
+pub mod Value
 pub use Value/{let Value}
 
 use /std/{Str, Bytes, Byte, Nat, Bool, List, Option, Spell}

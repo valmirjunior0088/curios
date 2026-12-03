@@ -48,7 +48,7 @@ fn a_file_no_mod_declares_is_checked_on_its_own() {
     let warm = curios(&root, &["check", "stray.crs"], "");
     assert_eq!(stdout(&warm), text);
 
-    write(&root, "lib.crs", "pub mod util;\npub mod stray;\n");
+    write(&root, "lib.crs", "pub mod util\npub mod stray\n");
     let declared = curios(&root, &["check", "stray.crs"], "");
     assert!(
         stdout(&declared).contains("stray.crs:1:24"),

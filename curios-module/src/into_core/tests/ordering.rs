@@ -12,9 +12,9 @@ fn items_leave_the_lowering_as_they_are_written() {
         r#"
         let f : T = /B/g;
         let T : Type = Type;
-        pub mod B
+        pub mod B {
             pub let g : Type = Type;
-        end
+        }
         f
         "#,
     );
@@ -66,7 +66,7 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
         &base,
         "A.crs",
         r#"
-            pub mod C;
+            pub mod C
             use /B/{x}
             pub let y : Type = C/z;
         "#,
@@ -77,8 +77,8 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
     write_module(&base, "main/A.crs", "pub let wrong : Type = Type;");
 
     let entrypoint = r#"
-        pub mod A;
-        pub mod B;
+        pub mod A
+        pub mod B
         A/y
         "#
     .parse::<Entrypoint>()
@@ -91,7 +91,7 @@ fn an_entry_reads_its_modules_beside_it_and_a_module_from_its_stem_directory() {
 #[test]
 fn file_backed_module_missing_from_loader_is_module_not_found() {
     let entrypoint = r#"
-        pub mod A;
+        pub mod A
         Type
         "#
     .parse::<Entrypoint>()

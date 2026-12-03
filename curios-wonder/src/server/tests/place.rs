@@ -163,18 +163,18 @@ print(\"\")
 #[test]
 fn a_lines_names_answer_alike_through_both_transports() {
     const PROGRAM: &str = "\
-pub mod Shapes
+pub mod Shapes {
     pub induct Colour: pub Type
     | red()
     end
-end
+}
 use /Shapes/{Colour}
 let picked: Colour = Colour/red();
 /std/print(\"\")
 ";
     let held = checked_program(PROGRAM);
 
-    for written in ["Shapes\n", "Shapes/{", "Colour}"] {
+    for written in ["Shapes {", "Shapes/{", "Colour}"] {
         let offset = PROGRAM.find(written).expect("the program writes it");
         let before = &PROGRAM[..offset];
         let line = before.matches('\n').count() + 1;

@@ -1,4 +1,4 @@
-mod tests;
+mod tests
 
 use /std/{Result, List, Io, Program, Show, Str, print_err, Proc, Vec}
 use /std/ops/{Monad}

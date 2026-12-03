@@ -41,7 +41,7 @@ fn two_units_claiming_one_prefix_is_diagnosed() {
 fn an_entry_module_colliding_with_a_mount_is_diagnosed() {
     let error = compile_with_units(
         &[("lib", "pub let a : /std/Nat = 1;")],
-        "mod lib\n    pub let b : /std/Nat = 2;\nend\n/std/print(/std/Nat/to_str(0))",
+        "mod lib {\n    pub let b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
     )
     .expect_err("an entry cannot declare a module a unit already mounts");
 
@@ -76,7 +76,7 @@ fn two_mounts_are_both_reachable() {
 fn a_prefix_claimed_twice_is_refused() {
     let error = compile_with_units(
         &[("json", "pub let a : /std/Nat = 1;")],
-        "mod json\n    pub let b : /std/Nat = 2;\nend\n/std/print(/std/Nat/to_str(0))",
+        "mod json {\n    pub let b : /std/Nat = 2;\n}\n/std/print(/std/Nat/to_str(0))",
     )
     .expect_err("an entry cannot declare a module a mount already claims");
 
@@ -119,7 +119,7 @@ fn the_orphan_rule_fires_across_units_and_not_across_modules() {
 
     // The control. One unit owning all three is the sanctioned shape, and it must still compile — otherwise the refusal above would only show that the fixture is broken.
     let together = fill!(
-        "pub mod b\n${concept}\nend\npub mod c\n${type_}\nend\npub mod a\nsatisfy /one/b/Show(/one/c/Widget) {\n    show = (w) => 0,\n}\nend",
+        "pub mod b {\n${concept}\n}\npub mod c {\n${type_}\n}\npub mod a {\nsatisfy /one/b/Show(/one/c/Widget) {\n    show = (w) => 0,\n}\n}",
         concept,
         type_
     );
@@ -279,7 +279,7 @@ fn a_units_paths_are_listed_once_for_every_report_over_it() {
 /// A name one unit declares and a later one exports is written by the path either gives it, read in one order whichever unit the reader stands in: the facade's own module reaches it by its label, a unit after both by the facade's path, the shorter, and a unit that may not name the facade by the declaring unit's alone.
 #[test]
 fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
-    let lib = mounted("lib", "pub mod deep\n    pub let x: /std/Nat = 1;\nend");
+    let lib = mounted("lib", "pub mod deep {\n    pub let x: /std/Nat = 1;\n}");
     let facade = mounted("facade", "pub use /lib/deep/{x}");
     let reader = mounted("reader", "pub let read: /std/Nat = /facade/x;");
     let units = compile_in_order(&[&lib, &facade, &reader]);
@@ -318,7 +318,7 @@ fn a_name_a_later_unit_exports_is_spelled_by_either_units_path() {
 /// `/lib/a/x` is written four ways, its own path and three re-exports, and the lowering reaches the modules exporting it through tables it walks in a hash's order. The paths a report is handed for a name are listed its own first and then by path, so sixteen compilations hand over one list; in the order they were reached, two would agree one time in six.
 #[test]
 fn a_name_exported_along_several_paths_is_listed_the_same_every_time() {
-    let source = "pub mod a\n    pub let x: /std/Nat = 1;\nend\npub mod b\n    pub use /lib/a/{x}\nend\npub mod c\n    pub use /lib/a/{x}\nend\npub mod d\n    pub use /lib/a/{x}\nend";
+    let source = "pub mod a {\n    pub let x: /std/Nat = 1;\n}\npub mod b {\n    pub use /lib/a/{x}\n}\npub mod c {\n    pub use /lib/a/{x}\n}\npub mod d {\n    pub use /lib/a/{x}\n}";
 
     for _ in 0..16 {
         let unit = unit_of(source);

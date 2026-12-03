@@ -1,5 +1,5 @@
 --- Whether two runs part at a byte where the first's is the smaller, with the laws of what stands past that byte.
-pub mod below;
+pub mod below
 pub use below/{let below}
 
 use /std/{Nat, Byte, Bytes, Bool, Eq, Ordering, prove}

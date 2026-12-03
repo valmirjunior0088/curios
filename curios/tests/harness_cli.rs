@@ -366,7 +366,7 @@ fn a_modules_tests_run_together_and_the_tally_counts_what_the_filter_skipped() {
 test first =>
     Test/assert("it holds", true);
 
-mod Inner
+mod Inner {
     use /std/{Test}
 
     test kept =>
@@ -374,17 +374,17 @@ mod Inner
 
     test left =>
         Test/assert("it holds", true);
-end
+}
 
 test second =>
     Test/assert("it holds", true);
 
-mod Left
+mod Left {
     use /std/{Test}
 
     test out =>
         Test/assert("it holds", true);
-end
+}
 "#,
     );
 

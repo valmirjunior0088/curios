@@ -1,26 +1,26 @@
-mod tests;
+mod tests
 
 pub use /sys/{let Io}
 pub use /sys/Io/{pure, bind}
 
 --- The failure every host operation reports.
-pub mod Error;
+pub mod Error
 pub use Error/{let Error}
 
 --- A value filled once, which whatever waits on it waits for until it is.
-pub mod Future;
+pub mod Future
 pub use Future/{let Future}
 
 --- A mark tripped once that stays tripped, which a branch waits on until another trips it.
-pub mod Latch;
+pub mod Latch
 pub use Latch/{let Latch}
 
 --- A stream with the bytes read ahead of what was asked of it, and the reads that cut a piece from them.
-pub mod Reader;
+pub mod Reader
 pub use Reader/{let Reader}
 
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
-pub mod Scope;
+pub mod Scope
 
 use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec}
 use /std/ops/{Monad}

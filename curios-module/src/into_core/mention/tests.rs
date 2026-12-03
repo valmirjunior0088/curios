@@ -9,14 +9,14 @@ use {
 
 /// A name in each position: a signature and a body, a module's member by its path and through a `use`, each of two `use` lines of one body, a type's parameter, payload, field and index, a concept's field, a witness's head and body, a literal's head bare and applied, a pattern's, a group whose members name one another, a definition that names itself, a test, and the term the program closes with.
 const PROGRAM: &str = r#"
-pub mod Shapes
+pub mod Shapes {
     pub induct Colour: pub Type
     | red()
     | green()
     end
 
     pub let favourite: Colour = Colour/red();
-end
+}
 
 use /Shapes/{Colour}
 use /Shapes/{favourite}
@@ -410,11 +410,11 @@ fn a_witness_is_declared_by_its_head_and_a_member_by_its_name() {
 #[test]
 fn a_segment_reaching_a_module_is_placed_with_the_module() {
     const WRITTEN: &str = "\
-pub mod Shapes
+pub mod Shapes {
     pub induct Colour: pub Type
     | red()
     end
-end
+}
 
 /Shapes/Colour/red()
 ";

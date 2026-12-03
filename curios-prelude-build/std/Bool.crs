@@ -2,11 +2,11 @@ pub use /sys/{let Bool}
 pub use /sys/Bool/{True, False, xor, eql, Holds}
 
 --- Conjunction, with what a proof of one holds of its halves.
-pub mod and;
+pub mod and
 pub use and/{let and}
 
 --- Disjunction, with what makes one hold.
-pub mod or;
+pub mod or
 pub use or/{let or}
 
 use /std/{Str, Option, Eq, Show, Spell, Ordering, Hash}

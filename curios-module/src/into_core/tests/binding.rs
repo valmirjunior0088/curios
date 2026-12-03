@@ -23,9 +23,9 @@ fn nested_module_binding_reference() {
     assert_eq!(
         lowered(
             r#"
-            mod Foo
+            mod Foo {
                 pub let f : Type = Type;
-            end
+            }
             Foo/f
         "#
         ),
@@ -41,9 +41,9 @@ fn module_named_after_type_resolves_by_qualified_path() {
     assert_eq!(
         lowered(
             r#"
-            mod Nat
+            mod Nat {
                 pub let double : Type = Type;
-            end
+            }
             Nat/double
         "#
         ),
@@ -59,11 +59,11 @@ fn use_shorthand_resolves_qualifier() {
     assert_eq!(
         lowered(
             r#"
-            mod Foo
-                pub mod Bar
+            mod Foo {
+                pub mod Bar {
                     pub let f : Type = Type;
-                end
-            end
+                }
+            }
             use Foo/{Bar}
             Bar/f
         "#
@@ -78,9 +78,9 @@ fn use_shorthand_resolves_qualifier() {
 #[test]
 fn allows_pub_on_root_items() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let f : Type = Type;
-        end
+        }
         pub let g : Type = Type;
         Type
     "#);
@@ -209,7 +209,7 @@ fn a_nominal_head_that_resolves_to_a_local_names_no_structure() {
 fn a_test_declaration_registers_by_kind_in_declaration_order() {
     // A lowered module's tests keep declaration order across module nesting — the order the synthesized tail schedules each module's in — while the definition itself is an ordinary item of kind `Test`, pinned through the registry-built `() -> /std/Test`.
     let definitions =
-        lowered_definitions("mod Inner\ntest inner_holds => x;\nend\ntest outer_holds => y;\n()");
+        lowered_definitions("mod Inner {\ntest inner_holds => x;\n}\ntest outer_holds => y;\n()");
     assert_eq!(
         definitions.tests(),
         vec![global_name("Inner/inner_holds"), global_name("outer_holds")],
@@ -244,7 +244,7 @@ fn nothing_names_a_test() {
     // A test binds nothing, so a name written for one resolves as a name nothing declares does, bare or through its module.
     let bare = run_err("test t => Type;\nt");
     assert!(bare.contains("`t` is not in scope"), "{bare}");
-    let qualified = run_err("mod Inner\ntest t => Type;\nend\nInner/t");
+    let qualified = run_err("mod Inner {\ntest t => Type;\n}\nInner/t");
     assert!(qualified.contains("has no `t`"), "{qualified}");
 }
 
@@ -267,7 +267,7 @@ fn a_test_takes_its_name_among_its_modules_declarations() {
 #[test]
 fn a_built_unit_holds_no_test_and_a_tested_one_holds_each() {
     // A build passes every test as if it were not written, nested ones included: none is registered and none lowers to an item. The same source tested holds each, in declaration order.
-    let entrypoint = "test outer => Type;\nmod Inner\ntest inner => Type;\nend\n()"
+    let entrypoint = "test outer => Type;\nmod Inner {\ntest inner => Type;\n}\n()"
         .parse::<curios_surface::Entrypoint>()
         .unwrap();
     let lowered = |loader: &crate::RootSource| {

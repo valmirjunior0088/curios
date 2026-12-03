@@ -130,10 +130,10 @@ fn an_ineligible_key_is_refused_by_its_shape() {
 fn a_private_representation_refuses_the_derivation_outside_its_module() {
     let source = r#"
         use /std/{Nat, Str, Spell}
-        mod Guard
+        mod Guard {
             use /std/{Nat}
             pub induct Secret: Type | s(Nat) end
-        end
+        }
         use Guard/{Secret}
         satisfy Spell(Secret) { .. }
         /std/print("")
@@ -341,7 +341,7 @@ fn a_parameterized_head_is_refused_as_a_written_witness_is() {
 fn a_sealed_concept_refuses_a_derived_witness_outside_its_module() {
     let source = r#"
         use /std/{Nat, Str}
-        mod Guard
+        mod Guard {
             use /std/{Nat, Str}
             pub concept Tag(A : Type) : Type {
                 tag(A) -> Str
@@ -349,7 +349,7 @@ fn a_sealed_concept_refuses_a_derived_witness_outside_its_module() {
             satisfy Tag(Nat) {
                 tag(n) => Nat/to_str(n)
             }
-        end
+        }
         use Guard/{Tag}
         satisfy Tag(Str) { .. }
         /std/print("no")

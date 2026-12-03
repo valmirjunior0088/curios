@@ -114,13 +114,13 @@ fn binder_lints_are_stored_alike_whichever_pass_decided_them() {
 /// A lint on a `use` or a `mod` line stands in a text of its module's namespace: placed over a baseline where the whole compile places it, and with the line gone, gone with it — a recompile keeps no line a lint no longer stands in, so it stores what the whole compile stores.
 #[test]
 fn a_lint_on_a_use_or_a_mod_line_is_placed_as_the_whole_compile_places_it() {
-    const LINES: &str = "use /std/{Nat}\nuse /std/{Bool}\n\nmod Dead\n    let hidden: /std/Nat = 0;\nend\n\npub let one: Nat = 1;\n";
+    const LINES: &str = "use /std/{Nat}\nuse /std/{Bool}\n\nmod Dead {\n    let hidden: /std/Nat = 0;\n}\n\npub let one: Nat = 1;\n";
     let baseline = unit_of(LINES);
 
     for edited in [
         LINES.replace("= 1;", "= 2;"),
         LINES.replace("use /std/{Bool}\n", ""),
-        LINES.replace("mod Dead\n    let hidden: /std/Nat = 0;\nend\n\n", ""),
+        LINES.replace("mod Dead {\n    let hidden: /std/Nat = 0;\n}\n\n", ""),
     ] {
         answers_as_the_whole_compile_does(&edited, &baseline);
     }
@@ -180,13 +180,13 @@ fn a_definition_total_through_an_untaken_arm_turns_partial_with_it_as_the_whole_
 fn a_globbed_module_gaining_a_member_is_answered_as_the_whole_compile_answers() {
     let base = "use /std/{Nat}
 
-pub mod a
+pub mod a {
     pub let one: /std/Nat = 1;
-end
+}
 
-pub mod b
+pub mod b {
     pub let two: /std/Nat = 2;
-end
+}
 
 use /lib/b/{two}
 use /lib/a/*
@@ -205,19 +205,19 @@ pub let y: Nat = one + two;
 /// An export moves from one module to another, and a declaration that wrote the path through the first is untouched: its lowering is not kept, and the refusal is the whole compile's.
 #[test]
 fn a_path_through_an_export_that_moved_is_refused_as_the_whole_compile_refuses_it() {
-    let base = "pub mod a
+    let base = "pub mod a {
     pub let x: /std/Nat = 1;
-end
+}
 
-pub mod b
+pub mod b {
     pub use /lib/a/{x}
 
     pub let w: /std/Nat = 0;
-end
+}
 
-pub mod c
+pub mod c {
     pub let v: /std/Nat = 0;
-end
+}
 
 pub let y: /std/Nat = /lib/b/x;
 ";

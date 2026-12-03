@@ -247,7 +247,7 @@ fn a_dependency_is_reached_by_the_path_written_and_not_by_what_it_resolves_into(
     write(
         &root,
         "json/lib.crs",
-        "pub mod m\n    pub let x : /std/Nat = 1;\nend\n",
+        "pub mod m {\n    pub let x : /std/Nat = 1;\n}\n",
     );
     write(
         &root,
@@ -350,7 +350,7 @@ fn a_cabinet_that_cannot_be_written_is_said_once_and_changes_nothing() {
 /// Mutation-checked: with the step's refusal reading no mount, the first report says nothing of `/stdin/Owner`.
 #[test]
 fn a_path_from_the_root_that_misses_its_units_mount_is_told_where_the_name_stands() {
-    const MODULE: &str = "pub mod Owner\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    end\nend\n";
+    const MODULE: &str = "pub mod Owner {\n    pub let secret: /std/Nat = 3;\n\n    pub mod Worker {\n        use /{${named}}\n\n        pub let read: /std/Nat = Owner/secret;\n    }\n}\n";
     let root = temporary("mount");
     fs::create_dir_all(&root).unwrap();
 

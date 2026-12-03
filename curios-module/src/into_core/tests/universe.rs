@@ -331,11 +331,11 @@ fn a_concept_with_two_superclasses_lowers() {
 #[test]
 fn an_operator_in_a_dependent_type_elaborates_after_its_witness_row() {
     elaborate_source(
-        "mod std
+        "mod std {
              pub concept Add(A : Type) : pub Type {
                  add(A, A) -> A,
              }
-         end
+         }
          use /std/{Add}
          pub induct One : pub Type
          | point()

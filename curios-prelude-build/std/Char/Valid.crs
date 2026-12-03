@@ -1,5 +1,5 @@
 --- Whether every code of a range is a scalar value, and that a narrower range's are.
-pub mod scalars;
+pub mod scalars
 pub use scalars/{let scalars}
 
 use /std/{Nat, Bool, Option, prove}

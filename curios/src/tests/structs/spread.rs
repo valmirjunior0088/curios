@@ -248,11 +248,11 @@ fn struct_spread_wrong_struct_base_rejected() {
 fn struct_spread_private_outside_module_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-        end
+        }
         let c : Celsius/Celsius = Celsius/of_nat(42);
         let bad = Celsius/Celsius { ..c };
         /std/print("no")

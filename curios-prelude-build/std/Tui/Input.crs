@@ -1,5 +1,5 @@
 --- The bytes a terminal sends, read as the inputs and the replies they encode.
-mod decode;
+mod decode
 pub use decode/{let decode, let flush}
 
 use /std/{Bool, Str, Spell, Tty}

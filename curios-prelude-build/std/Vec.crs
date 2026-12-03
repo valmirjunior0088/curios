@@ -1,4 +1,4 @@
-mod tests;
+mod tests
 
 use /std/{Nat, List, Eq, Show, Spell, Fmt, prove}
 use /std/ops/{Eql}

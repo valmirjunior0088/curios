@@ -7,10 +7,10 @@ fn a_selector_nothing_resolved_through_is_reported_at_its_word() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
             pub let y : Type = Type;
-        end
+        }
         use /Foo/{x, y}
         x
     "#
@@ -24,9 +24,9 @@ fn a_glob_nothing_resolved_through_is_reported_as_its_path() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/*
         Type
     "#
@@ -40,10 +40,10 @@ fn a_glob_one_reference_resolved_through_is_used() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
             pub let y : Type = Type;
-        end
+        }
         use /Foo/*
         x
     "#
@@ -58,9 +58,9 @@ fn an_import_a_local_shadows_before_any_use_is_unused() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         use /Foo/{x}
         let x = Type;
         x
@@ -75,9 +75,9 @@ fn a_re_export_is_its_own_use() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let x : Type = Type;
-        end
+        }
         pub use /Foo/{x}
         Type
     "#
@@ -91,11 +91,11 @@ fn a_module_selector_a_qualified_path_walks_through_is_used() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
-            pub mod Bar
+        pub mod Foo {
+            pub mod Bar {
                 pub let z : Type = Type;
-            end
-        end
+            }
+        }
         use /Foo/{Bar}
         Bar/z
     "#
@@ -109,11 +109,11 @@ fn a_module_selector_a_later_use_walks_through_is_used() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
-            pub mod Bar
+        pub mod Foo {
+            pub mod Bar {
                 pub let z : Type = Type;
-            end
-        end
+            }
+        }
         use /Foo/{Bar}
         use Bar/{z}
         z
@@ -129,9 +129,9 @@ fn an_import_used_only_in_a_type_annotation_is_used() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let T : Type = Type;
-        end
+        }
         use /Foo/{T}
         let f(x : T) -> Type => x;
         f
@@ -146,10 +146,10 @@ fn lints_read_in_source_order() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let a : Type = Type;
             pub let b : Type = Type;
-        end
+        }
         use /Foo/{b}
         use /Foo/{a}
         Type
@@ -168,11 +168,11 @@ fn one_declarations_unused_selectors_are_one_lint() {
     assert_eq!(
         lints(
             r#"
-        pub mod Foo
+        pub mod Foo {
             pub let a : Type = Type;
             pub let b : Type = Type;
             pub let c : Type = Type;
-        end
+        }
         use /Foo/{a, b, c}
         b
     "#

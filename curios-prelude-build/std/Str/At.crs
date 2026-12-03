@@ -1,5 +1,5 @@
 --- The rules of UAX #29 that decide where an extended grapheme cluster ends.
-mod grapheme;
+mod grapheme
 
 use /std/{Nat, Bytes, Bool, Char, Option, Str, Eq, prove}
 use /std/ops/{Cmp, Ord, Eql}

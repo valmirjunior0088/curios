@@ -1,11 +1,11 @@
 -- `/std/Nat` beyond the operators: powers, divisors, logarithms and roots computed, a bound decided by running it, and the proofs of the factors of a product, Euclid's division, the greatest common divisor and the binary scale.
-mod products;
+mod products
 
-mod euclid;
+mod euclid
 
-mod gcd;
+mod gcd
 
-mod scale;
+mod scale
 
 use /std/{Nat, Bool, Option, Test}
 use /std/Bool/{True, Holds}

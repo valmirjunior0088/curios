@@ -66,12 +66,12 @@ fn declarations_across_modules_get_distinct_import_names() {
     // Two `foreign` declarations in different modules coexist: the wasm import name is the declaration's fully qualified name, so the shared label never collides on the wire — each module's row registers under its own name.
     let (_, _, foreigns, _) = into_core(
         &r#"
-        mod A
+        mod A {
             foreign frobnicate() -> Nat;
-        end
-        mod B
+        }
+        mod B {
             foreign frobnicate() -> Nat;
-        end
+        }
         0
     "#
         .parse::<Entrypoint>()

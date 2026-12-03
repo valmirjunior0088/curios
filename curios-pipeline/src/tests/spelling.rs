@@ -54,7 +54,11 @@ impl Reader {
     fn program(&self, declarations: &str) -> String {
         let imports = &self.imports;
         match self.nested {
-            true => format!("mod Inner\n{imports}\n{declarations}end\n/std/print(\"\")\n"),
+            true => fill!(
+                "mod Inner {\n${imports}\n${declarations}}\n/std/print(\"\")\n",
+                imports,
+                declarations
+            ),
             false => format!("{imports}\n{declarations}/std/print(\"\")\n"),
         }
     }
@@ -226,7 +230,7 @@ fn library_modules() -> BTreeSet<String> {
 fn a_re_export_of_the_readers_own_module_is_spelled_bare_only_below_its_use() {
     with_prelude(|prelude| {
         let text = Predecessors::over(prelude).text();
-        let source = "mod M\n    pub mod Inner\n        pub let x: Type = Type;\n    end\n    let above: Type = Type;\n    pub use Inner/{x}\n    let below: Type = Type;\nend\n/std/print(\"\")\n";
+        let source = "mod M {\n    pub mod Inner {\n        pub let x: Type = Type;\n    }\n    let above: Type = Type;\n    pub use Inner/{x}\n    let below: Type = Type;\n}\n/std/print(\"\")\n";
         let lowered =
             into_core_with_prelude(&entrypoint_of(source), &RootSource::none(), &text, &SYNTAX)
                 .unwrap_or_else(|error| panic!("the program lowers: {}", error.format()));

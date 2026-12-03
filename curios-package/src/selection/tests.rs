@@ -532,7 +532,7 @@ fn a_declared_library_module_selects_the_library_through_it() {
                     "\"\nname = \"app\"\n"
                 ),
             ),
-            ("lib.crs", "pub mod util;\n"),
+            ("lib.crs", "pub mod util\n"),
             ("util.crs", ""),
         ],
     );
@@ -560,7 +560,7 @@ fn a_module_an_entry_declares_selects_its_program_and_one_it_does_not_is_loose()
                     "\"\nname = \"app\"\n\n[executables]\nserve = {}\n"
                 ),
             ),
-            ("serve.crs", "mod helper;\n/std/print(\"\")\n"),
+            ("serve.crs", "mod helper\n/std/print(\"\")\n"),
             ("helper.crs", ""),
             ("other.crs", ""),
         ],
@@ -593,7 +593,7 @@ fn a_file_no_mod_chain_reaches_is_loose_wherever_it_sits() {
                     "\"\nname = \"app\"\n"
                 ),
             ),
-            ("lib.crs", "pub mod parse;\n"),
+            ("lib.crs", "pub mod parse\n"),
             ("parse.crs", ""),
             ("parse/lexer.crs", ""),
             ("deep/inner.crs", ""),
@@ -662,7 +662,7 @@ fn umbrella(name: &str) -> Temporary {
                 ),
             ),
             ("app/curios.toml", "name = \"app\"\n"),
-            ("app/lib.crs", "pub mod util;\n"),
+            ("app/lib.crs", "pub mod util\n"),
             ("app/util.crs", ""),
             ("scratch.crs", ""),
             ("tools/scratch.crs", ""),

@@ -1,5 +1,5 @@
 --- Waiting for a task's answer.
-pub mod Task;
+pub mod Task
 
 use /std/{List, Option, Box, Io}
 use /std/Io/{Latch}

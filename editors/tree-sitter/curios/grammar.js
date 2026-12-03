@@ -114,12 +114,15 @@ module.exports = grammar({
         ),
       ),
 
+    // A module whose body is a file ends at its name; a `{` after the name opens an inline body, as the compiler's parser commits to one there.
     mod_item: ($) =>
-      seq(
-        optional("pub"),
-        "mod",
-        field("name", $._name),
-        choice(";", seq(repeat($._item), "end")),
+      prec.right(
+        seq(
+          optional("pub"),
+          "mod",
+          field("name", $._name),
+          optional(seq("{", repeat($._item), "}")),
+        ),
       ),
 
     use_item: ($) =>

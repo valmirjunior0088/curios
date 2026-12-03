@@ -13,10 +13,7 @@ use {
 
 /// A library of five files: `a` reads `x` through the export `b` makes of `c`'s, beside a declaration that reads nothing and an import nothing reads.
 const FILES: [(&str, &str); 5] = [
-    (
-        "lib.crs",
-        "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n",
-    ),
+    ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
     (
         "a.crs",
         "use /std/{Nat, Bool}\n\npub let y: Nat = /lib/b/x;\n\npub let z: Nat = 3;\n",

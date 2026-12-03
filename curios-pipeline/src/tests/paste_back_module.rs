@@ -11,9 +11,9 @@ fn a_nested_modules_goal_is_spelled_by_what_that_module_imports() {
     let source = r#"
         use /std/{Nat}
         pub let double(n: Nat) -> Nat => n + n;
-        pub mod Inner
+        pub mod Inner {
             pub let t: ? = /double;
-        end
+        }
         pub let u: ? = double;
         /std/print("")
     "#;
@@ -28,9 +28,9 @@ fn a_nested_modules_goal_reaches_a_root_declaration_by_its_absolute_path() {
         pub induct Colour: pub Type
         | red()
         end
-        pub mod Paint
+        pub mod Paint {
             pub let t: ? = /Colour/red();
-        end
+        }
         /std/print("")
     "#;
 
@@ -40,12 +40,12 @@ fn a_nested_modules_goal_reaches_a_root_declaration_by_its_absolute_path() {
 #[test]
 fn a_module_reaches_its_own_declarations_by_their_labels() {
     let source = r#"
-        pub mod Shapes
+        pub mod Shapes {
             pub induct Shape: pub Type
             | dot()
             end
             pub let t: ? = Shape/dot();
-        end
+        }
         /std/print("")
     "#;
 
@@ -56,11 +56,11 @@ fn a_module_reaches_its_own_declarations_by_their_labels() {
 fn an_answer_naming_another_modules_own_declaration_is_declined() {
     // Unification unfolds `shown(n)` to `hidden(n) + 1` and solves the goal to `hidden(n)`, which only `Inner` names.
     let source = r#"
-        mod Inner
+        mod Inner {
             use /std/{Nat}
             let hidden(n: Nat) -> Nat => match n | 0 => 0 | k + 1 => hidden(k) end;
             pub let shown(n: Nat) -> Nat => hidden(n) + 1;
-        end
+        }
         use /std/{Nat, Eq}
         let below(@m: Nat, _e: Eq()(m + 1, m + 1)) -> Nat => m;
         pub let t(n: Nat) -> Nat => below(@?, Eq/refl(@Nat, @/Inner/shown(n)));

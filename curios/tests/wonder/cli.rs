@@ -116,7 +116,7 @@ fn a_goal_is_reported_on_stdout_with_exit_two() {
 #[test]
 fn the_check_says_nothing_of_a_texts_layout() {
     let root = project("layout");
-    write(&root, "lib.crs", "pub   mod util;\n");
+    write(&root, "lib.crs", "pub   mod util\n");
     write(&root, "app.crs", "/std/print(  /app/util/word)\n");
 
     let entire = curios(&root, &["check"], "");
@@ -270,8 +270,8 @@ fn a_refusals_place_is_asked_as_it_was_printed() {
             "\"\nname = \"app\"\n"
         ),
     );
-    write(&root, "lib.crs", "pub mod a;\n");
-    write(&root, "a.crs", "pub mod b;\n");
+    write(&root, "lib.crs", "pub mod a\n");
+    write(&root, "a.crs", "pub mod b\n");
     write(
         &root,
         "a/b.crs",
@@ -500,11 +500,11 @@ fn a_witness_is_refused_where_nothing_answers_its_name() {
 #[test]
 fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
     let root = project("exports");
-    write(&root, "lib.crs", "pub mod util;\nmod kept;\n");
+    write(&root, "lib.crs", "pub mod util\nmod kept\n");
     write(
         &root,
         "kept.crs",
-        "pub let word: /std/Str =\n    \"kept\";\nlet hidden: /std/Str =\n    \"\";\npub mod deeper;\n",
+        "pub let word: /std/Str =\n    \"kept\";\nlet hidden: /std/Str =\n    \"\";\npub mod deeper\n",
     );
     write(
         &root,
@@ -550,7 +550,7 @@ fn a_module_is_answered_by_a_block_whether_or_not_a_page_shows_it() {
 #[test]
 fn a_private_module_answers_where_its_library_does_not_check() {
     let root = project("exports-unchecked");
-    write(&root, "lib.crs", "pub mod util;\nmod kept;\n");
+    write(&root, "lib.crs", "pub mod util\nmod kept\n");
     write(&root, "util.crs", "pub let word: /std/Str =\n    true;\n");
     write(
         &root,
@@ -587,7 +587,7 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
     write(
         &root,
         "lib.crs",
-        "pub mod util;\npub mod word;\npub use word/{let word}\n",
+        "pub mod util\npub mod word\npub use word/{let word}\n",
     );
     write(
         &root,

@@ -184,7 +184,7 @@ fn project(name: &str) -> Temporary {
 }
 
 /// An entry that declares a module of its own, so its loader has something to record.
-const ENTRY_WITH_MODULE: &str = "mod greeting;\n\n/std/print(/greeting/word)\n";
+const ENTRY_WITH_MODULE: &str = "mod greeting\n\n/std/print(/greeting/word)\n";
 
 /// The package's library, saying `word`.
 fn library(word: &str) -> String {

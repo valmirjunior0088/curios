@@ -7,10 +7,10 @@ use crate::test_support::*;
 fn struct_private_construction_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
-        end
+        }
         let c : Celsius/Celsius = Celsius/Celsius { 42 };
         /std/print("no")
         "#;
@@ -27,11 +27,11 @@ fn struct_private_construction_rejected() {
 fn struct_private_projection_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-        end
+        }
         let c : Celsius/Celsius = Celsius/of_nat(42);
         /std/print(Nat/to_str(c.0))
         "#;
@@ -48,11 +48,11 @@ fn struct_private_projection_rejected() {
 fn pub_signature_exposing_private_sibling_is_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod M
+        mod M {
             use /std/{Nat}
             struct Secret : Type { Nat }
             pub let f(s : Secret) -> Nat => 1;
-        end
+        }
         /std/print("no")
         "#;
 
@@ -68,14 +68,14 @@ fn pub_signature_exposing_private_sibling_is_rejected() {
 fn pub_signature_exposing_private_child_module_is_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod M
-            mod Inner
+        mod M {
+            mod Inner {
                 use /std/{Nat}
                 pub struct T : pub Type { n : Nat }
-            end
+            }
             use Inner/{T}
             pub let g(t : T) -> T => t;
-        end
+        }
         /std/print("no")
         "#;
 
@@ -93,7 +93,7 @@ fn pub_signature_exposing_private_child_module_is_rejected() {
 fn pub_concept_with_private_superclass_is_rejected() {
     let source = r#"
         use /std/{Nat, Bool}
-        mod M
+        mod M {
             use /std/{Bool}
             concept Hidden(A : Type) : pub Type {
                 h(A) -> Bool
@@ -102,7 +102,7 @@ fn pub_concept_with_private_superclass_is_rejected() {
                 use Hidden(A),
                 l(A) -> Bool
             }
-        end
+        }
         /std/print("no")
         "#;
 
@@ -118,7 +118,7 @@ fn pub_concept_with_private_superclass_is_rejected() {
 fn sealed_pub_concept_with_private_superclass_is_accepted() {
     let source = r#"
         use /std/{Nat, Bool}
-        mod M
+        mod M {
             use /std/{Bool}
             concept Hidden(A : Type) : Type {
                 h(A) -> Bool
@@ -127,7 +127,7 @@ fn sealed_pub_concept_with_private_superclass_is_accepted() {
                 use Hidden(A),
                 l(A) -> Bool
             }
-        end
+        }
         /std/print("ok")
         "#;
 
@@ -139,14 +139,14 @@ fn sealed_pub_concept_with_private_superclass_is_accepted() {
 fn pub_inductive_with_private_payload_type_is_rejected() {
     let source = r#"
         use /std/{Nat}
-        mod M
+        mod M {
             induct Secret : Type
             | mk()
             end
              pub induct Box : pub Type
             | wrap(Secret)
             end
-        end
+        }
         /std/print("no")
         "#;
 
@@ -162,12 +162,12 @@ fn pub_inductive_with_private_payload_type_is_rejected() {
 fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
     let hidden = r#"
         use /std/{Nat}
-        mod M
+        mod M {
             use /std/{Nat}
             struct Secret : pub Type { n : Nat }
             pub struct Opaque : Type { Secret }
             pub let mk() -> Opaque => Opaque { Secret { n = 1 } };
-        end
+        }
         let o = M/mk();
         /std/print("ok")
         "#;
@@ -175,11 +175,11 @@ fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
 
     let exposed = r#"
         use /std/{Nat}
-        mod M
+        mod M {
             use /std/{Nat}
             struct Secret : pub Type { n : Nat }
             pub struct Open : pub Type { s : Secret }
-        end
+        }
         /std/print("no")
         "#;
     let error = error(exposed);
@@ -194,16 +194,16 @@ fn hidden_struct_fields_are_not_interface_but_exposed_fields_are() {
 fn struct_private_representation_open_in_descendant() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
-            pub mod Build
+            pub mod Build {
                 use /std/{Nat}
                 use /Celsius/{Celsius}
                 pub let of_nat(n : Nat) -> Celsius => Celsius { n };
                 pub let to_nat(c : Celsius) -> Nat => c.0;
-            end
-        end
+            }
+        }
         /std/print(Nat/to_str(Celsius/Build/to_nat(Celsius/Build/of_nat(42))))
         "#;
 
@@ -215,17 +215,17 @@ fn struct_private_representation_open_in_descendant() {
 fn struct_private_representation_closed_to_siblings() {
     let source = r#"
         use /std/{Nat}
-        mod Owner
-            pub mod Celsius
+        mod Owner {
+            pub mod Celsius {
                 use /std/{Nat}
                 pub struct Celsius : Type { Nat }
-            end
-            pub mod Other
+            }
+            pub mod Other {
                 use /std/{Nat}
                 use /Owner/Celsius/{Celsius}
                 pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-            end
-        end
+            }
+        }
         /std/print("no")
         "#;
 
@@ -241,14 +241,14 @@ fn struct_private_representation_closed_to_siblings() {
 fn opaque_inductive_is_eliminable_in_a_descendant() {
     let source = r#"
         use /std/{Nat, Bool}
-        mod Flag
+        mod Flag {
             use /std/{Nat, Bool}
             pub induct Flag : Type
             | on()
             | off()
             end
             pub let on : Flag = Flag/on();
-            pub mod Read
+            pub mod Read {
                 use /std/{Nat}
                 use /Flag/{Flag}
                 pub let to_nat(f : Flag) -> Nat =>
@@ -256,8 +256,8 @@ fn opaque_inductive_is_eliminable_in_a_descendant() {
                     | on() => 42
                     | off() => 0
                     end;
-            end
-        end
+            }
+        }
         /std/print(Nat/to_str(Flag/Read/to_nat(Flag/on)))
         "#;
 

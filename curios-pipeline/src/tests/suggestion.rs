@@ -323,10 +323,10 @@ fn a_nested_modules_import_stays_in_its_body() {
     // A nested module body starts with no imports and its own `use` binds nothing outside it: the goal inside `M` is offered `Eq/sym(h)`, the goal in the root body — which never imported `Eq` — is not.
     let source = r#"
         use /std/{Nat}
-        pub mod M
+        pub mod M {
             use /std/{Nat, Eq}
             pub let inner(k : Nat, h : Eq()(k, 7)) -> Eq()(7, k) => ?;
-        end
+        }
         let outer(k : Nat, h : /std/Eq/Eq()(k, 7)) -> /std/Eq/Eq()(7, k) => ?;
         /std/Io/pure(())
     "#;

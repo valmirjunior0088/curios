@@ -62,7 +62,7 @@ fn rejects_relative_sys_glob() {
 // The interface (`pub use`) phase guards too: a user module cannot launder `sys` into its own public surface.
 #[test]
 fn rejects_sys_pub_use_reexport_from_user_code() {
-    let error = lower_with_prelude("pub mod Foo\n    pub use /sys/{Nat}\nend\nType").unwrap_err();
+    let error = lower_with_prelude("pub mod Foo {\n    pub use /sys/{Nat}\n}\nType").unwrap_err();
     assert!(
         error.contains("internal to the standard library"),
         "unexpected error: {error}"
@@ -140,14 +140,14 @@ fn allows_sys_reference_through_std_wrapper() {
 #[test]
 fn rejects_user_pub_mod_std_colliding_with_prelude_std() {
     let error =
-        lower_with_prelude("pub mod std\n    pub let x : Type = Type;\nend\nType").unwrap_err();
+        lower_with_prelude("pub mod std {\n    pub let x : Type = Type;\n}\nType").unwrap_err();
     assert!(error.contains("std"), "unexpected error: {error}");
 }
 
 // The private case is the one a pub-only guard would miss: `ModuleInfo::insert_child`'s collision check is unconditional, so a private redeclaration of a reserved name errors rather than silently overwriting the prelude's `std` registration.
 #[test]
 fn rejects_user_private_mod_std_colliding_with_prelude_std() {
-    let error = lower_with_prelude("mod std\n    let x : Type = Type;\nend\nType").unwrap_err();
+    let error = lower_with_prelude("mod std {\n    let x : Type = Type;\n}\nType").unwrap_err();
     assert!(error.contains("std"), "unexpected error: {error}");
 }
 

@@ -187,7 +187,7 @@ fn a_private_name_in_a_public_signature_is_placed_at_the_item_that_exposes_it() 
     let source = r#"
         use /std/{Nat}
 
-        mod Inner
+        mod Inner {
             use /std/{Nat}
 
             struct Hidden: pub Type {
@@ -195,7 +195,7 @@ fn a_private_name_in_a_public_signature_is_placed_at_the_item_that_exposes_it() 
             }
 
             pub let leak(h: Hidden) -> Nat => h.n;
-        end
+        }
 
         /std/print("x")
     "#;
@@ -207,7 +207,7 @@ fn a_private_name_in_a_public_representation_is_placed_at_the_type_that_exposes_
     let source = r#"
         use /std/{Nat}
 
-        mod Inner
+        mod Inner {
             use /std/{Nat}
 
             struct Hidden: pub Type {
@@ -217,7 +217,7 @@ fn a_private_name_in_a_public_representation_is_placed_at_the_type_that_exposes_
             pub struct Shown: pub Type {
                 hidden: Hidden,
             }
-        end
+        }
 
         /std/print("x")
     "#;
@@ -227,19 +227,19 @@ fn a_private_name_in_a_public_representation_is_placed_at_the_type_that_exposes_
 #[test]
 fn a_conflicting_export_is_placed_at_the_selector_that_arrives_second() {
     let source = r#"
-        mod A
+        mod A {
             pub let x: /std/Nat = 1;
-        end
+        }
 
-        mod B
+        mod B {
             pub let y: /std/Nat = 2;
             pub let x: /std/Nat = 2;
-        end
+        }
 
-        mod C
+        mod C {
             pub use /A/{x}
             pub use /B/{y, x}
-        end
+        }
 
         /std/print("x")
     "#;
@@ -257,18 +257,18 @@ fn a_conflicting_export_is_placed_at_the_selector_that_arrives_second() {
 #[test]
 fn a_conflicting_glob_export_is_placed_at_its_path() {
     let source = r#"
-        mod A
+        mod A {
             pub let x: /std/Nat = 1;
-        end
+        }
 
-        mod B
+        mod B {
             pub let x: /std/Nat = 2;
-        end
+        }
 
-        mod C
+        mod C {
             pub use /A/*
             pub use /B/*
-        end
+        }
 
         /std/print("x")
     "#;
@@ -278,13 +278,13 @@ fn a_conflicting_glob_export_is_placed_at_its_path() {
 #[test]
 fn a_re_export_of_a_missing_name_is_placed_at_its_selector() {
     let source = r#"
-        mod A
+        mod A {
             pub let x: /std/Nat = 1;
-        end
+        }
 
-        mod C
+        mod C {
             pub use /A/{x, nope}
-        end
+        }
 
         /std/print("x")
     "#;
@@ -294,15 +294,15 @@ fn a_re_export_of_a_missing_name_is_placed_at_its_selector() {
 #[test]
 fn a_re_export_through_a_private_module_is_placed_at_its_path() {
     let source = r#"
-        mod A
+        mod A {
             pub induct Sealed: Type
             | mk()
             end
-        end
+        }
 
-        mod B
+        mod B {
             pub use /A/Sealed/*
-        end
+        }
 
         /std/print("x")
     "#;

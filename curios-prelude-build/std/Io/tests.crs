@@ -1,6 +1,6 @@
 -- `/std/Io`: what `all` answers, the pieces a reader's named reads ask for, and waiting.
-mod all;
+mod all
 
-mod reader;
+mod reader
 
-mod waits;
+mod waits

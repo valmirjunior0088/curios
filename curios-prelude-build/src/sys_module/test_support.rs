@@ -9,26 +9,26 @@ use {
 
 /// The `/std` of [`prelude_fixture`].
 const FIXTURE_STD: &str = r#"
-    pub mod Str
+    pub mod Str {
         pub let Valid : Type = Type;
-    end
-    pub mod Nat
+    }
+    pub mod Nat {
         pub let Nat : Type = Type;
         pub let add : Type = Type;
-    end
+    }
     pub use Nat/{let Nat}
-    pub mod Bool
+    pub mod Bool {
         pub let Holds : Type = Type;
         pub use /sys/Bool/{True}
-    end
-    pub mod Shape
+    }
+    pub mod Shape {
         pub concept Shape(A : Type) : pub Type {
             area(A, A) -> Type,
         }
-    end
-    mod Hidden
+    }
+    mod Hidden {
         pub use /sys/{Handle}
-    end
+    }
 "#;
 
 /// [`prelude_fixture`], its `/std` closing with `extra`.

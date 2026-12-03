@@ -404,10 +404,10 @@ fn declared_tests_schedule_through_the_synthesized_tail() {
         run_tests_program(
             r#"
         use /std/{Nat, Str, Io, Eq, Test}
-        mod checks
+        mod checks {
             use /std/{Nat, Test}
             test addition_holds => Test/assert("one and one are two", 1 + 1 == 2);
-        end
+        }
         test the_answer_holds => Test/assert("twenty-one doubled is forty-two", 21 * 2 == 42);
         /std/print("ran\n")
         "#
@@ -430,18 +430,18 @@ fn a_selection_schedules_the_tests_at_or_under_any_of_its_prefixes() {
     let entrypoint = r#"
         use /std/{Test}
         test Map => Test/assert("it holds", true);
-        mod Map
+        mod Map {
             use /std/{Test}
             test inner => Test/assert("it holds", true);
-        end
-        mod MapBuilder
+        }
+        mod MapBuilder {
             use /std/{Test}
             test beside => Test/assert("it holds", true);
-        end
-        mod Set
+        }
+        mod Set {
             use /std/{Test}
             test member => Test/assert("it holds", true);
-        end
+        }
         ()
         "#
     .parse::<Entrypoint>()

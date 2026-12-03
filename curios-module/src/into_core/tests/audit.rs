@@ -5,10 +5,10 @@ use crate::into_core::test_support::*;
 #[test]
 fn unexposed_public_representation_may_use_private_helpers() {
     run(r#"
-        mod M
+        mod M {
             struct Hidden : Type { Type }
             struct Open : pub Type { Hidden }
-        end
+        }
         Type
     "#);
 }
@@ -16,12 +16,12 @@ fn unexposed_public_representation_may_use_private_helpers() {
 #[test]
 fn audit_accepts_a_separately_exposed_dependency() {
     run(r#"
-        mod M
+        mod M {
             struct Hidden : Type { Type }
             pub let PublicHidden : Type = Hidden;
             struct Open : pub Type { Hidden }
             pub let PublicOpen : Type = Open;
-        end
+        }
         Type
     "#);
 }
@@ -29,11 +29,11 @@ fn audit_accepts_a_separately_exposed_dependency() {
 #[test]
 fn direct_representation_exposure_accepts_a_separately_exposed_dependency() {
     run(r#"
-        mod M
+        mod M {
             struct Hidden : Type { Type }
             pub let PublicHidden : Type = Hidden;
             pub struct Open : pub Type { Hidden }
-        end
+        }
         Type
     "#);
 }
@@ -44,13 +44,13 @@ fn direct_representation_exposure_accepts_a_separately_exposed_dependency() {
 fn a_public_name_in_a_private_module_is_told_of_the_module() {
     let error = run_err(
         r#"
-        pub mod M
-            mod Inner
+        pub mod M {
+            mod Inner {
                 pub struct T : pub Type { Type }
-            end
+            }
             use Inner/{T}
             pub let g(t : T) -> T => t;
-        end
+        }
         Type
     "#,
     );
@@ -69,16 +69,16 @@ fn a_public_name_in_a_private_module_is_told_of_the_module() {
 fn a_name_exported_into_a_private_module_is_told_of_that_one() {
     let error = run_err(
         r#"
-        pub mod M
-            mod Outer
-                mod Inner
+        pub mod M {
+            mod Outer {
+                mod Inner {
                     pub struct T : pub Type { Type }
-                end
+                }
                 pub use Inner/{T}
-            end
+            }
             use Outer/{T}
             pub let g(t : T) -> T => t;
-        end
+        }
         Type
     "#,
     );
@@ -96,12 +96,12 @@ fn a_name_exported_into_a_private_module_is_told_of_that_one() {
 fn a_private_name_in_a_private_module_is_told_to_mark_the_name() {
     let error = run_err(
         r#"
-        pub mod M
-            mod Inner
+        pub mod M {
+            mod Inner {
                 struct T : Type { Type }
                 pub let make(t : T) -> T => t;
-            end
-        end
+            }
+        }
         Type
     "#,
     );

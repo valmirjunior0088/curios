@@ -59,7 +59,7 @@ fn no_target_formats_what_the_package_declares_and_nothing_else() {
             "\"\nname = \"app\"\n"
         ),
     );
-    write(&root, "lib.crs", "pub mod util;\n");
+    write(&root, "lib.crs", "pub mod util\n");
     write(&root, "util.crs", UNFORMATTED);
     write(&root, "stray.crs", UNFORMATTED);
 

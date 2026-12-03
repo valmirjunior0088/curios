@@ -175,7 +175,7 @@ fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {
     write(
         &root,
         "scratch.crs",
-        "mod helper;\n\n/std/print(/helper/word)\n",
+        "mod helper\n\n/std/print(/helper/word)\n",
     );
     let uri = format!("file://{}", root.join("scratch.crs").display());
 
@@ -184,7 +184,7 @@ fn a_save_after_the_disk_moved_under_a_closed_file_is_answered_again() {
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper;\n\n/std/print(/helper/word)\n"}}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
     let opened = editor.receive();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
 
@@ -217,7 +217,7 @@ fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
     write(
         &root,
         "scratch.crs",
-        "mod helper;\n\n/std/print(/helper/word)\n",
+        "mod helper\n\n/std/print(/helper/word)\n",
     );
     let helper = format!("file://{}", root.join("helper.crs").display());
     let uri = format!("file://{}", root.join("scratch.crs").display());
@@ -243,7 +243,7 @@ fn a_change_the_client_watched_on_disk_is_answered_as_a_save() {
         .expect("the registration is a request");
     editor.send(&fill!(r#"{"jsonrpc":"2.0","id":${id},"result":null}"#, id));
 
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper;\n\n/std/print(/helper/word)\n"}}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
     let opened = editor.receive();
     assert!(opened.contains(r#""diagnostics":[]"#), "{opened}");
 
@@ -276,7 +276,7 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     write(
         &root,
         "scratch.crs",
-        "mod helper;\n\n/std/print(/helper/word)\n",
+        "mod helper\n\n/std/print(/helper/word)\n",
     );
     let uri = format!("file://{}", root.join("scratch.crs").display());
 
@@ -285,7 +285,7 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper;\n\n/std/print(/helper/word)\n"}}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"mod helper\n\n/std/print(/helper/word)\n"}}}"#, uri));
     let opened = editor.ahead_of(&uri);
     assert!(
         opened.iter().any(
@@ -298,7 +298,7 @@ fn a_refusal_on_a_closed_file_fixed_on_disk_is_cleared_by_a_save() {
     editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didSave","params":{"textDocument":{"uri":"${uri}"}}}"#, uri));
     thread::sleep(QUIET);
 
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"mod helper;\n\nlet m : /std/Nat = ?;\n/std/print(/helper/word)\n"}]}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"${uri}","version":2},"contentChanges":[{"text":"mod helper\n\nlet m : /std/Nat = ?;\n/std/print(/helper/word)\n"}]}}"#, uri));
     let ahead = editor.ahead_of("` expected");
     let cleared = ahead.iter().position(|published| {
         published.contains("helper.crs") && published.contains(r#""diagnostics":[]"#)
@@ -434,7 +434,7 @@ fn a_warming_check_never_publishes() {
             "\"\nname = \"app\"\n"
         ),
     );
-    write(&root, "lib.crs", "pub mod util;\n");
+    write(&root, "lib.crs", "pub mod util\n");
     write(&root, "util.crs", "pub let word : /std/Str = ?;\n");
     write(&root, "scratch.crs", "/std/print(\"\")\n");
     let path = root.join("scratch.crs");
@@ -540,14 +540,14 @@ fn a_warm_cabinet_does_not_answer_for_the_buffer() {
 #[test]
 fn a_header_that_does_not_parse_is_located_without_a_snippet() {
     let root = project("header");
-    write(&root, "lib.crs", "pub mod util;\na\n");
+    write(&root, "lib.crs", "pub mod util\na\n");
     let uri = format!("file://{}", root.join("lib.crs").display());
 
     let mut editor = Editor::launch(&root);
     editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
-    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"pub mod util;\na\n"}}}"#, uri));
+    editor.send(&fill!(r#"{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"${uri}","languageId":"curios","version":1,"text":"pub mod util\na\n"}}}"#, uri));
 
     let published = editor.receive();
     assert!(

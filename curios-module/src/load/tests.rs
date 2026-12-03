@@ -14,7 +14,7 @@ fn supplied_text_names_itself_in_diagnostics() {
 /// A file-backed `mod` has nowhere to resolve from, and answers as a missing module rather than by reading a directory invented from a stem nothing has.
 #[test]
 fn supplied_text_resolves_no_file_backed_modules() {
-    let (_, loader, _) = supply_entrypoint("mod util;\n()").expect("it parses");
+    let (_, loader, _) = supply_entrypoint("mod util\n()").expect("it parses");
 
     assert!(
         loader.directories().is_empty(),
@@ -30,7 +30,7 @@ fn supplied_text_resolves_no_file_backed_modules() {
 #[test]
 fn supplied_text_keeps_inline_modules() {
     let (entrypoint, _, _) =
-        supply_entrypoint("mod util\n    pub let greeting: Str = \"hi\";\nend\n\nutil/greeting")
+        supply_entrypoint("mod util {\n    pub let greeting: Str = \"hi\";\n}\n\nutil/greeting")
             .expect("it parses");
 
     assert_eq!(entrypoint.module.items.len(), 1);

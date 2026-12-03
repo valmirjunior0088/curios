@@ -1,5 +1,5 @@
 --- A character, or a named key.
-pub mod Code;
+pub mod Code
 pub use Code/{let Code}
 
 use /std/{Bool, Spell}

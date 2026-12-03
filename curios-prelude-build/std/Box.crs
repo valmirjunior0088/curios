@@ -1,4 +1,4 @@
-mod tests;
+mod tests
 
 pub use /sys/{let Box}
 pub use /sys/Box/{new, get, set}

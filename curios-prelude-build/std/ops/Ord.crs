@@ -1,5 +1,5 @@
 --- Two constructors ordered by declaration position, with the laws of that order.
-pub mod by_tag;
+pub mod by_tag
 pub use by_tag/{let by_tag}
 
 use /std/{List, Bool, Eq, Ordering}

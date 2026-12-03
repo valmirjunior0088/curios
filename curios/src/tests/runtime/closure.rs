@@ -64,7 +64,7 @@ fn end_to_end() {
 fn local_binders_shadow_module_bindings_without_leaking() {
     let source = r#"
         use /std/{Nat, Str, Io}
-        mod Foo
+        mod Foo {
             pub let go : /std/Nat = 7;
             pub let shadowed : /std/Nat =
                 let go : /std/Nat = 3;
@@ -72,7 +72,7 @@ fn local_binders_shadow_module_bindings_without_leaking() {
             pub let sibling : /std/Nat =
                 let probe : /std/Nat = (() => let go : /std/Nat = 3; go)();
                 go;
-        end
+        }
         let entry() -> /std/Io({}) =>
             let _ = /std/print(Nat/to_str(Nat/add(Nat/mul(Foo/shadowed, 10), Foo/sibling)))!;
             /std/Io/pure(());

@@ -1,27 +1,27 @@
-mod tests;
+mod tests
 
 --- Why a document did not decode.
-pub mod Error;
+pub mod Error
 pub use Error/{let Error}
 
-mod build;
+mod build
 
-mod scan;
+mod scan
 
-mod strings;
+mod strings
 
-mod keys;
+mod keys
 
-mod numbers;
+mod numbers
 
-mod date_time;
+mod date_time
 
-mod values;
+mod values
 
-mod decode;
+mod decode
 pub use decode/{let decode}
 
-mod encode;
+mod encode
 pub use encode/{let encode}
 
 use /std/{Int, Flt, Bool, Str, List, Map, Eq, Spell, prove}

@@ -8,13 +8,13 @@ use crate::into_core::test_support::*;
 #[test]
 fn descendant_reads_its_ancestors_private_binding() {
     run(r#"
-        pub mod Owner
+        pub mod Owner {
             let helper : Type = Type;
-            pub mod Worker
+            pub mod Worker {
                 use /Owner/{helper}
                 pub let use_it : Type = helper;
-            end
-        end
+            }
+        }
         Type
     "#);
 }
@@ -25,15 +25,15 @@ fn sibling_cannot_read_a_siblings_private_binding() {
     assert!(
         run_err(
             r#"
-        pub mod Owner
-            pub mod A
+        pub mod Owner {
+            pub mod A {
                 let secret : Type = Type;
-            end
-            pub mod B
+            }
+            pub mod B {
                 use /Owner/A/{secret}
                 pub let use_it : Type = secret;
-            end
-        end
+            }
+        }
         Type
     "#
         )
@@ -47,12 +47,12 @@ fn parent_cannot_read_its_childs_private_binding() {
     assert!(
         run_err(
             r#"
-        pub mod Owner
-            mod Impl
+        pub mod Owner {
+            mod Impl {
                 let secret : Type = Type;
-            end
+            }
             pub let use_it : Type = Impl/secret;
-        end
+        }
         Type
     "#
         )
@@ -64,29 +64,29 @@ fn parent_cannot_read_its_childs_private_binding() {
 #[test]
 fn pub_inside_a_private_module_reaches_the_subtree_only() {
     run(r#"
-        pub mod Owner
-            mod Impl
+        pub mod Owner {
+            mod Impl {
                 pub let helper : Type = Type;
-            end
-            pub mod Worker
+            }
+            pub mod Worker {
                 use /Owner/Impl/{helper}
                 pub let use_it : Type = helper;
-            end
-        end
+            }
+        }
         Type
     "#);
 
     assert!(
         run_err(
             r#"
-        pub mod Owner
-            mod Impl
+        pub mod Owner {
+            mod Impl {
                 pub let helper : Type = Type;
-            end
-        end
-        pub mod Outsider
+            }
+        }
+        pub mod Outsider {
             use /Owner/Impl/{helper}
-        end
+        }
         Type
     "#
         )
@@ -99,13 +99,13 @@ fn pub_inside_a_private_module_reaches_the_subtree_only() {
 fn glob_does_not_import_subtree_private_bindings() {
     let (definitions, _) = lowered(
         r#"
-        pub mod Owner
+        pub mod Owner {
             let helper : Type = Type;
-            pub mod Worker
+            pub mod Worker {
                 use /Owner/*
                 pub let use_it : Type = helper;
-            end
-        end
+            }
+        }
         Type
     "#,
     );
@@ -130,14 +130,14 @@ fn rejects_private_module_from_outside_its_declaring_subtree() {
     assert!(
         run_err(
             r#"
-        pub mod Owner
-            mod Foo
+        pub mod Owner {
+            mod Foo {
                 pub let f : Type = Type;
-            end
-        end
-        pub mod Bar
+            }
+        }
+        pub mod Bar {
             use /Owner/Foo/{f}
-        end
+        }
         Type
     "#
         )
@@ -149,12 +149,12 @@ fn rejects_private_module_from_outside_its_declaring_subtree() {
 #[test]
 fn allows_a_private_root_module_from_a_sibling() {
     run(r#"
-        mod Foo
+        mod Foo {
             pub let f : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             use /{Foo}
-        end
+        }
         Type
     "#);
 }
@@ -162,12 +162,12 @@ fn allows_a_private_root_module_from_a_sibling() {
 #[test]
 fn allows_pub_root_module_via_absolute_path() {
     run(r#"
-        pub mod Foo
+        pub mod Foo {
             pub let f : Type = Type;
-        end
-        pub mod Bar
+        }
+        pub mod Bar {
             use /{Foo}
-        end
+        }
         Type
     "#);
 }
@@ -178,13 +178,13 @@ fn allows_pub_root_module_via_absolute_path() {
 #[test]
 fn facade_may_name_what_it_re_exports_in_a_public_signature() {
     run(r#"
-        pub mod Facade
-            mod Impl
+        pub mod Facade {
+            mod Impl {
                 pub let Helper : Type = Type;
-            end
+            }
             pub use Impl/{Helper}
             pub let build(h : Helper) -> Helper => h;
-        end
+        }
         Type
     "#);
 }
@@ -195,13 +195,13 @@ fn public_signature_naming_an_unexported_subtree_item_is_rejected() {
     assert!(
         run_err(
             r#"
-        pub mod Facade
-            mod Impl
+        pub mod Facade {
+            mod Impl {
                 pub let Helper : Type = Type;
-            end
+            }
             use Impl/{Helper}
             pub let build(h : Helper) -> Helper => h;
-        end
+        }
         Type
     "#
         )

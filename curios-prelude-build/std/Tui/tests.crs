@@ -1,16 +1,16 @@
 -- `/std/Tui`: the values a tile is painted from, the glyphs and lines text is drawn as, the size-indexed view and the panes laid out over it, the renderer, the decoder, programs and widgets.
-mod values;
+mod values
 
-mod text;
+mod text
 
-mod view;
+mod view
 
-mod layout;
+mod layout
 
-mod input;
+mod input
 
-mod render;
+mod render
 
-mod app;
+mod app
 
-mod widgets;
+mod widgets

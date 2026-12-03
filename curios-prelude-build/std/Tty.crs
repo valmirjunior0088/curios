@@ -1,5 +1,5 @@
 --- The terminal's size in cells.
-pub mod Size;
+pub mod Size
 pub use Size/{let Size}
 
 use /std/{Str, Bytes, Try, Io, File}

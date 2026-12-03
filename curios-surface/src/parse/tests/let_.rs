@@ -159,7 +159,7 @@ fn a_malformed_test_in_a_program_reports_its_own_fault() {
 /// A declaration's label is spanned over the word alone, whatever whitespace follows it: the span is what a report about the declaration underlines.
 #[test]
 fn every_declaration_label_spans_its_word_alone() {
-    let module = "pub let  x  : Type = Type;\nmod  Inner ;\ninduct  Foo  : Type | bar() end\nstruct  Pt  : Type { }\nconcept  Sh (A : Type) : Type { }\ntest  it  => Type;\nforeign  clock() -> Nat;"
+    let module = "pub let  x  : Type = Type;\nmod  Inner\ninduct  Foo  : Type | bar() end\nstruct  Pt  : Type { }\nconcept  Sh (A : Type) : Type { }\ntest  it  => Type;\nforeign  clock() -> Nat;"
         .parse::<Module>()
         .unwrap();
     let spelled = module

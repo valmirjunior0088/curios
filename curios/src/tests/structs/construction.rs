@@ -89,12 +89,12 @@ fn struct_dependent_fields_run_end_to_end() {
 fn struct_abstract_smart_constructor_round_trips() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
             pub let to_nat(c : Celsius) -> Nat => c.0;
-        end
+        }
         /std/print(Nat/to_str(Celsius/to_nat(Celsius/of_nat(42))))
         "#;
 

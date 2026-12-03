@@ -145,8 +145,8 @@ fn a_librarys_modules_read_from_the_manifests_directory() {
                     "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
                 ),
             ),
-            ("lib.crs", "pub mod parse;\n"),
-            ("parse.crs", "pub mod lexer;\n"),
+            ("lib.crs", "pub mod parse\n"),
+            ("parse.crs", "pub mod lexer\n"),
             (
                 "parse/lexer.crs",
                 "pub let token : /std/Str = \"nested\";\n",

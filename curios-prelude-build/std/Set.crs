@@ -1,11 +1,11 @@
-mod tests;
+mod tests
 
 --- Whether a key is an element, with the theorems of what each operation leaves there and that two sets alike at every key are one.
-pub mod has;
+pub mod has
 pub use has/{let has}
 
 --- A set's elements, with the theorem that they are in their type's own order.
-pub mod to_list;
+pub mod to_list
 pub use to_list/{let to_list}
 
 use /std/{Nat, List, Map, Hash, Eq, Show, Spell, Fmt, prove}

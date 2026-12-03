@@ -206,7 +206,7 @@ impl Case {
         match self {
             Self::Loose => {
                 write(root, "Part.crs", "pub let value: /std/Nat = 1;\n");
-                let text = "use /std/{Nat}\n\nmod Part;\n\n/std/print(Nat/to_str(Part/value))\n";
+                let text = "use /std/{Nat}\n\nmod Part\n\n/std/print(Nat/to_str(Part/value))\n";
                 write(root, "main.crs", text);
 
                 Laid {
@@ -230,7 +230,7 @@ impl Case {
                     root,
                     "lib.crs",
                     &(0..12)
-                        .map(|module| format!("pub mod M{module};\n"))
+                        .map(|module| format!("pub mod M{module}\n"))
                         .collect::<String>(),
                 );
                 // Declarations spread evenly, cycling a sum, an induction and a proof by computation.

@@ -94,7 +94,7 @@ fn a_broken_item_names_what_its_head_declared() {
 /// A failure inside an inline module body is the module's, and the module declares no name: the name the body's item read stays out of the enclosing scope.
 #[test]
 fn a_broken_inline_module_is_one_broken_item_declaring_nothing() {
-    let items = items("mod inner\n    pub let x : Nat = ;\nend\npub let after : Nat = 1;\n");
+    let items = items("mod inner {\n    pub let x : Nat = ;\n}\npub let after : Nat = 1;\n");
 
     let [first, second] = items.as_slice() else {
         panic!("two items, got {items:?}");

@@ -521,7 +521,7 @@ fn shades() -> curios_document::Documentation {
             (
                 "lib.crs",
                 concat!(
-                    "pub mod tone;\n",
+                    "pub mod tone\n",
                     "pub use tone/{Tone, pitch}\n",
                     "pub use tone/Tone/{low}\n\n",
                     "pub induct Shade: pub Type\n| dark()\n| light()\nend\n\n",
@@ -643,8 +643,8 @@ fn a_package_documents_its_interface_for_its_consumers() {
                 "lib.crs",
                 concat!(
                     "use /std/{Nat, Option}\n\n",
-                    "--- Geometry.\npub mod geometry;\n\n",
-                    "mod hidden;\n",
+                    "--- Geometry.\npub mod geometry\n\n",
+                    "mod hidden\n",
                     "pub use hidden/{unseen, Token}\n\n",
                     "--- A shape.\n---\n--- Round or square.\n",
                     "pub induct Shape: pub Type\n--- Round.\n| circle(Nat)\n| square(Nat)\nend\n\n",

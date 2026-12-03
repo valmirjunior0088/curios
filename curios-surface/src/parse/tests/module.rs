@@ -55,9 +55,9 @@ fn parse_module_roundtrip() {
 #[test]
 fn parse_nested_module() {
     let m = r#"
-        mod Inner
+        mod Inner {
             pub let x : Type = Type;
-        end
+        }
     "#
     .parse::<Module>()
     .unwrap();
@@ -280,7 +280,7 @@ fn a_malformed_item_is_reported_by_the_head_it_names() {
 /// Input that begins no item names the heads that would, rather than reporting end of input against a module that has no tail to end with.
 #[test]
 fn a_head_that_names_no_item_lists_the_heads_that_do() {
-    let report = "pub mod util;\na\n".parse::<Module>().unwrap_err().format();
+    let report = "pub mod util\na\n".parse::<Module>().unwrap_err().format();
     assert!(report.contains("expected: a top-level item"), "{report}");
     assert!(report.contains("`satisfy`"), "{report}");
 }
@@ -354,7 +354,7 @@ fn a_malformed_pub_item_is_reported_in_a_program_too() {
 #[test]
 fn a_declaration_below_the_tail_is_refused_as_one() {
     for head in [
-        "mod Foo\nend",
+        "mod Foo {\n}",
         "use /std/{Nat}",
         "pub let y : /std/Nat = 2;",
         "induct Shape : Type | none() end",

@@ -86,7 +86,7 @@ fn a_use_keeps_the_separation_it_was_written_with() {
 /// A facade's lines stack under its `mod`, and the imports written apart after the last facade stay apart from it.
 #[test]
 fn imports_written_apart_from_a_facade_stay_apart() {
-    let source = "mod a;\npub use a/{let a}\n\nmod b;\n\nuse /std/{Nat}\nuse /std/{Bool}\n\nlet n: Nat =\n    1;\n\nn\n";
+    let source = "mod a\npub use a/{let a}\n\nmod b\n\nuse /std/{Nat}\nuse /std/{Bool}\n\nlet n: Nat =\n    1;\n\nn\n";
     assert_eq!(formatted(source), source);
 }
 
@@ -163,9 +163,9 @@ fn a_witness_head_breaks_its_telescope_before_its_application() {
 
 #[test]
 fn an_inline_module_keeps_the_blank_lines_between_its_items() {
-    // One rule separates module items, and a file and an inline `mod … end` share it: an inline printer joining its items with a single line would eat every blank line written inside one on the first run while the file around it kept its own.
+    // One rule separates module items, and a file and an inline `mod … { … }` share it: an inline printer joining its items with a single line would eat every blank line written inside one on the first run while the file around it kept its own.
     let source = concat!(
-        "pub mod Inner\n",
+        "pub mod Inner {\n",
         "    use /std/{Nat}\n",
         "\n",
         "    pub let one: Nat =\n",
@@ -173,7 +173,7 @@ fn an_inline_module_keeps_the_blank_lines_between_its_items() {
         "\n",
         "    pub let two: Nat =\n",
         "        2;\n",
-        "end\n",
+        "}\n",
         "\n",
         "pub use Inner/{let one}\n",
     );

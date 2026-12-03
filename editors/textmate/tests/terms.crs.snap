@@ -161,12 +161,14 @@
 >}
 #^ source.curios punctuation.bracket.curios
 >
->pub mod Internal
+>pub mod Internal {
 #^^^ source.curios keyword.other.curios
 #   ^ source.curios
 #    ^^^ source.curios keyword.other.curios
 #       ^ source.curios
 #        ^^^^^^^^ source.curios entity.name.namespace.curios
+#                ^ source.curios
+#                 ^ source.curios punctuation.bracket.curios
 >    foreign random() -> Nat;
 #^^^^ source.curios
 #    ^^^^^^^ source.curios keyword.control.curios
@@ -179,8 +181,8 @@
 #                       ^ source.curios
 #                        ^^^ source.curios entity.name.type.curios
 #                           ^ source.curios punctuation.separator.curios
->end
-#^^^ source.curios keyword.control.curios
+>}
+#^ source.curios punctuation.bracket.curios
 >
 >let literals = ("a \"q\" \n \% b \u{301} \u", '\'', 'c', '\u{1F600}', 1.5e3, -inf.0, +nan.0, -42, 0xFF, 0b10, true, false, ?);
 #^^^ source.curios keyword.control.curios

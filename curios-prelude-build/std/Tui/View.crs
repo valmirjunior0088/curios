@@ -1,5 +1,5 @@
 --- A column and a row of a view, where the terminal's cursor is asked for.
-pub mod Point;
+pub mod Point
 pub use Point/{let Point}
 
 use /std/{Nat, Str, Option}

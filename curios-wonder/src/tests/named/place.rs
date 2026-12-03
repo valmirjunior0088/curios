@@ -80,11 +80,11 @@ satisfy Painted(Colour) {
 
 /// A program writing a module's `mod` line, and a `use` line through it.
 const LINES: &str = "\
-pub mod Shapes
+pub mod Shapes {
     pub induct Colour: pub Type
     | red()
     end
-end
+}
 use /Shapes/{Colour}
 let picked: Colour = Colour/red();
 /std/print(\"\")";
@@ -536,11 +536,11 @@ fn a_field_of_a_structure_in_scope_answers_where_its_unit_writes_it() {
 #[test]
 fn a_paths_segment_answers_the_module_or_the_family_it_reaches() {
     const PROGRAM: &str = "\
-pub mod Shapes
+pub mod Shapes {
     pub induct Colour: pub Type
     | red()
     end
-end
+}
 let picked: /Shapes/Colour = /Shapes/Colour/red();
 /std/print(\"\")";
     let module = at(PROGRAM, "Shapes/Colour/red", 0, 0).expect("a module stands there");
@@ -560,11 +560,11 @@ fn a_line_of_a_body_that_declares_nothing_answers_what_it_names() {
         at("use /std/{print}\nprint(\"\")", "print}", 0, 0).expect("a name stands there");
     assert_eq!(said(&selector).0, "/std/print");
 
-    const ALONE: &str = "mod helpers\n    pub let one: /std/Nat = 1;\nend\n/std/print(\"\")";
+    const ALONE: &str = "mod helpers {\n    pub let one: /std/Nat = 1;\n}\n/std/print(\"\")";
     let declared = at(ALONE, "helpers", 0, 0).expect("a module stands there");
     assert_eq!(moduled(declared), ("/helpers".to_string(), Some((1, 5))));
 
-    const NESTED: &str = "mod outer\n    mod inner\n        pub let one: /std/Nat = 1;\n    end\nend\n/std/print(\"\")";
+    const NESTED: &str = "mod outer {\n    mod inner {\n        pub let one: /std/Nat = 1;\n    }\n}\n/std/print(\"\")";
     let inner = at(NESTED, "inner", 0, 0).expect("a module stands there");
     assert_eq!(moduled(inner), ("/outer/inner".to_string(), Some((2, 9))));
     // The body around it writes a line and nothing else too, and is read as well.
@@ -577,7 +577,7 @@ fn a_line_of_a_body_that_declares_nothing_answers_what_it_names() {
 fn a_use_and_a_mod_lines_names_answer_what_they_name() {
     let shapes = ("/Shapes".to_string(), Some((1, 9)));
     let segment = at(LINES, "Shapes/{", 0, 0).expect("a module stands there");
-    let declared = at(LINES, "Shapes\n", 0, 0).expect("a module stands there");
+    let declared = at(LINES, "Shapes {", 0, 0).expect("a module stands there");
     let selector = at(LINES, "Colour}", 0, 0).expect("a name stands there");
 
     assert_eq!(moduled(segment), shapes);

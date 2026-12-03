@@ -1,13 +1,13 @@
 --- How a part claims its share of an axis, and the pass that shares one out.
-pub mod Constraint;
+pub mod Constraint
 pub use Constraint/{let Constraint}
 
 --- A pane in a box.
-pub mod border;
+pub mod border
 pub use border/{let border}
 
 --- A run of readings as a line.
-pub mod wave;
+pub mod wave
 pub use wave/{let wave}
 
 use /std/{Nat, Str, List}

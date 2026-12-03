@@ -75,7 +75,7 @@ fn an_uppercase_digest_is_refused() {
 fn one_tree_hashes_one_way() {
     let files = &[
         ("curios.toml", "name = \"json\"\n"),
-        ("lib.crs", "pub mod parse;"),
+        ("lib.crs", "pub mod parse"),
         ("parse/lexer.crs", "pub let token : Type = Type;"),
     ];
 

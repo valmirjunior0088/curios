@@ -1,4 +1,4 @@
-mod tests;
+mod tests
 
 use /std/{Bytes, Byte, Str, Nat, Bool, Option, Result, List, Eq, Show, Spell, Fmt, prove}
 use /std/ops/{Eql}

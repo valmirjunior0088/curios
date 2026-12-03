@@ -1,9 +1,9 @@
 --- How a key type encodes to the byte string that identifies it, in its own order: the concept, and the laws every key has from it.
-pub mod Key;
+pub mod Key
 pub use Key/{let Key}
 
 --- A part's encoding escaped and closed, so it orders as the part does whatever follows it: what a derived encoding writes for every part but its last, with the law it orders by.
-pub mod delimited;
+pub mod delimited
 pub use delimited/{let delimited}
 
 use /std/{Nat, Byte, Bytes}

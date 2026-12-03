@@ -53,7 +53,7 @@ fn a_documentation_comment_attaches_to_a_constructor_a_field_and_a_method() {
 #[test]
 fn a_documentation_comment_attaches_to_a_module_a_witness_a_foreign_and_a_later_member() {
     let source = concat!(
-        "--- Numbers.\nmod nat;\n",
+        "--- Numbers.\nmod nat\n",
         "--- Structural.\nsatisfy Equal(Nat) {\n    ..\n}\n",
         "--- Ticks.\nforeign clock() -> Nat;\n",
         "let a: Nat = 1\n--- The other.\nand b: Nat = 2;\n",

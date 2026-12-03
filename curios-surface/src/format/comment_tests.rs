@@ -218,7 +218,7 @@ fn a_dangling_comment_closes_the_file() {
 fn documentation_comments_are_printed_where_they_were_written() {
     let source = concat!(
         "--- Numbers.\n",
-        "mod nat;\n",
+        "mod nat\n",
         "\n",
         "-- above\n",
         "--- Doubles.\n",

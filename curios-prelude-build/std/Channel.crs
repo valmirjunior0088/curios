@@ -1,6 +1,6 @@
-mod tests;
+mod tests
 
-mod internal;
+mod internal
 use internal/{Queue}
 
 use /std/{Nat, Bool, Option, Box, Io}

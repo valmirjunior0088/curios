@@ -459,13 +459,13 @@ pub let unrelated: Nat = 7;
 }
 
 /// Two modules each declaring `x`, a declaration reading the one a `use` above it brings in, and one that reads neither.
-const SHADOWED: &str = "pub mod a
+const SHADOWED: &str = "pub mod a {
     pub let x: /std/Nat = 1;
-end
+}
 
-pub mod b
+pub mod b {
     pub let x: /std/Nat = 2;
-end
+}
 
 use /lib/a/{x}
 

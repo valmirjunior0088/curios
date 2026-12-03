@@ -6,7 +6,7 @@ use {crate::test_support::*, curios_native::test_support::*};
 fn opaque_inductive_is_usable_through_declaring_module_api() {
     let source = r#"
         use /std/{Nat}
-        pub mod Secret
+        pub mod Secret {
             use /std/{Nat}
             pub induct T : Type
             | wrap(Nat)
@@ -16,7 +16,7 @@ fn opaque_inductive_is_usable_through_declaring_module_api() {
                 match t
                 | wrap(n) => n
                 end;
-        end
+        }
         /std/print(Nat/to_str(Secret/reveal(Secret/make(7))))
         "#;
 
@@ -27,13 +27,13 @@ fn opaque_inductive_is_usable_through_declaring_module_api() {
 fn opaque_inductive_empty_elimination_is_private() {
     let source = r#"
         use /std/{Nat}
-        pub mod Secret
+        pub mod Secret {
             use /std/{Nat}
             pub induct T : Type
             | wrap(Nat)
             end
             pub let make(n : Nat) -> T => T/wrap(n);
-        end
+        }
         let reveal(t : Secret/T) -> Nat => match t end;
         /std/print(Nat/to_str(reveal(Secret/make(7))))
         "#;
@@ -81,11 +81,11 @@ fn struct_match_target_projects_fields() {
 fn struct_arm_privacy_is_enforced() {
     let source = r#"
         use /std/{Nat}
-        mod Celsius
+        mod Celsius {
             use /std/{Nat}
             pub struct Celsius : Type { Nat }
             pub let of_nat(n : Nat) -> Celsius => Celsius { n };
-        end
+        }
         let c : Celsius/Celsius = Celsius/of_nat(42);
         match c
         | Celsius/Celsius { n } => /std/print(Nat/to_str(n))

@@ -1,5 +1,5 @@
 --- The pieces the named reads ask for.
-pub mod piece;
+pub mod piece
 
 use /std/{Nat, Bytes, Byte, Bool, Str, Option, Result, Spell, Box, Io, Try}
 use /std/ops/{Eql}

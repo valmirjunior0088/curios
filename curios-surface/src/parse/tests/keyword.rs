@@ -31,7 +31,7 @@ fn a_reserved_keyword_cannot_name_an_induct_a_struct_or_a_module() {
     for source in [
         "induct end : Type\nend",
         "struct use : Type { n : Type }",
-        "mod true\nend",
+        "mod true {\n}",
     ] {
         let error = source.parse::<Module>().unwrap_err();
         assert!(

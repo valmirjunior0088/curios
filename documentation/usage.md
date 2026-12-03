@@ -38,7 +38,7 @@ name = "hello"
 compiler = "0.16.9"
 ```
 
-Neither stem is part of a name, and each is its unit's root, loading its modules from the manifest's directory ([Modules](language.md#modules)): `pub mod parse;` in `lib.crs` reads `parse.crs`, and `mod util;` in `exe.crs` reads `util.crs`.
+Neither stem is part of a name, and each is its unit's root, loading its modules from the manifest's directory ([Modules](language.md#modules)): `pub mod parse` in `lib.crs` reads `parse.crs`, and `mod util;` in `exe.crs` reads `util.crs`.
 
 A package named `std` is the standard library. Compiled first, it takes the archived `/std`'s place, compiled over it, and everything after it is compiled against it; anywhere else it collides with the archived root as any other claim on `/std` does ([`curios-pipeline`'s README](../curios-pipeline/README.md)).
 
@@ -773,7 +773,7 @@ Standard input is asked for with `-`, and never read because a pipe is attached 
 
 It is written as a program is. `--core` says it is Curios/Core, as a `.crsc` file's name says it of a file, and is refused beside any subject but `-`; `wonder` and `format` take it. What a text is written in is never guessed from the text. It is drained where the command admits its subject, once, so what it held is what every step after admission reads.
 
-**Standard input resolves no file-backed modules.** `mod util;` looks in the directory its root sits in, and standard input sits in none, so it fails as an unfound module; an inline module, `mod util … end`, works.
+**Standard input resolves no file-backed modules.** `mod util` looks in the directory its root sits in, and standard input sits in none, so it fails as an unfound module; an inline module, `mod util { … }`, works.
 
 Text written as a module — declarations with no final term — is a module of its own mounted at `/stdin`, as a file written as a module is at its stem: every command answers it where it answers a library's file — `wonder` and its queries, `--stage` at the rungs a unit has among them, `check` and `test` — and `run`, `compile`, `wonder --stage` past a unit's rungs, `wonder --name <PATH> --footprint` and `wonder --false`, which need a program, refuse it as written as a module, as `document`, which needs a library, refuses it as a module no package declares.
 

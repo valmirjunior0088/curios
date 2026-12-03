@@ -11,7 +11,7 @@ use {
 fn written(name: &str, text: &str) -> Temporary {
     let root = Temporary::new("revision", name);
     fs::create_dir_all(&*root).unwrap();
-    fs::write(root.join("lib.crs"), "pub mod a;\n").unwrap();
+    fs::write(root.join("lib.crs"), "pub mod a\n").unwrap();
     fs::write(root.join("a.crs"), text).unwrap();
 
     root
@@ -184,7 +184,7 @@ fn a_binding_added_reaches_the_modules_that_re_export_it() {
     let root = files(
         "glob",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
             ("b.crs", "pub use /lib/a/*\n"),
         ],
@@ -207,14 +207,14 @@ fn a_module_taken_away_leaves_the_tables() {
     let root = files(
         "taken",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
-            ("b.crs", "pub mod inner\n    pub let w: Type = Type;\nend\n"),
+            ("b.crs", "pub mod inner {\n    pub let w: Type = Type;\n}\n"),
         ],
     );
     let baseline = into_core_unit(&UnitSource::mounted(&library(&root)), &[], syntax()).unwrap();
 
-    let (over, whole) = rewritten(&root, "lib.crs", "pub mod a;\n", &baseline);
+    let (over, whole) = rewritten(&root, "lib.crs", "pub mod a\n", &baseline);
 
     same_unit(&over, &whole);
 }
@@ -225,7 +225,7 @@ fn a_family_taken_away_takes_its_namespace() {
     let root = files(
         "family",
         &[
-            ("lib.crs", "pub mod a;\n"),
+            ("lib.crs", "pub mod a\n"),
             (
                 "a.crs",
                 "pub induct Colour : pub Type | red() | green() end\n\npub let x: Type = Type;\n",
@@ -250,7 +250,7 @@ fn a_namespace_that_stops_or_starts_being_a_concepts_is_read_again_by_its_reader
             &[
                 (
                     "lib.crs",
-                    "pub mod m;\npub mod n;\npub mod p;\npub mod q;\npub mod r;\n",
+                    "pub mod m\npub mod n\npub mod p\npub mod q\npub mod r\n",
                 ),
                 ("m.crs", first),
                 (
@@ -290,7 +290,7 @@ fn a_baseline_lowered_under_another_reach_is_asked_whole() {
     let root = files(
         "reach",
         &[
-            ("lib.crs", "pub mod a;\n"),
+            ("lib.crs", "pub mod a\n"),
             ("a.crs", "pub let y : Type = /dep/x;\n"),
         ],
     );
@@ -318,7 +318,7 @@ fn a_binding_made_private_is_seen_by_its_module_alone() {
     let root = files(
         "private",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", "pub let x: Type = Type;\n\npub let y: Type = x;\n"),
             ("b.crs", "pub use /lib/a/{y}\n"),
         ],
@@ -555,10 +555,10 @@ fn what_a_declaration_kept_unused_reads_follows_its_prefix() {
 fn a_private_module_whose_declarations_go_unused_is_folded() {
     same_zeros(
         "lint-module",
-        "mod inner\n    pub let w: Type = Type;\nend\n\npub let x: Type = inner/w;\n",
+        "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = inner/w;\n",
         &[
-            "mod inner\n    pub let w: Type = Type;\nend\n\npub let x: Type = Type;\n",
-            "mod inner\n    pub let w: Type = Type;\nend\n\npub let x: Type = Type;\n\npub let y: Type = inner/w;\n",
+            "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = Type;\n",
+            "mod inner {\n    pub let w: Type = Type;\n}\n\npub let x: Type = Type;\n\npub let y: Type = inner/w;\n",
         ],
     );
 }
@@ -632,7 +632,7 @@ fn a_witness_of_a_standing_file_whose_key_read_moved_is_named_again() {
     let root = files(
         "witness-file",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", &declared("Foo")),
             (
                 "b.crs",
@@ -654,7 +654,7 @@ fn a_foreign_row_no_edit_reaches_stands_where_its_declaration_does() {
     let root = files(
         "foreign",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\npub mod c;\n"),
+            ("lib.crs", "pub mod a\npub mod b\npub mod c\n"),
             ("a.crs", "foreign first_row(Nat) -> Nat;\n"),
             ("b.crs", "foreign middle_row(Nat) -> Nat;\n"),
             ("c.crs", "foreign last_row(Nat) -> Nat;\n"),
@@ -681,7 +681,7 @@ fn the_paths_a_report_spells_by_are_revised_where_audiences_moved() {
     let root = files(
         "paths",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", "pub let x: Type = Type;\n\npub let y: Type = x;\n"),
             ("b.crs", "pub let z: Type = Type;\n"),
         ],
@@ -729,7 +729,7 @@ fn paths_no_report_asked_for_are_made_once_and_revised_after() {
     let root = files(
         "paths-deferred",
         &[
-            ("lib.crs", "pub mod a;\npub mod b;\n"),
+            ("lib.crs", "pub mod a\npub mod b\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
             ("b.crs", "pub let z: Type = Type;\n"),
         ],

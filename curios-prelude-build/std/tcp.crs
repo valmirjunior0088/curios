@@ -1,12 +1,12 @@
 --- A host and a port as the address the socket operations take.
-pub mod resolve;
+pub mod resolve
 pub use resolve/{let resolve}
 
 --- A connected socket: connecting it into a scope, and reading and writing it.
-pub mod Socket;
+pub mod Socket
 
 --- A bound, listening socket, and the accept loop written over it.
-pub mod Listener;
+pub mod Listener
 pub use Listener/{let Listener}
 
 use /std/{Try, Io}

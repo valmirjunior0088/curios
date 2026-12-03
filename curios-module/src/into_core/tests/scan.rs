@@ -26,9 +26,9 @@ fn library(root: &Path) -> RootSource {
 /// One item of every kind a module holds, and one the parser cannot read.
 const EVERY_KIND: &str = "use /lib/b/{z}
 
-pub mod inner
+pub mod inner {
     pub let w: Type = Type;
-end
+}
 
 pub let x: Type = Type;
 
@@ -52,7 +52,7 @@ fn a_file_read_as_the_text_a_baseline_read_is_not_parsed() {
     let root = written(
         "standing",
         &[
-            ("lib.crs", "pub mod a;\n"),
+            ("lib.crs", "pub mod a\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
         ],
     );
@@ -87,7 +87,7 @@ fn a_file_whose_text_changed_is_parsed() {
     let root = written(
         "changed",
         &[
-            ("lib.crs", "pub mod a;\n"),
+            ("lib.crs", "pub mod a\n"),
             ("a.crs", "pub let x: Type = Type;\n"),
         ],
     );
@@ -120,7 +120,7 @@ fn a_file_whose_text_changed_is_parsed() {
 fn what_a_scan_kept_is_placed_in_the_file_as_it_is_read() {
     let root = written(
         "placed",
-        &[("lib.crs", "pub mod a;\n"), ("a.crs", EVERY_KIND)],
+        &[("lib.crs", "pub mod a\n"), ("a.crs", EVERY_KIND)],
     );
     let module = Qualifier::from(["lib", "a"]);
     let elsewhere = Source::held("elsewhere/a.crs", EVERY_KIND);
@@ -150,10 +150,7 @@ fn what_a_scan_kept_is_placed_in_the_file_as_it_is_read() {
 #[test]
 fn a_standing_file_is_parsed_where_a_declaration_of_it_is_lowered_again() {
     let files = [
-        (
-            "lib.crs",
-            "pub mod a;\npub mod b;\npub mod c;\npub mod d;\n",
-        ),
+        ("lib.crs", "pub mod a\npub mod b\npub mod c\npub mod d\n"),
         (
             "a.crs",
             "pub let y: Type = /lib/b/x;\n\npub let z: Type = Type;\n",

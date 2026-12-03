@@ -959,21 +959,21 @@ A test's path is its report line and what [`curios test --filter`](usage.md#test
 
 ### Modules
 
-A module declared with `;` loads its file, `Name.crs`. An inline module ends with `end`.
+A module declared by its name alone loads its file, `Name.crs`. An inline module holds its items in braces.
 
 ```text
-pub mod Nat;
+pub mod Nat
 
-pub mod Internal
+pub mod Internal {
     pub let value: Nat = 1;
-end
+}
 ```
 
-A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat;` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below its unit's root a module's path and its file's path are one string, so `Nat/Lt` is `Nat/Lt.crs`. A program's entry and a package's roots keep their stem out of every name, so no path names `exe` or `lib`, or a program's `main`; a file checked as a module of its own is mounted at its stem, and `util` below `main.crs` is `/main/util`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)).
+A unit's root — the file handed to `curios run`, a package's `lib.crs` or `exe.crs`, a file checked as a module of its own — loads its modules from the directory it sits in, and every module below it from its stem's directory: `mod Nat` in `main.crs` loads `Nat.crs` beside it, and `Nat`'s own modules load from `Nat/`. Below its unit's root a module's path and its file's path are one string, so `Nat/Lt` is `Nat/Lt.crs`. A program's entry and a package's roots keep their stem out of every name, so no path names `exe` or `lib`, or a program's `main`; a file checked as a module of its own is mounted at its stem, and `util` below `main.crs` is `/main/util`. Roots in one directory share it, and a file two units both declare is refused ([What a package is made of](usage.md#what-a-package-is-made-of)).
 
 ### Imports and re-exports
 
-`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat}`. A group with no path, `use /{Name}`, imports from the compilation root, which is how a program's nested module reaches a root declaration; a library's or a loose module's reaches its own through its mount, `use /<package>/{Name};`. `pub use` re-exports what it imports.
+`use` imports a group: a braced list, `path/{…}`, or a glob, `path/*`. There is no `use path;`: a single import is `use /std/{Nat}`. A group with no path, `use /{Name}`, imports from the compilation root, which is how a program's nested module reaches a root declaration; a library's or a loose module's reaches its own through its mount, `use /<package>/{Name}`. `pub use` re-exports what it imports.
 
 ```text
 use /std/{Nat, Bool}

@@ -2,7 +2,7 @@ pub use /sys/{let Handle}
 pub use /sys/Handle/{stdin, stdout, stderr}
 
 --- What a wait asks to be woken for.
-pub mod Interest;
+pub mod Interest
 pub use Interest/{let Interest}
 
 use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Io, Try}

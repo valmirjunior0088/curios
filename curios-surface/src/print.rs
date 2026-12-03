@@ -2399,27 +2399,27 @@ fn print_top_mod(item: TopMod, flat_match: FlatMatch, sys: &'static str) -> Prin
             print_pub(item.vis_pub),
             lead(&[Keyword::Mod]),
             pure(item.label),
-            pure(";"),
         ]),
         Some(module) => flat([
             print_doc(item.doc),
             print_pub(item.vis_pub),
             lead(&[Keyword::Mod]),
             pure(item.label),
+            pure(" {"),
             hard_line(),
             indent(flat([
                 print_module_items(module.items, flat_match, sys),
                 ends(),
             ])),
             hard_line(),
-            keyword(Keyword::End),
+            pure("}"),
         ]),
     }
 }
 
 /// How one module item is separated from the next, wherever a module is printed: a `use` following a `use` or a file-backed `mod` keeps the separation it was written with, closed up against it or a blank line apart, and everything else takes a blank line. `written_apart` is whether the source parts the two with a blank line, `None` where there is no source to read, and then the `use` closes up.
 ///
-/// Which imports read as one paragraph is the author's to say: a facade's `mod x; use x/{…}` stacks, and the file's imports that follow its last facade stand apart from it, which no rule over the two items alone can tell from the facade's own lines.
+/// Which imports read as one paragraph is the author's to say: a facade's `mod x` and `use x/{…}` stack, and the file's imports that follow its last facade stand apart from it, which no rule over the two items alone can tell from the facade's own lines.
 ///
 /// Shared with [`crate::format::emit`], which prints a *file*'s items, so the two cannot disagree about what a module looks like.
 pub fn between_items(
@@ -2430,7 +2430,7 @@ pub fn between_items(
     let closes_up = match previous {
         None => return pure(""),
         Some(TopItem::Use(_)) => matches!(next, TopItem::Use(_)),
-        // A *file-backed* `mod x;` is one line of the same paragraph; an inline `mod … end` spans lines of its own, so what follows it starts a new one.
+        // A *file-backed* `mod x` is one line of the same paragraph; an inline `mod x { … }` spans lines of its own, so what follows it starts a new one.
         Some(TopItem::Mod(previous)) => {
             previous.module.is_none() && matches!(next, TopItem::Use(_))
         }

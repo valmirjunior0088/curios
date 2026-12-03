@@ -55,7 +55,7 @@ fn a_subdirectory_of_a_package_is_governed_by_that_package() {
                     "\"\nname = \"json\"\n"
                 ),
             ),
-            ("lib.crs", "pub mod parse;"),
+            ("lib.crs", "pub mod parse"),
             ("parse/lexer.crs", ""),
         ],
     );

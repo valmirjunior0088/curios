@@ -30,8 +30,8 @@ fn a_package_mounts_its_declared_name_over_its_manifest_directory() {
             "\"\nname = \"json\"\n"
         ),
         &[
-            ("lib.crs", "pub mod parse;"),
-            ("parse.crs", "pub mod lexer;"),
+            ("lib.crs", "pub mod parse"),
+            ("parse.crs", "pub mod lexer"),
             ("parse/lexer.crs", "pub let token : Type = Type;"),
         ],
     );
@@ -96,9 +96,9 @@ fn a_program_beside_the_manifest_reads_its_modules_beside_it() {
             "\"\nname = \"json\"\n"
         ),
         &[
-            ("lib.crs", "pub mod parse;"),
+            ("lib.crs", "pub mod parse"),
             ("parse.crs", ""),
-            ("exe.crs", "mod util;\n/std/print(util/greeting)\n"),
+            ("exe.crs", "mod util\n/std/print(util/greeting)\n"),
             ("util.crs", "pub let greeting: /std/Str = \"hello\\n\";"),
         ],
     );
@@ -117,8 +117,8 @@ fn a_module_two_units_declare_is_refused() {
             "\"\nname = \"json\"\n"
         ),
         &[
-            ("lib.crs", "pub mod parse;"),
-            ("exe.crs", "mod parse;\n/std/print(\"\")\n"),
+            ("lib.crs", "pub mod parse"),
+            ("exe.crs", "mod parse\n/std/print(\"\")\n"),
             ("parse.crs", ""),
         ],
     );
@@ -149,7 +149,7 @@ fn a_program_the_library_declares_as_a_module_is_refused() {
             env!("CARGO_PKG_VERSION"),
             "\"\nname = \"json\"\n\n[executables]\nparse = {}\n"
         ),
-        &[("lib.crs", "pub mod parse;"), ("parse.crs", "")],
+        &[("lib.crs", "pub mod parse"), ("parse.crs", "")],
     );
 
     let refusal = package_at(&directory)
@@ -229,9 +229,9 @@ fn an_executable_below_the_root_reads_its_modules_where_it_sits() {
             "\"\nname = \"json\"\n\n[executables]\nparse = { path = \"tools/parse.crs\" }\n"
         ),
         &[
-            ("lib.crs", "pub mod parse;"),
+            ("lib.crs", "pub mod parse"),
             ("parse.crs", ""),
-            ("tools/parse.crs", "mod helper;\n/std/print(\"\")\n"),
+            ("tools/parse.crs", "mod helper\n/std/print(\"\")\n"),
             ("tools/helper.crs", ""),
         ],
     );
@@ -250,8 +250,8 @@ fn an_executable_the_library_declares_as_a_module_is_refused() {
             "\"\nname = \"nested\"\n\n[executables]\ntool = { path = \"app/main.crs\" }\n"
         ),
         &[
-            ("lib.crs", "pub mod app;"),
-            ("app.crs", "pub mod main;"),
+            ("lib.crs", "pub mod app"),
+            ("app.crs", "pub mod main"),
             ("app/main.crs", "/std/print(\"hello\\n\")"),
         ],
     );

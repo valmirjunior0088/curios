@@ -34,7 +34,7 @@ pub fn project(name: &str) -> Temporary {
             "\"\nname = \"app\"\n\n[executables]\napp = {}\n"
         ),
     );
-    write(&root, "lib.crs", "pub mod util;\n");
+    write(&root, "lib.crs", "pub mod util\n");
     write(
         &root,
         "util.crs",

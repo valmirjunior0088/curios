@@ -73,7 +73,7 @@ fn exposed_in(program: &str, path: &str) -> Option<Exported> {
 
 /// A program whose module exposes a type the compiler writes, a selector of a `use` line, a definition, a family and, by a glob, the family's constructor, beside a definition it keeps, a public child and a private one.
 const MODULES: &str = "\
-mod helpers
+mod helpers {
     use /std/{Nat}
     pub use /std/{Bool}
     pub use /std/Option/{some}
@@ -83,13 +83,13 @@ mod helpers
     | red()
     end
     pub use Colour/*
-    pub mod deeper
+    pub mod deeper {
         pub let one: /std/Nat = 1;
-    end
-    mod kept
+    }
+    mod kept {
         pub let zero: /std/Nat = 0;
-    end
-end
+    }
+}
 /std/print(\"\")";
 
 /// What `--name` answers of `path` in the scope of `text`, read of standard input as `curios wonder -` admits it: a program, or a module of its own.
@@ -525,7 +525,7 @@ fn a_path_names_a_module_only_where_a_mod_line_declares_one() {
 /// A path is answered wherever it names something: a module of functions as the module, a declaration as the declaration, a facade's path as both, a private module and a program's own as modules, and a path nothing stands at as nothing.
 #[test]
 fn a_path_answers_the_declaration_and_the_module_it_names() {
-    const PROGRAM: &str = "mod helpers\n    pub let one: /std/Nat = 1;\nend\n/std/print(\"\")";
+    const PROGRAM: &str = "mod helpers {\n    pub let one: /std/Nat = 1;\n}\n/std/print(\"\")";
     let named = |path| {
         named_in(PROGRAM, path).map(|named| {
             (

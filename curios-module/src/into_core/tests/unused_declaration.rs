@@ -140,13 +140,13 @@ fn a_private_module_nothing_reaches_is_reported_once_at_the_mod() {
     assert_eq!(
         lints(
             r#"
-        mod Internal
+        mod Internal {
             pub let a : Type = Type;
             let b : Type = a;
-            mod Deeper
+            mod Deeper {
                 pub let c : Type = Type;
-            end
-        end
+            }
+        }
         Type
     "#
         ),
@@ -161,10 +161,10 @@ fn a_private_module_one_declaration_of_which_is_reached_reports_the_others() {
     assert_eq!(
         lints(
             r#"
-        mod Internal
+        mod Internal {
             pub let a : Type = Type;
             pub let b : Type = Type;
-        end
+        }
         Internal/a
     "#
         ),
@@ -179,12 +179,12 @@ fn a_facade_re_export_keeps_the_private_module_it_reaches_into() {
     assert_eq!(
         lints(
             r#"
-        pub mod Api
+        pub mod Api {
             pub use /Impl/{f}
-        end
-        mod Impl
+        }
+        mod Impl {
             pub let f : Type = Type;
-        end
+        }
         Type
     "#
         ),
@@ -227,9 +227,9 @@ fn an_underscore_prefixed_module_keeps_nothing() {
     assert_eq!(
         lints(
             r#"
-        mod _Later
+        mod _Later {
             pub let x : Type = Type;
-        end
+        }
         Type
     "#
         ),
@@ -253,23 +253,23 @@ fn spelling(rows: &str) -> String {
         r#"
         pub induct Colour : pub Type | red() end
         ${rows}
-        pub mod std
-            pub mod Spell
+        pub mod std {
+            pub mod Spell {
                 pub concept Spell(A : Type) : pub Type {
                     spell(A) -> Type,
                 }
                 let call : Type = Type;
                 let record : Type = Type;
-            end
-            pub mod Str
+            }
+            pub mod Str {
                 pub let Str : Type = Type;
-            end
-            pub mod Bool
-                pub mod True
+            }
+            pub mod Bool {
+                pub mod True {
                     pub let qed : Type = Type;
-                end
-            end
-        end
+                }
+            }
+        }
         Type
         "#,
         rows

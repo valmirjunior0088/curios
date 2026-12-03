@@ -1,26 +1,26 @@
-mod tests;
+mod tests
 
 --- A key's encoding read four positions to a byte, and where two encodings first differ.
-mod digits;
+mod digits
 
 --- What `Map`'s own modules share and no program sees: a `pub` inside it reaches all of `Map` and no further.
-mod internal;
+mod internal
 use internal/{Node}
 
 --- The value at a key, with the theorems of what each operation leaves there and that two maps alike at every key are one.
-pub mod try_get;
+pub mod try_get
 pub use try_get/{let try_get}
 
 --- A map's keys, with the theorem that they are in their type's own order.
-pub mod keys;
+pub mod keys
 pub use keys/{let keys}
 
 --- A map's least entry, with the theorems that its key is the map's and that no key of the map is below it.
-pub mod least;
+pub mod least
 pub use least/{let least}
 
 --- A map's greatest entry, with the theorems that its key is the map's and that no key of the map is above it.
-pub mod greatest;
+pub mod greatest
 pub use greatest/{let greatest}
 
 use /std/{Nat, Bool, Str, List, Option, Eq, Hash, Show, Spell, Fmt}

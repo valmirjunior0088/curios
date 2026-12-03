@@ -1,4 +1,4 @@
-mod tests;
+mod tests
 
 use /std/{Nat, Int, Byte, Bytes, Bool, Char, Option, List, Str, Eq, Ordering, Hash, Show, Spell,
     Fmt, Io, rand, prove}

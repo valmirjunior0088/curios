@@ -318,7 +318,7 @@ fn a_loose_file_does_not_use_the_surrounding_packages_compiler_version() {
         };
         assert!(program.into_units().is_empty());
     }
-    write(&root, "lib.crs", "mod scratch;");
+    write(&root, "lib.crs", "mod scratch");
     let error = Selection::of(
         Sought::File(root.join("scratch.crs")),
         None,

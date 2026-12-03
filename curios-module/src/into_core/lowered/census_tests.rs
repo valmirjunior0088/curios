@@ -14,7 +14,7 @@ fn library(name: &str) -> (Temporary, PreparedText) {
     for (path, text) in [
         (
             "lib.crs",
-            "pub mod m;\npub mod n;\npub mod p;\npub mod q;\npub mod r;\n",
+            "pub mod m\npub mod n\npub mod p\npub mod q\npub mod r\n",
         ),
         (
             "m.crs",

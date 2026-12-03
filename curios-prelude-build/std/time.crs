@@ -1,47 +1,47 @@
-mod tests;
+mod tests
 
 --- A reading of the monotonic clock, good for measuring alone.
-pub mod Instant;
+pub mod Instant
 pub use Instant/{let Instant}
 
 --- A length of time, signed: one count of nanoseconds.
-pub mod Duration;
+pub mod Duration
 pub use Duration/{let Duration}
 
 --- A moment that means something: nanoseconds since the Unix epoch, signed, as the wall clock and a file's modification time report it.
-pub mod Timestamp;
+pub mod Timestamp
 pub use Timestamp/{let Timestamp}
 
 --- A month of the year, in calendar order.
-pub mod Month;
+pub mod Month
 pub use Month/{let Month}
 
 --- A day of the week, Monday first.
-pub mod Weekday;
+pub mod Weekday
 pub use Weekday/{let Weekday}
 
 --- A calendar date, the bound its fields carry, and the count of days it is one with.
-pub mod Date;
+pub mod Date
 pub use Date/{let Date}
 
 --- A time of day to the nanosecond, and the bound its fields carry.
-pub mod Time;
+pub mod Time
 pub use Time/{let Time}
 
 --- A date and a time of day, at no offset.
-pub mod DateTime;
+pub mod DateTime
 pub use DateTime/{let DateTime}
 
 --- An offset from UTC, or that the local one is unknown.
-pub mod Offset;
+pub mod Offset
 pub use Offset/{let Offset}
 
 --- A date and time at an offset: a moment that keeps the offset it was written with, and the crossings between the calendar and the timeline.
-pub mod OffsetDateTime;
+pub mod OffsetDateTime
 pub use OffsetDateTime/{let OffsetDateTime}
 
 --- ISO 8601's extended format: the readers and writers every type's text goes through.
-pub mod iso8601;
+pub mod iso8601
 
 --- RFC 3339's profile of ISO 8601: four-digit years and whole-minute offsets, the evidence its text needs, and its readers and writers.
-pub mod rfc3339;
+pub mod rfc3339
