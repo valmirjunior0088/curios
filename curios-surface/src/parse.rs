@@ -466,11 +466,13 @@ fn unbindable(word: &str) -> Option<String> {
     })
 }
 
+// A path of two segments or more is read past the prefix that discriminates it, since `a/b` is only ever a path (`parse_name`), so its refusal is committed: uncommitted, a list it stands in took the refused item for the list's end and reported the bracket, `f(Bool/true)` as "expected `)`". A single word's stays uncommitted, since `true` and `match` are read by the forms they begin.
 fn name_from_segments<'a>(is_abs: bool, segments: Vec<String>) -> impl Parser<'a, Name> {
     move |state: ParserState<'a>| {
         let keyword = segments.iter().any(|segment| is_reserved(segment));
         let numbered = segments.iter().find(|segment| !begins_a_name(segment));
-        (match (keyword, numbered, segments.len()) {
+        let word = segments.len() == 1;
+        let name = match (keyword, numbered, segments.len()) {
             (true, _, _) => fail(format!(
                 "the path `{}` contains a reserved keyword",
                 segments.join("/")
@@ -483,8 +485,12 @@ fn name_from_segments<'a>(is_abs: bool, segments: Vec<String>) -> impl Parser<'a
             ))
             .boxed(),
             (false, None, _) => pure(Name::new(is_abs, Qualifier::from(segments))).boxed(),
-        })
-        .parse(state)
+        };
+
+        match word {
+            true => name.parse(state),
+            false => commit(name).parse(state),
+        }
     }
 }
 

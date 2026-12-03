@@ -115,6 +115,36 @@ fn a_path_takes_no_segment_that_begins_with_a_digit() {
     }
 }
 
+// A path's refusal is the report wherever the path stands, a list's item included: past its second segment the text is only ever a path, so the list does not take the refused item for its end and name its bracket.
+#[test]
+fn a_path_refused_in_a_list_is_reported_as_the_path() {
+    for (source, refusal) in [
+        (
+            "let a : Bool = f(Bool/true);",
+            "the path `Bool/true` contains a reserved keyword",
+        ),
+        (
+            "let b : {Nat, Bool} = (1, Bool/true);",
+            "the path `Bool/true` contains a reserved keyword",
+        ),
+        (
+            "induct G : (b : Bool) -> Type | mk(u : Nat) : (Bool/true) end",
+            "the path `Bool/true` contains a reserved keyword",
+        ),
+        (
+            "let c : Nat = f(Shapes/2d/area);",
+            "the path `Shapes/2d/area` contains a segment that begins with a digit",
+        ),
+    ] {
+        let error = source.parse::<Module>().unwrap_err();
+        assert!(
+            error.format().contains(refusal),
+            "{source}: {}",
+            error.format()
+        );
+    }
+}
+
 // A digit inside a name, a number where a term or a dispatch pattern stands and a projection by index are what they were.
 #[test]
 fn a_digit_past_a_names_first_character_and_a_number_still_parse() {
