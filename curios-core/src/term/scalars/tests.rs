@@ -18,6 +18,7 @@ fn round_trips_every_field() {
         has_transient: true,
         has_universe_meta: true,
         has_universe_data: false,
+        has_universes: true,
         has_group: false,
         hash: u64::MAX,
     });
@@ -30,6 +31,7 @@ fn round_trips_every_field() {
     assert!(read.has_transient);
     assert!(read.has_universe_meta);
     assert!(!read.has_universe_data);
+    assert!(read.has_universes);
     assert!(!read.has_group);
     assert_eq!(read.hash, u64::MAX);
 }
@@ -45,6 +47,7 @@ fn zero_values_read_back_as_filled() {
         has_transient: false,
         has_universe_meta: false,
         has_universe_data: true,
+        has_universes: false,
         has_group: true,
         hash: 0,
     });
@@ -57,6 +60,7 @@ fn zero_values_read_back_as_filled() {
     assert!(!read.has_transient);
     assert!(!read.has_universe_meta);
     assert!(read.has_universe_data);
+    assert!(!read.has_universes);
     assert!(read.has_group);
     assert_eq!(read.hash, 0);
 }
@@ -73,6 +77,7 @@ fn the_widest_reach_reads_back_beside_every_flag() {
         has_transient: true,
         has_universe_meta: true,
         has_universe_data: true,
+        has_universes: true,
         has_group: true,
         hash: 7,
     });
@@ -82,6 +87,7 @@ fn the_widest_reach_reads_back_beside_every_flag() {
     assert_eq!(read.newest_local, Some(41));
     assert!(read.has_metavar && read.has_transient);
     assert!(read.has_universe_meta && read.has_universe_data);
+    assert!(read.has_universes && read.has_group);
 }
 
 /// A reach at the packed width is refused, in every build: packed unmasked it would read back truncated, an understated reach, which a pruning traversal trusts to pass over a subterm.
@@ -99,6 +105,7 @@ fn a_reach_at_the_packed_width_is_refused() {
         has_transient: false,
         has_universe_meta: false,
         has_universe_data: false,
+        has_universes: false,
         has_group: false,
         hash: 0,
     });
@@ -117,6 +124,7 @@ fn a_newest_local_past_its_width_reads_back_as_newer_than_any() {
             has_transient: true,
             has_universe_meta: true,
             has_universe_data: true,
+            has_universes: true,
             has_group: true,
             hash: 0,
         });

@@ -16,7 +16,7 @@ use {
     },
 };
 
-/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the five containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
+/// One node's position-independent derivations: the structural hash, the loose-index `reach`, the newest local, and the six containment flags. Computed from the node's subterm with every child's own cache already filled, so `Scalars::of` costs O(children).
 #[derive(Clone, Copy)]
 pub struct Scalars {
     pub reach: usize,
@@ -26,6 +26,7 @@ pub struct Scalars {
     pub has_transient: bool,
     pub has_universe_meta: bool,
     pub has_universe_data: bool,
+    pub has_universes: bool,
     pub has_group: bool,
     pub hash: u64,
 }
@@ -43,6 +44,7 @@ impl Scalars {
             has_transient: subterm.has_transient(),
             has_universe_meta: subterm.has_universe_meta(),
             has_universe_data: subterm.has_universe_data(),
+            has_universes: subterm.has_universes(),
             has_group: subterm.has_group(),
             hash: hasher.finish(),
         }
@@ -55,7 +57,8 @@ const HAS_UNIVERSE_META: u64 = 1 << 1;
 const HAS_UNIVERSE_DATA: u64 = 1 << 2;
 const HAS_TRANSIENT: u64 = 1 << 3;
 const HAS_GROUP: u64 = 1 << 4;
-const REACH_SHIFT: u32 = 5;
+const HAS_UNIVERSES: u64 = 1 << 5;
+const REACH_SHIFT: u32 = 6;
 const REACH_BITS: u32 = 28;
 const NEWEST_SHIFT: u32 = REACH_SHIFT + REACH_BITS;
 const NEWEST_BITS: u32 = 28;
@@ -87,6 +90,7 @@ impl ScalarCache {
             has_transient: packed & HAS_TRANSIENT != 0,
             has_universe_meta: packed & HAS_UNIVERSE_META != 0,
             has_universe_data: packed & HAS_UNIVERSE_DATA != 0,
+            has_universes: packed & HAS_UNIVERSES != 0,
             has_group: packed & HAS_GROUP != 0,
             hash: self.hash.get(),
         })
@@ -116,6 +120,9 @@ impl ScalarCache {
         }
         if scalars.has_universe_data {
             packed |= HAS_UNIVERSE_DATA;
+        }
+        if scalars.has_universes {
+            packed |= HAS_UNIVERSES;
         }
         if scalars.has_group {
             packed |= HAS_GROUP;

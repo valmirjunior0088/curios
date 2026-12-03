@@ -40,17 +40,8 @@ pub struct DefEntry {
     withheld: bool,
     /// The depth of the frame that defines the name: what a settlement reading the definition rests on ([`Frames::begin_reads`](super::Frames::begin_reads)). No part of what the definition is, so two definitions alike in all else are one.
     depth: usize,
-    /// What a local definition's term is by value, read where the name was defined; `None` for a published item's name, which is never read by value here. Derived from the term and the definitions it names, so no part of what the definition is either.
-    by_value: Option<ByValue>,
-}
-
-/// A local definition's term by value, as it was read where the name was defined ([`Context::by_value`](crate::Context::by_value)): read in place of the term wherever the certifier's spelling of a term is asked, so a chain of definitions is read once, where each link is made, and not again at every spelling.
-#[derive(Debug, Clone)]
-pub struct ByValue {
-    /// The term with its solved metavariables materialized and each local definition it names replaced by what that one is by value.
-    pub term: Term,
-    /// The same with its universe instances erased ([`project_erased_universes`](curios_core::project_erased_universes)): what an equation's key over the definition is spelled from (`shallow_scrutinee`). Built as `term` is, over the erased values beneath, since erasing commutes with substituting what is erased.
-    pub erased: Term,
+    /// What a local definition's term is by value, read where the name was defined ([`Context::by_value`](crate::Context::by_value)): its solved metavariables materialized and each local definition it names replaced by what that one is by value, read in place of the term wherever the certifier's spelling of a term is asked, so a chain of definitions is read once, where each link is made, and not again at every spelling. `None` for a published item's name, which is never read by value here. Derived from the term and the definitions it names, so no part of what the definition is either.
+    by_value: Option<Term>,
 }
 
 impl PartialEq for DefEntry {
@@ -103,7 +94,7 @@ impl DefEntry {
     }
 
     /// The entry of a local definition with its term read by value as `by_value`, where it is defined.
-    pub fn read_by_value(self, by_value: ByValue) -> Self {
+    pub fn read_by_value(self, by_value: Term) -> Self {
         Self {
             by_value: Some(by_value),
             ..self
@@ -111,7 +102,7 @@ impl DefEntry {
     }
 
     /// The term by value, as it was read where the name was defined, where the name is a local definition's.
-    pub fn by_value(&self) -> Option<&ByValue> {
+    pub fn by_value(&self) -> Option<&Term> {
         self.by_value.as_ref()
     }
 
@@ -129,9 +120,11 @@ impl DefEntry {
     }
 }
 
-/// One stuck-application refinement: the scrutinee as *written* (unerased, so a settlement can still unfold its polymorphic heads — erasure strips the `Instance` a global unfolds through, so reduce-then-erase and erase-then-reduce disagree exactly there), and the arm's value.
+/// One stuck-application refinement: the key it is held under, the scrutinee as *written*, and the arm's value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScrutineeEntry {
+    /// The spelling the entry is held under (`reduce`'s `key_spelling`), its levels and sorts as written: its own spelling's where it was registered, the spelling of the entry it sets aside where it withholds or restates one outside ([`Frame`]'s `entries_aside`), and where the frame held an entry under a key it was one with then, that one's ([`Equations`]).
+    pub key: Term,
     pub original: Term,
     pub value: Term,
     /// Whether this spelling is an alias of an equation recorded under another: the certifier's spelling of a guard written over local definitions, which an occurrence reached by unfolding a definition presents exactly. The exact lookup reads it; settlement skips it, which leaves a reduct over the definitions' values unanswered — `typing`'s registration states the case.
@@ -144,11 +137,10 @@ pub struct ScrutineeEntry {
     pub equation: usize,
 }
 
-/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at — solved metavariables materialized and universe instances erased, once, when it settles — the unerased reduct a hit reads its instance from, and the threshold a probe's form must meet for the shared rule to be asked of it (`curios_analysis::equation_threshold`).
+/// A scrutinee entry's reduced spelling once settled: the form a probe is compared at, solved metavariables materialized, which a hit holds at the probe's instance, and the threshold a probe's form must meet for the shared rule to be asked of it (`curios_analysis::equation_threshold`).
 #[derive(Debug, Clone)]
 pub struct Settled {
-    pub compared: Term,
-    pub unerased: Term,
+    pub reduct: Term,
     pub threshold: Option<Threshold>,
 }
 
@@ -216,9 +208,11 @@ impl Spelling {
     }
 }
 
-/// A scrutinee entry as the lookup that found it names it: the frame that registers it, by its depth and by the number it took where it was entered; the equation it spells, numbered among those its frame registers ([`ScrutineeEntry::equation`]); and the key it is held under.
+/// A scrutinee entry as the lookup that found it names it: the frame that registers it, by its depth and by the number it took where it was entered; the equation it spells, numbered among those its frame registers ([`ScrutineeEntry::equation`]); and the place it holds among the frame's entries ([`Equations`]).
 ///
-/// **A depth and a key do not name an entry.** A frame's depth is taken again once the frame has left, where its number never is, and a key registered again in one frame is another entry, of a later equation. So a name is made where an entry is found and handed on whole, and nothing that reads an entry's spelling finds the entry again by where it stood.
+/// **A depth and a place do not name an entry.** A frame's depth is taken again once the frame has left, where its number never is, and a key registered again in one frame is another entry at the place the key held, of a later equation. So a name is made where an entry is found and handed on whole, and nothing that reads an entry's spelling finds the entry again by where it stood.
+///
+/// **Named by its place and never by its key.** A key is a spelling its levels are open in, and two keys apart in them alone are two entries or one as the solver stands where they were registered, which is the frame's to say, once; a name holds what the frame said.
 ///
 /// **Only the frames make one** ([`Frames::visible_scrutinee_entries`], [`Frames::added_alone`]), as they list the entries in view and as they answer the equation a height adds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -226,17 +220,17 @@ pub struct EntryName {
     depth: usize,
     number: u64,
     equation: usize,
-    key: Term,
+    place: i64,
 }
 
 impl EntryName {
-    /// The name of `entry`, which `frame` registers under `key`.
-    fn of(frame: &Frame, key: &Term, entry: &ScrutineeEntry) -> Self {
+    /// The name of `entry`, which `frame` holds at `place`.
+    fn of(frame: &Frame, place: i64, entry: &ScrutineeEntry) -> Self {
         Self {
             depth: frame.depth,
             number: frame.number,
             equation: entry.equation,
-            key: key.clone(),
+            place,
         }
     }
 
@@ -248,11 +242,6 @@ impl EntryName {
     /// The equation the entry spells, numbered among those its frame registers.
     pub fn equation(&self) -> usize {
         self.equation
-    }
-
-    /// The key the entry is held under.
-    pub fn key(&self) -> &Term {
-        &self.key
     }
 }
 
@@ -268,7 +257,7 @@ pub struct EntryAt {
 /// **It answers only while that is still the entry's own.** An entry's own spelling is settled again where what it rests on moves (a solution landing where it held an unsolved metavariable, a rewrite of levels, an answer withdrawn), and a spelling reduced on from the one before is no reduct of the new one; its own footing reads only what its own reduction met.
 #[derive(Debug, Clone)]
 pub struct SpelledAgain {
-    /// The own spelling's unerased reduct it was reduced on from, or `None` where that one refused.
+    /// The own spelling's reduct it was reduced on from, or `None` where that one refused.
     from: Option<Term>,
     spelling: Spelling,
     /// What the reduction that settled it put to the entries in view, shared with each height it was kept at: a spelling one height up is the same reduction where the equation that height adds answers none of it (`reduce`'s `kept_spelling`).
@@ -370,11 +359,10 @@ impl Probes {
     }
 }
 
-/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, that spelling with its universes erased, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, each by its name.
+/// A stuck form a settlement put to the entries' reduced spellings (`reduce`'s `refined_reduct`): the form at the spelling it is compared in, the thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`), and the entries its scan read, those the filter admitted for it that the scan left settled, each by its name.
 #[derive(Debug)]
 pub struct Stuck {
     pub probe: Term,
-    pub compared: Term,
     pub thresholds: Thresholds,
     pub read: Vec<EntryName>,
 }
@@ -505,6 +493,106 @@ impl<K: Eq + Hash + Clone, V: Clone> Recorded<K, V> {
     }
 }
 
+/// A frame's case equations, persistent as [`Recorded`] is: each entry at the place it took where its key was first registered, read back in that order, and found by its key's level-blind hash ([`Term::hash_up_to_universes`]).
+///
+/// **A key is found up to its levels and held as it is spelled.** Every occurrence of a polymorphic scrutinee mints universe metavariables of its own, so a probe and the key it is a spelling of are apart in their levels until something holds them one, and the index is blind to them: the entries under one hash are the candidates a spelling may be one with, and whether it is one is asked of each where it is read — a hit's by holding the two at one instance, a registration's by whether they are one now — never answered by the index. Two keys apart in no more than their levels are two entries unless they were one where the second was registered.
+///
+/// **An entry is named by its place** ([`EntryName`]), which a key registered again keeps.
+#[derive(Clone)]
+pub struct Equations {
+    /// The places of the entries under each level-blind hash, in the order they were taken.
+    buckets: Persistent<u64, Rc<[i64]>>,
+    /// Each entry at its place.
+    entries: Ordered<ScrutineeEntry>,
+    /// The place the next key takes.
+    next: i64,
+}
+
+impl fmt::Debug for Equations {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.entries.fmt(formatter)
+    }
+}
+
+impl Equations {
+    fn new() -> Self {
+        Self {
+            buckets: Persistent::new(),
+            entries: Ordered::new(),
+            next: 0,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// The entry at `place`.
+    pub fn at(&self, place: i64) -> Option<&ScrutineeEntry> {
+        self.entries.get(place)
+    }
+
+    /// Every entry by its place, in the order the places were taken.
+    pub fn iter(&self) -> impl Iterator<Item = (i64, &ScrutineeEntry)> {
+        self.entries.iter()
+    }
+
+    /// The entries held under a key of `key`'s level-blind hash, by place, in the order their places were taken: those a spelling of `key` may be one with.
+    pub fn candidates(&self, key: &Term) -> impl Iterator<Item = (i64, &ScrutineeEntry)> {
+        self.buckets
+            .get(&key.hash_up_to_universes())
+            .into_iter()
+            .flat_map(|places| places.iter())
+            .filter_map(|place| Some((*place, self.entries.get(*place)?)))
+    }
+
+    /// Hold `entry` under its key, at the place an entry under that very key holds where one does, and at a place of its own otherwise; the place it takes.
+    fn insert(&mut self, entry: ScrutineeEntry) -> i64 {
+        let held = self
+            .candidates(&entry.key)
+            .find(|(_, held)| held.key == entry.key)
+            .map(|(place, _)| place);
+        let place = match held {
+            Some(place) => place,
+            None => {
+                let place = self.next;
+                self.next += 1;
+                let hash = entry.key.hash_up_to_universes();
+                let places = self
+                    .buckets
+                    .get(&hash)
+                    .into_iter()
+                    .flat_map(|places| places.iter().copied())
+                    .chain([place])
+                    .collect();
+                self.buckets.insert(hash, places);
+                place
+            }
+        };
+        self.entries.insert(place, entry);
+
+        place
+    }
+
+    /// Whether the two hold the same entries at the same places.
+    fn same_as(&self, other: &Self) -> bool {
+        self.len() == other.len() && self.iter().eq(other.iter())
+    }
+
+    /// Whether every entry here is one `others` hold, in any of them.
+    fn within<'a>(&self, others: impl Iterator<Item = &'a Self> + Clone) -> bool {
+        self.iter().all(|(_, entry)| {
+            others
+                .clone()
+                .any(|other| other.candidates(&entry.key).any(|(_, held)| held == entry))
+        })
+    }
+}
+
 /// One name as the scope binds it: its type, its universe context, and the place of its binding among the locals.
 #[derive(Debug, Clone)]
 pub struct Binding {
@@ -530,6 +618,8 @@ pub struct Frame {
     /// How many scrutinee entries the frames beneath register, together.
     scrutinees_beneath: usize,
     /// The keys this frame and the frames beneath it set aside, each with the depth of the innermost frame that does: a frame sets a key aside where the entry it registers under it withholds or restates the equation the key holds outside ([`ScrutineeEntry::withheld`], [`ScrutineeEntry::restates`]). Shared with the frame beneath as the scope is, so whether an arm standing inside a frame set one of its entries aside is one lookup, and none where no arm set any. Where a frame that stands sets one aside, the entries in force at a height are not the ones they were where a spelling there was settled, and none is kept past one (`reduce`'s `kept_spelling`).
+    ///
+    /// **Held as spelled.** An entry that sets one outside aside is held under that entry's own key ([`ScrutineeEntry::key`]), the very term, so this names the entries it sets aside and compares no two spellings.
     entries_aside: Persistent<Term, usize>,
     /// What each key this frame and the frames beneath it register is told apart by ([`KeyHead`]), or, for the base frame, each of its own: shared with the frame beneath as the scope is, so whether some key is told apart as a form is takes one lookup, and a frame that leaves takes its own with it.
     heads: Persistent<KeyHead, ()>,
@@ -560,16 +650,16 @@ pub struct Frame {
     next_witness: i64,
     /// Counterfactual match-arm refinements of a variable (`refine_head`), kept beside the definitions but suppressible: re-validation of a metavariable solution must keep stable definitions yet ignore these.
     refinements: Recorded<Free, Term>,
-    /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Keyed by the scrutinee as written, its metavariables and universes normalized (`reduce`'s `shallow_scrutinee`); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
-    refinement_scrutinees: Recorded<Term, ScrutineeEntry>,
-    /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, under its key — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
+    /// Counterfactual refinements of every scrutinee that is no variable — a stuck application (`classify(c)`, `Nat/in_range(...)`) or a projection (`p.0`). Held under the scrutinee as written, its solved metavariables materialized (`reduce`'s `key_spelling`), and found by its hash up to its levels ([`Equations`]); an occurrence that surfaces spelled differently is met at the entry's reduced spelling (`scrutinee_spellings`). The term-keyed analogue of the store above, suppressed by the same flag.
+    refinement_scrutinees: Equations,
+    /// Each scrutinee entry's *reduced* spelling once a probe has asked for it, by its place — `reduce::refined_reduct`'s memo, the elaborator's copy of the certifier's per-entry reduct.
     ///
     /// **It lives as long as its entry, and is forgotten by what can change what its key reduces to.** A spelling is settled with its entry's frame and every frame inside it withheld, and read only through the window, so it rests on the refinements of the frames outside its entry — which cannot change while the entry stands: a registration lands in the innermost frame, and a frame leaves after every frame inside it — and on what reduction reads of everything else: the definitions, the solutions and the universe levels. So a registration and the exit of an inner frame leave it alone, and it is forgotten with its frame and where its key is registered again; otherwise it stands while what it read of the rest does, which it is filed with ([`Footing`]): the solutions committed when it settled, all of them while it held an unsolved metavariable, the levels where it holds a universe metavariable, the answers it was given where it asked a question, and the definitions in view. A footing is read against the stores rather than walked by them, so a frame only a parked problem holds forgets as the live ones do. A fresh definition forgets the spellings naming it, as it does the reducts.
     ///
     /// **It is the frame's, behind a cell.** The live context and every judgment that stands on the frame read one memo and settle a key once between them: a spelling rests on the frames below its own, and a frame stands on the same ones wherever it is held.
     ///
     /// **Settled once for each of the two reductions**, a table for each (`Context::plainly`): a probe is compared with the spelling reduced the way the probe was, as the certifier settles an equation's reduct once for each.
-    scrutinee_spellings: RefCell<[HashMap<Term, Spelling>; 2]>,
+    scrutinee_spellings: RefCell<[HashMap<i64, Spelling>; 2]>,
     /// The reduced spelling again of each scrutinee entry settled at a height past its own whose view this frame ends ([`Height::ends_at`]): this frame whole, or its equations below a number: under the entry's name and the height, for each of the two reductions as [`Frame::scrutinee_spellings`] is.
     ///
     /// **An arm moves what an entry outside it is spelled as, and nothing else of it.** The arm registers an equation of its own, which an entry registered outside did not read: under a guard `pick(c)` whose definition matches on `e(c)`, an arm on `e(c)` is where the guard's spelling is a case of that match. Which entries an arm's own moves is read off what each spelling's reduction asked ([`SpelledAgain`]'s probes): an entry is settled again at a height it is asked at ([`Frames::height`](super::Frames::height)), from its own spelling and with its own equation alone withheld ([`Frames::withhold_equation`](super::Frames::withhold_equation)), or kept from the height below where the equation that height adds answers none of what the spelling there asked (`reduce`'s `kept_spelling`), and none until a probe asks. The entry keeps its frame and its value, so an arm's own equation still answers before one registered outside it.
@@ -626,7 +716,7 @@ impl Frame {
                 witnesses: Ordered::new(),
                 next_witness: 0,
                 refinements: Recorded::new(),
-                refinement_scrutinees: Recorded::new(),
+                refinement_scrutinees: Equations::new(),
                 scrutinee_spellings: Default::default(),
                 spellings_again: Default::default(),
                 settled_windows: Default::default(),
@@ -669,7 +759,7 @@ impl Frame {
             witnesses: beneath.witnesses.clone(),
             next_witness: beneath.next_witness,
             refinements: Recorded::new(),
-            refinement_scrutinees: Recorded::new(),
+            refinement_scrutinees: Equations::new(),
             scrutinee_spellings: Default::default(),
             spellings_again: Default::default(),
             settled_windows: Default::default(),

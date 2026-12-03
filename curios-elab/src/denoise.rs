@@ -1,6 +1,6 @@
 //! Folding an unfolded top-level `rec` back into its definitions' names: for display ([`refold_recs`]), and exactly, for a term the elaborator commits ([`named_members`]). And contracting, for display, a lambda that is applied where it stands ([`contract_redexes`]).
 //!
-//! A mismatch report normalizes both sides so the disagreement is visible, and normalizing `double(p + 1)` unfolds the global through its structural group, which carries no name: the report would then spell `rec #0: (n: Nat) -> Nat = n => …; #0(p) + 2` where the author wrote `double`. [`refold_recs`] recognizes a `Rec` node whose group is one the context defined and spells its tail with each member as the definition it is: `double(p) + 2`. An instance reduction opened is named at the levels it was opened at, as a committed term names it, so two calls apart in a level alone are two spellings where a report shows universes; any other group is compared projected, so an instance of a universe-polymorphic group is the group it instantiates, and its members are named at no instance. This lives here rather than in the printer because the group to recognize is the *elaborated* one, which only the context holds; the lowered module the formatter has is a different structure, and on an error path there is no elaborated module at all.
+//! A mismatch report normalizes both sides so the disagreement is visible, and normalizing `double(p + 1)` unfolds the global through its structural group, which carries no name: the report would then spell `rec #0: (n: Nat) -> Nat = n => …; #0(p) + 2` where the author wrote `double`. [`refold_recs`] recognizes a `Rec` node whose group is one the context defined and spells its tail with each member as the definition it is: `double(p) + 2`. An instance reduction opened is named at the levels it was opened at, as a committed term names it, so two calls apart in a level alone are two spellings where a report shows universes; any other group is compared up to its levels and sorts, so an instance of a universe-polymorphic group, at any levels and sorts, is the group it instantiates, and its members are named at no instance. This lives here rather than in the printer because the group to recognize is the *elaborated* one, which only the context holds; the lowered module the formatter has is a different structure, and on an error path there is no elaborated module at all.
 //!
 //! A witness is not folded here. How one reads — left out where resolution would restore it, a method projected off it spelled as its call or operator — is what resolution answers where the report's reader stands, under the binders and arms between, so it is settled where a report is made, standing there ([`written`](fn@crate::written)).
 
@@ -9,11 +9,8 @@ mod tests;
 
 use {
     super::Context,
-    crate::DefinedGroup,
-    curios_core::{
-        Apply, Bound, Enter, Func, Global, Quality, RecGroup, Subterm, Term, Universes, Visit,
-        instantiate_qualities,
-    },
+    crate::{DefinedGroup, EveryPosition},
+    curios_core::{Apply, Bound, Enter, Func, Global, RecGroup, Subterm, Term, Universes, Visit},
     std::{collections::HashSet, rc::Rc},
 };
 
@@ -22,33 +19,17 @@ pub fn refold_recs(context: &Context, term: &Term) -> Term {
     if !term.mentions_rec() {
         return term.clone();
     }
-    // An instance reduction opened is named first, at its levels: known by its projection alone, two instances of one group would be one spelling.
+    // An instance reduction opened is named first, at its levels: known up to its levels alone, two instances of one group would be one spelling.
     let term = &named_members(context, term);
     if !term.mentions_rec() {
         return term.clone();
     }
-    // A group that leaves sorts to its caller is opened at one assignment of them, and its members then state that assignment's sorts: it is known by what it projects to at each.
-    let table: Rc<Vec<(RecGroup, Vec<Global>)>> = Rc::new(
+    // Each group as its definition states it, standing for the group it heads: an opened instance is apart from it in its levels and sorts alone, a sort it leaves to its caller among them.
+    let table: Rc<Vec<(Term, Vec<Global>)>> = Rc::new(
         context
             .rec_definitions()
             .into_iter()
-            .flat_map(|defined| {
-                let DefinedGroup {
-                    group,
-                    names,
-                    universe_context,
-                } = defined;
-
-                Quality::assignments(universe_context.quality_count).map(move |sorts| {
-                    let opened = match sorts.is_empty() {
-                        true => group.projected(),
-                        false => group
-                            .map_members(|body| instantiate_qualities(body, &sorts))
-                            .projected(),
-                    };
-                    (opened, names.clone())
-                })
-            })
+            .map(|DefinedGroup { group, names }| (Term::rec_proj(group, 0), names))
             .collect(),
     );
     refold_with(&table, term)
@@ -171,7 +152,7 @@ fn named_with(table: &Rc<Vec<(RecGroup, Vec<Term>)>>, term: &Term) -> Term {
     term.traverse(&mut visit)
 }
 
-fn refold_with(table: &Rc<Vec<(RecGroup, Vec<Global>)>>, term: &Term) -> Term {
+fn refold_with(table: &Rc<Vec<(Term, Vec<Global>)>>, term: &Term) -> Term {
     let captured = Rc::clone(table);
     // Memoized on node identity: a refold reads the node and the fixed table alone, and a report can materialize a reduct, whose tree can be exponential in its depth.
     let mut visit = Visit::rewriting_shared(
@@ -181,14 +162,19 @@ fn refold_with(table: &Rc<Vec<(RecGroup, Vec<Global>)>>, term: &Term) -> Term {
     term.traverse(&mut visit)
 }
 
-/// The node-level refold: a `Rec` whose group the table knows opens its tail over the members' names, and the opened tail is refolded in turn, since a substituted node is not descended into.
-fn refold_node(table: &Rc<Vec<(RecGroup, Vec<Global>)>>, term: &Term) -> Option<Term> {
+/// The node-level refold: a `Rec` whose group the table knows, apart from one it holds in its levels and sorts alone, opens its tail over the members' names, and the opened tail is refolded in turn, since a substituted node is not descended into. The group is found by its hash up to its universes, and a candidate taken where the walk conversion reads levels by pairs the two ([`Term::level_differences`]).
+fn refold_node(table: &Rc<Vec<(Term, Vec<Global>)>>, term: &Term) -> Option<Term> {
     let Subterm::Rec(block) = &**term else {
         return None;
     };
     let (group, tail) = (block.group(), block.tail());
-    let projected = group.projected();
-    let (_, names) = table.iter().find(|(known, _)| *known == projected)?;
+    let held = Term::rec_proj(group.clone(), 0);
+    let (_, names) = table.iter().find(|(known, _)| {
+        known.hash_up_to_universes() == held.hash_up_to_universes()
+            && known
+                .level_differences(&held, |_| false, &EveryPosition)
+                .is_some()
+    })?;
     if names.len() != group.length() {
         return None;
     }

@@ -4,7 +4,10 @@ use {
     super::test_support::*,
     crate::*,
     curios_analysis::test_support::*,
-    curios_core::{Cost, Exhaustion, Free, Intrinsic, Level, Term, UniverseMetaId, UniverseRole},
+    curios_core::{
+        Cost, Exhaustion, Free, Intrinsic, Level, Term, UniverseConstraintOrigin, UniverseMetaId,
+        UniverseRole,
+    },
 };
 
 #[test]
@@ -34,7 +37,7 @@ fn scrutinee_refinement_holds_fresh_universe_instances_to_one() {
         Term::instance(classify, vec![Level::meta(probed_at)]),
         [Term::free_var(&x)],
     );
-    let canonical = shallow_scrutinee(&context, &registered);
+    let canonical = key_spelling(&context, &registered);
     context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
     assert_ne!(
         instance(&context, registered_at),
@@ -69,7 +72,7 @@ fn instance(context: &Context, meta: UniverseMetaId) -> Level {
 
 /// The pair the key must keep apart, and the one it does not: two occurrences of one definition at *ground* instances.
 ///
-/// A fresh instance is undecided and is held to the recorded one — the test above is that rule, and it is what the prelude needs — but `Type u` embeds a level in a *term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two ground instances. Erasing the instance identifies them, and the arm's equation then refines a stuck term it was never shown to be about. The certifier refuses the coercion this forges (`curios-cert`'s `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`, over the whole module); this is the elaborator's own store, asked directly.
+/// A fresh instance is undecided and is held to the recorded one — the test above is that rule, and it is what the prelude needs — but `Type u` embeds a level in a *term*, so a definition carrying its parameter into a constructor payload reduces to genuinely different values at two ground instances. A key that held them one for being one up to their levels would identify them, and the arm's equation would then refine a stuck term it was never shown to be about. The certifier refuses the coercion this forges (`curios-cert`'s `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance`, over the whole module); this is the elaborator's own store, asked directly.
 ///
 /// The probe is checker-level rather than a source program on purpose: the surface has no spelling for an instance, so a program arranges two ground instances only through what bounds them, where this states them.
 ///
@@ -81,13 +84,13 @@ fn scrutinee_refinement_does_not_fire_at_another_ground_universe_instance() {
     let at = |level: Level| Term::apply(Term::instance(classify, vec![level]), [nat(0)]);
     let registered = at(Level::zero());
     let probe = at(Level::zero().succ().expect("level zero has a successor"));
-    let canonical = shallow_scrutinee(&context, &registered);
+    let canonical = key_spelling(&context, &registered);
     context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
 
     assert_eq!(reduce(&mut context, probe.clone()), Ok(probe));
 }
 
-/// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] over a projection, whose key erases the universes of its base.
+/// [`scrutinee_refinement_does_not_fire_at_another_ground_universe_instance`] over a projection, whose key is found past the universes of its base.
 #[test]
 fn projection_refinement_does_not_fire_at_another_ground_universe_instance() {
     let mut context = context();
@@ -103,7 +106,7 @@ fn projection_refinement_does_not_fire_at_another_ground_universe_instance() {
     };
     let registered = at(Level::zero());
     let probe = at(Level::zero().succ().expect("level zero has a successor"));
-    let canonical = shallow_scrutinee(&context, &registered);
+    let canonical = key_spelling(&context, &registered);
     context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
 
     assert_eq!(reduce(&mut context, probe.clone()), Ok(probe));
@@ -125,7 +128,7 @@ fn projection_refinement_holds_fresh_universe_instances_to_one() {
         Term::proj(base, 0)
     };
     let registered = at(registered_at);
-    let canonical = shallow_scrutinee(&context, &registered);
+    let canonical = key_spelling(&context, &registered);
     context.refine_scrutinee_spellings(vec![(canonical, registered, false)], &nat(1));
 
     assert_eq!(reduce(&mut context, at(probed_at)), Ok(nat(1)));
@@ -133,6 +136,87 @@ fn projection_refinement_holds_fresh_universe_instances_to_one() {
         instance(&context, registered_at),
         instance(&context, probed_at)
     );
+}
+
+/// A hit passes over a candidate it cannot hold at the probe's instance and asks the next: under two arms over one call at two ground instances, the inner at `1` and the outer at `0`, a probe at each instance is answered by its own arm. The certifier's key, which keeps its levels, meets the same arm, since the inner one is apart from the probe at every instance; a lookup that stopped at the innermost candidate left the probe at `0` stuck where the certifier answers it.
+#[test]
+fn a_hit_passes_over_a_candidate_at_another_ground_instance() {
+    let mut context = context();
+    let classify = nominal("classify");
+    let x = context.fresh(Some("x"));
+    let at =
+        |level: Level| Term::apply(Term::instance(classify, vec![level]), [Term::free_var(&x)]);
+    let one = Level::zero().succ().expect("level zero has a successor");
+
+    context.with_frame(|context| {
+        let outer = at(Level::zero());
+        context.refine_scrutinee_spellings(
+            vec![(key_spelling(context, &outer), outer, false)],
+            &nat(1),
+        );
+
+        context.with_frame(|context| {
+            let inner = at(one.clone());
+            context.refine_scrutinee_spellings(
+                vec![(key_spelling(context, &inner), inner, false)],
+                &nat(2),
+            );
+
+            assert_eq!(
+                reduce(context, at(one.clone())),
+                Ok(nat(2)),
+                "the inner arm answers at its own instance"
+            );
+            assert_eq!(
+                reduce(context, at(Level::zero())),
+                Ok(nat(1)),
+                "and the outer one past it, at its own"
+            );
+        });
+    });
+}
+
+/// A key registered again where the frame holds one it is one with now takes that key's place, one entry under two spellings; a key the solver keeps apart from every one held takes a place of its own, and registering it joins no levels: an identity read off a commitment would join levels no program asked to join.
+#[test]
+fn a_key_registered_again_takes_the_place_of_one_it_is_one_with_now() {
+    let mut context = context();
+    let classify = nominal("classify");
+    let x = context.fresh(Some("x"));
+    let at = |level: UniverseMetaId| {
+        Term::apply(
+            Term::instance(classify, vec![Level::meta(level)]),
+            [Term::free_var(&x)],
+        )
+    };
+    let (first, apart) = fresh_instances(&mut context);
+    let (joined, _) = fresh_instances(&mut context);
+    context
+        .universes_mut()
+        .add_eq(
+            Level::meta(joined),
+            Level::meta(first),
+            UniverseConstraintOrigin::Converted,
+        )
+        .expect("two open levels join");
+
+    context.with_frame(|context| {
+        for level in [first, apart, joined] {
+            let guard = at(level);
+            context.refine_scrutinee_spellings(
+                vec![(key_spelling(context, &guard), guard, false)],
+                &nat(1),
+            );
+        }
+
+        assert_eq!(
+            context
+                .visible_scrutinee_entries()
+                .map(|(_, entry)| entry.key.clone())
+                .collect::<Vec<_>>(),
+            [at(first), at(apart)]
+        );
+        assert_ne!(instance(context, first), instance(context, apart));
+    });
 }
 
 #[test]
@@ -185,7 +269,7 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
     };
 
     context.with_frame(|context| {
-        let recorded = shallow_scrutinee(context, &written);
+        let recorded = key_spelling(context, &written);
         context
             .refine_scrutinee_spellings(vec![(recorded.clone(), written.clone(), false)], &truth);
         assert_eq!(
@@ -203,13 +287,13 @@ fn a_case_equation_follows_the_solution_an_arm_is_checked_under() {
                 "the equation answers at the arm's solution"
             );
             assert_eq!(
-                context.scrutinee_reduct(&recorded, &written),
+                context.scrutinee_reduct(&recorded),
                 None,
                 "and the recorded spelling steps aside for it"
             );
             assert_eq!(
-                shallow_scrutinee(context, &written),
-                shallow_scrutinee(context, &at_zero),
+                key_spelling(context, &written),
+                key_spelling(context, &at_zero),
                 "a key is spelled as the arm spells it, so the guard as written meets the instance for one lookup"
             );
             assert_eq!(
@@ -265,7 +349,7 @@ fn a_case_equation_follows_a_solution_naming_a_variable_solved_in_turn() {
     };
 
     context.with_frame(|context| {
-        let recorded = shallow_scrutinee(context, &written);
+        let recorded = key_spelling(context, &written);
         context.refine_scrutinee_spellings(vec![(recorded, written.clone(), false)], &truth);
 
         context.with_frame(|context| {
@@ -333,7 +417,7 @@ fn what_a_reduced_spelling_answers_is_folded_over_classed_atoms() {
     );
 
     context.with_frame(|context| {
-        let canonical = shallow_scrutinee(context, &written);
+        let canonical = key_spelling(context, &written);
         context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
 
         assert_eq!(
@@ -363,7 +447,7 @@ fn what_a_reduced_spelling_answers_is_asked_about_as_written_where_it_stops() {
 
     context.with_frame(|context| {
         refine_head(context, &below_b(Term::free_var(&a)), &truth).expect("the guard registers");
-        let canonical = shallow_scrutinee(context, &written);
+        let canonical = key_spelling(context, &written);
         context.refine_scrutinee_spellings(vec![(canonical, written.clone(), false)], &answer);
 
         assert_eq!(reduce(context, reduct.clone()), Ok(truth.clone()));

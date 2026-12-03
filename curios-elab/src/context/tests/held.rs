@@ -70,7 +70,7 @@ fn a_retry_reads_each_guard_in_the_frame_it_was_registered_in() {
     let frames = context.standing_on(&held, |context| {
         context
             .visible_scrutinee_entries()
-            .map(|(name, _)| (name.depth(), name.key().clone()))
+            .map(|(name, entry)| (name.depth(), entry.key.clone()))
             .collect::<Vec<_>>()
     });
     let [(inner_frame, inner_guard), (outer_frame, outer_guard)] = frames.as_slice() else {
@@ -86,8 +86,7 @@ fn a_settled_spelling_is_read_wherever_its_frame_is_held() {
     let mut context = context();
     let guard = guard(&mut context, 0);
     let settled = Settled {
-        compared: truth(),
-        unerased: truth(),
+        reduct: truth(),
         threshold: None,
     };
     let entry = |context: &Context| {

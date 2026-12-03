@@ -543,8 +543,7 @@ fn a_spelling_settled_again_answers_only_beside_the_own_spelling_it_came_from() 
             context.record_settled_key(
                 &at,
                 Some(Settled {
-                    compared: anew.clone(),
-                    unerased: anew,
+                    reduct: anew,
                     threshold: None,
                 }),
                 footing,

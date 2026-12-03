@@ -1,19 +1,21 @@
 //! What a term is ranked by among the atoms of one reading: its shape, then its identities by age, each by the positions it holds — a summary a node carries, made of its children's.
 //!
-//! **An identity is compared, never read as a value.** A binder, a metavariable, a universe metavariable and a quality metavariable are each a position in a counter its declaration mints from, and how far the counter had run when an identity was minted follows every walk that minted before it: a mismatch's display built and discarded, a closed run answered from a memo or made again, a probe that opened a binder. So a rank reads an identity only by comparing it with another of its kind, which is its age, the one property of a counter's value no identity minted since moves. For locals that stand in one term, the older is the one whose scope encloses the other's or comes before it in a telescope, since a scope is opened from the body of the one enclosing it: so age orders locals by where their binders stand, and orders a metavariable, which has no binder, the same way.
+//! **An identity is compared, never read as a value.** A binder and a metavariable are each a position in a counter its declaration mints from, and how far the counter had run when an identity was minted follows every walk that minted before it: a mismatch's display built and discarded, a closed run answered from a memo or made again, a probe that opened a binder. So a rank reads an identity only by comparing it with another of its kind, which is its age, the one property of a counter's value no identity minted since moves. For locals that stand in one term, the older is the one whose scope encloses the other's or comes before it in a telescope, since a scope is opened from the body of the one enclosing it: so age orders locals by where their binders stand, and orders a metavariable, which has no binder, the same way.
 //!
-//! **A node's summary is made of its children's at the cost of what it adds**, as its mentions are ([`Mentions`](super::Mentions)): its structure, every identity a placeholder, with the index of the child whose map it took; a map from each identity, by kind and age, to a hash of the positions it holds; and the wrapping sum of those hashes. The largest child's map is taken as it stands, and each entry of every other child and each identity of the node's own is joined into it under the structure, as Maziarz, Ellis, Lawrence, Fitzgibbon and Peyton Jones join position trees under a structure's tag ([Hashing Modulo Alpha-Equivalence](https://arxiv.org/abs/2105.02856), §4.8): a term's summaries cost n log² n over its nodes, and a node two atoms share is summarized once. The sum, and not an exclusive or, since two identities of one node can hold one position, two universe metavariables at one offset of one level. A metavariable's summary is its spine's, which the spine keeps as it is built and rewritten with each entry's positions placed at its rank, joined with the metavariable's own identity.
+//! **A node's summary is made of its children's at the cost of what it adds**, as its mentions are ([`Mentions`](super::Mentions)): its structure, every identity a placeholder, with the index of the child whose map it took; a map from each identity, by kind and age, to a hash of the positions it holds; and the wrapping sum of those hashes. The largest child's map is taken as it stands, and each entry of every other child and each identity of the node's own is joined into it under the structure, as Maziarz, Ellis, Lawrence, Fitzgibbon and Peyton Jones join position trees under a structure's tag ([Hashing Modulo Alpha-Equivalence](https://arxiv.org/abs/2105.02856), §4.8): a term's summaries cost n log² n over its nodes, and a node two atoms share is summarized once. The sum, and not an exclusive or, so that two identities holding one position never cancel. A metavariable's summary is its spine's, which the spine keeps as it is built and rewritten with each entry's positions placed at its rank, joined with the metavariable's own identity.
 //!
 //! **A term's shape is one hash of its structure and its sum**, so `f(x, y)` and `f(y, z)` have one shape and `f(x, x)` another, and it is the rank's key. Two terms of one shape are ordered by their maps read in age order to the first entry held apart, an identity before another by its age and one identity by the hash of its positions, so `f(x, y)` and `f(y, x)` are told apart by where `x` stands: the summary is its own tie ([`Tie`]), and no term is read at a comparison.
 //!
-//! A rank orders and never identifies: two terms of one rank are one term up to a collision of the hashes, which costs at most the order two atoms are put in.
+//! **Levels and sorts are no part of a rank.** A node's own structure is hashed with its levels and sorts stood down, so two spellings apart in them alone rank alike, and a level or a sort solved moves no rank: the elaborator orders the atoms of a term whose levels are still open, and the certifier the same term with them solved. The summary hashed whole is what a table finds the spellings one with a term up to its levels and sorts by ([`Term::hash_up_to_universes`]).
+//!
+//! A rank orders and never identifies: two terms of one rank are one term up to their levels and sorts or up to a collision of the hashes, which costs at most the order two atoms are put in.
 
 #[cfg(test)]
 mod tests;
 
 use {
     super::{Subterm, Term},
-    crate::{Bound, Free, LevelHead, MaskedLevels, Metavar, Quality, Visit},
+    crate::{Bound, Free, Metavar, Visit},
     curios_algebra::Tie,
     curios_common::Sorted,
     std::{
@@ -30,8 +32,6 @@ use {
 enum Kind {
     Binder,
     Metavariable,
-    Universe,
-    Quality,
 }
 
 /// An identity by its kind and its age.
@@ -53,12 +53,7 @@ pub struct Ranked {
 const LOCAL: u64 = 1;
 const METAVARIABLE: u64 = 2;
 const NODE: u64 = 3;
-const PARAM: u64 = 4;
-const META_OFFSET: u64 = 5;
-const META_QUALITY: u64 = 6;
 const HERE: u64 = 7;
-const LEVEL: u64 = 8;
-const SORT: u64 = 9;
 const CHILD: u64 = 10;
 const OWN: u64 = 11;
 const ALONE: u64 = 12;
@@ -82,12 +77,12 @@ fn hashed(value: &impl Hash) -> u64 {
     hasher.finish()
 }
 
-/// A node's own structure, every identity a placeholder, beside the identities it holds itself with where each stands in it: a free local, a metavariable's id, the universe metavariables of its levels by slot and offset, the quality metavariables of its sorts by slot.
-fn own(subterm: &Subterm) -> (u64, Vec<(Identity, u64)>) {
+/// A node's own structure, every identity a placeholder and its children, levels and sorts stood down, beside the identity it is itself where it is one: a free local, or a metavariable by its id.
+fn own(subterm: &Subterm) -> (u64, Option<(Identity, u64)>) {
     match subterm {
         Subterm::Var(var) => match var.as_free().map(Free::index) {
-            Some(index) => (mix(&[LOCAL]), vec![((Kind::Binder, index), HERE)]),
-            None => (hashed(subterm), Vec::new()),
+            Some(index) => (mix(&[LOCAL]), Some(((Kind::Binder, index), HERE))),
+            None => (hashed(subterm), None),
         },
         Subterm::Metavar(metavar) => (
             mix(&[
@@ -95,47 +90,12 @@ fn own(subterm: &Subterm) -> (u64, Vec<(Identity, u64)>) {
                 hashed(&metavar.origin),
                 metavar.spine.len() as u64,
             ]),
-            vec![((Kind::Metavariable, metavar.id.0 as u64), HERE)],
+            Some(((Kind::Metavariable, metavar.id.0 as u64), HERE)),
         ),
         _ => {
-            let mut visit = Visit::masking_levels(|_, _| None, Term::prop(), true);
-            let masked = subterm.traverse(&mut visit);
-            let MaskedLevels {
-                levels, qualities, ..
-            } = visit.take_masked_levels();
-            let mut parts = vec![mix(&[NODE, hashed(&masked)])];
-            let mut identities = Vec::new();
-            for (slot, level) in levels.iter().enumerate() {
-                parts.push(u64::from(level.constant));
-                let mut metas = Vec::new();
-                for (head, offset) in &level.atoms {
-                    match head {
-                        LevelHead::Param(param) => {
-                            parts.push(mix(&[PARAM, param.0 as u64, u64::from(*offset)]));
-                        }
-                        LevelHead::Meta(meta) => metas.push((*offset, meta.0 as u64)),
-                    }
-                }
-                metas.sort_unstable();
-                for (offset, id) in metas {
-                    parts.push(mix(&[META_OFFSET, u64::from(offset)]));
-                    identities.push((
-                        (Kind::Universe, id),
-                        mix(&[LEVEL, slot as u64, u64::from(offset)]),
-                    ));
-                }
-            }
-            for (slot, quality) in qualities.iter().enumerate() {
-                match quality {
-                    Quality::Meta(meta) => {
-                        parts.push(META_QUALITY);
-                        identities
-                            .push(((Kind::Quality, meta.0 as u64), mix(&[SORT, slot as u64])));
-                    }
-                    other => parts.push(hashed(other)),
-                }
-            }
-            (mix(&parts), identities)
+            let masked =
+                subterm.traverse(&mut Visit::masking_levels(|_, _| None, Term::prop(), true));
+            (mix(&[NODE, hashed(&masked)]), None)
         }
     }
 }
@@ -187,8 +147,8 @@ impl Joined {
 }
 
 /// The summary of a node whose own structure and identities are `own` and whose children's summaries are `children`, in order: the largest child's map taken as it stands, every other child's entries and the node's own identities joined into it under the structure.
-fn joined(own: (u64, Vec<(Identity, u64)>), children: &[&Ranked]) -> Ranked {
-    let (own_structure, identities) = own;
+fn joined(own: (u64, Option<(Identity, u64)>), children: &[&Ranked]) -> Ranked {
+    let (own_structure, identity) = own;
     let largest = children
         .iter()
         .enumerate()
@@ -222,7 +182,7 @@ fn joined(own: (u64, Vec<(Identity, u64)>), children: &[&Ranked]) -> Ranked {
     }
     joined.join(
         structure,
-        identities
+        identity
             .into_iter()
             .map(|(identity, position)| (identity, mix(&[OWN, position]))),
     );
@@ -267,6 +227,15 @@ impl Ranked {
     /// The rank's key.
     pub(super) fn shape(&self) -> u64 {
         self.shape
+    }
+
+    /// The summary hashed whole: its structure, and each identity by its kind and its age beside the positions it holds. It reads an identity by its value, as the structural hash does, so it tells two terms apart within one run and orders nothing ([`Term::hash_up_to_universes`]).
+    pub(super) fn whole(&self) -> u64 {
+        let mut parts = vec![self.structure];
+        for (&(kind, age), &position) in self.positions.iter() {
+            parts.extend([kind as u64, age, position]);
+        }
+        mix(&parts)
     }
 }
 

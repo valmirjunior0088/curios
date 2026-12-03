@@ -6,7 +6,7 @@ use {
     crate::{
         ArgumentSite, Atom, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many, Matrix,
         MetavarSpine, Nat, One, Quality, Scope, Subterm, Telescope, Term, Two, Universes, Var,
-        Visit, project_erased_universes,
+        Visit,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -1018,11 +1018,6 @@ impl RecGroup {
         self.members
             .get(index)
             .expect("recursive member index in bounds")
-    }
-
-    /// This group with universe data projected out of every member — the shape under which a group and the same group at an instance's levels are one group, which is what lets a diagnostic recognize an unfolded `rec` as the definition it came from.
-    pub fn projected(&self) -> Self {
-        self.map_members(project_erased_universes)
     }
 
     pub fn length(&self) -> usize {

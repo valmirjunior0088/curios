@@ -491,7 +491,7 @@ fn polymorphic_definition_unfolds_only_through_an_explicit_universe_instance() {
         },
     );
 
-    // In one context, so the bare name's stuck reduct is remembered before the instance is asked: the cache's universe-erased door equates the two spellings and may serve neither for the other.
+    // In one context, so the bare name's stuck reduct is remembered before the instance is asked: the cache's second door finds the two spellings by one hash up to their universes and may serve neither for the other.
     let raw = Term::instance(poly, Universes::default());
     assert_eq!(reduce(&mut context, raw.clone()), Ok(raw));
     assert_eq!(

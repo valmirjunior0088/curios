@@ -29,7 +29,7 @@ fn a_memoized_unfold_answers_the_same_across_scopes() {
 ///
 /// Asked in *one* certifier, which is what makes it about the memo rather than about the two rules. Every reference to a declaration is an `Instance` node, so the bare occurrence and the instance differ in the node's universe vector alone, and nothing but exact keying tells them apart: a door that erased the levels would hand `f@{3}` the stuck `f` it had remembered, or hand `f` a reduct of an instance nobody stated. `curios-elab`'s `polymorphic_definition_unfolds_only_through_an_explicit_universe_instance` asks the same of the reducer that does have such a door.
 ///
-/// Mutation-checked: with `Memos::whnf` and its store keyed through `curios_core::project_erased_universes`, the first instance's reduct answers the bare occurrence and the second assertion fails.
+/// Mutation-checked: with `Memos::whnf` and its store keyed with their universes left out, the first instance's reduct answers the bare occurrence and the second assertion fails.
 #[test]
 fn a_remembered_reduct_is_served_only_to_the_spelling_it_carries_to() {
     let define = |certifier: &mut Certifier| {

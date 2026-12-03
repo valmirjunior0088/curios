@@ -643,6 +643,22 @@ impl Subterm {
         }
     }
 
+    /// Whether this subterm spells a level or a sort anywhere: a sort, or a universe instance or vector that is not empty, ground ones and level zero included. Every spelling of a term up to its levels and sorts answers alike, so a term spelling none is its own spelling up to them, which is what the rank reads off its structural hash ([`Term::rank`]).
+    pub(crate) fn has_universes(&self) -> bool {
+        match self {
+            Subterm::Sort(_) => true,
+            Subterm::Instance(Instance { universes, .. }) => !universes.is_empty(),
+            Subterm::InductType(InductType { universes, .. })
+            | Subterm::Variant(Variant { universes, .. })
+            | Subterm::StructType(StructType { universes, .. })
+            | Subterm::Struct(Struct { universes, .. }) => {
+                !universes.is_empty() || self.any_child_term(&mut |term| term.has_universes())
+            }
+            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universes(),
+            _ => self.any_child_term(&mut |term| term.has_universes()),
+        }
+    }
+
     /// This subterm's mentions, read off what its children have filled: a free `Var`'s is its own name, a reference's the declaration it names, a metavariable's is its spine's, and any other node's is its children's merged smaller into larger ([`Union`]), so a node whose children add nothing to its largest child's set holds that set itself. [`Term::get_or_init_mentions`] fills a deep spine with it bottom-up, each node paying for the names it adds.
     pub(super) fn mentions_from_children(&self) -> Mentions {
         if let Subterm::Var(var) = self

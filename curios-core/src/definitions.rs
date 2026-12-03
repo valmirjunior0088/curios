@@ -1046,17 +1046,6 @@ impl RecItem {
         }
     }
 
-    /// This group with universe data projected out of every member, in place.
-    ///
-    /// The universe context is cleared here as it is on a [`Definition`]: the projection's whole purpose is that no universe data survives into ANF.
-    pub fn projected(&self) -> Self {
-        Self {
-            definitions: self.definitions.clone(),
-            group: self.group.projected(),
-            universe_context: UniverseContext::empty(),
-        }
-    }
-
     pub fn new(members: Vec<(Free, Definition)>) -> Self {
         Self::try_new(members).expect("a recursive group has one valid universe context")
     }

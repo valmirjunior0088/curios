@@ -15,8 +15,8 @@ pub use scope::{
     ArchivedTelescope, ArchivedTwo, ArchivedVar, ArchivedWidth, Arity, Binding, Bound, Cursor,
     Label, Lockstep, Many, NodeMemo, One, ProofBinders, Scope, Sharing, Step, Telescope, Two, Var,
     Visit, Width, instantiate_qualities, instantiate_universes, open_quality,
-    project_erased_universes, rewrite_universe_levels, rewrite_universe_qualities,
-    stamp_declaration_instance, substitute_universe_metas, universe_metas, universe_params,
+    rewrite_universe_levels, rewrite_universe_qualities, stamp_declaration_instance,
+    substitute_universe_metas, universe_metas, universe_params,
 };
 
 mod concept;

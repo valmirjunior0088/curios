@@ -1,4 +1,4 @@
-//! A rank's key is one for every spelling of one α-class, and its tie orders two of one key by their identities' ages and positions.
+//! A rank's key is one for every spelling of one α-class up to its levels and sorts, and its tie orders two of one key by their identities' ages and positions; the summary hashed whole tells two identities apart.
 
 use {
     crate::*,
@@ -94,24 +94,54 @@ fn a_spine_rewritten_ranks_as_one_built_from_its_entries() {
     );
 }
 
+fn level_meta(id: usize) -> Level {
+    Level {
+        constant: 0,
+        atoms: BTreeMap::from([(LevelHead::Meta(UniverseMetaId(id)), 0)]),
+    }
+}
+
+/// A sort at level zero, a level written out, an open level and an open sort are all one rank and one hash beside the same local, and so is an instance at any level: the elaborator orders a term whose levels are open where the certifier orders it with them solved, so a level solved must move nothing.
 #[test]
-fn a_levels_metavariables_stand_at_their_offsets() {
-    let level = |first: usize, second: usize| {
-        Term::type_at(Level {
-            constant: 0,
-            atoms: BTreeMap::from([
-                (LevelHead::Meta(UniverseMetaId(first)), 1),
-                (LevelHead::Meta(UniverseMetaId(second)), 2),
-            ]),
-        })
+fn two_spellings_apart_in_levels_and_sorts_alone_rank_and_hash_alike() {
+    let x = local(0);
+    let at = |sort: Term, level: Level| {
+        let instance = Term::instance(
+            Global::Authored(Qualifier::from(["g"])),
+            Universes::levels(vec![level]),
+        );
+        call([x.clone(), sort, instance])
     };
-    let (this, that) = (level(0, 1), level(1, 0));
+    let first = at(Term::type_at(Level::zero()), Level::zero());
+    for other in [
+        at(Term::type_at(Level::constant(1)), level_meta(0)),
+        at(Term::type_at(level_meta(1)), Level::constant(2)),
+        at(Term::prop(), level_meta(2)),
+        at(
+            Term::sort_at(Quality::Meta(QualityMetaId(0)), level_meta(3)),
+            Level::zero(),
+        ),
+    ] {
+        assert_eq!(ordering(&first, &other), Ordering::Equal);
+        assert_eq!(first.hash_up_to_universes(), other.hash_up_to_universes());
+    }
+    assert_eq!(
+        Term::type_at(Level::zero()).rank(),
+        Term::type_at(level_meta(0)).rank()
+    );
+}
+
+/// One key for two terms apart in a local alone, and two hashes: the hash reads which local a term holds, where the key reads only where its locals stand.
+#[test]
+fn the_hash_up_to_universes_tells_two_locals_apart() {
+    let (this, that) = (call([local(0)]), call([local(1)]));
     assert_eq!(this.rank().key(), that.rank().key());
-    assert_ne!(ordering(&this, &that), Ordering::Equal);
+    assert_ne!(this.hash_up_to_universes(), that.hash_up_to_universes());
 }
 
 #[test]
-fn a_term_holding_no_identity_is_ranked_by_its_hash() {
+fn a_term_holding_no_identity_level_or_sort_is_ranked_and_hashed_by_its_structure() {
     let term = call([global("a")]);
     assert!(matches!(term.rank(), Rank::One(hash) if hash == term.structural_hash()));
+    assert_eq!(term.hash_up_to_universes(), term.structural_hash());
 }

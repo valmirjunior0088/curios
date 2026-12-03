@@ -53,6 +53,7 @@ struct Facts {
     transient: usize,
     universe_meta: usize,
     universe_data: usize,
+    universes: usize,
     group: usize,
 }
 
@@ -65,6 +66,7 @@ impl Facts {
             transient: usize::from(entry.has_transient()),
             universe_meta: usize::from(entry.has_universe_meta()),
             universe_data: usize::from(entry.has_universe_data()),
+            universes: usize::from(entry.has_universes()),
             group: usize::from(entry.has_group()),
         }
     }
@@ -75,6 +77,7 @@ impl Facts {
         self.transient += share.transient;
         self.universe_meta += share.universe_meta;
         self.universe_data += share.universe_data;
+        self.universes += share.universes;
         self.group += share.group;
     }
 
@@ -85,6 +88,7 @@ impl Facts {
         self.transient -= share.transient;
         self.universe_meta -= share.universe_meta;
         self.universe_data -= share.universe_data;
+        self.universes -= share.universes;
         self.group -= share.group;
     }
 }
@@ -296,6 +300,10 @@ impl MetavarSpine {
 
     pub(crate) fn has_universe_data(&self) -> bool {
         self.facts.universe_data > 0
+    }
+
+    pub(crate) fn has_universes(&self) -> bool {
+        self.facts.universes > 0
     }
 
     pub(crate) fn has_group(&self) -> bool {

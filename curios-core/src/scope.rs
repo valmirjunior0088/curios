@@ -289,11 +289,6 @@ pub fn oldest_local(binders: &[&Free]) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
-/// Structural implementation of universe erasure: nominal vectors, instances, and contexts are removed by their owning nodes. `Type` must still carry a `Level` in Core, so its now-irrelevant payload is rebuilt with Core's private canonical ground representative. It is read two ways. As a projection into a world where levels are irrelevant — the Core-to-ANF lowering, and goal-report display, since Curios has no spelling for an instance — it is exact. As an equality key it is a quotient coarser than definitional equality, identifying `Type 0` with `Type 1`; that reading is sound only over the atoms of a carrier whose values hold no type ([`same_atom`](crate::same_atom)), where no level can reach the value, and `documentation/design/soundness/case-equations-and-their-key.md` records the route it admits anywhere else.
-pub fn project_erased_universes<B: Bound>(value: &B) -> B {
-    value.traverse(&mut Visit::erasing_universes(|_, _| None))
-}
-
 /// Every level `value` carries through `rewrite`, once per node: for a hook whose answer is a function of the level — a substitution, an instantiation, a check — or whose effect is idempotent. Every such caller walks what finalization and certification walk, and a solution stored as a reduct is a graph whose tree can be exponential in its depth. The first error `rewrite` answers in walk order is the result, and no level is asked after it; skipping a revisit leaves the order first occurrences are met in unchanged.
 pub fn rewrite_universe_levels<B: Bound, E: 'static>(
     value: &B,
@@ -1032,8 +1027,7 @@ enum Mode {
         children: VecDeque<Term>,
         levels: VecDeque<Level>,
     },
-    /// Replace every level with the ground representative, visiting only nodes that carry universe data.
-    ErasingUniverses,
+
     /// Hash-consing: every term comes back as the canonical node of its spelling. `crossed` holds, for each node being rebuilt, the labels of the scopes crossed so far beneath it and above its children. The table remembers each input node it has met ([`Sharing`]), which is what keeps the input's sharing as well as the output's, so the visit keeps no memo of its own.
     Sharing {
         table: Sharing,
@@ -1189,17 +1183,6 @@ where
         }
     }
 
-    fn erasing_universes(visit: F) -> Self {
-        Self {
-            term_depth: 0,
-            visit,
-            mode: Mode::ErasingUniverses,
-            // A comparison projects both operands through this at every `Nat` comparison, and the projection walks the whole term: unmemoized it would be `2^n` in the operand's width while the unit budget read linear.
-            memo: Memo::ByNode(HashMap::new()),
-            spines: HashMap::new(),
-        }
-    }
-
     /// A hash-consing traversal: structure-preserving, every term coming back as the canonical node of its spelling.
     ///
     /// The rebuild is post-order — a node is built only after its children are traversed — so asking the table for the node just built canonicalizes bottom-up with no extra pass ([`Term::traverse`] takes a path of its own under this visit).
@@ -1236,10 +1219,6 @@ where
     }
 
     pub(crate) fn visit_level(&mut self, level: &Level) -> Level {
-        if self.erases_universes() {
-            // Every other level-bearing container is removed structurally in `Subterm::traverse`; this is the unavoidable payload of Core's level-indexed `Type` variant, not an erasure sentinel.
-            return Level::zero();
-        }
         match &mut self.mode {
             Mode::RewritingLevels(rewrite, _) => rewrite(level),
             Mode::MaskingLevels { levels, .. } => {
@@ -1253,12 +1232,8 @@ where
         }
     }
 
-    /// An occurrence's instance through the walk: each level through [`Visit::visit_level`] and each quality through [`Visit::visit_quality`], and nothing at all where the walk erases universes, which removes an instance with its owning node's.
+    /// An occurrence's instance through the walk: each level through [`Visit::visit_level`] and each quality through [`Visit::visit_quality`].
     pub(crate) fn visit_universes(&mut self, universes: &Universes) -> Universes {
-        if self.erases_universes() {
-            return Universes::default();
-        }
-
         Universes {
             levels: universes
                 .levels
@@ -1273,7 +1248,7 @@ where
         }
     }
 
-    /// A sort's quality through the walk's quality hook, where it has one, or stood down to a sentinel by a masking walk that keeps sorts ([`Mode::MaskingLevels`]); every other walk leaves a quality as it is, an erasing one included, since a quality is what the sort is and no payload of it.
+    /// A sort's quality through the walk's quality hook, where it has one, or stood down to a sentinel by a masking walk that keeps sorts ([`Mode::MaskingLevels`]); every other walk leaves a quality as it is.
     pub(crate) fn visit_quality(&mut self, quality: &Quality) -> Quality {
         match &mut self.mode {
             Mode::RewritingLevels(_, Qualities::Rewritten(rewrite)) => rewrite(quality),
@@ -1318,7 +1293,6 @@ where
             Mode::Pruning
             | Mode::Capturing { .. }
             | Mode::RewritingLevels(..)
-            | Mode::ErasingUniverses
             | Mode::Sharing { .. } => None,
         }
     }
@@ -1359,14 +1333,10 @@ where
         }
     }
 
-    pub(crate) fn erases_universes(&self) -> bool {
-        matches!(self.mode, Mode::ErasingUniverses)
-    }
-
     pub(crate) fn universes_only(&self) -> bool {
         matches!(
             self.mode,
-            Mode::RewritingUniverses(_) | Mode::RewritingLevels(..) | Mode::ErasingUniverses
+            Mode::RewritingUniverses(_) | Mode::RewritingLevels(..)
         )
     }
 

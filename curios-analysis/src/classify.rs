@@ -1055,7 +1055,7 @@ fn stuck_under(stuck: &mut Persistent<Term, bool>, term: &Term) -> bool {
 /// The prime the images are read in, 2⁶¹ − 1: a product of two residues fits a `u128`, and a hash is a residue by one remainder.
 const MODULUS: u64 = (1 << 61) - 1;
 
-/// The image of `term`, a weak-head `Nat` or `Int`, in the prime field under the fixed assignment of its atoms: the ring's own sum, product and constants over each atom's residue, a residue read off the atom's spelling with its universe instances left out, so two atoms the readers know as one share it, and two apart in an instance alone share it as a collision would, which costs a reading and decides nothing. A ring homomorphism, so two terms that are one polynomial over their atoms have one image. Memoized by term in `images`.
+/// The image of `term`, a weak-head `Nat` or `Int`, in the prime field under the fixed assignment of its atoms: the ring's own sum, product and constants over each atom's residue, a residue read off the atom's hash up to its levels and sorts ([`Term::hash_up_to_universes`]), so two atoms the readers know as one share it, and two apart in their levels and sorts alone share it as a collision would, which costs a reading and decides nothing: conversion may hold the two one by joining their levels, and a bucket apart would pass the pair over. A ring homomorphism, so two terms that are one polynomial over their atoms have one image. Memoized by term in `images`.
 fn image_under(images: &mut Persistent<Term, u64>, term: &Term) -> u64 {
     if let Some(known) = images.get(term) {
         return *known;
@@ -1085,7 +1085,7 @@ fn image_under(images: &mut Persistent<Term, u64>, term: &Term) -> u64 {
         }
         Subterm::Intrinsic(Intrinsic::Int(value)) => integer_image(value),
         // An atom's residue is neither of the two values every polynomial is trivial at.
-        _ => 2 + hashed(&term.erased_universes()) % (MODULUS - 2),
+        _ => 2 + term.hash_up_to_universes() % (MODULUS - 2),
     };
     images.insert(term.clone(), value);
     value
@@ -1158,7 +1158,7 @@ fn literal(term: &Term) -> bool {
         || matches!(&**term, Subterm::Intrinsic(Intrinsic::Int(_)))
 }
 
-/// The opaque atoms `term` stands over as it is spelled: its operands' where the walk reads into it, and itself otherwise, known by its spelling with its universe instances erased, which is what a reader of a carrier that holds no type knows an atom by.
+/// The opaque atoms `term` stands over as it is spelled: its operands' where the walk reads into it, and itself otherwise, known by its hash up to its levels and sorts ([`Term::hash_up_to_universes`]): two atoms apart in those alone may be one once their levels are joined, so they stand over one atom here as a collision would, which costs a question and decides nothing.
 fn atoms_under(over: &mut Persistent<Term, Over>, term: &Term) -> Over {
     if let Some(kept) = over.get(term) {
         return kept.clone();
@@ -1186,7 +1186,7 @@ fn atoms_under(over: &mut Persistent<Term, Over>, term: &Term) -> Over {
             joined.dedup();
             joined.into()
         }
-        None => Rc::from([hashed(&term.erased_universes())]),
+        None => Rc::from([term.hash_up_to_universes()]),
     };
     over.insert(term.clone(), atoms.clone());
     atoms

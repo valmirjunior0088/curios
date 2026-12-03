@@ -137,13 +137,13 @@ pub struct Caches {
     reduction: [HashMap<Term, Filed>; 2],
     /// The reducts that stand for the declaration: a [`lasting`] term's, where its reduct is lasting too. See the module documentation for what clears them.
     lasting: [HashMap<Term, Filed>; 2],
-    /// The second door into [`Caches::lasting`], as [`Caches::reduction_erased`] is into [`Caches::reduction`]: it lives with the table it indexes.
-    lasting_erased: [HashMap<Term, Term>; 2],
+    /// The second door into [`Caches::lasting`], as [`Caches::reduction_door`] is into [`Caches::reduction`]: it lives with the table it indexes.
+    lasting_door: [HashMap<u64, Term>; 2],
     /// What a closed term is forced to (`reduce`'s `force_rec`), kept apart from its reduct as the certifier's memos and the closed machine's keep the two demands apart: forced, a recursive call is the value its fold computes, and plain, it is the folded call itself. Served to a plain probe, a forced value would answer a term the plain reduction leaves folded with its unfolding, as a forced reduction happened to have run first. Of the two lives as the reducts are, the scoped one first.
     forced: [HashMap<Term, Filed>; 2],
     lasting_forced: [HashMap<Term, Filed>; 2],
-    /// The reduction table's second door, for the terms mentioning no local binder: each universe-erased spelling to the first exact key stored under it. A reduct is the same function of its term whatever the levels in it and whatever sorts its instances state, so two spellings differing only in those — two occurrences of one term, each at universe metavariables of its own, or one written with metavariables and read with them solved — are one computation; the exact table cannot see that, and every one of them re-ran the fold. A probe that misses the exact table asks here, and a hit is served through [`AcrossUniverses`], which rewrites the stored reduct's levels and sorts to the asking spelling's where the asking spelling is the stored one carried, or declines.
-    reduction_erased: [HashMap<Term, Term>; 2],
+    /// The reduction table's second door, for the terms mentioning no local binder: each hash up to levels and sorts ([`Term::hash_up_to_universes`]) to the first exact key stored under it. A reduct is the same function of its term whatever the levels in it and whatever sorts its instances state, so two spellings differing only in those — two occurrences of one term, each at universe metavariables of its own, or one written with metavariables and read with them solved — are one computation; the exact table cannot see that, and every one of them re-ran the fold. A probe that misses the exact table asks here for a candidate, and a hit is served through [`AcrossUniverses`], which rewrites the stored reduct's levels and sorts to the asking spelling's where the asking spelling is the stored one carried, or declines, as it declines a candidate of another term that shares the hash.
+    reduction_door: [HashMap<u64, Term>; 2],
     /// What the closed machine's runs have answered ([`ClosedMemo`]), one for each of the two reductions as the reducts have: each answer discarded and kept wherever a reduct of its life is.
     closed: [ClosedMemo; 2],
     /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it stands for the declaration and goes with every table at [`Caches::begin_declaration`]; one the elaborator's conversion classed rests on what that question read, as a judgment's reduct does, and goes wherever the reducts go. Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
@@ -239,7 +239,7 @@ impl Window {
 #[derive(Debug, Default)]
 struct Scoped {
     reduction: HashMap<Term, Filed>,
-    reduction_erased: HashMap<Term, Term>,
+    reduction_door: HashMap<u64, Term>,
     forced: HashMap<Term, Filed>,
     closed: AsideAnswers,
     sorts: HashMap<Term, Sort>,
@@ -249,7 +249,7 @@ struct Scoped {
 impl Scoped {
     fn clear(&mut self) {
         self.reduction.clear();
-        self.reduction_erased.clear();
+        self.reduction_door.clear();
         self.forced.clear();
         self.closed.clear();
         self.sorts.clear();
@@ -261,7 +261,7 @@ impl Scoped {
         self.reduction
             .retain(|_, reduct| !reduct.answer.mentions_name(name));
         let reduction = &self.reduction;
-        self.reduction_erased
+        self.reduction_door
             .retain(|_, key| reduction.contains_key(key));
         self.forced
             .retain(|_, value| !value.answer.mentions_name(name));
@@ -356,13 +356,13 @@ impl Caches {
         if term.has_local_free() {
             return None;
         }
-        let erased = term.erased_universes();
-        let stored = |door: &HashMap<Term, Term>, table: &HashMap<Term, Filed>| {
-            let key = door.get(&erased)?;
+        let hash = term.hash_up_to_universes();
+        let stored = |door: &HashMap<u64, Term>, table: &HashMap<Term, Filed>| {
+            let key = door.get(&hash)?;
             Some((key.clone(), table.get(key)?.answer.clone()))
         };
-        let (key, reduct) = stored(&self.reduction_erased[plain], &self.reduction[plain])
-            .or_else(|| stored(&self.lasting_erased[plain], &self.lasting[plain]))?;
+        let (key, reduct) = stored(&self.reduction_door[plain], &self.reduction[plain])
+            .or_else(|| stored(&self.lasting_door[plain], &self.lasting[plain]))?;
         // An entry recording that a term is its own weak-head form says the same of every spelling the stored one carries to, as any hit does, and the asking spelling is the one to hand back: the stored one was written elsewhere, and a Π-type served in its place carried that spelling's binder names into a report about this one. A spelling the door equates and the stored one does not carry to is no hit: a polymorphic name standing bare is withheld where its instance unfolds.
         if reduct == key {
             let served = AcrossUniverses::between(&key, term).is_some();
@@ -387,14 +387,11 @@ impl Caches {
         let plain = usize::from(plain);
         let term = self.key(&term);
         let (table, door) = match lasting(&term) && lasting(&reduct) {
-            true => (&mut self.lasting[plain], &mut self.lasting_erased[plain]),
-            false => (
-                &mut self.reduction[plain],
-                &mut self.reduction_erased[plain],
-            ),
+            true => (&mut self.lasting[plain], &mut self.lasting_door[plain]),
+            false => (&mut self.reduction[plain], &mut self.reduction_door[plain]),
         };
         if !term.has_local_free() {
-            door.entry(term.erased_universes())
+            door.entry(term.hash_up_to_universes())
                 .or_insert_with(|| term.clone());
         }
         self.filings += 1;
@@ -476,7 +473,7 @@ impl Caches {
         for table in self.lasting.iter_mut().chain(&mut self.lasting_forced) {
             table.clear();
         }
-        for door in &mut self.lasting_erased {
+        for door in &mut self.lasting_door {
             door.clear();
         }
         for closed in &mut self.closed {
@@ -489,7 +486,7 @@ impl Caches {
         for table in self.reduction.iter_mut().chain(&mut self.forced) {
             table.clear();
         }
-        for door in &mut self.reduction_erased {
+        for door in &mut self.reduction_door {
             door.clear();
         }
         for closed in &mut self.closed {
@@ -638,12 +635,15 @@ impl Caches {
         group: &RecGroup,
         scheme: impl Fn(&Global) -> Option<UniverseContext>,
     ) -> Option<(RecGroup, Universes)> {
-        let projected = group.projected();
+        // Found by the hash up to levels and sorts, which every instance of a group shares with it, and decided by the instantiation.
+        let hash = Term::rec_proj(group.clone(), 0).hash_up_to_universes();
         let mut opened = self
             .opened
             .borrow()
             .iter()
-            .filter(|(declared, _)| declared.key().projected() == projected)
+            .filter(|(declared, _)| {
+                Term::rec_proj(declared.key().clone(), 0).hash_up_to_universes() == hash
+            })
             .map(|(declared, name)| (*name, declared.key().clone()))
             .collect::<Vec<_>>();
         opened.sort_by_key(|(name, _)| *name);
@@ -754,12 +754,12 @@ impl Caches {
             let lives = self
                 .reduction
                 .iter_mut()
-                .zip(&mut self.reduction_erased)
-                .chain(self.lasting.iter_mut().zip(&mut self.lasting_erased));
-            for (reduction, erased) in lives {
+                .zip(&mut self.reduction_door)
+                .chain(self.lasting.iter_mut().zip(&mut self.lasting_door));
+            for (reduction, door) in lives {
                 reduction.retain(|_, reduct| !reduct.answer.mentions_name(name));
                 // The second door indexes exact keys, so it keeps exactly the ones the exact table kept.
-                erased.retain(|_, key| reduction.contains_key(key));
+                door.retain(|_, key| reduction.contains_key(key));
             }
             for forced in self.forced.iter_mut().chain(&mut self.lasting_forced) {
                 forced.retain(|_, value| !value.answer.mentions_name(name));
@@ -853,7 +853,7 @@ impl Caches {
         for &index in bracket.reductions() {
             let scoped = &mut window.scoped[index];
             scoped.reduction = mem::take(&mut self.reduction[index]);
-            scoped.reduction_erased = mem::take(&mut self.reduction_erased[index]);
+            scoped.reduction_door = mem::take(&mut self.reduction_door[index]);
             scoped.forced = mem::take(&mut self.forced[index]);
             scoped.closed = self.closed[index].set_aside();
             scoped.sorts = mem::take(&mut self.sorts[index]);
@@ -871,7 +871,7 @@ impl Caches {
         for &index in window.bracket.reductions() {
             let scoped = mem::take(&mut window.scoped[index]);
             self.reduction[index] = scoped.reduction;
-            self.reduction_erased[index] = scoped.reduction_erased;
+            self.reduction_door[index] = scoped.reduction_door;
             self.forced[index] = scoped.forced;
             self.closed[index].hand_back(scoped.closed);
             self.sorts[index] = scoped.sorts;
@@ -927,8 +927,8 @@ impl Caches {
             }
             // The second doors index exact keys, so each keeps exactly the ones its table kept.
             let (reduction, lasting) = (&self.reduction[plain], &self.lasting[plain]);
-            self.reduction_erased[plain].retain(|_, key| reduction.contains_key(key));
-            self.lasting_erased[plain].retain(|_, key| lasting.contains_key(key));
+            self.reduction_door[plain].retain(|_, key| reduction.contains_key(key));
+            self.lasting_door[plain].retain(|_, key| lasting.contains_key(key));
         }
         for closed in &mut self.closed {
             closed.clear();
@@ -1001,7 +1001,7 @@ fn instance_between(
     (instantiate_universes(&declared, &universes).ok()? == held).then_some(universes)
 }
 
-/// How a spelling stored in the reduction table is carried to another that shares its universe-erased projection: each universe metavariable of the stored spelling to the level the asking one states in its place, and each sort metavariable to the sort it states, so that the stored spelling carried is the asking one. A reduct stored under the one is the answer for the other once carried ([`Self::carried`]).
+/// How a spelling stored in the reduction table is carried to another that shares its hash up to levels and sorts: each universe metavariable of the stored spelling to the level the asking one states in its place, and each sort metavariable to the sort it states, so that the stored spelling carried is the asking one. A reduct stored under the one is the answer for the other once carried ([`Self::carried`]).
 ///
 /// **A matching, sound by level-parametricity.** No reduction rule reads a level — `Type u` is a payload, never a scrutinee — so a reduct is a function of its term's spelling, every universe metavariable in it a variable of the match whether the solver has solved it or not, and the stored reduct carried is the reduct of the stored spelling carried. What else a reduction reads stays out of the reduct's levels: a definition is closed and instantiated at the key's own levels, an answer conversion gave from a level constraint leaves the reduction remembering nothing (`reduce`'s `remember`), an instance the reduct holds is opened again at the carried levels ([`Caches::reduction_get`]), and a spelling holding a term metavariable, whose solution can hold a universe metavariable the key holds, is kept from the door.
 ///
@@ -1009,14 +1009,14 @@ fn instance_between(
 ///
 /// **Carried as a solution is.** A level a metavariable is sent to is stated at universe-binder depth zero, and is shifted past the binders above each place it lands at by the walk the solver's zonk runs ([`substitute_universe_metas`]).
 ///
-/// **A sort an instance states is a payload as a level is.** The erased projection drops an instance whole, the sorts it states with its levels, so two spellings it equates may state different sorts: an occurrence of a family at `Prop` beside one at `Type`, or two whose sorts are metavariables of their own. No reduction rule reads one, and the reduct holds them, so they are mapped as the levels are: a stored metavariable to the one sort the asking spelling states in its place, and a stored `Prop`, `Type` or parameter to nothing but itself. Served with the stored sorts, the second occurrence would be read at the first one's.
+/// **A sort an instance states is a payload as a level is.** The hash passes over an instance whole, the sorts it states with its levels, so two spellings it finds alike may state different sorts: an occurrence of a family at `Prop` beside one at `Type`, or two whose sorts are metavariables of their own. No reduction rule reads one, and the reduct holds them, so they are mapped as the levels are: a stored metavariable to the one sort the asking spelling states in its place, and a stored `Prop`, `Type` or parameter to nothing but itself. Served with the stored sorts, the second occurrence would be read at the first one's.
 struct AcrossUniverses {
     levels: Rc<HashMap<UniverseMetaId, Level>>,
     sorts: Rc<HashMap<QualityMetaId, Quality>>,
 }
 
 impl AcrossUniverses {
-    /// From `key`, a stored spelling, to `query`, which shares its universe-erased projection: the substitution read off the pairs the two differ in, where it carries the one to the other.
+    /// From `key`, a stored spelling, to `query`, which shares its hash up to levels and sorts: the substitution read off the pairs the two differ in, where it carries the one to the other, and none where the two are apart in more.
     fn between(key: &Term, query: &Term) -> Option<Self> {
         // A spelling with no universe data has nothing to carry.
         if !key.has_universe_data() || !query.has_universe_data() {

@@ -1,12 +1,11 @@
 # Conversion alone decides which values are one
 
-Conversion decides which values that hold no type are one, as it decides any other: the readers compare an atom as written, a classing puts any two calls to its checker, and the elaborator joins two open instances where a classing finds them one so. What is left is the term those readers once compared: every node still carries its term with its levels and sorts removed, which a reader can compare as an answer, and no test holds the relation whole. [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md) needs conversion "symmetric, transitive and closed under substitution", and [A term is one where conversion says so](../../design/arithmetic/a-term-is-one-where-conversion-says-so.md) has the two checkers agree "only where conversion is transitive".
+Conversion decides which values that hold no type are one, as it decides any other: the readers compare an atom as written, a classing puts any two calls to its checker, and the elaborator joins two open instances where a classing finds them one so. What is left is a test that holds the relation whole. [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md) needs conversion "symmetric, transitive and closed under substitution", and [A term is one where conversion says so](../../design/arithmetic/a-term-is-one-where-conversion-says-so.md) has the two checkers agree "only where conversion is transitive".
 
 **Its next step is stage 2, a delivery nothing holds back.**
 
 ## What is wrong today
 
-- **Every node carries a term with its levels and sorts removed.** `Term::erased_universes` (`curios-core`) is a term, kept on the node, so a reader can compare it as an answer where it should only find a candidate. The elaborator keys by it its case equations' keys and settled spellings, the filter of a probe (`answers_a_probe`), its reduction cache's second door and its recognition of a group, each deciding a hit by aligning the two spellings at one instance (`hold_at_one_instance`) or by carrying one spelling's levels onto the other (`AcrossUniverses`); goal reports print it; and the classing's images and `over` (`curios-analysis/src/classify.rs`) and the rank atoms are ordered by read it.
 - **No test holds the relation whole.** By its tests' names and descriptions, the law suite that reverses, chains and substitutes (`curios/src/tests/laws/audit.rs`) has no two values that differ in their sort alone, no chain through an atom's identity, and no literal that leaves a value alone.
 
 ## Decided
@@ -19,7 +18,7 @@ Conversion decides which values that hold no type are one, as it decides any oth
 
 ## Stages
 
-2. **No reader is handed a term without its levels and sorts, and the relation is tested whole.** The projection gives way to the hash, as the decisions above state them: each reader that keys by it keys by the hash and holds its candidates, deciding a hit as it does today; goal reports print through the printer's flag; atoms are ordered by the one rank made of the hash; and `Term::erased_universes`, the erased term on every node and `RecGroup::projected` go. A use of a term without its levels and sorts is shown not to compile. The relation is then tested as a whole, in the law suite, which makes its rows from the law table, reverses and chains them, and asks each checker by itself (`curios/src/tests/laws/`): it gains rows whose values differ in a level, a sort, a definition or a spelling, each row is held to symmetry, transitivity and substitution in both checkers, and each pair to one answer, alone and in an operation.
+2. **The relation is tested whole**, in the law suite, which makes its rows from the law table, reverses and chains them, and asks each checker by itself (`curios/src/tests/laws/`): it gains rows whose values differ in a level, a sort, a definition or a spelling, each row is held to symmetry, transitivity and substitution in both checkers, and each pair to one answer, alone and in an operation.
 
 ## Verification and retirement
 

@@ -151,7 +151,7 @@ fn a_closed_reduct_is_served_across_universe_spellings() {
     assert_eq!(
         context.consumed().units(),
         spent,
-        "and served without a step, since the two spellings share one erased key"
+        "and served without a step, since the two spellings share one hash up to their universes"
     );
 }
 
@@ -207,7 +207,7 @@ fn a_level_metavariable_asked_for_itself_and_for_another_level_is_reduced_afresh
     );
 }
 
-/// A closed reduct served across universe spellings states the asking spelling's sorts: an instance's sorts are dropped from the erased key with its levels, so a definition unfolded at one sort metavariable answers for it at another sort, and the reduct is rewritten to that sort as it is to the level. Served as stored, a family's occurrence at one sort would be read at the sort of the occurrence before it.
+/// A closed reduct served across universe spellings states the asking spelling's sorts: an instance's sorts are passed over by the door's hash with its levels, so a definition unfolded at one sort metavariable answers for it at another sort, and the reduct is rewritten to that sort as it is to the level. Served as stored, a family's occurrence at one sort would be read at the sort of the occurrence before it.
 #[test]
 fn a_closed_reduct_served_across_spellings_states_the_asking_sorts() {
     let mut context = context();
@@ -255,7 +255,7 @@ fn a_closed_reduct_served_across_spellings_states_the_asking_sorts() {
     assert_eq!(
         context.consumed().units(),
         spent,
-        "and served without a step, since the two spellings share one erased key"
+        "and served without a step, since the two spellings share one hash up to their universes"
     );
 }
 

@@ -62,7 +62,7 @@ fn read(reducer: &mut impl Reducer, operand: &Term) -> Result<Option<Reading>, R
     monomials.sort_by_cached_key(|(_, factors)| {
         factors
             .iter()
-            .map(|factor| factor.erased_universes().rank())
+            .map(|factor| factor.rank())
             .collect::<Vec<_>>()
     });
 

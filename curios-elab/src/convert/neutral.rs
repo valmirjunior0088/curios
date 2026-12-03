@@ -20,7 +20,7 @@ use {
 
 /// Decide a problem whose sides differ only in universe levels by *identifying* the levels: commit every differing pair as the same `Conversion` equality constraint the structural path emits for a type's vectors, and accept — after the commitment the two spellings are one term, which is the license the acceptance stands on. Neither side is reduced, which is the point: two spellings of one computation are identified without running it, so registering the fact does not cost the fact's own subject — a partial definition at two fresh instances, an accumulation under a strict operation.
 ///
-/// Comparing the two sides through `project_erased_universes` and accepting on projection equality would rest on the premise that a universe instance cannot affect computation, and that premise is false (see `documentation/design/soundness/case-equations-and-their-key.md`): `Type u` embeds a level *in a term*, so a definition carrying a level into a constructor payload reduces to genuinely different values at two instances, and the projection would accept such pairs with no residue for the declaration boundary to refuse. Identification leaves the residue.
+/// Accepting the two sides as one up to their levels, whatever the levels are, would rest on the premise that a universe instance cannot affect computation, and that premise is false (see `documentation/design/soundness/case-equations-and-their-key.md`): `Type u` embeds a level *in a term*, so a definition carrying a level into a constructor payload reduces to genuinely different values at two instances, and such an acceptance would leave no residue for the declaration boundary to refuse. Identification leaves the residue.
 ///
 /// What it answers is one of [`Identification`]'s verdicts. Declines — answering anything but `Identified`, with **nothing inserted**, so the structural path below judges the problem instead — on a pair of unequal ground levels, where there is nothing to identify and the problem may still hold by value, and on a pair a question asked with nothing committed withholds ([`Context::withholds`]), which is read by its value as two ground levels are. Every pair is checked before any is committed, because a decline that had already inserted would not be a fall-through.
 ///
@@ -85,9 +85,9 @@ pub fn identify_universe_levels(
     Ok(Identification::Identified)
 }
 
-/// Hold two spellings of one refinement key to one universe instance, answering whether they can be: every level the two differ in is committed equal, as [`identify_universe_levels`] commits two sides apart in levels alone, and every sort is held one ([`UniverseSolver::unify_qualities`](crate::UniverseSolver::unify_qualities)). Two unequal ground levels, two sorts that each state one and state two, and two sides apart in more than their universes decline the key with nothing inserted.
+/// Hold two spellings of one refinement key to one universe instance, answering whether they can be: every level the two differ in is committed equal, as [`identify_universe_levels`] commits two sides apart in levels alone, and every sort is held one ([`UniverseSolver::unify_qualities`](crate::UniverseSolver::unify_qualities)). Two unequal ground levels, two sorts that each state one and state two, and two sides apart in more than their universes decline the key with nothing inserted. A hit's question — make them one — beside [`at_one_instance`], which asks whether they are one now, and [`may_be_at_one_instance`], whether they could be.
 ///
-/// A key erases its universes, every occurrence of a polymorphic scrutinee minting an instance of its own and the key being compared while they are open (`reduce`'s `shallow_scrutinee`). A hit then rests on the two instances being one: what it hands back is the arm's value for the scrutinee as the arm recorded it, and `Type u` embeds a level in a term, so two instances of one stuck call can be two values. Left unsaid, the two close wherever their own bounds put them, and where that is apart the elaborator has refined a term the certifier's key, which keeps its levels, does not answer. Committed, they close together, or the declaration is refused where its levels close.
+/// A key is found up to its universes, every occurrence of a polymorphic scrutinee minting an instance of its own and the key being found while they are open (`reduce`'s `key_spelling`). A hit then rests on the two instances being one: what it hands back is the arm's value for the scrutinee as the arm recorded it, and `Type u` embeds a level in a term, so two instances of one stuck call can be two values. Left unsaid, the two close wherever their own bounds put them, and where that is apart the elaborator has refined a term the certifier's key, which keeps its levels, does not answer. Committed, they close together, or the declaration is refused where its levels close.
 ///
 /// **A sort is part of the instance.** A stuck call reached through a definition that has closed holds every sort its instance states decided, while the key the arm records, written in the declaration still being checked, holds a metavariable for each sort nothing has yet decided: a proof written `Eq/refl()` at both is `Type` in the one and open in the other. Two spellings apart in that alone are one instance once it is solved, as two apart in an open level are, so the walk pairs sorts beside levels and the commitment solves them with the levels.
 ///
@@ -133,6 +133,43 @@ pub fn hold_at_one_instance(
     }
 
     Ok(held)
+}
+
+/// Whether two spellings are one universe instance now: apart in nothing but their levels and sorts, each level pair one as the universe solver reads it with nothing committed ([`UniverseSolver::reads_as_one`](crate::UniverseSolver::reads_as_one)) and each sort pair one as far as it is solved ([`UniverseSolver::quality`](crate::UniverseSolver::quality)). It commits nothing: the identity a frame asks of a key registered again and of a spelling an arm restates, and that two spellings of one guard ask before both are recorded, where [`hold_at_one_instance`] is a hit's and commits.
+///
+/// **It reads the solutions found so far and never the order between levels**, so two levels that order alone holds one, each at most the other, read as two until one is solved to the other. That keeps two entries where one would do, and never one where two are: an identity asked by holding the two one and taking it back would answer whether they could be, and a registration that committed would join levels no program asked to join.
+pub fn at_one_instance(context: &Context, this: &Term, that: &Term) -> Result<bool, ReduceError> {
+    let Alignment::Pending {
+        compared, sorts, ..
+    } = align_universe_levels(context, this, that, &EveryPosition, None)?
+    else {
+        return Ok(false);
+    };
+    let universes = context.universes();
+    for (this_level, that_level) in &compared {
+        if !universes
+            .reads_as_one(this_level, that_level)
+            .map_err(ReduceError::Universe)?
+        {
+            return Ok(false);
+        }
+    }
+
+    Ok(sorts
+        .into_iter()
+        .all(|(this_sort, that_sort)| universes.quality(this_sort) == universes.quality(that_sort)))
+}
+
+/// Whether two spellings could be held at one universe instance: apart in nothing but their levels and sorts, and in no pair of ground levels. It commits nothing and answers yes wherever [`hold_at_one_instance`] might: a pair of sorts, or a level the order between levels keeps apart, may still decline the hit. The question of a key a frame set aside, which a probe meets at instances of its own (`reduce`'s `refined_written`).
+pub fn may_be_at_one_instance(
+    context: &Context,
+    this: &Term,
+    that: &Term,
+) -> Result<bool, ReduceError> {
+    Ok(matches!(
+        align_universe_levels(context, this, that, &EveryPosition, None)?,
+        Alignment::Pending { .. }
+    ))
 }
 
 /// Whether two spellings disagree on a level decided on both sides, as conversion reads the pair: a level a nominal family or a definition applied in full is irrelevant in is no disagreement, two instances apart in it alone being one term. It commits nothing and only ever declines. The guard past a key, where a stuck form is put to an equation's reduced spelling and both checkers answer by what conversion holds one — the certifier by asking its own, so a pair this lets through is one the certifier answers as well. A curried head apart in two decided levels is a clash here, no type being at hand to say otherwise.

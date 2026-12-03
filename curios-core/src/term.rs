@@ -37,8 +37,8 @@ use {
     super::{
         Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, LevelHead, Many,
         MaskedLevels, Mention, One, Quality, QualityMetaId, Scope, Telescope, Two, UniverseMetaId,
-        Universes, Var, Variance, Visit, capture_placed, project_erased_universes,
-        stamp_declaration_instance, universe_metas,
+        Universes, Var, Variance, Visit, capture_placed, stamp_declaration_instance,
+        universe_metas,
     },
     curios_abi::ForeignFunction,
     curios_algebra::Rank,
@@ -83,10 +83,7 @@ struct Node {
     /// The one derivation left lazy. A set of mentions per node would dominate the archive it is stored in, and unlike the scalars it is wanted by a minority of nodes on a given compilation.
     #[archived_skip]
     mentions: MentionCache,
-    /// The node's universe-erased projection, filled on first demand and only for a node that carries universe data — a node that carries none projects to itself and stores nothing. What the elaborator's reduction cache keys on beside the exact term, so that two spellings of one term differing in nothing but their levels — the one checking wrote with metavariables and the one totality reads with them solved — reach one entry.
-    #[archived_skip]
-    erased: std::cell::OnceCell<Term>,
-    /// What the node is ranked by among the atoms of a reading, made of its children's and filled on first demand for the node and every node beneath it (`term/rank.rs`); a node that holds no minted identity is ranked by its structural hash, which the scalars keep, and summarized as that hash where an atom above it asks. Behind a pointer, since a minority of nodes are ever ranked and a rank hands the summary out as its tie.
+    /// What the node is ranked by among the atoms of a reading and hashed by up to its levels and sorts, made of its children's and filled on first demand for the node and every node beneath it (`term/rank.rs`); a node that holds no minted identity, level or sort is ranked by its structural hash, which the scalars keep, and summarized as that hash where an atom above it asks. Behind a pointer, since a minority of nodes are ever ranked and a rank hands the summary out as its tie.
     #[archived_skip]
     ranked: std::cell::OnceCell<Rc<rank::Ranked>>,
     subterm: Subterm,
@@ -97,7 +94,6 @@ impl Node {
         Node {
             scalars: ScalarCache::default(),
             mentions: MentionCache::default(),
-            erased: std::cell::OnceCell::new(),
             ranked: std::cell::OnceCell::new(),
             subterm,
         }
@@ -152,21 +148,34 @@ impl Term {
         self.scalars().hash
     }
 
-    /// The cached structural hash: what a hash table keys a term by, and the rank of a term that holds no minted identity. It reads each identity by its value, so no order is taken from it but through [`Term::rank`]. Deterministic because the hasher is seeded with fixed keys; two distinct terms hashing alike are not distinguished.
+    /// The cached structural hash: what a hash table keys a term by, and the rank of a term that holds no minted identity, level or sort. It reads each identity by its value, so no order is taken from it but through [`Term::rank`]. Deterministic because the hasher is seeded with fixed keys; two distinct terms hashing alike are not distinguished.
     pub(crate) fn structural_hash(&self) -> u64 {
         self.get_or_init_hash()
     }
 
-    /// What this term is ordered by among the atoms of one reading, and among the factors a fold puts in order: its shape as the key, then its identities by age, each by the positions it holds, as the tie, compared and never read as a value (`term/rank.rs`). A term that holds no binder, metavariable or universe metavariable is ranked by its structural hash; any other's summary is memoized on its node and handed out as its own tie.
+    /// What this term is ordered by among the atoms of one reading, and among the factors a fold puts in order: its shape as the key, then its identities by age, each by the positions it holds, as the tie, compared and never read as a value (`term/rank.rs`). Its levels and sorts are no part of it, so two spellings apart in them alone rank alike and a level solved moves no rank. A term that holds no binder, metavariable, level or sort is ranked by its structural hash; any other's summary is memoized on its node and handed out as its own tie.
     pub(crate) fn rank(&self) -> Rank {
-        if !self.has_local_free() && !self.has_metavar() && !self.has_universe_meta() {
+        if self.ranks_by_structure() {
             return Rank::from(self.structural_hash());
         }
         let ranked = Rc::clone(self.ranked());
         Rank::Tied(ranked.shape(), ranked)
     }
 
-    /// Fill the memoized summary bottom-up on a post-order [`Term::walk`], as [`Term::warm_mentions`] fills the mentions: each node's is its children's joined with its own identities, a node holding none is its structural hash, and a metavariable's is its spine's, which the spine keeps as it is built, so its entries go unvisited.
+    /// This term's hash up to its levels and sorts: one for every spelling of it apart in them alone, read off its rank's summary whole, each identity by its value as the structural hash reads one. What a table finds a candidate by where it holds spellings that are one up to their levels and sorts, and never an answer: two terms of one hash are one term up to them, or a collision.
+    pub fn hash_up_to_universes(&self) -> u64 {
+        match self.ranks_by_structure() {
+            true => self.structural_hash(),
+            false => self.ranked().whole(),
+        }
+    }
+
+    /// Whether this term holds no binder, metavariable, level or sort, so that it is its own spelling up to its levels and sorts and its structural hash already reads nothing a summary would leave out.
+    fn ranks_by_structure(&self) -> bool {
+        !self.has_local_free() && !self.has_metavar() && !self.has_universes()
+    }
+
+    /// Fill the memoized summary bottom-up on a post-order [`Term::walk`], as [`Term::warm_mentions`] fills the mentions: each node's is its children's joined with its own identities, a node holding no identity, level or sort is its structural hash, and a metavariable's is its spine's, which the spine keeps as it is built, so its entries go unvisited.
     fn warm_ranked(&self) {
         if self.inner.ranked.get().is_some() {
             return;
@@ -177,7 +186,7 @@ impl Term {
                 if term.inner.ranked.get().is_some() {
                     return Enter::Skip(());
                 }
-                if !term.has_local_free() && !term.has_metavar() && !term.has_universe_meta() {
+                if term.ranks_by_structure() {
                     let _ = term
                         .inner
                         .ranked
@@ -246,22 +255,16 @@ impl Term {
         self.scalars().has_universe_meta
     }
 
-    /// Whether universe erasure or validation must inspect this subtree.
+    /// Whether a walk over levels — an instantiation, a substitution of solved levels, a validation — must inspect this subtree: it holds a level other than zero or an open sort.
     ///
     /// Cached and filled on the explicit post-order stack like the other scalar derivations, so universe-only passes can structurally share a deep universe-free data spine without consuming one native frame per node.
     pub fn has_universe_data(&self) -> bool {
         self.scalars().has_universe_data
     }
 
-    /// This term's universe-erased projection — [`project_erased_universes`] — memoized on the node, so a cache keyed on it pays the projection once per node rather than once per probe. A term carrying no universe data is its own projection and is handed back without a walk or a store.
-    pub fn erased_universes(&self) -> Term {
-        if !self.has_universe_data() {
-            return self.clone();
-        }
-        self.inner
-            .erased
-            .get_or_init(|| project_erased_universes(self))
-            .clone()
+    /// Whether this term spells a level or a sort anywhere, ground ones and level zero included ([`Subterm::has_universes`]): every spelling of it up to its levels and sorts answers alike.
+    pub(crate) fn has_universes(&self) -> bool {
+        self.scalars().has_universes
     }
 
     pub fn universe_metas(&self) -> BTreeSet<UniverseMetaId> {
@@ -2362,7 +2365,7 @@ impl Term {
     ///
     /// The one place a traversal or a reduction turns a payload back into a `Term`, so the sharing rule is stated once rather than at each reconstruction, and so is the β-step that makes a former's η-form ([`former_eta`]) applied over its whole parameter list the node it applies. A reduction that leaves a node as it was — a type former over an argument that reduced to itself — hands back the allocation it was given, so a value reduced again is that allocation, and a table keyed by it meets the allocation it holds rather than an equal one compared node by node. Every child is compared by [`Term::eq`], whose first act is `Rc::ptr_eq`, so an untouched child settles in one pointer comparison and an untouched subtree of any size settles at its root: the check cascades, because unchanged leaves are what make a parent unchanged.
     ///
-    /// The alternative is a fresh `Rc` whose caches start empty, discarding every `hash`, `mentions` and `scalars` fill the original had earned. That is affordable when a rewrite rewrites something and pure waste when it does not — and *does not* is the common case: `project_erased_universes` hands back an equal term on nearly every call over a web of definitions each naming the one before it twice.
+    /// The alternative is a fresh `Rc` whose caches start empty, discarding every `hash`, `mentions` and `scalars` fill the original had earned. That is affordable when a rewrite rewrites something and pure waste when it does not — and *does not* is the common case: a rewrite of levels (`rewrite_universe_levels`) hands back an equal term wherever no level it meets moves, over a web of definitions each naming the one before it twice.
     ///
     /// No caller can tell the difference, because two of them already receive the original node: `Visit::universes_only` and `Visit::passes_over` both short-circuit to `self.clone()`. An extent lives on this wrapper rather than on the node, so sharing one node across occurrences is representable. A consing visit is the one that can tell, and does not come here (`Term::consed`): the node handed back holds the children it had, where consing is the replacing of them.
     pub fn rebuilt(&self, subterm: Subterm) -> Self {

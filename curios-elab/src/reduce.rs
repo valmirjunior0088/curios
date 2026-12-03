@@ -42,8 +42,8 @@ use {
         Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl, StructType, Subterm,
         Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam, Universes, Var,
         Variant, Visit, accelerable, eta_head, instantiate_universes, probe_spellings,
-        project_erased_universes, project_literal, reduce_closed, reduce_intrinsic, switch_arm,
-        universe_params, weak_head_value,
+        project_literal, reduce_closed, reduce_intrinsic, switch_arm, universe_params,
+        weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     std::{
@@ -746,22 +746,17 @@ pub fn reduce_forced(context: &mut Context, term: Term) -> Result<Term, ReduceEr
     force_rec(context, reduced)
 }
 
-/// The *cheap* refinement key: metavariable solutions materialized and universe instances erased, with every argument left exactly as written.
+/// The *cheap* refinement key: `term` with its metavariable solutions materialized, and every argument, level and sort left exactly as written.
 ///
 /// Nothing is reduced to record a guard or to ask its key: reducing each argument would make *recording* a refinement cost whatever its operands cost to evaluate, so a guard over an expensive operand would pay for the very computation it was written to avoid, when the arm is entered and before any probe happens; `10 <= Bytes/length(built)` would force `built` to register a fact about it. An occurrence spelled otherwise than the guard was is met where the certifier meets it, at the stuck form reduction leaves it as, against the entry's reduced spelling ([`refined_reduct`]).
 ///
-/// Zonking and universe erasure stay eager because they are cheap by construction — the walk returns at a cached `has_metavar` bit — and because the key is wrong without them for the reason each states.
+/// Zonking stays eager because it is cheap by construction: the walk returns at a cached `has_metavar` bit.
 ///
-/// **The universe erasure is deliberate, and the exactness it gives up is recovered at the read rather than here.** `Type u` embeds a level in a term, so two instances of one applied definition can reduce to different values and erasing identifies them — which is why `curios-cert`'s key keeps its universes (`Scope::refine`, with `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance` as the fixture). Keeping them *here* would not be the repair: every polymorphic occurrence mints fresh universe metavariables (`UniverseSolver::instantiate`) and this walk materializes *term* metas only, so a verbatim key would split two occurrences of one scrutinee and the prelude would stop elaborating at `/std/List.crs`'s `match i < len(a)`, whose `true` arm supplies `/sys/List/get`'s implicit `ok` by exactly this refinement.
+/// **The levels are kept, and a key is found past them.** Every polymorphic occurrence mints fresh universe metavariables (`UniverseSolver::instantiate`) and this walk materializes *term* metas only, so two occurrences of one scrutinee are two spellings apart in their levels, and a table that found a key only as it is spelled would split them: the prelude would stop elaborating at `/std/List.crs`'s `match i < len(a)`, whose `true` arm supplies `/sys/List/get`'s implicit `ok` by exactly this refinement. So a frame finds its entries by a key's hash up to its levels and sorts (`Equations`), and asks of each candidate what its reader needs: a hit holds the two spellings at one instance (`Context::scrutinee_reduct`), a registration asks whether they are one now ([`at_one_instance`](crate::at_one_instance)), and a key a frame set aside whether they could be (`Context::is_key_set_aside`). None holds two spellings one for being one up to their levels: `Type u` embeds a level in a term, so two instances of one applied definition can reduce to different values, which is why `curios-cert`'s key keeps its universes (`Scope::refine`, with `recheck::universes_tests::a_case_equation_does_not_refine_an_occurrence_at_another_universe_instance` as the fixture).
 ///
-/// The asymmetry with the certifier is *when*, not what. The rule is not in dispute — identify only terms already definitionally equal — and the certifier states it exactly because it judges a module whose levels are settled. This key is computed while they are still being solved: an arm records it on entry and it is then probed for as long as the arm stands, with metavariables solved in between. So "concrete levels kept apart, open ones held together" cannot be a property of a key at all; it is a property of a *comparison*, and the only step that happens after solving is the read. `Context::scrutinee_reduct` makes it there, by committing a hit's two unerased spellings to one instance and declining the hit where they cannot be: the two then close together or the declaration is refused where its levels close, and a term the elaborator refined is one the certifier's key answers.
+/// The asymmetry with the certifier is *when*, not what. The rule is not in dispute — identify only terms already definitionally equal — and the certifier states it exactly because it judges a module whose levels are settled. This key is computed while they are still being solved: an arm records it on entry and it is then probed for as long as the arm stands, with metavariables solved in between. So "concrete levels kept apart, open ones held together" cannot be a property of a key at all; it is a property of a *comparison*, and the only step that happens after solving is the read. `Context::scrutinee_reduct` makes it there, by committing a hit's two spellings to one instance and declining the hit where they cannot be: the two then close together or the declaration is refused where its levels close, and a term the elaborator refined is one the certifier's key answers.
 ///
 /// **Spelled as the arm spells it.** A variable an arm in force refined is read as its value ([`Context::spelled_as_refined`]), at a registration and at a probe alike: the certifier reads its arm with a case's solution substituted, an equation the arm restates is keyed at that instance ([`Context::restate_equations`]), and a term here may still name the variable.
-pub fn shallow_scrutinee(context: &Context, term: &Term) -> Term {
-    project_erased_universes(&key_spelling(context, term))
-}
-
-/// `term` as its key spells it, its universes kept: what a hit's two sides are compared in where their instances are held to one.
 pub fn key_spelling(context: &Context, term: &Term) -> Term {
     context.spelled_as_refined(&zonk_solved_term_metas(context, term))
 }
@@ -1191,8 +1186,8 @@ fn shallow_answer(context: &mut Context, spelling: &Term, negated: bool) -> Opti
     if !context.scrutinee_head_refined(KeyHead::of(spelling)?) {
         return None;
     }
-    let shallow = shallow_scrutinee(context, spelling);
-    let literal = context.scrutinee_reduct(&shallow, spelling)?.as_bool()?;
+    let key = key_spelling(context, spelling);
+    let literal = context.scrutinee_reduct(&key)?.as_bool()?;
     Some(Term::intrinsic(Intrinsic::Bool(literal != negated)))
 }
 
@@ -1210,9 +1205,9 @@ enum Written {
 ///
 /// **A form is asked about again where reduction stops at it**, since a step can end on a key it did not begin on, and a step that stops is not taken round the loop to the first point. `Le(s + l, len b)` instantiated at a call is `NatLe(0 + n, len b)`, whose sum folds to `n` only inside `reduce_intrinsic`, and every window bound in the language has that shape.
 ///
-/// **The written keys alone.** A guard is recorded as written (`shallow_scrutinee`), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
+/// **The written keys alone.** A guard is recorded as written ([`key_spelling`]), so `10 <= Bytes/length(b)` registers `10 <= /sys/Bytes/length(b)`, and a term in that spelling is answered here for one hash. Where a form is another spelling of the guard — its `/sys` global unfolded to an intrinsic, a sum cancelled — nothing here reduces a key to find out: it is met where reduction stops, against each entry's reduced spelling ([`refined_reduct`]), as the certifier meets it.
 ///
-/// **A key a frame set aside registers stands as it is spelled**, its value being out of view, as a `Var` key already stands: a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands, the registered form and never the unfolded body. What stands is the probe as spelled and never the key: the key erases universe instances, and a solution committed from it would hold a bare occurrence of a universe scheme, which the certifier refuses.
+/// **A key a frame set aside registers stands as it is spelled**, its value being out of view, as a `Var` key already stands: a spelling committed where the guard is set aside (`solve_at_birth`'s) stays a term the guard can fire on where it stands, the registered form and never the unfolded body. What stands is the probe as spelled and never the key, which is spelled at instances of its own.
 fn refined_written(context: &mut Context, term: &Term) -> Written {
     if !context.has_scrutinee_refinements() {
         return Written::Silent;
@@ -1224,13 +1219,13 @@ fn refined_written(context: &mut Context, term: &Term) -> Written {
     if let Some(head) = KeyHead::of(term)
         && context.scrutinee_head_refined(head)
     {
-        let shallow = shallow_scrutinee(context, term);
+        let key = key_spelling(context, term);
 
         // A key a frame set aside registers answers `None` here, so this serves only what stands — the caller's own arm, and within a judgment made where a metavariable was born that birth's arms and the judged term's own.
-        if let Some(value) = context.scrutinee_reduct(&shallow, term) {
+        if let Some(value) = context.scrutinee_reduct(&key) {
             return Written::Answer(value);
         }
-        if context.is_key_set_aside(&shallow) {
+        if context.is_key_set_aside(&key) {
             return Written::SetAside;
         }
     }
@@ -1245,7 +1240,7 @@ fn refined_written(context: &mut Context, term: &Term) -> Written {
 ///
 /// **The certifier's `refined_reduct`, so that the two checkers look in the same places.** Every other lookup here asks a key as it was written, so without this a stuck form reduction reached *through* the guard's definition would never meet it: under `match small(k) | true => …`, with `small(n) = n < 10`, the arm's hypothesis `Holds(k < 10)` is the guard itself one definition down, the certifier answers it `true`, and the elaborator would refuse it. A field checked before its struct's parameter is inferred meets the same miss later, parked already unfolded to `?k < 10` and retried as `k < 10`.
 ///
-/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized, universes erased — exactly as the certifier settles and compares. A reduct's dual and its spelling across the successor seam are the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
+/// So each entry is compared at the form reduction itself gives it — weak-head, operands canonical where it is a tagged comparison, solved metavariables materialized — exactly as the certifier settles and compares, a spelling found by its hash up to its universes and held at the probe's instance where it is the form ([`hold_at_one_instance`]). A reduct's dual and its spelling across the successor seam are the shared rule's to answer ([`answered`]), so no spelling but the probe's own is compared with a reduct here. The settled spellings are asked first, newest first, and only when none answers is the newest entry not yet asked settled, one at a time, until one answers or none is left: a settlement is the one cost here, and a probe an already-settled spelling answers pays none.
 ///
 /// **What decides whether to settle at all is the certifier's filter**: an entry is a candidate only if the probe reads no local its key does not, as conversion reads it (`curios_analysis::could_answer`). Without it, every stuck form under a binder some other judgment opened would settle some key in any arm. And the probe must bear a local itself, as the certifier's must: a local-free term has nothing an arm's equation could be about that reduction would not already have decided.
 ///
@@ -1269,8 +1264,6 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     }
     // The binders the form names that are proofs, which the filter in front of every entry passes over.
     let proofs = proofs_named(context, &probe)?;
-    // The spelling a settled entry is compared at: the probe's own, its universes erased.
-    let compared = project_erased_universes(&probe);
     let in_view = entries_in_view(context);
     let admitted = admitted(context, &probe, &proofs, &in_view)?;
     // What a settled spelling's threshold must be for the shared rule to be asked of it.
@@ -1278,7 +1271,6 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
     let form = Form {
         value,
         probe: &probe,
-        compared: &compared,
         thresholds: &thresholds,
     };
     let answer = put_to_spellings(context, &form, &in_view, &admitted);
@@ -1292,7 +1284,6 @@ fn refined_reduct(context: &mut Context, value: &Term) -> Result<Option<Term>, R
             .collect();
         context.record_stuck(Stuck {
             probe,
-            compared,
             thresholds,
             read,
         });
@@ -1307,8 +1298,6 @@ struct Form<'f> {
     value: &'f Term,
     /// Its spelling ([`reduct_spelling`]).
     probe: &'f Term,
-    /// That spelling with its universes erased, which a settled spelling is compared with.
-    compared: &'f Term,
     /// The thresholds it meets a settled spelling at (`curios_analysis::probe_thresholds`).
     thresholds: &'f Thresholds,
 }
@@ -1366,8 +1355,8 @@ fn put_to_spellings(
         let Some(Some(settled)) = context.settled_key(&entry.name) else {
             continue;
         };
-        if settled.compared == *form.compared
-            && hold_at_one_instance(context, form.probe, &settled.unerased)?
+        if settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()
+            && hold_at_one_instance(context, form.probe, &settled.reduct)?
         {
             return Ok(Some(entry.value.clone()));
         }
@@ -1429,7 +1418,7 @@ fn refolded(context: &mut Context, folded: &Term) -> Result<Option<Term>, Reduce
 
 /// What the shared rule says of a stuck reduct against `entry`, an admitted entry settled as `settled`: a term the carriers' readers hold equal to an entry's reduced spelling, or to that spelling negated, is the entry's term (`curios_analysis::answers`). The certifier asks the same function at the same point, of the same entries: one whose threshold the probe's `thresholds` do not meet is passed over unread, the rule being silent of it.
 ///
-/// Read at the unerased spellings, which the readers compare as written, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
+/// Read at the spellings as reduction left them, which the readers compare as written, and declined where the two disagree on an instance both sides have decided and conversion compares ([`levels_clash_to_conversion`]): past a key the certifier answers by asking its conversion, to which a level a nominal family is irrelevant in is no difference.
 fn answered(
     context: &mut Context,
     form: &Form,
@@ -1442,7 +1431,7 @@ fn answered(
         thresholds,
         ..
     } = *form;
-    let key = &settled.unerased;
+    let key = &settled.reduct;
     if !thresholds.meet(settled.threshold.as_ref())
         || levels_clash_to_conversion(context, value, key)?
     {
@@ -1662,7 +1651,7 @@ enum Pass<'e> {
     Unsettled(Vec<&'e InView>),
 }
 
-/// A scan's one pass over `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's, universes erased, a cached hash until the two are equal and the two then held to one instance ([`hold_at_one_instance`]); then each settled one among `admitted` put to the rule both reducers share ([`answered`]).
+/// A scan's one pass over `in_view`, before a settlement is paid for, which is the certifier's order: each settled spelling compared with the form's by their cached hashes up to their universes, and where the two are equal held to one instance ([`hold_at_one_instance`]); then each settled one among `admitted` put to the rule both reducers share ([`answered`]).
 ///
 /// **Its span is opened once a probe**, so its calls beside `reduce::refined_reduct`'s tell a scan that passes over the entries again.
 fn settled_pass<'e>(
@@ -1674,8 +1663,8 @@ fn settled_pass<'e>(
     curios_tracing::profile!("reduce::scan");
     for entry in in_view {
         if let Some(Some(settled)) = context.settled_key(&entry.name)
-            && settled.compared == *form.compared
-            && hold_at_one_instance(context, form.probe, &settled.unerased)?
+            && settled.reduct.hash_up_to_universes() == form.probe.hash_up_to_universes()
+            && hold_at_one_instance(context, form.probe, &settled.reduct)?
         {
             return Ok(Pass::Answer(entry.value.clone()));
         }
@@ -1696,7 +1685,7 @@ fn settled_pass<'e>(
     Ok(Pass::Unsettled(unsettled))
 }
 
-/// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its unerased spelling reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
+/// Settle the reduced spelling of `entry` at the height in view ([`Context::scrutinee_height`]), brought to [`reduct_spelling`]'s form. Its own spelling, up to its own bound ([`Context::own_bound`]), is its spelling as written reduced with its frame's equations from its own on, and every frame inside it, withheld; past it, its spelling again is its own reduced on with its equation alone withheld ([`Context::settling`]), its own settled first where no probe has asked for it.
 ///
 /// **Settled again from its own spelling, never from its key**, as the certifier settles one. Its own spelling is what its key reduces to with nothing of the arms inside in view, so reducing it on with them in view is the key's settlement there, and where their equations answer no stuck part of it, one walk of a term already stuck. From the key, a proof would unfold every guard again at every arm inside it.
 ///
@@ -1733,7 +1722,7 @@ fn settle_again(
             settle_at(context, entry, original, own)?;
         }
         match context.settled_own_key(entry) {
-            Some(Some(spelled)) => settle_at(context, entry, &spelled.unerased, height),
+            Some(Some(spelled)) => settle_at(context, entry, &spelled.reduct, height),
             _ => {
                 // Its own spelling refused, so there is nothing to reduce on from, and its spelling again refuses with it.
                 let footing = context.footing(false, None, original.has_universe_meta(), false);
@@ -1754,7 +1743,7 @@ fn spelled_below(context: &Context, entry: &EntryName, height: Height) -> Option
     let below = context.height_below(height);
     context
         .settled_key_at(entry, below)
-        .map(|settled| settled.map(|settled| settled.unerased))
+        .map(|settled| settled.map(|settled| settled.reduct))
 }
 
 /// The spelling of `entry` at `height`, past its own, where it is its spelling one equation short of it: kept, with nothing reduced. The certifier's `kept_spelling`, at the elaborator's heights. `None` where it is not, and where no probe has asked for the spelling one equation short, which leaves it to be settled as before: kept only from what a probe has asked, a kept spelling stands where a settlement would have been paid, and keeping reduces nothing a settlement would not.
@@ -1803,23 +1792,24 @@ fn kept_spelling(
     Ok(Some(spelled.kept(footing)))
 }
 
-/// Whether the entries `added`, each by its name beside what it holds, answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands or a dual of one; or where the filter admits a stuck form for one, by its own reduced spelling being the form, universes erased, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
+/// Whether the entries `added`, each by its name beside what it holds, may answer one of `probes` in the view in force, as the reduction that recorded them would have met them there: by a key, a form asked about as it stands or a dual of one, found by its hash up to its universes; or where the filter admits a stuck form for one, by its own reduced spelling being the form up to its universes, or by what the shared rule says of the two (`curios_analysis::answers`), a question it hands back being one the entry may answer, settling that spelling where no probe has.
+///
+/// **A may, and never a hit.** A yes settles the spelling again, which a no would have kept, so it asks the first of the three questions a reader asks of two spellings, whether they could be one, by their hashes, and a collision costs one settlement.
 fn answers_a_probe(
     context: &mut Context,
     added: &[(EntryName, ScrutineeEntry)],
     probes: &Probes,
 ) -> Result<bool, ReduceError> {
     for asked in probes.asked() {
-        let mut spellings = vec![shallow_scrutinee(context, asked)];
+        let mut spellings = vec![key_spelling(context, asked).hash_up_to_universes()];
         if let Subterm::Intrinsic(intrinsic) = &**asked {
-            spellings.extend(
-                probe_spellings(intrinsic)
-                    .map(|(spelling, _)| shallow_scrutinee(context, &Term::intrinsic(spelling))),
-            );
+            spellings.extend(probe_spellings(intrinsic).map(|(spelling, _)| {
+                key_spelling(context, &Term::intrinsic(spelling)).hash_up_to_universes()
+            }));
         }
         if added
             .iter()
-            .any(|(name, _)| spellings.iter().any(|spelling| spelling == name.key()))
+            .any(|(_, entry)| spellings.contains(&entry.key.hash_up_to_universes()))
         {
             return Ok(true);
         }
@@ -1843,7 +1833,7 @@ fn answers_a_probe(
             let Some(Some(settled)) = context.settled_key(name) else {
                 continue;
             };
-            if settled.compared == stuck.compared {
+            if settled.reduct.hash_up_to_universes() == stuck.probe.hash_up_to_universes() {
                 return Ok(true);
             }
             if !stuck.thresholds.meet(settled.threshold.as_ref()) {
@@ -1853,7 +1843,7 @@ fn answers_a_probe(
             let answer = match answers(
                 &mut Reading(&mut *context),
                 &stuck.probe,
-                &settled.unerased,
+                &settled.reduct,
                 &entry.value,
             )? {
                 Answered::Value(_) | Answered::Whole => true,
@@ -1864,7 +1854,7 @@ fn answers_a_probe(
                     answers_classed(
                         &mut Reading(&mut *context),
                         &stuck.probe,
-                        &settled.unerased,
+                        &settled.reduct,
                         &entry.value,
                         &mut classes,
                     )?
@@ -1889,7 +1879,7 @@ fn stands_one_height_down(context: &Context, entry: &EntryName, height: Height) 
         || height <= context.own_bound(entry)
 }
 
-/// [`settle`] at `height`: `start`, the entry's unerased spelling at its own height and its own reduced spelling past it, reduced in the view [`Context::settling`] gives the height, and recorded beside what it rests on.
+/// [`settle`] at `height`: `start`, the entry's spelling as written at its own height and its own reduced spelling past it, reduced in the view [`Context::settling`] gives the height, and recorded beside what it rests on.
 fn settle_at(
     context: &mut Context,
     entry: &EntryName,
@@ -1910,9 +1900,9 @@ fn settle_at(
     let settled = context.settling(entry, height, |context| {
         reduce(context, start.clone())
             .and_then(|reduct| reduct_spelling(context, &reduct))
-            .and_then(|unerased| {
-                let threshold = equation_threshold(&mut Reading(&mut *context), &unerased)?;
-                Ok((unerased, threshold))
+            .and_then(|spelled| {
+                let threshold = equation_threshold(&mut Reading(&mut *context), &spelled)?;
+                Ok((spelled, threshold))
             })
             .probed()
     });
@@ -1932,16 +1922,15 @@ fn settle_at(
             let unsolved = unsolved
                 || reduct
                     .as_ref()
-                    .is_some_and(|(unerased, _)| !unerased.metavars().is_empty());
+                    .is_some_and(|(spelled, _)| !spelled.metavars().is_empty());
             // And what a rewrite of levels could: a universe metavariable the key or its spelling holds.
             let universes = start.has_universe_meta()
                 || reduct
                     .as_ref()
-                    .is_some_and(|(unerased, _)| unerased.has_universe_meta());
+                    .is_some_and(|(spelled, _)| spelled.has_universe_meta());
             let footing = context.footing(unsolved, levels, universes, asked);
-            let settled = reduct.map(|(unerased, threshold)| Settled {
-                compared: project_erased_universes(&unerased),
-                unerased,
+            let settled = reduct.map(|(spelled, threshold)| Settled {
+                reduct: spelled,
                 threshold,
             });
             (settled, footing, Ok(()))
@@ -1954,7 +1943,7 @@ fn settle_at(
     match again {
         Some(from) => {
             let unchanged = spelled_below(context, entry, height)
-                == Some(settled.as_ref().map(|settled| settled.unerased.clone()));
+                == Some(settled.as_ref().map(|settled| settled.reduct.clone()));
             context.record_settled_key_again(
                 entry.clone(),
                 height,
@@ -1967,7 +1956,7 @@ fn settle_at(
     outcome
 }
 
-/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison — a connective's right operand behind a stuck left is otherwise left as written, and the two sides would differ by exactly the fold this probe exists to see through — and its solved metavariables materialized. Unerased: a hit reads its universe instance from it, and erasure is the comparison's.
+/// The spelling a reduct is compared in: its operands in weak-head normal form where it is a tagged comparison — a connective's right operand behind a stuck left is otherwise left as written, and the two sides would differ by exactly the fold this probe exists to see through — and its solved metavariables materialized. Its levels and sorts as written: a hit holds it at the instance of the form it is compared with.
 ///
 /// The certifier's `canonical_operands`, gated the same way, on a `head_key` rather than on every intrinsic.
 fn reduct_spelling(context: &mut Context, term: &Term) -> Result<Term, ReduceError> {
@@ -1978,7 +1967,7 @@ fn reduct_spelling(context: &mut Context, term: &Term) -> Result<Term, ReduceErr
         _ => term,
     };
 
-    // A variable an arm in force refined is spelled as its value, as a key is ([`shallow_scrutinee`]): reduction reads one through its refinement only where it meets it at a head.
+    // A variable an arm in force refined is spelled as its value, as a key is ([`key_spelling`]): reduction reads one through its refinement only where it meets it at a head.
     Ok(context.spelled_as_refined(&zonk_solved_term_metas(context, &spelled)))
 }
 

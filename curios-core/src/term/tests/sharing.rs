@@ -297,8 +297,8 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
             root_operands_shared(&term.replace_term(&base, &Term::free_var(&y))),
         ),
         (
-            "universes erased",
-            root_operands_shared(&project_erased_universes(&term)),
+            "hashing up to levels and sorts",
+            term.hash_up_to_universes() == doubled(base.clone(), 60).hash_up_to_universes(),
         ),
         ("capture", root_operands_shared(&term.capture(&[&x]))),
         ("shift", root_operands_shared(&open.shift(1))),

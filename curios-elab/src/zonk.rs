@@ -13,7 +13,7 @@ use {
         Func, FuncType, Global, InductDecl, InductType, Instance, Intrinsic, Item, Let, LetBinding,
         Match, Metavar, MetavarId, MetavarOrigin, NodeMemo, Nominal, Nominals, Proj, Rec, Sort,
         Struct, StructDecl, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes, Var,
-        Variant, Visit, project_erased_universes,
+        Variant, Visit,
     },
     std::{
         cell::RefCell,
@@ -971,7 +971,7 @@ pub fn goal_sites(
 
 /// Report the goals met at `sites` ([`goal_sites`]) as display-ready reports, in the state they were written in — the only one that knows them — each with the candidates that fit it, drawn from `items`, the unit's items as they elaborated, and a program's entry.
 ///
-/// Each report's scope, type, and solution render through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and its universe instances are erased ([`project_erased_universes`]), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
+/// Each report's scope, type, and solution render through the tolerant [`zonk_solved_term_metas`], so committed substitutions appear while goal-origin and unsolved metavariables stay visible as neutral terms; each is then written as a program writes it where the goal stands ([`written`](fn@crate::written)), standing on the frames the goal was born under, and it is printed with its universe instances left out (`Spelling::with_erased_universes`), so every reported term is spelled the way the source could write it. An unsolved goal additionally carries sandboxed candidate suggestions ([`suggest_candidates`]), displayed through the same pipeline.
 pub fn report_goals(
     context: &mut Context,
     sites: &[GoalSite],
@@ -1010,13 +1010,11 @@ pub fn report_goals(
         ));
     }
 
-    // Materialize committed substitutions tolerantly, then write each term as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — and erase universe instances (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved). A lambda applied where it stands is contracted, since a solution is a reduct and may hold one no reader could write back (`contract_redexes`).
+    // Materialize committed substitutions tolerantly, then write each term as a program writes it where the goal stands, standing on the frames it was born under — a `use` argument resolution puts back there left out, a method called as a program calls it — its universe instances left to the printer to leave out (Curios cannot even spell `.{…}`, so a report never shows one — solved or unsolved). A lambda applied where it stands is contracted, since a solution is a reduct and may hold one no reader could write back (`contract_redexes`).
     let solved = |context: &Context, term: &Term| {
         settle_qualities(context, &zonk_solved_term_metas(context, term))
     };
-    let shown = |context: &Context, term: &Term| {
-        contract_redexes(&refold_recs(context, &project_erased_universes(term)))
-    };
+    let shown = |context: &Context, term: &Term| contract_redexes(&refold_recs(context, term));
     let mut reports = Vec::with_capacity(sites.len());
     for ((id, owner), suggestions) in sites.iter().zip(all_candidates) {
         // Every goal occurrence in the elaborated module was rebuilt by `elaborate_metavar`, which births on first sight in either mode — so the entry exists.

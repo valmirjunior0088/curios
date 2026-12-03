@@ -239,7 +239,7 @@ impl<'a> Standing<'a> {
             .copied()
     }
 
-    /// Each group this unit answers for, with its members' names in member order and the context its declaration states.
+    /// Each group this unit answers for, with its members' names in member order.
     fn groups(&self) -> impl Iterator<Item = DefinedGroup> + '_ {
         let items = &self.definitions.items;
 
@@ -256,7 +256,6 @@ impl<'a> Standing<'a> {
                         .then(|| DefinedGroup {
                             group: rec.group().clone(),
                             names,
-                            universe_context: rec.universe_context().clone(),
                         })
                 }
                 Item::Let(_) | Item::Nominal(_) => None,

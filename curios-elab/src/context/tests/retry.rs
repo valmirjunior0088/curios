@@ -69,7 +69,7 @@ fn a_frames_guards_are_read_back_in_the_order_they_were_recorded() {
     let recorded = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(name, _)| name.key().clone())
+            .map(|(_, entry)| entry.key.clone())
             .collect::<Vec<_>>()
     };
 
@@ -217,47 +217,44 @@ fn an_equation_a_refinement_closes_is_withheld_for_the_arm() {
             ],
             &truth,
         );
-        assert_eq!(
-            context.scrutinee_reduct(&closing, &closing),
-            Some(truth.clone())
-        );
+        assert_eq!(context.scrutinee_reduct(&closing), Some(truth.clone()));
 
         context.with_frame(|context| {
             context.refine(&n, &literal(5));
 
             assert_eq!(
-                context.scrutinee_reduct(&closing, &closing),
+                context.scrutinee_reduct(&closing),
                 None,
                 "the guard is about a closed term in this arm"
             );
             let instance = Term::intrinsic(Intrinsic::nat_lt(literal(5), Term::free_var(&m)));
             assert_eq!(
-                context.scrutinee_reduct(&instance, &instance),
+                context.scrutinee_reduct(&instance),
                 Some(truth.clone()),
                 "an equation that still names a local stands, at the instance the arm is checked at"
             );
             assert_eq!(
-                context.scrutinee_reduct(&open, &open),
+                context.scrutinee_reduct(&open),
                 None,
                 "and its recorded spelling steps aside for the instance"
             );
             assert_eq!(
                 context
                     .visible_scrutinee_entries()
-                    .map(|(name, _)| name.key().clone())
+                    .map(|(_, entry)| entry.key.clone())
                     .collect::<Vec<_>>(),
                 vec![instance]
             );
         });
 
         assert_eq!(
-            context.scrutinee_reduct(&open, &open),
+            context.scrutinee_reduct(&open),
             Some(truth.clone()),
             "which answers again once the arm is left"
         );
 
         assert_eq!(
-            context.scrutinee_reduct(&closing, &closing),
+            context.scrutinee_reduct(&closing),
             Some(truth.clone()),
             "and the guard answers again once the arm is left"
         );
@@ -280,7 +277,7 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
     let in_view = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .map(|(name, entry)| (name.key().clone(), entry.restates))
+            .map(|(_, entry)| (entry.key.clone(), entry.restates))
             .collect::<Vec<_>>()
     };
 
@@ -299,10 +296,7 @@ fn an_equation_an_arm_restates_under_its_own_key_stands_in_for_the_recorded_one(
                 "the arm's entry alone, standing in for the recorded one"
             );
             assert!(context.sets_entries_aside());
-            assert_eq!(
-                context.scrutinee_reduct(&guard, &guard),
-                Some(truth.clone())
-            );
+            assert_eq!(context.scrutinee_reduct(&guard), Some(truth.clone()));
         });
 
         assert_eq!(
@@ -356,7 +350,7 @@ fn an_arm_that_records_under_a_key_it_withheld_sets_nothing_aside() {
     let depths = |context: &Context| {
         context
             .visible_scrutinee_entries()
-            .filter(|(name, _)| *name.key() == guard)
+            .filter(|(_, entry)| entry.key == guard)
             .map(|(name, _)| name.depth())
             .collect::<Vec<_>>()
     };
@@ -403,12 +397,12 @@ fn a_withheld_equation_stays_withheld_where_its_frames_are_stood_on() {
     });
 
     assert_eq!(
-        context.at_birth(&outside, |context| context.scrutinee_reduct(&guard, &guard)),
+        context.at_birth(&outside, |context| context.scrutinee_reduct(&guard)),
         Some(truth),
         "the guard's own arm answers"
     );
     assert_eq!(
-        context.at_birth(&inside, |context| context.scrutinee_reduct(&guard, &guard)),
+        context.at_birth(&inside, |context| context.scrutinee_reduct(&guard)),
         None,
         "the arm that closed it does not"
     );
@@ -439,7 +433,7 @@ fn an_arms_restated_equations_are_numbered_outermost_frame_first() {
                 let numbered = |key: &Term| {
                     context
                         .visible_scrutinee_entries()
-                        .find(|(name, _)| name.key() == key)
+                        .find(|(_, entry)| entry.key == *key)
                         .map(|(_, entry)| entry.equation)
                         .expect("the arm restates the equation at its instance")
                 };

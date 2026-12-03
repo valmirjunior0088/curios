@@ -159,7 +159,7 @@ impl<'s> Context<'s> {
 
     /// The spelling the scrutinee entry `entry` was settled to again, or kept at, at `height` past its own, where a probe has asked for it there and it still stands: while the own spelling it was reduced on from is the entry's own, and what it rests on stands.
     pub(crate) fn spelled_again(&self, entry: &EntryName, height: Height) -> Option<SpelledAgain> {
-        let from = self.settled_own_key(entry)?.map(|own| own.unerased);
+        let from = self.settled_own_key(entry)?.map(|own| own.reduct);
         let again = self
             .typing
             .frames

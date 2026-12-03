@@ -11,8 +11,8 @@ use linear::*;
 mod neutral;
 use neutral::*;
 pub use neutral::{
-    Binders, Opened, apply_param_types, hold_at_one_instance, levels_clash_to_conversion,
-    probe_open_sort, synth_neutral,
+    Binders, Opened, apply_param_types, at_one_instance, hold_at_one_instance,
+    levels_clash_to_conversion, may_be_at_one_instance, probe_open_sort, synth_neutral,
 };
 
 mod occurrence;
