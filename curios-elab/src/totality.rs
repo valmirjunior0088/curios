@@ -368,7 +368,7 @@ fn checked_type_positions(
     cache: &mut Zonked,
 ) -> Result<Vec<Position>, Error> {
     let settled = context.checked()[mark..].to_vec();
-    let labels = context.checked_labels(mark);
+    let labels = context.checked_labels(mark, Erased::Type);
     // One site per definition, not per position: many recorded terms were settled in one.
     let mut sites: HashMap<Option<Global>, Rc<ErasedSite>> = HashMap::new();
     let mut positions = Vec::new();
@@ -447,7 +447,7 @@ fn checked_proof_positions(
     mark: usize,
     cache: &mut Zonked,
 ) -> Result<Vec<Position>, Error> {
-    let labels = context.checked_labels(mark);
+    let labels = context.checked_labels(mark, Erased::Proof);
     let checked = context.split_checked(mark);
     // What each written place settled at, kept for the declaration's record: the last recorded at a place, which is the term as it stands in what holds it. Every place is one of its own text: what it reads of another declaration is read under no position, of its own unit (`Context::publish`) as of a unit in scope (`Established::published`).
     let mut settled = Vec::<SettledPlace>::new();

@@ -4,10 +4,10 @@ use {
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
-        Mode, Occurrence, ParkedWork, Provenance, Restriction, SlotPositions, Turns, check,
-        check_is_sort, convert, elaborate, expect, expect_as, metavar_origins, metavar_spines,
-        mismatch, read_by_value, reduce_with, resolve_witness_goal, resolve_witness_goal_or,
-        stuck_on_metavar, written_monad, zonk_solved_term_metas,
+        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, Turns, check,
+        check_is_sort, convert, elaborate, expect, expect_as, is_proof_in, metavar_origins,
+        metavar_spines, mismatch, read_by_value, reduce_with, resolve_witness_goal,
+        resolve_witness_goal_or, stuck_on_metavar, written_monad, zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
     curios_core::{
@@ -31,6 +31,7 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
     context.with_frame(|context| {
         let mut label_terms = Vec::<Term>::with_capacity(let_.bindings().len());
         let mut triples = Vec::<(Free, Term, Term)>::with_capacity(let_.bindings().len());
+        let mut computes = Vec::<bool>::with_capacity(let_.bindings().len());
 
         for (index, binding) in let_.bindings().iter().enumerate() {
             let (type_, body) = {
@@ -62,10 +63,16 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
 
             // Define the binding with the *rebuilt* body so the tail's type-level evaluation does not reduce through the lowered (under-applied) original, its committed solutions substituted: a solved metavariable left in it stands over a spine of every binding before it, which each reduction through the definition would read again, a chain of definitions paying its length at every link. The type stays as written, since what a tail's unification solves from it is spelled as it is.
             let body_elaborated = zonk_solved_term_metas(context, &body_elaborated);
-            context.define_assuming(&label, &type_elaborated, &body_elaborated, None);
+            // A value the program computes before the tail is one wherever a proof reads it, a later binding's value among them, so it is marked where it is bound, as the certifier marks it. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
+            let computed = binds_a_value(context, &type_elaborated);
+            match computed {
+                true => context.define_computed(&label, &type_elaborated, &body_elaborated),
+                false => context.define_assuming(&label, &type_elaborated, &body_elaborated, None),
+            }
 
             label_terms.push(Term::free_var(&label));
             triples.push((label, type_elaborated, body_elaborated));
+            computes.push(computed);
         }
 
         // Propagate `mode` into the tail: a `Check(expected)` turnaround happens where the bindings are in scope; `expected` comes from the outer scope and does not mention them, so comparing inside the frame is sound.
@@ -77,12 +84,13 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
             .map(|(label, _, value)| (*label, value.clone()))
             .collect::<Vec<_>>();
         let tail_type = leaving(context, tail_type, &values);
-        // What the block recorded names a binding by its label, which says nothing of what it stands for: the obligations read it as its value, by value while the block stands.
-        let read = triples
-            .iter()
-            .map(|(label, ..)| (*label, context.by_value(&Term::free_var(label))))
-            .collect::<Vec<_>>();
-        context.record_labels(&read);
+        // What the block recorded names a binding by its label, which says nothing of what it stands for: the obligations read it as its value while the block stands, a type by value, and a proof as it reads a position, but for a value the program computes before the tail, which stands for one by its name, in the tail and in a later binding's value alike ([`Context::recorded`]).
+        for ((label, ..), computed) in triples.iter().zip(&computes) {
+            let local = Term::free_var(label);
+            let by_value = context.by_value(&local);
+            let in_proof = (!computed).then(|| context.recorded(&local));
+            context.record_label(*label, by_value, in_proof);
+        }
 
         // Materialized before the block closes, as a group is: a committed solution substituted here is captured in its own size, where its occurrence would have the capture walk a spine as long as the scope it was born in. Tolerant, so what is not yet committed waits for the final zonk.
         let triples = triples
@@ -100,6 +108,20 @@ pub fn elaborate_let(context: &mut Context, let_: &Let, mode: Mode) -> Result<(T
         // In one pass rather than merged a binding at a time: re-closing every later binding at each earlier one would be quadratic in the block's length, and cubic with the spines a binding not yet materialized carries.
         Ok((Term::let_block(triples, tail_elaborated), tail_type))
     })
+}
+
+/// Whether a `let` at `type_` binds a value the program computes before its tail: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses, or one not yet solved, answers no, and the local is read by value.
+fn binds_a_value(context: &mut Context, type_: &Term) -> bool {
+    let Ok(reduced) = reduce_with(context, type_) else {
+        return false;
+    };
+    !matches!(
+        &*reduced,
+        Subterm::FuncType(_) | Subterm::Sort(_) | Subterm::Metavar(_)
+    ) && matches!(
+        is_proof_in(context, &mut Opened::default(), type_),
+        Ok(false)
+    )
 }
 
 /// Elaborate a local `rec` group and its tail. The group's mutually-recursive bindings are one node, so this handles them at once; the tail recurses through one ordinary `elaborate`, bounded by `let`/`rec` alternation.
@@ -247,7 +269,9 @@ pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Te
             .collect::<Vec<_>>();
         let tail_type = leaving(context, tail_type, &values);
         // What the tail recorded names a member by its label, a local that holds no group: the obligations read it as the member's projection out of the group, which encloses the group whether or not the member is withheld.
-        context.record_labels(&values);
+        for (label, value) in &values {
+            context.record_label(*label, value.clone(), Some(value.clone()));
+        }
 
         Ok((Term::rec(triples, tail_elaborated), tail_type))
     })

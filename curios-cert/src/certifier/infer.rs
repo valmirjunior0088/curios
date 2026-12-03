@@ -26,8 +26,8 @@ mod tests;
 
 use {
     super::{
-        Certifier, Counted, Error, Handed, Sort, as_sort, check_group, convert, field_handed,
-        infer_sort, synth_neutral,
+        Certifier, Counted, Error, Handed, Sort, as_sort, binds_a_value, check_group, convert,
+        field_handed, infer_sort, synth_neutral,
     },
     curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
@@ -1030,6 +1030,10 @@ fn under_bindings<T>(
                 &value,
                 certifier.partial_groups() > partial,
             );
+            // A value the program computes before the tail is one wherever a proof in the tail reads it, a later binding's value among them. A `let` inside a proof is read with the proof it stands in, whose position holds the binding itself.
+            if binds_a_value(certifier, &type_) {
+                certifier.compute(&binder);
+            }
             binders.push(Term::free_var(&binder));
         }
 

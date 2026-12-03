@@ -87,6 +87,7 @@ mod tests;
 use {
     super::{Error, UniverseMark},
     crate::{Classified, Established, Published, Witness, ZonkPass, zonk},
+    curios_analysis::Erased,
     curios_common::SyntaxRegistry,
     curios_core::{
         Bound, Declarations, DefinitionKind, Extent, Free, Global, Imports, Item, MetavarSpine,
@@ -325,25 +326,29 @@ impl<'s> Context<'s> {
         restated
     }
 
-    /// Record what each of `labels`, the bindings of a block that is ending, stands for, each paired with that, by value: a term recorded in the block names a binding by its label, and the erasure obligations read it as that value ([`Context::checked_labels`]).
-    pub(crate) fn record_labels(&mut self, labels: &[(Free, Term)]) {
-        for (label, value) in labels {
-            self.underway.checked.record_label(*label, value.clone());
-        }
+    /// Record what `label`, a binding of a block that is ending, stands for: `by_value` as a type position reads it, and `in_proof` as a proof position does, nothing where the program computes it before the proof, which reads it by its name. A term recorded in the block names a binding by its label, and the erasure obligations read it as that ([`Context::checked_labels`]).
+    pub(crate) fn record_label(&mut self, label: Free, by_value: Term, in_proof: Option<Term>) {
+        self.underway
+            .checked
+            .record_label(label, by_value, in_proof);
     }
 
-    /// Each binding recorded since `mark`, with what it stands for: what a term recorded since `mark` names by a label is read as.
+    /// Each binding recorded since `mark` that a position of the `erased` half reads as a value, with what it stands for there: what a term recorded since `mark` names by a label is read as.
     ///
     /// Each value is read through the bindings recorded after it, which are those of the blocks enclosing its own: a value names no binding of its own block, each read where the block ended, but may name one of a block that encloses it and ended after it, as a `let` in a local group's tail names a member the group's block reads as its projection out of the group only where it ends. Read so, the values name no binding, and one substitution reads a term through them all.
-    pub(crate) fn checked_labels(&self, mark: usize) -> Vec<(Free, Term)> {
-        let recorded = self.underway.checked.labels_since(mark).collect::<Vec<_>>();
+    pub(crate) fn checked_labels(&self, mark: usize, erased: Erased) -> Vec<(Free, Term)> {
+        let recorded = self
+            .underway
+            .checked
+            .labels_since(mark, erased)
+            .collect::<Vec<_>>();
         let mut read = Vec::<(Free, Term)>::with_capacity(recorded.len());
-        for (_, label, value) in recorded.into_iter().rev() {
+        for (label, value) in recorded.into_iter().rev() {
             let value = match value.has_local_free() {
                 true => value.substitute(&read),
                 false => value.clone(),
             };
-            read.push((*label, value));
+            read.push((label, value));
         }
 
         read

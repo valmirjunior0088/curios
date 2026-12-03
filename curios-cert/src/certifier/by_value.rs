@@ -198,6 +198,16 @@ pub fn bears_proof(certifier: &mut Certifier, type_: &Term) -> Result<bool, Erro
     certifier.read_by_value([type_], |certifier, [type_]| certifier.bears_proof(&type_))
 }
 
+/// Whether a `let` at `type_` binds a value the program computes before its tail, `type_` read by value: neither a proof nor a type, which erasure deletes, nor a function, whose applications may not return. A type reduction refuses answers no, and the local is read by value.
+pub fn binds_a_value(certifier: &mut Certifier, type_: &Term) -> bool {
+    certifier.read_by_value([type_], |certifier, [type_]| {
+        matches!(certifier.erased_half(&type_), Ok(None))
+            && certifier
+                .reduce_forced(type_)
+                .is_ok_and(|reduced| !matches!(&*reduced, Subterm::FuncType(_)))
+    })
+}
+
 /// The doors to reduction, for typing and for a shared analysis typing started: each term read by value, then reduced in a reading, by [`ByValue`]'s `Reducer`.
 impl Reducer for Certifier<'_> {
     fn unfold_kept(&mut self, term: Term) -> Result<Term, ReduceError> {

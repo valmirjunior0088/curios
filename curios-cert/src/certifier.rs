@@ -15,8 +15,8 @@ pub use at::*;
 
 mod by_value;
 pub use by_value::{
-    ByValue, as_sort, bears_proof, carries_information, convert, erased_half, sort_of_intrinsic,
-    synth_neutral,
+    ByValue, as_sort, bears_proof, binds_a_value, carries_information, convert, erased_half,
+    sort_of_intrinsic, synth_neutral,
 };
 
 mod convert;
@@ -1050,6 +1050,11 @@ impl<'s> Certifier<'s> {
         self.bind_as(name, type_, value, encloses_partial, false);
     }
 
+    /// Mark `name`, a `let` just bound, as a value the program computes before the tail, which a recorded position reads by name ([`Scope::recorded`]).
+    pub(crate) fn compute(&mut self, name: &Free) {
+        self.scope.compute(name);
+    }
+
     /// [`Certifier::bind`] for a variable an arm's index inversion solved, bound to its solution: typing and reduction read it by its solution, and a graded call as written ([`Certifier::graded`]).
     pub(crate) fn bind_solved(&mut self, name: &Free, type_: &Term, solution: &Term) {
         self.bind_as(name, type_, solution, false, true);
@@ -1313,10 +1318,16 @@ impl<'s> Certifier<'s> {
 
         let classified = erased_half(self, type_);
         let erased = self.positions.settle(classified)?;
-        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term.
-        let filed = self.by_value(term);
+        // A position is read for what its term reaches, and a local's name says nothing of what it stands for: the term is recorded by value, with whether a local it names stands for something enclosing a group that does not descend — a `let`'s value, or a member its group's turns withheld — since the group was typed where the local was opened, not inside this term. A proof reads a local the program computes before it by its name, a value ([`Scope::recorded`]); a type reads it by value, as the checkers reduce it.
+        let (filed, encloses_partial) = match erased {
+            Erased::Proof => (
+                self.scope.recorded(term),
+                self.scope.names_partial_in_proof(term),
+            ),
+            Erased::Type => (self.scope.by_value(term), self.scope.names_partial(term)),
+        };
         let position = self.positions.push(&filed, erased);
-        if self.scope.names_partial(term) {
+        if encloses_partial {
             self.positions.enclose_partial(position);
         }
 

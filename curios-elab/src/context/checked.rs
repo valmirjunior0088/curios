@@ -3,6 +3,7 @@
 //! The seed of the erasure obligations, which read them once an item has finished. Recorded where elaboration already knows the answer rather than reconstructed afterwards, because what type a term was checked against is a fact elaboration computes for every term and a later walk can only re-derive incompletely (see `crate::totality`). Appended to as terms settle, and taken back where a refused item or a discarded candidate recorded them.
 
 use {
+    curios_analysis::Erased,
     curios_core::{Free, Global, Term},
     std::mem,
 };
@@ -14,8 +15,20 @@ pub struct CheckedTerms {
     terms: Vec<(Term, Term, Option<Global>)>,
     /// The definition whose body is currently elaborating, for those sites: `None` is the entry.
     site: Option<Global>,
-    /// What each local binding the items elaborated so far bound stands for, read by value where its block ended, beside how many terms were recorded then: a recorded term names a binding by its label, a local that says nothing of what it stands for, and the obligations read it as its value.
-    labels: Vec<(usize, Free, Term)>,
+    /// What each local binding the items elaborated so far bound stands for, read where its block ended: a recorded term names a binding by its label, a local that says nothing of what it stands for, and the obligations read it as its value.
+    labels: Vec<LabelReading>,
+}
+
+/// What a local binding stands for, as each half of the erased program reads it, read where its block ended.
+#[derive(Debug)]
+struct LabelReading {
+    /// How many terms were recorded where its block ended.
+    at: usize,
+    label: Free,
+    /// Its value by value, as a type position reads it: the checkers reduce a type, which reads every local by its value.
+    by_value: Term,
+    /// What a proof position reads it as: its value, every binding the program computes before the proof kept by its name, and nothing where the program computes this one, which a proof reads by its name, a value.
+    in_proof: Option<Term>,
 }
 
 impl CheckedTerms {
@@ -52,25 +65,37 @@ impl CheckedTerms {
         self.drop_labels(mark);
     }
 
-    /// Record that `label` stands for `value`, read by value where the block binding it ends.
-    pub fn record_label(&mut self, label: Free, value: Term) {
-        self.labels.push((self.terms.len(), label, value));
+    /// Record that `label` stands for `by_value` as a type position reads it, and for `in_proof` as a proof position does, read where the block binding it ends ([`LabelReading`]).
+    pub fn record_label(&mut self, label: Free, by_value: Term, in_proof: Option<Term>) {
+        self.labels.push(LabelReading {
+            at: self.terms.len(),
+            label,
+            by_value,
+            in_proof,
+        });
     }
 
-    /// Each binding recorded since `mark`, with what it stands for.
-    pub fn labels_since(&self, mark: usize) -> impl Iterator<Item = &(usize, Free, Term)> {
-        self.labels.iter().filter(move |(at, ..)| *at >= mark)
+    /// Each binding recorded since `mark` that a position of the `erased` half reads as a value, with what it stands for there, in the order the blocks binding them ended.
+    pub fn labels_since(&self, mark: usize, erased: Erased) -> impl Iterator<Item = (Free, &Term)> {
+        self.labels
+            .iter()
+            .filter(move |reading| reading.at >= mark)
+            .filter_map(move |reading| match erased {
+                Erased::Type => Some((reading.label, &reading.by_value)),
+                Erased::Proof => Some((reading.label, reading.in_proof.as_ref()?)),
+            })
     }
 
-    /// Replace what each binding recorded since `mark` stands for by `settle` of it.
+    /// Replace what each binding recorded since `mark` stands for, in each reading, by `settle` of it.
     pub fn restate_labels<E>(
         &mut self,
         mark: usize,
         mut settle: impl FnMut(&Term) -> Result<Term, E>,
     ) -> Result<(), E> {
-        for (at, _, value) in &mut self.labels {
-            if *at >= mark {
-                *value = settle(value)?;
+        for reading in self.labels.iter_mut().filter(|reading| reading.at >= mark) {
+            reading.by_value = settle(&reading.by_value)?;
+            if let Some(in_proof) = &mut reading.in_proof {
+                *in_proof = settle(in_proof)?;
             }
         }
 
@@ -79,7 +104,7 @@ impl CheckedTerms {
 
     /// Forget every binding recorded since `mark`, with the terms that name it.
     pub fn drop_labels(&mut self, mark: usize) {
-        self.labels.retain(|(at, ..)| *at < mark);
+        self.labels.retain(|reading| reading.at < mark);
     }
 
     /// Take the terms recorded since `mark`: a published declaration's, or the entry's, which proof totality reads last.

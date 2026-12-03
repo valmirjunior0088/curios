@@ -151,8 +151,9 @@ fn acceptance_is_upward_closed_in_the_budget() {
             match (typecheck_within(*budget, source), accepted_at) {
                 (Ok(()), None) => accepted_at = Some(*budget),
                 (Ok(()), Some(_)) => {}
+                // Either checker may be the one whose budget a rung falls short of: the elaborator's spends, the certifier's runs out.
                 (Err(refusal), None) => assert!(
-                    refusal.contains("budget spent"),
+                    refusal.contains("budget spent") || refusal.contains("budget ran out"),
                     "{label}, at {budget}: refused below its first acceptance for something other than the budget:\n{refusal}",
                 ),
                 (Err(refusal), Some(floor)) => panic!(

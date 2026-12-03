@@ -42,6 +42,7 @@ mod totality_callback;
 mod totality_callback_binder;
 mod totality_callback_part;
 mod totality_descent;
+mod totality_handed_value;
 mod totality_nested;
 mod totality_partiality;
 mod totality_projection;
