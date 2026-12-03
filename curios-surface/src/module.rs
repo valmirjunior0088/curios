@@ -2,13 +2,13 @@ use {
     super::{
         Argument, CoreFile, Dialect, FuncParam, FuncSugarParam, FuncTypeParam, ITEM_HEADS,
         Intrinsic, Label, LetSignature, Name, Program, Subterm, Term, Tuple, TupleType,
-        TupleTypeParam, WordAt, WrittenIn, clear_comments, parse_body, parse_file_head,
-        parse_optional_term, parse_program_end, parse_top_item, signature_type, take_comments,
+        TupleTypeParam, WordAt, WrittenIn, parse_body, parse_file_head, parse_optional_term,
+        parse_program_end, parse_top_item, signature_type,
     },
     curios_abi::WireSignature,
     curios_common::{Keyword, Plicity, Report, Source, Span, is_identifier_char},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, Recovered, commit, fail, is_blank, many0,
+        Parsed, Parser, ParserError, ParserState, Ran, Recovered, commit, fail, is_blank, many0,
         recover, run_parser, settled, spanned, take_eof,
     },
     std::{iter, path::Path, str::FromStr, sync::Arc},
@@ -470,28 +470,21 @@ fn parse_items_end<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 impl Module {
     /// The compilation's reading of a module: an item the parser could not read is kept as [`TopItem::Broken`] and parsing resumes at the next item, so one mistake costs one item's diagnosis rather than the file's. `str::parse` is the other reading — whole or nothing, refusing at the first broken item with that item's own error — for a fixture, a header a package reads to learn what it declares, and the formatter, none of which may act on a file it could not read whole.
     pub fn parse(source: &Arc<Source>) -> Result<Self, ParserError> {
-        Self::parse_with_comments(source).map(|(module, _)| module)
-    }
-
-    /// [`Module::parse`], additionally returning every comment the parse consumed — spans into `source`, ascending. (The formatter itself goes through `parse_for_format`, whose `FormatInput` carries its own comment list; this pairing exists for the comment-visibility tests.) Comments are not syntax: they live beside the module, never in it, so the parsed module is identical either way and nothing downstream changes.
-    pub(crate) fn parse_with_comments(
-        source: &Arc<Source>,
-    ) -> Result<(Self, Vec<Span>), ParserError> {
         Self::parse_reading(source, false)
     }
 
-    fn parse_reading(source: &Arc<Source>, strict: bool) -> Result<(Self, Vec<Span>), ParserError> {
-        clear_comments();
+    /// The module `source` holds, each item cut back to its own text by the comments its parse kept ([`Module::trimmed`]): recovering past a broken item, or refused at the first where `strict`.
+    fn parse_reading(source: &Arc<Source>, strict: bool) -> Result<Self, ParserError> {
         curios_tracing::profile!("parse", group = "module");
-        let module = run_parser(
+        let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(strict))
                 .and_drop(parse_items_end)
-                .map(into_module),
-            source,
-        )?;
-        let comments = take_comments();
-        Ok((module.trimmed(&comments), comments))
+                .map(into_module)
+                .parse(state)
+        })?;
+
+        Ok(value.trimmed(&kept))
     }
 
     /// What `curios-module`'s `read_module` reads, with `text` standing in for what `path` holds — an editor's unsaved buffer.
@@ -504,7 +497,7 @@ impl FromStr for Module {
     type Err = ParserError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        Module::parse_reading(&Source::inline(input), true).map(|(module, _)| module)
+        Module::parse_reading(&Source::inline(input), true)
     }
 }
 
@@ -581,14 +574,8 @@ enum Closed {
 impl Entrypoint {
     /// The compilation's reading of a program, recovering past a broken item as [`Module::parse`] does. A broken item that stands last swallows the tail, since a tail begins with no word an anchor could find; the tail's absence is then the broken items' fault, and the reading fails with each one's error ([`Unread`]) rather than with a term missing at the end of the input.
     pub fn parse(source: &Arc<Source>) -> Result<Self, Unread> {
-        Self::parse_with_comments(source).map(|(entrypoint, _)| entrypoint)
-    }
-
-    /// The entrypoint counterpart of [`Module::parse_with_comments`]: parse plus every consumed comment as spans into `source`, ascending.
-    pub(crate) fn parse_with_comments(source: &Arc<Source>) -> Result<(Self, Vec<Span>), Unread> {
-        clear_comments();
         curios_tracing::profile!("parse", group = "entrypoint");
-        let closed = run_parser(
+        let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(false))
                 .flat_map(|items| {
@@ -607,39 +594,35 @@ impl Entrypoint {
                         }
                         None => closing_whole(items).map(Closed::Program).boxed(),
                     }
-                }),
-            source,
-        )?;
+                })
+                .parse(state)
+        })?;
 
-        match closed {
-            Closed::Program(entrypoint) => Ok(entrypoint.trimmed(take_comments())),
+        match value {
+            Closed::Program(entrypoint) => Ok(entrypoint.trimmed(&kept)),
             Closed::Lost(lost) => Err(lost),
         }
     }
 
     /// A program read whole or not at all, `str::parse`'s reading: refused at the first broken item with that item's own error.
     fn parse_whole(source: &Arc<Source>) -> Result<Self, ParserError> {
-        clear_comments();
         curios_tracing::profile!("parse", group = "entrypoint");
-        let entrypoint = run_parser(
+        let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(parse_items(true))
-                .flat_map(closing_whole),
-            source,
-        )?;
+                .flat_map(closing_whole)
+                .parse(state)
+        })?;
 
-        Ok(entrypoint.trimmed(take_comments()).0)
+        Ok(value.trimmed(&kept))
     }
 
-    /// This program with each item's span cut back to its own text ([`Module::trimmed`]), beside the `comments` its parse consumed.
-    fn trimmed(self, comments: Vec<Span>) -> (Self, Vec<Span>) {
-        (
-            Entrypoint {
-                module: self.module.trimmed(&comments),
-                tail: self.tail,
-            },
-            comments,
-        )
+    /// This program with each item's span cut back to its own text by the `comments` its parse kept ([`Module::trimmed`]).
+    fn trimmed(self, comments: &[Span]) -> Self {
+        Entrypoint {
+            module: self.module.trimmed(comments),
+            tail: self.tail,
+        }
     }
 }
 
@@ -655,24 +638,22 @@ pub struct FormatInput {
 }
 
 pub fn parse_for_format(source: &Arc<Source>) -> Result<FormatInput, ParserError> {
-    clear_comments();
     curios_tracing::profile!("parse", group = "format");
-    let (module, item_spans, tail) = run_parser(
+    let Ran { value, kept } = run_parser(source, |state| {
         parse_file_head
             .and_keep(many0(|| spanned(parse_top_item)))
             .and(parse_optional_term)
             .and_drop(parse_program_end::<Program>)
-            .map(|(items, tail)| {
-                let (spans, items): (Vec<_>, Vec<_>) = items.into_iter().unzip();
-                (Module::built(items), spans, tail)
-            }),
-        source,
-    )?;
+            .parse(state)
+    })?;
+    let (items, tail) = value;
+    let (item_spans, items): (Vec<_>, Vec<_>) = items.into_iter().unzip();
+
     Ok(FormatInput {
-        module,
+        module: Module::built(items),
         item_spans,
         tail,
-        comments: take_comments(),
+        comments: kept,
     })
 }
 
@@ -687,18 +668,13 @@ impl Form {
     /// The form `source`, written in `written`, takes. A Curios text is read as its compilation reads it, past each broken item ([`Module::parse`]): it is a module where its items end the text and the last of them was read whole, and a program otherwise — where a term follows them, where what follows is none, which a program's own reading says, and where the last item is broken, whose skipped text may hold the final term. Curios/Core has no reading that recovers, so a text of it is read whole or not at all: declarations alone are a module, and anything else is a program, a text that does not parse included.
     pub fn of(source: &Arc<Source>, written: WrittenIn) -> Self {
         let module = match written {
-            WrittenIn::Program => {
-                clear_comments();
-                let items = run_parser(
-                    parse_file_head
-                        .and_keep(parse_items(false))
-                        .and_drop(take_eof()),
-                    source,
-                );
-                take_comments();
-
-                items.is_ok_and(|items| !matches!(items.last(), Some(Recovered::Broken { .. })))
-            }
+            WrittenIn::Program => run_parser(source, |state| {
+                parse_file_head
+                    .and_keep(parse_items(false))
+                    .and_drop(take_eof())
+                    .parse(state)
+            })
+            .is_ok_and(|ran| !matches!(ran.value.last(), Some(Recovered::Broken { .. }))),
             WrittenIn::CoreText => CoreFile::parse(source).is_ok_and(|file| file.entry.is_none()),
         };
 

@@ -4,11 +4,10 @@
 
 use {
     super::{
-        Grammar, clear_comments, one_of, parse_and_head, parse_atomic_term, parse_concept_member,
-        parse_file_head, parse_foreign_member, parse_held, parse_identifier_raw, parse_keyword,
-        parse_label, parse_let_member, parse_literal, parse_name, parse_sort, parse_struct_member,
-        parse_term, parse_terminator, parse_test_member, parse_top_induct_body, take_comments,
-        with_span,
+        Grammar, one_of, parse_and_head, parse_atomic_term, parse_concept_member, parse_file_head,
+        parse_foreign_member, parse_held, parse_identifier_raw, parse_keyword, parse_label,
+        parse_let_member, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
+        parse_terminator, parse_test_member, parse_top_induct_body, with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
@@ -18,9 +17,9 @@ use {
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
     curios_core::{Global, HeadKey, WitnessId},
     curios_parse::{
-        Parsed, Parser, ParserError, ParserState, commit, fail, look_ahead, many0, mark, not_ahead,
-        placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof,
-        take_exact, take_while,
+        Parsed, Parser, ParserError, ParserState, Ran, commit, fail, look_ahead, many0, mark,
+        not_ahead, placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging,
+        take_eof, take_exact, take_while,
     },
     std::{str::FromStr, sync::Arc},
 };
@@ -213,11 +212,11 @@ fn parse_witness_name<'a>(state: ParserState<'a>) -> Parsed<'a, WitnessId> {
 
 /// The witness `written` names, whole, as Curios/Core writes a witness's name, `/std/Nat/witness~/std/Ops/Add(Nat)`: what a question asks a witness by, since no program writes a path to one. None where `written` is no witness's name.
 pub fn witness_named(written: &str) -> Option<WitnessId> {
-    run_parser(
-        parse_witness_name.and_drop(take_eof()),
-        &Arc::new(Source::of(None, None, written)),
-    )
+    run_parser(&Arc::new(Source::of(None, None, written)), |state| {
+        parse_witness_name.and_drop(take_eof()).parse(state)
+    })
     .ok()
+    .map(|ran| ran.value)
 }
 
 /// The module a witness's name begins with, through its `witness~`.
@@ -461,13 +460,13 @@ pub struct CoreFormatInput {
 
 /// `source` read whole as a file of Curios/Core, for the formatter: each item's span kept beside it, as a module's are ([`parse_for_format`](crate::parse_for_format)), and the comments the parse consumed.
 pub fn parse_core_for_format(source: &Arc<Source>) -> Result<CoreFormatInput, ParserError> {
-    clear_comments();
-    let (file, item_spans) = CoreFile::parse_spanned(source)?;
+    let Ran { value, kept } = CoreFile::read(source)?;
+    let (file, item_spans) = value;
 
     Ok(CoreFormatInput {
         file,
         item_spans,
-        comments: take_comments(),
+        comments: kept,
     })
 }
 
@@ -479,16 +478,25 @@ impl CoreFile {
 
     /// [`CoreFile::parse`], each item's span kept beside it in the order of the items: what the formatter lays a file out by, and a reader anchors the module it makes by.
     pub fn parse_spanned(source: &Arc<Source>) -> Result<(Self, Vec<Span>), ParserError> {
-        let (items, entry) = run_parser(
+        Self::read(source).map(|ran| ran.value)
+    }
+
+    /// [`CoreFile::parse_spanned`], beside the comments its parse kept.
+    fn read(source: &Arc<Source>) -> Result<Ran<(Self, Vec<Span>)>, ParserError> {
+        let Ran { value, kept } = run_parser(source, |state| {
             parse_file_head
                 .and_keep(many0(|| spanned(parse_core_item)))
                 .and(parse_core_entry)
-                .and_drop(take_eof()),
-            source,
-        )?;
+                .and_drop(take_eof())
+                .parse(state)
+        })?;
+        let (items, entry) = value;
         let (spans, items) = items.into_iter().unzip();
 
-        Ok((CoreFile { items, entry }, spans))
+        Ok(Ran {
+            value: (CoreFile { items, entry }, spans),
+            kept,
+        })
     }
 }
 

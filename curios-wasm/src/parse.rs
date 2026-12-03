@@ -1185,9 +1185,12 @@ impl FromStr for Module {
     type Err = ParserError;
 
     fn from_str(input: &str) -> Result<Self, Self::Err> {
-        run_parser(
-            parse_whitespace.and_keep(parse_module).and_drop(take_eof),
-            &Source::inline(input),
-        )
+        run_parser(&Source::inline(input), |state| {
+            parse_whitespace
+                .and_keep(parse_module)
+                .and_drop(take_eof)
+                .parse(state)
+        })
+        .map(|ran| ran.value)
     }
 }

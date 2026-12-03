@@ -27,11 +27,12 @@ pub fn name(label: &str) -> Term {
     Subterm::Name(Name::from([label.to_string()])).into()
 }
 
-/// The captured comment texts of one parse, in offset order.
+/// The comment texts one parse keeps, in offset order: the formatter's, the parse that reads them.
 pub fn comments_of(source: &str) -> Vec<String> {
     let source = Source::inline(source);
-    let (_, comments) = Module::parse_with_comments(&source).expect("fixture parses");
-    comments
+    parse_for_format(&source)
+        .expect("fixture parses")
+        .comments
         .iter()
         .map(|span| span.source.text()[span.start..span.end].to_string())
         .collect()

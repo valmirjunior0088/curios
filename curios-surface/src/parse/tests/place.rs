@@ -57,12 +57,13 @@ fn a_term_is_placed_whole_where_another_texts_comment_began_inside_a_character()
 fn a_term_the_memo_answers_is_placed_as_one_that_is_parsed() {
     let source = Source::inline("f(abc)  -- c\n");
 
-    let (parsed, _) = run_parser(placed(parse_term::<Program>), &source).unwrap();
-    let (answered, _) = run_parser(
-        look_ahead(parse_term::<Program>).and_keep(placed(parse_term::<Program>)),
-        &source,
-    )
+    let parsed = run_parser(&source, |state| placed(parse_term::<Program>).parse(state)).unwrap();
+    let answered = run_parser(&source, |state| {
+        look_ahead(parse_term::<Program>)
+            .and_keep(placed(parse_term::<Program>))
+            .parse(state)
+    })
     .unwrap();
-    assert_eq!(spelled(&parsed), "f(abc)");
-    assert_eq!(spelled(&answered), "f(abc)");
+    assert_eq!(spelled(&parsed.value.0), "f(abc)");
+    assert_eq!(spelled(&answered.value.0), "f(abc)");
 }

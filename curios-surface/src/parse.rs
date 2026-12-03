@@ -37,10 +37,10 @@ use {
     },
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_from,
-        is_blank, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging, take_eof,
-        take_exact, take_keyword, take_n, take_while, trivia,
+        is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging,
+        take_eof, take_exact, take_keyword, take_n, take_while, trivia,
     },
-    std::{cell::RefCell, collections::BTreeMap, iter, sync::Arc},
+    std::{iter, sync::Arc},
 };
 
 // Grammar keys for the packrat cache (see `curios_parse::memoize`). One block here rather than one per grammar file, because the table those keys index is shared: two nonterminals that pick the same number serve each other's parses at that offset, silently whenever their outputs share a type, and a key minted by reading a sibling file is a key minted from memory. A new memoized nonterminal takes the next number in this block.
@@ -106,37 +106,16 @@ impl Grammar for Program {
     }
 }
 
-thread_local! {
-    /// Every comment the current parse run has consumed, keyed by start offset — recorded by [`parse_whitespace`], the single place comments die, and drained by the `parse_with_comments` entries. The packrat-memo pattern: per-thread and cleared per run, so runs never see each other's comments. Offset keying makes re-recording under backtracking idempotent, and memoized jumps that skip re-running whitespace are harmless because the cache-miss run already recorded.
-    static COMMENTS: RefCell<BTreeMap<usize, Span>> = const { RefCell::new(BTreeMap::new()) };
-}
-
-fn record_comment(span: Span) {
-    COMMENTS.with(|comments| comments.borrow_mut().insert(span.start, span));
-}
-
-pub fn clear_comments() {
-    COMMENTS.with(|comments| comments.borrow_mut().clear());
-}
-
-/// The recorded comments in ascending offset order, leaving the table empty.
-pub fn take_comments() -> Vec<Span> {
-    COMMENTS.with(|comments| {
-        std::mem::take(&mut *comments.borrow_mut())
-            .into_values()
-            .collect()
-    })
-}
-
 /// The term `source` holds, whole, in the dialect `D`.
 pub fn parse_whole_term<D: Grammar>(source: &Arc<Source>) -> Result<Term<D>, ParserError> {
     curios_tracing::profile!("parse", group = "term");
-    run_parser(
+    run_parser(source, |state| {
         parse_whitespace
             .and_keep(parse_body::<D>)
-            .and_drop(take_eof),
-        source,
-    )
+            .and_drop(take_eof)
+            .parse(state)
+    })
+    .map(|ran| ran.value)
 }
 
 /// The formatter's optional tail: a whole term when one follows, `None` at end of input. The term comes first so that a tail garbled past its first token commits under [`Parser::or`]'s progress rule and is refused with the term's own message at its own position — what the compiler reports for the same program. A module file's items end at end of input, where the term fails without progress, and the alternative answers `None`.
@@ -219,11 +198,10 @@ pub fn parse_whitespace<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     trivia(take_while(is_blank).and(many0(|| {
         // The head is recoverable, because the absence of a comment is how the loop ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
         //
-        // The span covers `--` through the end of the line, newline excluded. Recording is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every recorded span is a genuine comment of the winning parse.
-        spanned(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
+        // The span kept covers `--` through the end of the line, newline excluded. Keeping it is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every kept span is a genuine comment of the winning parse. A memoized result that skips text has kept its comments already, when it was first parsed.
+        kept(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
             comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
         )))
-        .map(|(span, _)| record_comment(span))
         .and_drop(take_while(is_blank))
     })))
     .map(|_| ())

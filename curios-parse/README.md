@@ -1,6 +1,6 @@
 # curios-parse
 
-The parser combinator DSL behind both the `.crs` surface grammar (`curios-surface`) and the WAT parser (`curios-wasm`): single-use parsers that are functions of the input, freely backtracking ordered choice that an alternative stops with `commit`, packrat memoization, places that end where the written text ended, recovery past a committed failure, and byte-offset errors rendered as caret snippets. Each combinator's contract belongs to the crate rustdoc; why this and `curios-print` are two crates is `curios-print/README.md`'s decision.
+The parser combinator DSL behind both the `.crs` surface grammar (`curios-surface`) and the WAT parser (`curios-wasm`): single-use parsers that are functions of the input, freely backtracking ordered choice that an alternative stops with `commit`, packrat memoization, places that end where the written text ended, a run that owns what its parse remembers, recovery past a committed failure, and byte-offset errors rendered as caret snippets. Each combinator's contract belongs to the crate rustdoc; why this and `curios-print` are two crates is `curios-print/README.md`'s decision.
 
 ## Design
 
@@ -52,11 +52,19 @@ The parser combinator DSL behind both the `.crs` surface grammar (`curios-surfac
 
 **Rejected.** A span cut back after the parse, by trimming its text and stepping back over a recorded comment that ends where it does, which believed a comment another parse recorded at the same offset — a place cut short, and a panic where the cut fell inside a character. A token convention that reads its blanks before itself rather than after, which would rewrite every token of both grammars for what one field holds.
 
+### A run owns what a parse remembers
+
+**Decision.** `run_parser` makes a run of one source, which holds what its parse remembers — the packrat memo, and the spans a grammar asks it to keep by `kept`, each once for where it starts — and drops it before it returns. The state borrows the run in place of the source. A parser is taken for whatever lifetime the run has, so an entry point hands over a closure of the state that runs its chain, `run_parser(source, |state| item.and_drop(take_eof).parse(state))`, and is handed back what it answered beside the spans kept, `Ran { value, kept }`; a parse that fails hands back nothing. The run is made and dropped on the segment the parse runs on.
+
+**Rationale.** What a parse remembers is about its own text: an offset into another means nothing, and a span kept from another, read as this one's, is a comment it never had. A table of the thread is right only where every entry point clears it as it begins and takes out what it kept however it ends, which none of them can be made to do; a run made and dropped by the one entry point holds it by construction, since no parser can reach a run but its own. The memo's entries share the tree they built, and a deep one that only they hold drops with the run, on the grown segment, never at thread teardown on what stack is left. `curios-parse` names no comment: what a grammar keeps is spans, and `curios-surface` keeps its comments so.
+
+**Rejected.** Tables of the thread, cleared and taken by each entry point, which left one parse's comments for the next where an entry point cleared nothing or failed before it took them. A parameter of the state's type for a grammar's own tables, as [winnow's `Stateful`](https://docs.rs/winnow/0.6.4/winnow/stream/struct.Stateful.html) and [chumsky's `InputRef`](https://docs.rs/chumsky/0.13.0/chumsky/input/struct.InputRef.html) hand them: every line naming the state would name it, the WebAssembly reader's, which keeps nothing, among them. A run the caller makes and lends to `run_parser`, through which one run could serve two parses.
+
 ### Memoization is packrat, keyed by nonterminal and offset
 
-**Decision.** `memoize(key, parser)` caches one nonterminal's result per start offset in a thread-local table `run_parser` clears on entry and on exit.
+**Decision.** `memoize(key, parser)` caches one nonterminal's result per start offset in its run's memo ([A run owns what a parse remembers](#a-run-owns-what-a-parse-remembers)).
 
-**Rationale.** The term grammar probes one position through several overlapping alternatives — a `(` is tried as a dependent function type, a non-dependent one, a lambda, then parentheses — so without memoization the grammar is exponential. Straight packrat is sound because the memoized parsers are pure functions of the offset, with no symbol table that could make one input parse differently. Clearing on exit keeps the table's `Rc`-backed entries from dropping a deep tree at thread teardown, where the guard page is all the stack left.
+**Rationale.** The term grammar probes one position through several overlapping alternatives — a `(` is tried as a dependent function type, a non-dependent one, a lambda, then parentheses — so without memoization the grammar is exponential. Straight packrat is sound because the memoized parsers are pure functions of the offset, with no symbol table that could make one input parse differently.
 
 ### A repetition can recover past a committed failure
 

@@ -1,6 +1,6 @@
 //! Trailing commas across every comma list, and the comments a parse captures as a product.
 
-use {crate::parse::test_support::*, crate::*, curios_common::Source};
+use {crate::parse::test_support::*, crate::*};
 
 #[test]
 fn a_comment_banner_parses_without_native_recursion() {
@@ -197,14 +197,19 @@ fn backtracked_positions_record_a_comment_once() {
 }
 
 #[test]
-fn entrypoint_parses_capture_tail_comments() {
-    let source = Source::inline("let x : Nat = 5; -- item\nx -- tail\n");
-    let (_, comments) = Entrypoint::parse_with_comments(&source).expect("fixture parses");
-    let texts = comments
-        .iter()
-        .map(|span| span.source.text()[span.start..span.end].to_string())
-        .collect::<Vec<_>>();
-    assert_eq!(texts, ["-- item", "-- tail"]);
+fn a_programs_final_term_keeps_its_comments_with_its_items() {
+    assert_eq!(
+        comments_of("let x : Nat = 5; -- item\nx -- tail\n"),
+        ["-- item", "-- tail"]
+    );
+}
+
+/// A parse refused after a comment hands back nothing, and the next parse keeps its own comments alone.
+#[test]
+fn a_refused_parse_leaves_no_comment_for_the_next() {
+    assert!("-- before\nlet".parse::<Module>().is_err());
+
+    assert_eq!(comments_of("let x : Nat = 5;"), Vec::<String>::new());
 }
 
 /// A literal mismatch quotes the token found, not as many characters as the literal is long: `=` where `=>` belongs is `'='`, not `'= '`.

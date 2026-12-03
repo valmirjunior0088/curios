@@ -1,4 +1,5 @@
 use {
+    crate::Run,
     curios_common::{Source, Span},
     std::sync::Arc,
 };
@@ -10,17 +11,24 @@ pub struct ParserState<'a> {
     /// Where the last written text ended: past the last character a parser read outside [`trivia`](crate::trivia), which a place ends at.
     written: usize,
     string: &'a str,
-    source: &'a Arc<Source>,
+    /// The run the parse is, which holds its source and what it remembers.
+    run: &'a Run<'a>,
 }
 
 impl<'a> ParserState<'a> {
-    pub(crate) fn new(source: &'a Arc<Source>) -> Self {
+    /// The start of `run`'s source.
+    pub(crate) fn new(run: &'a Run<'a>) -> Self {
         Self {
             offset: 0,
             written: 0,
-            string: source.text(),
-            source,
+            string: run.source().text(),
+            run,
         }
+    }
+
+    /// The run the parse is: what [`memoize`](crate::memoize) answers from and [`kept`](crate::kept) keeps in.
+    pub(crate) fn run(&self) -> &'a Run<'a> {
+        self.run
     }
 
     /// Where the state stands, a byte offset into its source: what a memo is keyed by and a failure or a mark records.
@@ -40,7 +48,7 @@ impl<'a> ParserState<'a> {
 
     /// The source the state reads.
     pub(crate) fn source(&self) -> &'a Arc<Source> {
-        self.source
+        self.run.source()
     }
 
     /// The input from here to its end.
@@ -50,7 +58,7 @@ impl<'a> ParserState<'a> {
 
     /// The character just before here, or `None` at the start of the input.
     pub(crate) fn char_before(&self) -> Option<char> {
-        self.source.text()[..self.offset].chars().next_back()
+        self.source().text()[..self.offset].chars().next_back()
     }
 
     /// The state past `literal`, where the input here starts with it.
@@ -70,7 +78,7 @@ impl<'a> ParserState<'a> {
                 _ => offset,
             },
             string: &self.string[width..],
-            source: self.source,
+            run: self.run,
         }
     }
 
@@ -81,13 +89,13 @@ impl<'a> ParserState<'a> {
 
     /// The span from here to `end`.
     pub(crate) fn span_to(&self, end: &Self) -> Span {
-        Span::new(self.source.clone(), self.offset, end.offset)
+        Span::new(self.source().clone(), self.offset, end.offset)
     }
 
     /// The place from here to where the text written by `end` ended, never before here: the span from here to `end` without the blanks and comments it read last.
     pub(crate) fn place_to(&self, end: &Self) -> Span {
         Span::new(
-            self.source.clone(),
+            self.source().clone(),
             self.offset,
             end.written.max(self.offset),
         )
@@ -99,12 +107,12 @@ impl<'a> ParserState<'a> {
         failed: usize,
         anchor: impl Fn(&str, usize) -> Option<usize>,
     ) -> (Span, Self) {
-        let text = &self.source.text();
+        let text = &self.source().text();
         let past_start = self.offset + text[self.offset..].chars().next().map_or(0, char::len_utf8);
         let resume = anchor(text, failed.max(past_start)).unwrap_or(text.len());
 
         (
-            Span::new(self.source.clone(), self.offset, resume),
+            Span::new(self.source().clone(), self.offset, resume),
             self.past(resume - self.offset),
         )
     }
@@ -142,8 +150,8 @@ impl<'a> ParserState<'a> {
         Self {
             offset,
             written: self.written.min(offset),
-            string: &self.source.text()[offset..],
-            source: self.source,
+            string: &self.source().text()[offset..],
+            run: self.run,
         }
     }
 }
