@@ -288,6 +288,47 @@ fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
     );
 }
 
+// A tuple label binds only inside its own type, so an author's binder spelled like it keeps its name in a goal's scope where no field after the label reads the binder: `at : Nat` beside `back : {at: Nat, …}`.
+#[test]
+fn a_binder_spelled_like_a_tuple_label_that_cannot_capture_it_keeps_its_name() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        let user(n: Nat, at: Nat, j: Nat, back: {at: Nat, below: Holds(at <= j)}) -> Holds(0 < n - back.at) => ?;
+        /std/print("")
+        "#,
+    );
+
+    assert!(
+        report.contains(
+            "│  n : Nat\n│  at : Nat\n│  j : Nat\n│  back : {at: Nat, below: Holds(at <= j)}"
+        ),
+        "{report}"
+    );
+}
+
+// Where a field after a label reads a binder spelled like it, the label would capture the binder, which is the one suffixed: `pick`'s result read at the parameter `frame` names it in the field after the label `frame`.
+#[test]
+fn a_binder_a_tuple_label_would_capture_is_suffixed() {
+    let report = error(
+        r#"
+        use /std/{Nat}
+        use /std/Bool/{Holds}
+        let user(frame: Nat, pick: (f: Nat) -> {frame: Nat, next: Holds(f <= frame)}) -> Nat =>
+            let r = pick(frame);
+            ?;
+        /std/print("")
+        "#,
+    );
+
+    assert!(report.contains("│  frame2 : Nat\n"), "{report}");
+    assert!(
+        report.contains("│  r : {frame: Nat, next: Holds(frame2 <= frame)}"),
+        "{report}"
+    );
+}
+
 // A binder no source names is no candidate fit, from the facts in scope as from the scope itself: a fit is a paste, and nothing can be written for it. Where nothing else the report shows mentions it, its scope line is `_`. Mutation-checked: keeping a proof that reads one offers `? ≈ x0` and names the line after it.
 #[test]
 fn an_unnamed_binder_is_offered_as_no_fit() {

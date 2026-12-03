@@ -23,7 +23,7 @@ use {
     curios_print::{Printer, run_printer, run_printer_within},
     std::{
         cell::{Cell, RefCell},
-        collections::{BTreeSet, HashMap},
+        collections::{BTreeMap, BTreeSet, HashMap},
         fmt, iter,
         rc::Rc,
         sync::{Arc, OnceLock},
@@ -659,7 +659,7 @@ pub fn display_names(term: &Term) -> DisplayNames {
 ///
 /// A hintless entry's `x` is consulted only where something references the binder — the label sites spell an unreferenced unnameable binder `_` (or elide it) without the map. Hinted names are assigned first, so a synthesized `x` can never steal the spelling from a binder actually written `x`.
 ///
-/// A tuple label is the exception: it is part of its tuple type's identity, so it keeps the spelling it was written with before anything else is assigned, and a binder that would read like it is the one suffixed — a function's parameter `frame` beside a result field `frame` reads `frame2`, since a parameter's name is no part of its type. Two labels may therefore read alike, which is what their types say.
+/// A tuple label is the exception: it is part of its tuple type's identity, so it keeps the spelling it was written with before anything else is assigned, and a binder that would read like it is the one suffixed where the label would capture it (`captures`) — a function's parameter `frame` that a later field of its result reads beside that result's field `frame` reads `frame2`, since a parameter's name is no part of its type. A binder the label cannot capture keeps its hint beside it, the two never naming one another. Two labels may therefore read alike, which is what their types say.
 pub fn build_rename(names: &DisplayNames, spelling: &Spelling) -> Rename {
     renamed(names, spelling).0
 }
@@ -673,7 +673,7 @@ fn renamed(names: &DisplayNames, spelling: &Spelling) -> (Rename, Option<SharedN
         .iter()
         .map(DisplayKey::mentioned)
         .collect::<BTreeSet<_>>();
-    let mut tuple_labels = BTreeSet::new();
+    let mut tuple_labels = BTreeMap::<DisplayKey, BTreeSet<DisplayKey>>::new();
     for term in &names.terms {
         let mint = Minting::recording();
         print_minting(term.clone(), &spelling, &mint);
@@ -686,7 +686,9 @@ fn renamed(names: &DisplayNames, spelling: &Spelling) -> (Rename, Option<SharedN
             .expect("a recording mint records")
             .into_inner();
         shown.extend(recorded.names);
-        tuple_labels.extend(recorded.tuple_labels);
+        for (label, scope) in recorded.tuple_labels {
+            tuple_labels.entry(label).or_default().extend(scope);
+        }
     }
 
     (assign(&shown, &tuple_labels, &spelling), shared)
@@ -695,7 +697,7 @@ fn renamed(names: &DisplayNames, spelling: &Spelling) -> (Rename, Option<SharedN
 /// The spellings [`build_rename`] assigns, over the names a report shows and the tuple labels among them. `shown` is sorted, so the assignment is deterministic: a free variable before the binders a render minted, and those in the order a render meets them.
 fn assign(
     shown: &BTreeSet<DisplayKey>,
-    tuple_labels: &BTreeSet<DisplayKey>,
+    tuple_labels: &BTreeMap<DisplayKey, BTreeSet<DisplayKey>>,
     spelling: &Spelling,
 ) -> Rename {
     // Declarations reserve the spelling they will display under.
@@ -710,12 +712,20 @@ fn assign(
         .collect::<Vec<_>>();
 
     let mut spellings = HashMap::new();
-    for label in tuple_labels {
+    let mut labels = Vec::new();
+    for (label, scope) in tuple_labels {
         if let Some(hint) = label.name.as_local().and_then(Free::hint) {
-            used.insert(hint.to_string());
             spellings.insert(*label, hint.to_string());
+            labels.push((hint, label, scope));
         }
     }
+    // A spelling is taken where another name holds it, or a label holds it that would capture the binder `key`.
+    let taken = |used: &BTreeSet<String>, candidate: &str, key: &DisplayKey| {
+        used.contains(candidate)
+            || labels
+                .iter()
+                .any(|(hint, label, scope)| *hint == candidate && captures(label, scope, key))
+    };
 
     let (hinted, hintless) = prettifiable
         .into_iter()
@@ -728,7 +738,7 @@ fn assign(
         let hint = local.hint().expect("a hinted binder has a hint");
         let next = resume.entry(hint).or_insert(2);
         let mut candidate = hint.to_string();
-        while used.contains(&candidate) {
+        while taken(&used, &candidate, key) {
             candidate = format!("{hint}{next}");
             *next += 1;
         }
@@ -742,7 +752,7 @@ fn assign(
     let mut next = 0;
     for (key, _) in bound {
         let mut candidate = format!("x{next}");
-        while used.contains(&candidate) {
+        while taken(&used, &candidate, key) {
             next += 1;
             candidate = format!("x{next}");
         }
@@ -754,6 +764,17 @@ fn assign(
         spellings.insert(*key, format!("?{}", superscript(number)));
     }
     Rename { spellings }
+}
+
+/// Whether the tuple label `label`, whose scope mentions `scope`, would capture the binder `key` were the two spelled alike: where its scope mentions the binder, which would read there as the label, and where the binder is one a render opened after the label, which may stand inside that scope and hide the label from what the binder holds.
+fn captures(label: &DisplayKey, scope: &BTreeSet<DisplayKey>, key: &DisplayKey) -> bool {
+    if scope.contains(key) {
+        return true;
+    }
+    match (label.name.as_local(), key.name.as_local()) {
+        (Some(label), Some(binder)) => Minting::opened(binder) && binder.index() > label.index(),
+        _ => false,
+    }
 }
 
 /// `number` in superscript digits, as a free binder no source names is numbered.
@@ -885,11 +906,11 @@ pub enum Occurrence {
     Again(u64),
 }
 
-/// What a dry run met: every name it showed, and which of the labels it minted are a tuple type's.
+/// What a dry run met: every name it showed, and which of the labels it minted are a tuple type's, each beside the names its scope mentions.
 #[derive(Default)]
 struct Recorded {
     names: BTreeSet<DisplayKey>,
-    tuple_labels: BTreeSet<DisplayKey>,
+    tuple_labels: BTreeMap<DisplayKey, BTreeSet<DisplayKey>>,
 }
 
 impl Minting {
@@ -1018,13 +1039,20 @@ impl Minting {
         }
     }
 
-    /// Record `label` as a tuple type's, which keeps the spelling it was written with — see [`build_rename`].
-    pub fn note_tuple_label(&self, label: &Free) {
-        if let Some(recorded) = &self.recorded {
+    /// Record the labels of one tuple type, each beside its field's type as the render opened it, as labels that keep the spelling they were written with — see [`build_rename`]. A label's scope is the fields after it, so what it would capture is the locals their types mention.
+    pub fn note_tuple_labels(&self, fields: &[(Free, Term)]) {
+        let Some(recorded) = &self.recorded else {
+            return;
+        };
+        let mut recorded = recorded.borrow_mut();
+        let mut scope = BTreeSet::new();
+        for (label, type_) in fields.iter().rev() {
             recorded
-                .borrow_mut()
                 .tuple_labels
-                .insert(DisplayKey::of(label));
+                .entry(DisplayKey::of(label))
+                .or_default()
+                .extend(scope.iter().copied());
+            scope.extend(type_.mentions().locals().map(DisplayKey::of));
         }
     }
 

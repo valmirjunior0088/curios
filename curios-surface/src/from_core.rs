@@ -332,10 +332,11 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
         }
         curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => {
             let mut fields = Vec::with_capacity(telescope.len());
+            let mut labels = Vec::with_capacity(telescope.len());
             let mut cursor = telescope.cursor();
             while let Some((hint, type_)) = cursor.entry() {
                 let label = frame.mint.cursor_label(&cursor);
-                frame.mint.note_tuple_label(&label);
+                labels.push((label, type_.clone()));
                 // An unnameable label nothing references is left out, so the field reads the way source wrote it.
                 let named = hint.is_some() || cursor.binder_used();
                 fields.push(TupleTypeParam {
@@ -346,6 +347,7 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
                 });
                 cursor.advance(curios_core::Term::free_var(&label));
             }
+            frame.mint.note_tuple_labels(&labels);
 
             Subterm::TupleType(TupleType { fields }).into()
         }

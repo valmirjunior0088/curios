@@ -20,22 +20,33 @@ fn a_binder_hinted_like_a_shortened_global_is_suffixed() {
     assert_eq!(rename.get(&binder).map(String::as_str), Some("helper2"));
 }
 
-/// A tuple label keeps the spelling it was written with, being part of its tuple type's identity, and a binder that would read like it is the one suffixed: a function's parameter `frame` beside its result's field `frame`.
+/// A tuple label keeps the spelling it was written with, being part of its tuple type's identity, and a binder it would capture is the one suffixed: a function's parameter `frame` that a field after its result's label `frame` reads. A parameter no such field reads keeps its hint beside the label, the label never naming it.
 ///
-/// The two binders are met by rendering: neither scope remembers an identity, so the rename is built from the labels a dry run of the render mints.
+/// The binders are met by rendering: neither scope remembers an identity, so the rename is built from the labels a dry run of the render mints.
 #[test]
-fn a_tuple_label_keeps_its_spelling_and_a_like_named_binder_is_suffixed() {
+fn a_tuple_label_keeps_its_spelling_and_a_binder_it_would_capture_is_suffixed() {
     let nat = Term::intrinsic(Intrinsic::NatType);
-    let result = Term::tuple_type([(Free::local(1, Some("frame")), nat.clone())]);
-    let term = Term::func_type([(Free::local(0, Some("frame")), nat)], result);
+    let parameter = Free::local(0, Some("frame"));
+    let label = Free::local(1, Some("frame"));
+    let rendered = |result: Term| {
+        let term = Term::func_type([(parameter, Term::type_at(Level::zero()))], result);
+        let spelling = Spelling::new(&SYNTAX);
+        let rename = Rc::new(build_rename(&display_names(&term), &spelling));
+        term.spelled(&Rc::new(spelling.with_pretty_names(rename)))
+            .to_string()
+    };
 
-    let spelling = Spelling::new(&SYNTAX);
-    let rename = Rc::new(build_rename(&display_names(&term), &spelling));
-    let rendered = term
-        .spelled(&Rc::new(spelling.with_pretty_names(rename)))
-        .to_string();
+    let read = Term::tuple_type([
+        (label, nat.clone()),
+        (Free::local(2, Some("copy")), Term::free_var(&parameter)),
+    ]);
+    let unread = Term::tuple_type([(label, nat)]);
 
-    assert_eq!(rendered, "(frame2: Nat) -> {frame: Nat}");
+    assert_eq!(
+        rendered(read),
+        "(frame2: Type) -> {frame: Nat, copy: frame2}"
+    );
+    assert_eq!(rendered(unread), "(frame: Type) -> {frame: Nat}");
 }
 
 /// A reader's own declaration keeps the bare name, and a like-named one from the environment takes the longer spelling that actually reaches it.

@@ -20,12 +20,13 @@ pub fn tuple_type_written<D: Rendered>(
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let mut fields = Vec::with_capacity(telescope.len());
+    let mut labels = Vec::with_capacity(telescope.len());
     let mut cursor = telescope.cursor();
     while let Some((_, type_)) = cursor.entry() {
         let raw = cursor.label();
         let label = frame.label(raw);
         let core = frame.label_fields(raw);
-        frame.mint.note_tuple_label(&label);
+        labels.push((label, type_.clone()));
         let named = match raw {
             Some(name) => name.hint().is_some() || cursor.binder_used(),
             None => false,
@@ -44,6 +45,7 @@ pub fn tuple_type_written<D: Rendered>(
         });
         cursor.advance(Term::free_var(&label));
     }
+    frame.mint.note_tuple_labels(&labels);
 
     tree(crate::Subterm::TupleType(crate::TupleType { fields }))
 }
