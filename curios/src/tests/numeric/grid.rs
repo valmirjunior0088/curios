@@ -66,7 +66,7 @@ let entry() -> /std/Io({}) =>
 entry()
 "#;
 
-/// Every value the grid pairs: each side of the i31's two edges and of a limb, two and three limbs, a value past 128 bits with low bits set, at both signs.
+/// Every value the grid pairs: each side of the i31's two edges and of a limb, each side of `2⁶⁴`, where the helpers' 64-bit route ends, with `2³²` and `2⁶³` so that a product and a sum land on it and beside it, two and three limbs, a value past 128 bits with low bits set, at both signs.
 fn values() -> Vec<Integer> {
     let two = |k: u32| {
         Integer::from(1u32)
@@ -81,7 +81,11 @@ fn values() -> Vec<Integer> {
         two(30),
         two(30) + Integer::from(1u32),
         two(32) - Integer::from(1u32),
+        two(32),
         two(32) + Integer::from(1u32),
+        two(63),
+        two(64) - Integer::from(1u32),
+        two(64),
         two(64) + Integer::from(1u32),
         Integer::from(3u64.pow(40)) * Integer::from(7u32),
         two(128) - Integer::from(1u32),

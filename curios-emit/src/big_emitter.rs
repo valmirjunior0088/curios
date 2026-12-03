@@ -2,7 +2,7 @@
 //!
 //! A `Nat` and an `Int` share one runtime form, which is a reference: an i31 read signed when the value lies in `[-2³⁰, 2³⁰)`, and otherwise a `$big` — a sign and a trimmed little-endian `$words` array of 32-bit limbs — which is never in that range, so every value has one spelling. The helpers are the `big/` library over that form, serving both carriers, with the few whose meaning is one carrier's named after it: `nat/sub` is monus, and `nat/wire` and `int/wire` narrow to the host wire each carrier crosses. Each helper producing a value answers through `big/norm`, which is what keeps the spelling unique. The algorithms are the schoolbook ones over 32-bit limbs with 64-bit intermediates — division is Knuth's algorithm D as Hacker's Delight's `divmnu` spells it — and every one is a loop rather than a recursion, so an operand's size never reaches the wasm stack.
 //!
-//! The helpers work in two layers. The `big/` layer takes and gives values in the runtime form, reading the sign; it widens an i31 operand to the boxed shape first, which costs an allocation the slow path can afford. The `mag/` layer, in [`magnitude`], takes and gives bare limb arrays and knows nothing of signs.
+//! The helpers work in two layers. The `big/` layer takes and gives values in the runtime form, reading the sign; it widens an i31 operand to the boxed shape first, which costs an allocation the general route can afford. The sum, the difference, the product, the quotient and the remainder take a 64-bit route before it: where each operand is an i31 or a magnitude of two limbs at most, and the answer's magnitude fits 64 bits, they compute it in an `i64` and answer through `big/of_mag64`, with no limb array made for an operand or an intermediate, so a number just past the i31 costs a machine operation and the box of its answer. The `mag/` layer, in [`magnitude`], takes and gives bare limb arrays and knows nothing of signs.
 //!
 //! Emitted on demand in the `rope_emitter` pattern: a call site names a helper through the table, which marks it used, and the module emitter adds the marked set in [`BigHelper::ALL`]'s order — callers before callees — so a helper's body is built, marking what it calls, before the callee is looked at.
 
@@ -55,6 +55,8 @@ pub enum BigHelper {
     OfI64,
     /// `(i64) -> (ref any)`: a machine integer read unsigned, in the runtime form.
     OfU64,
+    /// `(i32 sign, i64 magnitude) -> (ref any)`: the canonical value of a sign and a magnitude read unsigned — an i31 when it fits, one or two limbs otherwise, and zero never negative.
+    OfMag64,
     /// `(anyref) -> (ref $big)`: a value in the boxed shape, an i31 widened into a fresh one.
     Widen,
     /// `(i32 sign, ref null $words) -> (ref any)`: the canonical value with this sign and magnitude — an i31 when it fits, a trimmed boxed magnitude otherwise, and zero never negative.
@@ -77,7 +79,7 @@ pub enum BigHelper {
 
 impl BigHelper {
     /// Every helper, callers before callees: the order the module emitter visits them in, so that a helper is looked at only after every body that could call it has been built.
-    pub const ALL: [BigHelper; 28] = [
+    pub const ALL: [BigHelper; 29] = [
         BigHelper::NatSub,
         BigHelper::Add,
         BigHelper::Pow,
@@ -97,6 +99,7 @@ impl BigHelper {
         BigHelper::Twos,
         BigHelper::OfI64,
         BigHelper::OfU64,
+        BigHelper::OfMag64,
         BigHelper::Widen,
         BigHelper::Norm,
         BigHelper::MagDivRem,
@@ -137,6 +140,7 @@ impl BigHelper {
             BigHelper::Twos => "big/twos",
             BigHelper::OfI64 => "big/of_i64",
             BigHelper::OfU64 => "big/of_u64",
+            BigHelper::OfMag64 => "big/of_mag64",
             BigHelper::Widen => "big/widen",
             BigHelper::Norm => "big/norm",
             BigHelper::MagDivRem => "mag/divrem",
@@ -215,6 +219,9 @@ fn len(limbs: &curios_wasm::LocalName) -> Vec<curios_wasm::Instr> {
     vec![get(limbs), curios_wasm::Instr::ArrayLen]
 }
 
+/// The block of a binary helper's 64-bit route, which a branch leaves for its general one.
+const SMALL: &str = "small";
+
 /// The scope of a helper over two integers, `x` and `y`.
 fn binary_scope() -> (Scope, curios_wasm::LocalName, curios_wasm::LocalName) {
     let mut scope = Scope::default();
@@ -262,6 +269,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             BigHelper::Twos => self.emit_big_twos(),
             BigHelper::OfI64 => self.emit_big_of_i64(),
             BigHelper::OfU64 => self.emit_big_of_u64(),
+            BigHelper::OfMag64 => self.emit_big_of_mag64(),
             BigHelper::Widen => self.emit_big_widen(),
             BigHelper::Norm => self.emit_big_norm(),
             BigHelper::MagDivRem => self.emit_mag_divrem(),
@@ -430,6 +438,67 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         ]
     }
 
+    /// `x` read as a sign and a magnitude in a `u64`, into locals named after `name`, or a branch out of [`SMALL`] where it is boxed in more than two limbs: an i31 is read with no widening, and a boxed value through [`BigEmitter::magnitude64`].
+    fn small(
+        &self,
+        scope: &mut Scope,
+        x: &curios_wasm::LocalName,
+        name: &str,
+    ) -> (
+        curios_wasm::LocalName,
+        curios_wasm::LocalName,
+        Vec<curios_wasm::Instr>,
+    ) {
+        let sign = scope.local(&format!("small_sign_{name}"), i32_type());
+        let magnitude = scope.local(&format!("small_magnitude_{name}"), i64_type());
+        let boxed = scope.local(&format!("small_boxed_{name}"), self.big_type());
+        let limbs = scope.local(&format!("small_limbs_{name}"), self.words_type());
+        let i31 = Table::int_type(false);
+        let instrs = wasm![
+            get(x),
+            curios_wasm::Instr::RefTest {
+                ref_type: i31.clone()
+            },
+            branch(
+                wasm![
+                    get(x),
+                    curios_wasm::Instr::RefCast { ref_type: i31 },
+                    curios_wasm::Instr::I31GetS,
+                    curios_wasm::Instr::I64ExtendI32S,
+                    set(&magnitude),
+                    get(&magnitude),
+                    i64_const(0),
+                    curios_wasm::Instr::I64LtS,
+                    set(&sign),
+                    i64_const(0),
+                    get(&magnitude),
+                    curios_wasm::Instr::I64Sub,
+                    get(&magnitude),
+                    get(&sign),
+                    curios_wasm::Instr::Select { val_types: vec![] },
+                    set(&magnitude),
+                ],
+                wasm![
+                    get(x),
+                    cast(&self.big.big),
+                    set(&boxed),
+                    self.magnitude(&boxed),
+                    set(&limbs),
+                    len(&limbs),
+                    i32_const(2),
+                    curios_wasm::Instr::I32GtU,
+                    br_if(SMALL),
+                    self.sign(&boxed),
+                    set(&sign),
+                    self.magnitude64(&limbs),
+                    set(&magnitude),
+                ],
+            ),
+        ];
+
+        (sign, magnitude, instrs)
+    }
+
     /// Both operands of a binary helper widened to the boxed shape, into `a` and `b`.
     fn widen_pair(
         &self,
@@ -478,10 +547,55 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         self.add_helper(BigHelper::NatSub, scope, Table::top_type(false), instrs);
     }
 
-    /// `big/add`: magnitudes of one sign add, and of two signs subtract the smaller from the larger, which keeps the larger's sign.
+    /// `big/add`: magnitudes of one sign add, and of two signs subtract the smaller from the larger, which keeps the larger's sign. On the 64-bit route a sum that carries out of the word takes the general one.
     fn emit_big_add(&mut self) {
         let (mut scope, x, y) = binary_scope();
         let flip = scope.param("flip", i32_type());
+        let (sx, mx, read_x) = self.small(&mut scope, &x, "x");
+        let (sy, my, read_y) = self.small(&mut scope, &y, "y");
+        let sum = scope.local("small_sum", i64_type());
+        let answer = self.helper(BigHelper::OfMag64);
+        let small = wasm![
+            read_x,
+            read_y,
+            get(&sy),
+            get(&flip),
+            curios_wasm::Instr::I32Xor,
+            set(&sy),
+            get(&sx),
+            get(&sy),
+            curios_wasm::Instr::I32Eq,
+            when(wasm![
+                get(&mx),
+                get(&my),
+                curios_wasm::Instr::I64Add,
+                tee(&sum),
+                get(&mx),
+                curios_wasm::Instr::I64LtU,
+                br_if(SMALL),
+                get(&sx),
+                get(&sum),
+                answer.clone(),
+                curios_wasm::Instr::Return,
+            ]),
+            get(&mx),
+            get(&my),
+            curios_wasm::Instr::I64GeU,
+            when(wasm![
+                get(&sx),
+                get(&mx),
+                get(&my),
+                curios_wasm::Instr::I64Sub,
+                answer.clone(),
+                curios_wasm::Instr::Return,
+            ]),
+            get(&sy),
+            get(&my),
+            get(&mx),
+            curios_wasm::Instr::I64Sub,
+            answer,
+            curios_wasm::Instr::Return,
+        ];
         let (a, b, widen) = self.widen_pair(&mut scope, &x, &y);
         let sa = scope.local("sa", i32_type());
         let sb = scope.local("sb", i32_type());
@@ -491,6 +605,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         let norm = self.helper(BigHelper::Norm);
 
         let instrs = wasm![
+            block(SMALL, small),
             widen,
             self.sign(&a),
             set(&sa),
@@ -614,11 +729,34 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         self.add_helper(BigHelper::Pow, scope, Table::top_type(false), instrs);
     }
 
-    /// `big/mul`: the magnitudes' product under the signs' agreement.
+    /// `big/mul`: the magnitudes' product under the signs' agreement. On the 64-bit route the product is taken where the operands' widths add to 64 bits at most, so it cannot leave the word; a product of wider operands takes the general route, even one that would have fit.
     fn emit_big_mul(&mut self) {
         let (mut scope, x, y) = binary_scope();
+        let (sx, mx, read_x) = self.small(&mut scope, &x, "x");
+        let (sy, my, read_y) = self.small(&mut scope, &y, "y");
+        let small = wasm![
+            read_x,
+            read_y,
+            get(&mx),
+            curios_wasm::Instr::I64Clz,
+            get(&my),
+            curios_wasm::Instr::I64Clz,
+            curios_wasm::Instr::I64Add,
+            i64_const(64),
+            curios_wasm::Instr::I64LtU,
+            br_if(SMALL),
+            get(&sx),
+            get(&sy),
+            curios_wasm::Instr::I32Xor,
+            get(&mx),
+            get(&my),
+            curios_wasm::Instr::I64Mul,
+            self.helper(BigHelper::OfMag64),
+            curios_wasm::Instr::Return,
+        ];
         let (a, b, widen) = self.widen_pair(&mut scope, &x, &y);
         let instrs = wasm![
+            block(SMALL, small),
             widen,
             self.sign(&a),
             self.sign(&b),
@@ -635,8 +773,51 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
     /// `big/div` and `big/rem`: Euclid's division, whose remainder lies in `[0, |d|)` — the pair `d · (x / d) + x % d = x` holds of — so the quotient takes the signs' agreement and the remainder no sign.
     ///
     /// A dividend at or above zero divides its magnitude as it stands. One below zero divides `|a| - 1`, one division of magnitudes either way: the quotient's magnitude is `⌈|a| / |d|⌉`, which is `(|a| - 1) / |d| + 1`, and the remainder `|d| - 1 - (|a| - 1) % |d|`.
+    ///
+    /// On the 64-bit route the same two cases divide in the word; a divisor of zero takes the general route.
     fn emit_big_div(&mut self, remainder: bool) {
         let (mut scope, x, y) = binary_scope();
+        let (sx, mx, read_x) = self.small(&mut scope, &x, "x");
+        let (sy, my, read_y) = self.small(&mut scope, &y, "y");
+        let lowered_small = || wasm![get(&mx), i64_const(1), curios_wasm::Instr::I64Sub];
+        let (sign_small, below_small, at_or_above_small) = match remainder {
+            false => (
+                wasm![get(&sx), get(&sy), curios_wasm::Instr::I32Xor],
+                wasm![
+                    lowered_small(),
+                    get(&my),
+                    curios_wasm::Instr::I64DivU,
+                    i64_const(1),
+                    curios_wasm::Instr::I64Add,
+                ],
+                wasm![get(&mx), get(&my), curios_wasm::Instr::I64DivU],
+            ),
+            true => (
+                vec![i32_const(0)],
+                wasm![
+                    get(&my),
+                    i64_const(1),
+                    curios_wasm::Instr::I64Sub,
+                    lowered_small(),
+                    get(&my),
+                    curios_wasm::Instr::I64RemU,
+                    curios_wasm::Instr::I64Sub,
+                ],
+                wasm![get(&mx), get(&my), curios_wasm::Instr::I64RemU],
+            ),
+        };
+        let small = wasm![
+            read_x,
+            read_y,
+            get(&my),
+            curios_wasm::Instr::I64Eqz,
+            br_if(SMALL),
+            sign_small,
+            get(&sx),
+            either(i64_type(), below_small, at_or_above_small),
+            self.helper(BigHelper::OfMag64),
+            curios_wasm::Instr::Return,
+        ];
         let (a, b, widen) = self.widen_pair(&mut scope, &x, &y);
         let one = || wasm![i32_const(1), self.fixed_limbs(1)];
         let lowered = wasm![
@@ -682,6 +863,7 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
             ),
         };
         let instrs = wasm![
+            block(SMALL, small),
             widen,
             sign,
             self.sign(&a),
@@ -1372,65 +1554,71 @@ impl<'a, 'b> BigEmitter<'a, 'b> {
         self.add_helper(BigHelper::IntWire, scope, i64_type(), instrs);
     }
 
-    /// `big/of_i64`: an i31 when the value sign-extends from bit 30, and otherwise a boxed magnitude of one or two limbs. The negation wraps at `i64::MIN`, whose magnitude read unsigned is exactly `2⁶³`.
+    /// `big/of_i64`: the value's sign and magnitude, as [`BigHelper::OfMag64`] answers them. The negation wraps at `i64::MIN`, whose magnitude read unsigned is exactly `2⁶³`.
     fn emit_big_of_i64(&mut self) {
         let mut scope = Scope::default();
         let v = scope.param("v", i64_type());
         let negative = scope.local("negative", i32_type());
-        let m = scope.local("m", i64_type());
-        let high = scope.local("high", i32_type());
         let instrs = wasm![
-            return_if(
-                vec![
-                    get(&v),
-                    i64_const(33),
-                    curios_wasm::Instr::I64Shl,
-                    i64_const(33),
-                    curios_wasm::Instr::I64ShrS,
-                    get(&v),
-                    curios_wasm::Instr::I64Eq,
-                ],
-                vec![
-                    get(&v),
-                    curios_wasm::Instr::I32WrapI64,
-                    curios_wasm::Instr::RefI31,
-                ],
-            ),
             get(&v),
             i64_const(0),
             curios_wasm::Instr::I64LtS,
-            set(&negative),
+            tee(&negative),
             i64_const(0),
             get(&v),
             curios_wasm::Instr::I64Sub,
             get(&v),
             get(&negative),
             curios_wasm::Instr::Select { val_types: vec![] },
-            set(&m),
-            self.boxed(vec![get(&negative)], self.limbs64(&m, &high)),
+            self.helper(BigHelper::OfMag64),
         ];
 
         self.add_helper(BigHelper::OfI64, scope, Table::top_type(false), instrs);
     }
 
-    /// `big/of_u64`: an i31 when the value is below `2³⁰`, and otherwise a non-negative boxed magnitude of one or two limbs.
+    /// `big/of_u64`: the value as a magnitude with no sign, as [`BigHelper::OfMag64`] answers it.
     fn emit_big_of_u64(&mut self) {
         let mut scope = Scope::default();
         let v = scope.param("v", i64_type());
+        let instrs = wasm![i32_const(0), get(&v), self.helper(BigHelper::OfMag64)];
+
+        self.add_helper(BigHelper::OfU64, scope, Table::top_type(false), instrs);
+    }
+
+    /// `big/of_mag64`: a magnitude below `2³⁰` is an i31, and so is `2³⁰` below zero, the i31's least; zero is the i31 zero whatever the sign, so it is never negative. Any other is a boxed magnitude of one or two limbs.
+    fn emit_big_of_mag64(&mut self) {
+        let mut scope = Scope::default();
+        let sign = scope.param("sign", i32_type());
+        let m = scope.param("m", i64_type());
         let high = scope.local("high", i32_type());
         let instrs = wasm![
             return_if(
-                vec![get(&v), i64_const(1 << 30), curios_wasm::Instr::I64LtU],
-                vec![
-                    get(&v),
+                wasm![
+                    get(&m),
+                    i64_const(1 << 30),
+                    curios_wasm::Instr::I64LtU,
+                    get(&m),
+                    i64_const(1 << 30),
+                    curios_wasm::Instr::I64Eq,
+                    get(&sign),
+                    curios_wasm::Instr::I32And,
+                    curios_wasm::Instr::I32Or,
+                ],
+                wasm![
+                    i64_const(0),
+                    get(&m),
+                    curios_wasm::Instr::I64Sub,
+                    get(&m),
+                    get(&sign),
+                    curios_wasm::Instr::Select { val_types: vec![] },
                     curios_wasm::Instr::I32WrapI64,
                     curios_wasm::Instr::RefI31,
                 ],
             ),
-            self.boxed(vec![i32_const(0)], self.limbs64(&v, &high)),
+            self.boxed(vec![get(&sign)], self.limbs64(&m, &high)),
         ];
 
-        self.add_helper(BigHelper::OfU64, scope, Table::top_type(false), instrs);
+        self.add_helper(BigHelper::OfMag64, scope, Table::top_type(false), instrs);
     }
 
     /// `big/widen`: a boxed value is already the shape; an i31 becomes one — zero with no limbs, so a magnitude comparison and a sign test both read it right.
