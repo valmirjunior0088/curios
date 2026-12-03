@@ -1,37 +1,32 @@
 # An equation with a record literal is solved by its fields
 
-**Not refined yet.** This is an incompleteness, and a quiet one: taking apart a proof that a record literal equals a term that is no variable is accepted, and assumes nothing. A true equation is then refused further on, and no report says that the step before it taught nothing.
+This is an incompleteness, and a quiet one: a proof that a record literal equals a term that is no literal is taken apart, accepted, and teaches nothing, so a true equation is refused further on and no report says that the step before it taught nothing.
 
-**Its next step is a bounded investigation, stage 1.** It ends in the rule stated in its theory decision, with the attacks it held against, or in the attack that refuses it.
+**Its next step is a delivery, stage 1.**
 
 ## What is wrong today
 
-- **A literal against a call solves nothing.** Over `g: (Nat) -> {Nat, Nat}`, `c`, `m` and `n` of `Nat` and `h: Eq()((m, n), g(c))`, `let refl() = h` is accepted, and `Eq/refl()` at `Eq()(m, g(c).0)` after it is refused as a mismatch, `` inferred: `Eq(@Nat)(m, m)` ``. With a variable `p: {Nat, Nat}` in place of `g(c)`, the same step and the same proof are accepted. Both are checked on standard input over the code of `de57b319a`.
-- **Inversion solves a variable, or a field of one** (`curios-analysis/src/invert.rs`, [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)). `g(c)` is neither, so the equation is left undecided, and the literal is not taken apart against its fields.
+- **A literal against a call solves nothing.** Over `g: (Nat) -> {Nat, Nat}`, `c`, `m` and `n` of `Nat` and `h: Eq()((m, n), g(c))`, `let refl() = h` is accepted, and `Eq/refl()` at `Eq()(m, g(c).0)` after it is refused as a mismatch, `` inferred: `Eq(@Nat)(m, m)` ``. With a variable `p: {Nat, Nat}` in place of `g(c)`, the same step and the same proof are accepted. A struct literal, a literal nested in another and either orientation of the equation are refused alike, each checked on standard input over the code of `340eb7ec8`.
+- **A literal against a variable it cannot be solved to solves nothing.** Over `p: {Nat, Nat}` and `h: Eq()(p, (p.0, 5))`, `let refl() = h` is accepted and `Eq/refl()` at `Eq()(p.1, 5)` after it is refused: `p` is no solution of a literal that reads it, and the literal is not taken apart.
+- **Inversion takes a literal apart against another literal alone** (`decompose`, `curios-analysis/src/invert.rs`), and solves a variable or a field read whole ([An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md)); every other equation stands aside and specializes nothing. What a program writes instead is `Eq/cong((p) => p.0, h)` for each field; no program in the tree is written around it.
+- **A solution may hold a value of another type than its variable's.** Over `induct F: ({A: Type, a: A}) -> Type` with the one case `mk(u: Nat): (({Bool, Bool}, (true, false)))`, a match on `x: F(({Nat, Nat}, (m, n)))` leaves `{Nat, Nat} ~ {Bool, Bool}` standing and solves `m` to `true`. The elaborator reads `m` at `Nat` in the arm and accepts `m + 1`; the certifier binds it at `Bool`, the solution's type, and refuses it, `` expected `#NatType`, found `#BoolType` ``. `fits_its_variable` holds a value to its variable's sort where the variable's type is one, and reads any other variable's type as its index's by conversion, which an equation left standing before it makes false. The rule below makes more solutions of this kind.
 
-## Known
+## Settled
 
-- **Two values of a record are one where their fields are**, by the eta that conversion has. So a literal equals `g(c)` exactly where `m` is `g(c).0` and `n` is `g(c).1`, each an equation that inversion solves already.
-- **What a program writes instead.** `Eq/cong((p) => p.0, h)` states the first field's equation, and `Eq/cong((p) => p.1, h)` the second's. A helper that takes the record as a variable, called at `g(c)`, proves both. No program in the tree is written around it.
-- **Both checkers read the one unifier**, so a wrong solution is admitted by both. The questions about an arm's field equations that [the soundness findings](../soundness/000-findings.md) hold as uncertain are about solutions of the kind this adds to. This waits on none of them, and its attacks cover each where this adds to it.
-
-## The draft
-
-Where one side of an index equation is a literal of a record type and the other is a term whose type is that record's and which is no literal, the equation is taken as one for each field, the literal's against that field read off the other side. Each is then solved, held undecided or found to clash by the rules that stand, so a field's variable is solved to the other side's field where it fits and does not reach itself.
-
-## Open
-
-- Which records are taken apart: a tuple, a struct whose representation the judgment may read, and whether one still inside its own declaration is, where conversion has no eta for it.
-- What a hidden field and a field that is a proof each give, since conversion compares the first and not the second.
-- What a field whose type reads an earlier field is compared at, and what a field at a sort fits.
-- What bounds it, where the other side's own fields are records in turn.
-- Whether an equation that is still left undecided is reported, so that a step that teaches nothing is told from one that does.
+- **The rule is Agda's `EtaExpandEquation`** ([Agda's unifier](https://github.com/agda/agda/blob/master/src/full/Agda/TypeChecking/Rules/LHS/Unify.hs)). Where one side of an equation is a tuple or structure literal, the rules that stand leave it undecided, and a lookup types the other side at the literal's record — a tuple type of the literal's arity, or the structure it names — the equation is one per slot: the literal's field against the other side's projection at that slot, a hidden field among them. Each is then solved, set aside or a clash by the rules that stand. Solution, a field read's solution and the cycle rule are tried first, as Agda tries its solution and injectivity rules before it, so `p ~ (q, 1)` still solves `p`, `p ~ ((p, 1), 2)` still clashes, and `p ~ (p.0, 5)` solves `p.1` to `5`.
+- **It is conversion's line.** Conversion compares a literal with a side a lookup types at the literal's own type, and no rule takes a literal's eta by its shape (`curios-cert/src/certifier/convert.rs`), so the unifier takes apart what conversion's eta does, and writes no projection of a side whose type is no such record.
+- **The lookup is the judge's.** Each checker reads a neutral's type by its own lookup (`synth_neutral`, in `curios-cert` and in `curios-elab`), which `Judge` hands the unifier.
+- **Every record a literal's eta opens is taken apart**: a tuple; a structure whatever its representation's visibility, which injectivity between two literals reads already; and one not yet judged, at which conversion takes a literal's eta.
+- **A solution's value has its variable's type**: a variable or a field read is solved only where its equation is homogeneous, its type reading no equation that still stands, the precondition the solution rule states in Agda (`isHom`) and in [Cockx and Devriese](https://doi.org/10.1017/S095679681800014X). Each equation records the earlier ones its type reads, off the telescope its decomposition comes from: the family's indices, a constructor's payload, a structure's fields, a tuple type, the record a lookup reads. It is read off the terms and the declarations alone, so both checkers answer it alike, where a judgment of the value's type would need the elaborator to type a finished term. `Judge::sort_below` stays for cumulativity, a variable at a sort holding a type of a lower one.
+- **It ends**: each step takes a strictly smaller part of the literal, and the other side is projected and never taken apart.
+- **Both checkers read the one unifier**, so a wrong solution is admitted by both. The questions about an arm's field equations that [the soundness findings](../soundness/000-findings.md) hold as uncertain are about solutions of the kind the rule adds where a literal's field is a field read. This waits on none of them, and its attacks cover each where it adds to it.
+- **An equation left undecided is told by the judgment trace** ([A verdict is read as the tree of questions that reached it](../tooling/102-a-verdict-is-read-as-the-tree-of-questions-that-reached-it.md)), which records inversion's outcome as one of its nodes; a match that teaches nothing keeps its arm mandatory, as it does today.
 
 ## Stages
 
-1. **The rule and its attacks.** The draft is made the decision's, with *Open* answered. Each of these is attacked with a module in Curios/Core: a variable solved to a field that reaches it through what is in force, a value put at a lower sort through a field, two proofs taken for one, a hidden field left out, and a clash found where there is none. One admitted at `False` is a ticket before anything else. Check: the decision states the rule, and each attack that held is written up for stage 2.
-2. **The unifier.** The rule in the code that both checkers share. Check: the program above is accepted by both, each attack is a test, in the crate [the soundness board](../../design/soundness/the-soundness-board.md) places one, and every verdict of `/std` is the one it was.
+1. **A solution has its variable's type.** Each equation carries the earlier equations its type reads, and a variable or a field read is solved only where none of them stands. Check: the program over `F` above is accepted by both checkers, its arm solving nothing of `m`, and every verdict of `/std` is the one it was.
+2. **The rule.** The step in the code both checkers share, with the lookup it reads. Check: the programs above are accepted by both checkers, and each attack is a test, in the crate [the soundness board](../../design/soundness/the-soundness-board.md) places one: a hidden field before a plain one read at its own slot, a literal against a side of another record, a variable reaching its own field through what is in force, a clash only where two values are apart, a field at a sort held to it, and two proofs of one proposition taken for one. One admitted at `False` is a ticket before anything else. Every verdict of `/std` is the one it was.
 
 ## Verification and retirement
 
-Each stage's check holds, and the arm's own rules are no weaker over a variable. The specification is retired with the decision stating what a record literal is solved by.
+Each stage's check holds, and the arm's own rules are no weaker over a variable. The specification is retired with [An arm is checked in a context specialized by index inversion](../../design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md) stating what a record literal is solved by and that a solution's value has its variable's type.
