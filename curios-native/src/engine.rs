@@ -231,7 +231,7 @@ fn host_func_type(engine: &Engine, function: &ForeignFunction) -> FuncType {
 }
 
 /// [`host_func_type`] over the wire types alone: what an import that takes `params` and answers `results` is typed as.
-fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]) -> FuncType {
+pub fn wire_func_type(engine: &Engine, params: &[WireType], results: &[WireType]) -> FuncType {
     // An option admits null, which is how `none` crosses.
     let array_ref = |wire_type: &WireType, array_type: &ArrayType| {
         ValType::Ref(RefType::new(

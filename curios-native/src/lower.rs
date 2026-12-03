@@ -1,20 +1,20 @@
 use {
-    super::{Element, ExitTrap, Guest, Returned, raised},
+    super::{CarrierOf, ExitTrap, Guest, Raw, Returned, Single, Within, raised},
     curios_abi::{
-        Encoded, Handle, HostOp, ReplyShape, StdioCodes, Termination, WireLeaf, WireReply,
-        WireType, WireValue,
+        BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, Held, HostOp, LongsCarrier,
+        ReplyShape, StdioCodes, Termination, WireOperand, WireReply, WireType, WireValue,
+        WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
-    wasmtime::{
-        AnyRef, ArrayRef, ArrayRefPre, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31,
-        Rooted, Val,
-    },
+    wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
 };
 
 #[cfg(test)]
 mod tests;
 
-/// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). Each impl produces the exact shape the generated code expects on that wire type (a scalar as its raw number, `Bytes` as an i8 array, `List` as an anyref-element array), so a host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
+/// Encoding one host-import result list into wasmtime `Val`s — the outbound half of the FFI boundary (`Lift` is the inbound half), and what a binding's closure answers with ([`Reply`]). A host function returns plain Rust values and the trampoline lands them in wasm-typed result slots.
+///
+/// One implementation writes a single value, one a list and one an option, each through what carries its wire type ([`Raw`], [`Within`]), beside those of `()` and the tuples.
 pub trait Lower {
     /// The wire types this encodes, in order: what a run holds a binding's results to against its row.
     fn shape() -> Vec<WireType>;
@@ -37,10 +37,10 @@ impl Lower for () {
     }
 }
 
-/// A handle lowers as the reference it is (`handle_ref`).
-impl Lower for Handle {
+/// A single value: its form made, and written as its carrier writes one.
+impl<T: Single> Lower for T {
     fn shape() -> Vec<WireType> {
-        vec![WireType::Handle]
+        vec![T::WIRE]
     }
 
     fn lower(
@@ -48,7 +48,66 @@ impl Lower for Handle {
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        results[0] = Val::AnyRef(Some(handle_ref(&mut *caller, self)?));
+        let form = self.form(caller)?;
+        results[0] = <CarrierOf<T> as Raw>::write(caller, form)?;
+
+        Ok(())
+    }
+}
+
+/// What carries a list of `T`.
+type ListOf<T> = <<T as WireOperand>::Wire as Held>::List;
+
+/// What carries an option of `T`.
+type OneOf<T> = <<T as WireOperand>::Wire as Held>::One;
+
+/// A list: each element's form made, joined into what carries the list, and written.
+impl<T: Single<Wire: Held<List: Raw>>> Lower for Vec<T>
+where
+    CarrierOf<T>: Within<ListOf<T>>,
+{
+    fn shape() -> Vec<WireType> {
+        vec![<Vec<T> as WireOperand>::WIRE]
+    }
+
+    fn lower(
+        self,
+        caller: &mut Caller<'_, Guest>,
+        results: &mut [Val],
+    ) -> Result<(), wasmtime::Error> {
+        let forms = self
+            .into_iter()
+            .map(|value| value.form(caller))
+            .collect::<Result<Vec<_>, _>>()?;
+        let whole = <CarrierOf<T> as Within<ListOf<T>>>::joined(caller, forms)?;
+        results[0] = <ListOf<T> as Raw>::write(caller, whole)?;
+
+        Ok(())
+    }
+}
+
+/// An option: null for `none`, which allocates nothing, and for `some` its one value's form joined into what carries the option, and written.
+impl<T: Single<Wire: Held<One: Raw>>> Lower for Option<T>
+where
+    CarrierOf<T>: Within<OneOf<T>>,
+{
+    fn shape() -> Vec<WireType> {
+        vec![<Option<T> as WireOperand>::WIRE]
+    }
+
+    fn lower(
+        self,
+        caller: &mut Caller<'_, Guest>,
+        results: &mut [Val],
+    ) -> Result<(), wasmtime::Error> {
+        let Some(value) = self else {
+            results[0] = Val::AnyRef(None);
+
+            return Ok(());
+        };
+        let form = value.form(caller)?;
+        let whole = <CarrierOf<T> as Within<OneOf<T>>>::joined(caller, vec![form])?;
+        results[0] = <OneOf<T> as Raw>::write(caller, whole)?;
 
         Ok(())
     }
@@ -79,71 +138,6 @@ pub fn handle_ref(
     Ok(AnyRef::from_i31(&mut store, I31::wrapping_u32(constant)))
 }
 
-/// An `Int` result, as the raw `i64` it is: the guest boxes it after the call, into the i31 or past it into the boxed magnitude, neither of which this side needs to know.
-impl Lower for i64 {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Int]
-    }
-
-    fn lower(self, _: &mut Caller<'_, Guest>, results: &mut [Val]) -> Result<(), wasmtime::Error> {
-        results[0] = Val::I64(self);
-
-        Ok(())
-    }
-}
-
-/// A `Nat` result, as the raw `i64` its bits fill: the guest reads them unsigned and boxes the number, so every `u64` crosses whole.
-impl Lower for u64 {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Nat]
-    }
-
-    fn lower(self, _: &mut Caller<'_, Guest>, results: &mut [Val]) -> Result<(), wasmtime::Error> {
-        results[0] = Val::I64(self.cast_signed());
-
-        Ok(())
-    }
-}
-
-/// A `Byte` result, as its word. The type holds it below 256, which is what makes the word a byte where the guest reads it unchecked.
-impl Lower for u8 {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Byte]
-    }
-
-    fn lower(self, _: &mut Caller<'_, Guest>, results: &mut [Val]) -> Result<(), wasmtime::Error> {
-        results[0] = Val::I32(i32::from(self));
-
-        Ok(())
-    }
-}
-
-/// A `Bool` result, as its word `0` or `1`.
-impl Lower for bool {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Bool]
-    }
-
-    fn lower(self, _: &mut Caller<'_, Guest>, results: &mut [Val]) -> Result<(), wasmtime::Error> {
-        results[0] = Val::I32(i32::from(self));
-
-        Ok(())
-    }
-}
-
-/// An `Flt` result, as the raw binary64 it is: the guest wraps it in the `Flt` struct after the call, whose shape is `curios-emit`'s and nothing here should have to know.
-impl Lower for f64 {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Flt]
-    }
-
-    fn lower(self, _: &mut Caller<'_, Guest>, results: &mut [Val]) -> Result<(), wasmtime::Error> {
-        results[0] = Val::F64(self.to_bits());
-
-        Ok(())
-    }
-}
-
 /// Tuples lower positionally: each component fills one result slot, and slicing re-aligns the single-value impls, which all write `results[0]`. Arities two through seven — past `file_stat`'s five results, the widest row, so an embedder's own record result has room.
 macro_rules! lower_tuple {
     ($($name:ident $value:ident $index:tt),+) => {
@@ -172,129 +166,6 @@ lower_tuple!(A a 0, B b 1, C c 2, D d 3);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5);
 lower_tuple!(A a 0, B b 1, C c 2, D d 3, E e 4, F f 5, G g 6);
-
-/// Lower `values` as a flat array made by `allocator`, the guest's `$longs` or `$words`.
-pub fn lower_scalars(
-    caller: &mut Caller<'_, Guest>,
-    allocator: &ArrayRefPre,
-    values: impl IntoIterator<Item = Val>,
-    results: &mut [Val],
-) -> Result<(), wasmtime::Error> {
-    let values = values.into_iter().collect::<Vec<_>>();
-
-    results[0] = Val::AnyRef(Some(
-        ArrayRef::new_fixed(&mut *caller, allocator, &values)?.to_anyref(),
-    ));
-
-    Ok(())
-}
-
-/// `List(Nat)`: each element's bits as an `i64`, which the guest reads unsigned.
-impl Lower for Vec<u64> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::List(WireLeaf::Nat)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let values = self.into_iter().map(|value| Val::I64(value.cast_signed()));
-
-        let arrays = caller.data().arrays();
-
-        lower_scalars(caller, &arrays.longs, values, results)
-    }
-}
-
-/// `List(Int)`: each element as the `i64` it is.
-impl Lower for Vec<i64> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::List(WireLeaf::Int)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let values = self.into_iter().map(Val::I64);
-
-        let arrays = caller.data().arrays();
-
-        lower_scalars(caller, &arrays.longs, values, results)
-    }
-}
-
-/// `List(Bool)`: each element as the word `0` or `1`.
-impl Lower for Vec<bool> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::List(WireLeaf::Bool)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let values = self.into_iter().map(|value| Val::I32(i32::from(value)));
-
-        let arrays = caller.data().arrays();
-
-        lower_scalars(caller, &arrays.words, values, results)
-    }
-}
-
-impl Lower for Box<[u8]> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Bytes]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let arrays = caller.data().arrays();
-
-        results[0] = Val::AnyRef(Some(
-            ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &self)?.to_anyref(),
-        ));
-
-        Ok(())
-    }
-}
-
-/// `List(Bytes)`: an array of `anyref` whose elements are `Bytes` (`i8` arrays), each copied whole as a single byte string is, so a list takes the host's memory by its strings and never by their bytes. The outer element type `(mut (ref null any))` matches the codegen's `$elems`, so the array's runtime type is the one downstream `ref.cast`s expect.
-impl Lower for Vec<Box<[u8]>> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::List(WireLeaf::Bytes)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let arrays = caller.data().arrays();
-
-        let elements = self
-            .into_iter()
-            .map(|bytes| {
-                Ok(Val::AnyRef(Some(
-                    ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &bytes)?.to_anyref(),
-                )))
-            })
-            .collect::<Result<Vec<_>, wasmtime::Error>>()?;
-
-        results[0] = Val::AnyRef(Some(
-            ArrayRef::new_fixed(&mut *caller, &arrays.elems, &elements)?.to_anyref(),
-        ));
-
-        Ok(())
-    }
-}
 
 /// What an answer's closure comes back with: values that cross, which is every [`Lower`]; a [`Termination`], for a row that does not return; or a reply of a host's row, which is either.
 pub trait Reply {
@@ -409,82 +280,24 @@ impl<R: WireReply> Reply for Replied<R> {
     }
 }
 
-/// `List(Handle)`: each handle as the reference it is.
-impl Lower for Vec<Handle> {
-    fn shape() -> Vec<WireType> {
-        vec![WireType::List(WireLeaf::Handle)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        let elements = self
-            .into_iter()
-            .map(|handle| Ok(Val::AnyRef(Some(handle_ref(&mut *caller, handle)?))))
-            .collect::<Result<Vec<_>, wasmtime::Error>>()?;
-        let arrays = caller.data().arrays();
-
-        results[0] = Val::AnyRef(Some(
-            ArrayRef::new_fixed(&mut *caller, &arrays.elems, &elements)?.to_anyref(),
-        ));
-
-        Ok(())
-    }
-}
-
-/// `Option(T)`: null for `none`, which allocates nothing, and for `some` its value where that is a reference, or the list of one its element's list would cross as where it is a scalar.
-impl<T: Element + Lower> Lower for Option<T>
-where
-    Vec<T>: Lower,
-{
-    fn shape() -> Vec<WireType> {
-        vec![WireType::Option(T::LEAF)]
-    }
-
-    fn lower(
-        self,
-        caller: &mut Caller<'_, Guest>,
-        results: &mut [Val],
-    ) -> Result<(), wasmtime::Error> {
-        match (self, T::LEAF) {
-            (None, _) => {
-                results[0] = Val::AnyRef(None);
-
-                Ok(())
-            }
-            (Some(value), WireLeaf::Bytes | WireLeaf::Handle) => value.lower(caller, results),
-            (Some(value), WireLeaf::Nat | WireLeaf::Int | WireLeaf::Bool) => {
-                vec![value].lower(caller, results)
-            }
-        }
-    }
-}
-
-/// Fill `replies` with a value of each of `results`, a reply nothing reads: a zero for a scalar, an empty payload for a reference, and null for a handle or an option, whose carriers admit it.
+/// Fill `replies` with a value of each of `results`, a reply nothing reads, read off each one's carrier: a zero for a number, null for a handle and for what admits null, and an empty array of its kind for any other reference.
 pub fn filled(
     caller: &mut Caller<'_, Guest>,
     results: &[WireType],
     replies: &mut [Val],
 ) -> Result<(), wasmtime::Error> {
     for (result, reply) in results.iter().zip(replies.iter_mut()) {
-        let reply = slice::from_mut(reply);
-
-        match result {
-            WireType::Nat | WireType::Int => reply[0] = Val::I64(0),
-            WireType::Bool | WireType::Byte => reply[0] = Val::I32(0),
-            WireType::Flt => reply[0] = Val::F64(0f64.to_bits()),
-            WireType::Bytes => Box::<[u8]>::default().lower(caller, reply)?,
-            WireType::Handle => reply[0] = Val::AnyRef(None),
-            WireType::List(WireLeaf::Nat) => Vec::<u64>::new().lower(caller, reply)?,
-            WireType::List(WireLeaf::Int) => Vec::<i64>::new().lower(caller, reply)?,
-            WireType::List(WireLeaf::Bool) => Vec::<bool>::new().lower(caller, reply)?,
-            WireType::List(WireLeaf::Bytes | WireLeaf::Handle) => {
-                Vec::<Box<[u8]>>::new().lower(caller, reply)?
-            }
-            WireType::Option(_) => reply[0] = Val::AnyRef(None),
-        }
+        *reply = match result.carrier() {
+            Carrier::I64 => Val::I64(0),
+            Carrier::I32 => Val::I32(0),
+            Carrier::F64 => Val::F64(0f64.to_bits()),
+            Carrier::Any => Val::AnyRef(None),
+            _ if result.admits_null() => Val::AnyRef(None),
+            Carrier::Bytes => BytesCarrier::write(caller, Box::default())?,
+            Carrier::Longs => LongsCarrier::write(caller, Vec::new())?,
+            Carrier::Words => WordsCarrier::write(caller, Vec::new())?,
+            Carrier::Elems => ElemsCarrier::write(caller, Vec::new())?,
+        };
     }
 
     Ok(())
