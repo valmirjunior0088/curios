@@ -60,11 +60,13 @@ The parser combinator DSL behind both the `.crs` surface grammar (`curios-surfac
 
 **Rejected.** Tables of the thread, cleared and taken by each entry point, which left one parse's comments for the next where an entry point cleared nothing or failed before it took them. A parameter of the state's type for a grammar's own tables, as [winnow's `Stateful`](https://docs.rs/winnow/0.6.4/winnow/stream/struct.Stateful.html) and [chumsky's `InputRef`](https://docs.rs/chumsky/0.13.0/chumsky/input/struct.InputRef.html) hand them: every line naming the state would name it, the WebAssembly reader's, which keeps nothing, among them. A run the caller makes and lends to `run_parser`, through which one run could serve two parses.
 
-### Memoization is packrat, keyed by nonterminal and offset
+### Memoization is packrat, keyed by the parser's own function and offset
 
-**Decision.** `memoize(key, parser)` caches one nonterminal's result per start offset in its run's memo ([A run owns what a parse remembers](#a-run-owns-what-a-parse-remembers)).
+**Decision.** `memoize(parser)` caches one nonterminal's result per start offset in its run's memo ([A run owns what a parse remembers](#a-run-owns-what-a-parse-remembers)), keyed by the parser's own type: a named function, whose type is its own and fixes its result. A parser of any size but zero is refused as the code is built.
 
-**Rationale.** The term grammar probes one position through several overlapping alternatives — a `(` is tried as a dependent function type, a non-dependent one, a lambda, then parentheses — so without memoization the grammar is exponential. Straight packrat is sound because the memoized parsers are pure functions of the offset, with no symbol table that could make one input parse differently.
+**Rationale.** The term grammar probes one position through several overlapping alternatives — a `(` is tried as a dependent function type, a non-dependent one, a lambda, then parentheses — so without memoization the grammar is exponential. Straight packrat is sound because the memoized parsers are pure functions of the offset, with no symbol table that could make one input parse differently. A key the function is gives each parser its own entries with nothing chosen by hand: two parsers of one result are two, so are one parser's instances over two dialects, and a result is never read at another type. A function pointer's type names no one function, and a closure that holds a value may answer otherwise for each value, so a parser that is not a function is the one that does not compile.
+
+**Rejected.** A number chosen for each nonterminal, which two parsers of one result could share and answer for each other silently. The result's type and a number, a type named for each nonterminal, or a variant of an enum, any of which a mistake could give two parsers of one result.
 
 ### A repetition can recover past a committed failure
 

@@ -1,12 +1,12 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, MEMO_ATOMIC_TERM, MEMO_TERM, Read, members,
-        parse_caller_sort, parse_decorated_binder, parse_func, parse_func_pattern_param,
-        parse_func_type, parse_intrinsic, parse_keyword, parse_keyword_at, parse_let_binder,
-        parse_literal, parse_mark, parse_match, parse_name, parse_numbered_binder, parse_parens,
-        parse_pattern, parse_premise, parse_prop, parse_qualified_name, parse_struct_lit,
-        parse_terminator, parse_tuple, parse_tuple_type, parse_type, parse_unreadable_binder,
-        parse_usize_raw, parse_written_word_raw, refused,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, parse_caller_sort,
+        parse_decorated_binder, parse_func, parse_func_pattern_param, parse_func_type,
+        parse_intrinsic, parse_keyword, parse_keyword_at, parse_let_binder, parse_literal,
+        parse_mark, parse_match, parse_name, parse_numbered_binder, parse_parens, parse_pattern,
+        parse_premise, parse_prop, parse_qualified_name, parse_struct_lit, parse_terminator,
+        parse_tuple, parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
+        parse_written_word_raw, refused,
     },
     crate::{
         Apply, Argument, Binder, Dialect, Field, FuncSugarParam, Infix, Label, Let, LetBinding,
@@ -367,7 +367,7 @@ pub fn parse_goal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>>
 
 pub fn parse_atomic_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // With room to recurse: every nesting of the grammar re-enters one of its memoized nonterminals.
-    recurse(|| memoize(MEMO_ATOMIC_TERM, parse_atomic_term_inner).parse(state))
+    recurse(|| memoize(parse_atomic_term_inner::<D>).parse(state))
 }
 
 pub fn parse_atomic_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
@@ -606,8 +606,9 @@ fn refuse_juxtaposed_term<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
+// Only the nonterminals that overlapping alternatives re-probe at the same offset are memoized — this one, `parse_atomic_term`, `parse_pattern` and `parse_match_pattern` — and that is enough to keep parsing linear. The two patterns qualify because each has its own `(...)`-grouping alternative and is re-probed by every caller that speculatively tries a lambda/match-arm shape (`parse_func`'s parameter list, `parse_ctor_match_pattern`'s argument list, …) — without them, a run of nested parens is exponential: each candidate caller re-walks the whole remaining nesting fresh.
 pub fn parse_term<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    recurse(|| memoize(MEMO_TERM, term()).parse(state))
+    recurse(|| memoize(parse_term_inner::<D>).parse(state))
 }
 
 /// A body: a `let` chain, or a term. What a function's, a lambda's, an arm's, a test's and a top-level value's definition closes with, a program's final term and a chain's own tail; every other position reads a term, which in a program opens with no `let`, so a value is never a chain and a value that sequences is a function.
@@ -639,25 +640,23 @@ fn refuse_chain<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
 }
 
 /// A term, with the probe for a second one on its line.
-fn term<'a, D: Grammar>() -> impl Parser<'a, Term<D>> {
-    move |state: ParserState<'a>| {
-        with_span(
-            refuse_declaration_head.and_keep(
-                // At end of input there is no character for [`refuse_non_term`] to consume, so every alternative below declines at the same offset and the tie-break reports the first of them. This stands ahead of them so that tie names the input instead.
-                look_ahead(take_eof)
-                    .and_keep(fail(&["obtained: the end of the file", "expected: a term"]))
-                    .or(match D::CHAINS_ANYWHERE {
-                        true => parse_let.boxed(),
-                        false => refuse_chain.boxed(),
-                    })
-                    .or(parse_func_type)
-                    .or(parse_func)
-                    .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
-                    .or(refuse_non_term),
-            ),
-        )
-        .parse(state)
-    }
+fn parse_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
+    with_span(
+        refuse_declaration_head.and_keep(
+            // At end of input there is no character for [`refuse_non_term`] to consume, so every alternative below declines at the same offset and the tie-break reports the first of them. This stands ahead of them so that tie names the input instead.
+            look_ahead(take_eof)
+                .and_keep(fail(&["obtained: the end of the file", "expected: a term"]))
+                .or(match D::CHAINS_ANYWHERE {
+                    true => parse_let.boxed(),
+                    false => refuse_chain.boxed(),
+                })
+                .or(parse_func_type)
+                .or(parse_func)
+                .or(parse_infix_expr(0).and_drop(refuse_juxtaposed_term))
+                .or(refuse_non_term),
+        ),
+    )
+    .parse(state)
 }
 
 /// A function's stated result, or a function type's: a term short of a lambda, since the `=>` past a result begins the function's body, so `-> (T) => …` reads its result as the type `(T)` and not as a lambda over `T`.

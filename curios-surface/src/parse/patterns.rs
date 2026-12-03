@@ -1,11 +1,11 @@
 use {
     super::{
-        BINDER_FOLLOWS_IMPLICIT, Grammar, IMPLICIT_MEMBER_IS_NAMED, MEMO_MATCH_PATTERN,
-        MEMO_PATTERN, PARAMETER_IS_A_PATTERN, PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led,
-        member_ends, members, parse_binder_label, parse_block_str, parse_keyword, parse_label,
-        parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
-        parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
-        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, unbindable,
+        BINDER_FOLLOWS_IMPLICIT, Grammar, IMPLICIT_MEMBER_IS_NAMED, PARAMETER_IS_A_PATTERN,
+        PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led, member_ends, members,
+        parse_binder_label, parse_block_str, parse_keyword, parse_label, parse_line_str,
+        parse_literal, parse_mark, parse_name, parse_named_premise, parse_nat_digits, parse_number,
+        parse_place, parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
+        parse_written_word, refused, require_space, unbindable,
     },
     crate::{
         Binder, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
@@ -231,7 +231,7 @@ pub fn parse_let_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pa
 
 // A binder pattern at `let`, lambda-parameter, and function-definition-sugar-parameter position (see `Pattern`): a plain name, a tuple pattern, a struct pattern, or a parenthesized pattern (pure grouping, mirroring `parse_parens`). Struct and tuple forms are tried before the bare-name case — not after, as a plain identifier prefix (e.g. `Point` in `Point { z, w = ww }`) would otherwise be consumed by the binder case before the disambiguating `{`/`,`/`=` is ever seen, exactly like `parse_struct_lit` is tried before a bare name at the term level.
 pub fn parse_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
-    recurse(|| memoize(MEMO_PATTERN, parse_pattern_inner::<D>).parse(state))
+    recurse(|| memoize(parse_pattern_inner::<D>).parse(state))
 }
 
 fn parse_pattern_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
@@ -588,7 +588,7 @@ pub fn parse_bytes_match_pattern<'a, D: Grammar>(
 
 // A match-arm pattern: a plain binder, an inductive constructor applied to (possibly nested) sub-patterns, a tuple pattern, a struct pattern, a literal leaf — a `Bool`, a character, a string or a numeral — a successor, or a `List`/`Bytes` run — see `MatchPattern`. Struct and constructor forms are tried before the bare-name case for the same reason `parse_pattern` tries `Struct`/`Tuple` first: a plain identifier prefix (`Point` in `Point { z, w = ww }`, `some` in `some(x)`) would otherwise be consumed by the binder case before the disambiguating `{`/`(` is ever seen. The literal leaves are tried before `Tuple` (none of their prefixes — `[`, `0x[`, a sign, a digit, `true`/`false` — overlap `Tuple`'s `(`) and, for the successor leaf (`parse_nat_succ_match_pattern`) specifically, before `Binder` (see its own doc comment). A run owns what follows its bracket. A qualified head is refused ahead of all of them, for the reason `parse_qualified_match_pattern` states.
 pub fn parse_match_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, MatchPattern<D>> {
-    recurse(|| memoize(MEMO_MATCH_PATTERN, parse_match_pattern_inner::<D>).parse(state))
+    recurse(|| memoize(parse_match_pattern_inner::<D>).parse(state))
 }
 
 fn parse_match_pattern_inner<'a, D: Grammar>(
