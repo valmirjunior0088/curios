@@ -145,6 +145,11 @@ impl<'s> Context<'s> {
         self.underway.attempt.solutions.rec_slot_name(id)
     }
 
+    /// [`Solutions::filled_rec_slots_of`](super::Solutions::filled_rec_slots_of).
+    pub(crate) fn filled_rec_slots_of(&self, members: &[&Free]) -> Vec<(MetavarId, Free)> {
+        self.underway.attempt.solutions.filled_rec_slots_of(members)
+    }
+
     pub(crate) fn is_rec_slot(&self, id: MetavarId) -> bool {
         self.underway.attempt.solutions.is_rec_slot(id)
     }

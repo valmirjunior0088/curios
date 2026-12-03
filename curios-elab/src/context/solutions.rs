@@ -486,6 +486,15 @@ impl Solutions {
         self.is_rec_slot(id) && !self.released.contains(&id)
     }
 
+    /// Each *filled* recursive slot standing for one of `members`, with the member it stands for ([`Solutions::rec_slot_name`]).
+    pub fn filled_rec_slots_of(&self, members: &[&Free]) -> Vec<(MetavarId, Free)> {
+        self.rec_slot_names
+            .iter()
+            .filter(|(id, name)| members.contains(name) && self.solution(**id).is_some())
+            .map(|(id, name)| (*id, *name))
+            .collect()
+    }
+
     /// The member name a *filled* recursive slot stands for, which is what substitution must put in its place.
     ///
     /// Only once filled. While a slot is unsolved it is deliberately a blocking dependency — `elaborate_rec` records that a dependency on a later member parks on the unsolved slot — and spelling it as a name would let a conversion commit where it must still wait. Nothing is lost by waiting: the cycle needs substitution to expand a slot into a body, so refusing to do that at all is enough however early the slot leaked.

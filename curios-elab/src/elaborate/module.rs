@@ -1075,9 +1075,9 @@ impl Outside<'_> {
         ))
     }
 
-    /// `value`, a term stored outside the declaration, [`stamped`](Self::stamped) and naming each member by its declaration where the declaration's own terms name it by its local: a registry entry, a solution, a settled term, each read once the declaration has closed over its members.
+    /// `value`, a term stored outside the declaration, [`stamped`](Self::stamped) and naming each member by its declaration where the declaration's own terms name it by its local, or by its filled slot: a registry entry, a solution, a settled term, each read once the declaration has closed over its members.
     ///
-    /// An occurrence keeps its place, which a report about the member reads; a local in a metavariable's spine, which holds none, is reached by closing over the locals and opening at the declarations, as no rewrite of occurrences reaches a spine.
+    /// A member's local is defined as its slot while the bodies are checked, so a term read by value there, a `let`'s binding as the obligations read it or a block's type, holds the slot where the member's local stood ([`Context::by_value`]); the zonk would spell it as the local once the declaration has closed over it, which nothing reads as the declaration then. An occurrence keeps its place, which a report about the member reads; a local in a metavariable's spine, which holds none, is reached by closing over the locals and opening at the declarations, as no rewrite of occurrences reaches a spine.
     fn stored<B: Bound>(&self, context: &Context, value: &B) -> Result<B, Error> {
         let members = self
             .locals
@@ -1085,24 +1085,41 @@ impl Outside<'_> {
             .zip(self.declared)
             .map(|(local, declared)| (**local, (*declared).clone()))
             .collect::<Vec<_>>();
+        let slots = context
+            .filled_rec_slots_of(self.locals)
+            .into_iter()
+            .filter_map(|(slot, local)| {
+                let (_, declared) = members.iter().find(|(member, _)| *member == local)?;
+                Some((slot, declared.clone()))
+            })
+            .collect::<Vec<_>>();
         let names = Names::new(self.locals.iter().map(|local| **local));
         let occurrences = self
             .stamped(context, value)?
             .traverse(&mut Visit::rewriting_shared(
                 |_, _| None,
                 Box::new(move |_, term| {
-                    if let Subterm::Var(var) = &**term
-                        && let Some(local) = var.as_free()
-                        && let Some((_, declared)) =
-                            members.iter().find(|(member, _)| member == local)
-                    {
+                    let declared = match &**term {
+                        Subterm::Var(var) => var.as_free().and_then(|local| {
+                            let (_, declared) =
+                                members.iter().find(|(member, _)| member == local)?;
+                            Some(declared)
+                        }),
+                        Subterm::Metavar(metavar) => {
+                            let (_, declared) =
+                                slots.iter().find(|(slot, _)| *slot == metavar.id)?;
+                            Some(declared)
+                        }
+                        _ => None,
+                    };
+                    if let Some(declared) = declared {
                         return Some(match term.extent() {
                             Some(extent) => declared.clone().with_extent(extent),
                             None => declared.clone(),
                         });
                     }
 
-                    match term.mentions_any(&names) {
+                    match term.mentions_any(&names) || (!slots.is_empty() && term.has_metavar()) {
                         true => None,
                         false => Some(term.clone()),
                     }

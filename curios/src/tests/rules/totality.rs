@@ -210,6 +210,46 @@ fn a_position_reaches_the_local_group_a_bindings_value_applies() {
     }
 }
 
+// A type naming a `let`'s binding reaches the declaration being judged where the binding's value applies it, as a type writing the call does (`a_type_holding_a_loop_it_writes_is_refused`): the value was read by value while the declaration's body was checked, where its own name stood for its group's slot, and is read as the declaration once the declaration has closed. The control calls the predecessor, so `f` descends.
+#[test]
+fn a_type_reaches_its_own_declaration_through_a_bindings_value() {
+    for binding in [
+        "let b = f(m);\n            let T : Type = match b | true => Nat | false => Bool end;",
+        "let h = (k : Nat) => f(m);\n            let T : Type = match h(0) | true => Nat | false => Bool end;",
+    ] {
+        control(
+            &fill!(
+                r#"
+        use /std/{Nat, Bool, print}
+        let f(n : Nat) -> Bool =>
+            match n
+            | 0 => true
+            | m + 1 =>
+            ${binding}
+            true
+            end;
+        print(Bool/to_str(f(1)))
+        "#,
+                binding = binding
+            ),
+            b"true",
+        )
+        .refused(&[("f(m)", "f(n)")])
+        .by_elaborator_in("/f", |error| {
+            matches!(
+                error,
+                curios_elab::Error::PartialInErasedPosition {
+                    offender: Some(_),
+                    ..
+                }
+            )
+        })
+        .by_certifier_in("/f", |error| {
+            matches!(error, curios_cert::Error::NotTotal { .. })
+        });
+    }
+}
+
 // Saturating subtraction is not a descent: `n - 1` is `0` at `0`, so `bogus(0)` calls itself for ever. The declared result is a proposition, which obliges the group to descend, and an engine crediting `n - 1` as strictly smaller would certify a recursion that does not terminate, and `False` follows, erasure deleting the proof. The elaborator refuses through the reach obligation and the certifier through its own local gate: two rules, two crates, one program. The control subtracts in the arm that rules zero out, where `n - 1` is below `n`.
 #[test]
 fn saturating_subtraction_is_not_descent() {
