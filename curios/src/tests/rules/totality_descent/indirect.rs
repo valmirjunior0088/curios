@@ -1,4 +1,4 @@
-//! A descent through what stands between a call and its argument: a function a parameter binds, a callback and where its callee applies it, a lambda's binder, a let, a convoy, the library's recursion on a bound, and a member named only in its goal.
+//! A descent through what stands between a call and its argument: a function a parameter binds, a callback and where its callee applies it, a lambda's binder, a let, an expression an arm scrutinizes, a convoy, the library's recursion on a bound, and a member named only in its goal.
 
 use {
     crate::{test_support::*, tests::rules::test_support::*},
@@ -437,4 +437,63 @@ fn a_let_over_a_variable_an_inversion_solves_is_graded_as_the_variable() {
     .by_certifier_in("/Bound", |error| {
         matches!(error, curios_cert::Error::NotTotal { .. })
     });
+}
+
+// An arm's binders stand below the value of an expression it scrutinizes, read where the match stands, before the arm assumes its case: a redex of the identity, a call of an identity declared at the top level or bound by a `let`, and one over a family of the program's own each reduce to the parameter, so the predecessor or payload the arm opens is below it. `curios_cert`'s `recheck::recursion_tests` puts the redex to the certifier under this name. Each refusal hands the parameter itself back.
+#[test]
+fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
+    let program = control(
+        r#"
+        use /std/{Nat, Bool}
+
+        induct U: Type
+        | z()
+        | s(p: U)
+        end
+
+        let same(n : Nat) -> Nat => n;
+
+        let same_u(u : U) -> U => u;
+
+        let redex(n : Nat) -> Bool => match ((x : Nat) => x)(n) | 0 => false | k + 1 => redex(k) end;
+
+        let Redex(n : Nat) -> /std/Bool/True =>
+            match redex(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        let through(n : Nat) -> Bool => match same(n) | 0 => false | k + 1 => through(k) end;
+
+        let Through(n : Nat) -> /std/Bool/True =>
+            match through(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        let bound(n : Nat) -> Bool =>
+            let here = (x : Nat) => x;
+            match here(n) | 0 => false | k + 1 => bound(k) end;
+
+        let Bound(n : Nat) -> /std/Bool/True =>
+            match bound(n) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        let nominal(u : U) -> Bool => match same_u(u) | z() => false | s(p) => nominal(p) end;
+
+        let Nominal(u : U) -> /std/Bool/True =>
+            match nominal(u) | true => /std/Bool/True/qed() | false => /std/Bool/True/qed() end;
+
+        /std/print("ok")
+        "#,
+        b"ok",
+    );
+    for (edit, at) in [
+        (("redex(k)", "redex(n)"), "/Redex"),
+        (("through(k)", "through(n)"), "/Through"),
+        (("bound(k)", "bound(n)"), "/Bound"),
+        (("nominal(p)", "nominal(u)"), "/Nominal"),
+    ] {
+        program
+            .refused(&[edit])
+            .by_elaborator_in(at, |error| {
+                matches!(error, curios_elab::Error::PartialInErasedPosition { .. })
+            })
+            .by_certifier_in(at, |error| {
+                matches!(error, curios_cert::Error::NotTotal { .. })
+            });
+    }
 }

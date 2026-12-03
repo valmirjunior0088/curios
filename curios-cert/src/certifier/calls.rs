@@ -868,6 +868,8 @@ impl Certifier<'_> {
     /// What an arm that scrutinizes `scrutinee` at `value`, opening `binders`, establishes, within its bracket: the scrutinee, where it is a binder, stands for `value`, the arm's own spelling of the case, and where it is an expression, each of `binders` stands below the expression's value ([`SizeContext::enter_below`]).
     ///
     /// Nothing the arm's index inversion solved enters the size order, for the reason [`refined_by_arm`] states; what it solves still specializes the arm for typing, which `bind_solutions` binds.
+    ///
+    /// Read before the arm assumes its case equation, and it must be, as [`Certifier::assume_guard`] is: that equation makes an expression `scrutinee` reduce to `value` itself, and the case's binders, read below their own case, stand below nothing a call is made at.
     pub(super) fn assume_arm(
         &mut self,
         scrutinee: &Term,

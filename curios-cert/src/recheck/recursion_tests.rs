@@ -1156,3 +1156,53 @@ fn a_group_written_in_a_term_the_grader_reads_is_not_read() {
         Some(Totality::Unfounded)
     );
 }
+
+/// `redex` matches on the identity applied to its parameter and calls itself in the successor's arm by `CALL`.
+const A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO: &str = r#"
+#{node = Rec}
+let /redex : (n: #NatType) ->
+    #{node = InductType}
+    /std/Bool/True() =
+    (n: #NatType) =>
+        #{
+            goal =
+                #{node = InductType}
+                /std/Bool/True()}
+        match ((x: #NatType) => x)(n)
+        | 0 =>
+            #{node = Variant}
+            /std/Bool/True/qed()
+        | k + 1 =>
+            ${CALL}
+        end;
+/std/Bool/False
+"#;
+
+// The scrutinee is read where the match stands, before the arm assumes its case, so it reduces to `n` and the predecessor the case opens is below the parameter: `redex` descends. Read under the case, it would be the case itself, and the predecessor below nothing the call was made at. The refusal hands the parameter itself back. `curios`'s `tests::rules::totality_descent` puts the program to the elaborator under this name.
+#[test]
+fn a_call_below_what_an_expression_scrutinee_reduces_to_descends() {
+    let verdicts = |call: &str| {
+        core_text_refusals(&fill!(
+            "${PROPOSITIONS}\n${MODULE}",
+            PROPOSITIONS,
+            MODULE = fill!(
+                A_CALL_BELOW_WHAT_AN_EXPRESSION_SCRUTINEE_REDUCES_TO,
+                CALL = call
+            )
+        ))
+    };
+
+    let descending = verdicts("/redex(k)");
+    assert!(
+        !refuses(&descending, Some("redex"), |_| true),
+        "{descending:?}"
+    );
+    let refused = verdicts("/redex(n)");
+    assert!(
+        refuses(&refused, Some("redex"), |error| matches!(
+            error,
+            Error::NotDescending { .. }
+        )),
+        "{refused:?}"
+    );
+}

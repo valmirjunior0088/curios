@@ -662,10 +662,10 @@ fn check_cases(
         let checked = certifier.arm_typed(sized, &value, |certifier| {
             certifier.tried(|certifier| {
                 certifier.assume_guard(sized, &value)?;
+                certifier.assume_arm(sized, &value, &[])?;
                 let mut solutions = Vec::new();
                 assumed =
                     eliminate::assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
-                certifier.assume_arm(sized, &value, &[])?;
                 eliminate::bind_solutions(certifier, &solutions)?;
 
                 check(certifier, body, &expected)
@@ -825,6 +825,7 @@ fn check_free_monoid(
             let mut assumed = Vec::new();
             let checked = certifier.arm_typed(sized, &size_value, |certifier| {
                 certifier.tried(|certifier| {
+                    certifier.assume_arm(sized, &size_value, &names)?;
                     let mut solutions = Vec::new();
                     assumed = eliminate::assume_case_value(
                         certifier,
@@ -832,7 +833,6 @@ fn check_free_monoid(
                         &cons_value,
                         &mut solutions,
                     )?;
-                    certifier.assume_arm(sized, &size_value, &names)?;
                     eliminate::bind_solutions(certifier, &solutions)?;
 
                     check(certifier, body, &expected)
