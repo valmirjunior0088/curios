@@ -899,14 +899,11 @@ impl<D: Layout> TreePrinter<D> {
         let mut lists = vec![(arguments, None)];
         let mut starts = Vec::new();
         let mut current = head;
-        while matches!(current.as_subterm(), Subterm::Apply(_)) {
+        while let Subterm::Apply(Apply { head, arguments }) = current.as_subterm() {
             let span = current.span().map(|span| (span.start, span.end));
-            let Subterm::Apply(Apply { head, arguments }) = current.into_subterm() else {
-                unreachable!("matched as an application")
-            };
             starts.extend(span.map(|(start, _)| start));
-            lists.push((arguments, span.map(|(_, end)| end)));
-            current = head;
+            lists.push((arguments.clone(), span.map(|(_, end)| end)));
+            current = head.clone();
         }
         lists.reverse();
         let marked = |end: Option<usize>| end.map_or_else(|| flat([]), reached);

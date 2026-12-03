@@ -1155,24 +1155,14 @@ pub enum LiteralEntry<T = Term> {
 }
 
 /// An operand [`intrinsic_form`] looks into: a literal splices an operand in, and a numeral reads its tail as zero, only where that operand is an intrinsic node itself. A Core term answers it, and so does the surface term `/sys`'s own declarations are built over, which is what lets one table write both.
-pub trait IntrinsicOperand: Sized {
+pub trait IntrinsicOperand: Sized + Clone {
     /// The node this operand is, where it is one.
     fn as_intrinsic(&self) -> Option<&Intrinsic<Self>>;
-
-    /// The node this operand is, taken out of it, where it is one.
-    fn into_intrinsic(self) -> Option<Intrinsic<Self>>;
 }
 
 impl IntrinsicOperand for Term {
     fn as_intrinsic(&self) -> Option<&Intrinsic> {
         match &**self {
-            Subterm::Intrinsic(node) => Some(node),
-            _ => None,
-        }
-    }
-
-    fn into_intrinsic(self) -> Option<Intrinsic> {
-        match Term::unwrap_or_clone(self) {
             Subterm::Intrinsic(node) => Some(node),
             _ => None,
         }
@@ -1196,25 +1186,15 @@ fn list_entries<T: IntrinsicOperand>(
 ) {
     for operand in operands {
         match operand.as_intrinsic() {
-            Some(Intrinsic::List { .. }) => {
-                let Some(Intrinsic::List { items, .. }) = operand.into_intrinsic() else {
-                    unreachable!()
-                };
-                entries.extend(items.into_iter().map(LiteralEntry::Item));
+            Some(Intrinsic::List { items, .. }) => {
+                entries.extend(items.iter().cloned().map(LiteralEntry::Item));
             }
-            Some(Intrinsic::ListConcat { .. }) if !grouped => {
-                let Some(Intrinsic::ListConcat { operands, .. }) = operand.into_intrinsic() else {
-                    unreachable!()
-                };
-                list_entries(operands, grouped, entries);
+            Some(Intrinsic::ListConcat { operands, .. }) if !grouped => {
+                list_entries(operands.clone(), grouped, entries);
             }
-            Some(Intrinsic::ListAppend { .. }) if !grouped => {
-                let Some(Intrinsic::ListAppend { list, item, .. }) = operand.into_intrinsic()
-                else {
-                    unreachable!()
-                };
-                list_entries(vec![list], grouped, entries);
-                entries.push(LiteralEntry::Item(item));
+            Some(Intrinsic::ListAppend { list, item, .. }) if !grouped => {
+                list_entries(vec![list.clone()], grouped, entries);
+                entries.push(LiteralEntry::Item(item.clone()));
             }
             _ => entries.push(LiteralEntry::Spread(operand)),
         }
@@ -1232,19 +1212,12 @@ fn packed_entries<T: IntrinsicOperand>(
             Some(Intrinsic::Bytes(packed)) => {
                 entries.extend(packed_atoms(packed));
             }
-            Some(Intrinsic::BytesConcat { .. }) if !grouped => {
-                let Some(Intrinsic::BytesConcat { operands, .. }) = operand.into_intrinsic() else {
-                    unreachable!()
-                };
-                packed_entries(operands, grouped, entries);
+            Some(Intrinsic::BytesConcat { operands, .. }) if !grouped => {
+                packed_entries(operands.clone(), grouped, entries);
             }
-            Some(Intrinsic::BytesAppend { .. }) if !grouped => {
-                let Some(Intrinsic::BytesAppend { bytes, element, .. }) = operand.into_intrinsic()
-                else {
-                    unreachable!()
-                };
-                packed_entries(vec![bytes], grouped, entries);
-                entries.push(LiteralEntry::Item(element));
+            Some(Intrinsic::BytesAppend { bytes, element, .. }) if !grouped => {
+                packed_entries(vec![bytes.clone()], grouped, entries);
+                entries.push(LiteralEntry::Item(element.clone()));
             }
             _ => entries.push(LiteralEntry::Spread(operand)),
         }
@@ -1664,20 +1637,19 @@ pub fn intrinsic_form<T: IntrinsicOperand>(
             eight_bytes,
         } => bounded("Flt/of_le_bytes", vec![], vec![i], eight_bytes),
         // `%` at `Int` is the widening of Euclid's remainder, a natural, and is written as the operator where the remainder's proof is left to elaboration: where its reader must write the proof, the widening is a call over the remainder's.
-        Intrinsic::NatToInt(i) if matches!(i.as_intrinsic(), Some(Intrinsic::IntRem { non_zero, .. }) if !states(non_zero)) =>
-        {
-            let Some(Intrinsic::IntRem {
-                dividend, divisor, ..
-            }) = i.into_intrinsic()
-            else {
-                unreachable!()
-            };
-            IntrinsicForm::Infix(operator("%"), dividend, divisor)
-        }
-        Intrinsic::NatToInt(i) => IntrinsicForm::Call {
-            path: "Nat/to_int".into(),
-            implicits: vec![],
-            explicits: vec![i],
+        Intrinsic::NatToInt(i) => match i.as_intrinsic() {
+            Some(Intrinsic::IntRem {
+                dividend,
+                divisor,
+                non_zero,
+            }) if !states(non_zero) => {
+                IntrinsicForm::Infix(operator("%"), dividend.clone(), divisor.clone())
+            }
+            _ => IntrinsicForm::Call {
+                path: "Nat/to_int".into(),
+                implicits: vec![],
+                explicits: vec![i],
+            },
         },
         Intrinsic::IntAbs(i) => IntrinsicForm::Call {
             path: "Int/abs".into(),

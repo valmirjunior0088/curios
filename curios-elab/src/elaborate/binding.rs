@@ -225,13 +225,7 @@ pub fn elaborate_rec(context: &mut Context, rec: &Rec, mode: Mode) -> Result<(Te
             .map(|((label, type_), body)| (label, type_, body))
             .collect::<Vec<_>>();
 
-        let group = match Term::unwrap_or_clone(Term::rec(
-            triples.clone(),
-            Term::tuple(Vec::<Term>::new()),
-        )) {
-            Subterm::Rec(rec) => rec.into_parts().0,
-            _ => unreachable!("let constructs a recursive block"),
-        };
+        let group = RecGroup::closing(triples.clone());
         // A member is read in the tail as the group's bodies read it, as the certifier reads it (`curios-cert`'s `infer`, its `Rec` arm): one known to terminate as its selection out of the members known to terminate, which of a group that descends is its projection out of the group, and one withheld as nothing, as an item's member filed `Unfounded` is past its item. Read as its projection, a member withheld unfolds a loop wherever the tail reduces a call of it, or of a member known that calls it. The withheld are defined first, since a selection names them and is read by value where it is defined.
         for (index, (label, type_)) in labels.iter().zip(&types_elaborated).enumerate() {
             context.reassume(label, type_);

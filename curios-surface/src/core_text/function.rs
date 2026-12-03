@@ -109,7 +109,9 @@ pub fn function_type_read(
     let (read, output) =
         telescope_read(&entries, reader, &mut |reader, _| core_read(output, reader))?;
 
-    Ok(proving(Term::func_type_marked(read, output), &entries))
+    let telescope = proving_telescope(Telescope::build_marked(read, output), &entries);
+
+    Ok(Term::from(Subterm::FuncType(FuncType { telescope })))
 }
 
 /// A function: each parameter under its mark and by its word, over its domain, then its body.
@@ -140,7 +142,9 @@ pub fn function_read(
         .collect::<Result<Vec<_>, _>>()?;
     let (read, body) = telescope_read(&entries, reader, &mut |reader, _| core_read(body, reader))?;
 
-    Ok(proving(Term::func_marked(read, body), &entries))
+    let telescope = proving_telescope(Telescope::build_marked(read, body), &entries);
+
+    Ok(Term::from(Subterm::Func(Func { telescope })))
 }
 
 /// A parameter written as a function type's is, as the telescope entry it reads as: its mark, its binder's label by its word or `_`, and its type.
@@ -171,22 +175,6 @@ pub fn proving_telescope<B: Bound>(
     match entries_proofs(entries) {
         Some(proofs) => telescope.with_proofs(&proofs),
         None => telescope,
-    }
-}
-
-/// `term`, a function or a function type read over `entries`, its binders stating whether each binds a proof where an entry's decorator states one does.
-fn proving(term: Term, entries: &[TelescopeEntry<'_>]) -> Term {
-    let Some(proofs) = entries_proofs(entries) else {
-        return term;
-    };
-    match Term::unwrap_or_clone(term) {
-        Subterm::Func(Func { telescope }) => Term::from(Subterm::Func(Func {
-            telescope: telescope.with_proofs(&proofs),
-        })),
-        Subterm::FuncType(FuncType { telescope }) => Term::from(Subterm::FuncType(FuncType {
-            telescope: telescope.with_proofs(&proofs),
-        })),
-        _ => unreachable!("a function or a function type was read"),
     }
 }
 

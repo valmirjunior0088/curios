@@ -37,11 +37,4 @@ impl<D: Dialect> IntrinsicOperand for Term<D> {
             _ => None,
         }
     }
-
-    fn into_intrinsic(self) -> Option<Intrinsic<D>> {
-        match self.into_subterm() {
-            Subterm::Intrinsic(node) => Some(node),
-            _ => None,
-        }
-    }
 }

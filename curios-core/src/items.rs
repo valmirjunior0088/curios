@@ -425,7 +425,12 @@ impl Items {
 
     /// These items as a version to change, sharing every item with them: their own places where they are a version, and their indices spaced apart otherwise, so an item new to the version has a place between any two.
     pub fn version(&self) -> Items {
-        let placed = match &self.0 {
+        Self(Held::Placed(self.versioned()))
+    }
+
+    /// The entries of [`Items::version`], each at its place.
+    fn versioned(&self) -> Ordered<Entry> {
+        match &self.0 {
             Held::Placed(placed) => placed.clone(),
             Held::Made(items) => {
                 let mut placed = Ordered::new();
@@ -444,9 +449,7 @@ impl Items {
                 }
                 placed
             }
-        };
-
-        Self(Held::Placed(placed))
+        }
     }
 
     /// These items as a version placed apart again, each at its rank as a version made of a module that placed its items at their indices holds it, sharing every item: what a version with no place left between two items is made again as.
@@ -522,10 +525,7 @@ impl Items {
 
     /// These items, as a version, in the order `arranged` gives — each one held at a place of these items, or one new to them — placed apart as a version first places its items, sharing every item held: what a version with no place left between two items is made again as.
     pub fn arranged(&self, arranged: impl IntoIterator<Item = Arranged>) -> Items {
-        let version = self.version();
-        let Held::Placed(placed) = &version.0 else {
-            unreachable!("a version is placed");
-        };
+        let placed = self.versioned();
         let mut respaced = Ordered::new();
         for (rank, item) in arranged.into_iter().enumerate() {
             let entry = match item {
@@ -544,8 +544,9 @@ impl Items {
     /// The items as a version's.
     fn placed(&mut self) -> &mut Ordered<Entry> {
         if !matches!(self.0, Held::Placed(_)) {
-            *self = self.version();
+            self.0 = Held::Placed(self.versioned());
         }
+        // Reassigned above: rustc's borrow checker lends into the new variant only through a second match, where Polonius would take the call to itself after converting.
         match &mut self.0 {
             Held::Placed(placed) => placed,
             _ => unreachable!("a version above"),
@@ -626,6 +627,7 @@ impl Items {
         if !matches!(self.0, Held::Made(_)) {
             self.0 = Held::Made(self.iter().cloned().collect());
         }
+        // Reassigned above: rustc's borrow checker lends into the new variant only through a second match, where Polonius would take the call to itself after converting.
         match &mut self.0 {
             Held::Made(items) => items,
             _ => unreachable!("made above"),

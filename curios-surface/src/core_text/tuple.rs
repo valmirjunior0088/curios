@@ -10,7 +10,7 @@ use {
     },
     crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, sub},
     curios_common::Plicity,
-    curios_core::{Field, Proj, Subterm, Term, Tuple, TupleType},
+    curios_core::{Field, Proj, Subterm, Telescope, Term, Tuple, TupleType},
     std::iter,
 };
 
@@ -122,10 +122,10 @@ pub fn tuple_type_read(
         })
         .collect::<Result<Vec<_>, _>>()?;
     let (read, ()) = telescope_read(&entries, reader, &mut |_, _| Ok(()))?;
-    let built = Term::tuple_type(read.into_iter().map(|(_, binder, type_)| (binder, type_)));
-    let Subterm::TupleType(TupleType { telescope }) = Term::unwrap_or_clone(built) else {
-        unreachable!("a tuple type was built");
-    };
+    let telescope = Telescope::build(
+        read.into_iter().map(|(_, binder, type_)| (binder, type_)),
+        (),
+    );
 
     Ok(Term::from(Subterm::TupleType(TupleType {
         telescope: proving_telescope(telescope, &entries),

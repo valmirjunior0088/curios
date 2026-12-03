@@ -557,13 +557,10 @@ impl Machine {
                 None => Ok(Step::Value(Term::var(var))),
             },
 
-            aps @ Subterm::Apply(_) => {
+            Subterm::Apply(apply) => {
                 // The application is remembered whole so that, if its head turns out to be a plain function, its value can be recorded under it — the same closed call, `step` at the same byte and state, then evaluates once and probes thereafter. Whether to record is the head frame's decision, because only there is the head known: a member selection's calls never repeat within a run (their fold argument strictly shrinks), and a folded spelling must never be served to a demand that would unfold it.
-                let key = Term::from(aps);
-                let Subterm::Apply(Apply { head, arguments }) = Term::unwrap_or_clone(key.clone())
-                else {
-                    unreachable!("rebuilt from the same value")
-                };
+                let Apply { head, arguments } = apply.clone();
+                let key = Term::from(Subterm::Apply(apply));
                 self.push(
                     host,
                     Frame::Head {
@@ -575,14 +572,10 @@ impl Machine {
                 Ok(Step::Eval(head, Demand::Whnf))
             }
 
-            mtc @ Subterm::Match(_) => {
+            Subterm::Match(mtc) => {
                 // The match is remembered whole, recorded under the key on the way out, so a second demand of the same term is a probe rather than a second run.
-                let key = Term::from(mtc);
-                let Subterm::Match(Match { head, goal, cases }) =
-                    Term::unwrap_or_clone(key.clone())
-                else {
-                    unreachable!("rebuilt from the same value")
-                };
+                let Match { head, goal, cases } = mtc.clone();
+                let key = Term::from(Subterm::Match(mtc));
                 // A match stating the proposition it eliminates, with one arm and no catch-all, naming none of its scrutinee's payload, is its arm's body: on a closed term the proof, total, can be no other case, so nothing evaluates it. A match that states none is a match on data, whose closed scrutinee may be a loop no checker unfolds, and is evaluated by its scrutinee's value.
                 if cases.stated().is_some()
                     && let Some(body) = cases.unread()
