@@ -20,9 +20,9 @@
 
 use {
     super::{Prefix, Sort},
-    curios_analysis::{By, Classification, Erased},
+    curios_analysis::{By, Classification, Erased, HeldHeads},
     curios_common::Keyed,
-    curios_core::{Bound, ClosedMemo, Sharing, Term},
+    curios_core::{Bound, ClosedMemo, RecGroup, Sharing, Term},
     std::{collections::HashMap, hash::Hash, mem, rc::Rc},
 };
 
@@ -141,6 +141,8 @@ pub struct Memos {
     /// What classifying each stuck operation found (`curios_analysis::Classification`), by the operation as reduction left it, for the stuck fold above it to extend rather than walk the operation again. One no conversion class entered reads the operation alone — its walk reduces nothing and asks nothing — so it lives the declaration, local-bearing as the operation is; one the certifier's conversion classed rests on what that question read, the equations in force and the types the locals stand at, as a local-bearing reduct does, and lives as long as they ([`Memos::begin_equations`]). Only a judgment's reduction takes a stuck fold again, so there is no table for plain reduction.
     classifications: HashMap<Term, Rc<Classification>>,
     classified: HashMap<Term, Rc<Classification>>,
+    /// What a climb of each recursive group found, the group naming no local and holding no metavariable, by the group as generalized (`curios_analysis::held_pairs`): plain reduction of such a group reads the definition store alone, as a local-free reduct does, and lives the declaration with them. Free on a hit, so two instances of a group compared again read the levels the first comparison climbed.
+    held: HashMap<RecGroup, Option<HeldHeads>>,
     /// The canonical node of each local-free key the declaration's tables file and ask by ([`Memos::key`]).
     keys: Sharing,
 }
@@ -161,6 +163,7 @@ impl Memos {
             closed: ClosedMemo::default(),
             classifications: HashMap::new(),
             classified: HashMap::new(),
+            held: HashMap::new(),
             keys: Sharing::new(),
         }
     }
@@ -194,6 +197,22 @@ impl Memos {
             false => &mut self.classifications,
         };
         table.insert(term, Rc::new(classification));
+    }
+
+    /// What a climb of `group` found, where it is remembered: `Some(None)` where the group's unfolding is not read.
+    pub fn held(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
+        if !self.enabled {
+            return None;
+        }
+        self.held.get(group).cloned()
+    }
+
+    /// Remember what a climb of `group`, a group naming no local and holding no metavariable, found, for the rest of the declaration.
+    pub fn store_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
+        if !self.enabled {
+            return;
+        }
+        self.held.insert(group, held);
     }
 
     /// The remembered weak-head reduct of `term` at the given entry point, as plain reduction took it where `plain` and as a judgment's did otherwise.
@@ -384,6 +403,7 @@ impl Memos {
         self.forced.clear();
         self.closed.clear();
         self.classifications.clear();
+        self.held.clear();
         for sorts in &mut self.sorts {
             sorts.begin_declaration();
         }

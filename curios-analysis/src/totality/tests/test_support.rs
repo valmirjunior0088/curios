@@ -1,10 +1,10 @@
 //! What the suites of `totality` share: the matrices and shapes they compose.
 
 use {
-    crate::totality::*,
+    crate::{HeldHeads, totality::*},
     curios_core::{
-        Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, Size, StructDecl,
-        Term,
+        Applications, CallMatrix, Free, Global, InductDecl, Obtains, Polarity, RecGroup, Size,
+        StructDecl, Term,
     },
     std::cell::Cell,
 };
@@ -84,6 +84,12 @@ impl Driver for Unreducing {
     fn universe_floor(&self) -> usize {
         0
     }
+
+    fn held_kept(&self, _: &RecGroup) -> Option<Option<HeldHeads>> {
+        None
+    }
+
+    fn keep_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
 }
 
 /// One graded call, from member `caller` to member `callee`.

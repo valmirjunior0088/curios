@@ -20,9 +20,12 @@
 //!
 //! Both traits report through an associated [`Driver::Error`] rather than through [`ReduceError`](curios_core::ReduceError). The certifier's failures are `curios_cert::Error`s and the elaborator's are spanned diagnostics that name the offending term, and a shared analysis should not have to know which. This is the rule `ReduceError` already states from the other direction — a reducer reports what the *term* did, and the driver that owns the user-facing diagnostic decides how to phrase it.
 
-use curios_core::{
-    Applications, Bound, Exhaustion, Free, Global, InductDecl, Obtains, Polarity, StructDecl,
-    Subterm, Term, Variance,
+use {
+    crate::HeldHeads,
+    curios_core::{
+        Applications, Bound, Exhaustion, Free, Global, InductDecl, Obtains, Polarity, RecGroup,
+        StructDecl, Subterm, Term, Variance,
+    },
 };
 
 /// Whether it is both meaningful and *safe* to hand `term` to [`Driver::force`] — the guard a shared analysis takes before spending a reduction on a term it only wants to read.
@@ -106,6 +109,12 @@ pub trait Driver {
 
     /// The least universe parameter nothing in this checker's scope names. The certifier's is the count of parameters the declaration it judges binds, which bounds every level its scope states; the elaborator's, whose declaration's levels are still open, is one above every parameter the equations in force name. Two instances of a group are generalized at parameters from here up ([`held_pairs`](crate::held_pairs)), so nothing in force speaks of a generalized position.
     fn universe_floor(&self) -> usize;
+
+    /// What a climb of the recursive group `group` found earlier in the judgment in progress, where this checker keeps it ([`crate::held_pairs`]): `None` where it keeps nothing of the group, and `Some(None)` where the group's unfolding is not read.
+    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>>;
+
+    /// Keep what a climb of `group` found for the rest of the judgment in progress: a group naming no local and holding no metavariable, whose climb [`Driver::force`] takes off the definitions alone, as it takes every reduct that lasts the judgment.
+    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>);
 
     /// How two instances of the family `name` compare in its `index`th universe parameter, as this checker holds it: [`Variance::Invariant`], never irrelevant, where it holds no vector for the name or the vector ends before `index`.
     ///

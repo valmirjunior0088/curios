@@ -60,7 +60,7 @@ pub use positivity::{
 
 mod variance;
 pub use variance::{
-    HeldLevels, VarianceVectors, held_by, held_levels, held_pairs, variance_vectors,
+    HeldHeads, HeldLevels, VarianceVectors, held_by, held_levels, held_pairs, variance_vectors,
 };
 
 mod totality;

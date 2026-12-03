@@ -13,7 +13,9 @@ use {
         OrdDerivation, OrdLaws, OrderSyntax, ProgramSyntax, ProofSyntax, ReportSyntax, RootSyntax,
         SpellDerivation, StringSyntax, SyntaxName, SyntaxRegistry, TestSyntax,
     },
-    curios_core::{Applications, Free, Global, InductDecl, Obtains, Polarity, StructDecl, Term},
+    curios_core::{
+        Applications, Free, Global, InductDecl, Obtains, Polarity, RecGroup, StructDecl, Term,
+    },
     std::{collections::BTreeMap, convert::Infallible},
 };
 
@@ -274,4 +276,10 @@ impl Driver for Scope {
     fn universe_floor(&self) -> usize {
         0
     }
+
+    fn held_kept(&self, _: &RecGroup) -> Option<Option<HeldHeads>> {
+        None
+    }
+
+    fn keep_held(&mut self, _: RecGroup, _: Option<HeldHeads>) {}
 }

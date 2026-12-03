@@ -17,13 +17,13 @@ use {
         proof_parts, resolved_spelling, unfold_kept_call,
     },
     curios_analysis::{
-        By, Classification, Driver, Erased, LocalHead, ReadsProofs, Threshold, Thresholds,
-        equation_threshold,
+        By, Classification, Driver, Erased, HeldHeads, LocalHead, ReadsProofs, Threshold,
+        Thresholds, equation_threshold,
     },
     curios_common::recurse,
     curios_core::{
         Advance, Applications, ClosedMemo, Cost, Free, Global, InductDecl, Intrinsic, Obtains,
-        Polarity, Probe, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
+        Polarity, Probe, RecGroup, ReduceError, Reducer, StructDecl, Subterm, Term, Variance,
     },
     std::{mem, ops::Deref, rc::Rc},
 };
@@ -674,6 +674,14 @@ impl Driver for ByValue<'_, '_> {
     fn universe_floor(&self) -> usize {
         Driver::universe_floor(&**self)
     }
+
+    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
+        Driver::held_kept(&**self, group)
+    }
+
+    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
+        Driver::keep_held(&mut *self.certifier, group, held);
+    }
 }
 
 /// Which parts of a stuck form the certifier's conversion reads nowhere (`proof_parts`), for the filter in front of an arm's equation. A refusal that is no exhaustion of the budget is that no part is known to be a proof.
@@ -776,6 +784,15 @@ impl Driver for Certifier<'_> {
 
     fn universe_floor(&self) -> usize {
         self.universe_parameters
+    }
+
+    /// A climb this declaration made of the group, filed as a local-free reduct is (`Memos`).
+    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
+        self.memos.held(group)
+    }
+
+    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
+        self.memos.store_held(group, held);
     }
 }
 

@@ -19,7 +19,7 @@ use {
     curios_core::{
         Advance, Bound, Func, FuncType, Global, InductType, Instance, Level, LevelHead, RecGroup,
         Sort, Struct, StructType, Subterm, Telescope, Term, TupleType, UniverseParam, Universes,
-        Variance, Variant, universe_metas, universe_params,
+        Variance, Variant, lasting, universe_metas, universe_params,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -264,7 +264,7 @@ pub fn held_pairs<D: Driver>(
         level
     })?;
     let (group, _) = generalized.term.as_rec_proj()?;
-    let held = group_held(driver, group);
+    let held = held_by_group(driver, &generalized.term, group);
 
     Some(
         generalized
@@ -280,6 +280,40 @@ pub fn held_pairs<D: Driver>(
             .map(|(_, this_level, that_level)| (this_level, that_level))
             .collect(),
     )
+}
+
+/// What a climb of a group found, as its driver keeps it for the judgment in progress ([`Driver::keep_held`]): the level heads the group's unfolding holds, and whether it may hold any.
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldHeads {
+    pub heads: BTreeSet<LevelHead>,
+    pub every: bool,
+}
+
+/// [`group_held`] of `group`, `term` its projection as generalized, asked of the driver first and kept by it where the group is [`lasting`] and its climb was refused nothing.
+///
+/// **A lasting group's climb reads the definitions alone.** [`Driver::force`] is plain reduction in both checkers, which puts no question to conversion, and an equation in force answers only a spelling that names a local, which no unfolding of a group naming none holds. So what one climb of the group found is what every climb would, for as long as the definitions stand, and a second comparison of two of its instances apart at the same positions reads it. A group that names a local, which a refinement in scope may move, or holds a metavariable, which a solution or a rollback may, climbs each time.
+fn held_by_group<D: Driver>(
+    driver: &mut D,
+    term: &Term,
+    group: &RecGroup,
+) -> Option<HeldLevels<D::Error>> {
+    let keeps = lasting(term);
+    if keeps && let Some(kept) = driver.held_kept(group) {
+        return kept.map(|HeldHeads { heads, every }| HeldLevels {
+            heads,
+            every,
+            exhausted: None,
+        });
+    }
+    let held = group_held(driver, group);
+    if keeps && held.as_ref().is_none_or(|held| held.exhausted.is_none()) {
+        let kept = held.as_ref().map(|held| HeldHeads {
+            heads: held.heads.clone(),
+            every: held.every,
+        });
+        driver.keep_held(group.clone(), kept);
+    }
+    held
 }
 
 /// The levels `declarations` hold while their own are still open: what [`variance_vectors`] reads of each, its index types, payloads, fields and targets, reported by head as [`held_levels`] reports a term's, where a vector has no parameter yet to report an open level under.

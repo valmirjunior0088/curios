@@ -29,8 +29,8 @@ use {
         locals_outside_spines, reduce_with, same_uncommitted, sort_of, unfolded_with,
     },
     curios_analysis::{
-        Answered, ClassAsked, ClassFound, Classes, Driver, IntrinsicDriver, Judge, ReadsProofs,
-        ScrutineeRead, Thresholds, Within, answers, answers_classed, atoms_within,
+        Answered, ClassAsked, ClassFound, Classes, Driver, HeldHeads, IntrinsicDriver, Judge,
+        ReadsProofs, ScrutineeRead, Thresholds, Within, answers, answers_classed, atoms_within,
         case_target_indices, could_answer, equation_threshold, pinned_instance, probe_thresholds,
         read_operands, read_scrutinee, read_scrutinee_classed, refold, tested_arm,
     },
@@ -248,6 +248,14 @@ impl Driver for Context<'_> {
             .map(|UniverseParam(index)| index + 1)
             .max()
             .unwrap_or(0)
+    }
+
+    fn held_kept(&self, group: &RecGroup) -> Option<Option<HeldHeads>> {
+        Context::held_kept(self, group)
+    }
+
+    fn keep_held(&mut self, group: RecGroup, held: Option<HeldHeads>) {
+        Context::keep_held(self, group, held);
     }
 }
 
