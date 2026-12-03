@@ -4,8 +4,15 @@ use {
     std::{any::Any, cell::RefCell, collections::HashMap, path::Path, rc::Rc, sync::Arc},
 };
 
-/// One cached parse at a given grammar key and start offset: either the produced value (type-erased, since the table is shared across the memoized parsers) paired with the end offset to resume at, or the verbatim error the parser failed with.
-type MemoEntry = Result<(Rc<dyn Any>, usize), ParserError>;
+/// One cached parse at a given grammar key and start offset: either the produced value (type-erased, since the table is shared across the memoized parsers) with where it resumes, or the verbatim error the parser failed with.
+type MemoEntry = Result<(Rc<dyn Any>, Resume), ParserError>;
+
+/// Where a memoized parse leaves the state: the offset it stopped at, and where its written text ended where it wrote any — a parse that wrote none leaves its caller's, which another caller at the same offset need not share.
+#[derive(Clone, Copy)]
+struct Resume {
+    end: usize,
+    written: Option<usize>,
+}
 
 thread_local! {
     /// Packrat cache for [`memoize`]d parsers, keyed by `(grammar key, byte offset)`. Cleared at the start of every [`run_parser`] so offsets never collide across independent parses. Per-thread, so concurrent parses (e.g. the test suite) don't share it.
@@ -24,13 +31,14 @@ where
 
         if let Some(entry) = MEMO.with(|memo| memo.borrow().get(&(key, offset)).cloned()) {
             return match entry {
-                Ok((value, end)) => {
+                Ok((value, Resume { end, written })) => {
                     let value = value
                         .downcast_ref::<A>()
                         .expect("memoized parser reused a key for a different type")
                         .clone();
+                    let written = written.unwrap_or(state.written());
 
-                    Ok((value, state.jump_to(end)))
+                    Ok((value, state.jump_to(end).written_at(written)))
                 }
                 Err(error) => Err(error),
             };
@@ -39,7 +47,13 @@ where
         let result = parser.into_parser().parse(state);
 
         let entry: MemoEntry = match &result {
-            Ok((value, next)) => Ok((Rc::new(value.clone()) as Rc<dyn Any>, next.offset())),
+            Ok((value, next)) => Ok((
+                Rc::new(value.clone()) as Rc<dyn Any>,
+                Resume {
+                    end: next.offset(),
+                    written: (next.written() > offset).then_some(next.written()),
+                },
+            )),
             Err(error) => Err(error.clone()),
         };
 

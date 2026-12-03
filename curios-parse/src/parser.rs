@@ -222,6 +222,15 @@ pub fn tagging<'a, T, M>(
     }
 }
 
+/// Runs `parser` over what stands between written text — the blanks and comments a token reads after itself — leaving where the last written text ended as it was, so a place ends before them ([`placed`](crate::placed)).
+pub fn trivia<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T> {
+    move |state: ParserState<'a>| {
+        let (item, next) = parser.into_parser().parse(state)?;
+
+        Ok((item, next.written_at(state.written())))
+    }
+}
+
 /// Runs the parser and hands its output back at the position it started from, consuming nothing. A positive look-ahead — the dual of [`not_ahead`](crate::not_ahead) — for a grammar that must inspect the next word before choosing among alternatives none of which may be denied their turn at it.
 pub fn look_ahead<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, T> {
     move |state: ParserState<'a>| {

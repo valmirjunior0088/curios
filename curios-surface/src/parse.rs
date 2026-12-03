@@ -38,7 +38,7 @@ use {
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, ahead, commit, fail, fail_after, fail_from,
         is_blank, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging, take_eof,
-        take_exact, take_keyword, take_n, take_while,
+        take_exact, take_keyword, take_n, take_while, trivia,
     },
     std::{cell::RefCell, collections::BTreeMap, iter, sync::Arc},
 };
@@ -117,18 +117,6 @@ fn record_comment(span: Span) {
 
 pub fn clear_comments() {
     COMMENTS.with(|comments| comments.borrow_mut().clear());
-}
-
-/// The recorded comment that ends exactly at `end`, if one does — what lets a span step back over a trailing comment it consumed.
-fn comment_ending_at(end: usize) -> Option<Span> {
-    COMMENTS.with(|comments| {
-        comments
-            .borrow()
-            .range(..end)
-            .next_back()
-            .map(|(_, span)| span.clone())
-            .filter(|span| span.end == end)
-    })
 }
 
 /// The recorded comments in ascending offset order, leaving the table empty.
@@ -225,21 +213,21 @@ pub fn parse_file_head<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
+/// The blanks and comments after a token, read as [`trivia`]: a place ends before them.
 pub fn parse_whitespace<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
     // A `many0` loop over comment-then-whitespace runs, not recursion per comment line: an N-line comment banner would otherwise nest N native frames.
-    take_while(is_blank)
-        .and(many0(|| {
-            // The head is recoverable, because the absence of a comment is how the loop ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
-            //
-            // The span covers `--` through the end of the line, newline excluded. Recording is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every recorded span is a genuine comment of the winning parse.
-            spanned(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
-                comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
-            )))
-            .map(|(span, _)| record_comment(span))
-            .and_drop(take_while(is_blank))
-        }))
-        .map(|_| ())
-        .parse(state)
+    trivia(take_while(is_blank).and(many0(|| {
+        // The head is recoverable, because the absence of a comment is how the loop ends and a `---` is not a comment but the documentation syntax the caller reads next. Everything after the head is not: a `--` glued to a word is a mistake nothing else can diagnose.
+        //
+        // The span covers `--` through the end of the line, newline excluded. Recording is sound here because this parser never runs inside a string or character literal — literal interiors are consumed atomically by their own parsers — so every recorded span is a genuine comment of the winning parse.
+        spanned(take_exact("--").and_drop(not_ahead("-")).and_drop(commit(
+            comment_spacing(COMMENT_SPACING).and_drop(take_while(|char| char != '\n')),
+        )))
+        .map(|(span, _)| record_comment(span))
+        .and_drop(take_while(is_blank))
+    })))
+    .map(|_| ())
+    .parse(state)
 }
 
 /// After a comment's opener: a space, consumed, or the line's end, left alone — and anything else refused with `message`, fatally, since the opener was consumed.
@@ -335,16 +323,12 @@ fn parse_literal<'a>(expected: &'static str) -> impl Parser<'a, ()> {
 fn parse_terminator<'a>(item: &'static str) -> impl Parser<'a, ()> {
     move |state: ParserState<'a>| {
         take_exact(";")
-            .or(mark().flat_map(move |here| {
-                // Back over what the item's last token read past it, comments included ([`trimmed`]).
-                let read = here.to(&here);
-                let item_end = trimmed(Span::new(read.source.clone(), 0, read.end));
-
-                commit(fail_after(
-                    &item_end,
-                    vec!["expected: `;`".to_string(), format!("{item} ends with `;`")],
-                ))
-            }))
+            .or(|| {
+                commit(fail_after(vec![
+                    "expected: `;`".to_string(),
+                    format!("{item} ends with `;`"),
+                ]))
+            })
             .parse(state)
     }
 }

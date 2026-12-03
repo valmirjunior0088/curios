@@ -5,8 +5,7 @@ use {
         member_ends, members, parse_binder_label, parse_block_str, parse_keyword, parse_label,
         parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
         parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
-        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, trimmed,
-        unbindable,
+        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, unbindable,
     },
     crate::{
         Binder, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
@@ -16,8 +15,8 @@ use {
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
         Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, mark,
-        memoize, not_ahead, preceded_by_space, pure, refusal, sep_by0_trailing, spanned,
-        take_exact, take_n, take_while, uncommit,
+        memoize, not_ahead, placed, preceded_by_space, pure, refusal, sep_by0_trailing, take_exact,
+        take_n, take_while, uncommit,
     },
     std::iter,
 };
@@ -135,11 +134,11 @@ pub fn parse_pattern_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
 
 // A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with neither a comma nor a label is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below.
 pub fn parse_tuple_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
-    spanned(tuple_pattern_fields::<D>)
+    placed(tuple_pattern_fields::<D>)
         .map(|(span, fields)| {
             Pattern::Tuple(TuplePattern {
                 fields,
-                span: Some(trimmed(span)),
+                span: Some(span),
             })
         })
         .parse(state)

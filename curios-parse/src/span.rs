@@ -4,13 +4,23 @@ use {
     std::sync::Arc,
 };
 
-/// Pairs the parser's output with the [`Span`] covering exactly the bytes it consumed — how surface parsers attach source locations, so wrap the whole construct rather than its pieces.
+/// Pairs the parser's output with the [`Span`] covering exactly the bytes it consumed, the blanks and comments it read last included: what a formatter marks a construct's ends by. A place a report points at is [`placed`].
 pub fn spanned<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, (Span, T)> {
     move |state: ParserState<'a>| {
         let start = state;
         let (item, state) = parser.into_parser().parse(state)?;
 
         Ok(((start.span_to(&state), item), state))
+    }
+}
+
+/// Pairs the parser's output with its place: the [`Span`] from where it began to where the text it wrote ended, without the blanks and comments it read after that ([`trivia`](crate::trivia)) — how surface parsers attach source locations, so wrap the whole construct rather than its pieces.
+pub fn placed<'a, T, M>(parser: impl IntoParser<'a, T, M>) -> impl Parser<'a, (Span, T)> {
+    move |state: ParserState<'a>| {
+        let start = state;
+        let (item, state) = parser.into_parser().parse(state)?;
+
+        Ok(((start.place_to(&state), item), state))
     }
 }
 
@@ -43,6 +53,19 @@ pub fn mark<'a>() -> impl Parser<'a, Mark> {
         Ok((
             Mark {
                 offset: state.offset(),
+                source: state.source().clone(),
+            },
+            state,
+        ))
+    }
+}
+
+/// Where the last written text ended, as a value: the end of a place that begins at an earlier [`mark`], which [`placed`] cannot wrap. Consumes no input.
+pub fn ended<'a>() -> impl Parser<'a, Mark> {
+    |state: ParserState<'a>| {
+        Ok((
+            Mark {
+                offset: state.written(),
                 source: state.source().clone(),
             },
             state,

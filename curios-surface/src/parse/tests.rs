@@ -17,6 +17,7 @@ mod marks;
 mod match_expr;
 mod module;
 mod numeric_literal;
+mod place;
 mod recovery;
 mod refusal;
 mod spread;

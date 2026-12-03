@@ -1,6 +1,6 @@
 //! The parser combinator DSL: `FnOnce`-based, with freely backtracking ordered choice that an alternative stops with [`commit`], packrat memoization via [`memoize`], and byte-offset errors reported with the line they stand in and marks under it. The engine behind both the `.crs` surface grammar (`curios-surface`) and the WAT parser (`curios-wasm`).
 //!
-//! Why a parser is a function of the input, why choice backtracks until an alternative commits, and why memoization is packrat keyed by nonterminal and offset are `README.md`'s decisions; why this and `curios-print` are separate crates is `curios-print/README.md`'s.
+//! Why a parser is a function of the input, why choice backtracks until an alternative commits, why a place ends where written text ended, and why memoization is packrat keyed by nonterminal and offset are `README.md`'s decisions; why this and `curios-print` are separate crates is `curios-print/README.md`'s.
 
 mod state;
 pub use state::ParserState;
@@ -11,7 +11,7 @@ pub use error::{ParserError, Stated};
 mod parser;
 pub use parser::{
     Boxed, Built, IntoParser, Parsed, Parser, Ready, commit, expecting, look_ahead, tagging,
-    uncommit,
+    trivia, uncommit,
 };
 
 mod memo;
@@ -24,7 +24,7 @@ pub use primitive::{
 };
 
 mod span;
-pub use span::{Mark, mark, spanned};
+pub use span::{Mark, ended, mark, placed, spanned};
 
 mod repeat;
 pub use repeat::{Recovered, Repeated, many0, many1, recover, sep_by0_trailing, sep_by1_trailing};

@@ -35,18 +35,13 @@ where
     }
 }
 
-/// Always fails with `message` where `span` ends, a place the parse has read past: for a token owed right after the text before it, which the parse misses only once it has read on over the blanks and comments that follow, refused where it is owed rather than at the word that stands next. The failure sits where it is reported, so in [`Parser::or`]'s tie-break it ranks behind an alternative that read further, and a caller that owes the token commits it.
-pub fn fail_after<'a, A, S>(span: &Span, message: S) -> impl Parser<'a, A> + use<'a, A, S>
+/// Always fails with `message` where the last written text ended: for a token owed right after the text before it, which the parse misses only once it has read on over the blanks and comments that follow, refused where it is owed rather than at the word that stands next. The failure sits where it is reported, so in [`Parser::or`]'s tie-break it ranks behind an alternative that read further, and a caller that owes the token commits it.
+pub fn fail_after<'a, A, S>(message: S) -> impl Parser<'a, A> + use<'a, A, S>
 where
     S: Into<Stated>,
 {
-    let end = span.end;
     move |state: ParserState<'a>| -> Parsed<'a, A> {
-        assert!(
-            end <= state.offset(),
-            "a failure is placed where the parse read"
-        );
-        Err(ParserError::new(state.jump_to(end), message))
+        Err(ParserError::new(state.jump_to(state.written()), message))
     }
 }
 

@@ -1,12 +1,12 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, MEMO_ATOMIC_TERM, MEMO_TERM, Read,
-        comment_ending_at, members, parse_caller_sort, parse_decorated_binder, parse_func,
-        parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
-        parse_keyword_at, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
-        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
-        parse_qualified_name, parse_struct_lit, parse_terminator, parse_tuple, parse_tuple_type,
-        parse_type, parse_unreadable_binder, parse_usize_raw, parse_written_word_raw, refused,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, MEMO_ATOMIC_TERM, MEMO_TERM, Read, members,
+        parse_caller_sort, parse_decorated_binder, parse_func, parse_func_pattern_param,
+        parse_func_type, parse_intrinsic, parse_keyword, parse_keyword_at, parse_let_binder,
+        parse_literal, parse_mark, parse_match, parse_name, parse_numbered_binder, parse_parens,
+        parse_pattern, parse_premise, parse_prop, parse_qualified_name, parse_struct_lit,
+        parse_terminator, parse_tuple, parse_tuple_type, parse_type, parse_unreadable_binder,
+        parse_usize_raw, parse_written_word_raw, refused,
     },
     crate::{
         Apply, Argument, Binder, Dialect, Field, FuncSugarParam, Infix, Label, Let, LetBinding,
@@ -16,8 +16,8 @@ use {
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
         Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, many1,
-        mark, memoize, not_ahead, preceded_by_space, pure, sep_by0_trailing, shown, spanned,
-        take_eof, take_exact, take_n, take_while, unseen,
+        mark, memoize, not_ahead, placed, preceded_by_space, pure, sep_by0_trailing, shown,
+        spanned, take_eof, take_exact, take_n, take_while, trivia, unseen,
     },
     std::iter,
 };
@@ -235,17 +235,11 @@ fn parse_let_member<'a, D: Grammar>(
 
 // `let x = e; tail` / `let x : T = e; tail` / `let (x, y) = e; tail` / `let f(p : T, …) -> R => …; tail` / `let f … and g …; tail`. The binder accepts a tuple/struct pattern (see `Pattern`), desugaring at lowering into a fresh binder plus a projection-`let` chain.
 //
-// `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The leading `mark` on the first statement and the trailing `mark` after the tail span the block.
+// `many1` parses the whole run of `let` statements in a loop, then the tail once, and they become a single flat `Let` block — one node for the whole run, not a right-nested chain — so nothing downstream (clone, lowering) recurses once per binding. The block is placed whole, from its first `let` to where its tail's text ends.
 pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    many1(|| mark().and(parse_let_group))
-        .and(parse_body::<D>.and(mark))
-        .map(|(statements, (tail, end))| {
-            // `many1` guarantees at least one statement, so the span start is defined.
-            let span = statements[0].0.to(&end);
-
-            let groups = statements.into_iter().map(|(_, group)| group).collect();
-
-            Term::from(Subterm::Let(Let { groups, tail })).with_span(trimmed(span))
+    placed(many1(|| parse_let_group).and(parse_body::<D>))
+        .map(|(span, (groups, tail))| {
+            Term::from(Subterm::Let(Let { groups, tail })).with_span(span)
         })
         .parse(state)
 }
@@ -331,7 +325,7 @@ pub fn apply_suffixes<D: Dialect>(head: Term<D>, suffixes: Vec<(Span, Suffix<D>)
                 Suffix::Bang => Subterm::Bang(head).into(),
             };
             match span {
-                Some(span) => node.with_span(trimmed(span)),
+                Some(span) => node.with_span(span),
                 None => node,
             }
         })
@@ -345,26 +339,12 @@ pub fn parse_empty_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T
         .parse(state)
 }
 
+/// The term `parser` reads, stamped with its place ([`placed`]), as every place a term is stamped with is taken — the wrapper's, a postfix chain's and a `let` block's alike. Every atom parser consumes the whitespace after it, so a span built from where the parse stopped would run on to the next operator or delimiter, and a caret underline the blanks after an operand; the same run, comment included, would be what the `?` oracle, the language server and the test runner's body slice read. The formatter, which needs the far end — a comment past a separator is paid onto its line by the term that reaches it — recovers it from the source text in `print_term` rather than from the place.
 pub fn with_span<'a, D: Grammar>(parser: impl Parser<'a, Term<D>>) -> impl Parser<'a, Term<D>> {
     move |state: ParserState<'a>| {
-        spanned(parser)
-            .map(|(span, term)| term.with_span(trimmed(span)))
+        placed(parser)
+            .map(|(span, term)| term.with_span(span))
             .parse(state)
-    }
-}
-
-/// The span cut back to the term's own text, which every span a term is stamped with passes through — the wrapper's, a postfix chain's and a `let` block's alike. Every atom parser consumes the whitespace after it, so a span built from where the parse stopped would run on to the next operator or delimiter, and a caret underline the blanks after an operand; the same run, comment included, is what the `?` oracle, the language server and the test runner's body slice read. A comment is stepped over through the table `parse_whitespace` records it in, complete for everything the parser consumed by the time this runs. The formatter, which needs the far end — a comment past a separator is paid onto its line by the term that reaches it — recovers it from the source text in `print_term` rather than from the span.
-pub fn trimmed(mut span: Span) -> Span {
-    loop {
-        let text = &span.source.text()[span.start..span.end];
-        let end = span.start + text.trim_end().len();
-        match comment_ending_at(end) {
-            Some(comment) if comment.start >= span.start => span.end = comment.start,
-            _ => {
-                span.end = end;
-                return span;
-            }
-        }
     }
 }
 
@@ -409,7 +389,7 @@ pub fn parse_atomic_term_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed
                 .or(parse_parens)
                 .or(parse_term_name.map(|n| Subterm::Name(n).into())),
         )
-        .and(many0(|| spanned(parse_suffix)))
+        .and(many0(|| placed(parse_suffix)))
         .map(|(head, suffixes): (Term<D>, _)| apply_suffixes(head, suffixes)),
     )
     .parse(state)
@@ -450,7 +430,7 @@ pub fn op_precedence(op: InfixOp) -> u8 {
 
 // At least one whitespace character (then any further whitespace/comments). The trailing-space requirement is what distinguishes the operator `-` in `a - 42` from the glued sign of the literal `-42`.
 pub fn require_space<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
-    take_while(is_blank)
+    trivia(take_while(is_blank))
         .flat_map(|spaces| match spaces.is_empty() {
             true => fail("expected: whitespace after the operator").boxed(),
             false => pure(()).boxed(),

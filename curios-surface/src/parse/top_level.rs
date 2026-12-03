@@ -7,7 +7,6 @@ use {
         parse_func_type_param, parse_identifier, parse_keyword, parse_keyword_at,
         parse_let_signature, parse_literal, parse_mark, parse_name, parse_named_premise,
         parse_prop, parse_terminator, parse_type, parse_word_raw, parse_written_word, raised,
-        trimmed,
     },
     crate::{
         CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
@@ -20,8 +19,8 @@ use {
     curios_abi::{NEVER, WireLeaf, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, Span, is_reserved},
     curios_parse::{
-        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Stated, commit, fail, fail_from,
-        look_ahead, many0, mark, not_ahead, pure, raise, refusal, sep_by0_trailing,
+        Boxed, Mark, Parsed, Parser, ParserError, ParserState, Stated, commit, ended, fail,
+        fail_from, look_ahead, many0, mark, not_ahead, pure, raise, refusal, sep_by0_trailing,
         sep_by1_trailing, spanned, tagging, take_exact,
     },
     std::iter,
@@ -537,11 +536,11 @@ pub fn parse_top_use<'a>(vis_pub: bool, start: Mark) -> impl Parser<'a, TopItem>
     move |state: ParserState<'a>| {
         parse_use_path
             .and(parse_use_group)
-            .and(mark)
+            .and(ended)
             .and_drop(parse_whitespace)
             .map(move |((name, group), end)| {
                 TopItem::Use(TopUse {
-                    span: Some(trimmed(start.to(&end))),
+                    span: Some(start.to(&end)),
                     vis_pub,
                     name,
                     group,

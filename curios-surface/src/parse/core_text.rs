@@ -8,7 +8,7 @@ use {
         parse_file_head, parse_foreign_member, parse_held, parse_identifier_raw, parse_keyword,
         parse_label, parse_let_member, parse_literal, parse_name, parse_sort, parse_struct_member,
         parse_term, parse_terminator, parse_test_member, parse_top_induct_body, take_comments,
-        trimmed, with_span,
+        with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
@@ -19,7 +19,7 @@ use {
     curios_core::{Global, HeadKey, WitnessId},
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, commit, fail, look_ahead, many0, mark, not_ahead,
-        pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof,
+        placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging, take_eof,
         take_exact, take_while,
     },
     std::{str::FromStr, sync::Arc},
@@ -323,9 +323,8 @@ fn parse_head_key<'a>(state: ParserState<'a>) -> Parsed<'a, HeadKey> {
 
 /// The name a declaration of Curios/Core declares, which is absolute: a path, whose last segment is its label, or a witness's identity, which is its own, its label the identity's own text without the blanks a parse runs on over.
 fn parse_declared_name<'a>(state: ParserState<'a>) -> Parsed<'a, (Global, Label)> {
-    spanned(parse_witness_name)
+    placed(parse_witness_name)
         .map(|(span, id)| {
-            let span = trimmed(span);
             let label = Label::spanned(&span.source.text()[span.start..span.end], span.clone());
 
             (Global::Witness(id), label)

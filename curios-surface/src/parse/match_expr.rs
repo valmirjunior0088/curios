@@ -1,7 +1,7 @@
 use {
     super::{
         Grammar, members, parse_func_pattern_param, parse_infix_expr, parse_keyword, parse_literal,
-        parse_match_pattern, trimmed, with_span,
+        parse_match_pattern, with_span,
     },
     crate::{
         Alternative, Func, Guard, HeadlessArm, HeadlessMatch, Match, MatrixArm, Subterm, Term,
@@ -9,8 +9,8 @@ use {
     },
     curios_common::Keyword,
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, not_ahead, pure,
-        sep_by0_trailing, spanned, take_exact, uncommit,
+        Parsed, Parser, ParserState, commit, fail_from, look_ahead, many0, mark, not_ahead, placed,
+        pure, sep_by0_trailing, take_exact, uncommit,
     },
 };
 
@@ -35,10 +35,10 @@ fn parse_match_head<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D
 
 // One of an arm's alternatives: a pattern, beside where it is written.
 fn parse_alternative<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Alternative<D>> {
-    spanned(parse_match_pattern::<D>)
+    placed(parse_match_pattern::<D>)
         .map(|(span, pattern)| Alternative {
             pattern,
-            span: Some(trimmed(span)),
+            span: Some(span),
         })
         .parse(state)
 }
