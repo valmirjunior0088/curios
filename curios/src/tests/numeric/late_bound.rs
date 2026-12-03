@@ -1,8 +1,8 @@
-//! A bound whose subject, proposition or scope is pinned later: discharged once a later argument, the expected type or the goal pins it, held under the guard its slot was born under, and what a failing one reports.
+//! A bound whose subject, proposition or scope is pinned later, and a case left to no arm whose facts are: discharged or closed once a later argument, the expected type or the goal pins it, held under the guard its slot was born under, and what a failing one reports.
 
 use {crate::test_support::*, curios_common::fill};
 
-/// The names the programs of a bound that waits on its scope use.
+/// The names the programs of a bound or a case that waits on its scope use.
 const HEADER: &str = "use /std/{Nat, Bool, Eq, Option, Io, prove} use /std/Bool/{Holds}";
 
 // A bound is tried when it is inserted, where an arm's refinements are in scope — but its subject may not be known yet. Here a later argument pins `n`, after `ok` was inserted over an unsolved `n`; the bound is parked and discharged once the subject is known, instead of reported with the subject already substituted into it.
@@ -445,4 +445,121 @@ fn a_bound_whose_scope_is_never_solved_leaves_the_report_to_what_it_waits_on() {
             );
         }
     }
+}
+
+// --- A case that waits on its scope. ---
+
+/// The calls of `take` whose lambda, `lambda` at `parameters`, leaves a case to no arm over a fact stated of `n`, which `known` makes `n`: with `n` given, with `known` handed before the lambda, and with it handed after, so that the case is first searched while `n` is unsolved.
+fn cased(parameters: &str, lambda: &str, n: &str) -> [String; 3] {
+    let program = |signature: &str, call: &str| {
+        fill!(
+            r#"
+            ${HEADER}
+            pub induct Sized: (length: Nat) -> pub Type
+            | empty(): (0)
+            | push(@n: Nat, tail: Sized(n)): (n + 1)
+            end
+            let take(@n: Nat, x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m), ${signature}) -> Nat => x;
+            let row(x: Nat, g: (Nat) -> Nat, @m: Nat, s: Sized(m)) -> Nat => take(${call});
+            Io/pure(())
+            "#,
+            HEADER,
+            signature,
+            call,
+        )
+    };
+    let k = fill!("k: (${parameters}) -> Nat", parameters);
+    let known = fill!("known: Eq()(n, ${n})", n);
+
+    [
+        program(
+            &fill!("${k}, ${known}", k, known),
+            &fill!("@${n}, x, g, s, ${lambda}, Eq/refl()", n, lambda),
+        ),
+        program(
+            &fill!("${known}, ${k}", known, k),
+            &fill!("x, g, s, Eq/refl(), ${lambda}", lambda),
+        ),
+        program(
+            &fill!("${k}, ${known}", k, known),
+            &fill!("x, g, s, ${lambda}, Eq/refl()", lambda),
+        ),
+    ]
+}
+
+/// A case left to no arm is closed wherever its facts are known by the end, whether what they hold is solved before the case is searched or after it: a case no row reaches, what a row's guards leave, and a constructor no row names, by its arm's facts and by the type its scrutinee was declared at, alone and beside a fact that does not refute it. Where `n` makes the facts refute nothing, each is a missing arm over the facts as `n` makes them, in every order.
+#[test]
+fn a_case_is_closed_alike_whenever_its_facts_are_solved() {
+    let bounded = "h: {at: Nat, ok: Holds(x <= n)}";
+    let equated = "e: Eq()(g(x), g(x) + n)";
+    let beside = fill!("${bounded}, ${equated}", bounded, equated);
+    for (parameters, lambda, closes, refuses, fact) in [
+        (
+            bounded,
+            "(h) => match x | 0 => 1 end",
+            "0",
+            "1",
+            " + 1 <= 1`",
+        ),
+        (
+            bounded,
+            "(h) => match x | y, y == 0 => 1 end",
+            "0",
+            "1",
+            "`h.ok`: `x <= 1`",
+        ),
+        (
+            "h: {at: Nat, ok: Holds(m <= n)}, t: Sized(m)",
+            "(h, t) => match t | empty() => 1 end",
+            "0",
+            "1",
+            " + 1 <= 1`",
+        ),
+        (
+            equated,
+            "(e) => match e end",
+            "1",
+            "0",
+            "`g(x) + 0 <= g(x)`",
+        ),
+        (
+            beside.as_str(),
+            "(h, e) => match e end",
+            "1",
+            "0",
+            "`h.ok`: `x <= 0`",
+        ),
+    ] {
+        for program in cased(parameters, lambda, closes) {
+            typecheck(&program).unwrap_or_else(|error| panic!("{program}\n{error}"));
+        }
+        for program in cased(parameters, lambda, refuses) {
+            let report = typecheck(&program).expect_err("the facts refute nothing");
+            assert!(
+                report.contains("missing arm") && report.contains(fact),
+                "{program}\n{report}"
+            );
+        }
+    }
+}
+
+/// Where nothing ever solves what a case's facts hold, that is what is reported, and the case that waited on it says nothing of its own, as a bound does.
+#[test]
+fn a_case_whose_facts_are_never_solved_leaves_the_report_to_what_it_waits_on() {
+    let program = fill!(
+        r#"
+        ${HEADER}
+        let open(@n: Nat, x: Nat, k: (h: {at: Nat, ok: Holds(x <= n)}) -> Nat) -> Nat => 0;
+        let row(x: Nat) -> Nat => open(x, (h) => match x | 0 => 1 end);
+        Io/pure(())
+        "#,
+        HEADER,
+    );
+
+    let report = typecheck(&program).expect_err("nothing gives `n`");
+    assert!(
+        report.contains("the implicit argument `n` of `open` was not inferred")
+            && !report.contains("missing arm"),
+        "{report}"
+    );
 }

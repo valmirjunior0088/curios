@@ -112,7 +112,7 @@ pub fn park_bound(context: &mut Context, refused: bool) {
         ParkedWork::Discharge {
             slot,
             bound: nat(),
-            provenance,
+            at: BoundAt::Argument(provenance),
         },
         hole,
     );

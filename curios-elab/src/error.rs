@@ -52,6 +52,47 @@ impl DeadArm {
     }
 }
 
+/// What a leaf no arm reaches says of itself, which its refusal is built from: at once, where the facts in scope settle nothing and nothing they hold is open, or from the report of the slot the leaf waited behind, whose birth record keeps it.
+#[derive(Clone, Debug)]
+pub enum Unreached {
+    /// A case no row reaches, or a constructor no row names, `indexed` where its family is, which inversion alone excuses a case of.
+    Uncovered { value: String, indexed: bool },
+    /// What the guards of `guarded`, the last row that reaches the value, leave, refused at that row's body.
+    Guarded {
+        value: String,
+        guarded: String,
+        at: Option<Extent>,
+    },
+}
+
+impl Unreached {
+    /// Where the refusal stands where it names a place of its own: a guarded row's body.
+    pub fn at(&self) -> Option<Extent> {
+        match self {
+            Self::Uncovered { .. } => None,
+            Self::Guarded { at, .. } => *at,
+        }
+    }
+
+    /// The refusal of the case, over what the search said of the facts in scope.
+    pub fn refused(&self, refusal: Refusal) -> Error {
+        let refusal = Box::new(refusal);
+        match self {
+            Self::Uncovered { value, indexed } => Error::MatrixUncovered {
+                value: value.clone(),
+                indexed: *indexed,
+                refusal,
+            },
+            Self::Guarded { value, guarded, at } => Error::MatrixGuarded {
+                value: value.clone(),
+                guarded: guarded.clone(),
+                refusal,
+            }
+            .at_opt(*at),
+        }
+    }
+}
+
 /// Where the reader of an error stands ([`Error::InScope`]): the witness binders and the locals in scope where it arose, outermost first, and, until the error is settled where it is final (`Error::settled`), the frames it arose in, which settling stands on. A settled error lets its frames go, so no state of the elaboration outlives the refusal; the locals are read off them where the scope is held, so a report spells a global past one a local hides whenever it is made.
 #[derive(Debug, Clone)]
 pub struct ReaderScope {

@@ -13,9 +13,10 @@
 
 use {
     super::{
-        Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, Need, Occurrence, OpenKey,
-        Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness, attempt_discharge,
-        convert_outcome, declared, normalize, pending, reduce_with, resolved_for_display,
+        BoundAt, Callee, Context, EmbeddingDiagnosis, Error, HeldFrames, Joining, Need, Occurrence,
+        OpenKey, Outcome, ParkedWork, Reporting, Runner, ShapeDiagnosis, Witness,
+        attempt_discharge, convert_outcome, declared, normalize, pending, reduce_with,
+        resolved_for_display,
     },
     crate::{SlotPositions, is_prop, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
@@ -1115,15 +1116,9 @@ fn instantiate(
     }
     // A bound in the telescope is decided by the parameters the goal just pinned, so it is tried only now; one still waiting on a metavariable is parked like a premise on a flex key.
     for (slot, bound, provenance) in bounds {
-        if attempt_discharge(context, slot, &bound, &provenance)? && context.may_park() {
-            context.park(
-                ParkedWork::Discharge {
-                    slot,
-                    bound,
-                    provenance,
-                },
-                origin.clone(),
-            );
+        let at = BoundAt::Argument(provenance);
+        if attempt_discharge(context, slot, &bound, &at)? && context.may_park() {
+            context.park(ParkedWork::Discharge { slot, bound, at }, origin.clone());
         }
     }
 

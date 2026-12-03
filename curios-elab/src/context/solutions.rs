@@ -6,7 +6,7 @@
 
 use {
     super::{BirthTelescope, HeldFrames},
-    crate::{DeadArm, Expectation, Problem, Refusal},
+    crate::{DeadArm, Expectation, Problem, Refusal, Unreached},
     curios_common::Entropy,
     curios_core::{
         ArgumentSite, Bound, Extent, Free, Metavar, MetavarId, MetavarOrigin, NumLit, Subterm,
@@ -20,7 +20,7 @@ use {
     },
 };
 
-/// One metavariable's record, which only the store writes: what it was born with, frozen there; its solution, which transitions `None -> Some(_)` on solve — rolled back to `None` if re-validation rejects the candidate that solved it (`Context::rollback_solutions`); and what its report reads, noted after birth ([`Solutions::note_written`], [`Solutions::mark_proposition`], [`Solutions::note_reduct`], [`Solutions::note_refusal`], [`Solutions::note_dead_arm`]).
+/// One metavariable's record, which only the store writes: what it was born with, frozen there; its solution, which transitions `None -> Some(_)` on solve — rolled back to `None` if re-validation rejects the candidate that solved it (`Context::rollback_solutions`); and what its report reads, noted after birth ([`Solutions::note_written`], [`Solutions::mark_proposition`], [`Solutions::note_reduct`], [`Solutions::note_refusal`], [`Solutions::note_dead_arm`], [`Solutions::note_unreached`]).
 #[derive(Debug)]
 pub struct MetaEntry {
     /// Γ frozen at birth: the local assumption context in binding order, with birth-time types. Drives the scope check and re-validation.
@@ -43,6 +43,8 @@ pub struct MetaEntry {
     refusal: Option<Rc<Refusal>>,
     /// Why the arm the metavariable was born in is never taken, where a guard says so: found where the bound it stands for was given up, since the report of the bound is made once the arm has closed, by a walk that cannot reduce a guard. An arm its scrutinee's indices rule out is the frames' to say ([`HeldFrames::dead_arm`]).
     dead_arm: Option<Rc<DeadArm>>,
+    /// What the leaf no arm reaches says of itself, where the metavariable is the proof of `False` that leaf waits behind: an unsolved one is reported as the case's refusal, never as an omitted argument.
+    unreached: Option<Rc<Unreached>>,
     /// Where the term the metavariable was minted for is written, where its mint was handed one: a call's for an omitted implicit, a literal's for its element type. An unsolved one is reported there, whichever of its occurrences the report's walk meets, since an occurrence a substitution rebuilt carries no place.
     written: Option<Extent>,
     /// Its place among the metavariables links hold together.
@@ -84,6 +86,10 @@ impl MetaEntry {
 
     pub fn dead_arm(&self) -> Option<&Rc<DeadArm>> {
         self.dead_arm.as_ref()
+    }
+
+    pub fn unreached(&self) -> Option<&Unreached> {
+        self.unreached.as_deref()
     }
 
     pub fn written(&self) -> Option<Extent> {
@@ -167,12 +173,19 @@ pub enum ParkedWork {
         goal: Term,
         provenance: WitnessOrigin,
     },
-    /// A decided bound nothing discharged when it was inserted, because its subject still waited on a metavariable — one a later argument or the expectation pins — or because the procedure that proves a bound refused it under a scope that still held one. `slot` is the hole standing in the bound's place, `bound` its type. Woken when a watched metavariable solves; the bound is reduced again and the hole filled if it came to truth.
+    /// A decided bound nothing discharged when it was inserted, because its subject still waited on a metavariable — one a later argument or the expectation pins — or because the procedure that proves a bound refused it under a scope that still held one. `slot` is the hole standing in the bound's place, `bound` its type, and `at` whose bound it is. Woken when a watched metavariable solves; the bound is reduced again and the hole filled if it came to truth.
     Discharge {
         slot: MetavarId,
         bound: Term,
-        provenance: ArgumentSite,
+        at: BoundAt,
     },
+}
+
+/// Whose bound a parked discharge is: an omitted argument's, or the `False` a leaf no arm reaches is closed over, which waits as an omitted bound at `False` does. The search and its wait are one for both; what the argument's site names, the case's record says of itself ([`MetaEntry::unreached`]).
+#[derive(Debug)]
+pub enum BoundAt {
+    Argument(ArgumentSite),
+    Case,
 }
 
 /// A problem parked by `expect` (or a blocked intro-form check) to outlive its call. It holds the local frames it was parked under, and its retry stands on them ([`Context::standing_on`](super::Context::standing_on)).
@@ -750,6 +763,7 @@ impl Solutions {
             reduct: None,
             refusal: None,
             dead_arm: None,
+            unreached: None,
             written: None,
             held: Held::Head {
                 awaited: self.reading,
@@ -790,6 +804,13 @@ impl Solutions {
     pub fn note_dead_arm(&mut self, id: MetavarId, dead: DeadArm) {
         if let Some(Some(entry)) = self.entries.get_mut(id.0) {
             entry.dead_arm = Some(Rc::new(dead));
+        }
+    }
+
+    /// Record what the leaf `id` closes says of itself, for the report the hole becomes.
+    pub fn note_unreached(&mut self, id: MetavarId, unreached: Unreached) {
+        if let Some(Some(entry)) = self.entries.get_mut(id.0) {
+            entry.unreached = Some(Rc::new(unreached));
         }
     }
 

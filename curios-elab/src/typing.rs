@@ -1252,11 +1252,9 @@ fn retry_work(
             retry_witness(context, slot, goal, provenance, origin, frames);
             return Ok(());
         }
-        ParkedWork::Discharge {
-            slot,
-            bound,
-            provenance,
-        } => return retry_discharge(context, slot, bound, provenance, origin, frames),
+        ParkedWork::Discharge { slot, bound, at } => {
+            return retry_discharge(context, slot, bound, at, origin, frames);
+        }
     };
 
     enum Retry {

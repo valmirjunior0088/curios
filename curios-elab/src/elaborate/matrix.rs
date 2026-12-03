@@ -21,8 +21,9 @@ use {
         record_keyword, reference,
     },
     crate::{
-        Context, Entailed, Error, HeldFrames, PatternShape, Refusal, Resolved, WrittenLiteral,
-        check, entail, expect_as, pending, reduce_with, resolved_for_display, stuck_on_metavar,
+        BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
+        Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
+        resolved_for_display, stuck_on_metavar,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
@@ -71,6 +72,7 @@ pub fn elaborate_matrix(
         seen: vec![Seen::Any],
         texts: BTreeSet::new(),
         syntax: context.syntax(),
+        waiting: 0,
     };
 
     compiler.whole(context, mode)
@@ -501,6 +503,8 @@ struct Compiler<'m> {
     texts: BTreeSet<usize>,
     /// The registry the match is elaborated under, which a row's pattern is printed under where a report names it ([`Compiler::written`]).
     syntax: SyntaxRegistry,
+    /// How many leaves no arm reaches wait behind a proof of `False` their facts have not given yet ([`Compiler::unreached`]): a dispatch reads it around an arm it closes to tell whether that arm waits.
+    waiting: usize,
 }
 
 /// The row that cannot fail, while the rows before it are read.
@@ -747,10 +751,9 @@ impl<'m> Compiler<'m> {
         let mode = Mode::Check(self.mode.at(expected));
         if lines.is_empty() {
             return self
-                .unreached(context, mode, |value, refusal| Error::MatrixUncovered {
+                .unreached(context, mode, |value| Unreached::Uncovered {
                     value,
                     indexed: false,
-                    refusal,
                 })
                 .map(|(arm, _)| arm);
         }
@@ -808,25 +811,43 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none, `refused` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, and what the procedure said of the facts.
+    /// A leaf no row reaches, entered as an arm of its case is: the zero-arm match on the contradiction the facts in scope prove where it stands, the proof an omitted bound at `False` is given ([`crate::entail`]), read at `mode`. Where the facts prove none, `case` is handed the value the leaf stands for, as a pattern with `_` wherever no case was read, and says what the case's refusal is of.
+    ///
+    /// **A case waits as an omitted bound at `False` does.** A proof stands however a metavariable is solved, and a refusal does not: where the scope the search read still holds an unsolved one, the leaf is closed over a slot at `False` born here, parked as a bound's discharge is and searched again as each is solved, so the arm stands and elaboration goes on. A slot nothing fills is reported as the case's refusal ([`Unreached`]). Where no work may park, inside an oracle, the case declines as a bound does.
     ///
     /// Only a match that leaves a case to no arm reaches one, so a match that misses no arm asks nothing of the facts. The arm is written into the match and checked as one a reader wrote is: the certifier's rule for an arm left out stays inversion's.
     fn unreached(
         &mut self,
         context: &mut Context,
         mode: Mode,
-        refused: impl FnOnce(String, Box<Refusal>) -> Error,
+        case: impl FnOnce(String) -> Unreached,
     ) -> Result<(Term, Term), Error> {
-        let value = self.value(0);
+        let case = case(self.value(0));
         let (bound, reduced) = empty(context)?;
 
-        // The facts a refusal names are terms of the case's own frame, its binders among them, so it records the scope its reader stands in here, which a report writes them in.
-        match entail(context, &bound, &reduced)? {
-            Entailed::Proved(proof) => absurd(context, proof, reduced, mode, self.term),
-            Entailed::Refused(refusal) => {
-                Err(refused(value, Box::new(refusal)).in_scope(context.reader_scope()))
-            }
+        let refusal = match entail(context, &bound, &reduced)? {
+            Entailed::Proved(proof) => return absurd(context, proof, reduced, mode, self.term),
+            Entailed::Refused(refusal) => refusal,
+        };
+        let frames = context.hold_frames();
+        if context.any_unsolved(frames.terms()) && context.may_park() {
+            let at = case.at().or(self.term.extent());
+            let (slot, hole) = context.fresh_case_slot(bound.clone(), at, case);
+            context.note_refusal(slot, refusal);
+            context.park(
+                ParkedWork::Discharge {
+                    slot,
+                    bound,
+                    at: BoundAt::Case,
+                },
+                self.term.clone(),
+            );
+            self.waiting += 1;
+            return absurd(context, hole, reduced, mode, self.term);
         }
+
+        // The facts a refusal names are terms of the case's own frame, its binders among them, so it records the scope its reader stands in here, which a report writes them in.
+        Err(case.refused(refusal).in_scope(context.reader_scope()))
     }
 
     /// The bytes the run at `place` holds, where every one of them and its end were read.
@@ -1148,13 +1169,10 @@ impl<'m> Compiler<'m> {
         let guarded = self.written(row);
         let at = self.row(row).body.extent();
 
-        self.unreached(context, mode, |value, refusal| {
-            Error::MatrixGuarded {
-                value,
-                guarded,
-                refusal,
-            }
-            .at_opt(at)
+        self.unreached(context, mode, |value| Unreached::Guarded {
+            value,
+            guarded,
+            at,
         })
     }
 
@@ -1406,17 +1424,20 @@ impl<'m> Compiler<'m> {
                 split.admit(context, groups.is_empty() && unnamed.is_empty(), defaulted)?;
             split.declared(context, tags.values())?;
 
-            // The scrutinee bound once more for the cases no row names, which each such arm's facts read, and bound around the match where a proof names it.
+            // The scrutinee bound once more for the cases no row names, which each such arm's facts read, and bound around the match where a proof names it or may yet: an arm that waits is given its proof once the match has been rebuilt.
             let second = match unnamed.is_empty() {
                 true => None,
                 false => split.second_name(context),
             };
+            let mut waited = false;
             let mut arms = Vec::with_capacity(cases.len());
             for tag in &cases {
                 if let Some(group) = groups.remove(&tag.as_string()) {
                     arms.push(self.variant(context, &split, tag, group, &column, &rest)?);
                 } else if unnamed.contains(&tag.as_string()) {
+                    let waiting = self.waiting;
                     arms.push(self.unnamed(context, &split, tag, &column, second.as_ref())?);
+                    waited |= self.waiting > waiting;
                 }
             }
 
@@ -1432,7 +1453,7 @@ impl<'m> Compiler<'m> {
                     binder,
                     type_,
                     value,
-                }) if rebuilt.mentions_free(&binder) => {
+                }) if waited || rebuilt.mentions_free(&binder) => {
                     Term::let_block(vec![(binder, type_, value)], rebuilt)
                 }
                 _ => rebuilt,
@@ -1508,10 +1529,9 @@ impl<'m> Compiler<'m> {
                 context.assume(&second.binder, &second.type_);
             }
             self.entered(context, split, tag, column, |compiler, context, mode| {
-                compiler.unreached(context, mode, |value, refusal| Error::MatrixUncovered {
+                compiler.unreached(context, mode, |value| Unreached::Uncovered {
                     value,
                     indexed,
-                    refusal,
                 })
             })
         })

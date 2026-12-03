@@ -2,7 +2,7 @@
 
 This is a bug: whether a match may leave a case out depends on when a metavariable in a fact is solved, so one program is refused or accepted by the order of its arguments. An omitted bound is judged once its facts are known already, and a case is to be judged as one is.
 
-**Its next step is stage 3, a delivery nothing holds back.** The design is decided, and read from the code, not prototyped.
+**Every stage has landed; its next step is its retirement.**
 
 ## What is wrong today
 
@@ -19,7 +19,7 @@ The arm written by hand is accepted where the case left out is refused. `late(x,
 ## Known
 
 - **A bound waits on its scope.** One the search refuses is parked while its statement or its scope holds an unsolved metavariable, at its insertion and at each retry (`insert_auto_argument` and `attempt_discharge`, `curios-elab/src/elaborate/apply.rs`). What the scope holds is stated once (`HeldFrames::terms`, `curios-elab/src/context/frame.rs`) and read down through solutions; it wakes the bound, and is not held together with what its statement holds (`Solutions::park`, `curios-elab/src/context/solutions.rs`). The bound is retried in the frames its slot was born in, under its own guards and refinements, and a refusal is kept with the slot for its report (`note_refusal`). A refused search undoes what it solved (`entail`), so a retry that refuses moves nothing, and the drain, which goes on while anything does, ends.
-- **A case waits on nothing.** Where no arm reaches a case, `unreached` (`curios-elab/src/elaborate/matrix.rs`) asks `entail` for `False` and refuses at once where it is not proved. It has three callers: `case`, for a case no row reaches; `failed`, for what a row's guards leave; and `unnamed`, for a constructor no row names.
+- **A case waits as a bound does.** Where no arm reaches a case, `unreached` (`curios-elab/src/elaborate/matrix.rs`) asks `entail` for `False`, and where the search refuses while the scope holds an unsolved metavariable, closes the leaf over a slot at `False` (`Context::fresh_case_slot`), parked as a bound's discharge is (`BoundAt::Case`); a slot nothing fills is reported as what the case says of itself (`Unreached`, `curios-elab/src/error.rs`). It has three callers: `case`, for a case no row reaches; `failed`, for what a row's guards leave; and `unnamed`, for a constructor no row names.
 - **`unnamed` asks once.** Its arm's search reads the scrutinee bound once more, at the type it was declared at (`NominalSplit::second_name`, `curios-elab/src/elaborate/match_.rs`), and a `let` binds that name around the match where a proof names it.
 - **A case left to no arm is an omitted bound at `False` already.** `unreached` says that a leaf is closed over "the proof an omitted bound at `False` is given", and `absurd` (`curios-elab/src/elaborate/match_.rs`) takes any term at `False` for it.
 - **A refusal does not say all that the search looked at.** It lists each fact that the search considered and each that it could not read (`Refusal`, `curios-elab/src/entailment/report.rs`). One that states neither a decision, an empty proposition nor an equation at a carrier, as an equation at a type not known yet, is passed over and is in neither list (`Reader::proposition`, `curios-elab/src/entailment/facts.rs`). This was read and not probed.
@@ -56,10 +56,6 @@ The arm written by hand is accepted where the case left out is refused. `late(x,
 - **A lambda waits wherever a domain holds a metavariable.** Its body is often what solves one, so programs accepted today would wait for what never comes. It would do nothing for a fact that enters scope another way.
 - **Each is judged as its declaration closes.** The decision rejects that of a bound. A slot's frames keep the guards, and a solution found earlier would still come too late for what waits on it.
 - **The report says to give `n`.** The refusal would be clearer, and still follow the order of the arguments.
-
-## Stages
-
-3. **A case waits as an omitted bound at `False` does**, for `case`, for `failed` and for `unnamed`. Check: the programs above are accepted whichever argument comes first, and the certifier accepts what they store; each control is a `missing arm` over facts in which `n` has its value; with `n` never solved, `n` is what is reported, and no arm; and `/std`'s stored images are the bytes stage 2 left.
 
 ## Verification and retirement
 

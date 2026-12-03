@@ -284,7 +284,19 @@ impl<'a> Zonk<'a> {
                         None,
                     )
                 }
-                MetavarOrigin::Hole => Error::CannotInfer,
+                // The proof of `False` a leaf no arm reaches waited behind, which no search gave: the case's own refusal, over the facts as its last search read them, spelled for the scope they were read in.
+                MetavarOrigin::Hole => match self
+                    .metavar_entry(*id)
+                    .and_then(|entry| Some((entry, entry.unreached()?)))
+                {
+                    Some((entry, unreached)) => unreached
+                        .refused(entry.refusal().cloned().unwrap_or_default())
+                        .in_scope(ReaderScope::held(
+                            entry.frames().witnesses().map(|(name, _)| *name).collect(),
+                            entry.frames().clone(),
+                        )),
+                    None => Error::CannotInfer,
+                },
                 MetavarOrigin::Domain(binder) => Error::domain_never_determined(binder.clone()),
                 // Handled by the unconditional report above.
                 MetavarOrigin::Goal => unreachable!("a goal never reaches the splice path"),

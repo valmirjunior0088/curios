@@ -7,8 +7,8 @@ use {
     super::{MetaKind, SharedSpine},
     crate::{
         BirthTelescope, Context, DeadArm, DomainScope, GoalObligation, HeldFrames, MetaEntry,
-        Provenance, Question, Refusal, Restriction, Scoped, SolutionMark, metavar_spines,
-        read_by_value, zonk_solved_term_metas,
+        Provenance, Question, Refusal, Restriction, Scoped, SolutionMark, Unreached,
+        metavar_spines, read_by_value, zonk_solved_term_metas,
     },
     curios_core::{
         ArgumentSite, Bound, Extent, Free, Global, Mention, Metavar, MetavarId, MetavarOrigin,
@@ -234,6 +234,22 @@ impl<'s> Context<'s> {
             self.underway.attempt.solutions.note_reduct(id, reduct);
         }
         (id, metavar)
+    }
+
+    /// Mint the proof of `False`, `result` as it is referenced, that a leaf no arm reaches is closed over while the facts that settle it wait on a metavariable, born here as a bound's slot is and written at `extent`. It is a proposition's, so only its discharge fills it, and `unreached` is what an unsolved one is reported as.
+    pub(crate) fn fresh_case_slot(
+        &mut self,
+        result: Term,
+        extent: Option<Extent>,
+        unreached: Unreached,
+    ) -> (MetavarId, Term) {
+        let (id, hole) = self.fresh_hole(result, extent);
+        self.underway.attempt.solutions.mark_proposition(id);
+        self.underway
+            .attempt
+            .solutions
+            .note_unreached(id, unreached);
+        (id, hole)
     }
 
     /// Record what an unsolved bound's type reduced to when a later attempt asked, for the report the hole becomes.

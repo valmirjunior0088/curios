@@ -1,10 +1,10 @@
 use {
     super::{Misaligned, align, method_call, park_checking, trivially_inhabited},
     crate::{
-        Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames, Mode,
-        ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee, check_as,
-        check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_as, is_prop,
-        reduce_with, resolve_witness_goal, stuck_on_metavar, transitively_ground,
+        BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
+        Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
+        check_as, check_is_sort, dead_guard, elaborate, entail, exhausted_bound, expect_as,
+        is_prop, reduce_with, resolve_witness_goal, stuck_on_metavar, transitively_ground,
         zonk_solved_term_metas,
     },
     curios_common::{Plicity, Symbol},
@@ -214,7 +214,7 @@ pub fn insert_auto_argument(
                     ParkedWork::Discharge {
                         slot,
                         bound: type_.clone(),
-                        provenance,
+                        at: BoundAt::Argument(provenance),
                     },
                     origin.clone(),
                 );
@@ -260,11 +260,13 @@ pub fn insert_witness_argument(
 /// Try a bound standing as the hole `slot` once more: fill the hole if the bound has come to truth, record what it reduced to if it came to anything else, and answer whether it still waits on a metavariable: one its reduct holds, or, where the procedure refused it, one its scope does.
 ///
 /// The fill is a metavariable solution, so the bound is reduced as re-validation judges one: where the slot was born, under its guards and no others ([`Context::at_birth`]). A bound true under the guard of the arm the call sits in is filled on retry as it would have been at insertion, and the fill cannot leave that arm: a solution for a metavariable born outside it that mentions the unfilled slot is not contained in that metavariable's birth context and waits, and once the slot is filled it is re-validated without the guard. A bound true only under a guard the slot was not born under stays unfilled and is reported. A bound that follows from the facts in scope under those refinements is proved there as well ([`crate::entail`]).
+///
+/// The `False` a leaf no arm reaches waits behind (`at` a case's) is searched and waits as an argument's bound is, and what follows its refusal is an argument's alone: the bound's site, its dead guard and its reduct are what an omitted argument's report names, and a case's report is its own ([`MetaEntry::unreached`](crate::MetaEntry::unreached)).
 pub fn attempt_discharge(
     context: &mut Context,
     slot: MetavarId,
     bound: &Term,
-    provenance: &ArgumentSite,
+    at: &BoundAt,
 ) -> Result<bool, Error> {
     if context.metavar_solution(slot).is_some() {
         return Ok(false);
@@ -275,7 +277,7 @@ pub fn attempt_discharge(
         .expect("a bound's slot has a birth record");
     let (reduced, inhabitant) = context
         .at_birth(&birth, |context| trivially_inhabited(context, bound))
-        .map_err(|error| bound_exhausted(context, error, bound, provenance))?;
+        .map_err(|error| exhausted_at(context, error, bound, at))?;
     if let Some(inhabitant) = inhabitant {
         context.solve_metavar(slot, inhabitant);
         return Ok(false);
@@ -285,7 +287,7 @@ pub fn attempt_discharge(
     }
     match context
         .at_birth(&birth, |context| entail(context, bound, &reduced))
-        .map_err(|error| bound_exhausted(context, error, bound, provenance))?
+        .map_err(|error| exhausted_at(context, error, bound, at))?
     {
         Entailed::Proved(proof) => {
             context.solve_metavar(slot, proof);
@@ -298,6 +300,9 @@ pub fn attempt_discharge(
         return Ok(true);
     }
     let scope_waits = context.any_unsolved(birth.terms());
+    let BoundAt::Argument(provenance) = at else {
+        return Ok(scope_waits);
+    };
     if !scope_waits
         && let Some(refused) = bound_over_a_loop(context, &reduced, bound_site(context, provenance))
     {
@@ -333,25 +338,17 @@ pub fn retry_discharge(
     context: &mut Context,
     slot: MetavarId,
     bound: Term,
-    provenance: ArgumentSite,
+    at: BoundAt,
     origin: Term,
     frames: HeldFrames,
 ) -> Result<(), Error> {
     let waiting = context
         .standing_on(&frames, |context| {
-            attempt_discharge(context, slot, &bound, &provenance)
+            attempt_discharge(context, slot, &bound, &at)
         })
         .map_err(|error| error.at_opt(origin.extent()))?;
     if waiting {
-        context.repark(
-            ParkedWork::Discharge {
-                slot,
-                bound,
-                provenance,
-            },
-            origin,
-            frames,
-        );
+        context.repark(ParkedWork::Discharge { slot, bound, at }, origin, frames);
     }
     Ok(())
 }
@@ -377,6 +374,14 @@ fn bound_exhausted(
     provenance: &ArgumentSite,
 ) -> Error {
     exhausted_bound(context, error, bound, bound_site(context, provenance))
+}
+
+/// An exhausted search for the bound `at` owes: [`bound_exhausted`] where it is an argument's, and as it stands where it is a case's, whose `False` names no partial definition.
+fn exhausted_at(context: &Context, error: Error, bound: &Term, at: &BoundAt) -> Error {
+    match at {
+        BoundAt::Argument(provenance) => bound_exhausted(context, error, bound, provenance),
+        BoundAt::Case => error,
+    }
 }
 
 /// The site a bound's refusal names: the callee and the binder the bound stands for.
