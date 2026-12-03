@@ -1,14 +1,15 @@
 //! What asking about a document costs the language server, through the protocol an editor speaks: the reopen protocol of `curios-wonder`'s README, a fresh server a run over a case laid out afresh, and its keystroke scenario, read inside the server off the stream it files.
 
 use {
-    crate::{phase, read_span, turn},
+    crate::{phase, read_span, read_span_since, turn},
     curios::CABINET,
     curios_common::{fill, test_support::Temporary},
-    curios_profile::fold_at,
+    curios_profile::{Profile, Summary, fold, fold_at},
     curios_wonder::SETTLE,
     std::{
         cell::Cell,
-        env, fs,
+        env,
+        fs::{self, File},
         io::{BufRead, BufReader, Read, Write},
         path::{Path, PathBuf},
         process::{Child, ChildStdout, Command, Output, Stdio},
@@ -23,7 +24,7 @@ const QUIET: Duration = SETTLE.saturating_mul(4);
 /// The declaration a change adds to a module, a keystroke's worth of a definition.
 const PROBE: &str = "\npub let _probe(a: Nat) -> Nat =>\n    a;\n";
 
-/// How many keystrokes a session of [`keystroke_measurements`] makes after its open.
+/// How many keystrokes a session of [`keystroke_measurements`] reads, after the one it makes unread past its opening.
 const KEYSTROKES: u32 = 10;
 
 /// The spans of a check [`keystroke_measurements`] reads off the server's stream: what states the check's answers, and what reads off the lowering the texts a file writes, part by part, with the check's spelling of a source's file.
@@ -134,17 +135,17 @@ fn write(root: &Path, path: &str, contents: &str) {
     fs::write(path, contents).expect("a file is written");
 }
 
-/// The tree at `from` copied into `to`, the cabinet it keeps left out, so a copy of a package is checked as one no question has filed.
-fn copied(from: &Path, to: &Path) {
+/// The tree at `from` copied into `to`, with the cabinet it keeps where `cabinet` says so: left out, a copy of a package is checked as one no question has filed.
+fn copied(from: &Path, to: &Path, cabinet: bool) {
     fs::create_dir_all(to).expect("a directory is made");
     for entry in fs::read_dir(from).expect("a directory is read") {
         let entry = entry.expect("an entry is read");
         let name = entry.file_name();
-        if name == ".curios" {
+        if name == ".curios" && !cabinet {
             continue;
         }
         match entry.file_type().expect("an entry has a type").is_dir() {
-            true => copied(&entry.path(), &to.join(&name)),
+            true => copied(&entry.path(), &to.join(&name), cabinet),
             false => {
                 fs::copy(entry.path(), to.join(&name)).expect("a file is copied");
             }
@@ -257,10 +258,7 @@ impl Case {
                 }
             }
             Self::Library => {
-                copied(
-                    &Path::new(env!("CARGO_MANIFEST_DIR")).join("../curios-prelude-build/std"),
-                    root,
-                );
+                copied(&library(), root, false);
                 let document = root.join("Nat.crs");
                 let text = fs::read_to_string(&document).expect("a module is read");
 
@@ -337,28 +335,56 @@ pub fn reopen_measurements() {
     turn(7, &mut [&mut loose, &mut package, &mut library]);
 }
 
-/// One session of the keystroke scenario, the `run`th: a fresh server filing its stream at `xbench/.artifacts/keystroke.pftrace`, each session's over the last's and the last kept past the run for a question its figures do not answer, over a copy of the standard library's package, `Nat.crs` opened and [`KEYSTROKES`] keystrokes made, each a declaration more and each waited for until its diagnostics are published; then each of [`CHECK_SPANS`] read off the server's stream as the figure `library/<span>`, what every check of the session spent in it.
-fn keystrokes(run: u32) {
-    let root = Temporary::new("keystroke", &format!("library-{run}"));
+/// The standard library's package as the checkout holds it, which the library case and the keystroke scenario copy.
+fn library() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../curios-prelude-build/std")
+}
+
+/// The summary of the span `name` a fold made, where the stream entered it: the span's, in no group.
+fn summary_of<'a>(profile: &'a Profile, name: &str) -> Option<&'a Summary> {
+    profile
+        .summaries
+        .iter()
+        .find(|summary| summary.name == name && summary.group.is_none())
+}
+
+/// One session of the keystroke scenario, the `run`th: a fresh server filing its stream at `xbench/.artifacts/keystroke.pftrace`, each session's over the last's and the last kept past the run for a question its figures do not answer, over a copy of the standard library's package with the cabinet `warm` holds. The first session, the group's untimed one, opens `warm` itself and files that cabinet, so every later one restores its opening from it: what an editor reopening a project meets. The session opens `Nat.crs`, makes one keystroke it does not read, so each of the ten it reads follows a keystroke's check as an editor's does, and makes the ten; each figure is what the ten keystrokes' checks spent, the stream folded whole less the stream as it stood once the unread keystroke was answered and the server stood quiet.
+fn keystrokes(run: u32, warm: &Path) {
+    let copy;
+    let root = match run {
+        0 => warm,
+        _ => {
+            copy = Temporary::new("keystroke", &format!("library-{run}"));
+            copied(warm, &copy, true);
+            &*copy
+        }
+    };
     let artifacts = Path::new(env!("CARGO_MANIFEST_DIR")).join(".artifacts");
     fs::create_dir_all(&artifacts).expect("the bench's artifacts directory is made");
     let stream = artifacts.join("keystroke.pftrace");
-    let Laid { document, text, .. } = Case::Library.laid(&root);
+    let document = root.join("Nat.crs");
+    let text = fs::read_to_string(&document).expect("a module is read");
     let uri = format!("file://{}", document.display());
 
-    let mut editor = Editor::launch(&root, Some(&stream));
+    let mut editor = Editor::launch(root, Some(&stream));
     editor.send(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}"#);
     editor.receive();
     editor.send(r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#);
 
     thread::sleep(QUIET);
     editor.awaited(&opening(&uri, &text, 1), &uri);
-    let mut written = text;
+    let mut written = format!("{text}{PROBE}");
+    editor.awaited(&changing(&uri, &written, 2), &uri);
+    thread::sleep(QUIET);
+    // A stream is a whole prefix of its run at every packet's end, and the server wrote none while it stood quiet.
+    let unread = fs::metadata(&stream)
+        .expect("the server files its stream")
+        .len();
     for keystroke in 0..KEYSTROKES {
         written.push_str(&format!(
             "\npub let _probe_{keystroke}(a: Nat) -> Nat =>\n    a;\n"
         ));
-        editor.awaited(&changing(&uri, &written, keystroke + 2), &uri);
+        editor.awaited(&changing(&uri, &written, keystroke + 3), &uri);
     }
 
     let output = editor.finish();
@@ -367,24 +393,34 @@ fn keystrokes(run: u32) {
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let profile = fold_at(&stream).expect("the server's stream folds");
+    let whole = fold_at(&stream).expect("the server's stream folds");
+    let before = fold(
+        File::open(&stream)
+            .expect("the server's stream opens")
+            .take(unread),
+    )
+    .expect("the stream as it stood before the keystrokes read folds");
     for name in CHECK_SPANS {
-        let summary = profile
-            .summaries
-            .iter()
-            .find(|summary| summary.name == name && summary.group.is_none())
+        let summary = summary_of(&whole, name)
             .unwrap_or_else(|| panic!("every check of the session enters `{name}`"));
-        read_span(&format!("library/{name}"), summary, None);
+        read_span_since(
+            &format!("library/{name}"),
+            summary,
+            summary_of(&before, name),
+        );
     }
 }
 
 /// What a check spends reading what a file writes off its subject's lowering, part by part, which the tooling findings ask of the keystroke scenario of [`curios-wonder`'s README](../../../curios-wonder/README.md): the spans inside `texts` and the check's `lies`, beside `placed`, which states the check's answers.
 ///
-/// `cargo xbench measure keystroke_measurements` takes it: five sessions after an untimed one, each a fresh server over a copy of the standard library's package filing its stream, `Nat.crs` opened and ten keystrokes made ([`keystrokes`]). These are wall-clock timings of a server recording every span, with the recorder's overhead included.
+/// `cargo xbench measure keystroke_measurements` takes it: five sessions after an untimed one, each a fresh server over a copy of the standard library's package filing its stream, `Nat.crs` opened, one keystroke made unread and ten read ([`keystrokes`]). The untimed session files the copy's cabinet and every later one opens over it, so an opening restores what a cold one would check; and the figures are the ten keystrokes' checks alone, read off the stream past the prefix the opening and the unread keystroke wrote. A record taken at `987d44bb1` or before carries the opening's checks in every figure. These are wall-clock timings of a server recording every span, with the recorder's overhead included.
 pub fn keystroke_measurements() {
+    // The copy every session of the group opens, whose cabinet the group's untimed session files.
+    let warm = Temporary::new("keystroke", "warm");
+    copied(&library(), &warm, false);
     let runs = Cell::new(0);
     let mut session = || {
-        keystrokes(runs.get());
+        keystrokes(runs.get(), &warm);
         runs.set(runs.get() + 1);
     };
 

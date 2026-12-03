@@ -28,7 +28,7 @@ fn a_span_reads_as_the_figures_its_fold_states() {
             self_added: 512,
         }],
     };
-    let read = span_lines("cps_optimize", &summary, Some(4))
+    let read = span_lines("cps_optimize", &summary, None, Some(4))
         .into_iter()
         .map(|line| (line.name, line.measure, line.size, line.value))
         .collect::<Vec<_>>();

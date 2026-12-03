@@ -145,38 +145,69 @@ impl<T> Phase<T> {
 
     /// The lines [`Phase::read`] prints.
     fn lines(&self, name: &str, size: Option<u64>) -> Vec<Line> {
-        span_lines(name, self.span(), size)
+        span_lines(name, self.span(), None, size)
     }
 }
 
 /// Print a span's figures off a fold, each named after `name`: its time in microseconds, how many times it was entered, where the allocator counted, what its thread took, and what its work added to each tally its program handed the recorder — `<name>`, `<name>/calls`, `<name>/allocated`, `<name>/allocations` and `<name>/<tally>`, the looks among them.
 pub fn read_span(name: &str, summary: &Summary, size: Option<u64>) {
-    span_lines(name, summary, size).into_iter().for_each(print);
+    span_lines(name, summary, None, size)
+        .into_iter()
+        .for_each(print);
 }
 
-/// The lines [`read_span`] prints of `summary` under `name`.
-fn span_lines(name: &str, summary: &Summary, size: Option<u64>) -> Vec<Line> {
+/// [`read_span`] of what a stream holds past a prefix of it whose fold summarized the span as `earlier`, none where the prefix never entered it: each figure is a sum over the span's slices, so the slices past the prefix sum to the whole's less the prefix's.
+pub fn read_span_since(name: &str, summary: &Summary, earlier: Option<&Summary>) {
+    span_lines(name, summary, earlier, None)
+        .into_iter()
+        .for_each(print);
+}
+
+/// The lines [`read_span`] prints of `summary` under `name`, less what `earlier` summed of the same span.
+fn span_lines(
+    name: &str,
+    summary: &Summary,
+    earlier: Option<&Summary>,
+    size: Option<u64>,
+) -> Vec<Line> {
     let line = |suffix: &str, measure, value| Line {
         name: format!("{name}{suffix}"),
         measure,
         size,
         value,
     };
+    let total = summary.total - earlier.map_or(Duration::ZERO, |earlier| earlier.total);
+    let calls = summary.calls - earlier.map_or(0, |earlier| earlier.calls);
     let mut lines = vec![
-        line("", Measure::Microseconds, microseconds(summary.total)),
-        line("/calls", Measure::Count, summary.calls),
+        line("", Measure::Microseconds, microseconds(total)),
+        line("/calls", Measure::Count, calls),
     ];
     if let Some(memory) = summary.memory {
-        lines.push(line("/allocated", Measure::Bytes, memory.allocated));
+        let before = earlier
+            .and_then(|earlier| earlier.memory)
+            .unwrap_or_default();
+        lines.push(line(
+            "/allocated",
+            Measure::Bytes,
+            memory.allocated - before.allocated,
+        ));
         lines.push(line(
             "/allocations",
             Measure::Allocations,
-            memory.allocations,
+            memory.allocations - before.allocations,
         ));
     }
     for tallied in &summary.tallies {
+        let before = earlier
+            .and_then(|earlier| {
+                earlier
+                    .tallies
+                    .iter()
+                    .find(|tally| tally.name == tallied.name)
+            })
+            .map_or(0, |tally| tally.added);
         let suffix = format!("/{}", tallied.name);
-        lines.push(line(&suffix, Measure::Count, tallied.added));
+        lines.push(line(&suffix, Measure::Count, tallied.added - before));
     }
 
     lines
