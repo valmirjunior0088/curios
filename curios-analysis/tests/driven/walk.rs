@@ -585,66 +585,76 @@ fn a_self_calling_type_level_rec_leaves_the_walk_terminating() {
     assert_eq!(vectors.get(&name), Some(&Vec::new()));
 }
 
-/// Well-founded recursion's shape, put to the engine under the certifier: `rec f : (a : T) -> Nat = (a) => match a | c(g) => f(g(0)) end`, where `T`'s one constructor stores a function. The call descends on `a` only because `g(0)` reads as the payload `g` it came from — a function-typed payload is a branching node whose children are its applications. The control moves the applied function out of the constructor into a second parameter, `rec f : (a : T, g : (Nat) -> T) -> Nat = (a, g) => f(g(0), g)`, and is `Unfounded`: `g` is bound by no arm, so nothing relates `g(0)` to `a`, and a rule that read every application of a binder as a decrease would have accepted it.
+/// Well-founded recursion's shape, put to the engine under the certifier: `rec f : (a : T) -> Nat = (a) => match a | c(g) => f(g(0)) end`, where `T`'s one constructor stores a function. Where `T` is a proposition the call descends on `a`, since `g(0)` reads as the payload `g` it came from — a function-typed payload of a proof is a branching node whose children are its applications. Where `T` is a datum the same group is `Unfounded`: general recursion may have built `g` under a lambda, `let wrap(n: Nat) -> T => T/c((k) => wrap(n))`, so `g(0)` is no smaller than `a`. The control moves the applied function out of the constructor into a second parameter, `rec f : (a : T, g : (Nat) -> T) -> Nat = (a, g) => f(g(0), g)`, and is `Unfounded` at either sort: `g` is bound by no arm, so nothing relates `g(0)` to `a`, and a rule that read every application of a binder as a decrease would have accepted it.
 #[test]
-fn an_application_of_a_constructor_payload_descends_only_from_its_arm() {
-    let mut certifier = certifier();
+fn an_application_of_a_constructor_payload_descends_only_from_a_propositions_arm() {
+    for (label, sort, through_the_arm) in [
+        ("a proposition", Term::prop(), Totality::Total),
+        ("a datum", Term::type_ground(), Totality::Unfounded),
+    ] {
+        let mut certifier = certifier();
 
-    let name = Global::Authored(Qualifier::from(["T"]));
-    let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
-    let nat = || Term::intrinsic(Intrinsic::NatType);
-    let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
-    let function = || Term::func_type([(Free::local(1, Some("n")), nat())], self_type.clone());
-    certifier
-        .declare_induct(&name, &single_payload(function(), Term::type_ground()))
-        .expect("a name is declared once");
+        let name = Global::Authored(Qualifier::from(["T"]));
+        let self_type = Term::induct_type(name, Vec::<Term>::new(), Vec::<Term>::new());
+        let nat = || Term::intrinsic(Intrinsic::NatType);
+        let zero = || Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
+        let function = || Term::func_type([(Free::local(1, Some("n")), nat())], self_type.clone());
+        certifier
+            .declare_induct(&name, &single_payload(function(), sort))
+            .expect("a name is declared once");
 
-    let f = Free::local(2, Some("f"));
-    let a = Free::local(3, Some("a"));
-    let g = Free::local(4, Some("g"));
-    let applied = || Term::apply(Term::free_var(&g), [zero()]);
+        let f = Free::local(2, Some("f"));
+        let a = Free::local(3, Some("a"));
+        let g = Free::local(4, Some("g"));
+        let applied = || Term::apply(Term::free_var(&g), [zero()]);
 
-    let descending = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(a, self_type.clone())], nat()),
-            Term::func(
-                [(a, self_type.clone())],
-                Term::induct_match(
-                    name,
-                    Term::free_var(&a),
-                    nat(),
-                    [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
+        let descending = Term::rec(
+            vec![(
+                f,
+                Term::func_type([(a, self_type.clone())], nat()),
+                Term::func(
+                    [(a, self_type.clone())],
+                    Term::induct_match(
+                        name,
+                        Term::free_var(&a),
+                        nat(),
+                        [("c", vec![g], Term::apply(Term::free_var(&f), [applied()]))],
+                    ),
                 ),
-            ),
-        )],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*descending else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
-    assert_eq!(group_totality(&mut certifier, group), Ok(Totality::Total));
+            )],
+            Term::free_var(&f),
+        );
+        let Subterm::Rec(block) = &*descending else {
+            panic!("the fixture changed shape");
+        };
+        let group = block.group();
+        assert_eq!(
+            group_totality(&mut certifier, group),
+            Ok(through_the_arm),
+            "{label}"
+        );
 
-    let control = Term::rec(
-        vec![(
-            f,
-            Term::func_type([(a, self_type.clone()), (g, function())], nat()),
-            Term::func(
-                [(a, self_type.clone()), (g, function())],
-                Term::apply(Term::free_var(&f), [applied(), Term::free_var(&g)]),
-            ),
-        )],
-        Term::free_var(&f),
-    );
-    let Subterm::Rec(block) = &*control else {
-        panic!("the fixture changed shape");
-    };
-    let group = block.group();
-    assert_eq!(
-        group_totality(&mut certifier, group),
-        Ok(Totality::Unfounded)
-    );
+        let control = Term::rec(
+            vec![(
+                f,
+                Term::func_type([(a, self_type.clone()), (g, function())], nat()),
+                Term::func(
+                    [(a, self_type.clone()), (g, function())],
+                    Term::apply(Term::free_var(&f), [applied(), Term::free_var(&g)]),
+                ),
+            )],
+            Term::free_var(&f),
+        );
+        let Subterm::Rec(block) = &*control else {
+            panic!("the fixture changed shape");
+        };
+        let group = block.group();
+        assert_eq!(
+            group_totality(&mut certifier, group),
+            Ok(Totality::Unfounded),
+            "{label}"
+        );
+    }
 }
 
 /// A lambda applied to an arm's payload is graded as its contractum: the call inside reads the payload, which is below the scrutinee. This is the shape a convoy takes — an arm generalized over a hypothesis and applied back to it — and without the rule a proof that descends through one closes to an all-unknown matrix. The control applies the same lambda to an unrelated parameter, which must stay unread: the rule reads a binder as what it stands for, never as a decrease of its own.

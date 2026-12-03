@@ -37,7 +37,9 @@ mod test_support;
 use {
     super::check,
     crate::{Certifier, Counted, EnteredArm, Error, InductAt, Sort},
-    curios_analysis::{Invert, another_case, scrutinee_solution, solve_indices, wholly_pinned},
+    curios_analysis::{
+        Invert, another_case, relevance, scrutinee_solution, solve_indices, wholly_pinned,
+    },
     curios_core::{
         Atom, Bound, Exhaustion, Free, InductArm, InductType, Probe, ReduceError, Reducer, Subterm,
         Telescope, Term, Variant, goal_at,
@@ -146,6 +148,7 @@ fn check_arm(
         }
     }
 
+    let proposition = relevance(&*certifier, &family.name) == Some(false);
     certifier.scoped(|certifier| {
         open_payload(
             certifier,
@@ -169,9 +172,11 @@ fn check_arm(
                 let mut assumed = Vec::new();
                 let checked = certifier.arm_typed(sized, &value, |certifier| {
                     certifier.tried(|certifier| {
-                        // What the call recorder grades under within the arm: the case the arm names, and the payload binders — an application of one reads as the payload it came from.
+                        // What the call recorder grades under within the arm: the case the arm names, and on a proposition the payload binders — an application of one reads as the payload it came from. A datum's payload may be one general recursion built under a lambda, so an application of it reads as any other.
                         certifier.assume_arm(sized, &value, binders)?;
-                        certifier.assume_payloads(binders)?;
+                        if proposition {
+                            certifier.assume_payloads(binders)?;
+                        }
                         assumed = assume_case_value(certifier, scrutinee, &value, &mut solutions)?;
                         assumed.extend(fields.iter().cloned());
 

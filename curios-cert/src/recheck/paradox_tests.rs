@@ -555,7 +555,7 @@ fn a_level_reaching_a_family_declared_later_is_compared_as_that_family_holds_it(
     assert!(stands(&verdicts, "small"), "{verdicts:?}");
 }
 
-/// An ordinal whose limit quantifies over `Type 0`, declared at `Type 0` and at `Type 1`, a proof recursing on what the limit returns when applied at the ordinal's own type, a proof recursing on a predecessor no arm rules zero out for, and the same recursion under an arm for zero; closed with the second recursion.
+/// An ordinal whose limit quantifies over `Type 0`, declared at `Type 0` and at `Type 1`, a recursion on what the limit returns when applied at the ordinal's own type, answering a datum so that no descent is asked of it and its typing alone refuses it, a proof recursing on a predecessor no arm rules zero out for, and the same recursion under an arm for zero; closed with the second recursion.
 const ORDINALS: &str = r#"
 induct /O0: pub Type
 | l(f: (A: Type) -> (a: A) -> A)
@@ -564,9 +564,9 @@ induct /O1: pub #{level = 1} Type
 | l(f: (A: Type) -> (a: A) -> A)
 end
 #{node = Rec}
-let /down : (o: #{node = InductType} /O1()) -> /std/Bool/False =
+let /down : (o: #{node = InductType} /O1()) -> #NatType =
     (o: #{node = InductType} /O1()) =>
-        #{goal = /std/Bool/False, cases = {family = /O1}} match o
+        #{goal = #NatType, cases = {family = /O1}} match o
         | l(f) =>
             /down(f(#{node = InductType} /O1())(o))
         end;

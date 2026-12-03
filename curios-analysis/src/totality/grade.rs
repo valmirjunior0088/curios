@@ -100,9 +100,9 @@ pub struct SizeContext {
     ///
     /// This is what makes an arithmetic decrease sound rather than merely plausible: `n / k` is below `n` only when `n` is nonzero, and without the guard `let loop(n: Nat) -> Nat => loop(n / 10);` would be accepted while looping forever at zero.
     nonzero: BTreeSet<Free>,
-    /// The binders the enclosing inductive arms bound as constructor payloads.
+    /// The binders the enclosing arms on a proposition bound as constructor payloads.
     ///
-    /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder — is not in the set and reads as any other application does.
+    /// An application whose head is one of these reads as the payload itself, which is what grades `below(y, r)` below the `intro(x, below)` an arm refined the scrutinee to. A head bound anywhere else — a parameter, a lambda binder, a payload of a datum, which general recursion may have built — is not in the set and reads as any other application does.
     payloads: BTreeSet<Free>,
     /// What each binder of a lambda applied on the spot stands for, where a checker types the body with the binder in place rather than substituting the argument, as the certifier does: the argument as written, which a nominal match reads its scrutinee through (`standing`).
     arguments: BTreeMap<Free, Term>,
@@ -228,7 +228,7 @@ impl SizeContext {
 
     /// [`SizeContext::enter`] with each refinement already a shape — the discovery walk builds an arm's shape from the binders it opened.
     ///
-    /// The three kinds of scoped knowledge open together because they close together: a boolean arm refines its scrutinee *and* rules out zero, an inductive arm refines its scrutinee *and* binds payloads, and one bracket is one thing to keep balanced instead of three.
+    /// The three kinds of scoped knowledge open together because they close together: a boolean arm refines its scrutinee *and* rules out zero, an arm on a proposition refines its scrutinee *and* binds payloads, and one bracket is one thing to keep balanced instead of three.
     pub(super) fn open(
         &mut self,
         refines: impl IntoIterator<Item = (Free, Shape)>,
@@ -849,7 +849,7 @@ impl<'a, D: Driver> Grader<'a, D> {
                 }
             }
 
-            // An application of a constructor payload reads as the payload it came from: a function-typed payload is a branching node whose children are its applications, so `below(y, r)` grades below `intro(x, below)` for the reason `below` does. The head is read through the same refinement expansion a parameter gets, so a payload bound by a nested pattern reads the same. Any other head — a parameter, a lambda binder, a global — falls through to unfolding.
+            // An application of a proposition's constructor payload reads as the payload it came from: a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` grades below `intro(x, below)` for the reason `below` does. The head is read through the same refinement expansion a parameter gets, so a payload bound by a nested pattern reads the same. Any other head — a parameter, a lambda binder, a global — falls through to unfolding.
             Subterm::Apply(_) => {
                 let (head, _) = spine(term);
                 if let Subterm::Var(var) = &*head

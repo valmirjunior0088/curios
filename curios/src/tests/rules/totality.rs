@@ -308,16 +308,14 @@ fn permuting_arguments_is_not_descent() {
     });
 }
 
-// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and is refused as no descent wherever it is reached. The control is the same recursion over an inductive's payload, which is a descent.
+// A structure's field is read by projection, which takes no case of the value apart, so a function field applied off one grades below nothing: `f` would recur for ever along `l`'s `next`, a structure that hands itself back inside a family, and is refused as no descent wherever it is reached. The control is the same recursion over a proposition's payload, which is a descent.
 #[test]
 fn a_field_applied_off_a_structure_is_not_descent() {
     control(
         r#"
         use /std/Bool/{False}
 
-        induct S: Type | mk(next: () -> S) end
-
-        let l() -> S => S/mk(l);
+        induct S: Prop | mk(next: () -> S) end
 
         let f(x: S) -> False => match x | mk(next) => f(next()) end;
 
@@ -329,10 +327,9 @@ fn a_field_applied_off_a_structure_is_not_descent() {
     )
     .refused(&[
         (
-            "induct S: Type | mk(next: () -> S) end",
-            "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }",
+            "induct S: Prop | mk(next: () -> S) end",
+            "induct Box(A: Type): Type | box(A) end\n\n        struct S: Type { next: () -> Box(S) }\n\n        let l() -> S => S { next = () => Box/box(l()) };",
         ),
-        ("S/mk(l)", "S { next = () => Box/box(l()) }"),
         ("match x | mk(next) => f(next()) end", "match x.next() | box(y) => f(y) end"),
         ("let bad = f;", "let bad: False = f(l());"),
     ])
@@ -386,30 +383,72 @@ fn a_value_reading_itself_outside_a_lambda_is_refused_as_an_evaluation_cycle() {
         .by_elaborator_in("/r", |error| matches!(error, curios_elab::Error::EvaluatesItself { name } if *name == global("/w")));
 }
 
-// An application of a payload is a child of its constructor, which is true of a value that is a finite tree (`curios-analysis`'s `totality`), the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursive binding is not known to terminate, so the proof that reaches it is refused at `x`, and the descent is never asked of it. The control applies `down` to nothing in particular.
-#[test]
-fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
-    control(
-        r#"
+/// `N`, a proposition whose one case holds a function answering an `N`, and `down`, a proof descending through an application of that payload, which a proof's payload being a finite tree licenses (`curios-analysis`'s `totality`).
+const DOWN: &str = r#"
         use /std/Bool/{False}
 
-        induct N: Type
+        induct N: Prop
         | s(p: () -> N)
         end
 
         let down(n: N) -> False => match n | s(p) => down(p()) end;
 
-        let x: N = N/s(() => x);
-
         let bad = down;
+
+        /std/print("ok")
+        "#;
+
+// An application of a proposition's payload is a child of its constructor, which is true of a proof that is a finite tree, the premise the paradox of trees breaks: `down` descends by it and is admitted, and `x`, whose payload hands back `x` itself, is a tree with no bottom for the descent to reach. A recursive binding is not known to terminate, so the proof that reaches it is refused at `x`, and the descent is never asked of it: the obligation carries this, and `down` is not blamed. The control applies `down` to nothing in particular.
+#[test]
+fn a_value_that_is_its_own_child_is_not_known_to_terminate() {
+    let refusals = control(DOWN, b"ok").refused(&[(
+        "let bad = down;",
+        "let x: N = N/s(() => x);\n\n        let bad: False = down(x);",
+    )]);
+    refusals
+        .by_elaborator_in("/bad", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/x")))
+        .by_certifier_in("/bad", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
+    refusals.not_by_elaborator(|error| {
+        matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/down"))
+    });
+}
+
+// A datum's payload may be a function general recursion built under a lambda, `let x: N = N/s(() => x)` at `Type`, whose application hands back a value no smaller, so the same descent over a datum is no descent: `down` is a proof that does not terminate on `x`, refused at its own declaration whatever it is applied to. The control is `N` at `Prop`.
+#[test]
+fn a_proof_descending_through_an_application_of_a_datums_payload_is_refused() {
+    control(DOWN, b"ok")
+        .refused(&[("induct N: Prop", "induct N: Type")])
+        .by_elaborator_in("/down", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/down")))
+        .by_certifier_in("/down", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
+}
+
+// The same walk in retained code answers a datum and may loop, so it is `Unfounded`, not refused: the control binds it where erasure keeps it. A proof reaching it is refused, where descending through the payload's application it would be known to terminate, and `refute` would prove `False` of a `W` general recursion builds, `let mk(n: Nat) -> W => W/node((k) => mk(k))`.
+#[test]
+fn a_proof_reaching_a_retained_walk_through_an_application_of_a_datums_payload_is_refused() {
+    control(
+        r#"
+        use /std/{Nat}
+
+        induct Empty: Type end
+
+        induct W: Type
+        | node(next: (Nat) -> W)
+        end
+
+        let walk(w: W) -> Empty => match w | node(f) => walk(f(0)) end;
+
+        let refute = walk;
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("let bad = down;", "let bad: False = down(x);")])
-    .by_elaborator_in("/bad", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/x")))
-    .by_certifier_in("/bad", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
+    .refused(&[(
+        "let refute = walk;",
+        "let refute(w: W) -> /std/Bool/False => match walk(w) end;",
+    )])
+    .by_elaborator_in("/refute", |error| matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/walk")))
+    .by_certifier_in("/refute", |error| matches!(error, curios_cert::Error::NotTotal { .. }));
 }
 
 // The size order reads an arm's case for a `Prop`-sorted scrutinee as for any other (`refined_by_arm`), so a recursion descends on an inductive proposition's constructors, and a proof irrelevance holds equal to the scrutinee is then graded below it. What stands between that reading and a closed inhabitant of `False` is coverage, and this is the shape that asks for it: `Q`'s index is a proof, so irrelevance makes `Q(v)` and `Q(Wit/s(v))` one type and the recursive call on the payload is well typed, and `Q/nil()` inhabits `Q(Wit/s(Wit/triv()))` for the same reason — a proof of `Q` at the scrutinee's own type whose payload the descent reads as smaller.

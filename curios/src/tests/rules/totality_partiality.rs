@@ -348,75 +348,43 @@ fn the_prelude_shapes_a_user_program_leans_on_still_elaborate() {
     assert_eq!(run(source), b"100000000-3");
 }
 
-// The payload-child rule at a type-level recursion: `Bad` recurses on `g(0)`, an application of the constructor payload `g`, which the size order reads as a child of the `c(g)` it was projected from — so `Bad` is graded total. Its soundness rests on the fold: the only way `g(0)` can re-produce a `c(...)` that keeps `Bad` unfolding is for `g` to feed itself, which makes `g` a recursion that does not descend, and `loop` is exactly such a `g`, withheld from both checkers. So `Bad(F/c(loop))` unfolds once to `Bad(loop(0))` and stands, and `()` is no value of it. `F` has a base case so that a total function can stand where `loop` does, which is the control.
+// The size order at a type-level recursion: `Bad` recurses on `g(0)`, an application of a datum's payload, which general recursion may have built to hand back the `c(g)` it was projected from, `let loop : (Nat) -> F = (n) => F/c(loop)`, so the application is no child of the case and `Bad` is a type-level recursion that does not descend, refused at its own declaration. The control recurses on a payload that is no function, which is a child.
 #[test]
-fn a_payload_application_that_reaches_a_partial_function_stays_folded() {
-    let held = control(
+fn a_type_recursing_through_an_application_of_a_datums_payload_is_refused() {
+    control(
         r#"
         use /std/{Nat}
 
         induct F : pub Type
-        | c(g : (Nat) -> F)
+        | c(g : F)
         | z()
         end
 
         let Bad(x : F) -> Type =>
             match x
-            | c(g) => Bad(g(0))
+            | c(g) => Bad(g)
             | z() => {}
             end;
 
-        let loop : (Nat) -> F = (n) => F/c(loop);
-
-        let held : Bad(F/c((n) => F/z())) = ();
-
-        /std/print("ok")
-        "#,
-        b"ok",
-    );
-    held.refused(&[("Bad(F/c((n) => F/z()))", "Bad(F/c(loop))")])
-        .by_elaborator_in("/held", |error| {
-            matches!(error, curios_elab::Error::NotATupleType { .. })
-        })
-        .folding(|folded| folded.definition == global("/loop") && folded.through.is_none());
-    held.refused(&[("Bad(F/c((n) => F/z())) = ()", "Bad(F/c(loop)) = (n) => n")])
-        .by_elaborator_in("/held", |error| {
-            matches!(error, curios_elab::Error::NotAFunctionType { .. })
-        })
-        .folding(|folded| folded.definition == global("/loop") && folded.through.is_none());
-}
-
-// The proof-side mirror of `a_payload_application_that_reaches_a_partial_function_is_a_partial_type`: here the payload-child rule grades a *proof*-returning group total, and proof totality — not the grading — is what keeps it from proving `False`. `drop` recurses on `f(0)`, an application of the constructor payload `f`, which the size order reads as a child of the `node(f)` it was projected from, so `drop` descends and is accepted at `(Fam) -> False`. That acceptance is sound only because every total `Fam` is a finite tree: the one inhabitant that would make `drop` loop is an infinite one, which no total definition builds. `grow` is that inhabitant, and it is non-descending — its self-call sits under a payload lambda, graded `Unknown` — so the proof `drop(grow(0))` is a proof position reaching `grow`, and proof totality refuses it there. A grading that refused `drop` would be rejecting the well-founded recursion `a_call_through_a_constructor_payload_descends` turns on; the obligation, not the grade, carries this. The control declares the same three and applies none.
-#[test]
-fn a_payload_descent_is_sound_only_because_a_partial_producer_is_refused_as_a_proof() {
-    let refusals = control(
-        r#"
-        use /std/{Nat}
-        use /std/Bool/{False}
-
-        induct Fam : pub Type
-        | node(f : (Nat) -> Fam)
-        end
-
-        let drop(x : Fam) -> False =>
-            match x
-            | node(f) => drop(f(0))
-            end;
-
-        let grow(n : Nat) -> Fam => Fam/node((m) => grow(m));
+        let held : Bad(F/c(F/z())) = ();
 
         /std/print("ok")
         "#,
         b"ok",
     )
-    .refused(&[("/std/print(\"ok\")", "/std/print(match drop(grow(0)) end)")]);
-    refusals.by_elaborator_in("entry", |error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { erased: Erased::Proof, offender: Some(offender), .. } if *offender == global("/grow"))
-    })
-        .by_certifier_in("entry", |error| matches!(error, curios_cert::Error::NotTotal { erased: Erased::Proof, .. }));
-    // The payload-descending group is accepted, not blamed.
-    refusals.not_by_elaborator(|error| {
-        matches!(error, curios_elab::Error::PartialInErasedPosition { offender: Some(offender), .. } if *offender == global("/drop"))
+    .refused(&[
+        ("| c(g : F)", "| c(g : (Nat) -> F)"),
+        ("Bad(g)", "Bad(g(0))"),
+        ("Bad(F/c(F/z()))", "Bad(F/c((n) => F/z()))"),
+    ])
+    .by_elaborator_in("/Bad", |error| {
+        matches!(
+            error,
+            curios_elab::Error::PartialInErasedPosition {
+                erased: Erased::Type,
+                ..
+            }
+        )
     });
 }
 

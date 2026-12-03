@@ -239,7 +239,7 @@ fn an_instance_of_a_family_stored_after_it_is_held_to_the_familys_scheme() {
     );
 }
 
-/// `rec loop(x: F) : False = match x | c(f) => loop(f(F)(x)) end`, stored before `induct F : Type | c(f: (A: Type) -> (a: A) -> A) end`, and closed with `loop(c((A) => (a) => a))`: the size order reads `f(F)(x)`, an application of a payload of `x`'s case, as a child of `x`, and a payload quantifying over the sort `F` stands at may hand `x` back.
+/// `rec loop(x: F) : False = match x | c(f) => loop(f(F)(x)) end`, stored before `induct F : Prop | c(f: (A: Prop) -> (a: A) -> A) end`, and closed with `loop(c((A) => (a) => a))`: the size order reads `f(F)(x)`, an application of a payload of a proposition's case, as a child of `x`, and a payload quantifying over the sort `F` stands at may hand `x` back.
 const A_DESCENT_THROUGH_A_LATER_OVERSIZED_PAYLOAD: &str = r#"
 #{node = Rec}
 let /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
@@ -248,12 +248,12 @@ let /loop : (x: #{node = InductType} /F()) -> /std/Bool/False =
         match x
         | c(f) => /loop(f(#{node = InductType} /F())(x))
         end;
-induct /F: pub Type
-| c(f: (A: Type) -> (a: A) -> A)
+induct /F: pub Prop
+| c(f: (A: Prop) -> (a: A) -> A)
 end
 /loop(
     #{node = Variant}
-    /F/c((A: Type) => (a: A) => a)
+    /F/c((A: Prop) => (a: A) => a)
 )
 "#;
 

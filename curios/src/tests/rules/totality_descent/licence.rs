@@ -341,7 +341,7 @@ fn a_sort_reached_through_an_alias_still_needs_descent() {
     });
 }
 
-// The accessibility shape, which is the one well-founded recursion in a proof needs: the recursive call descends through `below(m, lt)`, an application of a function-typed constructor payload, rather than through a syntactically smaller subterm. A function-typed payload is a branching node whose children are its applications, so the application grades below the constructor for the reason the payload does, and the group descends on `acc`. The result is `Prop`-sorted, so this is proof totality reading the verdict, and it is the shape every well-founded fixpoint takes.
+// The accessibility shape, which is the one well-founded recursion in a proof needs: the recursive call descends through `below(m, lt)`, an application of a function-typed constructor payload, rather than through a syntactically smaller subterm. A proof's function-typed payload is a branching node whose children are its applications, so the application grades below the constructor for the reason the payload does, and the group descends on `acc`. The result is `Prop`-sorted, so this is proof totality reading the verdict, and it is the shape every well-founded fixpoint takes.
 #[test]
 fn a_call_through_a_constructor_payload_descends() {
     let source = r#"

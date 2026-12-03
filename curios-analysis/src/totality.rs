@@ -8,7 +8,7 @@
 //!
 //! **Match refinement is part of the size order, not an optimization.** A parameter scrutinized by an enclosing arm is expanded through that arm's constructor before it is compared, so in `merge`'s `[y, ..ys]` arm the tail `ys` grades *smaller* than `b`, and in an arm that refined `x` to the empty run a literal `0x[]` argument grades *equal* to `x` rather than unknown. Without that, matrices of calls that cannot follow each other compose to one with no decrease anywhere on its diagonal, and the group is rejected on a call path that cannot actually occur; most of `/std`'s recursive groups would be.
 //!
-//! **An application of a constructor payload is a child of the constructor, and that is the whole of what lets a proof recurse along an accessibility predicate.** The size order reads a value as a finite tree, and a function-typed payload is a branching node whose children are its applications, so `below(y, r)` sits below `intro(x, below)` for the reason `below` itself does. The premise — that a payload's value *is* a finite tree — is what type totality and proof totality already guarantee at every position this verdict is consulted, since a partial value stored in a payload is refused by reachability before the verdict matters. Agda's structural order states the same rule for any function-typed constructor argument; Rocq's guard states a narrower one keyed to the payload's codomain, which refuses no cycle this admits: every payload is sized under its family, a proposition's as a type's, so none quantifies over the sort its family is in and none is applied at the family to hand a value of it back.
+//! **An application of a proposition's constructor payload is a child of the constructor, and that is the whole of what lets a proof recurse along an accessibility predicate.** The size order reads a value as a finite tree, and a function-typed payload of a proof is a branching node whose children are its applications, so `below(y, r)` sits below `intro(x, below)` for the reason `below` itself does. The premise — that the payload's value *is* a finite tree — is proof totality's: every proof is total, and a proof's case is read as the last step of a least derivation of its proposition. A datum's payload has no such premise, since general recursion builds one under a lambda, `let wrap(n: Nat) -> W => W/node((k) => wrap(n))`, whose every application hands back a `W` no smaller, so an arm of a family at `Type` binds its payloads below the scrutinee and reads no application of one as below it. Agda's structural order states the rule for any function-typed constructor argument, every definition there being total; Rocq's guard states a narrower one keyed to the payload's codomain, which refuses no cycle this admits: every payload is sized under its family, so none quantifies over the sort its family is in and none is applied at the family to hand a value of it back.
 //!
 //! # Shared, not duplicated
 //!
@@ -46,7 +46,7 @@ pub use grade::{
 mod tests;
 
 use {
-    crate::Driver,
+    crate::{Driver, relevance},
     curios_common::recurse,
     curios_core::{
         Advance, Applications, Arity, Bound, CallMatrix, Carrier, Cases, Field, FieldApplications,
@@ -1012,13 +1012,14 @@ impl<D: Driver> Walk<'_, D> {
                 self.scoped(None, atom, Vec::new(), default)?;
             }
 
-            // The arm's binders are the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from.
+            // A proposition's arm binds the constructor's payloads, whether or not the scrutinee is a binder the arm can refine: what an application of one reads as is a fact about the payload, not about what it was projected from. A datum's arm binds none, since general recursion may build its function-typed payload under a lambda, and an application of one is no smaller value; the binders still refine the scrutinee, so a payload itself stays below it.
             Cases::Induct {
-                family: _,
+                family,
                 cases,
                 default,
                 stated,
             } => {
+                let proposition = relevance(&*self.driver, family) == Some(false);
                 for (tag, case) in cases {
                     if !reached(Case::Tag(Tag::Variant(tag.clone()))) {
                         continue;
@@ -1029,7 +1030,11 @@ impl<D: Driver> Walk<'_, D> {
                         binders.iter().map(|b| Shape::Atom(*b)),
                     );
                     let refines = self.arm_refines(head, scrutinee, shape, &binders)?;
-                    self.scoped(refines, None, binders, &body)?;
+                    let payloads = match proposition {
+                        true => binders,
+                        false => Vec::new(),
+                    };
+                    self.scoped(refines, None, payloads, &body)?;
                 }
                 if let Some(default) = default {
                     self.walk_term(default)?;
