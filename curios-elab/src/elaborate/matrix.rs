@@ -16,9 +16,9 @@
 
 use {
     super::{
-        BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, Sequence, SequenceSplit,
-        SwitchSplit, absurd, elaborate, payload_fills, read_fields, realize, record_keyword,
-        reference,
+        BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
+        SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, read_fields, realize,
+        record_keyword, reference,
     },
     crate::{
         Context, Entailed, Error, HeldFrames, PatternShape, Refusal, Resolved, WrittenLiteral,
@@ -501,17 +501,6 @@ struct Compiler<'m> {
     texts: BTreeSet<usize>,
     /// The registry the match is elaborated under, which a row's pattern is printed under where a report names it ([`Compiler::written`]).
     syntax: SyntaxRegistry,
-}
-
-/// The contradiction the facts prove where a match stands, bound once around it for the cases it closes.
-struct Contradiction {
-    /// What it is bound to.
-    binder: Free,
-    /// The empty proposition it proves, as it is referenced.
-    stated: Term,
-    /// That proposition reduced, which a zero-arm match is read at.
-    reduced: Term,
-    proof: Term,
 }
 
 /// The row that cannot fail, while the rows before it are read.
@@ -1417,14 +1406,17 @@ impl<'m> Compiler<'m> {
                 split.admit(context, groups.is_empty() && unnamed.is_empty(), defaulted)?;
             split.declared(context, tags.values())?;
 
-            // The contradiction the facts prove where the match stands, asked at the first case no row names that the facts of its own arm leave standing, and bound once around the match for every such case.
-            let mut contradiction = None;
+            // The scrutinee bound once more for the cases no row names, which each such arm's facts read, and bound around the match where a proof names it.
+            let second = match unnamed.is_empty() {
+                true => None,
+                false => split.second_name(context),
+            };
             let mut arms = Vec::with_capacity(cases.len());
             for tag in &cases {
                 if let Some(group) = groups.remove(&tag.as_string()) {
                     arms.push(self.variant(context, &split, tag, group, &column, &rest)?);
                 } else if unnamed.contains(&tag.as_string()) {
-                    arms.push(self.unnamed(context, &split, tag, &column, &mut contradiction)?);
+                    arms.push(self.unnamed(context, &split, tag, &column, second.as_ref())?);
                 }
             }
 
@@ -1435,14 +1427,15 @@ impl<'m> Compiler<'m> {
                 false => None,
             };
             let (rebuilt, type_) = split.rebuild(context, arms, default, undecided, term)?;
-            let rebuilt = match contradiction {
-                Some(Contradiction {
+            let rebuilt = match second {
+                Some(SecondName {
                     binder,
-                    stated,
-                    proof,
-                    ..
-                }) => Term::let_block(vec![(binder, stated, proof)], rebuilt),
-                None => rebuilt,
+                    type_,
+                    value,
+                }) if rebuilt.mentions_free(&binder) => {
+                    Term::let_block(vec![(binder, type_, value)], rebuilt)
+                }
+                _ => rebuilt,
             };
 
             self.settled(context, top, rebuilt, type_)
@@ -1498,60 +1491,28 @@ impl<'m> Compiler<'m> {
         arm
     }
 
-    /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by a contradiction: the one the facts prove where the arm stands ([`Compiler::unreached`]), and where they prove none there, the one they prove where the match stands, held in `contradiction` once it is asked and named in each arm it closes. Its refusal is the arm's, and says whether the family is indexed, which inversion alone excuses a case of.
+    /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by the contradiction the facts prove where the arm stands ([`Compiler::unreached`]). Its refusal is the arm's, and says whether the family is indexed, which inversion alone excuses a case of.
     ///
-    /// **What the scrutinee's own type states is a fact where the match stands.** In its own arm the scrutinee is typed as its case is ([`NominalSplit::arm`]), so the equation of an `Eq` the unifier leaves standing, `g(n) = g(n) + 1`, is stated by no local there, and a proof from it is typed where its hypothesis has that type: bound around the match, as a reader binds it by hand. It is asked only of a case its own arm's facts leave standing, so a match those facts close asks nothing more than it did.
+    /// **What the scrutinee's own type states is read through a second name.** In its own arm the scrutinee is typed as its case is ([`NominalSplit::arm`]), so the equation of an `Eq` the unifier leaves standing, `g(n) = g(n) + 1`, is stated by no local there. `second`, the scrutinee bound once more at the type it has where the match stands ([`NominalSplit::second_name`]), states it in the arm's scope, as a reader's `let` does, so one search reads both what the arm states and what the scrutinee was declared at.
     fn unnamed(
         &mut self,
         context: &mut Context,
         split: &NominalSplit,
         tag: &Atom,
         column: &Column,
-        contradiction: &mut Option<Contradiction>,
+        second: Option<&SecondName>,
     ) -> Result<(Atom, InductArm), Error> {
         let indexed = split.indexed();
-        // Whether the arm's refusal is the facts' own, the one the scope the match stands in may answer.
-        let mut left = false;
-        let arm = self.entered(context, split, tag, column, |compiler, context, mode| {
-            compiler.unreached(context, mode, |value, refusal| {
-                left = true;
-                Error::MatrixUncovered {
+        context.with_frame(|context| {
+            if let Some(second) = second {
+                context.assume(&second.binder, &second.type_);
+            }
+            self.entered(context, split, tag, column, |compiler, context, mode| {
+                compiler.unreached(context, mode, |value, refusal| Error::MatrixUncovered {
                     value,
                     indexed,
                     refusal,
-                }
-            })
-        });
-        let refused = match arm {
-            Err(refused) if left => refused,
-            arm => return arm,
-        };
-
-        if contradiction.is_none() {
-            let (stated, reduced) = empty(context)?;
-            if let Entailed::Proved(proof) = entail(context, &stated, &reduced)? {
-                *contradiction = Some(Contradiction {
-                    binder: context.fresh(None),
-                    stated,
-                    reduced,
-                    proof,
-                });
-            }
-        }
-        let Some(bound) = contradiction else {
-            return Err(refused);
-        };
-
-        context.with_frame(|context| {
-            context.assume(&bound.binder, &bound.stated);
-            self.entered(context, split, tag, column, |compiler, context, mode| {
-                absurd(
-                    context,
-                    Term::free_var(&bound.binder),
-                    bound.reduced.clone(),
-                    mode,
-                    compiler.term,
-                )
+                })
             })
         })
     }

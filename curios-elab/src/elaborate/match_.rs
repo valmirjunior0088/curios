@@ -888,6 +888,15 @@ fn singleton_eliminable(
 /// The intrinsic eliminator's typing rule. Arm binders are typed directly from the constructor's registry telescope instantiated at the scrutinee type's parameters — no projections from a stuck payload — and each arm's written binders are aligned to that telescope's marks, a hidden payload left out bound all the same.
 ///
 /// Each arm checks against the goal at *that case's* target indices, its variable indices and scrutinee standing for the case, the whole match types at the goal itself, and a catch-all default — which binds nothing and refines no index — checks at the goal too.
+/// A scrutinee bound once more at the type it has where its match stands ([`NominalSplit::second_name`]), as a reader's `let` binds one: its arm types the scrutinee as its case, and this name keeps what the type it was declared at states.
+pub struct SecondName {
+    pub binder: Free,
+    /// The type the scrutinee has where the match stands.
+    pub type_: Term,
+    /// The scrutinee.
+    pub value: Term,
+}
+
 pub struct NominalSplit {
     head: Term,
     head_type: Term,
@@ -1127,6 +1136,22 @@ impl NominalSplit {
         !self.actual_indices.is_empty()
     }
 
+    /// The scrutinee bound once more, at the type it has where the match stands, where an arm types it as its case: a local of an indexed family, which [`NominalSplit::arm`] assumes at its case's type. Only there does the type it was declared at state what the arm has lost, so `None` elsewhere: an expression's type is a fact nowhere, and an unindexed family has one type for both.
+    ///
+    /// The binder is the compiler's and no source names it, so a report spells it as the compiler's: the scrutinee's own name is the arm's, at the case's type, and the speller would number this one apart from it as a name a reader could have written.
+    pub fn second_name(&self, context: &mut Context) -> Option<SecondName> {
+        if !self.indexed() {
+            return None;
+        }
+        scrutinee_solution(&*context, &self.head, &self.head)?;
+
+        Some(SecondName {
+            binder: context.fresh(None),
+            type_: self.head_type.clone(),
+            value: self.head.clone(),
+        })
+    }
+
     /// The refusal of a match that leaves out the arm for `tag` where nothing rules the case out.
     pub fn missing(&self, tag: &Atom) -> Error {
         match self.actual_indices.is_empty() {
@@ -1224,7 +1249,7 @@ impl NominalSplit {
                     .filter(|(name, _)| labels.contains(name))
                     .cloned()
                     .collect::<Vec<_>>();
-                // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read where the match stands. A family with no index has one type for both, and nothing is assumed.
+                // The scrutinee, where it is a local, is typed in its own arm as its case is, at the case's targets under the solution, which is the type the certifier binds it at. An index equation the unifier leaves standing keeps that type apart from the one the scrutinee was declared at, so an occurrence typed at the declared one is a term the certifier refuses; what the declared type states is read through a second name ([`NominalSplit::second_name`]). A family with no index has one type for both, and nothing is assumed.
                 let cased = match self.actual_indices.is_empty() {
                     true => None,
                     false => scrutinee_solution(&*context, &self.head, &ctor_val)

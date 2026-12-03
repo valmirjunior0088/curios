@@ -511,13 +511,13 @@ fn a_constructor_the_facts_refute_is_left_unwritten() {
     });
 }
 
-// A case its scrutinee's own type refutes is closed by the contradiction proved where the match stands. In its own arm `h` is `refl` at `Eq()(g(n), g(n))`, the case's type, so the equation it was declared at, `g(n) = g(n) + 1`, is a fact of the scope around the match alone: the proof is bound there once and the arm is the zero-arm match on it, typed by both checkers where the hypothesis has its declared type. An equation between two sums and one over a field read stand the same way. The refusal's equation is one the facts do not refute.
+// A case its scrutinee's own type refutes is closed by its arm's own search. In its own arm `h` is `refl` at `Eq()(g(n), g(n))`, the case's type, so the equation it was declared at, `g(n) = g(n) + 1`, is stated there by the scrutinee bound once more around the match at its declared type, which both checkers type the proof under. An equation between two sums, one over a field read, one a payload of an outer match states, one an alias of the scrutinee states, and one beside a fact that waits on a later argument stand the same way. The refusal's equation is one the facts do not refute.
 #[test]
 fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
     control(
         r#"
-        use /std/{Nat, Eq}
-        use /std/Bool/{False}
+        use /std/{Nat, Eq, Option}
+        use /std/Bool/{False, Holds}
 
         struct Point: Type { x: Nat }
 
@@ -529,6 +529,16 @@ fn a_case_its_scrutinees_own_type_refutes_is_left_unwritten() {
 
         let read(p: Point, h: Eq()(p.x, p.x + 1)) -> False =>
             match h end;
+
+        let inner(g: (Nat) -> Nat, m: Nat, o: Option(Eq()(g(m) + 3, g(m)))) -> Nat =>
+            match o | none() => 0 | some(e) => match e end end;
+
+        let aliased(g: (Nat) -> Nat, m: Nat, h: Eq()(g(m), g(m) + 4)) -> False =>
+            let c = h;
+            match c end;
+
+        let late(@n: Nat, x: Nat, g: (Nat) -> Nat, k: (h: {at: Nat, ok: Holds(x <= n)}, e: Eq()(g(x), g(x) + 5)) -> Nat, known: Eq()(n, 1)) -> Nat => x;
+        let early(x: Nat, g: (Nat) -> Nat) -> Nat => late(x, g, (_, e) => match e end, Eq/refl());
 
         /std/print("ok")
         "#,
