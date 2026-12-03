@@ -257,7 +257,7 @@ fn decide(
     }
 
     // Two calls of one definition by their spines, on the pair as posed and ahead of eta by the goal's type. Eta hands on each call applied to a binder or projected, which is no call of a definition at its head, so tried after it the spines would never be compared at a function or a record type.
-    // Then the same member of two recursive groups by the groups as binders, before `directed` forces either into what it unfolds to.
+    // Then the same member of two recursive groups by the groups as binders, before `directed` forces either into what it unfolds to; the spine rule asks the same of two members at the heads of two calls.
     let verdict = match one_definition_by_its_spines(certifier, pairs, this, that)?
         || two_groups(certifier, pairs, this, that)?
     {
@@ -543,7 +543,7 @@ fn fields_inhabited_once(
 ///
 /// **A call's path is its spine** (`Subterm::inward`), wherever it ends: a field read off a call is compared through the call, the slot one on both sides, since two calls that are one have one field at each slot, so a method read off a call of a witness keeps the call folded, applied or not. Two calls of a recursive witness apart in a level reach the head rule through it as two projections of one group, which [`rec_instances`] tells apart only at the levels the group's unfolding holds.
 ///
-/// **A field step reaches the group's rule where it ends, and no other.** A method of a recursive witness of no parameter is a field read off the group's member itself, which the arms of an unfolded call hold, so two such fields are one where [`rec_instances`] says their members are. A field read off a global is no call of a definition: it is forced, the global unfolding to its value, and two of them are compared by what they reduce to, so a method of a witness that takes no parameter, `Add`'s at `Nat` among them, costs no spine comparison before it is forced.
+/// **A field step reaches the group's rule where it ends, and no other.** A method of a recursive witness of no parameter is a field read off the group's member itself, which the arms of an unfolded call hold, so two such fields are one where [`rec_instances`] says their members are, or, where the two groups differ beyond their levels, where they are one as binders ([`two_groups`]): two groups apart only in a proof a member's body holds are one, and a call of each is the head of a call, compared by its structure alone, wherever a member is curried or read from. A field read off a global is no call of a definition: it is forced, the global unfolding to its value, and two of them are compared by what they reduce to, so a method of a witness that takes no parameter, `Add`'s at `Nat` among them, costs no spine comparison before it is forced.
 fn one_definition_by_its_spines(
     certifier: &mut ByValue,
     pairs: &mut Pairs,
@@ -556,6 +556,9 @@ fn one_definition_by_its_spines(
         {
             let one_head = match rec_instances(certifier, &left.head, &right.head) {
                 Some(verdict) => verdict,
+                None if left.head.as_rec_proj().is_some() => {
+                    two_groups(certifier, pairs, &left.head, &right.head)?
+                }
                 None => match (&*left.head, &*right.head) {
                     (
                         Subterm::Instance(Instance {
@@ -581,6 +584,9 @@ fn one_definition_by_its_spines(
             Ok(left == right
                 && match rec_instances(certifier, left_head, right_head) {
                     Some(verdict) => verdict,
+                    None if left_head.as_rec_proj().is_some() => {
+                        two_groups(certifier, pairs, left_head, right_head)?
+                    }
                     None => one_definition_by_its_spines(certifier, pairs, left_head, right_head)?,
                 })
         }

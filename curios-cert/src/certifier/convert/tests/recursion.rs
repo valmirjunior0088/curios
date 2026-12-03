@@ -479,6 +479,60 @@ fn two_calls_of_one_recursive_group_at_two_proofs_convert_without_unfolding() {
     );
 }
 
+/// `go`, curried, whose step passes `${captured}` on: called at `x` and then at `p`, the call `go(x)` is the head of the outer call, which its structure alone compares.
+fn curried_group(proposition: &str, captured: &str) -> String {
+    fill!(
+        "#{node = Rec} (let go: (n: #NatType) -> (w: ${proposition}) -> #NatType = (n: #NatType) => (w: ${proposition}) => #{goal = #NatType} match n | 0 => 0 | pred + 1 => go(pred)(${captured}) end; go)",
+        proposition,
+        captured
+    )
+}
+
+/// **Two calls of two groups apart only in a proof a member's body holds are one, at a head compared by its structure.** `go(x)(p)` over a group whose step passes `p` on and over one whose step passes `q` on: the inner call is the outer call's head, which [`one_definition_by_its_spines`] compares by structure, and [`rec_instances`] does not hold the two groups one, since they differ beyond their levels, so the head is asked of the groups as binders ([`two_groups`]), where the two proofs are compared at their type and are one.
+#[test]
+fn two_calls_of_groups_apart_only_in_a_proof_their_bodies_hold_convert_at_a_curried_head() {
+    let mut certifier = Certifier::new(10_000, SYNTAX);
+    declared(&mut certifier, "induct /P: pub Prop\nend");
+    let proposition = "#{node = InductType} /P()";
+    let (left, right) = (
+        curried_group(proposition, "p"),
+        curried_group(proposition, "q"),
+    );
+    let [left, right] = under(
+        &mut certifier,
+        &fill!(
+            "x: #NatType, p: ${proposition}, q: ${proposition}",
+            proposition
+        ),
+        &fill!("(${left})(x)(p), (${right})(x)(p)", left, right),
+    );
+
+    assert_eq!(
+        convert(&mut certifier, &term("#NatType"), &left, &right),
+        Ok(true)
+    );
+}
+
+/// The control: two groups of that shape whose steps pass on two values of a type that is no proposition are apart at the curried head too.
+#[test]
+fn two_calls_of_groups_apart_in_a_value_their_bodies_hold_are_apart_at_a_curried_head() {
+    let mut certifier = Certifier::new(10_000, SYNTAX);
+    let (left, right) = (
+        curried_group("#NatType", "y"),
+        curried_group("#NatType", "z"),
+    );
+    let [left, right] = under(
+        &mut certifier,
+        "x: #NatType, y: #NatType, z: #NatType",
+        &fill!("(${left})(x)(y), (${right})(x)(y)", left, right),
+    );
+
+    assert_eq!(
+        convert(&mut certifier, &term("#NatType"), &left, &right),
+        Ok(false)
+    );
+}
+
 /// `x + g(a, c, n)` and `x + g(b, c, n)`, two sums over two calls of [`SHIFTING`], opened in `certifier`.
 fn sums_over_two_calls(certifier: &mut Certifier) -> [Intrinsic; 2] {
     under(
