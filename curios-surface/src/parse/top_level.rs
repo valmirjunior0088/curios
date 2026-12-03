@@ -614,17 +614,17 @@ pub fn parse_top_induct_case<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'
                             }))
                             .and_drop(parse_literal(")")),
                     )
-                    // The case target: `: (index-exprs)` — the terminal with its mandatory part (the inductive name and the parameters) elided.
+                    // The case target: `: (index-exprs)` — the terminal with its mandatory part (the inductive name and the parameters) elided. A colon after the payload begins a target and nothing else, so past it the target owns its diagnosis; backtracking to no target reported a target that failed to read as one never written.
                     .and(
                         parse_literal(":")
-                            .and_keep(
+                            .and_keep(commit(
                                 parse_literal("(")
                                     .and_keep(sep_by0_trailing(
                                         || parse_term::<D>,
                                         || parse_literal(","),
                                     ))
                                     .and_drop(parse_literal(")")),
-                            )
+                            ))
                             .map(Some)
                             .or(pure(None)),
                     ),

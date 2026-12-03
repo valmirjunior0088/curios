@@ -349,6 +349,25 @@ fn function_field_sugar_round_trips() {
     }
 }
 
+// A colon after a case's payload begins its index target and nothing else, so a target that fails to read is reported where it fails, and not as a case that states no target.
+#[test]
+fn an_induct_cases_target_that_fails_to_read_is_reported_where_it_fails() {
+    let source = "induct G : (n : Nat) -> Type | mk(u : Nat) : (u u) end";
+    let error = source.parse::<Module>().unwrap_err();
+    assert!(
+        error.format().contains("two terms stand side by side")
+            && !error.format().contains("must state its index target"),
+        "{}",
+        error.format()
+    );
+    assert_eq!(
+        error.report().span().expect("located").line_column(),
+        (1, 49),
+        "{}",
+        error.format()
+    );
+}
+
 // A bar in a case list begins a case and nothing else, so a constructor written with no payload list is reported after its label, where the list is missing, and not at its bar as a missing `end`.
 #[test]
 fn an_induct_case_with_no_payload_list_reports_where_the_list_is_missing() {
