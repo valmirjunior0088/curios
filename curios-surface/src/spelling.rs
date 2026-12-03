@@ -36,7 +36,7 @@ use {
 //
 // The configuration is threaded, not ambient. `Display::fmt` has no parameter channel, and thread-locals installed around a render would make a term's spelling depend on an enclosing frame nobody could see from the call, and "should this consumer erase universes?" a question answered by accident of where the installer sat rather than by the consumer. [`Spelled`] restores the parameter: `term.spelled(&spelling)` is an ordinary value that implements `Display`, and every printer function threads a `Frame` carrying that spelling beside the binder depth.
 //
-// axis (a) — local binders: a *rename map* (built by `build_rename` over `display_names`) alpha-renames the whole fragment — free vars *and* binder labels. A source hint is used bare when unique; distinct names sharing a hint, or shadowing a global's displayed rendering — whatever axis (b) spells it as — take minimal `hint2`, `hint3`, … suffixes, so no two binders ever read alike. A hintless (compiler-minted) binder spells `_` — or is elided — at its label site when nothing references it, and borrows the fallback hint `x` when something does: `_` in a reference position would read as a hole and could not co-spell with its binder.
+// axis (a) — local binders: a *rename map* (built by `build_rename` over `display_names`) alpha-renames the whole fragment — free vars *and* binder labels. A source hint is used bare when unique; distinct names sharing a hint, or shadowing a global's displayed rendering — whatever axis (b) spells it as — take minimal `hint2`, `hint3`, … suffixes, so no two binders ever read alike. A hintless (compiler-minted) binder spells `_` — or is elided — at its label site when nothing references it, and borrows the fallback hint `x` when something does: `_` in a reference position would read as a hole and could not co-spell with its binder. A hintless binder that stands free in the shown term, a payload its pattern left out, has no label site there and spells `?⁰`, `?¹`, …, since an identifier may hold a digit of any form and `?` is no identifier character.
 //
 // axis (b) — globals. A report spells each one as name resolution would find it from where its reader stands ([`ReaderNames`]): the shortest of a declaration of the reader's module by its label, a path into one of its child modules, an import in scope at the reader's definition as it was written, and an absolute path whose audience includes the reader — the text stage's [`Spellings`], since only it sees re-exports and visibility — each past one whose head a local in scope there is written as, which resolution meets first ([`ReaderPosition`]). Where none reaches it this printer writes it in full, and the reader's printer declines the term ([`Spelling::reached`]). A suffix unique among the unit's symbols is not the same thing: `Ord` is such a suffix and resolves nowhere `/std/ops/Ord` was not imported. A dump writes every global by its absolute path, as Curios/Core proper does. Renders without a reader — the certifier's refusals, and a report a caller could hand no spellings — take a *shorten map* instead ([`Shorten`], over the symbols of the unit a reader wrote and then of the units around it, [`Spelling::with_lexicons`]), each qualified path's shortest unambiguous `/`-suffix, the reader's unit first, so its declarations settle their own spelling before what surrounds them competes for it. Why reports spell for a reader is `documentation/design/tooling/a-diagnostic-spells-what-its-reader-can-write.md`.
 //
@@ -735,9 +735,12 @@ fn assign(
         used.insert(candidate.clone());
         spellings.insert(*key, candidate);
     }
-    // A binder no source names is numbered from `x0`, every one of them, so its spelling reads as the printer's rather than as a name its author wrote.
+    // A binder no source names is spelled as the printer's, never as a name its author could have written. One bound inside the shown term, which a reader may copy into source, takes the least `x0`, `x1`, … no other spelling holds, so the term pastes. One that stands free in it is `?⁰`, `?¹`, …: an identifier may hold a digit of any form, so `x0` or `x¹` could be a name the author bound, and `?` is no identifier character.
+    let (bound, free) = hintless
+        .into_iter()
+        .partition::<Vec<_>, _>(|(_, local)| local.index() >= PRINTED);
     let mut next = 0;
-    for (key, _) in hintless {
+    for (key, _) in bound {
         let mut candidate = format!("x{next}");
         while used.contains(&candidate) {
             next += 1;
@@ -747,7 +750,25 @@ fn assign(
         used.insert(candidate.clone());
         spellings.insert(*key, candidate);
     }
+    for (number, (key, _)) in free.into_iter().enumerate() {
+        spellings.insert(*key, format!("?{}", superscript(number)));
+    }
     Rename { spellings }
+}
+
+/// `number` in superscript digits, as a free binder no source names is numbered.
+fn superscript(number: usize) -> String {
+    const DIGITS: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    let mut digits = Vec::new();
+    let mut rest = number;
+    loop {
+        digits.push(DIGITS[rest % 10]);
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    digits.into_iter().rev().collect()
 }
 
 /// Each global's shortest `/`-suffix that no other global in scope shares — the name it has in scope, since Curios has no `use … as` aliasing, so an in-scope name is always a suffix. Only a name that actually shortens has one; an ambiguous (or single-segment) name keeps its full path.

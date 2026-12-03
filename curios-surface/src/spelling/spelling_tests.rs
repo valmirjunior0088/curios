@@ -117,17 +117,21 @@ fn a_render_spells_the_binders_its_dry_run_met() {
     assert_eq!(rendered, "(x) => (x2) => x2");
 }
 
-/// Binders no source names are numbered from `x0`, however many there are, each taking the least number no global and no binder before it holds.
+/// Binders no source names are spelled as the printer's. One a render minted, bound inside the shown term, is numbered from `x0`, however many there are, each taking the least number no global and no binder before it holds, so the term pastes; one that stands free in it is `?⁰`, `?¹`, … in order, which no name a reader could bind is.
 #[test]
-fn unnamed_binders_take_the_least_free_numbers() {
+fn unnamed_binders_take_the_printers_spellings() {
     let taken = Global::Authored(Qualifier::from(["main", "x3"]));
-    let binders = (0..10_000)
+    let bound = (0..10_000)
+        .map(|index| Free::local(PRINTED + index, None))
+        .collect::<Vec<_>>();
+    let free = (0..12)
         .map(|index| Free::local(index, None))
         .collect::<Vec<_>>();
     let names = DisplayNames {
         terms: Vec::new(),
-        mentioned: binders
+        mentioned: bound
             .iter()
+            .chain(&free)
             .copied()
             .map(Mention::Local)
             .chain([Mention::Declaration(taken)])
@@ -138,14 +142,18 @@ fn unnamed_binders_take_the_least_free_numbers() {
         &names,
         &Spelling::new(&SYNTAX).with_short_names(Rc::new(shorten)),
     );
-    let spelled = |index: usize| rename.get(&binders[index]).map(String::as_str);
+    let spelled = |binder: &Free| rename.get(binder).map(String::as_str);
 
-    assert_eq!(spelled(0), Some("x0"));
-    assert_eq!(spelled(1), Some("x1"));
-    assert_eq!(spelled(2), Some("x2"));
+    assert_eq!(spelled(&bound[0]), Some("x0"));
+    assert_eq!(spelled(&bound[1]), Some("x1"));
+    assert_eq!(spelled(&bound[2]), Some("x2"));
     // `x3` is the global's.
-    assert_eq!(spelled(3), Some("x4"));
-    assert_eq!(spelled(9_999), Some("x10000"));
+    assert_eq!(spelled(&bound[3]), Some("x4"));
+    assert_eq!(spelled(&bound[9_999]), Some("x10000"));
+    assert_eq!(spelled(&free[0]), Some("?⁰"));
+    assert_eq!(spelled(&free[1]), Some("?¹"));
+    assert_eq!(spelled(&free[3]), Some("?³"));
+    assert_eq!(spelled(&free[11]), Some("?¹¹"));
 }
 
 /// A sort's own level where instances are suppressed: a concrete one is the node's whole content and prints, and one headed by a metavariable names nothing a reader can act on and does not. Held over terms built by hand, a program's sorts above zero being at levels their declarations leave to a caller, which a report meets still open.

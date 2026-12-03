@@ -265,7 +265,7 @@ fn a_goal_that_is_a_match_takes_the_sort_its_arms_decide() {
     );
 }
 
-// A binder no source names, a hidden payload its pattern leaves out, is named in a goal's scope where a term the report shows mentions it: the printer numbers it from `x0` there, and its scope line takes that name, so the type that mentions it reads it from the scope.
+// A binder no source names, a hidden payload its pattern leaves out, is named in a goal's scope where a term the report shows mentions it: the printer numbers it from `?⁰` there, which no name a reader binds can be, and its scope line takes that name, so the type that mentions it reads it from the scope.
 #[test]
 fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
     let report = error(
@@ -281,9 +281,9 @@ fn an_unnamed_binder_a_shown_term_mentions_is_named_in_the_goals_scope() {
         "#,
     );
 
-    assert!(report.contains("`Vec(T)(x0 + 1 + k)` expected"), "{report}");
+    assert!(report.contains("`Vec(T)(?⁰ + 1 + k)` expected"), "{report}");
     assert!(
-        report.contains("│  x0 : Nat\n│  x : T\n│  xs : Vec(T)(x0)"),
+        report.contains("│  ?⁰ : Nat\n│  x : T\n│  xs : Vec(T)(?⁰)"),
         "{report}"
     );
 }
