@@ -1,4 +1,4 @@
-//! The seeds: one equation for each rule of conversion no law table states — beta, delta, zeta, iota at each elimination, a catch-all against the arms it stands for, eta at a function, a record, a struct and a unit, and irrelevance — and the near miss beside it.
+//! The seeds: one equation for each rule of conversion no law table states — beta, delta, zeta, iota at each elimination, a catch-all against the arms it stands for, eta at a function, a record, a struct and a unit, irrelevance, and the classing that asks whether two atoms are one, at two values apart in a level, a sort, a definition, a spelling or a literal — and the near miss beside it.
 //!
 //! A seed is two sides at one type, under one list of binders. A held seed's right side is a neutral of that type, a binder or a call of one, so two held seeds at one type meet at it and chain, and a seed placed under a context keeps a side the context cannot reduce. A near miss differs from the held seed beside it in the one thing its rule must not let pass: a binder dropped, two components swapped, the other arm taken.
 //!
@@ -7,6 +7,8 @@
 use super::*;
 
 /// What a seed's program states ahead of its rows: its imports, the declarations the seeds are stated over, and the ones a context places a seed under — a struct over any type, and a definition and a recursive function that each hand an argument back from a match stuck on a count. `through`, `into` and `pair` eliminate a proof of `Zero`, so unfolding one leaves its proof a stuck elimination's scrutinee: what comparing two calls by their spines first is for.
+///
+/// The atoms' seeds are over recursive functions a call of which stays stuck on a tree or a count. `size`, `measure`, `weight` and `whole` are polymorphic in the tree's level, so each written call takes a level of its own; `measure` is `size` under another name and `weight` is not. `tally` is over any sort and reads nothing of its first argument, and `spent` is over a function at any sort and hands it on to its last call.
 pub const STRUCTURAL: &str = "use /std/{Eq, Nat, Bool, List, Option, Io} use /std/Bool/{Holds}
 struct Record: pub Type { a: Nat, b: Nat }
 struct Empty: pub Type {}
@@ -29,7 +31,14 @@ let forward(h: (Nat) -> Nat) -> (Nat) -> Nat => h;
 let shifted(h: (Nat) -> Nat) -> (Nat) -> Nat => (x: Nat) => h(x + 1);
 let hold(@A: Type, a: A, count: Nat) -> A => match count | 0 => a | pred + 1 => a end;
 let carry(@A: Type, count: Nat, a: A) -> A => match count | 0 => a | pred + 1 => carry(pred, a) end;
-let Sel(A: Type, maybe: Option(Nat)) -> Type => match maybe | some(_) => A | none() => Nat end;";
+let Sel(A: Type, maybe: Option(Nat)) -> Type => match maybe | some(_) => A | none() => Nat end;
+induct Tree(K: Type): pub Type | tip(K) | join(Tree(K), Tree(K)) end
+let size(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => size(l) + size(r) end;
+let measure(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 1 | join(l, r) => measure(l) + measure(r) end;
+let weight(@K: Type, t: Tree(K)) -> Nat => match t | tip(_) => 2 | join(l, r) => weight(l) + weight(r) end;
+let whole(@K: Type, t: Tree(K)) -> Bool => match t | tip(_) => true | join(l, r) => whole(l) && whole(r) end;
+let tally(@A: Sort, _: A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => pred end;
+let spent(x: (A: Sort, a: A) -> A, n: Nat) -> Nat => match n | 0 => 0 | pred + 1 => spent(x, pred) end;";
 
 /// The seeds at one type, under the binders they share.
 pub struct Seeds {
@@ -684,6 +693,116 @@ pub const SEEDS: &[Seeds] = &[
                 "relevance beside a proof field",
                 "Bounded { n = a, ok = p1 }",
                 "Bounded { n = b, ok = q }",
+            ),
+        ],
+    },
+    // Two values a program writes, apart in what the classing asks of two atoms: the elaborator joins two calls' open levels where that makes them one, and the certifier compares the calls at the levels joined. The held seeds' right side is one call, through which they chain.
+    Seeds {
+        type_: "Nat",
+        binders: "@K: Type, t: Tree(K), u: Tree(K)",
+        compound: Some(Compound {
+            binder: "t: Tree(K)",
+            term: "Tree/join(u, v)",
+            binders: "v: Tree(K)",
+        }),
+        seeds: &[
+            held("two calls apart in a level", "size(t)", "size(t)"),
+            miss(
+                "two calls apart in a level and an argument",
+                "size(u)",
+                "size(t)",
+            ),
+            held(
+                "two definitions whose bodies convert",
+                "measure(t)",
+                "size(t)",
+            ),
+            miss(
+                "two definitions whose bodies differ",
+                "weight(t)",
+                "size(t)",
+            ),
+            held(
+                "a literal that leaves a call alone",
+                "size(t) + 0",
+                "size(t)",
+            ),
+            miss("a literal that moves a call", "size(t) + 1", "size(t)"),
+        ],
+    },
+    Seeds {
+        type_: "Nat",
+        binders: "@K: Type, t: Tree(K), x: Nat, y: Nat",
+        compound: Some(Compound {
+            binder: "x: Nat",
+            term: "y + 1",
+            binders: "",
+        }),
+        seeds: &[
+            held("a call commuted in a sum", "x + size(t)", "size(t) + x"),
+            held(
+                "a call commuted in a sum, at another definition",
+                "x + measure(t)",
+                "size(t) + x",
+            ),
+            miss(
+                "a call commuted in a sum, beside another operand",
+                "y + size(t)",
+                "size(t) + x",
+            ),
+        ],
+    },
+    Seeds {
+        type_: "Bool",
+        binders: "@K: Type, t: Tree(K), u: Tree(K)",
+        compound: Some(Compound {
+            binder: "t: Tree(K)",
+            term: "Tree/join(u, v)",
+            binders: "v: Tree(K)",
+        }),
+        seeds: &[
+            held("two truth values apart in a level", "whole(t)", "whole(t)"),
+            held(
+                "a literal that leaves a truth value alone",
+                "whole(t) && true",
+                "whole(t)",
+            ),
+            miss(
+                "a literal that moves a truth value",
+                "whole(t) && false",
+                "whole(t)",
+            ),
+            miss(
+                "two truth values apart in a level and an argument",
+                "whole(u)",
+                "whole(t)",
+            ),
+        ],
+    },
+    // A call's sort is its argument's, so no program writes two values apart in a sort alone: both checkers' convert suites state that pair in Curios/Core. Here a call over a proof and one over a number are one by unfolding, which reads neither, and a call over a lambda at `Type` and one over a proof at `Prop` are two, which a reader leaving the sort out would make one, any two proofs being one.
+    Seeds {
+        type_: "Nat",
+        binders: "p: (A: Prop, a: A) -> A, n: Nat, m: Nat",
+        compound: Some(Compound {
+            binder: "n: Nat",
+            term: "m + 1",
+            binders: "",
+        }),
+        seeds: &[
+            held(
+                "two calls apart in a sort, one by unfolding",
+                "tally(p, n)",
+                "tally(m, n)",
+            ),
+            held(
+                "two calls apart in a sort, commuted in a sum",
+                "spent((A: Type, a: A) => a, n) + spent(p, n)",
+                "spent(p, n) + spent((A: Type, a: A) => a, n)",
+            ),
+            miss(
+                "two calls apart in a sort",
+                "spent((A: Type, a: A) => a, n)",
+                "spent(p, n)",
             ),
         ],
     },

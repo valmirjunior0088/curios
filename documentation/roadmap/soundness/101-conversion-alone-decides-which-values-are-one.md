@@ -1,12 +1,8 @@
 # Conversion alone decides which values are one
 
-Conversion decides which values that hold no type are one, as it decides any other: the readers compare an atom as written, a classing puts any two calls to its checker, and the elaborator joins two open instances where a classing finds them one so. What is left is a test that holds the relation whole. [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md) needs conversion "symmetric, transitive and closed under substitution", and [A term is one where conversion says so](../../design/arithmetic/a-term-is-one-where-conversion-says-so.md) has the two checkers agree "only where conversion is transitive".
+Conversion decides which values that hold no type are one, as it decides any other: the readers compare an atom as written, a classing puts any two calls to its checker, and the elaborator joins two open instances where a classing finds them one so. [The carriers' algebra stays in conversion](../../design/arithmetic/the-carriers-algebra-stays-in-conversion.md) needs conversion "symmetric, transitive and closed under substitution", and [A term is one where conversion says so](../../design/arithmetic/a-term-is-one-where-conversion-says-so.md) has the two checkers agree "only where conversion is transitive".
 
-**Its next step is stage 2, a delivery nothing holds back.**
-
-## What is wrong today
-
-- **No test holds the relation whole.** By its tests' names and descriptions, the law suite that reverses, chains and substitutes (`curios/src/tests/laws/audit.rs`) has no two values that differ in their sort alone, no chain through an atom's identity, and no literal that leaves a value alone.
+**Its next step is its retirement: every stage has landed.**
 
 ## Decided
 
@@ -15,10 +11,6 @@ Conversion decides which values that hold no type are one, as it decides any oth
 - **No reader is handed a term with its levels and sorts removed.** `curios-core` keeps on the node a hash of one, which can find a candidate and, being no term, cannot be compared as one, so using it as an answer does not compile. Every reader of the projection past the four places only finds a candidate by it: the elaborator's keys of case equations and settled spellings are decided by aligning the two spellings at one instance (`hold_at_one_instance`), its reduction cache's second door by carrying one spelling's levels onto the other (`AcrossUniverses`), and its recognition of a group by the same alignment, so each is keyed by the hash and holds its candidates. Goal reports print through the printer's flag, which leaves an instance unspelled, and the shared analysis is handed a case equation's spelling as written alone. So the projection goes, and with it the erased term on every node.
 - **The readers compare terms as written.** `same_atom`, `Atoms::handle`, `agree` and `unread` know an atom by its term, and what they miss is the classing's to find, by conversion. A term is ordered by one rank, made of that hash: an order and no identity, which agrees with the identity beside it and does not move when a level is solved.
 - **The elaborator joins two open instances where a classing finds them one so.** Wherever it classes atoms, in its own conversion, in a question reduction asks and in the entailment's reading of facts, a pair that converts once its open levels and sorts are joined, with no term metavariable solved, is one: the join is committed and noted as a question, as a key's hit is, so a scope rolled back past it withdraws it with every reduct taken meanwhile. A use that would convert so with two classes apart joins neither and stays apart, so which pairs are joined is no matter of the order the walk met them in. One function of the elaborator states it, the hold at `asked_scrutinee` among its callers. Commuted and repeated calls so joined close together and the certifier accepts them compared whole (`curios`'s `calls_at_a_definition_holding_its_level_close_each_at_its_twins_level`), so the reason the question-reduction decision rejects the join no longer holds.
-
-## Stages
-
-2. **The relation is tested whole**, in the law suite, which makes its rows from the law table, reverses and chains them, and asks each checker by itself (`curios/src/tests/laws/`): it gains rows whose values differ in a level, a sort, a definition or a spelling, each row is held to symmetry, transitivity and substitution in both checkers, and each pair to one answer, alone and in an operation.
 
 ## Verification and retirement
 
