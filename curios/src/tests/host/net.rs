@@ -475,11 +475,11 @@ fn a_foreign_record_may_answer_references_in_any_slot() {
             .expect("compile succeeded");
 
     let mut bindings = ForeignBindings::empty();
-    bindings.define("/split", |bytes: Vec<u8>| {
+    bindings.define("/split", |bytes: Box<[u8]>| {
         (
-            bytes[..1].to_vec(),
+            Box::<[u8]>::from(&bytes[..1]),
             7u64,
-            vec![bytes[1..2].to_vec(), bytes[2..].to_vec()],
+            vec![Box::<[u8]>::from(&bytes[1..2]), Box::from(&bytes[2..])],
         )
     });
 
@@ -560,8 +560,11 @@ fn an_option_crosses_both_ways() {
 
     let mut bindings = ForeignBindings::empty();
     bindings.define("/succ", |n: Option<u64>| n.map(|n| n + 1));
-    bindings.define("/shout", |text: Option<Vec<u8>>| {
-        (text.is_some(), text.map(|text| text.to_ascii_uppercase()))
+    bindings.define("/shout", |text: Option<Box<[u8]>>| {
+        (
+            text.is_some(),
+            text.map(|text| text.to_ascii_uppercase().into_boxed_slice()),
+        )
     });
 
     let (system, _io) = MockHost::builder().build();

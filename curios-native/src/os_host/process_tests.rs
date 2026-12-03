@@ -21,8 +21,8 @@ fn a_piped_child_stream_is_filed_non_blocking() {
         stderr: None,
     } = host
         .proc_spawn(
-            vec![b"/bin/cat".to_vec()],
-            vec![],
+            vec![Box::from(*b"/bin/cat")],
+            Box::default(),
             vec![],
             StdioMode::Pipe,
             StdioMode::Pipe,
@@ -37,11 +37,11 @@ fn a_piped_child_stream_is_filed_non_blocking() {
         host.handle_read(stdout.clone(), 8),
         Err(Failure::WouldBlock)
     );
-    assert_eq!(host.handle_write(stdin.clone(), b"abc".to_vec()), Ok(()));
+    assert_eq!(host.handle_write(stdin.clone(), Box::from(*b"abc")), Ok(()));
     assert!(awaited(&host, &stdout, true, false));
     assert_eq!(
         host.handle_read(stdout.clone(), 8),
-        Ok(Some(b"abc".to_vec()))
+        Ok(Some(Box::from(*b"abc")))
     );
 
     // Another test's child may have been forked while this write end was open and hold it until its `exec`, so the end of the stream may arrive a few reads late as `WouldBlock`.
@@ -73,8 +73,8 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
         stderr: None,
     } = host
         .proc_spawn(
-            vec![b"/bin/cat".to_vec()],
-            vec![],
+            vec![Box::from(*b"/bin/cat")],
+            Box::default(),
             vec![],
             StdioMode::Pipe,
             StdioMode::Pipe,
@@ -87,7 +87,7 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
     let message: Vec<u8> = (0..1 << 20).map(|i: u32| (i % 251) as u8).collect();
 
     assert_eq!(
-        host.handle_write(stdin.clone(), message.clone()),
+        host.handle_write(stdin.clone(), message.clone().into()),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::WouldBlock));
@@ -130,8 +130,8 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
         stderr: None,
     } = host
         .proc_spawn(
-            vec![b"/bin/sleep".to_vec(), b"0.2".to_vec()],
-            vec![],
+            vec![Box::from(*b"/bin/sleep"), Box::from(*b"0.2")],
+            Box::default(),
             vec![],
             StdioMode::Pipe,
             StdioMode::Null,
@@ -143,7 +143,7 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
     };
 
     assert_eq!(
-        host.handle_write(stdin.clone(), vec![b'x'; 1 << 20]),
+        host.handle_write(stdin.clone(), vec![b'x'; 1 << 20].into()),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(stdin.clone()), Err(Failure::WouldBlock));
@@ -176,8 +176,8 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
         stderr: None,
     } = host
         .proc_spawn(
-            vec![b"/bin/echo".to_vec(), b"hi".to_vec()],
-            vec![],
+            vec![Box::from(*b"/bin/echo"), Box::from(*b"hi")],
+            Box::default(),
             vec![],
             StdioMode::Inherit,
             StdioMode::Pipe,
@@ -192,7 +192,7 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
     assert_eq!(host.proc_wait(child), Ok(ChildExit::Code(0)));
     assert_eq!(
         host.handle_read(stdout.clone(), 64),
-        Ok(Some(b"hi\n".to_vec()))
+        Ok(Some(Box::from(*b"hi\n")))
     );
 
     host.handle_close(stdout);
@@ -201,8 +201,8 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
 /// Spawn `argv` with every stream on the null device, and the child's handle.
 fn quiet(host: &OsHost, argv: &[&[u8]]) -> Result<Handle, Failure> {
     host.proc_spawn(
-        argv.iter().map(|arg| arg.to_vec()).collect(),
-        vec![],
+        argv.iter().map(|&arg| Box::from(arg)).collect(),
+        Box::default(),
         vec![],
         StdioMode::Null,
         StdioMode::Null,
@@ -247,10 +247,10 @@ fn spawning_refuses_what_no_program_can_be() {
     const EINVAL: u32 = 22;
 
     let host = OsHost::with_args(vec![]);
-    let spawn = |argv: Vec<Vec<u8>>, env: Vec<Vec<u8>>| {
+    let spawn = |argv: Vec<Box<[u8]>>, env: Vec<Box<[u8]>>| {
         host.proc_spawn(
             argv,
-            vec![],
+            Box::default(),
             env,
             StdioMode::Null,
             StdioMode::Null,
@@ -260,10 +260,13 @@ fn spawning_refuses_what_no_program_can_be() {
     let refused = Err(Failure::Other(EINVAL));
 
     assert_eq!(spawn(vec![], vec![]), refused);
-    assert_eq!(spawn(vec![b"/bin/e\0cho".to_vec()], vec![]), refused);
+    assert_eq!(spawn(vec![Box::from(*b"/bin/e\0cho")], vec![]), refused);
     assert_eq!(
-        spawn(vec![b"/bin/echo".to_vec()], vec![b"=x".to_vec()]),
+        spawn(vec![Box::from(*b"/bin/echo")], vec![Box::from(*b"=x")]),
         refused
     );
-    assert_eq!(spawn(vec![b"/bin/echo".to_vec()], vec![vec![]]), refused);
+    assert_eq!(
+        spawn(vec![Box::from(*b"/bin/echo")], vec![Box::default()]),
+        refused
+    );
 }

@@ -110,12 +110,15 @@ fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     let token = host
         .later(Box::pin(async move { Box::new(work.await) as Settled }))
         .expect_err("the work waits for its signal");
-    assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
+    assert_eq!(*host.handle_ready(vec![token.clone()]), [0]);
     assert!(host.settled(token.clone()).unwrap().is_none());
 
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
-    assert_eq!(host.handle_ready(vec![token.clone()]), [EventCodes::READY]);
+    assert_eq!(
+        &*host.handle_ready(vec![token.clone()]),
+        [EventCodes::READY]
+    );
 
     let settled = host.settled(token.clone()).unwrap().expect("it has come");
     assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
@@ -165,11 +168,11 @@ fn a_standard_stream_is_open_one_way() {
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
     assert_eq!(
-        host.handle_write(Handle::Stdin, b"x".to_vec()),
+        host.handle_write(Handle::Stdin, Box::from(*b"x")),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
     assert_eq!(
-        host.handle_write(Handle::Stdin, vec![]),
+        host.handle_write(Handle::Stdin, Box::default()),
         Err(Failure::Other(ErrnoCodes::EBADF))
     );
 }
@@ -178,14 +181,19 @@ fn a_standard_stream_is_open_one_way() {
 #[test]
 fn a_request_for_nothing_checks_the_handle_and_moves_nothing() {
     let host = OsHost::with_args(vec![]);
-    let null = host.file_open(b"/dev/null".to_vec(), Mode::Read).unwrap();
+    let null = host
+        .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .unwrap();
     let unknown = Handle::Held(Arc::new(()));
 
-    assert_eq!(host.handle_read(null.clone(), 0), Ok(Some(vec![])));
+    assert_eq!(host.handle_read(null.clone(), 0), Ok(Some(Box::default())));
     assert_eq!(host.handle_read(null.clone(), 8), Ok(None));
     assert_eq!(host.handle_read(unknown.clone(), 0), Err(Failure::NotFound));
-    assert_eq!(host.handle_write(Handle::Stdout, vec![]), Ok(()));
-    assert_eq!(host.handle_write(unknown, vec![]), Err(Failure::NotFound));
+    assert_eq!(host.handle_write(Handle::Stdout, Box::default()), Ok(()));
+    assert_eq!(
+        host.handle_write(unknown, Box::default()),
+        Err(Failure::NotFound)
+    );
 
     host.handle_close(null);
 }
@@ -200,7 +208,7 @@ fn a_read_takes_at_most_its_cap() {
     std::fs::write(&path, vec![b'x'; 100 * 1024]).expect("a file past the cap");
 
     let file = host
-        .file_open(path.into_os_string().into_vec(), Mode::Read)
+        .file_open(path.into_os_string().into_vec().into(), Mode::Read)
         .unwrap();
     let read = host.handle_read(file.clone(), u64::MAX).unwrap().unwrap();
 
@@ -214,7 +222,7 @@ fn a_watch_is_ready_for_what_it_asks() {
     let host = OsHost::with_args(vec![]);
     let (listener, client, server) = loopback_pair(&host);
 
-    assert_eq!(host.handle_write(client.clone(), b"x".to_vec()), Ok(()));
+    assert_eq!(host.handle_write(client.clone(), Box::from(*b"x")), Ok(()));
 
     // The byte is waited for first, since it may not have crossed the loopback yet.
     assert!(awaited(&host, &server, true, false));
@@ -239,10 +247,13 @@ fn a_write_takes_the_whole_of_its_message() {
     let path = dir.join("out");
 
     let file = host
-        .file_open(path.clone().into_os_string().into_vec(), Mode::Write)
+        .file_open(path.clone().into_os_string().into_vec().into(), Mode::Write)
         .unwrap();
 
-    assert_eq!(host.handle_write(file.clone(), vec![b'x'; 4096]), Ok(()));
+    assert_eq!(
+        host.handle_write(file.clone(), vec![b'x'; 4096].into()),
+        Ok(())
+    );
     assert_eq!(std::fs::read(&path).expect("the file written").len(), 4096);
     host.handle_close(file);
 }
@@ -258,7 +269,7 @@ fn a_look_answers_each_handle_in_its_order() {
     );
 
     assert_eq!(
-        host.handle_ready(vec![later.clone(), passed.clone(), Handle::Stderr]),
+        *host.handle_ready(vec![later.clone(), passed.clone(), Handle::Stderr]),
         [0, EventCodes::READY, EventCodes::READY]
     );
 
@@ -286,7 +297,7 @@ fn a_fifo_opened_to_read_waits_for_a_writer() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
     let path = fifo(&dir);
 
-    let reader = host.file_open(path.clone(), Mode::Read).unwrap();
+    let reader = host.file_open(path.clone().into(), Mode::Read).unwrap();
     assert_eq!(
         host.handle_read(reader.clone(), 8),
         Err(Failure::WouldBlock)
@@ -301,7 +312,7 @@ fn a_fifo_opened_to_read_waits_for_a_writer() {
     assert!(awaited(&host, &reader, true, false));
     assert_eq!(
         host.handle_read(reader.clone(), 8),
-        Ok(Some(b"ok".to_vec()))
+        Ok(Some(Box::from(*b"ok")))
     );
 
     drop(writer);
@@ -321,7 +332,7 @@ fn a_fifo_opened_to_write_with_no_reader_is_refused() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
 
     assert_eq!(
-        host.file_open(fifo(&dir), Mode::Write),
+        host.file_open(fifo(&dir).into(), Mode::Write),
         Err(Failure::Other(ENXIO))
     );
 }
@@ -330,11 +341,18 @@ fn a_fifo_opened_to_write_with_no_reader_is_refused() {
 #[test]
 fn the_null_device_reads_its_end_and_takes_every_write() {
     let host = OsHost::with_args(vec![]);
-    let reader = host.file_open(b"/dev/null".to_vec(), Mode::Read).unwrap();
-    let writer = host.file_open(b"/dev/null".to_vec(), Mode::Write).unwrap();
+    let reader = host
+        .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .unwrap();
+    let writer = host
+        .file_open(Box::from(*b"/dev/null"), Mode::Write)
+        .unwrap();
 
     assert_eq!(host.handle_read(reader.clone(), 8), Ok(None));
-    assert_eq!(host.handle_write(writer.clone(), b"gone".to_vec()), Ok(()));
+    assert_eq!(
+        host.handle_write(writer.clone(), Box::from(*b"gone")),
+        Ok(())
+    );
 
     host.handle_close(reader);
     host.handle_close(writer);
@@ -349,7 +367,7 @@ fn a_closed_standard_input_names_nothing() {
 
     assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::NotFound));
     let watch = host.handle_watch(Handle::Stdin, true, false);
-    assert_eq!(host.handle_ready(vec![watch]), [EventCodes::READY]);
+    assert_eq!(&*host.handle_ready(vec![watch]), [EventCodes::READY]);
 }
 
 /// A closed handle is the same reference with nothing behind it: every row that would reach its resource answers `NotFound`, a watch of it is ready at once, so its waiter learns why, and closing it again is nothing.
@@ -357,16 +375,16 @@ fn a_closed_standard_input_names_nothing() {
 fn a_closed_handle_names_nothing() {
     let host = OsHost::with_args(vec![]);
     let null = host
-        .file_open(b"/dev/null".to_vec(), Mode::ReadWrite)
+        .file_open(Box::from(*b"/dev/null"), Mode::ReadWrite)
         .unwrap();
-    assert_eq!(host.handle_write(null.clone(), b"x".to_vec()), Ok(()));
+    assert_eq!(host.handle_write(null.clone(), Box::from(*b"x")), Ok(()));
 
     for _ in 0..2 {
         host.handle_close(null.clone());
 
         assert_eq!(host.handle_read(null.clone(), 8), Err(Failure::NotFound));
         assert_eq!(
-            host.handle_write(null.clone(), b"x".to_vec()),
+            host.handle_write(null.clone(), Box::from(*b"x")),
             Err(Failure::NotFound)
         );
         assert_eq!(host.handle_flush(null.clone()), Err(Failure::NotFound));

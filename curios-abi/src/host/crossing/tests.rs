@@ -46,19 +46,22 @@ fn a_failure_pads_the_payload_it_does_not_carry() {
 #[test]
 fn a_stream_answers_its_bytes_or_its_end() {
     assert_eq!(
-        crossed(Ok::<_, Failure>(Some(b"ab".to_vec()))),
+        crossed(Ok::<_, Failure>(Some(Box::<[u8]>::from(*b"ab")))),
         (
             vec![
                 WireValue::Nat(StatusCodes::OK),
-                WireValue::Bytes(b"ab".to_vec())
+                WireValue::Bytes(Box::from(*b"ab"))
             ],
             Encoded::Reply
         )
     );
     assert_eq!(
-        crossed(Ok::<Option<Vec<u8>>, Failure>(None)),
+        crossed(Ok::<Option<Box<[u8]>>, Failure>(None)),
         (
-            vec![WireValue::Nat(StatusCodes::EOF), WireValue::Bytes(vec![])],
+            vec![
+                WireValue::Nat(StatusCodes::EOF),
+                WireValue::Bytes(Box::default())
+            ],
             Encoded::Reply
         )
     );
@@ -67,11 +70,11 @@ fn a_stream_answers_its_bytes_or_its_end() {
 #[test]
 fn an_absence_crosses_as_not_found() {
     assert_eq!(
-        crossed(None::<Vec<u8>>),
+        crossed(None::<Box<[u8]>>),
         (
             vec![
                 WireValue::Nat(StatusCodes::NOT_FOUND),
-                WireValue::Bytes(vec![])
+                WireValue::Bytes(Box::default())
             ],
             Encoded::Reply
         )
@@ -150,11 +153,11 @@ fn a_spawn_answers_null_for_a_stream_it_did_not_pipe() {
 #[test]
 fn a_refusal_stands_in_place_of_any_value() {
     assert_eq!(
-        crossed(Ok::<_, Refusal>(vec![7u8])),
-        (vec![WireValue::Bytes(vec![7])], Encoded::Reply)
+        crossed(Ok::<_, Refusal>(Box::<[u8]>::from([7u8]))),
+        (vec![WireValue::Bytes(Box::from([7]))], Encoded::Reply)
     );
     assert_eq!(
-        crossed(Err::<Vec<u8>, _>(Refusal("no entropy".to_string()))),
+        crossed(Err::<Box<[u8]>, _>(Refusal("no entropy".to_string()))),
         (vec![], Encoded::Refused("no entropy".to_string()))
     );
 }

@@ -624,11 +624,11 @@ fn run_stated(run: RunAs) -> Answers<()> {
 
 /// Answer [`TEST_REPORT`], the row a test run answers itself beside the host's, into `records`: each record the test reports, in the order it reports them. The closure's own types state the row, which the link holds to the declaration `/test` makes of it.
 fn reporting(answers: &mut Answers, records: Arc<Mutex<Vec<Vec<u8>>>>) {
-    answers.answer(TEST_REPORT.to_string(), move |record: Vec<u8>| {
+    answers.answer(TEST_REPORT.to_string(), move |record: Box<[u8]>| {
         records
             .lock()
             .expect("a test's records are kept by its one run")
-            .push(record);
+            .push(record.into_vec());
     });
 }
 
@@ -1071,9 +1071,9 @@ fn entered<E: Ended>(
 
                     linker
                         .func_new(SYS, PANIC, panic_type, move |mut caller, params, _| {
-                            let message = Vec::<u8>::lift(&mut caller, params)?;
+                            let message = Box::<[u8]>::lift(&mut caller, params)?;
 
-                            Err(wasmtime::Error::from(PanicTrap(message)))
+                            Err(wasmtime::Error::from(PanicTrap(message.into_vec())))
                         })
                         .map_err(|error| {
                             Stop::of(

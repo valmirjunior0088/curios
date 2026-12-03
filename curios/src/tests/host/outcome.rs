@@ -238,7 +238,7 @@ impl HostFront for Unresolved {
         &self.behind
     }
 
-    fn dns_lookup(&self, _host: Vec<u8>, _port: u64) -> Later<Result<Vec<Vec<u8>>, Failure>> {
+    fn dns_lookup(&self, _host: Box<[u8]>, _port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         Later::new(future::ready(Ok(Vec::new())))
     }
 }

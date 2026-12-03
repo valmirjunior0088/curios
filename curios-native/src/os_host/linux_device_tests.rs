@@ -14,7 +14,7 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
 
     let port = host
         .serial_open(
-            name.clone(),
+            name.clone().into(),
             9600,
             8,
             SerialParity::None,
@@ -36,7 +36,14 @@ fn a_serial_open_is_refused_a_frame_the_device_did_not_take() {
     host.handle_close(port);
 
     assert_eq!(
-        host.serial_open(name, 9600, 7, SerialParity::Even, 1, SerialFlow::None),
+        host.serial_open(
+            name.into(),
+            9600,
+            7,
+            SerialParity::Even,
+            1,
+            SerialFlow::None
+        ),
         Err(Failure::Other(ErrnoCodes::EINVAL))
     );
 }
@@ -48,10 +55,17 @@ fn a_serial_drain_answers_once_the_output_has_left() {
 
     let host = OsHost::with_args(vec![]);
     let port = host
-        .serial_open(name, 115_200, 8, SerialParity::None, 1, SerialFlow::None)
+        .serial_open(
+            name.into(),
+            115_200,
+            8,
+            SerialParity::None,
+            1,
+            SerialFlow::None,
+        )
         .unwrap();
 
-    assert_eq!(host.handle_write(port.clone(), b"ok".to_vec()), Ok(()));
+    assert_eq!(host.handle_write(port.clone(), Box::from(*b"ok")), Ok(()));
     assert_eq!(come(&host, host.serial_drain(port.clone())), Ok(()));
 
     let mut arrived = [0; 8];

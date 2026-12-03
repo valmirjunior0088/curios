@@ -325,7 +325,7 @@ fn a_failed_read_ends_the_run_with_its_error() {
     let failing = Lying::new(
         host,
         HostOp::HandleRead,
-        Err::<Option<Vec<u8>>, Failure>(Failure::PermissionDenied),
+        Err::<Option<Box<[u8]>>, Failure>(Failure::PermissionDenied),
     );
     run_text(IDLE_PROGRAM, failing).expect("the run ends");
     let output = String::from_utf8_lossy(&io.output()).into_owned();

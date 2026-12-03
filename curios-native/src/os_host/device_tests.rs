@@ -17,10 +17,12 @@ fn the_tty_rows_on_a_descriptor_that_is_not_a_terminal_refuse_through_the_errno_
     const NOT_A_TERMINAL: u32 = 19;
 
     let host = OsHost::with_args(vec![]);
-    let handle = host.file_open(b"/dev/null".to_vec(), Mode::Read).unwrap();
+    let handle = host
+        .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .unwrap();
 
     assert_eq!(
-        host.tty_take(handle.clone(), b"leave".to_vec()),
+        host.tty_take(handle.clone(), Box::from(*b"leave")),
         Err(Failure::Other(NOT_A_TERMINAL))
     );
     assert_eq!(
@@ -54,13 +56,16 @@ fn written_to(near: &OwnedFd) -> Vec<u8> {
 fn a_taken_terminal_is_given_back_with_its_leave_bytes_and_its_settings() {
     let (near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name, Mode::ReadWrite).unwrap();
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
     let is_cooked = |host: &OsHost| host.with_fd(&far, cooked).expect("a filed descriptor");
 
     assert!(is_cooked(&host));
-    assert_eq!(host.tty_take(far.clone(), b"first".to_vec()), Ok(()));
+    assert_eq!(host.tty_take(far.clone(), Box::from(*b"first")), Ok(()));
     assert!(!is_cooked(&host));
-    assert_eq!(host.tty_take(far.clone(), b"\x1b[?1049l".to_vec()), Ok(()));
+    assert_eq!(
+        host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l")),
+        Ok(())
+    );
     assert_eq!(host.tty_give(far.clone()), Ok(()));
     assert!(is_cooked(&host));
     assert_eq!(written_to(&near), b"\x1b[?1049l");
@@ -129,9 +134,12 @@ fn ended_within(
 fn a_terminating_signal_gives_back_every_terminal_taken() {
     if let Some(name) = env::var_os(SIGNALLED_TERMINAL) {
         let host = OsHost::with_args(vec![]);
-        let far = host.file_open(name.into_vec(), Mode::ReadWrite).unwrap();
-        host.tty_take(far.clone(), b"\x1b[?1049l".to_vec()).unwrap();
-        host.handle_write(far, b"taken".to_vec()).unwrap();
+        let far = host
+            .file_open(name.into_vec().into(), Mode::ReadWrite)
+            .unwrap();
+        host.tty_take(far.clone(), Box::from(*b"\x1b[?1049l"))
+            .unwrap();
+        host.handle_write(far, Box::from(*b"taken")).unwrap();
         std::thread::sleep(std::time::Duration::from_secs(30));
 
         return;
@@ -274,9 +282,9 @@ fn a_dropped_host_gives_back_every_terminal_still_taken() {
     let (near, name) = pseudo_terminal();
     let held = far_end(&name);
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name, Mode::ReadWrite).unwrap();
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
 
-    assert_eq!(host.tty_take(far, b"\x1b[?25h".to_vec()), Ok(()));
+    assert_eq!(host.tty_take(far, Box::from(*b"\x1b[?25h")), Ok(()));
     drop(host);
 
     assert_eq!(read_until(&near, b"\x1b[?25h"), b"\x1b[?25h");
@@ -292,7 +300,9 @@ fn a_terminal_a_session_leader_opens_is_not_its_controlling_terminal() {
     if let Some(name) = env::var_os(LEADING_TERMINAL) {
         rustix::process::setsid().expect("a session of its own");
         let host = OsHost::with_args(vec![]);
-        let far = host.file_open(name.into_vec(), Mode::ReadWrite).unwrap();
+        let far = host
+            .file_open(name.into_vec().into(), Mode::ReadWrite)
+            .unwrap();
         let session = host
             .with_fd(&far, |fd| rustix::termios::tcgetsid(fd))
             .expect("a filed descriptor");
@@ -332,14 +342,17 @@ fn open_takes_a_listed_name_back_as_the_bytes_it_was_given() {
     std::fs::write(dir.join(std::ffi::OsStr::from_bytes(name)), b"x")
         .expect("a file under the raw name");
 
-    let names = host.dir_list(dir.as_os_str().as_bytes().to_vec()).unwrap();
-    assert_eq!(names, vec![name.to_vec()]);
+    let names = host.dir_list(dir.as_os_str().as_bytes().into()).unwrap();
+    assert_eq!(names, vec![Box::<[u8]>::from(name)]);
 
     let path = dir.join(std::ffi::OsStr::from_bytes(&names[0]));
     let handle = host
-        .file_open(path.into_os_string().into_vec(), Mode::Read)
+        .file_open(path.into_os_string().into_vec().into(), Mode::Read)
         .unwrap();
-    assert_eq!(host.handle_read(handle.clone(), 8), Ok(Some(b"x".to_vec())));
+    assert_eq!(
+        host.handle_read(handle.clone(), 8),
+        Ok(Some(Box::from(*b"x")))
+    );
 
     host.handle_close(handle);
 }
@@ -354,7 +367,7 @@ fn a_serial_port_opens_raw_on_a_pseudo_terminal() {
     let host = OsHost::with_args(vec![]);
     let open = |data_bits| {
         host.serial_open(
-            name.clone(),
+            name.clone().into(),
             115_200,
             data_bits,
             SerialParity::None,
@@ -385,7 +398,10 @@ fn a_serial_port_opens_raw_on_a_pseudo_terminal() {
     assert_eq!(host.handle_read(port.clone(), 8), Err(Failure::WouldBlock));
     rustix::io::write(&near, b"ok").expect("the near end writes");
     assert!(awaited(&host, &port, true, false));
-    assert_eq!(host.handle_read(port.clone(), 8), Ok(Some(b"ok".to_vec())));
+    assert_eq!(
+        host.handle_read(port.clone(), 8),
+        Ok(Some(Box::from(*b"ok")))
+    );
 
     assert_eq!(
         host.serial_control(port.clone(), SerialOp::DiscardInput, false),
@@ -428,7 +444,7 @@ fn a_serial_open_refuses_a_speed_no_setting_holds() {
     for baud in [0, u64::from(u32::MAX) + 1] {
         assert_eq!(
             host.serial_open(
-                name.clone(),
+                name.clone().into(),
                 baud,
                 8,
                 SerialParity::None,
@@ -457,7 +473,14 @@ fn a_serial_open_clears_the_input_modes_it_finds() {
 
     let host = OsHost::with_args(vec![]);
     let port = host
-        .serial_open(name, 115_200, 8, SerialParity::None, 1, SerialFlow::None)
+        .serial_open(
+            name.into(),
+            115_200,
+            8,
+            SerialParity::None,
+            1,
+            SerialFlow::None,
+        )
         .unwrap();
 
     let termios = host
@@ -475,7 +498,9 @@ fn a_serial_open_clears_the_input_modes_it_finds() {
 #[test]
 fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
     let host = OsHost::with_args(vec![]);
-    let file = host.file_open(b"/dev/null".to_vec(), Mode::Read).unwrap();
+    let file = host
+        .file_open(Box::from(*b"/dev/null"), Mode::Read)
+        .unwrap();
 
     for handle in [file, Handle::Stdin] {
         for op in [SerialOp::Dtr, SerialOp::Rts, SerialOp::DiscardInput] {
@@ -492,13 +517,13 @@ fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
 fn a_taken_terminal_is_kept_until_it_is_given_back() {
     let (_near, name) = pseudo_terminal();
     let host = OsHost::with_args(vec![]);
-    let far = host.file_open(name, Mode::ReadWrite).unwrap();
+    let far = host.file_open(name.into(), Mode::ReadWrite).unwrap();
     let Handle::Held(resource) = &far else {
         panic!("an open answers a resource");
     };
     let held = Arc::downgrade(resource);
 
-    assert_eq!(host.tty_take(far.clone(), vec![]), Ok(()));
+    assert_eq!(host.tty_take(far.clone(), Box::default()), Ok(()));
     drop(far);
     assert!(held.upgrade().is_some());
 

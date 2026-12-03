@@ -671,7 +671,7 @@ impl Row {
                 Crossing::Byte => arguments.push(Val::I32(i32::from(u8::lift(caller, slot)?))),
                 Crossing::Float => arguments.push(Val::F64(f64::lift(caller, slot)?.to_bits())),
                 Crossing::Bytes => {
-                    let bytes = Vec::<u8>::lift(caller, slot)?;
+                    let bytes = Box::<[u8]>::lift(caller, slot)?;
                     let offset =
                         reached(instantiated, subject, export)?.write(subject, caller, &bytes)?;
 
@@ -699,6 +699,7 @@ impl Row {
 
                 reached(instantiated, subject, export)?
                     .read(subject, export, caller, offset, length)?
+                    .into_boxed_slice()
                     .lower(caller, answers)
             }
             // Each field where the canonical ABI lays it: after the ones before it, at its own alignment. The module is told once every field is read, so it may release what the area holds.
@@ -722,6 +723,7 @@ impl Row {
 
                             instantiated
                                 .read(subject, export, caller, word(0), word(4))?
+                                .into_boxed_slice()
                                 .lower(caller, slot)?
                         }
                         Crossing::Nat | Crossing::Int => lower_scalar(

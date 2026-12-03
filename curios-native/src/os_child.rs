@@ -70,7 +70,7 @@ fn errno_failure(errno: rustix::io::Errno) -> Failure {
 }
 
 /// Whether `argv`, `cwd` and `env` can name a program at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`.
-fn valid(argv: &[Vec<u8>], cwd: &[u8], env: &[Vec<u8>]) -> bool {
+fn valid(argv: &[Box<[u8]>], cwd: &[u8], env: &[Box<[u8]>]) -> bool {
     let no_nul = |bytes: &[u8]| !bytes.contains(&0);
 
     !argv.is_empty()
@@ -141,9 +141,9 @@ fn reap(mut child: std::process::Child, end: &Mutex<End>) {
 
 /// Start the program `argv[0]` with the arguments after it, in `cwd` unless it is empty, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. Arguments no program can take are refused with `EINVAL` before anything is made.
 pub fn spawn(
-    argv: &[Vec<u8>],
+    argv: &[Box<[u8]>],
     cwd: &[u8],
-    env: &[Vec<u8>],
+    env: &[Box<[u8]>],
     (stdin, stdout, stderr): (StdioMode, StdioMode, StdioMode),
 ) -> Result<Spawned, Failure> {
     if !valid(argv, cwd, env) {
@@ -163,7 +163,7 @@ pub fn spawn(
         let split = entry.iter().position(|&byte| byte == b'=');
         let (name, value) = match split {
             Some(index) => (&entry[..index], &entry[index + 1..]),
-            None => (entry.as_slice(), &[][..]),
+            None => (&entry[..], &[][..]),
         };
 
         command.env(

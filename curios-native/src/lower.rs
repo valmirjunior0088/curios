@@ -246,7 +246,7 @@ impl Lower for Vec<bool> {
     }
 }
 
-impl Lower for Vec<u8> {
+impl Lower for Box<[u8]> {
     fn shape() -> Vec<WireType> {
         vec![WireType::Bytes]
     }
@@ -267,7 +267,7 @@ impl Lower for Vec<u8> {
 }
 
 /// `List(Bytes)`: an array of `anyref` whose elements are `Bytes` (`i8` arrays), each copied whole as a single byte string is, so a list takes the host's memory by its strings and never by their bytes. The outer element type `(mut (ref null any))` matches the codegen's `$elems`, so the array's runtime type is the one downstream `ref.cast`s expect.
-impl Lower for Vec<Vec<u8>> {
+impl Lower for Vec<Box<[u8]>> {
     fn shape() -> Vec<WireType> {
         vec![WireType::List(WireLeaf::Bytes)]
     }
@@ -469,19 +469,19 @@ pub fn filled(
     replies: &mut [Val],
 ) -> Result<(), wasmtime::Error> {
     for (result, reply) in results.iter().zip(replies.iter_mut()) {
-        let reply = std::slice::from_mut(reply);
+        let reply = slice::from_mut(reply);
 
         match result {
             WireType::Nat | WireType::Int => reply[0] = Val::I64(0),
             WireType::Bool | WireType::Byte => reply[0] = Val::I32(0),
             WireType::Flt => reply[0] = Val::F64(0f64.to_bits()),
-            WireType::Bytes => Vec::<u8>::new().lower(caller, reply)?,
+            WireType::Bytes => Box::<[u8]>::default().lower(caller, reply)?,
             WireType::Handle => reply[0] = Val::AnyRef(None),
             WireType::List(WireLeaf::Nat) => Vec::<u64>::new().lower(caller, reply)?,
             WireType::List(WireLeaf::Int) => Vec::<i64>::new().lower(caller, reply)?,
             WireType::List(WireLeaf::Bool) => Vec::<bool>::new().lower(caller, reply)?,
             WireType::List(WireLeaf::Bytes | WireLeaf::Handle) => {
-                Vec::<Vec<u8>>::new().lower(caller, reply)?
+                Vec::<Box<[u8]>>::new().lower(caller, reply)?
             }
             WireType::Option(_) => reply[0] = Val::AnyRef(None),
         }

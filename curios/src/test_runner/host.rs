@@ -55,7 +55,7 @@ impl<H: HostOps> HostFront for TestHost<H> {
         &self.host
     }
 
-    fn handle_write(&self, h: Handle, b: Vec<u8>) -> Result<(), Failure> {
+    fn handle_write(&self, h: Handle, b: Box<[u8]>) -> Result<(), Failure> {
         let quoted = match h {
             Handle::Stdout => Quoted::Output,
             Handle::Stderr => Quoted::Error,
@@ -71,15 +71,15 @@ impl<H: HostOps> HostFront for TestHost<H> {
             &mut self.frame.relayed(),
             quoted,
             &b,
-            |run| self.host.handle_write(h.clone(), run.to_vec()),
+            |run| self.host.handle_write(h.clone(), run.into()),
         )
     }
 
     fn proc_spawn(
         &self,
-        argv: Vec<Vec<u8>>,
-        cwd: Vec<u8>,
-        env: Vec<Vec<u8>>,
+        argv: Vec<Box<[u8]>>,
+        cwd: Box<[u8]>,
+        env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
@@ -92,7 +92,7 @@ impl<H: HostOps> HostFront for TestHost<H> {
         self.host.proc_spawn(argv, cwd, env, stdin, stdout, stderr)
     }
 
-    fn tty_take(&self, h: Handle, leave: Vec<u8>) -> Result<(), Failure> {
+    fn tty_take(&self, h: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
         // A terminal taken is written to past this host, unframed: the host behind writes `leave` on it when it is given back.
         written_past(&mut self.frame.relayed());
 

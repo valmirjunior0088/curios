@@ -12,6 +12,7 @@
 use std::{
     fmt::{self, Display, Formatter},
     hash::{Hash, Hasher},
+    marker::PhantomData,
     sync::Arc,
 };
 
@@ -86,46 +87,133 @@ pub enum WireShape {
     Reference(WireReference),
 }
 
-/// What a wire type crosses the boundary as at the Wasm level, in either direction: the one statement the emitter types an import by and a runtime answers it by, so the two ends have no mapping of their own to keep alike.
-///
-/// A scalar is the number it is. A reference is a flat payload, an array the guest forces a value to on the way out and embeds back on the way in: bytes for a packed run, and for a list one element a value, a scalar as a lone one crosses, a byte string as its own payload and a handle as itself. A handle has no payload: it crosses as the reference it is, or as null where a reply carries none. An option of a reference, a byte string or a handle, crosses as that reference, and an option of a scalar, which has no null, as its element's list would, holding the one value `some` holds; `none` crosses as null either way ([`WireType::admits_null`]). So `none` costs nothing to cross, and `some` crosses by a path its value or a list already has.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Carrier {
-    /// A raw `i64`: a `Nat` or an `Int`.
-    I64,
-    /// A raw `i32`: a `Bool` or a `Byte`.
-    I32,
-    /// A raw `f64`: an `Flt`.
-    F64,
-    /// An array of `i8`: a `Bytes`, or an option of one.
-    Bytes,
-    /// An array of `i64`: a list or an option of `Nat` or of `Int`.
-    Longs,
-    /// An array of `i32`: a list or an option of `Bool`.
-    Words,
-    /// An array of references, each what its element crosses as: a list of `Bytes`, its payloads, or of `Handle`, the handles themselves.
-    Elems,
-    /// An `anyref`, which admits null: a `Handle`, or an option of one.
-    Any,
+/// A carrier as a type: what [`Wired::Carrier`] names, for a runtime to give each its raw form, which a value's crossing is then computed from.
+pub trait Carried {
+    const CARRIER: Carrier;
+}
+
+/// The carriers, each a variant of [`Carrier`] and a type of its own ([`Carried`]), written once.
+macro_rules! carriers {
+    ($(#[$meta:meta])* enum { $($(#[$doc:meta])* $variant:ident as $carrier:ident),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Carrier {
+            $($(#[$doc])* $variant),+
+        }
+
+        $(
+            #[doc = concat!("[`Carrier::", stringify!($variant), "`] as a type.")]
+            pub struct $carrier;
+
+            impl Carried for $carrier {
+                const CARRIER: Carrier = Carrier::$variant;
+            }
+        )+
+    };
+}
+
+carriers! {
+    /// What a wire type crosses the boundary as at the Wasm level, in either direction: the one statement the emitter types an import by and a runtime answers it by, so the two ends have no mapping of their own to keep alike.
+    ///
+    /// A scalar is the number it is. A reference is a flat payload, an array the guest forces a value to on the way out and embeds back on the way in: bytes for a packed run, and for a list one element a value, a scalar as a lone one crosses, a byte string as its own payload and a handle as itself. A handle has no payload: it crosses as the reference it is, or as null where a reply carries none. An option of a reference, a byte string or a handle, crosses as that reference, and an option of a scalar, which has no null, as its element's list would, holding the one value `some` holds; `none` crosses as null either way ([`WireType::admits_null`]). So `none` costs nothing to cross, and `some` crosses by a path its value or a list already has.
+    enum {
+        /// A raw `i64`: a `Nat` or an `Int`.
+        I64 as I64Carrier,
+        /// A raw `i32`: a `Bool` or a `Byte`.
+        I32 as I32Carrier,
+        /// A raw `f64`: an `Flt`.
+        F64 as F64Carrier,
+        /// An array of `i8`: a `Bytes`, or an option of one.
+        Bytes as BytesCarrier,
+        /// An array of `i64`: a list or an option of `Nat` or of `Int`.
+        Longs as LongsCarrier,
+        /// An array of `i32`: a list or an option of `Bool`.
+        Words as WordsCarrier,
+        /// An array of references, each what its element crosses as: a list of `Bytes`, its payloads, or of `Handle`, the handles themselves.
+        Elems as ElemsCarrier,
+        /// An `anyref`, which admits null: a `Handle`, or an option of one.
+        Any as AnyCarrier,
+    }
+}
+
+/// A wire type as a type: the [`WireType`] it is and what carries it, which is how a Rust type that crosses names its wire type ([`WireOperand`](crate::WireOperand)) and how a runtime computes the form it crosses in.
+pub trait Wired {
+    const WIRE: WireType;
+    type Carrier: Carried;
+}
+
+/// A wire type a list or an option holds, as a type: its [`WireLeaf`], and what carries a list of it and an option of it.
+pub trait Held: Wired {
+    const LEAF: WireLeaf;
+    type List: Carried;
+    type One: Carried;
+}
+
+/// The one table of what carries each wire type, and, for each that a list or an option holds, what carries a list and an option of it: it makes [`WireType::carrier`], whose match names every variant of [`WireType`] and of [`WireLeaf`], so a variant the table leaves out does not compile, and a type for each wire type ([`Wired`], [`Held`]).
+macro_rules! wire_table {
+    ($($wire:ident as $marker:ident: $carrier:ident $(, held: list $list:ident, option $one:ident)?;)+) => {
+        impl WireType {
+            /// What this type crosses the boundary as.
+            pub fn carrier(self) -> Carrier {
+                match self {
+                    $(
+                        WireType::$wire => <$carrier as Carried>::CARRIER,
+                        $(
+                            WireType::List(WireLeaf::$wire) => <$list as Carried>::CARRIER,
+                            WireType::Option(WireLeaf::$wire) => <$one as Carried>::CARRIER,
+                        )?
+                    )+
+                }
+            }
+        }
+
+        $(
+            #[doc = concat!("[`WireType::", stringify!($wire), "`] as a type.")]
+            pub struct $marker;
+
+            impl Wired for $marker {
+                const WIRE: WireType = WireType::$wire;
+                type Carrier = $carrier;
+            }
+
+            $(
+                impl Held for $marker {
+                    const LEAF: WireLeaf = WireLeaf::$wire;
+                    type List = $list;
+                    type One = $one;
+                }
+            )?
+        )+
+    };
+}
+
+wire_table! {
+    Nat as WireNat: I64Carrier, held: list LongsCarrier, option LongsCarrier;
+    Int as WireInt: I64Carrier, held: list LongsCarrier, option LongsCarrier;
+    Bool as WireBool: I32Carrier, held: list WordsCarrier, option WordsCarrier;
+    Byte as WireByte: I32Carrier;
+    Flt as WireFlt: F64Carrier;
+    Bytes as WireBytes: BytesCarrier, held: list ElemsCarrier, option BytesCarrier;
+    Handle as WireHandle: AnyCarrier, held: list ElemsCarrier, option AnyCarrier;
+}
+
+/// [`WireType::List`] of the wire type `L` as a type.
+pub struct WireList<L>(PhantomData<L>);
+
+impl<L: Held> Wired for WireList<L> {
+    const WIRE: WireType = WireType::List(L::LEAF);
+    type Carrier = L::List;
+}
+
+/// [`WireType::Option`] of the wire type `L` as a type.
+pub struct WireOption<L>(PhantomData<L>);
+
+impl<L: Held> Wired for WireOption<L> {
+    const WIRE: WireType = WireType::Option(L::LEAF);
+    type Carrier = L::One;
 }
 
 impl WireType {
-    /// What this type crosses the boundary as.
-    pub fn carrier(self) -> Carrier {
-        match self {
-            WireType::Nat | WireType::Int => Carrier::I64,
-            WireType::Bool | WireType::Byte => Carrier::I32,
-            WireType::Flt => Carrier::F64,
-            WireType::Bytes | WireType::Option(WireLeaf::Bytes) => Carrier::Bytes,
-            WireType::Handle | WireType::Option(WireLeaf::Handle) => Carrier::Any,
-            WireType::List(leaf) | WireType::Option(leaf) => match leaf {
-                WireLeaf::Nat | WireLeaf::Int => Carrier::Longs,
-                WireLeaf::Bool => Carrier::Words,
-                WireLeaf::Bytes | WireLeaf::Handle => Carrier::Elems,
-            },
-        }
-    }
-
     /// Whether this type is an option, whose carrier admits null, which is how `none` crosses. A payload is never absent, and a handle's carrier admits null of its own ([`Carrier::Any`]), which says nothing a program reads.
     pub fn admits_null(self) -> bool {
         matches!(self, WireType::Option(_))

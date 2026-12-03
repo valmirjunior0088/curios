@@ -33,7 +33,7 @@ pub fn watched(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -
     let ready = host.handle_ready(vec![watch.clone()]);
     host.handle_close(watch);
 
-    ready == [EventCodes::READY]
+    *ready == [EventCodes::READY]
 }
 
 /// Whether a watch of `handle`, asking to read or to write as said, is ready within five seconds: a program's wait, beside a deadline so that a handle never readied fails its test rather than holding it.
@@ -46,14 +46,14 @@ pub fn awaited(host: &OsHost, handle: &Handle, readable: bool, writable: bool) -
     host.handle_close(watch);
     host.handle_close(deadline);
 
-    ready == [EventCodes::READY]
+    *ready == [EventCodes::READY]
 }
 
 /// A listener bound and listening through the host at a loopback port the kernel picked, with the canonical `ip:port` blob `dns_lookup` would answer for it.
 ///
 /// Bound at port zero and read back, never probed and released: a released port is free only until the next probe takes it, and the two tests that need one run in parallel, so a probe-and-release helper would have the second test bind the port the first is about to.
 pub fn loopback_listener(host: &OsHost) -> (Handle, Vec<u8>) {
-    let listener = host.socket_listen(b"127.0.0.1:0".to_vec()).unwrap();
+    let listener = host.socket_listen(Box::from(*b"127.0.0.1:0")).unwrap();
 
     let port = locked(&listener, |held| match &held.resource {
         Some(OsResource::Listener(socket)) => socket
@@ -73,8 +73,8 @@ pub fn loopback_listener(host: &OsHost) -> (Handle, Vec<u8>) {
 pub fn loopback_pair(host: &OsHost) -> (Handle, Handle, Handle) {
     let (listener, blob) = loopback_listener(host);
 
-    let client = host.socket_open(blob.clone()).unwrap();
-    if host.socket_connect(client.clone(), blob) == Err(Failure::WouldBlock) {
+    let client = host.socket_open(blob.clone().into()).unwrap();
+    if host.socket_connect(client.clone(), blob.into()) == Err(Failure::WouldBlock) {
         assert!(awaited(host, &client, false, true));
         assert_eq!(host.socket_finish_connect(client.clone()), Ok(()));
     }

@@ -8,9 +8,10 @@
 
 use {
     super::{
-        ChildExit, ChildHandles, ClockReading, Failure, FileStat, Handle, Mode, Refusal,
-        SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireLeaf, WireResults,
-        WireReturn, WireType,
+        ChildExit, ChildHandles, ClockReading, Failure, FileStat, Handle, Held, Mode, Refusal,
+        SerialFlow, SerialOp, SerialParity, StdioMode, Termination, TtySize, WireBool, WireByte,
+        WireBytes, WireFlt, WireHandle, WireInt, WireList, WireNat, WireOption, WireResults,
+        WireReturn, WireType, Wired,
     },
     crate::StatusCodes,
     std::{
@@ -23,61 +24,69 @@ use {
 #[cfg(test)]
 mod tests;
 
-/// A type an operand of a host's row is written in: the wire type it arrives as.
+/// A type that crosses the wire, as its wire type: a row's operand, a value a reply carries, and what an embedder's answer takes and gives. It names the wire type as a type ([`Wired`]), its constant read off it, so a runtime computes the form the type crosses in from that and from nothing the type states again.
 pub trait WireOperand {
-    const WIRE: WireType;
+    type Wire: Wired;
+    const WIRE: WireType = <Self::Wire as Wired>::WIRE;
 }
 
 impl WireOperand for Handle {
-    const WIRE: WireType = WireType::Handle;
+    type Wire = WireHandle;
 }
 
 impl WireOperand for u64 {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
 }
 
 impl WireOperand for i64 {
-    const WIRE: WireType = WireType::Int;
+    type Wire = WireInt;
 }
 
 impl WireOperand for bool {
-    const WIRE: WireType = WireType::Bool;
+    type Wire = WireBool;
 }
 
 impl WireOperand for u8 {
-    const WIRE: WireType = WireType::Byte;
+    type Wire = WireByte;
 }
 
-impl WireOperand for Vec<u8> {
-    const WIRE: WireType = WireType::Bytes;
+impl WireOperand for f64 {
+    type Wire = WireFlt;
 }
 
-impl WireOperand for Vec<Vec<u8>> {
-    const WIRE: WireType = WireType::List(WireLeaf::Bytes);
-}
-
-impl WireOperand for Vec<Handle> {
-    const WIRE: WireType = WireType::List(WireLeaf::Handle);
+/// A byte string crosses as a boxed slice, so that no `Vec` is a single value and every `Vec<T>` is a list.
+impl WireOperand for Box<[u8]> {
+    type Wire = WireBytes;
 }
 
 impl WireOperand for Mode {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
 }
 
 impl WireOperand for StdioMode {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
 }
 
 impl WireOperand for SerialParity {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
 }
 
 impl WireOperand for SerialFlow {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
 }
 
 impl WireOperand for SerialOp {
-    const WIRE: WireType = WireType::Nat;
+    type Wire = WireNat;
+}
+
+/// A list of a type a list holds ([`Held`]).
+impl<T: WireOperand<Wire: Held>> WireOperand for Vec<T> {
+    type Wire = WireList<T::Wire>;
+}
+
+/// An option of a type an option holds ([`Held`]).
+impl<T: WireOperand<Wire: Held>> WireOperand for Option<T> {
+    type Wire = WireOption<T::Wire>;
 }
 
 /// One value a reply crosses with, in the vocabulary a row's results are written in.
@@ -85,10 +94,10 @@ impl WireOperand for SerialOp {
 pub enum WireValue {
     Nat(u64),
     Int(i64),
-    Bytes(Vec<u8>),
+    Bytes(Box<[u8]>),
     /// A handle, or null where the reply carries none.
     Handle(Option<Handle>),
-    BytesList(Vec<Vec<u8>>),
+    BytesList(Vec<Box<[u8]>>),
 }
 
 /// How a reply was encoded: every value of it handed on, or none, where it is the termination a diverging reply is or the refusal of a call its host could not answer.
@@ -196,7 +205,7 @@ impl WirePayload for u64 {
     type Label = &'static str;
 
     fn slots() -> PayloadSlots<&'static str> {
-        PayloadSlots::Value(WireType::Nat, identity)
+        PayloadSlots::Value(Self::WIRE, identity)
     }
 
     fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
@@ -208,11 +217,11 @@ impl WirePayload for u64 {
     }
 }
 
-impl WirePayload for Vec<u8> {
+impl WirePayload for Box<[u8]> {
     type Label = &'static str;
 
     fn slots() -> PayloadSlots<&'static str> {
-        PayloadSlots::Value(WireType::Bytes, identity)
+        PayloadSlots::Value(Self::WIRE, identity)
     }
 
     fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
@@ -220,7 +229,7 @@ impl WirePayload for Vec<u8> {
     }
 
     fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
-        write(WireValue::Bytes(Vec::new()))
+        write(WireValue::Bytes(Box::default()))
     }
 }
 
@@ -229,7 +238,7 @@ impl WirePayload for Handle {
     type Label = &'static str;
 
     fn slots() -> PayloadSlots<&'static str> {
-        PayloadSlots::Value(WireType::Handle, identity)
+        PayloadSlots::Value(Self::WIRE, identity)
     }
 
     fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
@@ -241,11 +250,11 @@ impl WirePayload for Handle {
     }
 }
 
-impl WirePayload for Vec<Vec<u8>> {
+impl WirePayload for Vec<Box<[u8]>> {
     type Label = &'static str;
 
     fn slots() -> PayloadSlots<&'static str> {
-        PayloadSlots::Value(WireType::List(WireLeaf::Bytes), identity)
+        PayloadSlots::Value(Self::WIRE, identity)
     }
 
     fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {

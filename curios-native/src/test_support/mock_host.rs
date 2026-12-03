@@ -908,7 +908,8 @@ impl Drop for MockHost {
 }
 
 impl HostOps for MockHost {
-    fn file_open(&self, path: Vec<u8>, mode: Mode) -> Result<Handle, Failure> {
+    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
+        let path = path.into_vec();
         // A host scripted with a terminal size has a controlling terminal; one with none answers as a process outside any session does.
         if path == CONTROLLING_TERMINAL {
             return match self.tty_sizes.lock().unwrap().is_empty() {
@@ -937,16 +938,19 @@ impl HostOps for MockHost {
         })))
     }
 
-    fn dns_lookup(&self, host: Vec<u8>, port: u64) -> Later<Result<Vec<Vec<u8>>, Failure>> {
+    fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         // One synthetic address blob: the `host:port` key `net` uses, so `socket_connect` can recover the scripted endpoint from the blob.
-        Looked::later(lookup_address(&host, port).map(|endpoint| vec![endpoint.into_bytes()]))
+        Looked::later(
+            lookup_address(&host, port)
+                .map(|endpoint| vec![endpoint.into_bytes().into_boxed_slice()]),
+        )
     }
 
-    fn socket_open(&self, _addr: Vec<u8>) -> Result<Handle, Failure> {
+    fn socket_open(&self, _addr: Box<[u8]>) -> Result<Handle, Failure> {
         Ok(self.mint(MockResource::Socket))
     }
 
-    fn socket_connect(&self, io: Handle, addr: Vec<u8>) -> Result<(), Failure> {
+    fn socket_connect(&self, io: Handle, addr: Box<[u8]>) -> Result<(), Failure> {
         found(&io, |resource| {
             // The handle must be an unconnected socket minted by `socket_open`; consume it up front so a refusal leaves no half-open handle behind.
             if !matches!(resource, Some(MockResource::Socket)) {
@@ -954,7 +958,7 @@ impl HostOps for MockHost {
             }
             *resource = None;
 
-            let outcome = match self.endpoints.get(&addr) {
+            let outcome = match self.endpoints.get(&addr[..]) {
                 Some(peer) => Ok(Chunked::scripted(peer.clone())),
                 None => Err(Failure::ConnectionRefused),
             };
@@ -992,7 +996,7 @@ impl HostOps for MockHost {
         })
     }
 
-    fn tls_start(&self, io: Handle, _sni: Vec<u8>) -> Result<(), Failure> {
+    fn tls_start(&self, io: Handle, _sni: Box<[u8]>) -> Result<(), Failure> {
         // The scripted host serves cleartext; a client TLS upgrade is a no-op identity over the existing outbound connection.
         match names(&io, |resource| {
             matches!(resource, MockResource::Outbound(_))
@@ -1002,7 +1006,7 @@ impl HostOps for MockHost {
         }
     }
 
-    fn tls_server_config(&self, _cert: Vec<u8>, _key: Vec<u8>) -> Result<Handle, Failure> {
+    fn tls_server_config(&self, _cert: Box<[u8]>, _key: Box<[u8]>) -> Result<Handle, Failure> {
         // No real config under test — just mint a handle a program can hand back to `tls_start_server`.
         Ok(self.mint(MockResource::TlsConfig))
     }
@@ -1018,7 +1022,7 @@ impl HostOps for MockHost {
         }
     }
 
-    fn socket_listen(&self, _addr: Vec<u8>) -> Result<Handle, Failure> {
+    fn socket_listen(&self, _addr: Box<[u8]>) -> Result<Handle, Failure> {
         Ok(self.mint(MockResource::Listener))
     }
 
@@ -1111,7 +1115,7 @@ impl HostOps for MockHost {
         })
     }
 
-    fn handle_ready(&self, on: Vec<Handle>) -> Vec<u8> {
+    fn handle_ready(&self, on: Vec<Handle>) -> Box<[u8]> {
         on.iter()
             .map(|handle| match self.ready(handle) {
                 true => EventCodes::READY,
@@ -1234,17 +1238,22 @@ impl HostOps for MockHost {
         }
     }
 
-    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Vec<u8>>, Failure> {
+    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
         // The direction and the kind first, as the native host checks them: a request for nothing reads nothing and never answers the end of a stream it did not look at.
         self.stream(&io, Direction::Read)?;
 
         if count == 0 {
-            return Ok(Some(Vec::new()));
+            return Ok(Some(Box::default()));
         }
 
         // Standard input is a scripted stream like any other: the front chunk, `WouldBlock` between chunks, the end once the script is spent. `OsHost` gates its own stdin read by a zero-timeout poll and answers `WouldBlock` when nothing is there, so a script that hands the wait back is the faithful mirror rather than a convenience.
         if matches!(io, Handle::Stdin) {
-            return self.input.lock().unwrap().read(count);
+            return self
+                .input
+                .lock()
+                .unwrap()
+                .read(count)
+                .map(|read| read.map(Vec::into_boxed_slice));
         }
 
         found(&io, |resource| match resource {
@@ -1265,9 +1274,10 @@ impl HostOps for MockHost {
             // A missing or non-stream handle is a fault, not an exhausted stream — mirror write's `NotFound` so use-after-close stays loud.
             _ => Err(Failure::NotFound),
         })
+        .map(|read| read.map(Vec::into_boxed_slice))
     }
 
-    fn handle_write(&self, io: Handle, bytes: Vec<u8>) -> Result<(), Failure> {
+    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
         // The direction and the kind first, as the native host checks them; an empty write takes nothing.
         self.stream(&io, Direction::Write)?;
 
@@ -1363,7 +1373,7 @@ impl HostOps for MockHost {
         reading(*clock).ok_or_else(|| past_the_wire("the monotonic clock"))
     }
 
-    fn rand_bytes(&self, count: u64) -> Result<Vec<u8>, Refusal> {
+    fn rand_bytes(&self, count: u64) -> Result<Box<[u8]>, Refusal> {
         let mut state = self.rng.lock().unwrap();
         let mut output = Vec::with_capacity(count as usize);
 
@@ -1377,16 +1387,16 @@ impl HostOps for MockHost {
             output.push((x >> 24) as u8);
         }
 
-        Ok(output)
+        Ok(output.into_boxed_slice())
     }
 
-    fn proc_args(&self) -> Result<Vec<Vec<u8>>, Refusal> {
-        Ok(self.args.clone())
+    fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {
+        Ok(self.args.iter().map(|arg| arg.as_slice().into()).collect())
     }
 
-    fn proc_env(&self, name: Vec<u8>) -> Option<Vec<u8>> {
+    fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {
         names_a_variable(&name)
-            .then(|| self.env.get(&name).cloned())
+            .then(|| self.env.get(&name[..]).map(|value| value.as_slice().into()))
             .flatten()
     }
 
@@ -1394,7 +1404,8 @@ impl HostOps for MockHost {
         Termination(code)
     }
 
-    fn tty_take(&self, io: Handle, leave: Vec<u8>) -> Result<(), Failure> {
+    fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
+        let leave = leave.into_vec();
         if !terminal(&io) {
             return Err(Failure::Other(ENOTTY));
         }
@@ -1440,13 +1451,14 @@ impl HostOps for MockHost {
 
     fn serial_open(
         &self,
-        path: Vec<u8>,
+        path: Box<[u8]>,
         baud: u64,
         data_bits: u64,
         parity: SerialParity,
         stop_bits: u64,
         flow: SerialFlow,
     ) -> Result<Handle, Failure> {
+        let path = path.into_vec();
         // Refused in the native host's order: a frame or a speed outside the row's ranges before the device is looked for.
         if serial_frame(data_bits, parity, stop_bits, flow).is_none()
             || serial_speed(baud).is_none()
@@ -1503,21 +1515,21 @@ impl HostOps for MockHost {
         }
     }
 
-    fn serial_list(&self) -> Result<Vec<Vec<u8>>, Failure> {
+    fn serial_list(&self) -> Result<Vec<Box<[u8]>>, Failure> {
         // In byte order, as the native host sorts what the system has.
         let mut paths = self.serial_devices.keys().cloned().collect::<Vec<_>>();
 
         paths.sort();
 
-        Ok(paths)
+        Ok(paths.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
-    fn file_link_stat(&self, path: Vec<u8>) -> Result<FileStat, Failure> {
+    fn file_link_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
         // The scripted disk holds no links, so what is at a path is what `file_stat` finds there.
         self.file_stat(path)
     }
 
-    fn file_stat(&self, path: Vec<u8>) -> Result<FileStat, Failure> {
+    fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
         // The scripted disk keeps no timestamps, so a modification time is the epoch.
         match self.files.stat(&path) {
             Some((kind, size)) => Ok(FileStat {
@@ -1530,35 +1542,37 @@ impl HostOps for MockHost {
         }
     }
 
-    fn file_remove(&self, path: Vec<u8>) -> Result<(), Failure> {
+    fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
         self.files.remove_file(&path)
     }
 
-    fn file_rename(&self, from: Vec<u8>, to: Vec<u8>) -> Result<(), Failure> {
+    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
         self.files.rename(&from, &to)
     }
 
-    fn dir_list(&self, path: Vec<u8>) -> Result<Vec<Vec<u8>>, Failure> {
-        self.files.list(&path)
+    fn dir_list(&self, path: Box<[u8]>) -> Result<Vec<Box<[u8]>>, Failure> {
+        self.files
+            .list(&path)
+            .map(|names| names.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
-    fn dir_create(&self, path: Vec<u8>, _private: bool) -> Result<(), Failure> {
+    fn dir_create(&self, path: Box<[u8]>, _private: bool) -> Result<(), Failure> {
         self.files.create_dir(&path)
     }
 
-    fn dir_remove(&self, path: Vec<u8>) -> Result<(), Failure> {
+    fn dir_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
         self.files.remove_dir(&path)
     }
 
-    fn proc_cwd(&self) -> Result<Vec<u8>, Failure> {
-        Ok(self.cwd.clone())
+    fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {
+        Ok(self.cwd.as_slice().into())
     }
 
     fn proc_spawn(
         &self,
-        argv: Vec<Vec<u8>>,
-        _cwd: Vec<u8>,
-        _env: Vec<Vec<u8>>,
+        argv: Vec<Box<[u8]>>,
+        _cwd: Box<[u8]>,
+        _env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
@@ -1566,7 +1580,7 @@ impl HostOps for MockHost {
         // An unscripted program is one the host cannot find, as an unknown path is to `file_open`; the script is keyed by `argv[0]`.
         let Some(script) = argv
             .first()
-            .and_then(|program| self.children.get(program))
+            .and_then(|program| self.children.get(&program[..]))
             .cloned()
         else {
             return Err(Failure::NotFound);

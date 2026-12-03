@@ -36,14 +36,14 @@ pub fn watched(host: &MockHost, handle: &Handle, readable: bool, writable: bool)
     let ready = host.handle_ready(vec![watch.clone()]);
     host.handle_close(watch);
 
-    ready == [EventCodes::READY]
+    *ready == [EventCodes::READY]
 }
 
 /// Spawn `program` with its standard output piped and the rest inherited.
 pub fn spawned(host: &MockHost, program: &[u8]) -> ChildHandles {
     host.proc_spawn(
-        vec![program.to_vec()],
-        vec![],
+        vec![program.to_vec().into()],
+        Box::default(),
         vec![],
         StdioMode::Inherit,
         StdioMode::Pipe,

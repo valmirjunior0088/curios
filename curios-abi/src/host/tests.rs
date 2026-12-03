@@ -251,3 +251,94 @@ fn every_wire_word_reads_back_as_the_type_it_writes() {
     );
     assert_eq!(WireType::read("List"), None);
 }
+
+/// Each wire type is carried as it was before one table stated it.
+#[test]
+fn each_wire_type_is_carried_as_it_was() {
+    let carried = [
+        (WireType::Nat, Carrier::I64),
+        (WireType::Int, Carrier::I64),
+        (WireType::Bool, Carrier::I32),
+        (WireType::Byte, Carrier::I32),
+        (WireType::Flt, Carrier::F64),
+        (WireType::Bytes, Carrier::Bytes),
+        (WireType::Handle, Carrier::Any),
+        (WireType::List(WireLeaf::Nat), Carrier::Longs),
+        (WireType::List(WireLeaf::Int), Carrier::Longs),
+        (WireType::List(WireLeaf::Bool), Carrier::Words),
+        (WireType::List(WireLeaf::Bytes), Carrier::Elems),
+        (WireType::List(WireLeaf::Handle), Carrier::Elems),
+        (WireType::Option(WireLeaf::Nat), Carrier::Longs),
+        (WireType::Option(WireLeaf::Int), Carrier::Longs),
+        (WireType::Option(WireLeaf::Bool), Carrier::Words),
+        (WireType::Option(WireLeaf::Bytes), Carrier::Bytes),
+        (WireType::Option(WireLeaf::Handle), Carrier::Any),
+    ];
+
+    for (wire, carrier) in carried {
+        assert_eq!(wire.carrier(), carrier, "{wire}");
+    }
+}
+
+/// Each Rust type that crosses names the wire type it crossed as before it named one as a type.
+#[test]
+fn each_type_names_the_wire_type_it_crossed_as() {
+    let named = [
+        (<u64 as WireOperand>::WIRE, WireType::Nat),
+        (<i64 as WireOperand>::WIRE, WireType::Int),
+        (<bool as WireOperand>::WIRE, WireType::Bool),
+        (<u8 as WireOperand>::WIRE, WireType::Byte),
+        (<f64 as WireOperand>::WIRE, WireType::Flt),
+        (<Box<[u8]> as WireOperand>::WIRE, WireType::Bytes),
+        (<Handle as WireOperand>::WIRE, WireType::Handle),
+        (<Mode as WireOperand>::WIRE, WireType::Nat),
+        (<StdioMode as WireOperand>::WIRE, WireType::Nat),
+        (<SerialParity as WireOperand>::WIRE, WireType::Nat),
+        (<SerialFlow as WireOperand>::WIRE, WireType::Nat),
+        (<SerialOp as WireOperand>::WIRE, WireType::Nat),
+        (
+            <Vec<u64> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Nat),
+        ),
+        (
+            <Vec<i64> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Int),
+        ),
+        (
+            <Vec<bool> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Bool),
+        ),
+        (
+            <Vec<Box<[u8]>> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Bytes),
+        ),
+        (
+            <Vec<Handle> as WireOperand>::WIRE,
+            WireType::List(WireLeaf::Handle),
+        ),
+        (
+            <Option<u64> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Nat),
+        ),
+        (
+            <Option<i64> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Int),
+        ),
+        (
+            <Option<bool> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Bool),
+        ),
+        (
+            <Option<Box<[u8]>> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Bytes),
+        ),
+        (
+            <Option<Handle> as WireOperand>::WIRE,
+            WireType::Option(WireLeaf::Handle),
+        ),
+    ];
+
+    for (named, was) in named {
+        assert_eq!(named, was);
+    }
+}

@@ -251,7 +251,7 @@ impl Lift for Vec<bool> {
     }
 }
 
-impl Lift for Vec<u8> {
+impl Lift for Box<[u8]> {
     fn shape() -> Vec<WireType> {
         vec![WireType::Bytes]
     }
@@ -261,7 +261,7 @@ impl Lift for Vec<u8> {
             return Err(raised("compiler fault", "expected non-null anyref"));
         };
 
-        bytes_of(&mut *caller, anyref)
+        bytes_of(&mut *caller, anyref).map(Vec::into_boxed_slice)
     }
 }
 
@@ -325,7 +325,7 @@ fn lift_elements<T: Lift>(
 }
 
 /// `List(Bytes)` lifts each element as the `Bytes` it is — `proc_spawn`'s argument and environment lists.
-impl Lift for Vec<Vec<u8>> {
+impl Lift for Vec<Box<[u8]>> {
     fn shape() -> Vec<WireType> {
         vec![WireType::List(WireLeaf::Bytes)]
     }
@@ -363,7 +363,7 @@ impl Element for bool {
     const LEAF: WireLeaf = WireLeaf::Bool;
 }
 
-impl Element for Vec<u8> {
+impl Element for Box<[u8]> {
     const LEAF: WireLeaf = WireLeaf::Bytes;
 }
 

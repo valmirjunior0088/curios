@@ -60,7 +60,7 @@ pub fn run_turns(
             Turned::Suspended { on, cancel, .. } if on.is_empty() => {
                 finish(store, &advance, cancel, host)?;
                 // The report is the host's last word on the run, and a stream that refuses it leaves nothing to say why.
-                let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().to_vec());
+                let _ = host.handle_write(Handle::Stderr, DEADLOCK.as_bytes().into());
 
                 return Err(wasmtime::Error::from(ExitTrap(1)));
             }

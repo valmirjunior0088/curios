@@ -21,9 +21,9 @@ fn a_name_no_variable_can_have_is_absent() {
     let host = OsHost::with_args(vec![]);
 
     for name in [&b""[..], b"PATH=", b"PA\0TH"] {
-        assert_eq!(host.proc_env(name.to_vec()), None);
+        assert_eq!(host.proc_env(name.to_vec().into()), None);
     }
-    assert!(host.proc_env(b"PATH".to_vec()).is_some());
+    assert!(host.proc_env(Box::from(*b"PATH")).is_some());
 }
 
 /// Both clocks answer whole seconds beside the nanoseconds within one.
@@ -47,7 +47,9 @@ fn a_modification_time_before_the_epoch_crosses_as_itself() {
     file.set_modified(before)
         .expect("a modification time before 1970");
 
-    let stat = host.file_stat(path.into_os_string().into_vec()).unwrap();
+    let stat = host
+        .file_stat(path.into_os_string().into_vec().into())
+        .unwrap();
 
     assert_eq!((stat.mtime_secs, stat.mtime_nanos), (-2, 500_000_000));
 }
@@ -60,9 +62,9 @@ fn an_open_to_create_is_refused_where_the_file_exists() {
     std::fs::create_dir(&dir).expect("a fresh temporary directory");
     let path = dir.join("lock").into_os_string().into_vec();
 
-    assert!(host.file_open(path.clone(), Mode::Create).is_ok());
+    assert!(host.file_open(path.clone().into(), Mode::Create).is_ok());
     assert!(matches!(
-        host.file_open(path, Mode::Create),
+        host.file_open(path.into(), Mode::Create),
         Err(Failure::AlreadyExists)
     ));
 }
@@ -84,11 +86,11 @@ fn a_private_file_and_directory_are_their_owners_alone() {
 
     let was = rustix::process::umask(rustix::fs::Mode::empty());
     let created = (
-        host.file_open(bytes("private"), Mode::CreatePrivate)
+        host.file_open(bytes("private").into(), Mode::CreatePrivate)
             .is_ok(),
-        host.file_open(bytes("plain"), Mode::Create).is_ok(),
-        host.dir_create(bytes("held"), true),
-        host.dir_create(bytes("shared"), false),
+        host.file_open(bytes("plain").into(), Mode::Create).is_ok(),
+        host.dir_create(bytes("held").into(), true),
+        host.dir_create(bytes("shared").into(), false),
     );
     rustix::process::umask(was);
 
@@ -114,13 +116,16 @@ fn a_link_is_read_as_itself_where_stat_follows_it() {
     let bytes = |name: &str| dir.join(name).into_os_string().into_vec();
     let kind = |stat: Result<FileStat, Failure>| stat.map(|stat| stat.kind);
 
-    assert_eq!(kind(host.file_stat(bytes("link"))), Ok(FileKind::Directory));
     assert_eq!(
-        kind(host.file_link_stat(bytes("link"))),
+        kind(host.file_stat(bytes("link").into())),
+        Ok(FileKind::Directory)
+    );
+    assert_eq!(
+        kind(host.file_link_stat(bytes("link").into())),
         Ok(FileKind::Symlink)
     );
     assert_eq!(
-        kind(host.file_link_stat(bytes("target"))),
+        kind(host.file_link_stat(bytes("target").into())),
         Ok(FileKind::Directory)
     );
 }

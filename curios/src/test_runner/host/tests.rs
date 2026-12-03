@@ -16,14 +16,14 @@ fn a_write_on_a_standard_stream_is_framed_a_line_at_a_time() {
     assert_eq!(frame.wrote(), Wrote::Nothing);
 
     // An empty write writes nothing, so it is no write.
-    HostOps::handle_write(&host, Handle::Stdout, Vec::new()).unwrap();
+    HostOps::handle_write(&host, Handle::Stdout, Box::default()).unwrap();
     assert_eq!(frame.wrote(), Wrote::Nothing);
 
-    HostOps::handle_write(&host, Handle::Stdout, b"drawn\n".to_vec()).unwrap();
+    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"drawn\n")).unwrap();
     assert_eq!(frame.wrote(), Wrote::Lines);
-    HostOps::handle_write(&host, Handle::Stderr, b"half".to_vec()).unwrap();
+    HostOps::handle_write(&host, Handle::Stderr, Box::from(*b"half")).unwrap();
     assert_eq!(frame.wrote(), Wrote::Open);
-    HostOps::handle_write(&host, Handle::Stdout, b" a line\n".to_vec()).unwrap();
+    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b" a line\n")).unwrap();
     assert_eq!(frame.wrote(), Wrote::Lines);
 
     // Each line reached the host behind its frame, the one the two streams share written once.
@@ -40,8 +40,8 @@ fn a_child_that_inherits_an_output_is_a_write_and_one_that_inherits_none_is_not(
         // Whether the mock starts anything is beside the point: the frame is told before the row is answered.
         let _ = HostOps::proc_spawn(
             &host,
-            vec![b"child".to_vec()],
-            Vec::new(),
+            vec![Box::from(*b"child")],
+            Box::default(),
             Vec::new(),
             StdioMode::Inherit,
             stdout,
@@ -61,9 +61,9 @@ fn a_child_that_inherits_an_output_is_a_write_and_one_that_inherits_none_is_not(
 fn an_empty_line_and_a_line_written_over_keep_the_frame() {
     let (host, frame, io) = fronted();
 
-    HostOps::handle_write(&host, Handle::Stdout, b"one\n\ntwo".to_vec()).unwrap();
+    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"one\n\ntwo")).unwrap();
     assert_eq!(frame.wrote(), Wrote::Open);
-    HostOps::handle_write(&host, Handle::Stdout, b"\r2\r\n".to_vec()).unwrap();
+    HostOps::handle_write(&host, Handle::Stdout, Box::from(*b"\r2\r\n")).unwrap();
     assert_eq!(frame.wrote(), Wrote::Lines);
 
     assert_eq!(

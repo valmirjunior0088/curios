@@ -50,7 +50,7 @@ fn a_listener_at_a_held_address_is_refused() {
     let (listener, blob) = loopback_listener(&host);
 
     assert_eq!(
-        host.socket_listen(blob),
+        host.socket_listen(blob.into()),
         Err(Failure::Other(
             rustix::io::Errno::ADDRINUSE.raw_os_error() as u32
         ))
@@ -69,8 +69,8 @@ fn a_loopback_connect_settles_and_both_ends_would_block_before_data() {
         Err(Failure::WouldBlock)
     ));
 
-    let client = host.socket_open(blob.clone()).unwrap();
-    match host.socket_connect(client.clone(), blob) {
+    let client = host.socket_open(blob.clone().into()).unwrap();
+    match host.socket_connect(client.clone(), blob.into()) {
         Ok(()) => {}
         Err(Failure::WouldBlock) => {
             assert!(awaited(&host, &client, false, true));
@@ -87,11 +87,14 @@ fn a_loopback_connect_settles_and_both_ends_would_block_before_data() {
         host.handle_read(server.clone(), 8),
         Err(Failure::WouldBlock)
     );
-    assert_eq!(host.handle_write(client.clone(), b"ping".to_vec()), Ok(()));
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"ping")),
+        Ok(())
+    );
     assert!(awaited(&host, &server, true, false));
     assert_eq!(
         host.handle_read(server.clone(), 8),
-        Ok(Some(b"ping".to_vec()))
+        Ok(Some(Box::from(*b"ping")))
     );
 
     host.handle_close(server);
@@ -106,7 +109,7 @@ fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
     let (listener, client, server) = loopback_pair(&host);
 
     assert_eq!(
-        host.tls_start(client.clone(), b"localhost".to_vec()),
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
         Ok(())
     );
     assert_eq!(
@@ -114,7 +117,7 @@ fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
         Err(Failure::WouldBlock)
     );
     assert_eq!(
-        host.handle_write(client.clone(), b"x".to_vec()),
+        host.handle_write(client.clone(), Box::from(*b"x")),
         Err(Failure::WouldBlock)
     );
     assert_eq!(host.handle_flush(client.clone()), Err(Failure::WouldBlock));
@@ -127,8 +130,11 @@ fn a_tls_upgrade_is_driven_by_the_reads_and_writes_that_follow() {
     assert_eq!(&hello[..2], &[0x16, 0x03], "a TLS handshake record");
 
     assert!(
-        host.handle_write(server.clone(), b"HTTP/1.0 400 Bad Request\r\n\r\n".to_vec())
-            .is_ok()
+        host.handle_write(
+            server.clone(),
+            Box::from(*b"HTTP/1.0 400 Bad Request\r\n\r\n")
+        )
+        .is_ok()
     );
     assert!(awaited(&host, &client, true, false));
     assert_eq!(host.handle_read(client.clone(), 8), Err(Failure::TlsError));
@@ -146,7 +152,7 @@ fn a_tls_stream_ended_without_its_alert_reads_as_a_failure() {
     let (listener, client, server) = loopback_pair(&host);
 
     assert_eq!(
-        host.tls_start(client.clone(), b"localhost".to_vec()),
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
         Ok(())
     );
     assert_eq!(host.handle_finish(server.clone()), Ok(()));
@@ -190,8 +196,8 @@ fn a_refused_connect_reports_and_drops_the_socket() {
     drop(holder);
     let blob = format!("127.0.0.1:{port}").into_bytes();
 
-    let client = host.socket_open(blob.clone()).unwrap();
-    let outcome = match host.socket_connect(client.clone(), blob) {
+    let client = host.socket_open(blob.clone().into()).unwrap();
+    let outcome = match host.socket_connect(client.clone(), blob.into()) {
         Err(Failure::WouldBlock) => {
             // A settled connect is reported as the platform reports it: Linux answers a refused one ready to write, macOS hung up, and the failure rides either. A watch is ready on any of the three for the same reason — a handle in one of those states will never become ready.
             assert!(awaited(&host, &client, false, true));
@@ -216,7 +222,7 @@ fn a_flush_pushes_what_rustls_holds() {
     );
 
     assert_eq!(
-        host.tls_start(client.clone(), b"localhost".to_vec()),
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
         Ok(())
     );
     assert_eq!(
@@ -263,11 +269,17 @@ fn a_finished_socket_ends_for_its_peer_and_still_reads() {
         Err(Failure::NotFound)
     );
 
-    assert_eq!(host.handle_write(server.clone(), b"done".to_vec()), Ok(()));
+    assert_eq!(
+        host.handle_write(server.clone(), Box::from(*b"done")),
+        Ok(())
+    );
     assert_eq!(host.handle_finish(server.clone()), Ok(()));
     assert_eq!(read_to_the_end(&host, &client), b"done");
 
-    assert_eq!(host.handle_write(client.clone(), b"late".to_vec()), Ok(()));
+    assert_eq!(
+        host.handle_write(client.clone(), Box::from(*b"late")),
+        Ok(())
+    );
     host.handle_close(client);
     assert_eq!(read_to_the_end(&host, &server), b"late");
 
@@ -282,7 +294,7 @@ fn a_finished_tls_stream_sends_its_closure_alert_before_it_ends() {
     let (listener, client, server) = loopback_pair(&host);
 
     assert_eq!(
-        host.tls_start(client.clone(), b"localhost".to_vec()),
+        host.tls_start(client.clone(), Box::from(*b"localhost")),
         Ok(())
     );
     assert_eq!(host.handle_finish(client.clone()), Ok(()));
@@ -307,11 +319,11 @@ fn a_lookup_of_no_host_or_no_port_is_refused_before_it_starts() {
     let host = OsHost::with_args(vec![]);
 
     assert_eq!(
-        come(&host, host.dns_lookup(b"\xffhost".to_vec(), 80)),
+        come(&host, host.dns_lookup(Box::from(*b"\xffhost"), 80)),
         Err(Failure::NotFound)
     );
     assert_eq!(
-        come(&host, host.dns_lookup(b"localhost".to_vec(), 65_536)),
+        come(&host, host.dns_lookup(Box::from(*b"localhost"), 65_536)),
         Err(Failure::Other(EINVAL))
     );
 }
@@ -323,13 +335,16 @@ fn a_tls_upgrade_that_cannot_start_leaves_the_socket_connected() {
     let (listener, client, server) = loopback_pair(&host);
 
     assert_eq!(
-        host.tls_start(client.clone(), b"\xff".to_vec()),
+        host.tls_start(client.clone(), Box::from(*b"\xff")),
         Err(Failure::TlsError)
     );
-    assert_eq!(host.handle_write(client.clone(), b"x".to_vec()), Ok(()));
+    assert_eq!(host.handle_write(client.clone(), Box::from(*b"x")), Ok(()));
 
     assert!(awaited(&host, &server, true, false));
-    assert_eq!(host.handle_read(server.clone(), 8), Ok(Some(b"x".to_vec())));
+    assert_eq!(
+        host.handle_read(server.clone(), 8),
+        Ok(Some(Box::from(*b"x")))
+    );
 
     host.handle_close(server);
     host.handle_close(client);
@@ -344,7 +359,7 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
         let (listener, client, server) = loopback_pair(&host);
         if tls {
             assert_eq!(
-                host.tls_start(client.clone(), b"localhost".to_vec()),
+                host.tls_start(client.clone(), Box::from(*b"localhost")),
                 Ok(())
             );
         }
@@ -364,13 +379,13 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
             client.clone(),
         ];
         assert_eq!(
-            in_time(&host, move |host| host.handle_ready(listed)),
+            *in_time(&host, move |host| host.handle_ready(listed)),
             [EventCodes::READY, before, before, before, EventCodes::READY],
             "over TLS: {tls}"
         );
 
         // Watches alone, so that the wait polls.
-        assert_eq!(host.handle_write(server.clone(), b"x".to_vec()), Ok(()));
+        assert_eq!(host.handle_write(server.clone(), Box::from(*b"x")), Ok(()));
         let listed = vec![watch.clone(), watch.clone(), other.clone()];
         assert!(in_time(&host, move |host| host.wait(listed)).is_ok());
 
@@ -396,7 +411,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
 
     let listed = vec![token.clone(), token.clone()];
     assert_eq!(
-        in_time(&host, move |host| host.handle_ready(listed)),
+        *in_time(&host, move |host| host.handle_ready(listed)),
         [0, 0]
     );
 
@@ -442,12 +457,15 @@ fn a_watch_keeps_the_handle_it_watches() {
     let (listener, client, server) = loopback_pair(&host);
     let watch = host.handle_watch(client, true, false);
 
-    assert_eq!(host.handle_ready(vec![watch.clone()]), [0]);
-    assert_eq!(host.handle_write(server.clone(), b"x".to_vec()), Ok(()));
+    assert_eq!(*host.handle_ready(vec![watch.clone()]), [0]);
+    assert_eq!(host.handle_write(server.clone(), Box::from(*b"x")), Ok(()));
     let now = host.clock_mono().unwrap();
     let deadline = host.clock_deadline(now.secs + 5, now.nanos);
     host.wait(vec![watch.clone(), deadline]).unwrap();
-    assert_eq!(host.handle_ready(vec![watch.clone()]), [EventCodes::READY]);
+    assert_eq!(
+        &*host.handle_ready(vec![watch.clone()]),
+        [EventCodes::READY]
+    );
 
     for handle in [watch, server, listener] {
         host.handle_close(handle);

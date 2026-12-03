@@ -10,13 +10,15 @@ pub use codes::{
 
 mod host;
 pub use host::{
-    ADVANCE, Answer, Answered, ArchivedForeignFunction, ArchivedForeignStore, ArchivedNamespace,
-    ArchivedWireLeaf, ArchivedWireReference, ArchivedWireResults, ArchivedWireReturn,
-    ArchivedWireScalar, ArchivedWireSignature, ArchivedWireType, Carrier, ChildExit, ChildHandles,
-    ClockReading, ClosedCode, DEADLOCK, ENTRY, Encoded, Failure, FileKind, FileStat,
-    ForeignFunction, ForeignStore, Handle, HostFront, HostOp, HostOps, LANE_IN, Later, Mode, NEVER,
-    Namespace, PANIC, PayloadSlots, Refusal, ReplyShape, ResultShape, RowReply, RunAs, SerialFlow,
-    SerialOp, SerialParity, Settled, StdioMode, TEST_REPORT, Termination, TtySize, WireLeaf,
-    WirePayload, WireReference, WireReply, WireResults, WireReturn, WireScalar, WireShape,
-    WireSignature, WireType, WireValue, host_answers,
+    ADVANCE, Answer, Answered, AnyCarrier, ArchivedForeignFunction, ArchivedForeignStore,
+    ArchivedNamespace, ArchivedWireLeaf, ArchivedWireReference, ArchivedWireResults,
+    ArchivedWireReturn, ArchivedWireScalar, ArchivedWireSignature, ArchivedWireType, BytesCarrier,
+    Carried, Carrier, ChildExit, ChildHandles, ClockReading, ClosedCode, DEADLOCK, ENTRY,
+    ElemsCarrier, Encoded, F64Carrier, Failure, FileKind, FileStat, ForeignFunction, ForeignStore,
+    Handle, Held, HostFront, HostOp, HostOps, I32Carrier, I64Carrier, LANE_IN, Later, LongsCarrier,
+    Mode, NEVER, Namespace, PANIC, PayloadSlots, Refusal, ReplyShape, ResultShape, RowReply, RunAs,
+    SerialFlow, SerialOp, SerialParity, Settled, StdioMode, TEST_REPORT, Termination, TtySize,
+    WireBool, WireByte, WireBytes, WireFlt, WireHandle, WireInt, WireLeaf, WireList, WireNat,
+    WireOperand, WireOption, WirePayload, WireReference, WireReply, WireResults, WireReturn,
+    WireScalar, WireShape, WireSignature, WireType, WireValue, Wired, WordsCarrier, host_answers,
 };

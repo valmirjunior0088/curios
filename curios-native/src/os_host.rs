@@ -41,7 +41,7 @@ use {
                 fs::{DirBuilderExt, FileTypeExt, OpenOptionsExt},
             },
         },
-        slice,
+        slice, str,
         sync::{
             Arc, LazyLock, Mutex, OnceLock, PoisonError, Weak,
             atomic::{AtomicBool, Ordering},
@@ -1056,7 +1056,7 @@ fn writable_within(fd: BorrowedFd<'_>, wait: std::time::Duration) -> bool {
 }
 
 impl HostOps for OsHost {
-    fn file_open(&self, path: Vec<u8>, mode: Mode) -> Result<Handle, Failure> {
+    fn file_open(&self, path: Box<[u8]>, mode: Mode) -> Result<Handle, Failure> {
         let path = std::ffi::OsStr::from_bytes(&path);
 
         let mut options = std::fs::OpenOptions::new();
@@ -1099,15 +1099,18 @@ impl HostOps for OsHost {
         }))
     }
 
-    fn dns_lookup(&self, host: Vec<u8>, port: u64) -> Later<Result<Vec<Vec<u8>>, Failure>> {
+    fn dns_lookup(&self, host: Box<[u8]>, port: u64) -> Later<Result<Vec<Box<[u8]>>, Failure>> {
         match lookup_address(&host, port) {
             // The blocking `getaddrinfo`, run on the pool rather than the host's thread.
-            Ok(address) => Later::new(blocking(move || resolved(&address))),
+            Ok(address) => Later::new(blocking(move || {
+                resolved(&address)
+                    .map(|found| found.into_iter().map(Vec::into_boxed_slice).collect())
+            })),
             Err(failure) => Later::new(future::ready(Err(failure))),
         }
     }
 
-    fn socket_open(&self, addr: Vec<u8>) -> Result<Handle, Failure> {
+    fn socket_open(&self, addr: Box<[u8]>) -> Result<Handle, Failure> {
         // The address blob is the canonical "ip:port" string `dns_lookup` answered.
         let address = match String::from_utf8_lossy(&addr).parse::<std::net::SocketAddr>() {
             Ok(address) => address,
@@ -1123,7 +1126,7 @@ impl HostOps for OsHost {
             .map_err(failure_from_error)
     }
 
-    fn socket_connect(&self, io: Handle, addr: Vec<u8>) -> Result<(), Failure> {
+    fn socket_connect(&self, io: Handle, addr: Box<[u8]>) -> Result<(), Failure> {
         // The address blob is the canonical "ip:port" string `dns_lookup` answered.
         let address = match String::from_utf8_lossy(&addr).parse::<std::net::SocketAddr>() {
             Ok(address) => address,
@@ -1187,8 +1190,8 @@ impl HostOps for OsHost {
         })
     }
 
-    fn tls_start(&self, io: Handle, sni: Vec<u8>) -> Result<(), Failure> {
-        let server_name = match std::str::from_utf8(&sni)
+    fn tls_start(&self, io: Handle, sni: Box<[u8]>) -> Result<(), Failure> {
+        let server_name = match str::from_utf8(&sni)
             .ok()
             .and_then(|name| ServerName::try_from(name.to_owned()).ok())
         {
@@ -1217,14 +1220,13 @@ impl HostOps for OsHost {
         })
     }
 
-    fn tls_server_config(&self, cert: Vec<u8>, key: Vec<u8>) -> Result<Handle, Failure> {
-        let certs = match rustls_pemfile::certs(&mut cert.as_slice()).collect::<Result<Vec<_>, _>>()
-        {
+    fn tls_server_config(&self, cert: Box<[u8]>, key: Box<[u8]>) -> Result<Handle, Failure> {
+        let certs = match rustls_pemfile::certs(&mut &cert[..]).collect::<Result<Vec<_>, _>>() {
             Ok(certs) if !certs.is_empty() => certs,
             _ => return Err(Failure::TlsError),
         };
 
-        let key = match rustls_pemfile::private_key(&mut key.as_slice()) {
+        let key = match rustls_pemfile::private_key(&mut &key[..]) {
             Ok(Some(key)) => key,
             _ => return Err(Failure::TlsError),
         };
@@ -1271,7 +1273,7 @@ impl HostOps for OsHost {
         })
     }
 
-    fn socket_listen(&self, addr: Vec<u8>) -> Result<Handle, Failure> {
+    fn socket_listen(&self, addr: Box<[u8]>) -> Result<Handle, Failure> {
         // The address blob is the canonical "ip:port" string `dns_lookup` answered.
         let address = match String::from_utf8_lossy(&addr).parse::<std::net::SocketAddr>() {
             Ok(address) => address,
@@ -1315,7 +1317,7 @@ impl HostOps for OsHost {
         mint(OsResource::Watch { target: h, asked })
     }
 
-    fn handle_ready(&self, on: Vec<Handle>) -> Vec<u8> {
+    fn handle_ready(&self, on: Vec<Handle>) -> Box<[u8]> {
         let wake = self.looked();
         settle_woken(&on);
         let (waits, mut reports) = self.waits(&on, std::time::Instant::now(), wake);
@@ -1328,7 +1330,7 @@ impl HostOps for OsHost {
             reports[place] = EventCodes::READY;
         }
 
-        reports
+        reports.into_boxed_slice()
     }
 
     fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
@@ -1423,14 +1425,16 @@ impl HostOps for OsHost {
         }
     }
 
-    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Vec<u8>>, Failure> {
+    fn handle_read(&self, io: Handle, count: u64) -> Result<Option<Box<[u8]>>, Failure> {
         if self.closed(&io) {
             return Err(Failure::NotFound);
         }
 
         // A request for nothing reads nothing: it only asks whether the handle could be read, and never answers the end of a stream it did not look at.
         if count == 0 {
-            return self.stream(&io, Direction::Read).map(|()| Some(Vec::new()));
+            return self
+                .stream(&io, Direction::Read)
+                .map(|()| Some(Box::default()));
         }
 
         let mut buffer = vec![0; count.min(READ_MAX) as usize];
@@ -1490,7 +1494,8 @@ impl HostOps for OsHost {
         read_outcome(result, buffer)
     }
 
-    fn handle_write(&self, io: Handle, bytes: Vec<u8>) -> Result<(), Failure> {
+    fn handle_write(&self, io: Handle, bytes: Box<[u8]>) -> Result<(), Failure> {
+        let bytes = bytes.into_vec();
         self.stream(&io, Direction::Write)?;
 
         // The message is held, so a stream that takes no more of it now has taken it all the same, and the reply says so: `WouldBlock` is what is held waiting for a flush, never a write to send again.
@@ -1570,7 +1575,7 @@ impl HostOps for OsHost {
         mint(OsResource::Deadline(at))
     }
 
-    fn rand_bytes(&self, count: u64) -> Result<Vec<u8>, Refusal> {
+    fn rand_bytes(&self, count: u64) -> Result<Box<[u8]>, Refusal> {
         // Reserved rather than allocated, so a request for more memory than the host has refuses the call rather than aborting the process.
         let unreserved = || Refusal(format!("{count} random bytes do not fit in memory"));
         let length = usize::try_from(count).map_err(|_| unreserved())?;
@@ -1581,19 +1586,20 @@ impl HostOps for OsHost {
         getrandom::fill(&mut buffer)
             .map_err(|error| Refusal(format!("the system gave no randomness: {error}")))?;
 
-        Ok(buffer)
+        Ok(buffer.into_boxed_slice())
     }
 
-    fn proc_args(&self) -> Result<Vec<Vec<u8>>, Refusal> {
-        Ok(self.args.clone())
+    fn proc_args(&self) -> Result<Vec<Box<[u8]>>, Refusal> {
+        Ok(self.args.iter().map(|arg| arg.as_slice().into()).collect())
     }
 
-    fn proc_env(&self, name: Vec<u8>) -> Option<Vec<u8>> {
+    fn proc_env(&self, name: Box<[u8]>) -> Option<Box<[u8]>> {
         if !names_a_variable(&name) {
             return None;
         }
 
-        env::var_os(std::ffi::OsStr::from_bytes(&name)).map(|value| value.into_encoded_bytes())
+        env::var_os(std::ffi::OsStr::from_bytes(&name))
+            .map(|value| value.into_encoded_bytes().into_boxed_slice())
     }
 
     // The code leaves as the guest-exit trap; the terminals `Drop` gives back are what the process leaves behind.
@@ -1601,7 +1607,8 @@ impl HostOps for OsHost {
         Termination(code)
     }
 
-    fn tty_take(&self, io: Handle, leave: Vec<u8>) -> Result<(), Failure> {
+    fn tty_take(&self, io: Handle, leave: Box<[u8]>) -> Result<(), Failure> {
+        let leave = leave.into_vec();
         let outcome = self.with_fd(&io, |fd| {
             let current = tcgetattr(fd)?;
             let mut records = self.taken.lock().unwrap();
@@ -1665,7 +1672,7 @@ impl HostOps for OsHost {
 
     fn serial_open(
         &self,
-        path: Vec<u8>,
+        path: Box<[u8]>,
         baud: u64,
         data_bits: u64,
         parity: SerialParity,
@@ -1714,11 +1721,13 @@ impl HostOps for OsHost {
         }
     }
 
-    fn serial_list(&self) -> Result<Vec<Vec<u8>>, Failure> {
-        serial_devices().map_err(failure_from_error)
+    fn serial_list(&self) -> Result<Vec<Box<[u8]>>, Failure> {
+        serial_devices()
+            .map(|devices| devices.into_iter().map(Vec::into_boxed_slice).collect())
+            .map_err(failure_from_error)
     }
 
-    fn file_stat(&self, path: Vec<u8>) -> Result<FileStat, Failure> {
+    fn file_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
         let path = std::ffi::OsStr::from_bytes(&path);
 
         let metadata = match std::fs::metadata(path) {
@@ -1736,18 +1745,18 @@ impl HostOps for OsHost {
         stat(kind_of(metadata.file_type()), &metadata)
     }
 
-    fn file_link_stat(&self, path: Vec<u8>) -> Result<FileStat, Failure> {
+    fn file_link_stat(&self, path: Box<[u8]>) -> Result<FileStat, Failure> {
         let metadata = std::fs::symlink_metadata(std::ffi::OsStr::from_bytes(&path))
             .map_err(failure_from_error)?;
 
         stat(kind_of(metadata.file_type()), &metadata)
     }
 
-    fn file_remove(&self, path: Vec<u8>) -> Result<(), Failure> {
+    fn file_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
         std::fs::remove_file(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)
     }
 
-    fn file_rename(&self, from: Vec<u8>, to: Vec<u8>) -> Result<(), Failure> {
+    fn file_rename(&self, from: Box<[u8]>, to: Box<[u8]>) -> Result<(), Failure> {
         std::fs::rename(
             std::ffi::OsStr::from_bytes(&from),
             std::ffi::OsStr::from_bytes(&to),
@@ -1755,7 +1764,7 @@ impl HostOps for OsHost {
         .map_err(failure_from_error)
     }
 
-    fn dir_list(&self, path: Vec<u8>) -> Result<Vec<Vec<u8>>, Failure> {
+    fn dir_list(&self, path: Box<[u8]>) -> Result<Vec<Box<[u8]>>, Failure> {
         let entries =
             std::fs::read_dir(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)?;
 
@@ -1768,10 +1777,10 @@ impl HostOps for OsHost {
         // The directory's own order is whatever the filesystem keeps; sorted, two listings of one directory agree and a test can pin one.
         names.sort();
 
-        Ok(names)
+        Ok(names.into_iter().map(Vec::into_boxed_slice).collect())
     }
 
-    fn dir_create(&self, path: Vec<u8>, private: bool) -> Result<(), Failure> {
+    fn dir_create(&self, path: Box<[u8]>, private: bool) -> Result<(), Failure> {
         // A private directory is its owner's alone, as a file a private create makes is; the umask narrows either further.
         let permissions = match private {
             true => 0o700,
@@ -1783,21 +1792,21 @@ impl HostOps for OsHost {
             .map_err(failure_from_error)
     }
 
-    fn dir_remove(&self, path: Vec<u8>) -> Result<(), Failure> {
+    fn dir_remove(&self, path: Box<[u8]>) -> Result<(), Failure> {
         std::fs::remove_dir(std::ffi::OsStr::from_bytes(&path)).map_err(failure_from_error)
     }
 
-    fn proc_cwd(&self) -> Result<Vec<u8>, Failure> {
+    fn proc_cwd(&self) -> Result<Box<[u8]>, Failure> {
         env::current_dir()
-            .map(|path| path.into_os_string().into_vec())
+            .map(|path| path.into_os_string().into_vec().into_boxed_slice())
             .map_err(failure_from_error)
     }
 
     fn proc_spawn(
         &self,
-        argv: Vec<Vec<u8>>,
-        cwd: Vec<u8>,
-        env: Vec<Vec<u8>>,
+        argv: Vec<Box<[u8]>>,
+        cwd: Box<[u8]>,
+        env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
@@ -1905,7 +1914,7 @@ fn tls_failure(error: std::io::Error) -> Failure {
 fn tls_read_outcome(
     result: std::io::Result<usize>,
     buffer: Vec<u8>,
-) -> Result<Option<Vec<u8>>, Failure> {
+) -> Result<Option<Box<[u8]>>, Failure> {
     match result {
         Err(error) if error.kind() == std::io::ErrorKind::UnexpectedEof => Err(Failure::TlsError),
         Err(error) => Err(tls_failure(error)),
@@ -2032,13 +2041,13 @@ fn tls_watch(conn: &rustls::CommonState, asked: PollFlags) -> PollFlags {
 fn read_outcome(
     result: std::io::Result<usize>,
     mut buffer: Vec<u8>,
-) -> Result<Option<Vec<u8>>, Failure> {
+) -> Result<Option<Box<[u8]>>, Failure> {
     match result {
         Ok(0) => Ok(None),
         Ok(n) => {
             buffer.truncate(n);
 
-            Ok(Some(buffer))
+            Ok(Some(buffer.into_boxed_slice()))
         }
         Err(error) => Err(failure_from_error(error)),
     }

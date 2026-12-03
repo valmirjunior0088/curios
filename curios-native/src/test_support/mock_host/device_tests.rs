@@ -7,7 +7,7 @@ use {
 
 /// The controlling terminal a scripted host answers at `/dev/tty`.
 fn terminal(host: &MockHost) -> Handle {
-    host.file_open(CONTROLLING_TERMINAL.to_vec(), Mode::ReadWrite)
+    host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite)
         .expect("a scripted terminal")
 }
 
@@ -16,7 +16,7 @@ fn terminal_sizes_advance_on_queries_and_repeat_the_last() {
     let (host, io) = MockHost::builder().tty_sizes([(12, 5), (16, 6)]).build();
     let tty = terminal(&host);
 
-    assert_eq!(host.tty_take(tty.clone(), b"leave".to_vec()), Ok(()));
+    assert_eq!(host.tty_take(tty.clone(), Box::from(*b"leave")), Ok(()));
     assert_eq!(
         host.tty_size(tty.clone()),
         Ok(TtySize { cols: 12, rows: 5 })
@@ -45,12 +45,12 @@ fn a_fixed_terminal_size_repeats_and_an_empty_script_has_no_terminal() {
 
     let (host, io) = MockHost::builder().tty_size(20, 5).tty_sizes([]).build();
     assert_eq!(
-        host.file_open(CONTROLLING_TERMINAL.to_vec(), Mode::ReadWrite),
+        host.file_open(CONTROLLING_TERMINAL.to_vec().into(), Mode::ReadWrite),
         Err(Failure::Other(ENXIO))
     );
     assert_eq!(host.tty_size(Handle::Stdin), Err(Failure::Other(ENOTTY)));
     assert_eq!(
-        host.tty_take(Handle::Stdin, Vec::new()),
+        host.tty_take(Handle::Stdin, Vec::new().into()),
         Err(Failure::Other(ENOTTY))
     );
     assert!(io.raw_modes().is_empty());
@@ -65,9 +65,9 @@ fn the_terminal_reads_the_scripted_keys_and_a_dropped_host_gives_it_back() {
         .build();
     let tty = terminal(&host);
 
-    assert_eq!(host.handle_read(tty.clone(), 8), Ok(Some(b"q".to_vec())));
-    assert_eq!(host.handle_write(tty.clone(), b"frame".to_vec()), Ok(()));
-    assert_eq!(host.tty_take(tty, b"/leave".to_vec()), Ok(()));
+    assert_eq!(host.handle_read(tty.clone(), 8), Ok(Some(Box::from(*b"q"))));
+    assert_eq!(host.handle_write(tty.clone(), Box::from(*b"frame")), Ok(()));
+    assert_eq!(host.tty_take(tty, Box::from(*b"/leave")), Ok(()));
     drop(host);
 
     assert_eq!(io.output(), b"frame/leave");
@@ -83,7 +83,7 @@ fn a_serial_discard_drops_only_what_arrived() {
 
     let port = host
         .serial_open(
-            b"/dev/ttyUSB0".to_vec(),
+            Box::from(*b"/dev/ttyUSB0"),
             9600,
             8,
             SerialParity::None,
@@ -98,7 +98,7 @@ fn a_serial_discard_drops_only_what_arrived() {
     );
     assert_eq!(host.handle_read(port.clone(), 16), Err(Failure::WouldBlock));
     assert!(watched(&host, &port, true, false));
-    assert_eq!(host.handle_read(port, 16), Ok(Some(b"ready".to_vec())));
+    assert_eq!(host.handle_read(port, 16), Ok(Some(Box::from(*b"ready"))));
 }
 
 // The scripted devices are what the host has: listed in byte order, whatever order they were scripted in, and a host scripted with none lists none.
@@ -113,7 +113,7 @@ fn the_serial_devices_listed_are_the_scripted_ones_in_byte_order() {
 
     assert_eq!(
         host.serial_list(),
-        Ok(vec![b"/dev/ttyS0".to_vec(), b"/dev/ttyUSB1".to_vec()])
+        Ok(vec![Box::from(*b"/dev/ttyS0"), Box::from(*b"/dev/ttyUSB1")])
     );
 
     let (bare, _io) = MockHost::builder().build();
@@ -131,7 +131,7 @@ fn a_serial_open_refuses_a_speed_no_setting_holds() {
     for baud in [0, u64::from(u32::MAX) + 1] {
         assert_eq!(
             host.serial_open(
-                b"/dev/ttyUSB0".to_vec(),
+                Box::from(*b"/dev/ttyUSB0"),
                 baud,
                 8,
                 SerialParity::None,
@@ -154,7 +154,7 @@ fn a_serial_drain_is_over_once_looked_at() {
 
     let port = host
         .serial_open(
-            b"/dev/ttyUSB0".to_vec(),
+            Box::from(*b"/dev/ttyUSB0"),
             9600,
             8,
             SerialParity::None,
@@ -166,7 +166,7 @@ fn a_serial_drain_is_over_once_looked_at() {
     assert_eq!(come(&host, host.serial_drain(port)), Ok(()));
     assert_eq!(io.serial_drains(), [b"/dev/ttyUSB0".to_vec()]);
 
-    let file = host.file_open(b"f".to_vec(), Mode::Write).unwrap();
+    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
     assert_eq!(come(&host, host.serial_drain(file)), Err(Failure::NotFound));
     assert_eq!(
         come(&host, host.serial_drain(Handle::Stdin)),
@@ -178,7 +178,7 @@ fn a_serial_drain_is_over_once_looked_at() {
 #[test]
 fn a_control_on_a_handle_that_is_not_a_port_is_not_found() {
     let (host, io) = MockHost::builder().build();
-    let file = host.file_open(b"f".to_vec(), Mode::Write).unwrap();
+    let file = host.file_open(Box::from(*b"f"), Mode::Write).unwrap();
 
     for handle in [file, Handle::Stdin] {
         assert_eq!(
