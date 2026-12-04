@@ -392,6 +392,34 @@ fn a_closed_handle_names_nothing() {
     }
 }
 
+/// Two watches of one descriptor, polled as one entry, are each ready for what it asked alone: a socket with room to write and nothing to read is ready to write and not to read, in either order.
+#[test]
+fn each_watch_of_one_descriptor_is_ready_for_what_it_asked() {
+    let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair of sockets");
+    let watch = |asked| Watched {
+        fd: near.as_fd(),
+        asked,
+        fifo: false,
+    };
+    let now = Some(std::time::Instant::now());
+
+    assert_eq!(
+        ready(&[watch(PollFlags::IN), watch(PollFlags::OUT)], now),
+        Ok(vec![1])
+    );
+    assert_eq!(
+        ready(
+            &[
+                watch(PollFlags::OUT),
+                watch(PollFlags::IN),
+                watch(PollFlags::OUT)
+            ],
+            now
+        ),
+        Ok(vec![0, 2])
+    );
+}
+
 /// One descriptor asked of alone is as ready as it is in a list of one, by `poll` and by `select`, to read and to write, empty, filled and hung up, on either side of what a set holds without a list.
 #[test]
 fn a_descriptor_is_ready_alone_as_it_is_in_a_list() {
@@ -414,7 +442,7 @@ fn a_descriptor_is_ready_alone_as_it_is_in_a_list() {
             (raised(near.as_fd()), false),
             (raised(null.as_fd()), false),
         ];
-        let agree = |expected: [[bool; 2]; 4], when: &str| {
+        let agree = |expected: [[Option<bool>; 2]; 4], when: &str| {
             for ((fd, fifo), expected) in descriptors.iter().zip(expected) {
                 assert!(fd.as_raw_fd() >= least);
                 for (asked, expected) in [PollFlags::IN, PollFlags::OUT].into_iter().zip(expected) {
@@ -426,30 +454,43 @@ fn a_descriptor_is_ready_alone_as_it_is_in_a_list() {
                     let now = Some(std::time::Instant::now());
                     let said = format!("{when}, {asked:?} of {}", fd.as_raw_fd());
 
-                    assert_eq!(ready_alone(&watched[0]), Ok(expected), "{said}");
+                    let alone = ready_alone(&watched[0]);
                     assert_eq!(
                         ready(&watched, now).map(|at| !at.is_empty()),
-                        Ok(expected),
+                        alone,
                         "{said}"
                     );
                     assert_eq!(
                         selected(&watched, now).map(|at| !at.is_empty()),
-                        Ok(expected),
+                        alone,
                         "{said}"
                     );
+                    if let Some(expected) = expected {
+                        assert_eq!(alone, Ok(expected), "{said}");
+                    }
                 }
             }
         };
 
-        // The pipe's reader, its writer, a socket and the null device, each asked to read and to write.
+        // The pipe's reader, its writer, a socket and the null device, each asked to read and to write. Whether a pipe's reader is ready to write is the system's to say: Linux's no, and macOS's `select` asks it of the pipe's other end.
         agree(
-            [[false, false], [false, true], [false, true], [true, true]],
+            [
+                [Some(false), None],
+                [Some(false), Some(true)],
+                [Some(false), Some(true)],
+                [Some(true), Some(true)],
+            ],
             "empty",
         );
         (&writer).write_all(b"x").expect("the pipe takes a byte");
         far.write_all(b"x").expect("the socket takes a byte");
         agree(
-            [[true, false], [false, true], [true, true], [true, true]],
+            [
+                [Some(true), None],
+                [Some(false), Some(true)],
+                [Some(true), Some(true)],
+                [Some(true), Some(true)],
+            ],
             "filled",
         );
     }

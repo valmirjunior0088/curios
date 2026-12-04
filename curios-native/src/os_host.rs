@@ -28,7 +28,7 @@ use {
     },
     socket2::{Domain, SockAddr, Socket, Type},
     std::{
-        collections::VecDeque,
+        collections::{HashMap, VecDeque},
         env, future,
         io::{Read, Write},
         mem,
@@ -454,19 +454,41 @@ fn ready(
         return selected(watched, deadline);
     }
 
-    let mut polls = watched
+    // One entry a descriptor, asked what any of its watches asks: macOS's poll is built on kqueue, which keeps one registration a descriptor, and answers only the last of several entries for one.
+    let mut entries = Vec::<(BorrowedFd<'_>, PollFlags)>::new();
+    let mut entry_of_fd = HashMap::<RawFd, usize>::new();
+    let entry_of = watched
         .iter()
-        .map(|watched| PollFd::from_borrowed_fd(watched.fd, watched.asked))
+        .map(|watched| {
+            let entry = *entry_of_fd
+                .entry(watched.fd.as_raw_fd())
+                .or_insert_with(|| {
+                    entries.push((watched.fd, PollFlags::empty()));
+                    entries.len() - 1
+                });
+            entries[entry].1 |= watched.asked;
+            entry
+        })
+        .collect::<Vec<_>>();
+    let mut polls = entries
+        .iter()
+        .map(|(fd, asked)| PollFd::from_borrowed_fd(*fd, *asked))
         .collect::<Vec<_>>();
 
     if !polled_all(&mut polls, deadline)? {
         return selected(watched, deadline);
     }
 
-    Ok(polls
+    // A watch is ready for what it asked, or where its descriptor has failed or hung up, as a poll of it alone reports.
+    Ok(watched
         .iter()
+        .zip(entry_of)
         .enumerate()
-        .filter(|(_, poll)| !poll.revents().is_empty())
+        .filter(|(_, (watched, entry))| {
+            polls[*entry]
+                .revents()
+                .intersects(watched.asked | PollFlags::ERR | PollFlags::HUP)
+        })
         .map(|(place, _)| place)
         .collect())
 }
