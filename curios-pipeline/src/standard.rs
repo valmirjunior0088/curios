@@ -569,7 +569,7 @@ impl<'a> Fold<'a> {
                 return Err(undocumented());
             };
 
-            // The unit's checked module and the certifier's record of it say which of its declarations are proofs, and which are proven total.
+            // The unit's checked module and the certifier's record of it say which of its declarations are proven total.
             document_unit(
                 source,
                 written,

@@ -634,7 +634,7 @@ fn a_path_naming_a_module_answers_the_module_beside_its_declaration() {
     );
 }
 
-/// A declaration's block states what its source does not show, in the words its documentation page says the same facts in — how its representation stands, that it is a proof, whether it is proven total — and holds its source as one entry: its prose above its head, its members with it where its representation is public and its head alone where it is kept, as its page shows it, and its body left out. What the source line shows, its keyword and its own `pub`, is no fact, and neither is a type the head states.
+/// A declaration's block states what its source does not show, in the words its documentation page says the same facts in — how its representation stands and whether it is proven total — and holds its source as one entry: its prose above its head, its members with it where its representation is public and its head alone where it is kept, as its page shows it, and its body left out. What the source line shows, its keyword and its own `pub`, is no fact, and neither is a type the head states.
 #[test]
 fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
     let root = temporary("named-facts");
@@ -699,7 +699,7 @@ fn a_block_states_what_a_source_does_not_show_and_holds_the_source() {
         named("/one_is_one"),
         concat!(
             "/one_is_one\n",
-            "│  proof, total\n",
+            "│  total\n",
             "├─ --- One is one.\n",
             "│  let one_is_one: Eq()(1, 1)\n",
             "└─ [declaration] facts.crs:28:5\n",
@@ -860,14 +860,14 @@ fn a_block_says_where_a_declaration_is_declared_once() {
         "{show}"
     );
 
-    // A name of a unit in scope that is a proof says so where it is written, as the unit's check established it.
+    // Looking up a proof from a dependency shows its certified totality at the use site.
     let proof = stdout(&curios(
         &root,
         &["wonder", "--at", "<stdin>:1:28"],
         "let q = /std/Option/some_inj;\n/std/print(\"\")\n",
     ));
     assert!(
-        proof.starts_with("/std/Option/some_inj\n│  proof, total\n├─ --- "),
+        proof.starts_with("/std/Option/some_inj\n│  total\n├─ --- "),
         "{proof}"
     );
 }

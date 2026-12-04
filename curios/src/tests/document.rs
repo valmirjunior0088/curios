@@ -52,12 +52,12 @@ fn the_standard_library_documents_from_the_archive() {
         try_get
             .declarations()
             .find(|declaration| declaration.name == name)
-            .map(|declaration| (declaration.proof, declaration.totality))
+            .and_then(|declaration| declaration.totality)
     };
-    assert_eq!(checked("try_get"), Some((false, Some(Totality::Total))));
-    assert_eq!(checked("of_insert"), Some((true, Some(Totality::Total))));
+    assert_eq!(checked("try_get"), Some(Totality::Total));
+    assert_eq!(checked("of_insert"), Some(Totality::Total));
 
-    // A definition says what it is: a function or a value by its totality, a proof by the word, what the compiler provides by the word of the root that provides it, and one whose result is a sort by that sort, the last word of its signature, which no pill says again.
+    // A definition says what it is: a function or a value by its totality, what the compiler provides by the word of the root that provides it, and one whose result is a sort by that sort, the last word of its signature, which no pill says again.
     let ends_on_a_sort = |signature: &Signature| {
         signature.marks.last().is_some_and(|mark| {
             mark.marked == Marked::Word(Class::Sort) && mark.end == signature.text.trim_end().len()
@@ -70,8 +70,7 @@ fn the_standard_library_documents_from_the_archive() {
             page.declarations()
                 .filter(|declaration| declaration.kind == Kind::Definition)
                 .filter(|declaration| {
-                    !declaration.proof
-                        && declaration.totality.is_none()
+                    declaration.totality.is_none()
                         && declaration.chip.is_none()
                         && !ends_on_a_sort(&declaration.signature)
                 })
@@ -446,9 +445,9 @@ fn a_member_a_module_exposes_is_the_line_that_exposes_it() {
     );
 }
 
-/// **A page says of a declaration what its checks established.** That a definition is a proof and that it is proven total are the checked module's and the certifier's to say.
+/// **A page says of a declaration what its checks established.** Whether a definition is proven total is the certifier's to say, for a proof as for a value.
 #[test]
-fn a_declaration_carries_what_its_checks_established() {
+fn a_declaration_carries_its_certified_totality() {
     let documentation = shades();
     let page = &documentation.modules[0];
     let named = |name: &str| {
@@ -457,18 +456,12 @@ fn a_declaration_carries_what_its_checks_established() {
             .unwrap_or_else(|| panic!("{name} on the library's page"))
     };
 
-    let same = named("same");
-    assert!(same.proof, "a definition whose type is a proposition");
-    assert_eq!(same.totality, Some(Totality::Total));
+    assert_eq!(named("same").totality, Some(Totality::Total));
 
-    let other = named("other");
-    assert!(!other.proof);
-    assert_eq!(other.totality, Some(Totality::Total));
+    assert_eq!(named("other").totality, Some(Totality::Total));
 
-    // A type is neither, and a definition another page declares carries what that page's does.
-    let shade = named("Shade");
-    assert!(!shade.proof);
-    assert_eq!(shade.totality, None);
+    // A type states no totality, and a definition another page declares carries what that page's does.
+    assert_eq!(named("Shade").totality, None);
     assert_eq!(named("pitch").totality, Some(Totality::Total));
 }
 

@@ -613,7 +613,7 @@ pub fn witness_anchor(module: &Qualifier, declaration: &Declaration) -> String {
     format!("{head}@{}", module.join())
 }
 
-/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what the compiler says the thing is, a definition that answers a proposition or a type among them, which its signature says in its last word; and whether it is proven total, said both ways too.
+/// The facts of a declaration its source does not show, in one order: how its representation stands, said both ways since the source says either by one `pub` or its absence; what kind of thing the compiler provides where no source declares it; and whether it is proven total, said both ways too.
 fn facts(declaration: &Declaration) -> Vec<Fact> {
     let fact = |word: &str, drawing, meaning| Fact {
         word: word.to_string(),
@@ -651,13 +651,6 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
             "the compiler provides it: no source a consumer can read declares it",
         )
     });
-    let proof = declaration.proof.then(|| {
-        fact(
-            "proof",
-            "squared",
-            "its type is a proposition: its body proves the fact that type states",
-        )
-    });
     let total = declaration.totality.map(|totality| match totality {
         Totality::Total => fact(
             "total",
@@ -672,7 +665,7 @@ fn facts(declaration: &Declaration) -> Vec<Fact> {
         ),
     });
 
-    [representation, adopted, proof, total]
+    [representation, adopted, total]
         .into_iter()
         .flatten()
         .collect()

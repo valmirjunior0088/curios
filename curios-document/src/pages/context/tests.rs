@@ -19,7 +19,6 @@ fn declaration(home: &Qualifier, name: &str, kind: Kind) -> Declaration {
         members: Vec::new(),
         opaque: false,
         derived: false,
-        proof: false,
         totality: None,
         named: home.with(name),
         chip: None,
@@ -231,7 +230,7 @@ fn only_the_name_a_signature_declares_is_set_apart() {
     assert_eq!(declared("let other(\n    get: Nat,\n) -> Nat", "get"), 0);
 }
 
-/// A declaration's facts are what its source does not show, in one order: how its representation stands, said both ways; what the compiler says the thing is; whether it is a proof; and whether it is proven total, said both ways. A fact that says something is public or proven takes the straight outline, a proof the squared one, and the rest the dashed one.
+/// A declaration's facts are what its source does not show, in one order: how its representation stands, said both ways; what kind of thing the compiler provides; and whether it is proven total, said both ways. A fact that says something is public or proven takes the straight outline, a compiler-provided kind the squared one, and the rest the dashed one.
 #[test]
 fn a_declaration_states_what_its_source_does_not_show() {
     let home = Qualifier::from(["m"]);
@@ -260,11 +259,10 @@ fn a_declaration_states_what_its_source_does_not_show() {
     assert_eq!(stated(&of(Kind::Foreign, false)), []);
     assert_eq!(
         stated(&Declaration {
-            proof: true,
             totality: Some(Totality::Total),
             ..of(Kind::Definition, false)
         }),
-        [fact("proof", "squared"), fact("total", "plain")]
+        [fact("total", "plain")]
     );
     // A definition whose result is a sort says so in its signature's last word, so no pill says it again.
     assert!(stated(&of(Kind::Definition, false)).is_empty());

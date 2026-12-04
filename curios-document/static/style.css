@@ -283,7 +283,7 @@ h2 .tally {
   color: var(--amber);
 }
 
-/* What the source does not show, each in the one word a report says it in, on the corner of the source it is a fact of, where it takes no row of its own. A fact that says a representation is public, or a definition proven total, takes a straight outline, and one that says something is kept, the compiler's own or unproven a dashed one; the two are alike otherwise. A proof alone takes a third drawing, the straight outline with squared corners. */
+/* What the source does not show, each in the one word a report says it in, on the corner of the source it is a fact of, where it takes no row of its own. A fact that says a representation is public, or a definition proven total, takes a straight outline, and one that says something is kept or unproven a dashed one; the two are alike otherwise. What kind of thing the compiler provides or a module exposes takes the straight outline with squared corners. */
 .head {
   position: relative;
 }

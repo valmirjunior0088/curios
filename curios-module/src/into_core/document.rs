@@ -55,7 +55,7 @@ fn adopted_mounts(mounts: &[Mount], documented: &Qualifier) -> Vec<Qualifier> {
 /// The word a page shows on every declaration it adopts. An adopted root is internal ([`adopted_mounts`]), the compiler's own, and what the compiler holds in a root of its own is its intrinsics, so the word is read off the root's kind and no root is named.
 const ADOPTED_CHIP: &str = "intrinsic";
 
-/// What the checks of a unit established of its declarations: its checked module, where each of its items stands in it, and the certifier's record of it. The one thing a page shows that the surface tree does not state: that a declaration is a proof, and whether it is proven total.
+/// What the checks of a unit established of its declarations: its checked module, where each of its items stands in it, and the certifier's record of it. Whether a declaration is proven total is the one thing a page shows that the surface tree does not state.
 pub struct Checked<'a> {
     definitions: &'a curios_core::Definitions,
     places: curios_core::Places,
@@ -81,12 +81,6 @@ impl<'a> Checked<'a> {
             .definitions()
             .into_iter()
             .find(|definition| definition.name == *name)
-    }
-
-    /// Whether a checker marked `name` a proof.
-    fn proof(&self, name: &curios_core::Global) -> bool {
-        self.definition(name)
-            .is_some_and(|definition| definition.proof)
     }
 
     /// What the certifier concluded of `name`'s termination, where a reader is told it ([`curios_core::Declared::states_totality`]): of a function or a value, and never of a type.
@@ -719,7 +713,7 @@ impl Reader<'_> {
                 false => Vec::new(),
             };
 
-            // What the checks established of a definition, by the name it is declared under; an inductive, a structure, a concept and a witness are neither proof nor total.
+            // What the checks established of a definition's totality, by the name it is declared under; an inductive, a structure, a concept and a witness state no totality.
             let defined = (stated.kind == Kind::Definition)
                 .then(|| curios_core::Global::Authored(home.with(&stated.name)));
 
@@ -730,9 +724,6 @@ impl Reader<'_> {
                 members,
                 opaque: stated.opaque,
                 derived: stated.derived,
-                proof: defined
-                    .as_ref()
-                    .is_some_and(|name| self.checked.proof(name)),
                 totality: defined
                     .as_ref()
                     .and_then(|name| self.checked.totality(name)),

@@ -526,11 +526,6 @@ impl Placed {
                 }
             }
         }
-        for (name, described) in &mut self.declarations {
-            if owned(name) {
-                described.proof = proven(definitions, Some(&places), name);
-            }
-        }
         if let Some(certification) = certification {
             for (name, described) in &mut self.declarations {
                 if owned(name) && described.declared.states_totality() {
@@ -803,7 +798,6 @@ impl<'s> Saying<'s> {
                 declaration: said.declaration,
                 stated: said.stated,
                 type_: None,
-                proof: unit.is_some_and(|unit| proven(unit.core(), Some(unit.places()), &name)),
                 totality: unit
                     .filter(|_| said.declared.states_totality())
                     .and_then(|unit| unit.certification().totality(&name)),
@@ -880,8 +874,6 @@ pub struct Described {
     pub stated: Option<Stated>,
     /// The type it was elaborated at, spelled for a reader standing at it; none where the unit that declares it holds no definition under the name.
     pub type_: Option<String>,
-    /// Whether a checker marked it a proof, as the unit that declares it holds it: a definition written at a proposition, or a function into one.
-    pub proof: bool,
     /// Whether a definition terminates on every input, as the certifier recorded it of the unit that declares it: `Partial` where it is not known to, and none for anything but a definition, or where the record files none under the name.
     pub totality: Option<Totality>,
     /// Its members by name, in the order they are declared: a family's constructors, a structure's fields, a concept's methods.
@@ -928,7 +920,7 @@ pub struct Fact {
 }
 
 impl Described {
-    /// What is stated of the declaration, a fact a line in the order a block states them ([A block and a page draw one answer](../../documentation/design/tooling/a-block-and-a-page-draw-one-answer.md)). Where a block shows its source ([`Stated`]), what the source does not show: one line of words, each the word a documentation page says the same fact in — how its representation stands, what the root that declares it says it is where no reader names that root, that the compiler writes its body, that it is a proof, and whether it is proven total — then the path it is declared at, where that is not the one it is answered by and the block closes on a place, which does not say it, and how many witnesses in scope it takes part in, where any does. Where no source is shown, what one would have shown stands first: what it is declared as and whether it is written `pub`, its type, and its members. The one statement both transports render ([`Placed::answer`]).
+    /// What is stated of the declaration, a fact a line in the order a block states them ([A block and a page draw one answer](../../documentation/design/tooling/a-block-and-a-page-draw-one-answer.md)). Where a block shows its source ([`Stated`]), what the source does not show: one line of words, each the word a documentation page says the same fact in — how its representation stands, what the root that declares it says it is where no reader names that root, that the compiler writes its body, and whether it is proven total — then the path it is declared at, where that is not the one it is answered by and the block closes on a place, which does not say it, and how many witnesses in scope it takes part in, where any does. Where no source is shown, what one would have shown stands first: what it is declared as and whether it is written `pub`, its type, and its members. The one statement both transports render ([`Placed::answer`]).
     pub fn facts(&self) -> Vec<Fact> {
         let fact = |lead: &str, values: Vec<String>| Fact {
             lead: lead.to_string(),
@@ -990,16 +982,10 @@ impl Described {
                 true => "derived",
                 false => "authored",
             });
-        let words = [
-            representation,
-            adopted,
-            written,
-            self.proof.then_some("proof"),
-            totality,
-        ]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>();
+        let words = [representation, adopted, written, totality]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
         if !words.is_empty() {
             facts.push(fact(&words.join(", "), Vec::new()));
         }
@@ -2045,28 +2031,11 @@ fn spelled(
             .stated
             .or_else(|| asked.qualifier().and_then(|path| adopted(&path.join()))),
         type_: type_.map(|type_| type_.spelled(&spelling).to_string()),
-        proof: proven(definitions, kept.map(|(_, places)| places), &name),
         totality: certification
             .filter(|_| said.declared.states_totality())
             .and_then(|certification| certification.totality(&name)),
         members: said.members,
         witnesses: said.witnesses,
-    }
-}
-
-/// Whether `definitions` holds `name` as a proof, a checker's mark on its definition: read off the one item `places` say holds it, and off every item where the module is kept under none.
-fn proven(definitions: &Definitions, places: Option<&Places>, name: &Global) -> bool {
-    let marked = |item: &Item| {
-        item.definitions()
-            .into_iter()
-            .any(|definition| definition.name == *name && definition.proof)
-    };
-
-    match places {
-        Some(places) => places
-            .place(name)
-            .is_some_and(|place| marked(&definitions.items[place.item()])),
-        None => definitions.items.iter().any(marked),
     }
 }
 

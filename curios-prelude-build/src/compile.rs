@@ -65,7 +65,7 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
         &[&sys],
     );
 
-    // The records `document --std` renders, made once each root is checked, since a page says which declarations are proofs and which are proven total, and filed as an image of their own: nothing that compiles reads one, so neither unit holds one. `/sys` first, because `/std` adopts its intrinsic declarations out of that record.
+    // The records `document --std` renders, made once each root is checked, since a page says which declarations are proven total, and filed as an image of their own: nothing that compiles reads one, so neither unit holds one. `/sys` first, because `/std` adopts its intrinsic declarations out of that record.
     let sys_record = documented(sys_root, &sys_modules, &sys, &[], &[]);
     let std_record = documented(std_root, &std_modules, &std, &[&sys], &[&sys_record]);
 

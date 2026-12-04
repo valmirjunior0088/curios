@@ -290,7 +290,7 @@ fn a_definition_is_answered_with_its_totality() {
     );
 }
 
-/// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page; what proves a proposition still says `proof`, which its head does not.
+/// A definition whose result is a sort says so in the last word of its head, which no fact says again, on a block as on a page; what proves a proposition states only its totality.
 #[test]
 fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
     let program = "use /std/{Nat, print}\nuse /std/Bool/{Holds, True}\nlet Small(n: Nat) -> Prop => Holds(n < 3);\nlet Pair(A: Type) -> Type => {A, A};\nlet small_two: Small(2) = True/qed();\nlet either(S: Sort) -> Sort => S;\nprint(\"\")";
@@ -306,7 +306,7 @@ fn a_definition_into_a_sort_states_no_word_its_head_ends_in() {
 
     assert_eq!(words("/Small"), Vec::<String>::new());
     assert_eq!(words("/Pair"), Vec::<String>::new());
-    assert_eq!(words("/small_two"), ["proof, total"]);
+    assert_eq!(words("/small_two"), ["total"]);
     assert_eq!(words("/either"), Vec::<String>::new());
     assert_eq!(words("/std/Cli/WellFormed"), Vec::<String>::new());
 }
