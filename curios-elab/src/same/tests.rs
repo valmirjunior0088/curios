@@ -4,8 +4,8 @@ use {
     crate::*,
     curios_common::Qualifier,
     curios_core::{
-        Definition, DefinitionKind, Global, Intrinsic, Item, Level, Nat, Place, Sharing, Term,
-        Totality, UniverseConstraint, UniverseContext, UniverseParam,
+        Definition, DefinitionKind, Global, Intrinsic, Item, Level, Nat, Sharing, Term, Totality,
+        UniverseConstraint, UniverseContext, UniverseParam,
     },
 };
 
@@ -95,7 +95,11 @@ fn a_signature_digests_as_it_is_compared() {
     let made = constrained(1);
     let further = constrained(2);
     let digest = |item: &Item| {
-        item_part_digest(item, Place::Let(0), &total(), &Question::Signature(name()))
+        let place = item
+            .placed_alone(&name())
+            .expect("the item declares the name");
+
+        item_part_digest(item, place, &total(), &Question::Signature(name()))
             .expect("a signature digests")
     };
     let alike = |made: &Item, held: &Item| unfolds_alike(made, held).1;

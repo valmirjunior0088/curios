@@ -1019,11 +1019,8 @@ impl PreparedText {
         let place = self.places().place(name)?;
         let declared = self.declared_at(name, place);
         let body = match (declared, place) {
-            (declared, curios_core::Place::Let(_)) if declared.is_defined() => {
-                match self.lowered_item(place.item()) {
-                    curios_core::Item::Let(definition) => Some(&definition.body),
-                    curios_core::Item::Rec(_) | curios_core::Item::Nominal(_) => None,
-                }
+            (declared, curios_core::Place::Let(at)) if declared.is_defined() => {
+                Some(&self.core.items.definition(at).body)
             }
             _ => None,
         };

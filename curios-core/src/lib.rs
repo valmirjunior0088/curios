@@ -51,7 +51,7 @@ pub use definitions::{
 };
 
 mod places;
-pub use places::{Place, Places};
+pub use places::{GroupAt, LetAt, Place, Places};
 
 mod order;
 pub use order::{

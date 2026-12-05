@@ -39,10 +39,70 @@ fn a_name_is_placed_at_the_item_and_the_member_that_declare_it() {
     let places = Places::of(&definitions);
     let place = |name: &str| places.place(&Global::Authored(Qualifier::from([name])));
 
-    assert_eq!(place("first"), Some(Place::Let(0)));
-    assert_eq!(place("odd"), Some(Place::Member { item: 1, member: 1 }),);
-    assert_eq!(place("loop"), Some(Place::Member { item: 2, member: 0 }),);
+    assert_eq!(place("first"), Some(Place::Let(LetAt(0))));
+    assert_eq!(
+        place("odd"),
+        Some(Place::Member {
+            group: GroupAt(1),
+            member: 1
+        }),
+    );
+    assert_eq!(
+        place("loop"),
+        Some(Place::Member {
+            group: GroupAt(2),
+            member: 0
+        }),
+    );
     assert_eq!(place("absent"), None);
+}
+
+/// A place states the kind of item it names, so the item table answers a definition at a definition's place and a group at a member's, and a group is found at the place its members are held at.
+#[test]
+fn a_place_reads_the_definition_or_the_group_its_item_is() {
+    let name = |name: &str| Global::Authored(Qualifier::from([name]));
+    let definitions = definitions(vec![
+        Item::Let(Box::new(definition("first"))),
+        Item::Rec(RecItem::new(vec![
+            (fresh(None), definition("even")),
+            (fresh(None), definition("odd")),
+        ])),
+    ]);
+    let places = Places::of(&definitions);
+
+    let Some(Place::Let(at)) = places.place(&name("first")) else {
+        panic!("a definition is held at a definition's place");
+    };
+    assert_eq!(definitions.items.definition(at).name, name("first"));
+
+    let Some(Place::Member { group, member }) = places.place(&name("odd")) else {
+        panic!("a member is held at its group's place");
+    };
+    let rec = definitions.items.group(group);
+    assert_eq!(rec.exports()[member as usize].name, name("odd"));
+    assert_eq!(places.group(&definitions, rec.group()), Some(group));
+}
+
+/// An item in hand, which no module places yet, holds each name where a module holding it alone does, and a name it does not declare nowhere.
+#[test]
+fn an_item_alone_holds_its_names_where_a_module_of_it_alone_does() {
+    let items = [
+        Item::Let(Box::new(definition("first"))),
+        Item::Rec(RecItem::new(vec![
+            (fresh(None), definition("even")),
+            (fresh(None), definition("odd")),
+        ])),
+    ];
+    for item in items {
+        let places = Places::of(&definitions(vec![item.clone()]));
+        for name in item.declared_names() {
+            assert_eq!(item.placed_alone(&name), places.place(&name));
+        }
+        assert_eq!(
+            item.placed_alone(&Global::Authored(Qualifier::from(["absent"]))),
+            None
+        );
+    }
 }
 
 /// A table of a module declaring a name twice would hold one of the two declarations for every reader, so none is made of it.
@@ -92,7 +152,7 @@ fn a_version_keeps_the_places_of_what_it_did_not_change() {
     );
     assert_eq!(
         held.place(&name("between")),
-        Some(Place::Let(between as u64))
+        Some(Place::Let(LetAt(between as u64)))
     );
 
     let mut later = Definitions {

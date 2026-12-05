@@ -36,9 +36,9 @@ fn items() -> Vec<Item> {
     ]
 }
 
-/// `items` stored as the members of one run held in `bytes`, each named by its identity.
-fn stored(items: &[Item], bytes: Bytes) -> Items {
-    let parts = items
+/// The parts `items` are stored as, the members of one run held in `bytes`, each named by its identity.
+fn parts(items: &[Item], bytes: Bytes) -> Vec<Blob> {
+    items
         .iter()
         .enumerate()
         .map(|(member, item)| Blob {
@@ -49,9 +49,32 @@ fn stored(items: &[Item], bytes: Bytes) -> Items {
                 index: u32::try_from(member).expect("a few members"),
             }),
         })
-        .collect();
+        .collect()
+}
 
-    Items::parted(Outlines::of(&Items::from(items.to_vec())), parts).expect("a part for each item")
+/// `items` stored as the members of one run held in `bytes`.
+fn stored(items: &[Item], bytes: Bytes) -> Items {
+    Items::parted(
+        Outlines::of(&Items::from(items.to_vec())),
+        parts(items, bytes),
+    )
+    .expect("a part for each item")
+}
+
+/// A place is made of what a stored module's outline states of its item, so a part that restores as another kind of item is refused where it is read: here a definition where the outline states a group.
+#[test]
+#[should_panic(expected = "the item at 0 is another kind than its outline states")]
+fn a_part_of_another_kind_than_its_outline_states_is_refused() {
+    let items = items();
+    let run = ItemRun::of(&items).expect("a run archives");
+    let mut outlines = Outlines::default();
+    for item in &items {
+        outlines.push(item.declared(), true);
+    }
+    let stored =
+        Items::parted(outlines, parts(&items, Bytes::from(run))).expect("a part for each item");
+
+    let _ = &stored[0];
 }
 
 /// Every member of a run read for one unit is restored as the item it was, out of the run read whole.

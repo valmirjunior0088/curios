@@ -103,14 +103,6 @@ impl<'a> Standing<'a> {
         }
     }
 
-    /// The group the item at `item` is.
-    fn group(&self, item: usize) -> &'a RecItem {
-        match &self.definitions.items[item] {
-            Item::Rec(rec) => rec,
-            Item::Let(_) | Item::Nominal(_) => unreachable!("a member's place is a group's"),
-        }
-    }
-
     /// Whether this unit answers for `name`'s terms and entries: a unit in scope does where it holds `name`, and a baseline for none, a kept declaration being read where the context publishes it.
     fn reads(&self, name: &Global) -> bool {
         self.answering.is_none() && self.answers(name)
@@ -153,10 +145,8 @@ impl<'a> Standing<'a> {
         let field_variances = vectors.map_or(&[][..], |vectors| &vectors.field_variances);
         let parameter_field = vectors.and_then(|vectors| vectors.parameter_field);
         match place {
-            Place::Let(_) => {
-                let Item::Let(definition) = item else {
-                    unreachable!("a definition's place is a definition's");
-                };
+            Place::Let(at) => {
+                let definition = item.definition_at(at);
 
                 Some(Defined {
                     type_: &definition.type_,
@@ -179,10 +169,8 @@ impl<'a> Standing<'a> {
                     island: definition.island,
                 })
             }
-            Place::Member { member, .. } => {
-                let Item::Rec(rec) = item else {
-                    unreachable!("a member's place is a group's");
-                };
+            Place::Member { group, member } => {
+                let rec = item.group_at(group);
                 let member = member as usize;
                 let definition = &rec.exports()[member];
                 let (type_, body) = self.consed.members.get_or_insert_with(*name, || {
@@ -267,7 +255,8 @@ impl<'a> Standing<'a> {
     }
 
     fn member_names(&self, group: &RecGroup) -> Option<Vec<Global>> {
-        let names = member_names(self.group(self.places().group(self.definitions, group)?));
+        let at = self.places().group(self.definitions, group)?;
+        let names = member_names(self.definitions.items.group(at));
 
         names.iter().all(|name| self.answers(name)).then_some(names)
     }

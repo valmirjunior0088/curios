@@ -22,7 +22,7 @@ use {
     super::Error,
     crate::Filed,
     curios_core::{
-        Applications, Definitions, Global, InductDecl, InductParts, Item, Obtains, Place, Places,
+        Applications, Definitions, Global, InductDecl, InductParts, Obtains, Place, Places,
         Polarity, StructDecl, Term, Totality, UniverseContext, Universes, Variance,
     },
     std::collections::{BTreeMap, HashMap, HashSet},
@@ -70,35 +70,29 @@ pub fn held<'a>(
 ) -> Option<Held<'a>> {
     let place = places.place(name)?;
     match place {
-        Place::Let(_) => match &definitions.items[place.item()] {
+        Place::Let(at) => {
+            let definition = definitions.items.definition(at);
             // What a finished module publishes is `Definition::published`'s to say, the body and the sort that body inhabits going together because the mark withholds both, as `define_as_stated` writes a proof.
-            Item::Let(definition) => {
-                let (value, value_sort) = definition.published();
+            let (value, value_sort) = definition.published();
 
-                Some(Held {
-                    type_: &definition.type_,
-                    value,
-                    value_sort,
-                    universes: &definition.universe_context,
-                })
-            }
-            Item::Rec(_) | Item::Nominal(_) => {
-                unreachable!("a definition's place is a definition's")
-            }
-        },
-        Place::Member { member, .. } => match &definitions.items[place.item()] {
-            Item::Rec(rec) => {
-                let (type_, body) = places.member(name, rec, member);
+            Some(Held {
+                type_: &definition.type_,
+                value,
+                value_sort,
+                universes: &definition.universe_context,
+            })
+        }
+        Place::Member { group, member } => {
+            let rec = definitions.items.group(group);
+            let (type_, body) = places.member(name, rec, member);
 
-                Some(Held {
-                    type_,
-                    value: (!rec.exports()[member as usize].proof).then_some(body),
-                    value_sort: None,
-                    universes: rec.universe_context(),
-                })
-            }
-            Item::Let(_) | Item::Nominal(_) => unreachable!("a member's place is a group's"),
-        },
+            Some(Held {
+                type_,
+                value: (!rec.exports()[member as usize].proof).then_some(body),
+                value_sort: None,
+                universes: rec.universe_context(),
+            })
+        }
         // A former or a family's constructor, as its entry makes it: its type and what it unfolds to, at its declaration's universes.
         Place::Made { .. } => {
             let made = places.made(name, &definitions.items[place.item()]);

@@ -230,15 +230,21 @@ pub fn part_digest<'c>(
     )
 }
 
-/// The declaration a question asks of, as a digest reads it: its name and what it is, as written or as made, where it sits, whether it is a proof, and its parts, held whole or through its group.
+/// The declaration a question asks of, as a digest reads it: its name and what it is, as written or as made, where it sits, whether it is a proof, and its parts.
 struct Asked<'a> {
     name: Global,
     written: Option<&'a DefinitionKind>,
     made: Option<MadeKind>,
     island: Qualifier,
     proof: bool,
-    group: Option<&'a RecItem>,
-    plain: Option<Plain<'a>>,
+    parts: Holding<'a>,
+}
+
+/// The parts a digest reads of a declaration: held whole, a definition's or a made name's, or through the group a member is read through.
+#[derive(Clone, Copy)]
+enum Holding<'a> {
+    Whole(Plain<'a>),
+    Group(&'a RecItem),
 }
 
 /// What a digest reads of a declaration held whole: its type, its value, its scheme, and the sort its value inhabits, where it states one. A definition's, or a made name's.
@@ -281,17 +287,21 @@ pub fn item_part_digest(
     let totality = classified.totality;
     let made;
     // A definition of its own, a group's member with the group it is read through, or a former or a constructor as its entry makes it, which is no definition and states no kind.
-    let asked = match (item, place) {
-        (Item::Let(definition), Place::Let(_)) => Asked {
-            name: definition.name,
-            written: Some(&definition.kind),
-            made: None,
-            island: definition.island,
-            proof: definition.proof,
-            group: None,
-            plain: Some(Plain::of(definition)),
-        },
-        (Item::Rec(rec), Place::Member { member, .. }) => {
+    let asked = match place {
+        Place::Let(at) => {
+            let definition = item.definition_at(at);
+
+            Asked {
+                name: definition.name,
+                written: Some(&definition.kind),
+                made: None,
+                island: definition.island,
+                proof: definition.proof,
+                parts: Holding::Whole(Plain::of(definition)),
+            }
+        }
+        Place::Member { group, member } => {
+            let rec = item.group_at(group);
             let definition = &rec.exports()[member as usize];
 
             Asked {
@@ -300,11 +310,10 @@ pub fn item_part_digest(
                 made: None,
                 island: definition.island,
                 proof: definition.proof,
-                group: Some(rec),
-                plain: None,
+                parts: Holding::Group(rec),
             }
         }
-        (_, Place::Made { .. }) => {
+        Place::Made { .. } => {
             made = question
                 .subject()
                 .and_then(|name| item.made(name))
@@ -316,11 +325,9 @@ pub fn item_part_digest(
                 made: Some(made.made.clone()),
                 island: made.island,
                 proof: false,
-                group: None,
-                plain: Some(Plain::made(&made)),
+                parts: Holding::Whole(Plain::made(&made)),
             }
         }
-        _ => unreachable!("a name's place is its item's"),
     };
     let Asked {
         name,
@@ -328,14 +335,13 @@ pub fn item_part_digest(
         made: made_as,
         island,
         proof,
-        group,
-        plain,
+        parts,
     } = asked;
 
     // What the name is declared as: a definition what it was written as, and a made name what it is made as. A former's entry is a part of its own.
     let kind = (name, held.cloned(), made_as, island);
-    let signature = || match (plain, group) {
-        (Some(definition), _) => {
+    let signature = || match parts {
+        Holding::Whole(definition) => {
             let type_ = sharing.share(definition.type_);
 
             sealed(curios_archive::to_bytes(&(
@@ -344,7 +350,7 @@ pub fn item_part_digest(
                 type_,
             )))
         }
-        (None, Some(rec)) => {
+        Holding::Group(rec) => {
             let members = rec
                 .group()
                 .iter()
@@ -364,7 +370,6 @@ pub fn item_part_digest(
                 members,
             )))
         }
-        (None, None) => unreachable!("a name is a definition's or a member's"),
     };
     let entry = item.nominal(&name);
 
@@ -373,9 +378,10 @@ pub fn item_part_digest(
         Question::Signature(_) => signature().map(Some),
         Question::Body(_) => {
             // A proof unfolds to nothing, and a group's member to its group, which its signature holds.
-            let body = plain
-                .filter(|_| !proof)
-                .map(|definition| sharing.share(definition.body));
+            let body = match parts {
+                Holding::Whole(definition) if !proof => Some(sharing.share(definition.body)),
+                Holding::Whole(_) | Holding::Group(_) => None,
+            };
             let part = (signature()?, totality, proof, body);
 
             sealed(curios_archive::to_bytes(&part)).map(Some)
@@ -388,9 +394,10 @@ pub fn item_part_digest(
         Question::Obtains(_) => sealed(curios_archive::to_bytes(&classified.obtains)).map(Some),
         Question::Sort(_) => {
             // A group's member files none.
-            let sort = plain
-                .and_then(|definition| definition.sort)
-                .map(|sort| sharing.share(sort));
+            let sort = match parts {
+                Holding::Whole(definition) => definition.sort.map(|sort| sharing.share(sort)),
+                Holding::Group(_) => None,
+            };
 
             sealed(curios_archive::to_bytes(&sort)).map(Some)
         }

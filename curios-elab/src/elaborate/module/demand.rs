@@ -26,7 +26,7 @@ use {
         items_of, lowered_digest, part_digest, structs_alike,
     },
     curios_common::{Candidates, Facet, recurse},
-    curios_core::{Declarations, Definitions, Global, Item, Nominal, Place, Places, Trace},
+    curios_core::{Declarations, Definitions, Global, Item, Nominal, Places, Trace},
     std::{
         cell::RefCell,
         collections::{BTreeMap, BTreeSet, HashMap},
@@ -1284,7 +1284,7 @@ impl<'a> Demand<'a> {
                     ),
                     false => {
                         let item = context.carrying(self.survivors.item(subject)?.clone());
-                        let place = place_in(&item, subject)?;
+                        let place = item.placed_alone(subject)?;
                         item_part_digest(&item, place, &context.classified(subject), question)
                     }
                 }
@@ -1474,24 +1474,4 @@ impl<'a> Demand<'a> {
             }
         }
     }
-}
-
-/// Where `item` holds `name`, as a module holding it alone would place it: among its definitions, or as a name its entries make.
-fn place_in(item: &Item, name: &Global) -> Option<Place> {
-    let own = match item {
-        Item::Let(definition) => (definition.name == *name).then_some(Place::Let(0)),
-        Item::Rec(rec) => rec
-            .exports()
-            .iter()
-            .position(|definition| definition.name == *name)
-            .and_then(|member| u32::try_from(member).ok())
-            .map(|member| Place::Member { item: 0, member }),
-        Item::Nominal(_) => None,
-    };
-
-    own.or_else(|| {
-        item.declared_names()
-            .contains(name)
-            .then_some(Place::Made { item: 0 })
-    })
 }

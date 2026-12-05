@@ -147,17 +147,26 @@ impl Schemes {
             (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
         for name in items.iter().flat_map(|item| definitions.reaches(item)) {
             if let Some(place) = places.place(&name) {
-                let item = &definitions.items[place.item()];
-                let count = match (place, item) {
-                    (Place::Made { .. }, _) => {
-                        places.made(&name, item).universe_context.parameter_count
+                let count = match place {
+                    Place::Made { .. } => {
+                        places
+                            .made(&name, &definitions.items[place.item()])
+                            .universe_context
+                            .parameter_count
                     }
-                    (Place::Let(_), Item::Let(definition)) => {
-                        definition.universe_context.parameter_count
+                    Place::Let(at) => {
+                        definitions
+                            .items
+                            .definition(at)
+                            .universe_context
+                            .parameter_count
                     }
-                    (_, Item::Rec(rec)) => rec.universe_context().parameter_count,
-                    (Place::Member { .. }, Item::Let(_)) | (_, Item::Nominal(_)) => {
-                        unreachable!("a definition's place is a definition's item's")
+                    Place::Member { group, .. } => {
+                        definitions
+                            .items
+                            .group(group)
+                            .universe_context()
+                            .parameter_count
                     }
                 };
                 lets.insert(name, count);

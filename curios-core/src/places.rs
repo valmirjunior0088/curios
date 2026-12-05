@@ -4,6 +4,8 @@
 //!
 //! **Looked up, never walked.** The table is a hash's, and nothing reads its order. It is persistent, so the places of a version of a module are its module's with the names of what the version changed placed again ([`Places::place_item`], [`Places::forget`]). Beside it the module's witnesses are kept in the order of their names, which state a witness's concept and key first, so the ones at one key are neighbours and are read with no other ([`Places::witnesses_at`]).
 //!
+//! **A place states its item's kind.** A place is made here alone, of what the item at it declares, so a definition's names the item as a definition ([`LetAt`]) and a member's as a group ([`GroupAt`]): whoever holds one reads the definition or the group and asks nothing of the item ([`Items::definition`], [`Items::group`]).
+//!
 //! **One place for a name.** A finished module declares each name once: lowering refuses a second declaration and the certifier a module that carries one. A table made of a module that did would hold the later declaration and say nothing of the earlier, to every reader alike, so such a module is its builder's fault and has no places — asserted, where a walk reports.
 
 #[cfg(test)]
@@ -18,12 +20,39 @@ use {
     std::{cell::OnceCell, collections::HashMap, rc::Rc},
 };
 
+/// An item's place among a module's items ([`crate::Items::places`]), as a place keeps it.
+fn counted(item: u64) -> usize {
+    usize::try_from(item).expect("a place is counted in a usize")
+}
+
+/// Where a module holds an item that is a definition: made of what the item declares, and read as the definition it is ([`Items::definition`], [`Item::definition_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LetAt(u64);
+
+impl LetAt {
+    /// The definition's item, as its place among the module's items.
+    pub fn item(self) -> usize {
+        counted(self.0)
+    }
+}
+
+/// Where a module holds an item that is a group: made of what the item declares, and read as the group it is ([`Items::group`], [`Item::group_at`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GroupAt(u64);
+
+impl GroupAt {
+    /// The group's item, as its place among the module's items.
+    pub fn item(self) -> usize {
+        counted(self.0)
+    }
+}
+
 /// Where a module holds one name: an item that is a definition, or a member of an item that is a group, each by the item's place ([`crate::Items::places`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
-    Let(u64),
+    Let(LetAt),
     Member {
-        item: u64,
+        group: GroupAt,
         member: u32,
     },
     /// A name the item makes of an entry it holds: a former of its declaration, or a constructor of a family it declares, made where it is read ([`Places::made`]).
@@ -36,9 +65,22 @@ impl Place {
     /// The item that declares the name, as its place among the module's items.
     pub fn item(&self) -> usize {
         match self {
-            Place::Let(item) | Place::Member { item, .. } | Place::Made { item } => {
-                usize::try_from(*item).expect("a place is counted in a usize")
-            }
+            Place::Let(at) => at.item(),
+            Place::Member { group, .. } => group.item(),
+            Place::Made { item } => counted(*item),
+        }
+    }
+
+    /// Where a module holding one item alone holds its definition.
+    pub(crate) fn alone() -> Self {
+        Place::Let(LetAt(0))
+    }
+
+    /// Where a module holding one item alone holds the member at `member` of the group it is.
+    pub(crate) fn member_alone(member: u32) -> Self {
+        Place::Member {
+            group: GroupAt(0),
+            member,
         }
     }
 }
@@ -58,7 +100,7 @@ pub struct Places {
     /// The names the module declares as witnesses, in their order.
     witnesses: Sorted<Global, ()>,
     /// The item each of the module's groups is, made the first time a report asks which names a group's members go by.
-    groups: OnceCell<HashMap<Keyed<RecGroup>, usize>>,
+    groups: OnceCell<HashMap<Keyed<RecGroup>, GroupAt>>,
 }
 
 impl Places {
@@ -96,13 +138,13 @@ impl Places {
                     }
                 }
                 (_, false) => Held {
-                    place: Place::Let(item),
+                    place: Place::Let(LetAt(item)),
                     member: None,
                     made: None,
                 },
                 (_, true) => Held {
                     place: Place::Member {
-                        item,
+                        group: GroupAt(item),
                         member: u32::try_from(member)
                             .expect("a group's members are counted in a u32"),
                     },
@@ -185,15 +227,16 @@ impl Places {
     }
 
     /// The item of `module` that is `group`, where it holds it.
-    pub fn group(&self, definitions: &Definitions, group: &RecGroup) -> Option<usize> {
+    pub fn group(&self, definitions: &Definitions, group: &RecGroup) -> Option<GroupAt> {
         let groups = self.groups.get_or_init(|| {
             definitions
                 .items
                 .places()
                 .filter(|place| definitions.items.is_group(*place))
-                .filter_map(|place| match &definitions.items[place] {
-                    Item::Rec(rec) => Some((Keyed::new(rec.group().clone()), place)),
-                    Item::Let(_) | Item::Nominal(_) => None,
+                .map(|place| {
+                    let at = GroupAt(u64::try_from(place).expect("a place is counted in a u64"));
+
+                    (Keyed::new(definitions.items.group(at).group().clone()), at)
                 })
                 .collect()
         });

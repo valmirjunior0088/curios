@@ -13,7 +13,10 @@
 //! **A version holds items by place.** A unit compiled over a baseline holds the baseline's items and replaces the ones it made: a version shares every item it did not change with the module it was made from, each at the place it had, and holds an item new to it at a place between two others ([`Items::version`]). A module made whole or restored places its items at their indices; a version made of one spaces them apart first, once, and every version made of a version keeps its places. So a reader goes by the places a module gives ([`Items::places`]), never by counting.
 
 use {
-    crate::{ArchivedItemRun, Declared, Definitions, Global, Item, ItemRun, Place},
+    crate::{
+        ArchivedItemRun, Declared, Definition, Definitions, Global, GroupAt, Item, ItemRun, LetAt,
+        Place, RecItem,
+    },
     curios_archive::{Bytes, Pooled, Proxy, Via},
     curios_common::{Blob, Ordered},
     std::{
@@ -97,6 +100,19 @@ impl Outlines {
     fn group(&self, index: usize) -> bool {
         self.groups[index]
     }
+
+    /// Whether `item` is the kind of item the outline at `index` states: a group where it states one, and otherwise a definition where the first name it gives the item is no made one, and a declaration where it is. A place is made of the outline ([`crate::Places`]), so an item it agrees with is read at its place with nothing asked of its kind.
+    fn states(&self, index: usize, item: &Item) -> bool {
+        let made = self.declared[self.run(index)]
+            .first()
+            .is_some_and(|declared| declared.is_made());
+
+        match item {
+            Item::Rec(_) => self.group(index),
+            Item::Let(_) => !self.group(index) && !made,
+            Item::Nominal(_) => !self.group(index) && made,
+        }
+    }
 }
 
 /// The first name `item` declares.
@@ -136,6 +152,12 @@ impl Stored {
                 None => curios_archive::from_bytes::<Item>(part.bytes.as_slice()),
                 Some(member) => self.member(&part.bytes, member.index),
             }
+            .and_then(|item| match self.outlines.states(index, &item) {
+                true => Ok(item),
+                false => Err(format!(
+                    "the item at {index} is another kind than its outline states"
+                )),
+            })
             .unwrap_or_else(|error| panic!("a stored item failed to restore: {error}"))
         })
     }
@@ -596,6 +618,16 @@ impl Items {
         };
 
         declared
+    }
+
+    /// The definition the item at `at` is.
+    pub fn definition(&self, at: LetAt) -> &Definition {
+        self[at.item()].definition_at(at)
+    }
+
+    /// The group the item at `at` is.
+    pub fn group(&self, at: GroupAt) -> &RecItem {
+        self[at.item()].group_at(at)
     }
 
     /// Whether the item at `place` is a group, with nothing restored.

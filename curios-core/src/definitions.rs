@@ -9,10 +9,10 @@
 use {
     super::{
         Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Free, Func, FuncType, Global,
-        InductDecl, InductParam, Items, Level, Lexicon, Marks, Members, Mentions, Obtains, Place,
-        Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing, Sort,
-        StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext, UniverseError,
-        UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
+        GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members, Mentions,
+        Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing,
+        Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext,
+        UniverseError, UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -740,6 +740,11 @@ impl Declared {
             self,
             Declared::Inductive | Declared::Struct | Declared::Concept
         )
+    }
+
+    /// Whether the name is one its item makes of an entry it holds, a former or a constructor, and holds no definition under.
+    pub fn is_made(self) -> bool {
+        self.is_former() || self == Declared::Constructor
     }
 }
 
@@ -1486,6 +1491,44 @@ impl Item {
             }),
             Item::Nominal(nominals) => Item::Nominal(nominals.shared(sharing)),
         }
+    }
+
+    /// The definition this item is, read at the place that states it is one. A place is made of what the item at it declares ([`Places`]), so an item read at another's place is its reader's fault.
+    pub fn definition_at(&self, _: LetAt) -> &Definition {
+        match self {
+            Item::Let(definition) => definition,
+            Item::Rec(_) | Item::Nominal(_) => {
+                panic!("a definition's place is read at another item")
+            }
+        }
+    }
+
+    /// The group this item is, read at the place that states it is one, as [`Item::definition_at`] reads a definition.
+    pub fn group_at(&self, _: GroupAt) -> &RecItem {
+        match self {
+            Item::Rec(rec) => rec,
+            Item::Let(_) | Item::Nominal(_) => panic!("a group's place is read at another item"),
+        }
+    }
+
+    /// Where a module holding this item alone holds `name`: among its definitions, or as a name its entries make. What is asked of an item in hand, before any module places it.
+    pub fn placed_alone(&self, name: &Global) -> Option<Place> {
+        let own = match self {
+            Item::Let(definition) => (definition.name == *name).then(Place::alone),
+            Item::Rec(rec) => rec
+                .definitions
+                .iter()
+                .position(|definition| definition.name == *name)
+                .and_then(|member| u32::try_from(member).ok())
+                .map(Place::member_alone),
+            Item::Nominal(_) => None,
+        };
+
+        own.or_else(|| {
+            self.declared_names()
+                .contains(name)
+                .then_some(Place::Made { item: 0 })
+        })
     }
 
     /// How a diagnostic names this item.
