@@ -14,7 +14,7 @@ use {
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
     curios_common::SyntaxRegistry,
     curios_num::{Binary, Floating, Integer, Rounding},
-    std::{collections::BTreeSet, ptr},
+    std::ptr,
 };
 
 /// The core type a host-boundary [`WireType`] denotes — the one reading of the signature shared by elaboration (operand checks, result records) and erasure, so the two cannot disagree about what crosses the wire.
@@ -845,7 +845,7 @@ impl Intrinsic {
         operands
     }
 
-    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach`, `any_metavar`, and `collect_construction_names` all read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
+    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach`, `any_metavar` and `any_term` all read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
     fn for_each_operand<'a>(&'a self, visit: &mut impl FnMut(&'a Term)) {
         self.for_each_role(visit, |visit, proof| visit(proof));
     }
@@ -1213,11 +1213,6 @@ impl Intrinsic {
         let mut found = false;
         self.for_each_operand(&mut |term| found = found || pred(term));
         found
-    }
-
-    // Recurse into every operand `Term` so a construction nested inside an intrinsic (e.g. `List(Str)`'s element type) still contributes its head name. Intrinsics own no head names of their own.
-    pub(crate) fn collect_construction_names(&self, names: &mut BTreeSet<Global>) {
-        self.for_each_operand(&mut |term| term.collect_construction_names(names));
     }
 
     pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Intrinsic

@@ -4,8 +4,7 @@
 
 use {
     super::{
-        Gone, LoweredItem, PublicInterface, Records, Table, kept, named, unused_declaration,
-        unused_module,
+        Gone, LoweredItem, PublicInterface, Records, Table, kept, unused_declaration, unused_module,
     },
     curios_common::{Mount, Persistent, Qualifier, Sorted, Span},
     std::{
@@ -135,10 +134,8 @@ fn open_modules(public: &Table<PublicInterface>, own: &[Mount]) -> BTreeSet<Qual
 /// The names `entry`'s terms name.
 pub fn entry_names(entry: Option<&curios_core::Entrypoint>) -> BTreeSet<curios_core::Global> {
     entry
-        .into_iter()
-        .flat_map(|entry| std::iter::once(&entry.body).chain(entry.type_.as_ref()))
-        .flat_map(named)
-        .collect()
+        .map(curios_core::Entrypoint::reaches)
+        .unwrap_or_default()
 }
 
 /// The module a definition's name is declared in.

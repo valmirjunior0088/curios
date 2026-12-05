@@ -2,16 +2,11 @@
 
 use {
     crate::{
-        Bound, Field, Free, Global, Label, Mentions, MetavarId, One, Proj, Scope, Subterm, Term,
-        Var, Visit, capture_placed,
+        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Subterm, Term, Var,
+        Visit, capture_placed,
     },
     curios_common::Plicity,
-    std::{
-        collections::{BTreeSet, HashMap},
-        fmt,
-        hash::Hash,
-        iter,
-    },
+    std::{collections::HashMap, fmt, hash::Hash, iter},
 };
 
 /// A dependent context: a chain of entries, each a type under a mark, where each `Cons` tail is a one-binder [`Scope`], so every later entry — and the final `Done` payload — may mention the binders before it. Function types, function literals, and tuple types all reuse it and differ only in the payload: a `Term` (the return type or body) for Π/λ, `()` for Σ, where the fields themselves are the point.
@@ -768,17 +763,6 @@ impl Telescope<Term> {
             Telescope::Done(body) => pred(body),
         }
     }
-
-    /// Walk a function/Π telescope (`Func`/`FuncType`): the parameter types and the trailing body/return type. Concrete in `Term` — no collector trait needed. See `Subterm::collect_construction_names`.
-    pub fn collect_construction_names(&self, names: &mut BTreeSet<Global>) {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => {
-                ty.collect_construction_names(names);
-                rest.body().collect_construction_names(names);
-            }
-            Telescope::Done(body) => body.collect_construction_names(names),
-        }
-    }
 }
 
 impl Telescope<Vec<Term>> {
@@ -823,14 +807,6 @@ impl Telescope<()> {
             Telescope::Cons(_, ty, rest, ..) => pred(ty) || rest.body().any_term(pred),
             // The trailing body is `()`, which holds no terms.
             Telescope::Done(_) => false,
-        }
-    }
-
-    /// Walk a Σ telescope (`TupleType`): only the field types — its `Done` body is `()`, which contributes no names.
-    pub fn collect_construction_names(&self, names: &mut BTreeSet<Global>) {
-        if let Telescope::Cons(_, ty, rest, ..) = self {
-            ty.collect_construction_names(names);
-            rest.body().collect_construction_names(names);
         }
     }
 }

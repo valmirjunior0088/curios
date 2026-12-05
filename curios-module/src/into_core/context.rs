@@ -1,7 +1,7 @@
 use {
     super::{
         Consulted, Found, Held, Lookup, PublicInterface, Reach, Reached, Scoped, Shared, carriers,
-        named, out_of_reach, unresolved,
+        out_of_reach, unresolved,
     },
     crate::{Error, OrderedMap},
     curios_common::{Entropy, Mount, Qualifier, Span, SyntaxRegistry, nearest},
@@ -359,7 +359,7 @@ impl FlatItem {
             .iter()
             .map(|let_| (&let_.type_, &let_.body))
             .chain(formers.iter().map(|former| (&former.type_, &former.body)))
-            .flat_map(|(type_, body)| named(type_).chain(named(body)))
+            .flat_map(|(type_, body)| type_.reaches().into_iter().chain(body.reaches()))
             .collect()
     }
 

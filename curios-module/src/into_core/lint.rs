@@ -5,7 +5,7 @@
 //! A private module none of whose declarations is reachable is reported once, at the `mod`, and its members are not: the fix is one deletion, and one line says so.
 
 use {
-    super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, named, owner_of},
+    super::{FlatItem, LoweredItem, ModuleInfo, PublicInterface, Scoped, owner_of},
     curios_common::{Mount, Qualifier, Span},
     std::collections::{BTreeSet, HashMap, HashSet},
 };
@@ -65,8 +65,7 @@ pub fn unused_declarations(declarations: &Declarations<'_>) -> Vec<curios_core::
         }
     }
     if let Some(entry) = entry {
-        let terms = std::iter::once(&entry.body).chain(entry.type_.as_ref());
-        for global in terms.flat_map(named) {
+        for global in entry.reaches() {
             root(&global, &mut pending);
         }
     }
