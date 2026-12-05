@@ -48,7 +48,7 @@ fn keyed(document: &Path, text: &str, count: u32) -> Overlay {
 
 /// What the check of the second keystroke a session makes over `root` spends, after it opened `root` and checked one keystroke: the budget each checker's judgments consumed, and the terms each declaration's judgment looked at, by its span and group.
 ///
-/// The spans that lower, revise the order of and place the unit look at a carried declaration's source extents, which a unit compiled whole keeps on its terms and one restored from the cabinet does not, so they are no figure of a judgment (compilation's findings).
+/// The spans that lower, revise the order of and place the unit look at a carried declaration's source extents, which a unit compiled whole keeps on its terms and one restored from the cabinet does not, so they are no figure of a judgment.
 ///
 /// On a thread of its own, as each of a sitting's sessions is a process of its own: what a thread memoizes of the prelude, which the first session on it fills, is no part of a keystroke.
 fn second_keystroke(root: &Path) -> (BTreeMap<String, u64>, BTreeMap<String, u64>) {
