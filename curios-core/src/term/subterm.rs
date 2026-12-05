@@ -267,13 +267,7 @@ impl Subterm {
                     .any(|binding| pred(binding.type_()) || pred(binding.value()))
                     || pred(tail.body())
             }
-            Subterm::Rec(block) => {
-                let (group, tail) = (block.group(), block.tail());
-                group
-                    .iter()
-                    .any(|member| pred(member.type_.body()) || pred(member.body.body()))
-                    || pred(tail.body())
-            }
+            Subterm::Rec(block) => block.group().any_term(pred) || pred(block.tail().body()),
         }
     }
 
@@ -700,6 +694,10 @@ impl Bound for Subterm {
                 })
             }
         }
+    }
+
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        self.any_child_term(pred)
     }
 
     fn reach(&self) -> usize {

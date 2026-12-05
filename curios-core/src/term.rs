@@ -2105,6 +2105,10 @@ impl Bound for Term {
         visit.term(self)
     }
 
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        pred(self)
+    }
+
     fn reach(&self) -> usize {
         self.scalars().reach
     }

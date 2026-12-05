@@ -264,6 +264,9 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
         }))
     }
 
+    /// Whether any term this value holds satisfies `pred`, short-circuiting on the first hit: the one read-only walk over a value's terms, each handed to `pred` whole, so a caller recurses or memoizes inside it as a term's own accessors do. A scope's body is handed over closed, its binders' occurrences bound indices there.
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool;
+
     /// What this value mentions, the declarations it references and the free variables it holds: the union of its terms' memoized sets ([`Term::mentions`]), so a value is read in the size of those sets and never by a walk of its tree, which a value whose terms share their nodes holds once for every path.
     fn mentions(&self) -> Mentions;
 }
@@ -272,6 +275,10 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
 impl Bound for Vec<Term> {
     fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         self.iter().map(|target| target.traverse(visit)).collect()
+    }
+
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        self.iter().any(pred)
     }
 
     fn reach(&self) -> usize {
@@ -297,6 +304,10 @@ impl Bound for Vec<Term> {
 
 impl Bound for () {
     fn traverse<V: Visitor>(&self, _: &mut V) -> Self {}
+
+    fn any_term<P: FnMut(&Term) -> bool>(&self, _: &mut P) -> bool {
+        false
+    }
 
     fn reach(&self) -> usize {
         0
@@ -823,6 +834,10 @@ impl<A: Arity + fmt::Debug, B: Bound> fmt::Debug for Scope<A, B> {
 impl<A: Arity + Eq + Hash + fmt::Debug, B: Bound> Bound for Scope<A, B> {
     fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         visit.scope(self)
+    }
+
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        self.body.any_term(pred)
     }
 
     fn reach(&self) -> usize {

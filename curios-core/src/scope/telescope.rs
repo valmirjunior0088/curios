@@ -745,69 +745,10 @@ impl<B: Bound> Advance for Lockstep<'_, B> {
     }
 }
 
-impl Telescope<Term> {
-    /// Whether any metavariable in a function/Π telescope (`Func`/`FuncType`) — the parameter types and the trailing body/return type — satisfies `pred`, short-circuiting on the first hit.
+impl<B: Bound> Telescope<B> {
+    /// Whether any metavariable in this telescope — its entries' types and whatever its terminal holds ([`Bound::any_term`]) — satisfies `pred`, short-circuiting on the first hit.
     pub fn any_metavar<F: FnMut(MetavarId) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => {
-                ty.any_metavar(pred) || rest.body().any_metavar(pred)
-            }
-            Telescope::Done(body) => body.any_metavar(pred),
-        }
-    }
-
-    /// Whether any `Term` in a function/Π telescope (`Func`/`FuncType`) — the parameter types and the trailing body/return type — satisfies `pred`, short-circuiting on the first hit. The telescope leg of `Subterm::any_child_term`: `pred` carries the per-node memoized recursion, so this visits each `Term` exactly once.
-    pub(crate) fn any_term<F: FnMut(&Term) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => pred(ty) || rest.body().any_term(pred),
-            Telescope::Done(body) => pred(body),
-        }
-    }
-}
-
-impl Telescope<Vec<Term>> {
-    /// Whether any metavariable in a constructor signature — the payload domains, or one of the index targets it terminates in — satisfies `pred`, short-circuiting on the first hit.
-    pub fn any_metavar<F: FnMut(MetavarId) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => {
-                ty.any_metavar(pred) || rest.body().any_metavar(pred)
-            }
-            Telescope::Done(targets) => targets.iter().any(|target| target.any_metavar(pred)),
-        }
-    }
-}
-
-impl Telescope<Telescope<()>> {
-    /// Whether any metavariable in a nested arity telescope — a declaration's parameter domains and, at its terminal, its index or field domains — satisfies `pred`, short-circuiting on the first hit.
-    pub fn any_metavar<F: FnMut(MetavarId) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => {
-                ty.any_metavar(pred) || rest.body().any_metavar(pred)
-            }
-            Telescope::Done(inner) => inner.any_metavar(pred),
-        }
-    }
-}
-
-impl Telescope<()> {
-    /// Whether any metavariable in a Σ telescope (`TupleType`) — only the field types; its `Done` body is `()` — satisfies `pred`, short-circuiting on the first hit.
-    pub fn any_metavar<F: FnMut(MetavarId) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => {
-                ty.any_metavar(pred) || rest.body().any_metavar(pred)
-            }
-            // The trailing body is `()`, which holds no metavariables.
-            Telescope::Done(_) => false,
-        }
-    }
-
-    /// Whether any `Term` in a Σ telescope (`TupleType`) — only the field types; its `Done` body is `()` — satisfies `pred`, short-circuiting on the first hit. See the `Telescope<Term>` counterpart above.
-    pub(crate) fn any_term<F: FnMut(&Term) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Telescope::Cons(_, ty, rest, ..) => pred(ty) || rest.body().any_term(pred),
-            // The trailing body is `()`, which holds no terms.
-            Telescope::Done(_) => false,
-        }
+        self.any_term(&mut |term| term.any_metavar(pred))
     }
 }
 
@@ -871,6 +812,22 @@ impl<B: Bound> Hash for Telescope<B> {
 ///
 /// A telescope's length is its written arity, and "written depth is a bound the default stack tolerates" is an assumption this crate does not make for `Let`/`Rec` spines either — `Visit::enter_scope`/`Visit::leave_scope` exist for exactly this shape. Recursion here would be invisible in authored signatures and unbounded in generated ones.
 impl<B: Bound> Bound for Telescope<B> {
+    /// Each entry's type, then what the terminal holds: a loop down the chain rather than a native frame per link.
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        let mut current = self;
+        loop {
+            match current {
+                Telescope::Cons(_, ty, rest, ..) => {
+                    if pred(ty) {
+                        return true;
+                    }
+                    current = rest.body();
+                }
+                Telescope::Done(body) => return body.any_term(pred),
+            }
+        }
+    }
+
     fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         // Each entry type is visited under the binders declared *before* it, so a link's own binders are entered after its type and retracted in the reverse order on the way back up — which is the bracket [`Visitor::scope`] keeps, without its native frame.
         let mut entries = Vec::new();

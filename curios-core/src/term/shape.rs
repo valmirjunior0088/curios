@@ -1175,6 +1175,11 @@ impl RecGroup {
 
 // A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
 impl Bound for RecGroup {
+    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+        self.iter()
+            .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
+    }
+
     fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         // No universe scope is entered: a member's level and quality parameters are the enclosing declaration's, so a walk that substitutes the declaration's parameters substitutes a member's with them. Entering one here would shadow exactly what every positional reader of a member reads.
         Self::from_scopes(
