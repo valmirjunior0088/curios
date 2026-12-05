@@ -62,15 +62,13 @@ impl Subterm {
         rec.as_proj().map(|index| (rec.group(), index))
     }
 
-    /// The step a call's path takes from this term toward its root, and the head it reaches: an application, whose arguments the step applies, or an elaborated projection's slot. `None` at the root; a written projection names no slot yet, and is a root.
+    /// The step a call's path takes from this term toward its root, and the head it reaches: an application, whose arguments the step applies, or a projection's slot. `None` at the root.
     ///
     /// **The one statement of what a call is.** A member whose result is a function, applied past its own parameters, is `f(a)(b)` — the call `f(a)` applied to what is left — and a member whose result is a record is called through a field, `w(a).0(l)`, the way a recursive witness's method is. Read one level deep, at an application's immediate head, either is a neutral no demand unfolds and no blocker is read off, and a projection read as no part of the call demands its head and unfolds the call restuck. So every reader of a call follows these steps: the member it is of ([`called_member`](Self::called_member)), its arguments ([`call_arguments`](Self::call_arguments)), its root ([`Term::call_root`]), and totality's `call_path`, which collects them. A call whose root is a definition's name is the other folded call, which each checker's reduction keeps where what it unfolds to is a stuck `match` (`documentation/design/soundness/conversion-recurrence.md`), and is read by the same steps.
     pub fn inward(&self) -> Option<(Inward<'_>, &Term)> {
         match self {
             Subterm::Apply(apply) => Some((Inward::Applied(apply), &apply.head)),
-            Subterm::Proj(Proj { head, field }) => {
-                field.slot().map(|slot| (Inward::Field(slot), head))
-            }
+            Subterm::Proj(Proj { head, field }) => Some((Inward::Field(field.slot()), head)),
             _ => None,
         }
     }
@@ -201,6 +199,10 @@ impl Subterm {
         match self {
             Subterm::Sort(_) | Subterm::Var(_) | Subterm::Instance(_) => {}
             Subterm::Transient(transient) => {
+                // A literal as written builds its structure as the value it elaborates to does.
+                if let Transient::Struct(literal) = transient {
+                    names.insert(literal.name);
+                }
                 transient
                     .subterms()
                     .for_each(|child| child.collect_construction_names(names));
@@ -729,9 +731,8 @@ impl Bound for Subterm {
             Subterm::TupleType(TupleType { telescope }) => Subterm::TupleType(TupleType {
                 telescope: telescope.traverse(visit),
             }),
-            Subterm::Tuple(Tuple { fields, names }) => Subterm::Tuple(Tuple {
+            Subterm::Tuple(Tuple { fields }) => Subterm::Tuple(Tuple {
                 fields: fields.iter().map(|f| visit.visit_subterm(f)).collect(),
-                names: names.clone(),
             }),
             Subterm::Proj(Proj { head, field }) => Subterm::Proj(Proj {
                 head: visit.visit_subterm(head),
@@ -775,13 +776,11 @@ impl Bound for Subterm {
                 universes,
                 params,
                 fields,
-                entries,
             }) => Subterm::Struct(Struct {
                 name: *name,
                 universes: visit.visit_universes(universes),
                 params: params.iter().map(|p| visit.visit_subterm(p)).collect(),
                 fields: fields.iter().map(|f| visit.visit_subterm(f)).collect(),
-                entries: entries.clone(),
             }),
             Subterm::Match(Match { head, goal, cases }) => Subterm::Match(Match {
                 head: visit.visit_subterm(head),

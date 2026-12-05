@@ -103,7 +103,6 @@ fn resolves_a_metavariable_nested_in_a_structure() {
     // A tuple `{ ?0 }` zonks to `{ Nat }`.
     let term = Subterm::Tuple(Tuple {
         fields: vec![Term::hole(0)],
-        names: vec![],
     })
     .into();
 
@@ -111,7 +110,6 @@ fn resolves_a_metavariable_nested_in_a_structure() {
 
     let expected = Subterm::Tuple(Tuple {
         fields: vec![nat()],
-        names: vec![],
     })
     .into();
 

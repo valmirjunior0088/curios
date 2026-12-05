@@ -13,7 +13,8 @@ use {
         zonk_solved_term_metas,
     },
     crate::{
-        at_one_instance, declared_quality, is_call, is_prop_to, key_spelling, sort_of, sort_of_in,
+        TupleLiteral, at_one_instance, declared_quality, is_call, is_prop_to, key_spelling,
+        sort_of, sort_of_in, tuple_literal,
     },
     curios_analysis::{
         Invert, LocalHead, RESOLVED_SPELLING_LAYERS, another_case, known_inhabited,
@@ -22,7 +23,7 @@ use {
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
         Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
-        Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
+        Subterm, Telescope, Term, Transient, Universes, Visit,
     },
     std::{
         cell::RefCell,
@@ -231,7 +232,7 @@ pub fn check_is_sort(context: &mut Context, term: &Term) -> Result<(Term, Sort),
             elaborate(context, term, Mode::Check(Expectation::own(sort)))?
         }
         // `()` is checked against a type, so the tuple rule refuses it and says how the unit type is written.
-        Subterm::Tuple(Tuple { fields, .. }) if fields.is_empty() => elaborate(
+        _ if tuple_literal(term).is_some_and(|literal| literal.fields.is_empty()) => elaborate(
             context,
             term,
             Mode::Check(Expectation::own(Term::type_ground())),
@@ -374,7 +375,7 @@ pub fn blocked_on_metavar(
     expected_ground: bool,
 ) -> Result<bool, Error> {
     let is_lambda = matches!(&**arg, Subterm::Func(_));
-    let is_tuple = matches!(&**arg, Subterm::Tuple(_));
+    let is_tuple = tuple_literal(arg).is_some();
     // A numeral waits as they do, on its whole type and nothing else: it is realized at whatever that comes to.
     let is_numeral = matches!(&**arg, Subterm::Transient(Transient::NumLit(_)));
     // A `!` waits on its region's head alone, which names the monad it sequences in.
@@ -720,7 +721,13 @@ impl Context<'_> {
     /// The literal is checked at the product first, and each field that says what it is of itself is read in its turn ([`Context::structure`]), and only then is the product held to `id`: a product is a proposition where every field is one, which the fields alone say, so held to `id` unread it would be sized as a type's whatever it came to hold. Every other literal that waits on `id` is checked at the product by the wake, each filling what the other left open.
     ///
     /// A part is a type left to inference, at a sort of its own: a proposition's where `id`'s own sort is one, every field of a record of propositions being one, and its quality open otherwise. Its level is bounded by the field it is given and by the product it stands in, as a field's is where a product is synthesized from its fields.
-    fn shape(&mut self, id: MetavarId, tuple: &Tuple, choice: &ParkedChoice) -> Result<(), Error> {
+    fn shape(
+        &mut self,
+        id: MetavarId,
+        literal: TupleLiteral,
+        choice: &ParkedChoice,
+    ) -> Result<(), Error> {
+        let TupleLiteral { fields, names } = literal;
         // Out of the store while it is checked, so a wake its own fields set off cannot run it a second time.
         if self.take_checking(choice.placeholder).is_none() {
             return Ok(());
@@ -735,20 +742,20 @@ impl Context<'_> {
                 Subterm::Sort(Sort { quality, .. }) => Some(context.universes().quality(*quality)),
                 _ => None,
             };
-            let mut fields = Vec::with_capacity(tuple.fields.len());
-            let mut parts = Vec::with_capacity(tuple.fields.len());
-            for position in 0..tuple.fields.len() {
+            let mut typed = Vec::with_capacity(fields.len());
+            let mut parts = Vec::with_capacity(fields.len());
+            for position in 0..fields.len() {
                 let part = match declared {
                     Some(Quality::Prop) => context.universes_mut().fresh_prop_sort(),
                     _ => context.universes_mut().fresh_sort(),
                 };
                 let (part, hole) = context.fresh_hole(part, choice.written.extent());
                 parts.push(part);
-                // `names` is empty for a positional literal, not a row of `None`s, so the label is read by position.
-                let name = tuple.names.get(position).and_then(|name| name.as_deref());
-                fields.push((context.fresh(name), hole));
+                // `names` is empty for a tuple written with no label, so the label is read by position.
+                let name = names.get(position).and_then(|name| name.as_deref());
+                typed.push((context.fresh(name), hole));
             }
-            let product = Term::tuple_type(fields);
+            let product = Term::tuple_type(typed);
             let checked = check(context, &choice.written, product.clone())?;
 
             Ok::<_, Error>((product, parts, checked, declared))

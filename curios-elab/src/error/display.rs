@@ -1002,6 +1002,24 @@ impl Displayed<'_> {
                     Code(head_type.spelled(spelling))
                 ));
             }
+            Error::NotASlotOf { named, head_type } => {
+                f.text("not a slot of its value");
+                match named {
+                    Some(structure) => {
+                        f.stating(format_args!(
+                            "a slot of `{}` is read off a value of {}",
+                            spelling.symbol(structure),
+                            Code(head_type.spelled(spelling))
+                        ));
+                    }
+                    None => {
+                        f.stating(format_args!(
+                            "a tuple's slot is read off a value of {}",
+                            Code(head_type.spelled(spelling))
+                        ));
+                    }
+                }
+            }
             Error::NotATupleType {
                 expected,
                 unit_for_a_type,

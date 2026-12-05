@@ -747,15 +747,11 @@ pub fn resolved_spelling(
 
 /// Projection: select a component out of a tuple, a struct, or a constructor's payload.
 ///
-/// A slot reads the literal of what it is a slot of: a tuple's slot a tuple literal's field or, through the flat runtime view `(tag, payload...)`, a constructor's payload, where slot `i + 1` is payload component `i`; and a structure's slot a field of that structure's literal, which has no tag to skip. A label that survived to here has no positional meaning yet and stays stuck, as a slot over anything else does: a slot past the literal, or a slot of one thing over a literal of another.
+/// A slot reads the literal of what it is a slot of: a tuple's slot a tuple literal's field or, through the flat runtime view `(tag, payload...)`, a constructor's payload, where slot `i + 1` is payload component `i`; and a structure's slot a field of that structure's literal, which has no tag to skip. A slot over anything else stays stuck: a slot past the literal, or a slot of one thing over a literal of another.
 ///
 /// The rule is stated here for the certifier and in `curios_core::project_literal` for the closed machine and the elaborator, so the two checkers read a slot by two statements of it, held together where both reduce one term (`curios-elab`'s `certifier_agreement_tests`).
 fn step_proj(certifier: &mut ByValue, proj: Proj) -> Result<Step, ReduceError> {
     let Proj { head, field } = proj;
-
-    if field.slot().is_none() {
-        return Ok(Step::Stop(Term::from(Subterm::Proj(Proj { head, field }))));
-    }
 
     // A projection demands the call it projects, and the demand is judged over the call's path ([`Subterm::called_member`]), not at the record the member answers: forced whole ([`force`]), it is kept where the path got anywhere and stays folded where it restuck. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`step_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again, as the elaborator's twin says.
     let head = certifier.whnf(head)?;
@@ -1330,7 +1326,7 @@ fn forced_group(certifier: &mut ByValue, folded: &Term) -> Result<Option<RecGrou
     let head = match &**folded {
         Subterm::Rec(rec) => return Ok(Some(rec.group().clone())),
         Subterm::Apply(Apply { head, .. }) => head,
-        Subterm::Proj(Proj { head, field }) if field.slot().is_some() => head,
+        Subterm::Proj(Proj { head, .. }) => head,
         _ => return Ok(None),
     };
     let head = certifier.whnf(head.clone())?;
@@ -1423,9 +1419,6 @@ fn unfold_rec_apply(certifier: &mut ByValue, apply: Apply) -> Result<Option<Term
 /// Unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
 fn unfold_rec_proj(certifier: &mut ByValue, proj: Proj) -> Result<Option<Term>, ReduceError> {
     let Proj { head, field } = proj;
-    if field.slot().is_none() {
-        return Ok(None);
-    }
     let head = certifier.whnf(head)?;
     let head = expose_rec_tail(certifier, head)?;
 

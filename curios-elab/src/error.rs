@@ -565,6 +565,7 @@ macro_rules! shown_terms {
                 $visit(reduced);
             }
             Self::NotATuple { head_type, .. }
+            | Self::NotASlotOf { head_type, .. }
             | Self::NotNatType { head_type }
             | Self::NotIntType { head_type }
             | Self::NotByteType { head_type }
@@ -797,6 +798,11 @@ pub enum Error {
         head_type: Box<Term>,
         /// The label read, where the projection named a field: a field read off a value that has none, which the report names as such rather than as a tuple's position.
         label: Option<String>,
+    },
+    /// A slot read off a value of what it is no slot of: a tuple's off a structure's value, or one structure's off another's. `named` is the structure the slot names, `None` for a tuple's.
+    NotASlotOf {
+        named: Option<Global>,
+        head_type: Box<Term>,
     },
     NotATupleType {
         expected: Box<Term>,
@@ -1378,6 +1384,7 @@ variants!(Error {
     NotAFunction,
     NotAFunctionType,
     NotATuple,
+    NotASlotOf,
     NotATupleType,
     TupleArityMismatch,
     TupleIndexOutOfBounds,
@@ -1724,6 +1731,14 @@ impl Error {
         Self::NotATuple {
             head_type: Box::new(head_type.into()),
             label: Some(label),
+        }
+    }
+
+    /// A slot of `named`, or a tuple's where it names none, read off a value of `head_type`, which is not what the slot is of.
+    pub fn not_a_slot_of<U: Into<Term>>(named: Option<Global>, head_type: U) -> Self {
+        Self::NotASlotOf {
+            named,
+            head_type: Box::new(head_type.into()),
         }
     }
 

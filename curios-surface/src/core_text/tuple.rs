@@ -10,7 +10,10 @@ use {
     },
     crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, sub},
     curios_common::Plicity,
-    curios_core::{Field, Proj, Subterm, Telescope, Term, Tuple, TupleType},
+    curios_core::{
+        Field, Proj, Subterm, Telescope, Term, Tuple, TupleType, WrittenField, WrittenProj,
+        WrittenTuple,
+    },
     std::iter,
 };
 
@@ -50,16 +53,30 @@ pub fn tuple_type_written<D: Rendered>(
     tree(crate::Subterm::TupleType(crate::TupleType { fields }))
 }
 
-/// A tuple: each field's value, under its label where it carries one; the printer writes a lone unlabelled one before a comma, which no parenthesized term ends with.
-pub fn tuple_written<D: Rendered>(
-    Tuple { fields, names }: Tuple,
+/// A tuple: each field's value; the printer writes a lone one before a comma, which no parenthesized term ends with.
+pub fn tuple_written<D: Rendered>(Tuple { fields }: Tuple, frame: Frame<'_, D>) -> crate::Term<D> {
+    labelled_tuple(fields, iter::repeat(None), frame)
+}
+
+/// A tuple as it was written: each field's value, under its label where it was written with one.
+pub fn written_tuple_written<D: Rendered>(
+    WrittenTuple { fields, names }: WrittenTuple,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
-    let mut names = names.into_iter().chain(iter::repeat(None));
+    labelled_tuple(fields, names, frame)
+}
+
+/// A tuple over `fields`, each under the label `names` gives it in turn where it gives one.
+fn labelled_tuple<D: Rendered>(
+    fields: Vec<Term>,
+    names: impl IntoIterator<Item = Option<String>>,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
     let fields = fields
         .into_iter()
-        .map(|field| TupleField {
-            label: names.next().flatten().map(crate::Label::from),
+        .zip(names)
+        .map(|(field, name)| TupleField {
+            label: name.map(crate::Label::from),
             func_params: None,
             value: sub(field, frame),
         })
@@ -68,7 +85,31 @@ pub fn tuple_written<D: Rendered>(
     tree(crate::Subterm::Tuple(crate::Tuple { fields }))
 }
 
-/// A projection: its head, then the field it reads, under the record and place it reads where a declaration resolved it or none did.
+/// A projection as it was written: by a label, or by a place no declaration resolved, which `field` states.
+pub fn written_projection_written<D: Rendered>(
+    WrittenProj { head, field }: WrittenProj,
+    frame: Frame<'_, D>,
+) -> crate::Term<D> {
+    let head = sub(head, frame);
+    match field {
+        WrittenField::Label(label) => tree(crate::Subterm::Proj(crate::Proj {
+            head,
+            field: crate::Field::Label(label.as_str().into()),
+        })),
+        WrittenField::Position(index) => frame.decorated(
+            vec![(
+                "field",
+                value(called(word("Position"), vec![numeral(index)])),
+            )],
+            tree(crate::Subterm::Proj(crate::Proj {
+                head,
+                field: crate::Field::Index(index),
+            })),
+        ),
+    }
+}
+
+/// A projection: its head, then the slot it reads, under the record it reads where it is a structure's.
 pub fn projection_written<D: Rendered>(
     Proj { head, field }: Proj,
     frame: Frame<'_, D>,
@@ -81,14 +122,6 @@ pub fn projection_written<D: Rendered>(
     };
     match field {
         Field::Tuple(index) => read(crate::Field::Index(index)),
-        Field::Label(label) => read(crate::Field::Label(label.as_str().into())),
-        Field::Position(index) => frame.decorated(
-            vec![(
-                "field",
-                value(called(word("Position"), vec![numeral(index)])),
-            )],
-            read(crate::Field::Index(index)),
-        ),
         Field::Struct(record, index) => frame.decorated(
             vec![(
                 "field",
@@ -132,13 +165,12 @@ pub fn tuple_type_read(
     })))
 }
 
-/// A tuple: each field's value, under the label it was written with where it carries one; a tuple with none carries no names.
+/// A tuple: each field's value, under the label it was written with where it carries one; a tuple with none is the tuple, and one with a label the tuple as it was written.
 pub fn tuple_read(
     crate::Tuple { fields }: &crate::Tuple<CoreText>,
     reader: &mut Reader<'_>,
 ) -> Result<Term, ReadError> {
-    let mut values = Vec::with_capacity(fields.len());
-    let mut names = Vec::with_capacity(fields.len());
+    let mut read = Vec::with_capacity(fields.len());
     for field in fields {
         if field.func_params.is_some() {
             return Err(ReadError::at(
@@ -146,17 +178,13 @@ pub fn tuple_read(
                 field.value.span(),
             ));
         }
-        values.push(core_read(&field.value, reader)?);
-        names.push(field.label.as_ref().map(|label| label.to_string()));
-    }
-    if names.iter().all(Option::is_none) {
-        names.clear();
+        read.push((
+            field.label.as_ref().map(|label| label.to_string()),
+            core_read(&field.value, reader)?,
+        ));
     }
 
-    Ok(Term::from(curios_core::Subterm::Tuple(Tuple {
-        fields: values,
-        names,
-    })))
+    Ok(Term::tuple_named(read))
 }
 
 /// A projection: a tuple's slot, `(h).0`, or a label no declaration resolved, `(h).label`; a structure's slot and a position no declaration resolved are stated by `field`.
@@ -168,7 +196,7 @@ pub fn projection_read(
     let head = core_read(head, reader)?;
     let field = match (fields.take("field"), field) {
         (None, crate::Field::Index(index)) => Field::Tuple(*index),
-        (None, crate::Field::Label(label)) => Field::Label(label.as_str().into()),
+        (None, crate::Field::Label(label)) => return Ok(Term::proj_label(head, label.as_str())),
         (Some(value), crate::Field::Index(index)) => {
             let slot = |held: &crate::Term<CoreText>| {
                 term_number(held)
@@ -178,7 +206,7 @@ pub fn projection_read(
             };
             match value_variant(value)? {
                 ("Position", held) => match held.as_slice() {
-                    [position] => Field::Position(slot(position)?),
+                    [position] => return Ok(Term::proj_position(head, slot(position)?)),
                     _ => return Err(malformed("`Position(n)`", value)),
                 },
                 ("Struct", held) => match held.as_slice() {

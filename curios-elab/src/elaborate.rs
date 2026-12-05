@@ -7,6 +7,7 @@ pub use apply::{SlotPositions, attempt_discharge, ordinal, premise_label, retry_
 
 mod aggregate;
 use aggregate::*;
+pub use aggregate::{TupleLiteral, tuple_literal};
 
 mod struct_;
 use struct_::*;
@@ -43,8 +44,8 @@ use {
     curios_common::{Plicity, recurse},
     curios_core::{
         ArgumentSite, Ascribed, Bound, Entry, Extent, Func, FuncType, Global, Method, Sort,
-        Subterm, Term, Transient, Universes, foreign_operands, foreign_produced, former_spelling,
-        instantiate_universes, method_spelling,
+        Subterm, Term, Transient, Tuple, Universes, WrittenTuple, foreign_operands,
+        foreign_produced, former_spelling, instantiate_universes, method_spelling,
     },
     curios_surface::intrinsic_former,
     std::sync::Arc,
@@ -265,6 +266,7 @@ fn elaborate_subterm(
         }
         Subterm::TupleType(tt) => elaborate_tuple_type(context, tt, term.extent())?,
         Subterm::Proj(proj) => elaborate_proj(context, proj)?,
+        Subterm::Transient(Transient::Proj(proj)) => elaborate_written_proj(context, proj)?,
         Subterm::Let(let_) => return elaborate_let(context, let_, mode),
         Subterm::Rec(rec) => return elaborate_rec(context, rec, mode),
         // A binder, which no instance is chosen for: only a declaration is generalized.
@@ -273,7 +275,12 @@ fn elaborate_subterm(
             None => return Err(context.unbound_variable(term.clone())),
         },
         Subterm::Func(func) => return elaborate_func(context, func, term, mode),
-        Subterm::Tuple(tuple) => return elaborate_tuple(context, tuple, term, mode),
+        Subterm::Tuple(Tuple { fields }) => {
+            return elaborate_tuple(context, fields, &[], term, mode);
+        }
+        Subterm::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
+            return elaborate_tuple(context, fields, names, term, mode);
+        }
         Subterm::Transient(Transient::Infix(infix)) => {
             return context.awaiting(|context| elaborate_infix(context, infix, term, mode));
         }
@@ -296,6 +303,9 @@ fn elaborate_subterm(
         Subterm::StructType(st) => elaborate_struct_type(context, st, term)?,
         Subterm::Struct(s) => {
             context.awaiting(|context| elaborate_struct(context, s, term, &mode))?
+        }
+        Subterm::Transient(Transient::Struct(literal)) => {
+            context.awaiting(|context| elaborate_written_struct(context, literal, term, &mode))?
         }
     };
 

@@ -428,9 +428,8 @@ impl<'a> Zonk<'a> {
                 telescope: self.zonk_field_telescope(telescope)?,
             }),
 
-            Subterm::Tuple(Tuple { fields, names }) => Subterm::Tuple(Tuple {
+            Subterm::Tuple(Tuple { fields }) => Subterm::Tuple(Tuple {
                 fields: self.zonk_terms(fields)?,
-                names: names.clone(),
             }),
 
             Subterm::Proj(Proj { head, field }) => Subterm::Proj(Proj {
@@ -479,13 +478,11 @@ impl<'a> Zonk<'a> {
                 universes,
                 params,
                 fields,
-                entries,
             }) => Subterm::Struct(Struct {
                 name: *name,
                 universes: self.zonk_universes(universes)?,
                 params: self.zonk_terms(params)?,
                 fields: self.zonk_terms(fields)?,
-                entries: entries.clone(),
             }),
 
             Subterm::Match(Match { head, goal, cases }) => Subterm::Match(Match {

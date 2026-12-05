@@ -11,8 +11,9 @@ use {
         Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
         Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope,
-        Sharing, Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext,
-        UniverseError, UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
+        Sharing, Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, Transient,
+        UniverseContext, UniverseError, UniverseParam, Universes, Variance, WitnessId,
+        foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
     curios_common::{
@@ -2131,6 +2132,10 @@ fn construction_heads(term: &Term) -> BTreeSet<Global> {
                 }
                 Subterm::Struct(node) => {
                     state.1.insert(node.name);
+                }
+                // A literal as written builds its structure as the value it elaborates to does.
+                Subterm::Transient(Transient::Struct(literal)) => {
+                    state.1.insert(literal.name);
                 }
                 _ => {}
             }

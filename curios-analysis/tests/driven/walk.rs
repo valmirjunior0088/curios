@@ -13,8 +13,8 @@ use {
         Apply, Argument, Arm, Bang, Carrier, Cases, Field, Free, Global, Guard, InductArm,
         InductType, Infix, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Matrix, Metavar,
         MetavarId, MetavarOrigin, MetavarSpine, Nat, One, Pattern, Proj, Row, Scope, Struct,
-        StructEntry, StructType, Subterm, Term, Totality, Transient, Tuple, Two, UniverseContext,
-        Universes, Variant,
+        StructType, Subterm, Term, Totality, Transient, Tuple, Two, UniverseContext, Universes,
+        Variant,
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},
@@ -165,7 +165,10 @@ fn forms(term: &Term) -> Vec<&'static str> {
             Transient::Infix(_)
             | Transient::Bang(_)
             | Transient::Ascribed(_)
-            | Transient::Matrix(_) => "a transient",
+            | Transient::Matrix(_)
+            | Transient::Proj(_)
+            | Transient::Tuple(_)
+            | Transient::Struct(_) => "a transient",
             Transient::NumLit(_)
             | Transient::Derive
             | Transient::Name(_)
@@ -319,7 +322,6 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
         Specimen::of(&mut markers, |markers| {
             Subterm::Tuple(Tuple {
                 fields: vec![markers.visited()],
-                names: vec![None],
             })
             .into()
         }),
@@ -363,7 +365,6 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
                 universes: Universes::default(),
                 params: vec![markers.visited()],
                 fields: vec![markers.visited()],
-                entries: vec![StructEntry::Field(None)],
             })
             .into()
         }),
@@ -824,7 +825,6 @@ fn every_walk_answers_a_doubling_term_in_its_own_size() {
         (0..60).fold(leaf, |below, _| {
             Term::from(Subterm::Tuple(Tuple {
                 fields: vec![below.clone(), below],
-                names: vec![None, None],
             }))
         })
     };

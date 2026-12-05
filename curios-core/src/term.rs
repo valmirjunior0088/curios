@@ -455,7 +455,6 @@ impl Term {
                 universes: universes.clone(),
                 params: stamp(&struct_.params, names, universes),
                 fields: stamp(&struct_.fields, names, universes),
-                entries: struct_.entries.clone(),
             }),
             _ => return None,
         };
@@ -543,7 +542,6 @@ impl Term {
             universes: universes.into(),
             params: params.into_iter().map(|p| p.into()).collect(),
             fields: fields.into_iter().map(|f| f.into()).collect(),
-            entries: vec![],
         }))
     }
 
@@ -850,7 +848,7 @@ impl Term {
         Self::from(Subterm::TupleType(TupleType { telescope }))
     }
 
-    /// A positional tuple literal — the name-free normal form ([`Tuple::names`] empty) every internally-built and post-elaboration tuple keeps.
+    /// A positional tuple literal.
     pub fn tuple<I, T>(fields: I) -> Self
     where
         I: IntoIterator<Item = T>,
@@ -858,7 +856,6 @@ impl Term {
     {
         Self::from(Subterm::Tuple(Tuple {
             fields: fields.into_iter().map(|t| t.into()).collect(),
-            names: vec![],
         }))
     }
 
@@ -878,20 +875,20 @@ impl Term {
         }))
     }
 
-    /// A written projection `head.position` — a pre-elaboration form, counted over the plain fields of the head's type; elaboration resolves it to that field's slot and rebuilds it as [`Term::proj`] or [`Term::proj_struct`].
+    /// A written projection `head.position` ([`WrittenProj`]), counted over the plain fields of the head's type; elaboration resolves it to that field's slot and rebuilds it as [`Term::proj`] or [`Term::proj_struct`].
     pub fn proj_position<H: Into<Term>>(head: H, position: usize) -> Self {
-        Self::from(Subterm::Proj(Proj {
+        Self::from(Subterm::Transient(Transient::Proj(WrittenProj {
             head: head.into(),
-            field: Field::Position(position),
-        }))
+            field: WrittenField::Position(position),
+        })))
     }
 
-    /// A labelled projection `head.label` — the pre-elaboration form; elaboration resolves the label against the head's type and rebuilds it as [`Term::proj`] or [`Term::proj_struct`].
+    /// A labelled projection `head.label` ([`WrittenProj`]); elaboration resolves the label against the head's type and rebuilds it as [`Term::proj`] or [`Term::proj_struct`].
     pub fn proj_label<H: Into<Term>, L: Into<FieldLabel>>(head: H, label: L) -> Self {
-        Self::from(Subterm::Proj(Proj {
+        Self::from(Subterm::Transient(Transient::Proj(WrittenProj {
             head: head.into(),
-            field: Field::Label(label.into()),
-        }))
+            field: WrittenField::Label(label.into()),
+        })))
     }
 
     /// Build an [`InductType`] normal form — the body of the generated type-constructor function. See the type's docs for the `params`/`indices` split.
@@ -1860,7 +1857,7 @@ impl<'a, 'f> Projected<'a, 'f> {
         let Subterm::Proj(Proj { head, field }) = term.look() else {
             return None;
         };
-        let slot = field.slot()?;
+        let slot = field.slot();
         let (name, universes, arguments) = match named(head) {
             Some((name, universes)) => (name, universes, Vec::new()),
             None => {

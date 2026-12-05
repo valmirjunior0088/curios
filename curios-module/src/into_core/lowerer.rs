@@ -868,11 +868,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     }
                 }
             }
-            // A struct literal lowers to a `curios_core::Struct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), and the written entries — plain field values with their names (validated positionally and dropped by elaborate), `use <term>` fills for a concept's `use`-marked positions, and a `..base` spread carrying its base, first as the grammar takes it — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
+            // A struct literal lowers to a `curios_core::WrittenStruct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), its `..base` spread's base, and the written entries — plain field values with their names (validated positionally and dropped by elaborate) and `use <term>` fills for a concept's `use`-marked positions — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
             Subterm::StructLit(lit) => {
                 let head = self.resolve_nominal(&lit.head)?;
                 let spread = match &lit.spread {
-                    Some(base) => Some((curios_core::StructEntry::Spread, self.term(base)?)),
+                    Some(base) => Some(self.term(base)?),
                     None => None,
                 };
                 let entries = lit
@@ -896,7 +896,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
 
-                self.struct_literal(lit, head, spread.into_iter().chain(entries).collect())?
+                self.struct_literal(lit, head, spread, entries)?
             }
             Subterm::Match(match_) => {
                 // A match is handed on as the matrix of its arms, each as it is written — see `MatchCompiler::headed`. Elaboration compiles the patterns, where the scrutinee's type is known.
@@ -1216,9 +1216,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::StructLit(lit) => {
                 let head = self.resolve_nominal(&lit.head)?;
                 let spread = match &lit.spread {
-                    Some(base) => {
-                        Some((curios_core::StructEntry::Spread, self.collect(base, binds)?))
-                    }
+                    Some(base) => Some(self.collect(base, binds)?),
                     None => None,
                 };
                 let entries = lit
@@ -1245,7 +1243,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     })
                     .collect::<Result<Vec<_>, Error>>()?;
 
-                self.struct_literal(lit, head, spread.into_iter().chain(entries).collect())?
+                self.struct_literal(lit, head, spread, entries)?
             }
             // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments.
             Subterm::Infix(infix) => curios_core::Term::infix(
@@ -1468,17 +1466,23 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         )))
     }
 
-    /// The struct literal `lit` under the head it was written with, over its lowered `entries`. A head that names no structure refuses the declaration it is written in and no other, as any name that resolves to nothing does: the literal lowers to the binder its head does, its entries lowered for what they report and left out.
+    /// The struct literal `lit` under the head it was written with, over its lowered `spread` and `entries`. A head that names no structure refuses the declaration it is written in and no other, as any name that resolves to nothing does: the literal lowers to the binder its head does, its spread and entries lowered for what they report and left out.
     fn struct_literal(
         &self,
         lit: &StructLit,
         head: Result<curios_core::Global, curios_core::Free>,
+        spread: Option<curios_core::Term>,
         entries: Vec<(curios_core::StructEntry, curios_core::Term)>,
     ) -> Result<curios_core::Term, Error> {
         match head {
             Ok(head) => self.headed(
                 lit,
-                curios_core::Term::struct_entries(head, Vec::<curios_core::Term>::new(), entries),
+                curios_core::Term::struct_written(
+                    head,
+                    Vec::<curios_core::Term>::new(),
+                    spread,
+                    entries,
+                ),
             ),
             Err(unbound) => Ok(curios_core::Term::var(curios_core::Var::free(unbound))),
         }

@@ -356,20 +356,24 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
 
             Subterm::TupleType(TupleType { fields }).into()
         }
-        curios_core::Subterm::Tuple(curios_core::Tuple { fields, names }) => {
-            let mut names = names.into_iter().chain(std::iter::repeat(None));
-            let fields = fields
-                .into_iter()
-                .map(|field| {
-                    Some(TupleField {
-                        label: names.next().flatten().map(Label::from),
-                        func_params: None,
-                        value: sub(field, frame)?,
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?;
-
-            Subterm::Tuple(Tuple { fields }).into()
+        curios_core::Subterm::Tuple(curios_core::Tuple { fields }) => {
+            labelled_tuple(fields, std::iter::repeat(None), frame)?
+        }
+        curios_core::Subterm::Transient(curios_core::Transient::Tuple(
+            curios_core::WrittenTuple { fields, names },
+        )) => labelled_tuple(fields, names, frame)?,
+        curios_core::Subterm::Transient(curios_core::Transient::Proj(
+            curios_core::WrittenProj { head, field },
+        )) => Subterm::Proj(Proj {
+            head: unchecked(head, frame)?,
+            field: match field {
+                curios_core::WrittenField::Label(label) => Field::Label(label.as_str().into()),
+                curios_core::WrittenField::Position(index) => Field::Index(index),
+            },
+        })
+        .into(),
+        curios_core::Subterm::Transient(curios_core::Transient::Struct(literal)) => {
+            written_literal(literal, frame)?
         }
         curios_core::Subterm::Proj(curios_core::Proj { head, field }) => {
             let field = written_field(&field, frame)?;
@@ -1009,13 +1013,31 @@ fn written_former(former: curios_core::FormerEta, frame: Frame) -> Option<Term> 
     }
 }
 
+/// A tuple over `fields`, each under the label `names` gives it in turn where it gives one.
+fn labelled_tuple(
+    fields: Vec<curios_core::Term>,
+    names: impl IntoIterator<Item = Option<String>>,
+    frame: Frame,
+) -> Option<Term> {
+    let fields = fields
+        .into_iter()
+        .zip(names)
+        .map(|(field, name)| {
+            Some(TupleField {
+                label: name.map(Label::from),
+                func_params: None,
+                value: sub(field, frame)?,
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    Some(Subterm::Tuple(Tuple { fields }).into())
+}
+
 /// The field a projection reads, as it is written: a tuple's by its place, and a structure's by its label, or by its place among the plain fields where it has none. A hidden field with no label has no spelling: a position counts the plain ones.
 fn written_field(field: &curios_core::Field, frame: Frame) -> Option<Field> {
     match field {
-        curios_core::Field::Tuple(index) | curios_core::Field::Position(index) => {
-            Some(Field::Index(*index))
-        }
-        curios_core::Field::Label(label) => Some(Field::Label(label.as_str().into())),
+        curios_core::Field::Tuple(index) => Some(Field::Index(*index)),
         curios_core::Field::Struct(structure, slot) => {
             let fields = frame.spelling.structure_fields(structure)?;
             let (mark, label) = fields.get(*slot)?;
@@ -1184,13 +1206,61 @@ fn restorable(mark: Plicity, member: &curios_core::Term) -> bool {
     )
 }
 
+/// A structure's literal as it was written: its head, its spread, and each entry as it was written. One whose head was applied holds the arguments with no mark, which is no form to write back.
+fn written_literal(literal: curios_core::WrittenStruct, frame: Frame) -> Option<Term> {
+    let curios_core::WrittenStruct {
+        name,
+        params,
+        spread,
+        entries,
+    } = literal;
+    if !params.is_empty() {
+        return None;
+    }
+    let Subterm::Name(head) = global(&name, frame)?.into_subterm() else {
+        unreachable!("a declaration is written as a name");
+    };
+    let spread = match spread {
+        Some(base) => Some(sub(base, frame)?),
+        None => None,
+    };
+    let entries = entries
+        .into_iter()
+        .map(|(entry, value)| {
+            let value = sub(value, frame)?;
+            let labelled = |label: Option<curios_core::FieldLabel>| TupleField {
+                label: label.as_ref().map(|label| Label::from(label.as_str())),
+                func_params: None,
+                value: value.clone(),
+            };
+
+            Some(match entry {
+                curios_core::StructEntry::Field(label) => StructLitEntry::Field(labelled(label)),
+                curios_core::StructEntry::Implicit(label) => {
+                    StructLitEntry::Implicit(labelled(label))
+                }
+                curios_core::StructEntry::Use => StructLitEntry::Use(value),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+
+    Some(
+        Subterm::StructLit(StructLit {
+            head,
+            params: None,
+            spread,
+            entries,
+        })
+        .into(),
+    )
+}
+
 /// A structure's literal: its head, then every field under the mark its declaration gives it — a plain field in its place, an `@` field under its mark and its name, a `use` field as a call's witness argument is written — except a certified string, which is the literal it stands for.
 fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
     let curios_core::Struct {
         name,
         params,
         fields,
-        entries,
         ..
     } = literal;
     if let Some(text) = string_literal(&name, &fields, frame) {
@@ -1199,50 +1269,6 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
     let Subterm::Name(head) = global(&name, frame)?.into_subterm() else {
         unreachable!("a declaration is written as a name");
     };
-
-    // A literal elaboration has not rebuilt holds the entries it was written with, one a field, and is written back by them: its fields are the written ones, a spread's base among them, and not the declaration's slots. One whose head was applied holds the arguments with no mark, which is no form to write back, and so is a spread anywhere but first.
-    if !entries.is_empty() {
-        if !params.is_empty() {
-            return None;
-        }
-        let mut written = fields.into_iter().zip(entries).peekable();
-        let spread = match written.next_if(|(_, entry)| *entry == curios_core::StructEntry::Spread)
-        {
-            Some((base, _)) => Some(sub(base, frame)?),
-            None => None,
-        };
-        let entries = written
-            .map(|(field, entry)| {
-                let value = sub(field, frame)?;
-                let labelled = |label: Option<curios_core::FieldLabel>| TupleField {
-                    label: label.as_ref().map(|label| Label::from(label.as_str())),
-                    func_params: None,
-                    value: value.clone(),
-                };
-
-                match entry {
-                    curios_core::StructEntry::Field(label) => {
-                        Some(StructLitEntry::Field(labelled(label)))
-                    }
-                    curios_core::StructEntry::Implicit(label) => {
-                        Some(StructLitEntry::Implicit(labelled(label)))
-                    }
-                    curios_core::StructEntry::Use => Some(StructLitEntry::Use(value)),
-                    curios_core::StructEntry::Spread => None,
-                }
-            })
-            .collect::<Option<Vec<_>>>()?;
-
-        return Some(
-            Subterm::StructLit(StructLit {
-                head,
-                params: None,
-                spread,
-                entries,
-            })
-            .into(),
-        );
-    }
 
     let declared = frame.spelling.structure_fields(&name);
     let slot = |slot: usize| declared.and_then(|declared| declared.get(slot));

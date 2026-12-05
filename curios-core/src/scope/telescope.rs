@@ -488,7 +488,7 @@ impl<B: Bound> Telescope<B> {
 
     /// [`Telescope::field_type_from`] for a field telescope standing beneath `outer` binders more, opened at `outer`, outermost first: a structure's fields read off its arity's payload at its parameters, the one field read opened and no other.
     pub fn field_type_beneath(&self, outer: &[Term], value: &Term, field: &Field) -> Option<Term> {
-        let index = field.slot()?;
+        let index = field.slot();
 
         Some(open_field(
             self.entry_type(index)?,
@@ -511,16 +511,10 @@ pub fn open_field(
     let count = outer.len();
 
     written.instantiate_by(index + count, |delta| match delta.checked_sub(index) {
-        None => {
-            let earlier = field
-                .beside(index - 1 - delta)
-                .expect("a slot stands beside a slot");
-
-            Term::from(Subterm::Proj(Proj {
-                head: value.clone(),
-                field: earlier,
-            }))
-        }
+        None => Term::from(Subterm::Proj(Proj {
+            head: value.clone(),
+            field: field.beside(index - 1 - delta),
+        })),
         Some(beyond) => outer[count - 1 - beyond].clone(),
     })
 }

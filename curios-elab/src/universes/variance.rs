@@ -332,7 +332,7 @@ pub fn parameter_field(type_: &Term, body: &Term) -> Option<ParameterField> {
 
     Some(ParameterField {
         parameter,
-        slot: field.slot()?,
+        slot: field.slot(),
     })
 }
 

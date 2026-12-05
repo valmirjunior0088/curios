@@ -6,11 +6,11 @@
 
 use {
     super::{BirthTelescope, HeldFrames},
-    crate::{DeadArm, Expectation, Problem, Refusal, Unreached},
+    crate::{DeadArm, Expectation, Problem, Refusal, TupleLiteral, Unreached, tuple_literal},
     curios_common::Entropy,
     curios_core::{
         ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, NumLit,
-        Subterm, Term, Transient, Tuple, WitnessOrigin,
+        Subterm, Term, Transient, WitnessOrigin,
     },
     std::{
         cmp::Reverse,
@@ -307,8 +307,8 @@ pub struct ParkedConversion {
 /// What waits in a parked check a completing term has a choice for, read off the check's term: the literal the choice works on, a choice being the check's own answer where nothing else gives one, one among those it admits. Stated here once, so no consumer of the store recognizes a problem by its shape, and whoever takes a choice is handed its literal where it asks what waits and reads the term for nothing more. The order the choices are taken in is the completing term's ([`Context::complete`](crate::Context::complete)).
 #[derive(Debug, Clone, Copy)]
 pub enum Waiting<'a> {
-    /// A tuple literal with a field, which gives the metavariable it waits on its shape: a non-dependent product of one open type a field.
-    Shape(&'a Tuple),
+    /// A tuple literal with a field, as written with labels or in the normal form, which gives the metavariable it waits on its shape: a non-dependent product of one open type a field.
+    Shape(TupleLiteral<'a>),
     /// A numeral: those that wait on one metavariable take their default together.
     Numeral(&'a NumLit),
     /// A lambda, which is checked: at the type its annotations state where every domain is written, and otherwise, after the spines, at the function type its expectation has come to or at the one its annotations and body state.
@@ -318,8 +318,12 @@ pub enum Waiting<'a> {
 impl<'a> Waiting<'a> {
     /// What waits in a check of `term`, or `None` where a completing term has no choice for it.
     pub fn of(term: &'a Term) -> Option<Self> {
+        if let Some(literal) = tuple_literal(term)
+            && !literal.fields.is_empty()
+        {
+            return Some(Waiting::Shape(literal));
+        }
         match &**term {
-            Subterm::Tuple(tuple) if !tuple.fields.is_empty() => Some(Waiting::Shape(tuple)),
             Subterm::Transient(Transient::NumLit(literal)) => Some(Waiting::Numeral(literal)),
             Subterm::Func(func) => Some(Waiting::Lambda(func)),
             _ => None,

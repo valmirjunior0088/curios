@@ -19,7 +19,7 @@ use {
         Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let,
         LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType,
         Subterm, Telescope, Term, Transient, TupleType, Two, Visit, WitnessOrigin, WrittenAt,
-        method_labels,
+        WrittenField, WrittenProj, method_labels,
     },
     curios_num::Binary,
     std::{
@@ -174,14 +174,25 @@ impl Writing {
             }) => {
                 let label = tuple_label(context, &self.instantiated(head), *index);
                 let head = self.term(context, head);
-                let field = match label {
-                    Some(text) => Field::Label(FieldLabel {
-                        text,
-                        at: WrittenAt::default(),
-                    }),
-                    None => Field::Tuple(*index),
-                };
-                rebuilt(term, Subterm::Proj(Proj { head, field }))
+                match label {
+                    Some(text) => rebuilt(
+                        term,
+                        Subterm::Transient(Transient::Proj(WrittenProj {
+                            head,
+                            field: WrittenField::Label(FieldLabel {
+                                text,
+                                at: WrittenAt::default(),
+                            }),
+                        })),
+                    ),
+                    None => rebuilt(
+                        term,
+                        Subterm::Proj(Proj {
+                            head,
+                            field: Field::Tuple(*index),
+                        }),
+                    ),
+                }
             }
             Subterm::InductType(induct_type) => {
                 let marks = context
@@ -253,34 +264,21 @@ impl Writing {
                     .map(|declaration| (declaration.arity.marks(), declaration.fields().marks()))
                     .unwrap_or_default();
                 let callee = CalleeId::Structure(literal.name);
-                // A literal elaboration has not rebuilt holds its fields as written, under no declared slot.
-                let filled = match literal.entries.is_empty() {
-                    true => {
-                        let params = self.instantiated_all(&literal.params);
-                        self.filled_again(
-                            context,
-                            &with_marks(&literal.fields, &fields),
-                            |context| {
-                                let declaration = context.struct_decl(&literal.name)?;
-                                let universe_context = declaration.universe_context.clone();
-                                let arity = declaration.arity.clone();
-                                let occurrence = Occurrence {
-                                    instantiated: literal.name,
-                                    extent: None,
-                                };
-                                let (arity, _) = context
-                                    .instantiate_universe_bound(
-                                        &universe_context,
-                                        &arity,
-                                        occurrence,
-                                    )
-                                    .ok()?;
-                                Some(arity.open(&params.iter().collect::<Vec<_>>()))
-                            },
-                        )
-                    }
-                    false => vec![false; literal.fields.len()],
-                };
+                let params = self.instantiated_all(&literal.params);
+                let filled =
+                    self.filled_again(context, &with_marks(&literal.fields, &fields), |context| {
+                        let declaration = context.struct_decl(&literal.name)?;
+                        let universe_context = declaration.universe_context.clone();
+                        let arity = declaration.arity.clone();
+                        let occurrence = Occurrence {
+                            instantiated: literal.name,
+                            extent: None,
+                        };
+                        let (arity, _) = context
+                            .instantiate_universe_bound(&universe_context, &arity, occurrence)
+                            .ok()?;
+                        Some(arity.open(&params.iter().collect::<Vec<_>>()))
+                    });
                 let mut written = literal.clone();
                 written.params = self.marked(context, &literal.params, &parameters, &callee);
                 written.fields =

@@ -336,9 +336,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
         //
         // A slot says what it is a slot of, and the head's type has to be that: a tuple's off a tuple, a structure's off a value of the structure it names. The name is what a reader of the term reads the field by, with no type in hand, so a slot naming one structure over a value of another would be read as a field the value does not have.
         Subterm::Proj(Proj { head, field }) => {
-            let Some(index) = field.slot() else {
-                return Err(Error::Unclassified(term.clone()));
-            };
+            let index = field.slot();
             let out_of_range = |len| Error::Arity {
                 counted: Counted::Components,
                 expected: index + 1,

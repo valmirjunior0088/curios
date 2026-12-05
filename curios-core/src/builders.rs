@@ -5,7 +5,8 @@
 use {
     super::{
         Apply, Ascribed, Bang, Declared, Func, Global, Infix, Intrinsic, Level, Matrix, NumLit,
-        Numeral, Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple, Universes,
+        Numeral, StructEntry, StructType, Subterm, Term, Transient, Universes, WrittenStruct,
+        WrittenTuple,
     },
     curios_common::{InfixOp, ProofSyntax, StringSyntax, SyntaxName},
     curios_num::Binary,
@@ -108,26 +109,28 @@ impl Term {
         ))))
     }
 
-    /// A struct literal as written, one entry shape per field from `into_core`; elaboration validates them against the declared fields and rebuilds entry-free. A literal of unlabeled plain entries keeps them, where `tuple_named` drops its names: an entry-free value is the normal form, which holds every slot, and a written literal leaves the hidden ones out.
-    pub fn struct_entries<I, P, J, T>(name: Global, params: I, fields: J) -> Self
+    /// A struct literal as written ([`WrittenStruct`]): its spread's base where it has one, then each entry with the value it writes; elaboration meets them with the declared fields and rebuilds the [`Struct`](crate::Struct) in full. A literal of unlabeled plain entries stays written, where `tuple_named` drops to the normal form: a [`Struct`](crate::Struct) holds every slot, and a written literal leaves the hidden ones out.
+    pub fn struct_written<I, P, J, T>(
+        name: Global,
+        params: I,
+        spread: Option<Term>,
+        entries: J,
+    ) -> Self
     where
         I: IntoIterator<Item = P>,
         P: Into<Term>,
         J: IntoIterator<Item = (StructEntry, T)>,
         T: Into<Term>,
     {
-        let (entries, fields): (Vec<_>, Vec<_>) = fields
-            .into_iter()
-            .map(|(entry, term)| (entry, term.into()))
-            .unzip();
-
-        Self::from(Subterm::Struct(Struct {
+        Self::from(Subterm::Transient(Transient::Struct(WrittenStruct {
             name,
-            universes: Universes::default(),
             params: params.into_iter().map(|p| p.into()).collect(),
-            fields,
-            entries,
-        }))
+            spread,
+            entries: entries
+                .into_iter()
+                .map(|(entry, term)| (entry, term.into()))
+                .collect(),
+        })))
     }
 
     /// Build a [`StructType`] normal form — what the generated type-former's body reduces to. Users never write one directly; see the type's docs.
@@ -151,21 +154,23 @@ impl Term {
         }))
     }
 
-    /// A tuple literal carrying its written field names from `into_core`; elaboration checks them against the expected tuple type's labels and rebuilds the literal name-free. An all-`None` name list collapses to the positional normal form of [`Term::tuple`], so syntactic equality never splits on how the literal was spelled.
+    /// A tuple literal with the field names it was written with: a [`WrittenTuple`] where one is, which elaboration checks against the expected tuple type's labels and rebuilds without them, and otherwise the [`Term::tuple`] it already is, so syntactic equality never splits on how the literal was spelled.
     pub fn tuple_named<I, T>(fields: I) -> Self
     where
         I: IntoIterator<Item = (Option<String>, T)>,
         T: Into<Term>,
     {
-        let (mut names, fields): (Vec<_>, Vec<_>) = fields
+        let (names, fields): (Vec<_>, Vec<_>) = fields
             .into_iter()
             .map(|(name, term)| (name, term.into()))
             .unzip();
 
-        if names.iter().all(Option::is_none) {
-            names = vec![];
+        match names.iter().all(Option::is_none) {
+            true => Self::tuple(fields),
+            false => Self::from(Subterm::Transient(Transient::Tuple(WrittenTuple {
+                fields,
+                names,
+            }))),
         }
-
-        Self::from(Subterm::Tuple(Tuple { fields, names }))
     }
 }

@@ -460,9 +460,10 @@ impl Constructor<'_> {
 
 /// The concept's literal of `methods`, written as an author writes one: its plain entries in order, every superclass edge left to resolution.
 fn dictionary<const N: usize>(site: &Site<'_>, methods: [Term; N]) -> Term {
-    Term::struct_entries(
+    Term::struct_written(
         *site.concept,
         Vec::<Term>::new(),
+        None,
         methods
             .into_iter()
             .map(|method| (StructEntry::Field(None), method)),

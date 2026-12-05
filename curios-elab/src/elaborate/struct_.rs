@@ -12,7 +12,7 @@ use {
     curios_core::{
         ArgumentSite, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
         StructEntry, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
-        WitnessOrigin, WitnessRole, instantiate_universes,
+        WitnessOrigin, WitnessRole, WrittenStruct, instantiate_universes,
     },
 };
 
@@ -224,26 +224,8 @@ pub fn check_dependent_fields(
     Ok(())
 }
 
-/// Type a struct literal against its registry entry. The struct's `name` makes it self-describing, so this synthesizes (like `elaborate_variant`, not the purely-checked `elaborate_tuple`): the parameters come from the written head — a bare-name head mints one fresh metavariable per parameter, solved by the field checks (and, in `Check` mode, the `expect` turnaround unifying the result `StructType` against the expected type) — and the fields are checked in declaration order through the (dependent) field telescope.
+/// Type a struct value in its normal form against its registry entry: every slot of the field telescope in order, each under its slot's mark, as elaboration rebuilds a literal and the compiler builds one whole, so it is elaborated again unchanged. The struct's `name` makes it self-describing, so this synthesizes (like `elaborate_variant`, not the purely-checked `elaborate_tuple`).
 pub fn elaborate_struct(
-    context: &mut Context,
-    s: &Struct,
-    term: &Term,
-    mode: &Mode,
-) -> Result<(Term, Term), Error> {
-    let elaborated = elaborate_struct_entries(context, s, term, mode)?;
-    // What each labelled entry names, once every entry has met its field.
-    for entry in &s.entries {
-        if let StructEntry::Field(Some(label)) | StructEntry::Implicit(Some(label)) = entry {
-            context.resolved_label(label, s.name);
-        }
-    }
-
-    Ok(elaborated)
-}
-
-/// [`elaborate_struct`]'s literal, its entries met with the fields they fill.
-fn elaborate_struct_entries(
     context: &mut Context,
     s: &Struct,
     term: &Term,
@@ -251,25 +233,141 @@ fn elaborate_struct_entries(
 ) -> Result<(Term, Term), Error> {
     let Struct {
         name,
-        universes: written_universes,
+        universes,
         params,
         fields,
-        entries,
     } = s;
 
+    let stated = (!universes.is_empty()).then_some(universes);
+    let (struct_decl, universes) = literal_head(context, name, stated, params, term)?;
+    let resolved = resolve_struct_params(context, name, &struct_decl, params, term)?;
+    seed_struct_expectation(context, name, &universes, &resolved, term, mode)?;
+    let field_telescope = struct_decl.fields_at(&resolved);
+    let slots = field_telescope.marks();
+    if fields.len() != slots.len() {
+        return Err(Error::wrong_number_of_fields(
+            *name,
+            record_keyword(context, name),
+            slots.len(),
+            fields.len(),
+            Vec::new(),
+            Vec::new(),
+            Vec::new(),
+        ));
+    }
+    let written = fields
+        .iter()
+        .zip(&slots)
+        .map(|(field, mark)| (*mark, None, field))
+        .collect::<Vec<_>>();
+
+    struct_fields(
+        context,
+        name,
+        &universes,
+        resolved,
+        field_telescope,
+        &written,
+        term,
+    )
+}
+
+/// Type a struct literal as it was written against its registry entry: the parameters come from the written head — a bare-name head mints one fresh metavariable per parameter, solved by the field checks (and, in `Check` mode, the `expect` turnaround unifying the result `StructType` against the expected type) — and the entries meet the fields in declaration order through the (dependent) field telescope.
+pub fn elaborate_written_struct(
+    context: &mut Context,
+    literal: &WrittenStruct,
+    term: &Term,
+    mode: &Mode,
+) -> Result<(Term, Term), Error> {
+    let elaborated = written_struct_entries(context, literal, term, mode)?;
+    // What each labelled entry names, once every entry has met its field.
+    for (entry, _) in &literal.entries {
+        if let StructEntry::Field(Some(label)) | StructEntry::Implicit(Some(label)) = entry {
+            context.resolved_label(label, literal.name);
+        }
+    }
+
+    Ok(elaborated)
+}
+
+/// [`elaborate_written_struct`]'s literal, its entries met with the fields they fill.
+fn written_struct_entries(
+    context: &mut Context,
+    literal: &WrittenStruct,
+    term: &Term,
+    mode: &Mode,
+) -> Result<(Term, Term), Error> {
+    let WrittenStruct {
+        name,
+        params,
+        spread,
+        entries,
+    } = literal;
+
+    let (struct_decl, universes) = literal_head(context, name, None, params, term)?;
+
+    // A `..base` spread takes its own path: the base is let-bound in a fresh frame and every unwritten position copies from it.
+    if let Some(base) = spread {
+        return elaborate_struct_spread(
+            context,
+            &struct_decl,
+            &universes,
+            literal,
+            base,
+            term,
+            mode,
+        );
+    }
+
+    let resolved = resolve_struct_params(context, name, &struct_decl, params, term)?;
+    seed_struct_expectation(context, name, &universes, &resolved, term, mode)?;
+    let field_telescope = struct_decl.fields_at(&resolved);
+
+    // The written entries in order, each under its mark.
+    let written = entries
+        .iter()
+        .map(|(entry, field)| match entry {
+            StructEntry::Field(label) => (Plicity::Explicit, label.as_deref(), field),
+            StructEntry::Implicit(label) => (Plicity::Implicit, label.as_deref(), field),
+            StructEntry::Use => (Plicity::Witness, None, field),
+        })
+        .collect::<Vec<_>>();
+    if written.iter().any(|(mark, ..)| *mark == Plicity::Witness) && context.concept(name).is_none()
+    {
+        return Err(Error::use_entry_outside_concept(*name));
+    }
+
+    struct_fields(
+        context,
+        name,
+        &universes,
+        resolved,
+        field_telescope,
+        &written,
+        term,
+    )
+}
+
+/// The declaration a literal's head `name` names, instantiated at `universes` where it states them and at fresh levels otherwise, once the literal is held to its privacy and to the count of `params`.
+fn literal_head(
+    context: &mut Context,
+    name: &Global,
+    universes: Option<&Universes>,
+    params: &[Term],
+    term: &Term,
+) -> Result<(StructDecl, Universes), Error> {
     let Some(struct_decl) = context.struct_decl(name).cloned() else {
         return Err(match context.declared_type(name) {
             Some(found) => Error::not_a_struct_type(found.clone()),
             None => Error::unknown_declaration(*name),
         });
     };
-    let explicit_universes = (!written_universes.is_empty()).then_some(written_universes);
     let occurrence = Occurrence {
         instantiated: *name,
         extent: term.extent(),
     };
     let (struct_decl, universes) =
-        instantiate_struct_decl(context, struct_decl, explicit_universes, occurrence)?;
+        instantiate_struct_decl(context, struct_decl, universes, occurrence)?;
 
     // Construction privacy: a private-representation struct may be built only within its declaring module's subtree. Checked here (alongside projection privacy in `elaborate_proj`) via `island`, set per item by `elaborate_definitions_suffix`.
     if !struct_decl.rep_public
@@ -289,28 +387,19 @@ fn elaborate_struct_entries(
         ));
     }
 
-    // A `..base` spread takes its own path: the base is let-bound in a fresh frame and every unwritten position copies from it.
-    let members = match Literal::of(entries) {
-        Literal::Whole(members) => members,
-        Literal::Spread(overrides) => {
-            return elaborate_struct_spread(
-                context,
-                &struct_decl,
-                &universes,
-                s,
-                &overrides,
-                term,
-                mode,
-            );
-        }
-    };
+    Ok((struct_decl, universes))
+}
 
-    let resolved = resolve_struct_params(context, name, &struct_decl, params, term)?;
-    seed_struct_expectation(context, name, &universes, &resolved, term, mode)?;
-
-    // Instantiate the field telescope at the resolved parameters.
-    let field_telescope = struct_decl.fields_at(&resolved);
-
+/// The value of `name` at `universes` and `resolved` whose fields `written` fills, each member under its mark: met with the fields of `field_telescope` and checked in its order.
+fn struct_fields(
+    context: &mut Context,
+    name: &Global,
+    universes: &Universes,
+    resolved: Vec<Term>,
+    field_telescope: Telescope<()>,
+    written: &[(Plicity, Option<&str>, &Term)],
+    term: &Term,
+) -> Result<(Term, Term), Error> {
     // A structure's `@` fields and a concept's `use`-marked (superclass) fields are the hidden slots of the field telescope, and the entries meet them as a call's arguments meet a function's ([`align`]): the plain entries are the plain fields, in order, and before each the hidden entries written are the first of the hidden fields that precede it, in order. A hidden field left out, or written `@_` or `use _`, is filled as a call's omitted argument of its mark is: an edge by witness resolution, an `@` field by inference. The check order is telescope order.
     let slots = field_telescope.marks();
     // The concept each `use` position edges to is kept beside it rather than dropped: an unfilled position becomes a resolution goal, and that goal's provenance is the one place the superclass can be named as itself.
@@ -318,36 +407,6 @@ fn elaborate_struct_entries(
         Some(concept) => concept.edges(&field_telescope),
         None => Vec::new(),
     };
-
-    // The written entries in order, each under its mark. A value with fields and no entries is the normal form — what this function rebuilds, and what the compiler builds whole: every slot in order, so each field stands under its slot's mark and the value reads as the literal written in full. One with neither is the literal written with no entries, every hidden slot left out.
-    let written: Vec<(Plicity, Option<&str>, &Term)> = match entries.is_empty() {
-        true if fields.is_empty() => Vec::new(),
-        true if fields.len() == slots.len() => fields
-            .iter()
-            .zip(&slots)
-            .map(|(field, mark)| (*mark, None, field))
-            .collect(),
-        true => {
-            return Err(Error::wrong_number_of_fields(
-                *name,
-                record_keyword(context, name),
-                slots.len(),
-                fields.len(),
-                Vec::new(),
-                Vec::new(),
-                Vec::new(),
-            ));
-        }
-        false => members
-            .iter()
-            .zip(fields)
-            .map(|(member, field)| (member.mark(), member.label(), field))
-            .collect(),
-    };
-    if written.iter().any(|(mark, ..)| *mark == Plicity::Witness) && context.concept(name).is_none()
-    {
-        return Err(Error::use_entry_outside_concept(*name));
-    }
 
     let labels = field_telescope.labels();
     let members = written
@@ -398,63 +457,8 @@ fn elaborate_struct_entries(
 
     Ok((
         Term::struct_at(*name, universes.clone(), resolved.clone(), elaborated),
-        Term::struct_type_at(*name, universes, resolved),
+        Term::struct_type_at(*name, universes.clone(), resolved),
     ))
-}
-
-/// An entry of a struct literal that is no spread, under the label it was written with: a plain field, an `@` field, or a `use` entry, which writes none.
-#[derive(Clone, Copy)]
-enum Member<'a> {
-    Field(Option<&'a str>),
-    Implicit(Option<&'a str>),
-    Use,
-}
-
-impl<'a> Member<'a> {
-    /// The mark the member is written under.
-    fn mark(self) -> Plicity {
-        match self {
-            Member::Field(_) => Plicity::Explicit,
-            Member::Implicit(_) => Plicity::Implicit,
-            Member::Use => Plicity::Witness,
-        }
-    }
-
-    /// The label the member was written with.
-    fn label(self) -> Option<&'a str> {
-        match self {
-            Member::Field(label) | Member::Implicit(label) => label,
-            Member::Use => None,
-        }
-    }
-}
-
-/// What a struct literal's entries write, its spread told from its members once: a member an entry, or a spread ahead of the members written over it. The grammar takes a spread first and once, and lowering writes it so, so each path reads members and meets no spread among them.
-enum Literal<'a> {
-    Whole(Vec<Member<'a>>),
-    Spread(Vec<Member<'a>>),
-}
-
-impl<'a> Literal<'a> {
-    /// The literal `entries` write.
-    fn of(entries: &'a [StructEntry]) -> Self {
-        let members = |entries: &'a [StructEntry]| {
-            entries
-                .iter()
-                .map(|entry| match entry {
-                    StructEntry::Field(label) => Member::Field(label.as_deref()),
-                    StructEntry::Implicit(label) => Member::Implicit(label.as_deref()),
-                    StructEntry::Use => Member::Use,
-                    StructEntry::Spread => unreachable!("a literal's spread is written first and once"),
-                })
-                .collect()
-        };
-
-        match entries.split_first() {
-            Some((StructEntry::Spread, overrides)) => Literal::Spread(members(overrides)),
-            _ => Literal::Whole(members(entries)),
-        }
-    }
 }
 
 /// One member written where a structure's or a concept's fields are met: its mark, the label it is written with, and where it was written.
@@ -716,7 +720,6 @@ pub fn read_fields(
     Ok(read)
 }
 
-/// The refusal of a plain entry `written` labels, where the label is a hidden field's of `name`: a hidden field is written under its mark wherever it is written, so one written as a plain field is that, and no unknown field.
 /// The refusal of a member written by `label` under the mark `mark`, where `label` names a field of the other mark: a hidden field written as a plain one, or a plain field under `@`.
 fn mismarked(
     name: &Global,
@@ -857,20 +860,20 @@ fn elaborate_struct_spread(
     context: &mut Context,
     struct_decl: &StructDecl,
     universes: &Universes,
-    s: &Struct,
-    members: &[Member],
+    literal: &WrittenStruct,
+    base: &Term,
     term: &Term,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
-    let Struct {
+    let WrittenStruct {
         name,
         params,
-        fields,
+        entries,
         ..
-    } = s;
+    } = literal;
 
     // The base must be a value of this very struct: positional projections would happily copy from a structurally-matching tuple or a same-shaped foreign struct otherwise. Its *parameters* may differ from the literal's — the parameter-changing update — since every copied field is checked against the new instantiated field type anyway.
-    let (base, base_type) = elaborate(context, &fields[0], Mode::Infer)?;
+    let (base, base_type) = elaborate(context, base, Mode::Infer)?;
     let base_type = reduce_with(context, &base_type)?;
     if !matches!(
         &*base_type,
@@ -892,7 +895,9 @@ fn elaborate_struct_spread(
         // The hidden slots are the telescope's `@` and `use` fields; what an edge reaches is unused here, because a spread *copies* a superclass field from the base rather than re-resolving it.
         let slots = field_telescope.marks();
 
-        if members.iter().any(|member| matches!(member, Member::Use))
+        if entries
+            .iter()
+            .any(|(entry, _)| matches!(entry, StructEntry::Use))
             && context.concept(name).is_none()
         {
             return Err(Error::use_entry_outside_concept(*name));
@@ -925,13 +930,13 @@ fn elaborate_struct_spread(
             let written = run.iter().map(|(_, mark)| *mark).collect::<Vec<_>>();
             let fills = align_run(&run_slots, &written).map_err(|misplaced| match misplaced {
                 Misplaced::Surplus { member } => Error::hidden_member_without_slot(written[member])
-                    .at_opt(fields[1 + run[member].0].extent()),
+                    .at_opt(entries[run[member].0].1.extent()),
                 Misplaced::Mark { member, slot } => Error::hidden_member_out_of_order(
                     written[member],
                     run_slots[slot],
                     field_telescope.hints()[positions[slot]],
                 )
-                .at_opt(fields[1 + run[member].0].extent()),
+                .at_opt(entries[run[member].0].1.extent()),
             })?;
             placed.extend(
                 positions
@@ -946,11 +951,12 @@ fn elaborate_struct_spread(
         let mut placed: Vec<(usize, usize)> = Vec::new();
         let mut from = 0;
         let mut run: Vec<(usize, Plicity)> = Vec::new();
-        for (member, written) in members.iter().enumerate() {
-            match *written {
-                Member::Field(Some(written)) => {
-                    let named =
-                        |position: &usize| !is_hidden(*position) && labels[*position] == written;
+        for (member, (entry, _)) in entries.iter().enumerate() {
+            match entry {
+                StructEntry::Field(Some(written)) => {
+                    let named = |position: &usize| {
+                        !is_hidden(*position) && labels[*position] == written.as_str()
+                    };
                     match (from..labels.len()).find(named) {
                         Some(position) => {
                             place_run(from..position, &run, &mut placed)?;
@@ -981,20 +987,21 @@ fn elaborate_struct_spread(
                         }
                     }
                 }
-                Member::Field(None) => {
+                StructEntry::Field(None) => {
                     return Err(Error::unlabeled_spread_override(*name));
                 }
-                Member::Implicit(_) | Member::Use => run.push((member, written.mark())),
+                StructEntry::Implicit(_) => run.push((member, Plicity::Implicit)),
+                StructEntry::Use => run.push((member, Plicity::Witness)),
             }
         }
         place_run(from..labels.len(), &run, &mut placed)?;
 
         let mut overrides: Vec<Option<&Term>> = vec![None; field_telescope.len()];
         for (position, member) in placed {
-            let field = &fields[1 + member];
+            let (entry, field) = &entries[member];
             // A hidden entry's written name is held to the field it fills, as in a literal with no spread.
-            if let Member::Implicit(Some(written)) = members[member]
-                && labels[position] != written
+            if let StructEntry::Implicit(Some(written)) = entry
+                && labels[position] != written.as_str()
             {
                 return Err(Error::unknown_struct_field(
                     *name,

@@ -468,9 +468,7 @@ impl<'s> Eraser<'s> {
         hint: Option<&str>,
     ) -> Result<Outcome, Error> {
         let curios_core::Proj { head, field } = proj;
-        let Some(index) = field.slot() else {
-            unreachable!("unresolved label projection reached erasure");
-        };
+        let index = field.slot();
 
         let head_type = self.type_of(context, head)?;
         let head_type = reduced(context, &head_type)?;

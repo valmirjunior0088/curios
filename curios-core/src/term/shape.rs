@@ -132,27 +132,47 @@ pub enum Transient {
     Name(Global),
     /// A concept's method named by its path; consumed by `elaborate` ([`Method`]).
     Method(Method),
+    /// A projection by a label or a written place; consumed by `elaborate_proj`, which resolves it against the head's type into a [`Proj`] of a slot.
+    Proj(WrittenProj),
+    /// A tuple written with labels; consumed by `elaborate_tuple`, which checks them against the expected type's and rebuilds the [`Tuple`] without them.
+    Tuple(WrittenTuple),
+    /// A structure's literal as it is written; consumed by `elaborate_struct`, which meets its entries with the declared fields and rebuilds the [`Struct`] in full.
+    Struct(WrittenStruct),
 }
 
 impl Transient {
     /// The direct child terms, for the structural walks that must traverse a lowered (or display-folded) term. Transients are plain data over their children — none binds a variable of its own (`Bang`'s continuation is an ordinary `Func`, which carries the binder, and so is the body of a `Matrix`'s row) — so the walks need no scope handling here.
     pub fn subterms(&self) -> impl Iterator<Item = &Term> {
-        let (children, matrix) = match self {
-            Transient::Infix(Infix { left, right, .. }) => ([Some(left), Some(right)], None),
+        let none: [Option<&Term>; 2] = [None, None];
+        let (pair, terms, entries, matrix): (_, &[Term], &[(StructEntry, Term)], _) = match self {
+            Transient::Infix(Infix { left, right, .. }) => {
+                ([Some(left), Some(right)], &[], &[], None)
+            }
             Transient::NumLit(_)
             | Transient::Derive
             | Transient::Name(_)
-            | Transient::Method(_) => ([None, None], None),
+            | Transient::Method(_) => (none, &[], &[], None),
             Transient::Bang(Bang {
                 action,
                 continuation,
-            }) => ([Some(action), Some(continuation)], None),
-            Transient::Ascribed(Ascribed { term, type_ }) => ([Some(term), Some(type_)], None),
-            Transient::Matrix(matrix) => ([None, None], Some(matrix)),
+            }) => ([Some(action), Some(continuation)], &[], &[], None),
+            Transient::Ascribed(Ascribed { term, type_ }) => {
+                ([Some(term), Some(type_)], &[], &[], None)
+            }
+            Transient::Matrix(matrix) => (none, &[], &[], Some(matrix)),
+            Transient::Proj(WrittenProj { head, .. }) => ([Some(head), None], &[], &[], None),
+            Transient::Tuple(WrittenTuple { fields, .. }) => (none, fields, &[], None),
+            Transient::Struct(WrittenStruct {
+                params,
+                spread,
+                entries,
+                ..
+            }) => ([spread.as_ref(), None], params, entries, None),
         };
-        children
-            .into_iter()
-            .flatten()
+        terms
+            .iter()
+            .chain(pair.into_iter().flatten())
+            .chain(entries.iter().map(|(_, value)| value))
             .chain(matrix.into_iter().flat_map(Matrix::subterms))
     }
 
@@ -180,6 +200,28 @@ impl Transient {
                 type_: f(type_),
             }),
             Transient::Matrix(matrix) => Transient::Matrix(matrix.map_subterms(f)),
+            Transient::Proj(WrittenProj { head, field }) => Transient::Proj(WrittenProj {
+                head: f(head),
+                field: field.clone(),
+            }),
+            Transient::Tuple(WrittenTuple { fields, names }) => Transient::Tuple(WrittenTuple {
+                fields: fields.iter().map(&mut *f).collect(),
+                names: names.clone(),
+            }),
+            Transient::Struct(WrittenStruct {
+                name,
+                params,
+                spread,
+                entries,
+            }) => Transient::Struct(WrittenStruct {
+                name: *name,
+                params: params.iter().map(&mut *f).collect(),
+                spread: spread.as_ref().map(&mut *f),
+                entries: entries
+                    .iter()
+                    .map(|(entry, value)| (entry.clone(), f(value)))
+                    .collect(),
+            }),
         }
     }
 }
@@ -277,17 +319,22 @@ impl Hash for TupleType {
     }
 }
 
-/// `names` carries the literal's written field names (`(status = 0, …)`) from `into_core` to elaboration, which checks them against the expected tuple type's labels and rebuilds the literal name-free. Empty means "no names written" — the invariant for every internally-built and post-elaboration tuple.
+/// A tuple: its fields, in the order of its type's telescope. A tuple written with labels is the [`WrittenTuple`] that elaboration rebuilds as this.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Tuple {
     pub fields: Vec<Term>,
+}
+
+/// A tuple as it is written with labels (`(status = 0, …)`), one per field and `None` where a field is written bare: what elaboration checks against the expected tuple type's labels, in place, before it rebuilds the [`Tuple`] without them. One written with no label is a [`Tuple`] already.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub struct WrittenTuple {
+    pub fields: Vec<Term>,
     pub names: Vec<Option<String>>,
 }
 
-/// A projection's field is a slot of the head's field telescope in every post-elaboration term, said with what the head is a value of: a tuple's slot stands alone, and a structure's names the structure, which the certifier holds to the head's type. A projection so says which field it reads to a reader of the term alone, who asks its head's type of nobody: a hidden field's label, a plain field's place among the plain ones.
-///
-/// The other two forms are what an author writes, and exist only between `into_core` and `elaborate`, which resolves each against the head's type and rebuilds it as a slot: a `Label` names its field, and a `Position` — a written `.N`, or a positional field of a pattern — counts the plain fields, a hidden one taking no position.
+/// A projection's field: a slot of the head's field telescope, said with what the head is a value of. A tuple's slot stands alone, and a structure's names the structure, which both checkers hold to the head's type. A projection so says which field it reads to a reader of the term alone, who asks its head's type of nobody: a hidden field's label, a plain field's place among the plain ones.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Field {
@@ -295,7 +342,15 @@ pub enum Field {
     Tuple(usize),
     /// A slot of the fields the structure named declares.
     Struct(Global, usize),
+}
+
+/// A field as an author writes it, which names no slot until elaboration resolves it against the head's type ([`WrittenProj`]).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub enum WrittenField {
+    /// The field the label names.
     Label(FieldLabel),
+    /// A written `.N`, or a positional field of a pattern: a place among the plain fields, a hidden one taking none.
     Position(usize),
 }
 
@@ -374,30 +429,36 @@ impl From<String> for FieldLabel {
 }
 
 impl Field {
-    /// The slot an elaborated projection reads, whatever it is a slot of. `None` for a written form, which names no slot yet.
-    pub fn slot(&self) -> Option<usize> {
+    /// The slot the projection reads, whatever it is a slot of.
+    pub fn slot(&self) -> usize {
         match self {
-            Field::Tuple(index) | Field::Struct(_, index) => Some(*index),
-            Field::Label(_) | Field::Position(_) => None,
+            Field::Tuple(index) | Field::Struct(_, index) => *index,
         }
     }
 
     /// The slot `index` of what this one is a slot of: how a field before this one is read off the same value.
-    pub(crate) fn beside(&self, index: usize) -> Option<Field> {
+    pub(crate) fn beside(&self, index: usize) -> Field {
         match self {
-            Field::Tuple(_) => Some(Field::Tuple(index)),
-            Field::Struct(structure, _) => Some(Field::Struct(*structure, index)),
-            Field::Label(_) | Field::Position(_) => None,
+            Field::Tuple(_) => Field::Tuple(index),
+            Field::Struct(structure, _) => Field::Struct(*structure, index),
         }
     }
 }
 
-/// A projection out of a tuple or a structure's value. See [`Field`] for why the field is a slot in every post-elaboration term.
+/// A projection out of a tuple or a structure's value, of a slot ([`Field`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Proj {
     pub head: Term,
     pub field: Field,
+}
+
+/// A projection as it is written, by a label or a place ([`WrittenField`]): what elaboration resolves against the head's type and rebuilds as a [`Proj`] of a slot.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub struct WrittenProj {
+    pub head: Term,
+    pub field: WrittenField,
 }
 
 /// An inductive type as an intrinsic normal form. Built inside the automatically-generated type-constructor function's body. Users never write one directly — they write `Result(E, A)` and the type-constructor function reduces to this. Two `InductType`s are convertible iff same `name` and pointwise-convertible `params` and `indices`.
@@ -434,19 +495,16 @@ pub struct StructType {
     pub params: Vec<Term>,
 }
 
-/// One written struct-literal entry, parallel to [`Struct::fields`]: a plain positional field carrying its optional written label, an `@` field written under its mark with its optional label, an explicit `use <term>` fill that pairs with the concept's next `use`-marked field position, or a `..base` spread whose paired term is the base to copy the unwritten fields from (riding in `fields` keeps it visible to every term traversal). A `Spread`, if present, is `entries[0]` — held by the program's grammar and Curios/Core's reader, not by construction. Pre-elaboration metadata only, like written field names on [`Tuple`]; elaboration rebuilds the value entry-free.
+/// How a structure literal's entry is written ([`WrittenStruct`]): a plain positional field with its optional written label, an `@` field under its mark with its optional label, or an explicit `use <term>` fill that pairs with the concept's next `use`-marked field position.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum StructEntry {
     Field(Option<FieldLabel>),
     Use,
-    Spread,
     Implicit(Option<FieldLabel>),
 }
 
-/// A struct value as an intrinsic normal form (cf. [`Variant`], no tag). `name`/`params` are recoverable from the inferred type but stored redundantly so `convert` stays purely structural.
-///
-/// `entries` carries the literal's written entry shapes from `into_core`, one per field: elaboration checks plain fields positionally against the declared labels, pairs `use` entries with the concept's `use`-marked positions, and rebuilds the value entry-free. A value with fields and no entries is the normal form — every slot of the field telescope in order, a hidden one included — which is what elaboration rebuilds and what the compiler builds whole; one with neither is the literal written with no entries. Elaborated, it is read as the literal written in full, each field under its slot's mark, so it is elaborated again unchanged.
+/// A struct value as an intrinsic normal form (cf. [`Variant`], no tag): every slot of the field telescope in order, a hidden one included, which is what elaboration rebuilds a literal as and what the compiler builds whole. `name`/`params` are recoverable from the inferred type but stored redundantly so `convert` stays purely structural. Elaborated, it is read as the literal written in full, each field under its slot's mark, so it is elaborated again unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Struct {
@@ -454,7 +512,16 @@ pub struct Struct {
     pub universes: Universes,
     pub params: Vec<Term>,
     pub fields: Vec<Term>,
-    pub entries: Vec<StructEntry>,
+}
+
+/// A structure's literal as it is written: its head, which states no levels, a `..base` spread that copies every field the entries leave unwritten, held apart so it stands first by construction, and its entries, each with the value it writes. Elaboration chooses the head's levels, checks plain entries positionally against the declared labels, pairs `use` entries with the concept's `use`-marked positions, leaves an unwritten hidden field to inference or resolution, and rebuilds the [`Struct`] in full.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub struct WrittenStruct {
+    pub name: Global,
+    pub params: Vec<Term>,
+    pub spread: Option<Term>,
+    pub entries: Vec<(StructEntry, Term)>,
 }
 
 /// The unified eliminator: every match form shares a scrutinee and a goal and differs only in its [`Cases`] payload.

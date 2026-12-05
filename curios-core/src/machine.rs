@@ -603,15 +603,11 @@ impl Machine {
                 Ok(Step::Eval(head, Demand::Forced))
             }
 
-            Subterm::Proj(Proj { head, field }) => match field.slot() {
-                // The head is read plainly first, so a folded call is seen as one before it is forced: a projection of one is a demand on the call's whole path, judged as the strategies judge it ([`Frame::ProjK`]). Every other head is its own forced form at either demand.
-                Some(_) => {
-                    self.push(host, Frame::ProjK { field, demand })?;
-                    Ok(Step::Eval(head, Demand::Whnf))
-                }
-                // A label or a written position that survived to reduction names no slot yet and stays stuck, exactly as it does in both hosts.
-                None => Ok(Step::Value(Term::from(Subterm::Proj(Proj { head, field })))),
-            },
+            // The head is read plainly first, so a folded call is seen as one before it is forced: a projection of one is a demand on the call's whole path, judged as the strategies judge it ([`Frame::ProjK`]). Every other head is its own forced form at either demand.
+            Subterm::Proj(Proj { head, field }) => {
+                self.push(host, Frame::ProjK { field, demand })?;
+                Ok(Step::Eval(head, Demand::Whnf))
+            }
 
             Subterm::Let(let_) => {
                 let (bindings, tail) = let_.into_parts();

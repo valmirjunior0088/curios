@@ -563,7 +563,7 @@ fn constructor_fits(
                     .count();
                 let fields = (0..plain).map(|_| (StructEntry::Field(None), hole.clone()));
                 candidates.push(Candidate {
-                    term: Term::struct_entries(*name, params.iter().cloned(), fields),
+                    term: Term::struct_written(*name, params.iter().cloned(), None, fields),
                     holes: plain,
                     pool: 1,
                 });

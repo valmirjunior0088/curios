@@ -148,9 +148,7 @@ impl<'d> StructInstance<'d> {
             self.declaration.param_count(),
             "a structure's fields are read at every parameter"
         );
-        let Some(index) = field.slot() else {
-            return Ok(None);
-        };
+        let index = field.slot();
         let Some(written) = self.declaration.fields().entry_type(index) else {
             return Ok(None);
         };

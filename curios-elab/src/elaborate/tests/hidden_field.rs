@@ -5,8 +5,8 @@ use {
     crate::*,
     curios_common::{Plicity, Qualifier},
     curios_core::{
-        Struct, StructDecl, StructEntry, StructType, Subterm, Telescope, Term, UniverseContext,
-        Universes,
+        Free, Struct, StructDecl, StructEntry, StructType, Subterm, Telescope, Term,
+        UniverseContext, Universes,
     },
 };
 
@@ -61,15 +61,40 @@ fn a_written_position_counts_the_plain_fields() {
     let (elaborated, _) = elaborate(&mut context, &labelled, Mode::Infer).unwrap();
     assert_eq!(elaborated, slot(0));
 
-    // A slot arrives as whatever built it called it, and leaves as one of the head's structure.
-    let bare = Term::proj(Term::free_var(&value), 1);
-    let (elaborated, _) = elaborate(&mut context, &bare, Mode::Infer).unwrap();
-    assert_eq!(elaborated, slot(1));
-
     // Past the plain fields, counted as a reader counts them.
     assert!(matches!(
         elaborate(&mut context, &written(1), Mode::Infer),
         Err(Error::TupleIndexOutOfBounds { index: 1, arity: 1 })
+    ));
+}
+
+// A slot elaborated again is held to what its head is a value of, as the certifier holds it: a structure's slot is read off a value of that structure alone, and a tuple's off a tuple.
+#[test]
+fn a_slot_is_read_off_a_value_of_what_it_names() {
+    let mut context = context();
+    let marked = register_marked(&mut context);
+    let value = context.fresh(Some("v"));
+    context.assume(&value, &marked);
+
+    let own = Term::proj_struct(Term::free_var(&value), nominal("Marked"), 1);
+    let (elaborated, _) = elaborate(&mut context, &own, Mode::Infer).unwrap();
+    assert_eq!(elaborated, own);
+
+    let tuples = Term::proj(Term::free_var(&value), 1);
+    assert!(matches!(
+        elaborate(&mut context, &tuples, Mode::Infer),
+        Err(Error::NotASlotOf { named: None, .. })
+    ));
+    let another = Term::proj_struct(Term::free_var(&value), nominal("Other"), 1);
+    assert!(matches!(
+        elaborate(&mut context, &another, Mode::Infer),
+        Err(Error::NotASlotOf { named: Some(named), .. }) if named == nominal("Other")
+    ));
+    let off_a_tuple =
+        Term::proj_struct(Term::tuple([nat_lit(3), nat_lit(5)]), nominal("Marked"), 1);
+    assert!(matches!(
+        elaborate(&mut context, &off_a_tuple, Mode::Infer),
+        Err(Error::NotASlotOf { named: Some(named), .. }) if named == nominal("Marked")
     ));
 }
 
@@ -89,9 +114,10 @@ fn a_structure_value_in_normal_form_is_elaborated_again_unchanged() {
     let (again, _) = elaborate(&mut context, &elaborated, Mode::Infer).unwrap();
     assert_eq!(again, whole);
 
-    let positional = Term::struct_entries(
+    let positional = Term::struct_written(
         nominal("Marked"),
         Vec::<Term>::new(),
+        None,
         [
             (StructEntry::Field(None), nat_lit(3)),
             (StructEntry::Field(None), nat_lit(5)),
@@ -109,7 +135,17 @@ fn a_structure_value_in_normal_form_is_elaborated_again_unchanged() {
 
 // `Marked { <entries> }`, as lowering hands a written literal over.
 fn marked_literal<const N: usize>(entries: [(StructEntry, Term); N]) -> Term {
-    Term::struct_entries(nominal("Marked"), Vec::<Term>::new(), entries)
+    Term::struct_written(nominal("Marked"), Vec::<Term>::new(), None, entries)
+}
+
+// `Marked { ..base, <entries> }`, as lowering hands a written literal with a spread over.
+fn spread_literal<const N: usize>(base: &Free, entries: [(StructEntry, Term); N]) -> Term {
+    Term::struct_written(
+        nominal("Marked"),
+        Vec::<Term>::new(),
+        Some(Term::free_var(base)),
+        entries,
+    )
 }
 
 // A literal writes a hidden field under `@`, named or alone in its run, and the value it builds is the normal form, every slot in order.
@@ -142,13 +178,9 @@ fn a_literal_leaves_a_hidden_field_out() {
     let literal = marked_literal([(StructEntry::Field(None), nat_lit(5))]);
 
     let (elaborated, _) = elaborate(&mut context, &literal, Mode::Infer).unwrap();
-    let Subterm::Struct(Struct {
-        fields, entries, ..
-    }) = &*elaborated
-    else {
+    let Subterm::Struct(Struct { fields, .. }) = &*elaborated else {
         panic!("expected a structure value, got {elaborated:?}");
     };
-    assert!(entries.is_empty());
     assert!(matches!(&*fields[0], Subterm::Metavar(_)));
     assert_eq!(fields[1], nat_lit(5));
 }
@@ -210,10 +242,7 @@ fn a_hidden_field_overridden_as_a_plain_one_is_refused_as_unmarked() {
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let spread = marked_literal([
-        (StructEntry::Spread, Term::free_var(&value)),
-        (StructEntry::Field(Some("n".into())), nat_lit(7)),
-    ]);
+    let spread = spread_literal(&value, [(StructEntry::Field(Some("n".into())), nat_lit(7))]);
 
     assert!(matches!(
         elaborate(&mut context, &spread, Mode::Infer),
@@ -244,24 +273,23 @@ fn a_spread_never_copies_a_hidden_field() {
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let base = || (StructEntry::Spread, Term::free_var(&value));
 
     for literal in [
-        marked_literal([base()]),
-        marked_literal([base(), (StructEntry::Implicit(None), nat_lit(7))]),
-        marked_literal([
-            base(),
-            (StructEntry::Implicit(Some("n".into())), nat_lit(7)),
-        ]),
+        spread_literal(&value, []),
+        spread_literal(&value, [(StructEntry::Implicit(None), nat_lit(7))]),
+        spread_literal(
+            &value,
+            [(StructEntry::Implicit(Some("n".into())), nat_lit(7))],
+        ),
     ] {
         let (_, type_) = elaborate(&mut context, &literal, Mode::Infer).unwrap();
         assert_eq!(type_, marked);
     }
 
-    let misnamed = marked_literal([
-        base(),
-        (StructEntry::Implicit(Some("m".into())), nat_lit(7)),
-    ]);
+    let misnamed = spread_literal(
+        &value,
+        [(StructEntry::Implicit(Some("m".into())), nat_lit(7))],
+    );
     assert!(matches!(
         elaborate(&mut context, &misnamed, Mode::Infer),
         Err(Error::UnknownStructField { label, .. }) if label == "@m"
@@ -304,15 +332,14 @@ fn a_hidden_entry_after_a_spread_is_held_to_its_run() {
     let marked = register_marked(&mut context);
     let value = context.fresh(Some("v"));
     context.assume(&value, &marked);
-    let base = || (StructEntry::Spread, Term::free_var(&value));
     let hidden = |value| (StructEntry::Implicit(None), nat_lit(value));
     let plain = || (StructEntry::Field(Some("x".into())), nat_lit(7));
 
-    let ahead = marked_literal([base(), hidden(3), plain()]);
+    let ahead = spread_literal(&value, [hidden(3), plain()]);
     let (_, type_) = elaborate(&mut context, &ahead, Mode::Infer).unwrap();
     assert_eq!(type_, marked);
 
-    let after = marked_literal([base(), plain(), hidden(3)]);
+    let after = spread_literal(&value, [plain(), hidden(3)]);
     assert!(matches!(
         elaborate(&mut context, &after, Mode::Infer),
         Err(Error::HiddenMemberWithoutSlot {
@@ -320,13 +347,15 @@ fn a_hidden_entry_after_a_spread_is_held_to_its_run() {
         })
     ));
 
-    let twice = marked_literal([
-        base(),
-        hidden(3),
-        hidden(4),
-        plain(),
-        (StructEntry::Field(Some("y".into())), nat_lit(1)),
-    ]);
+    let twice = spread_literal(
+        &value,
+        [
+            hidden(3),
+            hidden(4),
+            plain(),
+            (StructEntry::Field(Some("y".into())), nat_lit(1)),
+        ],
+    );
     assert!(matches!(
         elaborate(&mut context, &twice, Mode::Infer),
         Err(Error::HiddenMemberWithoutSlot {

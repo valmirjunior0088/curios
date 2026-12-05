@@ -1,12 +1,13 @@
 //! The forms only elaboration builds, each in the surface spelling it was read from under the node it is.
 //!
-//! An operator is `#{node = Infix} (a + b)`, a numeral elaboration has not settled `#{node = NumLit} 3`, a `!` site the rest of its region called over the action's result, `#{node = Bang} (k)((action)!)`, an ascription `#{node = Ascribed, type_ = T} e`, the body a derived witness asks for `#{node = Derive} ?`, a name resolution has not settled `#{node = Name} /path`, a concept's method named by its path `#{node = Method} /Show/show`, and a match before its patterns are compiled `#{node = Matrix} match head | pattern => body … end`, each row's body the function over its pattern's binders it is and each place of the pattern written by the word that function gives its binder, a bare `_` a wildcard, which is no place, and `#{node = Binder} _` a nameless place, each row an arm of its own and `#{node = Matrix, arms = [2, 1]}` counting the rows of each arm where one holds more than one. A program writes none of them in Curios/Core, which no elaborator reads; a witness writes one to see it refused. A reader is shown each as it was written, an operator with its operands parenthesized as a reader reads them, an ascription as the term and its type bracketed, and the derived body as `derive`.
+//! An operator is `#{node = Infix} (a + b)`, a numeral elaboration has not settled `#{node = NumLit} 3`, a `!` site the rest of its region called over the action's result, `#{node = Bang} (k)((action)!)`, an ascription `#{node = Ascribed, type_ = T} e`, the body a derived witness asks for `#{node = Derive} ?`, a name resolution has not settled `#{node = Name} /path`, a concept's method named by its path `#{node = Method} /Show/show`, and a match before its patterns are compiled `#{node = Matrix} match head | pattern => body … end`, each row's body the function over its pattern's binders it is and each place of the pattern written by the word that function gives its binder, a bare `_` a wildcard, which is no place, and `#{node = Binder} _` a nameless place, each row an arm of its own and `#{node = Matrix, arms = [2, 1]}` counting the rows of each arm where one holds more than one. The written states — a tuple's labels, a projection by a label or a place, a literal's entries — are spelled as the forms they are written of ([`super::tuple`], [`super::family`]). A program writes none of them in Curios/Core, which no elaborator reads; a witness writes one to see it refused. A reader is shown each as it was written, an operator with its operands parenthesized as a reader reads them, an ascription as the term and its type bracketed, and the derived body as `derive`.
 
 use {
     super::{
         Decoration, Fields, ReadError, Reader, Refusal, bracketed, call, core_read,
         decoration_fields, numeral, term_global, tree, value, value_list, value_number, value_term,
-        value_word, word, word_value, written_numeral,
+        value_word, word, word_value, written_literal_written, written_numeral,
+        written_projection_written, written_tuple_written,
     },
     crate::{
         Alternative, CoreText, Frame, MatchPattern, MatrixArm, ProofLiteral, Rendered, sub,
@@ -114,6 +115,10 @@ fn transient_written_as_core<D: Rendered>(
             }
             frame.decorated(fields, matrix_written(matrix, frame))
         }
+        // The written states are spelled as the forms they are written of, which say they are written by what a Core form never holds: a label, a place no declaration resolved, the entries.
+        Transient::Proj(proj) => written_projection_written(proj, frame),
+        Transient::Tuple(tuple) => written_tuple_written(tuple, frame),
+        Transient::Struct(literal) => written_literal_written(literal, frame),
     }
 }
 

@@ -22,14 +22,14 @@ use {
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
-        Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
-        resolved_for_display, stuck_on_metavar, zonk_solved_term_metas,
+        TupleLiteral, Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
+        resolved_for_display, stuck_on_metavar, tuple_literal, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
         Arm, Atom, Elements, Ending, Entry, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
         IntrinsicHead, Keyed, Keys, Label, Matrix, Mention, Nat, NumLit, Numeral, Pattern, Row,
-        Slot, StructType, Subterm, Telescope, Term, Tuple, TupleType, WrittenAt, WrittenPlace,
+        Slot, StructType, Subterm, Telescope, Term, TupleType, WrittenAt, WrittenPlace,
     },
     curios_num::{Integer, Natural},
     curios_surface::written_pattern,
@@ -3237,7 +3237,7 @@ fn parts<'m>(
 }
 
 fn projection(value: &Term, label: Option<&str>, index: usize) -> Term {
-    if let Subterm::Tuple(Tuple { fields, names }) = &**value {
+    if let Some(TupleLiteral { fields, names }) = tuple_literal(value) {
         let at = match label {
             Some(label) => names.iter().position(|name| name.as_deref() == Some(label)),
             None => Some(index),

@@ -394,7 +394,7 @@ impl KeyHead {
             return Some(Self::Head(head));
         }
         match &**term {
-            Subterm::Proj(projection) => projection.field.slot().map(Self::Slot),
+            Subterm::Proj(projection) => Some(Self::Slot(projection.field.slot())),
             _ => None,
         }
     }

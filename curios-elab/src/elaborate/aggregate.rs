@@ -6,9 +6,9 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Advance, Bound, Entry, Extent, Field, InductType, Level, Proj, Quality, Sort, StructType,
-        Subterm, Telescope, Term, Tuple, TupleType, Variant, instantiate_universes,
-        stamp_declaration_instance,
+        Advance, Bound, Entry, Extent, Field, Global, InductType, Level, Proj, Quality, Sort,
+        StructType, Subterm, Telescope, Term, Transient, Tuple, TupleType, Variant, WrittenField,
+        WrittenProj, WrittenTuple, instantiate_universes, stamp_declaration_instance,
     },
     std::collections::BTreeSet,
 };
@@ -74,14 +74,33 @@ pub fn elaborate_tuple_type(
     Ok((rebuilt, sort.term()))
 }
 
+/// A tuple as a literal holds it: its fields, and the label each is written with, `names` being empty where none is.
+#[derive(Debug, Clone, Copy)]
+pub struct TupleLiteral<'t> {
+    pub fields: &'t [Term],
+    pub names: &'t [Option<String>],
+}
+
+/// `term` read as a tuple literal, in the normal form or as written with labels, and `None` for any other term: what every reader asking whether a term is a tuple literal asks.
+pub fn tuple_literal(term: &Term) -> Option<TupleLiteral<'_>> {
+    match &**term {
+        Subterm::Tuple(Tuple { fields }) => Some(TupleLiteral { fields, names: &[] }),
+        Subterm::Transient(Transient::Tuple(WrittenTuple { fields, names })) => {
+            Some(TupleLiteral { fields, names })
+        }
+        _ => None,
+    }
+}
+
+/// A tuple of `fields`, written with `names` where it was written with labels and with none otherwise: checked against the expected type's, and rebuilt without them.
 pub fn elaborate_tuple(
     context: &mut Context,
-    tuple: &Tuple,
+    fields: &[Term],
+    names: &[Option<String>],
     term: &Term,
     mode: Mode,
 ) -> Result<(Term, Term), Error> {
     curios_tracing::profile!("aggregate::elaborate_tuple");
-    let Tuple { fields, names } = tuple;
 
     let expected = match mode {
         Mode::Check(expected) => expected,
@@ -92,7 +111,7 @@ pub fn elaborate_tuple(
             for (position, field) in fields.iter().enumerate() {
                 let (field, field_type) = elaborate(context, field, Mode::Infer)?;
                 elaborated.push(field);
-                // `names` is empty for a positional literal, not a row of `None`s (see `Term::tuple`), so the label is read by position.
+                // `names` is empty for a tuple written with no label, so the label is read by position.
                 let name = names.get(position).and_then(|name| name.as_deref());
                 field_types.push((context.fresh(name), field_type));
             }
@@ -105,7 +124,7 @@ pub fn elaborate_tuple(
         Subterm::TupleType(TupleType { telescope }) => telescope,
         // `()` determines its own type: with no fields there is no dependency for an expectation to supply, so `{}` is the only thing it can be. Parking would wait for information the literal already has — and where parking is suppressed the arm below would refuse a well-typed term outright. Synthesizing and reconciling solves the metavariable instead. Non-empty literals still park: a dependent telescope can only come from the expectation, so committing to the non-dependent product there would be a guess.
         Subterm::Metavar(_) if fields.is_empty() => {
-            let (rebuilt, inferred) = elaborate_tuple(context, tuple, term, Mode::Infer)?;
+            let (rebuilt, inferred) = elaborate_tuple(context, fields, names, term, Mode::Infer)?;
             expect_as(context, term, &inferred, &expected)?;
             return Ok((rebuilt, inferred));
         }
@@ -155,26 +174,62 @@ pub fn elaborate_tuple(
     Ok((Term::tuple(elaborated), expected.type_))
 }
 
+/// A projection of a slot: elaborated again, as Core is wherever it is handed back, and held to what its head's type is, as the certifier holds it.
 pub fn elaborate_proj(context: &mut Context, proj: &Proj) -> Result<(Term, Term), Error> {
     let Proj { head, field } = proj;
 
+    projected(context, head, Sought::Slot(field))
+}
+
+/// A projection as it was written, by a label or a place: resolved against its head's type into the slot it reads.
+pub fn elaborate_written_proj(
+    context: &mut Context,
+    proj: &WrittenProj,
+) -> Result<(Term, Term), Error> {
+    let WrittenProj { head, field } = proj;
+
+    projected(context, head, Sought::Written(field))
+}
+
+/// What a projection asks of its head's type: a slot it already names, or a field as it was written.
+#[derive(Clone, Copy)]
+enum Sought<'a> {
+    Slot(&'a Field),
+    Written(&'a WrittenField),
+}
+
+impl Sought<'_> {
+    /// The field as a report names it: a slot or a place by its number, a label as it was written.
+    fn named(self) -> String {
+        match self {
+            Sought::Slot(field) => field.slot().to_string(),
+            Sought::Written(WrittenField::Position(position)) => position.to_string(),
+            Sought::Written(WrittenField::Label(label)) => label.to_string(),
+        }
+    }
+}
+
+/// `head` elaborated and read for what `sought` asks of its type.
+fn projected(context: &mut Context, head: &Term, sought: Sought) -> Result<(Term, Term), Error> {
     let (head, head_type) = elaborate(context, head, Mode::Infer)?;
     let head_type = reduce_with(context, &head_type)?;
 
     // A head whose type is still open is refused as one of any type that is no tuple and no struct is: the term the head is has completed what it awaits, so nothing read later gives it a type.
-    project(context, head, &head_type, field)
+    project(context, head, &head_type, sought)
 }
 
-/// Read `field` off `head`, whose type has reduced to `head_type`: a tuple's field or a struct's, the struct's privacy enforced here.
+/// Read what `sought` asks off `head`, whose type has reduced to `head_type`: a tuple's field or a struct's, the struct's privacy enforced here.
 fn project(
     context: &mut Context,
     head: Term,
     head_type: &Term,
-    field: &Field,
+    sought: Sought,
 ) -> Result<(Term, Term), Error> {
     // Both tuples and structs project, a slot of the field telescope: the tuple type's own, or the struct's as declared, whose one field read is instantiated below. A struct additionally enforces representation privacy here.
     let (index, structure) = match &**head_type {
-        Subterm::TupleType(TupleType { telescope }) => (slot(telescope, field)?, None),
+        Subterm::TupleType(TupleType { telescope }) => {
+            (slot(telescope, sought, None, head_type)?, None)
+        }
         Subterm::StructType(StructType { name, .. }) => {
             let Some(struct_decl) = context.struct_decl(name) else {
                 return Err(Error::unknown_declaration(*name));
@@ -186,26 +241,20 @@ fn project(
                     .island()
                     .is_some_and(|island| !island.is_within(&struct_decl.module))
             {
-                let field = match field {
-                    Field::Tuple(index) | Field::Struct(_, index) | Field::Position(index) => {
-                        index.to_string()
-                    }
-                    Field::Label(label) => label.to_string(),
-                };
-                return Err(Error::private_field(*name, field));
+                return Err(Error::private_field(*name, sought.named()));
             }
 
-            let index = slot(struct_decl.fields(), field)?;
-            if let Field::Label(label) = field {
+            let index = slot(struct_decl.fields(), sought, Some(*name), head_type)?;
+            if let Sought::Written(WrittenField::Label(label)) = sought {
                 context.resolved_label(label, *name);
             }
 
             (index, Some(*name))
         }
         _ => {
-            let label = match field {
-                Field::Label(label) => Some(label.to_string()),
-                Field::Tuple(_) | Field::Struct(..) | Field::Position(_) => None,
+            let label = match sought {
+                Sought::Written(WrittenField::Label(label)) => Some(label.to_string()),
+                Sought::Slot(_) | Sought::Written(WrittenField::Position(_)) => None,
             };
             return Err(pending(
                 context,
@@ -243,13 +292,27 @@ fn project(
     Ok((Term::from(Subterm::Proj(Proj { head, field })), field_type))
 }
 
-/// The slot `field` names in `telescope`, a field telescope as written, or the refusal of a field it has no slot for.
+/// The slot `sought` names in `telescope`, a field telescope as written of the structure `structure` or of a tuple where it names none, or the refusal of a field it has no slot for.
 ///
-/// A label and a written position each resolve to their slot here, and the projection is rebuilt as the slot — nothing below elaboration ever sees either, and an elaborated projection elaborated again reads its slot as one. A label's lookup is unambiguous because duplicate labels are rejected when the tuple type itself elaborates. A position counts the plain fields: a hidden one takes none, and is reached by its label or not at all.
-fn slot(telescope: &Telescope<()>, field: &Field) -> Result<usize, Error> {
-    let index = match field {
-        Field::Tuple(index) | Field::Struct(_, index) => *index,
-        Field::Position(position) => {
+/// A slot names its own, where it is a slot of what the head is a value of, `head_type`: a tuple's of a tuple, a structure's of that structure, as the certifier holds it. A label and a written position each resolve to their slot here, and the projection is rebuilt as the slot — nothing below elaboration ever sees either. A label's lookup is unambiguous because duplicate labels are rejected when the tuple type itself elaborates. A position counts the plain fields: a hidden one takes none, and is reached by its label or not at all.
+fn slot(
+    telescope: &Telescope<()>,
+    sought: Sought,
+    structure: Option<Global>,
+    head_type: &Term,
+) -> Result<usize, Error> {
+    let index = match sought {
+        Sought::Slot(field) => {
+            let named = match field {
+                Field::Tuple(_) => None,
+                Field::Struct(named, _) => Some(*named),
+            };
+            if named != structure {
+                return Err(Error::not_a_slot_of(named, head_type.clone()));
+            }
+            field.slot()
+        }
+        Sought::Written(WrittenField::Position(position)) => {
             let mut plain = telescope
                 .members()
                 .enumerate()
@@ -267,7 +330,7 @@ fn slot(telescope: &Telescope<()>, field: &Field) -> Result<usize, Error> {
                 }
             }
         }
-        Field::Label(label) => {
+        Sought::Written(WrittenField::Label(label)) => {
             match telescope
                 .members()
                 .position(|(_, hint)| hint.unwrap_or_default() == label.as_str())

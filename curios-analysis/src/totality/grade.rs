@@ -837,8 +837,8 @@ impl<'a, D: Driver> Grader<'a, D> {
             }
 
             // A record is the node of its fields, by eta, so a field of one is strictly below it, and a field of a proof record ranks below the record as each of its least derivation's premises does: a projection of a record literal reads as its field, and one of a binder, or of what is already below one, as below that binder. A field applied is read no further, a record being no family whose function-typed fields sizing keeps below it.
-            Subterm::Proj(Proj { head, field }) if field.slot().is_some() => {
-                let slot = field.slot().expect("a slot");
+            Subterm::Proj(Proj { head, field }) => {
+                let slot = field.slot();
                 match self.shape_of(head)? {
                     Shape::Node(Tag::Tuple | Tag::Struct(_), kids) if slot < kids.len() => {
                         kids[slot].clone()

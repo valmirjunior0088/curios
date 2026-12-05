@@ -525,9 +525,6 @@ pub fn unfold_rec_apply(context: &mut Context, apply: Apply) -> Result<Option<Te
 /// Delta-unfold one folded call projected by a field: the call unfolded one step, and the field of the record it becomes. `None` where the projection is of no folded call, or the step exposes no record that holds the field.
 fn unfold_rec_proj(context: &mut Context, proj: Proj) -> Result<Option<Term>, ReduceError> {
     let Proj { head, field } = proj;
-    if field.slot().is_none() {
-        return Ok(None);
-    }
     let head = reduce(context, head)?;
     let head = expose_rec_tail(context, head)?;
 
@@ -751,7 +748,7 @@ fn demanded_group(context: &mut Context, folded: &Term) -> Result<Option<RecGrou
 
             Ok(head.called_member().map(|(group, _)| group.clone()))
         }
-        Subterm::Proj(Proj { head, field }) if field.slot().is_some() => {
+        Subterm::Proj(Proj { head, .. }) => {
             let head = reduce(context, head.clone())?;
             let head = expose_rec_tail(context, head)?;
 
@@ -846,13 +843,6 @@ fn reduce_apply(context: &mut Context, apply: Apply) -> Result<Reduce, ReduceErr
 
 fn reduce_proj(context: &mut Context, proj: Proj) -> Result<Reduce, ReduceError> {
     let Proj { head, field } = proj;
-    // Label projections are normally resolved (and rebuilt positionally) by elaborate. One path reaches here with a label still attached: `elaborate_apply` substitutes a *postponed* argument's raw surface term into the remaining telescope and the result type (that raw spelling is load-bearing — beta-reducing it through the result is what lets `expect` pin the metavariables the postponed slot is waiting on). If such an argument is a lambda whose body projects by label, beta-reduction here manufactures a label projection on a not-yet-solved head, which no earlier pass could have resolved. Leave it stuck rather than panicking: the conversion it sits under then fails as an ordinary mismatch at its origin extent, or succeeds once the slot is settled and re-opened.
-    if field.slot().is_none() {
-        return Ok(Reduce::Break(Term::from(Subterm::Proj(Proj {
-            head,
-            field,
-        }))));
-    }
 
     // A projection demands the call it projects, and the demand is judged over the call's path ([`Subterm::called_member`]), not at the record the member answers: forced whole ([`force_rec`]), `lookup(leaf(k, v), h).0` is `k` and `lookup(t, h).0` stays folded. A function the field holds is no progress until it is applied, as a call answering a function is none, so the projection stays folded and its application takes the path on ([`reduce_apply`]) — taken for progress, `w(a).0(l)` would come back a `match` on `l` that names `w` again.
     let head = reduce(context, head)?;
@@ -2137,6 +2127,8 @@ fn reduce_within(context: &mut Context, mut term: Term) -> Result<Term, ReduceEr
                 Subterm::Metavar(metavar) => reduce_metavar(context, metavar),
                 Subterm::Instance(instance) => reduce_instance(context, instance)?,
                 // `InductType`/`Variant` and `StructType`/`Struct` are intrinsic normal forms, like `Tuple`: their sub-terms are not reduced in WHNF.
+                //
+                // A written form is stuck too. One reaches here: `elaborate_apply` substitutes a *postponed* argument's raw term into the remaining telescope and the result type (that raw spelling is load-bearing — beta-reducing it through the result is what lets `expect` pin the metavariables the postponed slot is waiting on), so a lambda whose body projects by label brings a written projection onto a not-yet-solved head, which no earlier pass could have resolved. Stuck, the conversion it sits under fails as an ordinary mismatch at its origin extent, or succeeds once the slot is settled and re-opened.
                 term => Reduce::Break(term.into()),
             }
         };
@@ -2333,17 +2325,14 @@ fn normalize_level(
             universes,
             params,
             fields,
-            entries,
         }) => Subterm::Struct(Struct {
             name,
             universes,
             params: normalize_each(context, known, params)?,
             fields: normalize_each(context, known, fields)?,
-            entries,
         }),
-        Subterm::Tuple(Tuple { fields, names }) => Subterm::Tuple(Tuple {
+        Subterm::Tuple(Tuple { fields }) => Subterm::Tuple(Tuple {
             fields: normalize_each(context, known, fields)?,
-            names,
         }),
         Subterm::FuncType(func_type) => Subterm::FuncType(FuncType {
             telescope: normalize_telescope(context, known, func_type.telescope)?,
