@@ -8,7 +8,7 @@ mod signature;
 pub use signature::*;
 
 use {
-    super::{Bound, Free, Nat, Subterm, Term, Universes, Visitor},
+    super::{Free, LocallyNameless, Nat, Subterm, Term, Universes, Visitor},
     crate::Global,
     crate::Sort,
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
@@ -835,31 +835,6 @@ impl Intrinsic {
         }
     }
 
-    /// This operation's term operands, in the same order `for_each_operand` visits them — which is the order [`signature`](Self::signature) states their types in.
-    ///
-    /// Collected rather than visited because the checking walks zip it against that table, and a `zip` needs a sequence. Not for the hot paths: `reach` and `any_metavar` keep the visiting form precisely so they allocate nothing.
-    pub fn operands(&self) -> Vec<&Term> {
-        let mut operands = Vec::new();
-        self.for_each_operand(&mut |operand| operands.push(operand));
-
-        operands
-    }
-
-    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach`, `any_metavar` and `any_term` all read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
-    fn for_each_operand<'a>(&'a self, visit: &mut impl FnMut(&'a Term)) {
-        self.for_each_role(visit, |visit, proof| visit(proof));
-    }
-
-    /// The proof of this operation's bound, where it states one.
-    ///
-    /// **The one operand no fold reads.** A bound is what the type demands of a call and the checker enforces; a fold computes with the operands the bound is stated over and hands the proof on as it was written, in the node it rebuilds where it does not fold. So an evaluator has nothing to force here, and one that forces it runs whatever the proof is — a lemma proved by induction runs its induction — at every closed call.
-    pub fn bound(&self) -> Option<&Term> {
-        let mut proof = None;
-        self.for_each_role(&mut |_| {}, |_, found| proof = Some(found));
-
-        proof
-    }
-
     /// Where the proof of this operation's bound ([`Intrinsic::bound`]) stands among its operands ([`Intrinsic::operands`]), where it states one: the field it is, so an operand that is the same term as the proof is not taken for it.
     pub fn bound_slot(&self) -> Option<usize> {
         let proof = self.bound()?;
@@ -882,12 +857,39 @@ impl Intrinsic {
 
         found
     }
+}
+
+impl<T: LocallyNameless> Intrinsic<T> {
+    /// This operation's term operands, in the same order `for_each_operand` visits them — which is the order [`signature`](Self::signature) states their types in.
+    ///
+    /// Collected rather than visited because the checking walks zip it against that table, and a `zip` needs a sequence. Not for the hot paths: `reach` and `any_metavar` keep the visiting form precisely so they allocate nothing.
+    pub fn operands(&self) -> Vec<&T> {
+        let mut operands = Vec::new();
+        self.for_each_operand(&mut |operand| operands.push(operand));
+
+        operands
+    }
+
+    /// Visit each `Term` operand of `self`, in field order. The single source of truth for which fields of an intrinsic are its term operands — `reach`, `any_metavar` and `any_term` all read it. (`traverse` keeps its own match: it rebuilds rather than visits.) The closure is taken `impl FnMut` so it monomorphises and inlines, leaving the de Bruijn / region hot path allocation- and indirection-free.
+    fn for_each_operand<'a>(&'a self, visit: &mut impl FnMut(&'a T)) {
+        self.for_each_role(visit, |visit, proof| visit(proof));
+    }
+
+    /// The proof of this operation's bound, where it states one.
+    ///
+    /// **The one operand no fold reads.** A bound is what the type demands of a call and the checker enforces; a fold computes with the operands the bound is stated over and hands the proof on as it was written, in the node it rebuilds where it does not fold. So an evaluator has nothing to force here, and one that forces it runs whatever the proof is — a lemma proved by induction runs its induction — at every closed call.
+    pub fn bound(&self) -> Option<&T> {
+        let mut proof = None;
+        self.for_each_role(&mut |_| {}, |_, found| proof = Some(found));
+
+        proof
+    }
 
     /// [`Intrinsic::for_each_operand`] with each operand handed to the closure of its role: `visit` for one the operation computes with, `bound` for the proof of its bound, which is handed `visit` beside it so a reader of every operand passes one closure through. One match states which is which, so the walk every reader shares and the one operand an evaluator leaves alone cannot disagree. The proof stands last wherever there is one, matching `signature`'s order.
-    fn for_each_role<'a, V: FnMut(&'a Term)>(
+    fn for_each_role<'a, V: FnMut(&'a T)>(
         &'a self,
         visit: &mut V,
-        mut bound: impl FnMut(&mut V, &'a Term),
+        mut bound: impl FnMut(&mut V, &'a T),
     ) {
         match self {
             Intrinsic::BoolType
@@ -1209,13 +1211,13 @@ impl Intrinsic {
     }
 
     /// Whether any operand `Term` satisfies `pred` — the `Intrinsic` leg of `Subterm::any_child_term`, layered on the private operand walker.
-    pub fn any_term<F: FnMut(&Term) -> bool>(&self, pred: &mut F) -> bool {
+    pub fn any_term<F: FnMut(&T) -> bool>(&self, pred: &mut F) -> bool {
         let mut found = false;
         self.for_each_operand(&mut |term| found = found || pred(term));
         found
     }
 
-    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Intrinsic {
+    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Intrinsic<T> {
         match self {
             Intrinsic::BoolType => Intrinsic::BoolType,
             Intrinsic::Bool(value) => Intrinsic::Bool(*value),
@@ -2027,11 +2029,11 @@ pub enum IntrinsicHead {
 }
 
 /// Visit both operands of a binary intrinsic and rebuild it through `build`. The constructor is taken generically (not as a `fn` pointer) so every call site monomorphises to the same direct construction — this is the de Bruijn traversal hot path, so the indirection must vanish.
-fn traverse_binary<V: Visitor>(
-    left: &Term,
-    right: &Term,
+fn traverse_binary<T: LocallyNameless, V: Visitor<T>>(
+    left: &T,
+    right: &T,
     visit: &mut V,
-    build: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Intrinsic {
+    build: impl FnOnce(T, T) -> Intrinsic<T>,
+) -> Intrinsic<T> {
     build(visit.term(left), visit.term(right))
 }

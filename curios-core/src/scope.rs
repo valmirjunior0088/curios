@@ -4,8 +4,8 @@
 
 use {
     super::{
-        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Subterm, Term,
-        UniverseError, UniverseMetaId, UniverseParam, Universes,
+        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, SpineEntry,
+        Subterm, Term, UniverseError, UniverseMetaId, UniverseParam, Universes,
     },
     curios_common::{Keyed, Symbol},
     std::{
@@ -143,15 +143,15 @@ impl Var {
 /// What a walk does at each place a shape holds something: a term, a variable, a metavariable's spine, a scope it enters and the labels it crosses, a level, a quality. Every shape's [`Bound::traverse`] is written once against it, so a shape walks the same way whichever walk it is handed.
 ///
 /// [`Visit`] is the one visitor, every walk the compiler makes over a term being one of its modes.
-pub trait Visitor {
+pub trait Visitor<T: SpineEntry = Term> {
     /// A term a shape holds, as the walk rebuilds it.
-    fn term(&mut self, term: &Term) -> Term;
+    fn term(&mut self, term: &T) -> T;
 
-    /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does.
-    fn var(&mut self, var: &Var) -> Option<Subterm>;
+    /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does. A walk that replaces variables where it meets them as terms answers nothing here.
+    fn var(&mut self, var: &Var) -> Option<Subterm<T>>;
 
     /// A metavariable's spine, as the walk rebuilds its entries: `None` where it leaves every entry as it is.
-    fn spine(&mut self, spine: &MetavarSpine) -> Option<MetavarSpine>;
+    fn spine(&mut self, spine: &MetavarSpine<T>) -> Option<MetavarSpine<T>>;
 
     /// Stand `amount` binders deeper, for a shape that walks a chain of binders a link at a time rather than a scope at once ([`Visitor::scope`]). Paired with [`Visitor::leave_scope`] in the reverse order the links were entered.
     fn enter_scope(&mut self, amount: usize);
@@ -189,7 +189,7 @@ pub trait Visitor {
     }
 
     /// A scope, its labels crossed and its body walked under its binders.
-    fn scope<A: Arity, B: Bound>(&mut self, scope: &Scope<A, B>) -> Scope<A, B>
+    fn scope<A: Arity, B: Bound<T>>(&mut self, scope: &Scope<A, B>) -> Scope<A, B>
     where
         Self: Sized,
     {
@@ -207,9 +207,9 @@ pub trait Visitor {
 }
 
 /// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
-pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
+pub trait Bound<T: SpineEntry = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
     /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic the rest of the trait is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self;
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self;
 
     /// Number of outer de Bruijn binders this term depends on: `1 + max escaping bound index`, or `0` if none. A term with `reach <= depth` contains no bound index `>= depth`, so `shift`/`instantiate` at that depth are the identity on it.
     fn reach(&self) -> usize;
@@ -229,31 +229,85 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
     }
 
     /// De Bruijn weakening: add `amount` to every loose bound index (`>= depth`), making room for that many new enclosing binders when a term is moved under them. Index-monotonic, so the traversal prunes by `reach`, and a node more than one owner holds is shifted once per depth.
-    fn shift(&self, amount: usize) -> Self {
-        self.traverse(&mut Visit::pruning(|depth, var| {
+    fn shift(&self, amount: usize) -> Self
+    where
+        T: LocallyNameless,
+    {
+        T::shifted(self, amount)
+    }
+
+    /// The closing half of the locally-nameless discipline: turn free occurrences of `binders` into bound indices (position in `binders`, offset by the current depth) while shifting already-loose indices past the new binders. `Scope::close` is this plus the name bookkeeping. Rewrites *free* names, so it can never be pruned by `reach`.
+    ///
+    /// Memoized on node identity and depth, so a DAG-shaped input — the weak-head form of a web of definitions each naming the one before it twice, whose tree is `2^n` — is captured in its own size and not its tree's. And a subterm whose every local is older than each binder, with no loose index to shift, is handed back unwalked, since nothing in it is a binder's occurrence. Binders are minted as they are opened and closed innermost first, so a body's own locals are older than the binder closing it: a nest of lambdas whose bodies name only an outer binder closes each lambda without walking the lambdas within it.
+    fn capture(&self, binders: &[&Free]) -> Self
+    where
+        T: LocallyNameless,
+    {
+        T::captured(self, binders.len(), oldest_local(binders), |name| {
+            binders.iter().position(|&candidate| name == candidate)
+        })
+    }
+
+    /// The opening half of the locally-nameless discipline: substitute the outermost `terms.len()` loose bound indices with `terms` (each shifted by the depth it lands under) and re-tighten the loose indices beyond them. `Scope::open` is this plus the arity check; effects depend only on indices `>= depth`, so the traversal prunes by `reach`, and a node more than one owner holds is instantiated once per depth.
+    fn instantiate(&self, terms: &[&T]) -> Self
+    where
+        T: LocallyNameless,
+    {
+        self.instantiate_by(terms.len(), |delta| terms[delta].clone())
+    }
+
+    /// [`Bound::instantiate`] of `count` terms, `term` handing out the one for each index, innermost first, where an occurrence of it is met: for a caller that holds them in another order, or makes one only where it is read, so an instantiation costs what the instantiated value holds rather than every term it could have named.
+    fn instantiate_by(&self, count: usize, term: impl FnMut(usize) -> T) -> Self
+    where
+        T: LocallyNameless,
+    {
+        T::instantiated(self, count, term)
+    }
+
+    /// Whether any term this value holds satisfies `pred`, short-circuiting on the first hit: the one read-only walk over a value's terms, each handed to `pred` whole, so a caller recurses or memoizes inside it as a term's own accessors do. A scope's body is handed over closed, its binders' occurrences bound indices there.
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool;
+
+    /// What this value mentions, the declarations it references and the free variables it holds: the union of its terms' memoized sets ([`Term::mentions`]), so a value is read in the size of those sets and never by a walk of its tree, which a value whose terms share their nodes holds once for every path.
+    fn mentions(&self) -> Mentions;
+}
+
+/// How a term is shifted, captured and instantiated: the walks [`Bound`]'s locally-nameless operations make over a value holding it. Each term states its own, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
+pub trait LocallyNameless: SpineEntry {
+    /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
+    fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;
+
+    /// `value` with each free name `place` answers an index for bound at it, among `count` binders the oldest of which is `oldest` ([`Bound::capture`]).
+    fn captured<B: Bound<Self>>(
+        value: &B,
+        count: usize,
+        oldest: u64,
+        place: impl Fn(&Free) -> Option<usize>,
+    ) -> B;
+
+    /// `value` with its outermost `count` loose bound indices replaced by what `term` hands out for each ([`Bound::instantiate_by`]).
+    fn instantiated<B: Bound<Self>>(value: &B, count: usize, term: impl FnMut(usize) -> Self) -> B;
+}
+
+impl LocallyNameless for Term {
+    fn shifted<B: Bound>(value: &B, amount: usize) -> B {
+        value.traverse(&mut Visit::pruning(|depth, var| {
             var.as_bound()
                 .filter(|&index| index >= depth)
                 .map(|index| Subterm::Var(Var::bound(index + amount)))
         }))
     }
 
-    /// The closing half of the locally-nameless discipline: turn free occurrences of `binders` into bound indices (position in `binders`, offset by the current depth) while shifting already-loose indices past the new binders. `Scope::close` is this plus the name bookkeeping. Rewrites *free* names, so it can never be pruned by `reach`.
-    ///
-    /// Memoized on node identity and depth, so a DAG-shaped input — the weak-head form of a web of definitions each naming the one before it twice, whose tree is `2^n` — is captured in its own size and not its tree's. And a subterm whose every local is older than each binder, with no loose index to shift, is handed back unwalked, since nothing in it is a binder's occurrence. Binders are minted as they are opened and closed innermost first, so a body's own locals are older than the binder closing it: a nest of lambdas whose bodies name only an outer binder closes each lambda without walking the lambdas within it.
-    fn capture(&self, binders: &[&Free]) -> Self {
-        capture_placed(self, binders.len(), oldest_local(binders), |name| {
-            binders.iter().position(|&candidate| name == candidate)
-        })
+    fn captured<B: Bound>(
+        value: &B,
+        count: usize,
+        oldest: u64,
+        place: impl Fn(&Free) -> Option<usize>,
+    ) -> B {
+        capture_placed(value, count, oldest, place)
     }
 
-    /// The opening half of the locally-nameless discipline: substitute the outermost `terms.len()` loose bound indices with `terms` (each shifted by the depth it lands under) and re-tighten the loose indices beyond them. `Scope::open` is this plus the arity check; effects depend only on indices `>= depth`, so the traversal prunes by `reach`, and a node more than one owner holds is instantiated once per depth.
-    fn instantiate(&self, terms: &[&Term]) -> Self {
-        self.instantiate_by(terms.len(), |delta| terms[delta].clone())
-    }
-
-    /// [`Bound::instantiate`] of `count` terms, `term` handing out the one for each index, innermost first, where an occurrence of it is met: for a caller that holds them in another order, or makes one only where it is read, so an instantiation costs what the instantiated value holds rather than every term it could have named.
-    fn instantiate_by(&self, count: usize, mut term: impl FnMut(usize) -> Term) -> Self {
-        self.traverse(&mut Visit::pruning(|depth, var| {
+    fn instantiated<B: Bound>(value: &B, count: usize, mut term: impl FnMut(usize) -> Self) -> B {
+        value.traverse(&mut Visit::pruning(|depth, var| {
             var.as_bound().and_then(|index| {
                 index.checked_sub(depth).map(|delta| match delta < count {
                     // Shifted as a term, whose own reach passes a closed one over whole: as a bare subterm a metavariable would visit its spine, an entry for every binder it was born under.
@@ -263,21 +317,15 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
             })
         }))
     }
-
-    /// Whether any term this value holds satisfies `pred`, short-circuiting on the first hit: the one read-only walk over a value's terms, each handed to `pred` whole, so a caller recurses or memoizes inside it as a term's own accessors do. A scope's body is handed over closed, its binders' occurrences bound indices there.
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool;
-
-    /// What this value mentions, the declarations it references and the free variables it holds: the union of its terms' memoized sets ([`Term::mentions`]), so a value is read in the size of those sets and never by a walk of its tree, which a value whose terms share their nodes holds once for every path.
-    fn mentions(&self) -> Mentions;
 }
 
 /// A constructor's index targets, which is all its signature's terminal carries: the family and its parameters are fixed by the declaration, so nothing else in a terminal is information.
-impl Bound for Vec<Term> {
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+impl<T: SpineEntry> Bound<T> for Vec<T> {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         self.iter().map(|target| target.traverse(visit)).collect()
     }
 
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.iter().any(pred)
     }
 
@@ -286,7 +334,7 @@ impl Bound for Vec<Term> {
     }
 
     fn mentions(&self) -> Mentions {
-        Mentions::union(self.iter().map(Term::mentions))
+        Mentions::union(self.iter().map(Bound::mentions))
     }
 
     fn has_metavar(&self) -> bool {
@@ -302,10 +350,10 @@ impl Bound for Vec<Term> {
     }
 }
 
-impl Bound for () {
-    fn traverse<V: Visitor>(&self, _: &mut V) -> Self {}
+impl<T: SpineEntry> Bound<T> for () {
+    fn traverse<V: Visitor<T>>(&self, _: &mut V) -> Self {}
 
-    fn any_term<P: FnMut(&Term) -> bool>(&self, _: &mut P) -> bool {
+    fn any_term<P: FnMut(&T) -> bool>(&self, _: &mut P) -> bool {
         false
     }
 
@@ -645,7 +693,25 @@ pub struct Scope<A: Arity, B = Term> {
 }
 
 impl<A: Arity, B: Bound> Scope<A, B> {
-    pub fn close<'a>(arity: A, binders: A::Params<'a, Free>, body: B) -> Self {
+    pub fn constant(arity: A, body: B) -> Self {
+        Self {
+            arity,
+            labels: None,
+            body: body.into(),
+        }
+    }
+
+    /// Whether this scope binds under the names `other` binds under: what tells two texts apart where the two scopes are one as terms, since a scope's equality reads no label.
+    pub fn spelled_as<C: Bound>(&self, other: &Scope<A, C>) -> bool {
+        self.labels == other.labels
+    }
+}
+
+impl<A: Arity, B> Scope<A, B> {
+    pub fn close<'a, T: LocallyNameless>(arity: A, binders: A::Params<'a, Free>, body: B) -> Self
+    where
+        B: Bound<T>,
+    {
         assert!(
             arity.arity() == binders.as_ref().len(),
             "scope arity mismatch in `close`: expected {}, got {}",
@@ -663,29 +729,6 @@ impl<A: Arity, B: Bound> Scope<A, B> {
                     .collect(),
             ),
             body: body.capture(binders.as_ref()).into(),
-        }
-    }
-
-    pub(crate) fn reach(&self) -> usize {
-        self.body.reach().saturating_sub(self.arity())
-    }
-
-    pub fn open<'a>(&self, terms: A::Params<'a, Term>) -> B {
-        assert!(
-            self.arity() == terms.as_ref().len(),
-            "scope arity mismatch in `open`: expected {}, got {}",
-            self.arity(),
-            terms.as_ref().len()
-        );
-
-        self.body.instantiate(terms.as_ref())
-    }
-
-    pub fn constant(arity: A, body: B) -> Self {
-        Self {
-            arity,
-            labels: None,
-            body: body.into(),
         }
     }
 
@@ -709,13 +752,20 @@ impl<A: Arity, B: Bound> Scope<A, B> {
         })
     }
 
-    /// Whether this scope binds under the names `other` binds under: what tells two texts apart where the two scopes are one as terms, since a scope's equality reads no label.
-    pub fn spelled_as<C: Bound>(&self, other: &Scope<A, C>) -> bool {
-        self.labels == other.labels
-    }
-}
+    pub fn open<'a, T: LocallyNameless + 'a>(&self, terms: A::Params<'a, T>) -> B
+    where
+        B: Bound<T>,
+    {
+        assert!(
+            self.arity() == terms.as_ref().len(),
+            "scope arity mismatch in `open`: expected {}, got {}",
+            self.arity(),
+            terms.as_ref().len()
+        );
 
-impl<A: Arity, B> Scope<A, B> {
+        self.body.instantiate(terms.as_ref())
+    }
+
     pub fn arity(&self) -> usize {
         self.arity.arity()
     }
@@ -835,12 +885,12 @@ impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
 }
 
 /// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
-impl<A: Arity + Eq + Hash + fmt::Debug, B: Bound> Bound for Scope<A, B> {
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+impl<T: SpineEntry, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         visit.scope(self)
     }
 
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.body.any_term(pred)
     }
 

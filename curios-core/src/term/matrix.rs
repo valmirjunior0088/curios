@@ -3,7 +3,10 @@
 //! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`Pattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
 
 use {
-    crate::{Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Term, Visitor, WrittenAt},
+    crate::{
+        Atom, Bound, FieldLabel, LocallyNameless, Many, Mention, NumLit, Scope, Term, Visitor,
+        WrittenAt,
+    },
     curios_common::Plicity,
     curios_num::Natural,
     std::{hash, iter},
@@ -17,9 +20,9 @@ pub struct Matrix<T = Term> {
     pub arms: Vec<Arm<T>>,
 }
 
-impl Matrix {
+impl<T: LocallyNameless> Matrix<T> {
     /// The direct child terms, each scope's body closed over its binders: the scrutinee, and each row's guards and body. For the walks that read a body as it stands under its binders; one that counts them goes through `Bound`'s `traverse` or `reach` instead.
-    pub fn subterms(&self) -> impl Iterator<Item = &Term> {
+    pub fn subterms(&self) -> impl Iterator<Item = &T> {
         iter::once(&self.head).chain(self.rows().flat_map(|row| {
             row.guards
                 .iter()
@@ -29,12 +32,12 @@ impl Matrix {
     }
 
     /// Every arm's rows, arm after arm.
-    pub fn rows(&self) -> impl Iterator<Item = &Row> {
+    pub fn rows(&self) -> impl Iterator<Item = &Row<T>> {
         self.arms.iter().flat_map(|arm| &arm.alternatives)
     }
 
     /// This matrix rebuilt by `visit`, each row's guards and body under their binders, its patterns as they stand.
-    pub(crate) fn traverse<V: Visitor>(&self, visit: &mut V) -> Matrix {
+    pub(crate) fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Matrix<T> {
         Matrix {
             head: visit.term(&self.head),
             arms: self
@@ -76,9 +79,14 @@ pub struct Row<T = Term> {
     at: WrittenAt,
 }
 
-impl Row {
+impl<T: LocallyNameless> Row<T> {
     /// The one construction door: each guard under the binders written before it and the body under all of them, asserted here rather than at every reader.
-    pub fn new(pattern: Pattern, guards: Vec<Guard>, body: Scope<Many>, at: WrittenAt) -> Self {
+    pub fn new(
+        pattern: Pattern,
+        guards: Vec<Guard<T>>,
+        body: Scope<Many, T>,
+        at: WrittenAt,
+    ) -> Self {
         let mut written = pattern.binders();
         for guard in &guards {
             assert_eq!(
@@ -107,12 +115,12 @@ impl Row {
     }
 
     /// The guards the arm writes after its patterns, in the order they are written: the row is taken where its pattern matches and each passes.
-    pub fn guards(&self) -> &[Guard] {
+    pub fn guards(&self) -> &[Guard<T>] {
         &self.guards
     }
 
     /// The body, under every binder the row writes.
-    pub fn body(&self) -> &Scope<Many> {
+    pub fn body(&self) -> &Scope<Many, T> {
         &self.body
     }
 
@@ -127,7 +135,7 @@ impl Row {
     }
 
     /// This row with its body mapped under its binders, its pattern and guards as they stand.
-    pub fn map_body(&self, f: impl FnOnce(&Term) -> Term) -> Row {
+    pub fn map_body(&self, f: impl FnOnce(&T) -> T) -> Row<T> {
         Row {
             body: self.body.map_body(f),
             ..self.clone()
@@ -135,7 +143,7 @@ impl Row {
     }
 
     /// This row with each guard's scope and its body rebuilt by `visit`, entering each one's binders.
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Row {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Row<T> {
         Row {
             pattern: self.pattern.clone(),
             guards: self
@@ -170,9 +178,9 @@ pub enum Guard<T = Term> {
     },
 }
 
-impl Guard {
+impl<T: LocallyNameless> Guard<T> {
     /// What the guard tests, under the binders written before it: its condition, or the value its pattern matches.
-    pub fn scope(&self) -> &Scope<Many> {
+    pub fn scope(&self) -> &Scope<Many, T> {
         match self {
             Guard::Holds(condition) => condition,
             Guard::Binds { value, .. } => value,
@@ -187,7 +195,7 @@ impl Guard {
         }
     }
 
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Guard {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Guard<T> {
         match self {
             Guard::Holds(condition) => Guard::Holds(visit.scope(condition)),
             Guard::Binds { pattern, value } => Guard::Binds {

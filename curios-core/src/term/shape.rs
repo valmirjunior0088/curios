@@ -4,9 +4,9 @@
 
 use {
     crate::{
-        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
-        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm, SpineEntry, Subterm,
-        Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
+        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level,
+        LocallyNameless, Many, Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm,
+        SpineEntry, Subterm, Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -186,11 +186,11 @@ pub enum SortPlace {
     Local,
 }
 
-impl Transient {
+impl<T: LocallyNameless> Transient<T> {
     /// The direct child terms, for the structural walks that must traverse a lowered (or display-folded) term, a scope's body closed over its binders. Only a `Matrix`'s rows bind (`Bang`'s continuation is an ordinary `Func`, which carries its binder), so a walk that counts binders goes through `Bound`'s `traverse` or `reach` instead.
-    pub fn subterms(&self) -> impl Iterator<Item = &Term> {
-        let none: [Option<&Term>; 2] = [None, None];
-        let (pair, terms, entries, matrix): (_, &[Term], &[(StructEntry, Term)], _) = match self {
+    pub fn subterms(&self) -> impl Iterator<Item = &T> {
+        let none: [Option<&T>; 2] = [None, None];
+        let (pair, terms, entries, matrix): (_, &[T], &[(StructEntry, T)], _) = match self {
             Transient::Infix(Infix { left, right, .. }) => {
                 ([Some(left), Some(right)], &[], &[], None)
             }
@@ -229,12 +229,12 @@ impl Transient {
     pub(crate) fn reach(&self) -> usize {
         match self {
             Transient::Matrix(matrix) => matrix.reach(),
-            _ => self.subterms().map(Term::reach).fold(0, usize::max),
+            _ => self.subterms().map(Bound::reach).fold(0, usize::max),
         }
     }
 
     /// Rebuild this transient by `visit`, a row's guards and body under their binders ([`Matrix::traverse`]).
-    pub(crate) fn traverse<V: Visitor>(&self, visit: &mut V) -> Transient {
+    pub(crate) fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Transient<T> {
         match self {
             Transient::Infix(Infix { op, left, right }) => Transient::Infix(Infix {
                 op: *op,
@@ -293,9 +293,9 @@ pub struct FuncType<T = Term> {
     pub telescope: Telescope<T, T>,
 }
 
-impl FuncType {
+impl<T: LocallyNameless> FuncType<T> {
     /// A function type over `telescope` with its members under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
-    pub fn new(telescope: Telescope<Term>, plicities: Vec<Plicity>) -> Self {
+    pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
         Self {
             telescope: telescope.with_marks(&plicities),
         }
@@ -316,9 +316,9 @@ pub struct Func<T = Term> {
     pub telescope: Telescope<T, T>,
 }
 
-impl Func {
+impl<T: LocallyNameless> Func<T> {
     /// A function literal over `telescope` with its binders under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
-    pub fn new(telescope: Telescope<Term>, plicities: Vec<Plicity>) -> Self {
+    pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
         Self {
             telescope: telescope.with_marks(&plicities),
         }
@@ -345,9 +345,9 @@ pub struct Apply<T = Term> {
     pub arguments: Vec<Argument<T>>,
 }
 
-impl Apply {
+impl<T: LocallyNameless> Apply<T> {
     /// The argument terms alone, in application order — the dominant read; the marks ride beside them.
-    pub fn params(&self) -> impl ExactSizeIterator<Item = &Term> + Clone + '_ {
+    pub fn params(&self) -> impl ExactSizeIterator<Item = &T> + Clone + '_ {
         self.arguments.iter().map(|argument| &argument.term)
     }
 
@@ -653,15 +653,15 @@ pub struct InductArm<T = Term> {
     plicities: Vec<Plicity>,
 }
 
-impl InductArm {
+impl<T: LocallyNameless> InductArm<T> {
     /// The one construction door outside this crate: one mark per payload binder, asserted here rather than at every use.
-    pub fn new(body: Scope<Many>, plicities: Vec<Plicity>) -> Self {
+    pub fn new(body: Scope<Many, T>, plicities: Vec<Plicity>) -> Self {
         assert_eq!(plicities.len(), body.arity());
         Self { body, plicities }
     }
 
     /// The arm body, closed over its payload binders.
-    pub fn body(&self) -> &Scope<Many> {
+    pub fn body(&self) -> &Scope<Many, T> {
         &self.body
     }
 
@@ -676,7 +676,7 @@ impl InductArm {
     }
 
     /// Open the arm body at its payload binders, positionally (plicity is not consulted by reduction or erasure).
-    pub fn open(&self, args: &[&Term]) -> Term {
+    pub fn open(&self, args: &[&T]) -> T {
         self.body.open(args)
     }
 
@@ -696,7 +696,7 @@ impl InductArm {
     }
 
     /// Rebuild the arm with its whole body scope replaced, preserving the plicity vector (the traversal-side reconstruction helper).
-    pub fn with_body(&self, body: Scope<Many>) -> Self {
+    pub fn with_body(&self, body: Scope<Many, T>) -> Self {
         InductArm {
             body,
             plicities: self.plicities.clone(),
@@ -726,9 +726,9 @@ pub enum Cases<T = Term> {
     FreeMonoid { carrier: Carrier<T> },
 }
 
-impl Cases {
+impl<T: LocallyNameless> Cases<T> {
     /// The one arm of a match that has no other and no catch-all beside it, with its constructor: the match a scrutinee's type decides, since no value of it is another case. `None` for every other match.
-    pub fn sole_arm(&self) -> Option<(&Atom, &InductArm)> {
+    pub fn sole_arm(&self) -> Option<(&Atom, &InductArm<T>)> {
         let Cases::Induct {
             cases,
             default: None,
@@ -745,13 +745,15 @@ impl Cases {
     }
 
     /// The instance a match states that it eliminates ([`Cases::Induct`]'s `stated`), where it states one.
-    pub fn stated(&self) -> Option<&Term> {
+    pub fn stated(&self) -> Option<&T> {
         match self {
             Cases::Induct { stated, .. } => stated.as_ref(),
             _ => None,
         }
     }
+}
 
+impl Cases {
     /// The body of a match that reads nothing of its scrutinee: its [sole arm](Self::sole_arm), naming none of its payload. `None` for every other match.
     ///
     /// On a closed term such a match that states the proposition it eliminates ([`Cases::stated`]) is its arm's body with the scrutinee unevaluated, which is how a cast along a proof runs none of the proof.
@@ -778,9 +780,9 @@ pub enum Keys<T = Term> {
     Byte(Keyed<u8, T>),
 }
 
-impl Keys {
+impl<T: LocallyNameless> Keys<T> {
     /// The arms, in the order of their keys.
-    pub fn bodies(&self) -> impl Iterator<Item = &Term> {
+    pub fn bodies(&self) -> impl Iterator<Item = &T> {
         self.naturals()
             .iter()
             .map(|(_, arm)| arm)
@@ -788,17 +790,8 @@ impl Keys {
             .chain(self.bytes().iter().map(|(_, arm)| arm))
     }
 
-    /// Each key as the literal it is, beside its arm, in key order: the value an arm is typed at.
-    pub fn literals(&self) -> impl Iterator<Item = (Term, &Term)> {
-        self.naturals()
-            .iter()
-            .map(|(key, arm)| (natural(key), arm))
-            .chain(self.integers().iter().map(|(key, arm)| (integer(key), arm)))
-            .chain(self.bytes().iter().map(|(key, arm)| (byte(*key), arm)))
-    }
-
     /// Each key as the numeral a program writes it as, beside its arm, in key order: unsigned for a natural's key and a byte's, and signed for an integer's.
-    pub fn numerals(&self) -> impl Iterator<Item = (Numeral, &Term)> {
+    pub fn numerals(&self) -> impl Iterator<Item = (Numeral, &T)> {
         self.naturals()
             .iter()
             .map(|(key, arm)| (Numeral::Natural(key.clone()), arm))
@@ -815,7 +808,7 @@ impl Keys {
     }
 
     /// A natural's arms, and none for another carrier's keys: with [`Keys::integers`], one walk over every carrier's arms, with no iterator boxed.
-    fn naturals(&self) -> &[(Natural, Term)] {
+    fn naturals(&self) -> &[(Natural, T)] {
         match self {
             Keys::Nat(keyed) => &keyed.arms,
             Keys::Int(_) | Keys::Byte(_) => &[],
@@ -823,7 +816,7 @@ impl Keys {
     }
 
     /// An integer's arms, and none for another carrier's keys.
-    fn integers(&self) -> &[(Integer, Term)] {
+    fn integers(&self) -> &[(Integer, T)] {
         match self {
             Keys::Int(keyed) => &keyed.arms,
             Keys::Nat(_) | Keys::Byte(_) => &[],
@@ -831,19 +824,10 @@ impl Keys {
     }
 
     /// A byte's arms, and none for another carrier's keys.
-    fn bytes(&self) -> &[(u8, Term)] {
+    fn bytes(&self) -> &[(u8, T)] {
         match self {
             Keys::Byte(keyed) => &keyed.arms,
             Keys::Nat(_) | Keys::Int(_) => &[],
-        }
-    }
-
-    /// The type the keys are values of, which the scrutinee is.
-    pub fn carrier(&self) -> Term {
-        match self {
-            Keys::Nat(_) => Term::intrinsic(Intrinsic::NatType),
-            Keys::Int(_) => Term::intrinsic(Intrinsic::IntType),
-            Keys::Byte(_) => Term::intrinsic(Intrinsic::ByteType),
         }
     }
 
@@ -856,19 +840,30 @@ impl Keys {
     }
 
     /// The same keys over the arms `arm` rebuilds, each from its own.
-    pub fn map(&self, mut arm: impl FnMut(&Term) -> Term) -> Self {
+    pub fn map(&self, mut arm: impl FnMut(&T) -> T) -> Self {
         let Ok(keys) = self.try_map(|body| Ok::<_, Infallible>(arm(body)));
 
         keys
     }
 
     /// The same keys over the arms `arm` rebuilds, each from its own, or the first refusal.
-    pub fn try_map<E>(&self, mut arm: impl FnMut(&Term) -> Result<Term, E>) -> Result<Self, E> {
+    pub fn try_map<E>(&self, mut arm: impl FnMut(&T) -> Result<T, E>) -> Result<Self, E> {
         Ok(match self {
             Keys::Nat(keyed) => Keys::Nat(keyed.try_map(|_, body| arm(body))?),
             Keys::Int(keyed) => Keys::Int(keyed.try_map(|_, body| arm(body))?),
             Keys::Byte(keyed) => Keys::Byte(keyed.try_map(|_, body| arm(body))?),
         })
+    }
+}
+
+impl Keys {
+    /// The type the keys are values of, which the scrutinee is.
+    pub fn carrier(&self) -> Term {
+        match self {
+            Keys::Nat(_) => Term::intrinsic(Intrinsic::NatType),
+            Keys::Int(_) => Term::intrinsic(Intrinsic::IntType),
+            Keys::Byte(_) => Term::intrinsic(Intrinsic::ByteType),
+        }
     }
 
     /// The same keys over the arms `arm` rebuilds, each from its key's literal and its own ([`Keys::literals`]).
@@ -889,6 +884,15 @@ impl Keys {
             Keys::Byte(keyed) => Keys::Byte(keyed.try_map(|key, body| arm(byte(*key), body))?),
         })
     }
+
+    /// Each key as the literal it is, beside its arm, in key order: the value an arm is typed at.
+    pub fn literals(&self) -> impl Iterator<Item = (Term, &Term)> {
+        self.naturals()
+            .iter()
+            .map(|(key, arm)| (natural(key), arm))
+            .chain(self.integers().iter().map(|(key, arm)| (integer(key), arm)))
+            .chain(self.bytes().iter().map(|(key, arm)| (byte(*key), arm)))
+    }
 }
 
 /// A switch's arms under their keys: one key at least, strictly ascending, which [`Keyed::new`] establishes and a rebuild keeps, since it replaces arms and never keys. Ascending keys make term identity independent of the order arms were written in, and a switch of no key, which no match builds, is unrepresentable.
@@ -900,22 +904,22 @@ pub struct Keyed<K, T = Term> {
     arms: Vec<(K, T)>,
 }
 
-impl<K: Ord> Keyed<K> {
+impl<K: Ord, T: LocallyNameless> Keyed<K, T> {
     /// `arms` under their keys, where they are one at least and strictly ascending, and `None` otherwise.
-    pub fn new(arms: Vec<(K, Term)>) -> Option<Self> {
+    pub fn new(arms: Vec<(K, T)>) -> Option<Self> {
         let ascending = arms.windows(2).all(|pair| pair[0].0 < pair[1].0);
 
         (!arms.is_empty() && ascending).then_some(Self { arms })
     }
 }
 
-impl<K: Clone> Keyed<K> {
+impl<K: Clone, T: LocallyNameless> Keyed<K, T> {
     /// Each key beside its arm, ascending.
-    pub fn arms(&self) -> &[(K, Term)] {
+    pub fn arms(&self) -> &[(K, T)] {
         &self.arms
     }
 
-    fn try_map<E>(&self, mut arm: impl FnMut(&K, &Term) -> Result<Term, E>) -> Result<Self, E> {
+    fn try_map<E>(&self, mut arm: impl FnMut(&K, &T) -> Result<T, E>) -> Result<Self, E> {
         Ok(Self {
             arms: self
                 .arms
@@ -987,9 +991,9 @@ pub struct Let<T = Term> {
     tail: Scope<Many, T>,
 }
 
-impl Let {
+impl<T: LocallyNameless> Let<T> {
     /// The block of `bindings` and `tail`, whose binders are one per binding.
-    pub fn new(bindings: Vec<LetBinding>, tail: Scope<Many>) -> Self {
+    pub fn new(bindings: Vec<LetBinding<T>>, tail: Scope<Many, T>) -> Self {
         assert_eq!(
             tail.arity(),
             bindings.len(),
@@ -998,16 +1002,16 @@ impl Let {
         Self { bindings, tail }
     }
 
-    pub fn bindings(&self) -> &[LetBinding] {
+    pub fn bindings(&self) -> &[LetBinding<T>] {
         &self.bindings
     }
 
     /// The continuation, closed over one binder per binding.
-    pub fn tail(&self) -> &Scope<Many> {
+    pub fn tail(&self) -> &Scope<Many, T> {
         &self.tail
     }
 
-    pub fn into_parts(self) -> (Vec<LetBinding>, Scope<Many>) {
+    pub fn into_parts(self) -> (Vec<LetBinding<T>>, Scope<Many, T>) {
         (self.bindings, self.tail)
     }
 }
@@ -1022,20 +1026,20 @@ pub struct LetBinding<T = Term> {
     value: T,
 }
 
-impl LetBinding {
-    pub fn new(type_: Term, value: Term) -> Self {
+impl<T: LocallyNameless> LetBinding<T> {
+    pub fn new(type_: T, value: T) -> Self {
         Self { type_, value }
     }
 
-    pub fn type_(&self) -> &Term {
+    pub fn type_(&self) -> &T {
         &self.type_
     }
 
-    pub fn value(&self) -> &Term {
+    pub fn value(&self) -> &T {
         &self.value
     }
 
-    pub(super) fn into_parts(self) -> (Term, Term) {
+    pub(super) fn into_parts(self) -> (T, T) {
         (self.type_, self.value)
     }
 }
@@ -1057,11 +1061,11 @@ pub struct RecGroup<T = Term> {
     members: Rc<Vec<RecMemberScopes<T>>>,
 }
 
-impl RecGroup {
+impl<T: LocallyNameless> RecGroup<T> {
     /// A group of `members`, each a binder with its type and its body, every term closed over every binder in order.
     ///
     /// **The door, and why there is one.** A member scope's arity is a fact about the members the group holds, and `member_type` and `member_body` open a scope over one term per member. Taking the binders here makes the arity *be* the member count rather than a second number to agree with, so the disagreement cannot be written; the traversals that rebuild a group in place go through `RecGroup::from_scopes`, which holds them to it.
-    pub fn closing(members: Vec<(Free, Term, Term)>) -> Self {
+    pub fn closing(members: Vec<(Free, T, T)>) -> Self {
         let binders = members
             .iter()
             .map(|(binder, _, _)| binder)
@@ -1082,7 +1086,7 @@ impl RecGroup {
     }
 
     /// A group of scopes already closed, each binding one binder per member: what the traversals that rebuild a group in place hand back, which preserve every arity because they reopen nothing.
-    pub(crate) fn from_scopes(items: Vec<RecMemberScopes>) -> Self {
+    pub(crate) fn from_scopes(items: Vec<RecMemberScopes<T>>) -> Self {
         assert!(
             items.iter().all(|member| {
                 member.type_.arity() == items.len() && member.body.arity() == items.len()
@@ -1095,10 +1099,7 @@ impl RecGroup {
     }
 
     /// [`RecGroup::map_members`] where the rewrite can fail. Every arity is preserved for the same reason: each scope is rebuilt in place and none is reopened.
-    pub fn try_map_members<E>(
-        &self,
-        mut map: impl FnMut(&Term) -> Result<Term, E>,
-    ) -> Result<Self, E> {
+    pub fn try_map_members<E>(&self, mut map: impl FnMut(&T) -> Result<T, E>) -> Result<Self, E> {
         Ok(Self {
             members: Rc::new(
                 self.iter()
@@ -1116,7 +1117,7 @@ impl RecGroup {
     /// This group with every member's closed scopes rewritten in place.
     ///
     /// The bodies stay closed throughout. Terms under a scope carry loose de Bruijn indices, and two structurally identical such terms — indices included — denote the same thing at the same depth, so canonicalizing them together is sound without opening.
-    pub fn map_members(&self, mut map: impl FnMut(&Term) -> Term) -> Self {
+    pub fn map_members(&self, mut map: impl FnMut(&T) -> T) -> Self {
         Self::from_scopes(
             self.iter()
                 .map(|member| RecMemberScopes {
@@ -1139,11 +1140,11 @@ impl RecGroup {
         )
     }
 
-    pub fn iter(&self) -> impl ExactSizeIterator<Item = &RecMemberScopes> + Clone {
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = &RecMemberScopes<T>> + Clone {
         self.members.iter()
     }
 
-    fn item(&self, index: usize) -> &RecMemberScopes {
+    fn item(&self, index: usize) -> &RecMemberScopes<T> {
         self.members
             .get(index)
             .expect("recursive member index in bounds")
@@ -1152,7 +1153,9 @@ impl RecGroup {
     pub fn length(&self) -> usize {
         self.iter().len()
     }
+}
 
+impl RecGroup {
     /// One term per member, each denoting that member and needing nothing in scope to do it — what every scope in this group opens over.
     pub fn members(&self) -> Vec<Term> {
         (0..self.length())
@@ -1174,13 +1177,13 @@ impl RecGroup {
 }
 
 // A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
-impl Bound for RecGroup {
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+impl<T: LocallyNameless> Bound<T> for RecGroup<T> {
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.iter()
             .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
     }
 
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         // No universe scope is entered: a member's level and quality parameters are the enclosing declaration's, so a walk that substitutes the declaration's parameters substitutes a member's with them. Entering one here would shadow exactly what every positional reader of a member reads.
         Self::from_scopes(
             self.iter()
@@ -1234,9 +1237,9 @@ pub struct Rec<T = Term> {
     tail: Scope<Many, T>,
 }
 
-impl Rec {
+impl<T: LocallyNameless> Rec<T> {
     /// The block of `group` and `tail`, whose binders are one per member.
-    pub fn new(group: RecGroup, tail: Scope<Many>) -> Self {
+    pub fn new(group: RecGroup<T>, tail: Scope<Many, T>) -> Self {
         assert_eq!(
             tail.arity(),
             group.length(),
@@ -1245,19 +1248,21 @@ impl Rec {
         Self { group, tail }
     }
 
-    pub fn group(&self) -> &RecGroup {
+    pub fn group(&self) -> &RecGroup<T> {
         &self.group
     }
 
     /// The continuation, closed over one binder per member.
-    pub fn tail(&self) -> &Scope<Many> {
+    pub fn tail(&self) -> &Scope<Many, T> {
         &self.tail
     }
 
-    pub fn into_parts(self) -> (RecGroup, Scope<Many>) {
+    pub fn into_parts(self) -> (RecGroup<T>, Scope<Many, T>) {
         (self.group, self.tail)
     }
+}
 
+impl Rec {
     /// The member index this block's tail selects, when it selects one rather than computing something of its own — see [`Term::rec_proj`].
     pub fn as_proj(&self) -> Option<usize> {
         let Subterm::Var(var) = &**self.tail.body() else {

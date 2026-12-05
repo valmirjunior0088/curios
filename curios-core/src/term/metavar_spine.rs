@@ -23,7 +23,7 @@ use {
 };
 
 /// What a spine reads of an entry to keep the facts a node derives from its children without reading them, beside what [`Bound`] answers of any value: [`Term`] is one, and any term the shapes hold a metavariable over is another.
-pub trait SpineEntry: Bound {
+pub trait SpineEntry: Bound<Self> {
     /// The entry standing for `binder` itself: what a spine born under it holds at its rank.
     fn binder(binder: &Free) -> Self;
 

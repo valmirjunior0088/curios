@@ -82,7 +82,7 @@ fn only_a_walk_that_rewrites_an_entry_loses_the_identity() {
     assert!(!rewritten.is_identity());
     assert_eq!(identity.len(), 2);
     assert!(identity.is_identity());
-    assert!(MetavarSpine::from(Vec::new()).is_identity());
+    assert!(MetavarSpine::from(Vec::<Term>::new()).is_identity());
 }
 
 /// A spine's names are its entries', each counted by the entries holding it: rewriting one entry that held a name leaves it where another entry still does, and takes it out where none does.

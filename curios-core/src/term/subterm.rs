@@ -6,9 +6,9 @@ use {
     super::{Mentions, Union},
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
-        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
-        Quality, Rec, RecGroup, Sort, SpineEntry, Struct, StructType, Term, Transient, Tuple,
-        TupleType, UniverseMetaId, Var, Variant, Visitor,
+        Instance, Intrinsic, Let, LetBinding, Level, LocallyNameless, Match, Mention, Metavar,
+        Method, Nat, Proj, Quality, Rec, RecGroup, Sort, SpineEntry, Struct, StructType, Term,
+        Transient, Tuple, TupleType, UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -188,89 +188,6 @@ impl Subterm {
         <Subterm as Bound>::mentions(self)
     }
 
-    /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
-    ///
-    /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
-    pub fn any_child_term<F: FnMut(&Term) -> bool>(&self, pred: &mut F) -> bool {
-        match self {
-            Subterm::Metavar(Metavar { spine, .. }) => spine.iter().any(&mut *pred),
-            Subterm::Sort(_) | Subterm::Var(_) => false,
-            // A head is this node's own data, as `Var`'s identity is, so an instance has no child term for a predicate to reach.
-            Subterm::Instance(_) => false,
-            Subterm::Transient(transient) => {
-                let mut children = transient.subterms();
-                children.any(&mut *pred)
-            }
-            Subterm::Intrinsic(intrinsic) => intrinsic.any_term(pred),
-            Subterm::Foreign(Foreign {
-                arguments: args, ..
-            }) => args.iter().any(&mut *pred),
-            Subterm::Func(Func { telescope, .. }) => telescope.any_term(pred),
-            Subterm::FuncType(FuncType { telescope, .. }) => telescope.any_term(pred),
-            Subterm::Apply(apply) => pred(&apply.head) || apply.params().any(&mut *pred),
-            Subterm::TupleType(TupleType { telescope, .. }) => telescope.any_term(pred),
-            Subterm::Tuple(Tuple { fields, .. }) => fields.iter().any(&mut *pred),
-            Subterm::Proj(Proj { head, .. }) => pred(head),
-            Subterm::InductType(InductType {
-                params, indices, ..
-            }) => params.iter().any(&mut *pred) || indices.iter().any(&mut *pred),
-            Subterm::Variant(Variant {
-                params, payload, ..
-            }) => params.iter().any(&mut *pred) || payload.iter().any(&mut *pred),
-            Subterm::StructType(StructType { params, .. }) => params.iter().any(&mut *pred),
-            Subterm::Struct(Struct { params, fields, .. }) => {
-                params.iter().any(&mut *pred) || fields.iter().any(&mut *pred)
-            }
-            Subterm::Match(Match { head, goal, cases }) => {
-                pred(head)
-                    || pred(goal)
-                    || match cases {
-                        Cases::Bool {
-                            false_case,
-                            true_case,
-                        } => pred(false_case) || pred(true_case),
-                        Cases::Switch { keys, default } => {
-                            keys.bodies().any(&mut *pred) || pred(default)
-                        }
-                        Cases::Induct {
-                            family: _,
-                            cases,
-                            default,
-                            stated,
-                        } => {
-                            cases.iter().any(|(_, s)| pred(s.body().body()))
-                                || default.as_ref().is_some_and(&mut *pred)
-                                || stated.as_ref().is_some_and(&mut *pred)
-                        }
-                        Cases::FreeMonoid { carrier } => match carrier {
-                            Carrier::Nat {
-                                empty_case,
-                                cons_case,
-                            } => pred(empty_case) || pred(cons_case.body()),
-                            Carrier::Bytes {
-                                empty_case,
-                                cons_case,
-                                ..
-                            } => pred(empty_case) || pred(cons_case.body()),
-                            Carrier::List {
-                                elem,
-                                empty_case,
-                                cons_case,
-                            } => pred(elem) || pred(empty_case) || pred(cons_case.body()),
-                        },
-                    }
-            }
-            Subterm::Let(block) => {
-                let (bindings, tail) = (block.bindings(), block.tail());
-                bindings
-                    .iter()
-                    .any(|binding| pred(binding.type_()) || pred(binding.value()))
-                    || pred(tail.body())
-            }
-            Subterm::Rec(block) => block.group().any_term(pred) || pred(block.tail().body()),
-        }
-    }
-
     /// The newest binder occurring free in this subterm, by its index, or `None` where it holds no free variable — the uncached spelling of [`Term::newest_local`], which supplies the per-node memoization.
     pub(crate) fn newest_local(&self) -> Option<u64> {
         match self {
@@ -293,14 +210,6 @@ impl Subterm {
             Subterm::Rec(_) => true,
             Subterm::Metavar(Metavar { spine, .. }) => spine.has_group(),
             _ => self.any_child_term(&mut |t| t.has_group()),
-        }
-    }
-
-    /// Whether any `Metavar` node occurs in this subterm — the uncached spelling of [`Term::has_metavar`], which supplies the per-node memoization.
-    pub(crate) fn has_metavar(&self) -> bool {
-        match self {
-            Subterm::Metavar(_) => true,
-            _ => self.any_child_term(&mut |t| t.has_metavar()),
         }
     }
 
@@ -412,38 +321,11 @@ impl Subterm {
         }
     }
 
-    /// Whether any elaboration-transient node occurs in this subterm — the uncached spelling of [`Term::has_transient`], which supplies the per-node memoization.
-    pub(crate) fn has_transient(&self) -> bool {
-        match self {
-            Subterm::Transient(_) => true,
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_transient(),
-            _ => self.any_child_term(&mut |t| t.has_transient()),
-        }
-    }
-
     /// Whether a `Derive` transient occurs in this subterm: the mark of a derived witness body, which will reference its derivation's vocabulary without spelling it. The lowering's unused-declaration lint learns the references from the transient, since no `Var` carries them before elaboration writes the body.
     pub fn has_derive(&self) -> bool {
         match self {
             Subterm::Transient(Transient::Derive) => true,
             _ => self.any_child_term(&mut |t| t.has_derive()),
-        }
-    }
-
-    pub(crate) fn has_universe_meta(&self) -> bool {
-        let level_has_meta = |level: &Level| level.metas().next().is_some();
-        match self {
-            Subterm::Sort(Sort { quality, level }) => {
-                level_has_meta(level) || matches!(quality, Quality::Meta(_))
-            }
-            Subterm::Instance(Instance { universes, .. })
-            | Subterm::InductType(InductType { universes, .. })
-            | Subterm::Variant(Variant { universes, .. })
-            | Subterm::StructType(StructType { universes, .. })
-            | Subterm::Struct(Struct { universes, .. }) => {
-                universes.has_meta() || self.any_child_term(&mut |term| term.has_universe_meta())
-            }
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universe_meta(),
-            _ => self.any_child_term(&mut |term| term.has_universe_meta()),
         }
     }
 
@@ -480,6 +362,126 @@ impl Subterm {
             _ => self.any_child_term(&mut |term| term.has_universes()),
         }
     }
+}
+
+impl<T: LocallyNameless> Subterm<T> {
+    /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
+    ///
+    /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
+    pub fn any_child_term<F: FnMut(&T) -> bool>(&self, pred: &mut F) -> bool {
+        match self {
+            Subterm::Metavar(Metavar { spine, .. }) => spine.iter().any(&mut *pred),
+            Subterm::Sort(_) | Subterm::Var(_) => false,
+            // A head is this node's own data, as `Var`'s identity is, so an instance has no child term for a predicate to reach.
+            Subterm::Instance(_) => false,
+            Subterm::Transient(transient) => {
+                let mut children = transient.subterms();
+                children.any(&mut *pred)
+            }
+            Subterm::Intrinsic(intrinsic) => intrinsic.any_term(pred),
+            Subterm::Foreign(Foreign {
+                arguments: args, ..
+            }) => args.iter().any(&mut *pred),
+            Subterm::Func(Func { telescope, .. }) => telescope.any_term(pred),
+            Subterm::FuncType(FuncType { telescope, .. }) => telescope.any_term(pred),
+            Subterm::Apply(apply) => pred(&apply.head) || apply.params().any(&mut *pred),
+            Subterm::TupleType(TupleType { telescope, .. }) => telescope.any_term(pred),
+            Subterm::Tuple(Tuple { fields, .. }) => fields.iter().any(&mut *pred),
+            Subterm::Proj(Proj { head, .. }) => pred(head),
+            Subterm::InductType(InductType {
+                params, indices, ..
+            }) => params.iter().any(&mut *pred) || indices.iter().any(&mut *pred),
+            Subterm::Variant(Variant {
+                params, payload, ..
+            }) => params.iter().any(&mut *pred) || payload.iter().any(&mut *pred),
+            Subterm::StructType(StructType { params, .. }) => params.iter().any(&mut *pred),
+            Subterm::Struct(Struct { params, fields, .. }) => {
+                params.iter().any(&mut *pred) || fields.iter().any(&mut *pred)
+            }
+            Subterm::Match(Match { head, goal, cases }) => {
+                pred(head)
+                    || pred(goal)
+                    || match cases {
+                        Cases::Bool {
+                            false_case,
+                            true_case,
+                        } => pred(false_case) || pred(true_case),
+                        Cases::Switch { keys, default } => {
+                            keys.bodies().any(&mut *pred) || pred(default)
+                        }
+                        Cases::Induct {
+                            family: _,
+                            cases,
+                            default,
+                            stated,
+                        } => {
+                            cases.iter().any(|(_, s)| pred(s.body().body()))
+                                || default.as_ref().is_some_and(&mut *pred)
+                                || stated.as_ref().is_some_and(&mut *pred)
+                        }
+                        Cases::FreeMonoid { carrier } => match carrier {
+                            Carrier::Nat {
+                                empty_case,
+                                cons_case,
+                            } => pred(empty_case) || pred(cons_case.body()),
+                            Carrier::Bytes {
+                                empty_case,
+                                cons_case,
+                                ..
+                            } => pred(empty_case) || pred(cons_case.body()),
+                            Carrier::List {
+                                elem,
+                                empty_case,
+                                cons_case,
+                            } => pred(elem) || pred(empty_case) || pred(cons_case.body()),
+                        },
+                    }
+            }
+            Subterm::Let(block) => {
+                let (bindings, tail) = (block.bindings(), block.tail());
+                bindings
+                    .iter()
+                    .any(|binding| pred(binding.type_()) || pred(binding.value()))
+                    || pred(tail.body())
+            }
+            Subterm::Rec(block) => block.group().any_term(pred) || pred(block.tail().body()),
+        }
+    }
+
+    /// Whether any `Metavar` node occurs in this subterm — the uncached spelling of [`Term::has_metavar`], which supplies the per-node memoization.
+    pub(crate) fn has_metavar(&self) -> bool {
+        match self {
+            Subterm::Metavar(_) => true,
+            _ => self.any_child_term(&mut |t| t.has_metavar()),
+        }
+    }
+
+    /// Whether any elaboration-transient node occurs in this subterm — the uncached spelling of [`Term::has_transient`], which supplies the per-node memoization.
+    pub(crate) fn has_transient(&self) -> bool {
+        match self {
+            Subterm::Transient(_) => true,
+            Subterm::Metavar(Metavar { spine, .. }) => spine.has_transient(),
+            _ => self.any_child_term(&mut |t| t.has_transient()),
+        }
+    }
+
+    pub(crate) fn has_universe_meta(&self) -> bool {
+        let level_has_meta = |level: &Level| level.metas().next().is_some();
+        match self {
+            Subterm::Sort(Sort { quality, level }) => {
+                level_has_meta(level) || matches!(quality, Quality::Meta(_))
+            }
+            Subterm::Instance(Instance { universes, .. })
+            | Subterm::InductType(InductType { universes, .. })
+            | Subterm::Variant(Variant { universes, .. })
+            | Subterm::StructType(StructType { universes, .. })
+            | Subterm::Struct(Struct { universes, .. }) => {
+                universes.has_meta() || self.any_child_term(&mut |term| term.has_universe_meta())
+            }
+            Subterm::Metavar(Metavar { spine, .. }) => spine.has_universe_meta(),
+            _ => self.any_child_term(&mut |term| term.has_universe_meta()),
+        }
+    }
 
     /// This subterm's mentions, read off what its children have filled: a free `Var`'s is its own name, a reference's the declaration it names, a metavariable's is its spine's, and any other node's is its children's merged smaller into larger ([`Union`]), so a node whose children add nothing to its largest child's set holds that set itself. [`Term::get_or_init_mentions`] fills a deep spine with it bottom-up, each node paying for the names it adds.
     pub(super) fn mentions_from_children(&self) -> Mentions {
@@ -500,15 +502,15 @@ impl Subterm {
         }
         let mut union = Union::default();
         self.any_child_term(&mut |child| {
-            union.add(child.get_or_init_mentions());
+            union.add(&child.mentions());
             false
         });
         union.finish()
     }
 }
 
-impl Bound for Subterm {
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+impl<T: LocallyNameless> Bound<T> for Subterm<T> {
+    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         match self {
             Subterm::Sort(Sort { quality, level }) => Subterm::Sort(Sort {
                 quality: visit.quality(quality),
@@ -696,7 +698,7 @@ impl Bound for Subterm {
         }
     }
 
-    fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.any_child_term(pred)
     }
 
@@ -804,7 +806,7 @@ impl Bound for Subterm {
     }
 }
 
-fn max_reach<'a>(terms: impl IntoIterator<Item = &'a Term>) -> usize {
+fn max_reach<'a, T: SpineEntry + 'a>(terms: impl IntoIterator<Item = &'a T>) -> usize {
     terms
         .into_iter()
         .map(|term| term.reach())
