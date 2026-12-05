@@ -12,7 +12,7 @@ use mentions::*;
 pub use mentions::{MentionCache, Mentions, MentionsIter, Names};
 
 mod rank;
-pub use rank::Ranked;
+pub use rank::{Ranked, SpineRanked};
 
 mod shape;
 pub use shape::*;
@@ -2126,8 +2126,10 @@ impl Shaped for Term {
         Term::has_group(self)
     }
 
-    fn ranked(&self) -> &Ranked {
-        Term::ranked(self)
+    type SpineRank = SpineRanked;
+
+    fn rank_changed(summary: &mut SpineRanked, rank: i64, entry: &Term, put_in: bool) {
+        summary.changed(rank, entry.ranked(), put_in);
     }
 
     fn shifted<B: Bound>(value: &B, amount: usize) -> B {

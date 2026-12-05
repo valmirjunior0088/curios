@@ -189,9 +189,10 @@ pub use term::{
     LoweredSort, Match, Matrix, MentionCache, Mentions, MentionsIter, Metavar, MetavarId,
     MetavarOrigin, MetavarSpine, Method, Names, NumLit, Numeral, Paired, Pattern, Proj, Ranked,
     Rec, RecGroup, RecMemberScopes, Row, ScalarCache, Scalars, Slot, Sort, SortKey, SortPlace,
-    SpineEntries, Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple, TupleType,
-    Variant, WantedPremise, WitnessOrigin, WitnessRole, WrittenAt, WrittenField, WrittenPlace,
-    WrittenProj, WrittenStruct, WrittenTuple, former_eta, goal_at, keys_paired, looks, paired,
+    SpineEntries, SpineRanked, Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple,
+    TupleType, Variant, WantedPremise, WitnessOrigin, WitnessRole, WrittenAt, WrittenField,
+    WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, former_eta, goal_at, keys_paired,
+    looks, paired,
 };
 
 mod walk;

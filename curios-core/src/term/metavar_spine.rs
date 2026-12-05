@@ -10,10 +10,7 @@
 mod tests;
 
 use {
-    super::{
-        Free, Mention, Mentions, Names, Term,
-        rank::{Ranked, SpineRanked},
-    },
+    super::{Free, Mention, Mentions, Names, Term, rank::Ranked},
     crate::Shaped,
     curios_common::{Ordered, Sorted, Summary},
     std::{
@@ -146,13 +143,12 @@ impl Held {
 }
 
 /// A metavariable's spine. See the module documentation.
-#[derive(Clone)]
-pub struct MetavarSpine<T = Term> {
+pub struct MetavarSpine<T: Shaped = Term> {
     entries: Ordered<T, Reaches>,
     facts: Facts,
     held: Held,
-    /// The rank's summary of the entries, each placed at its rank: what a metavariable's node is ranked by beside its own identity.
-    ranked: SpineRanked,
+    /// What the term keeps of the entries' ranks, each placed at its rank ([`Shaped::SpineRank`]): what a metavariable's node is ranked by beside its own identity.
+    ranked: T::SpineRank,
     /// Whether each entry is known to be its own birth binder: so for the spine a metavariable is born with, and an empty one; not for one a walk rewrote or one built from a list.
     identity: bool,
 }
@@ -163,9 +159,28 @@ impl<T: Shaped> Default for MetavarSpine<T> {
             entries: Ordered::default(),
             facts: Facts::default(),
             held: Held::default(),
-            ranked: SpineRanked::default(),
+            ranked: T::SpineRank::default(),
             identity: false,
         }
+    }
+}
+
+impl<T: Shaped> Clone for MetavarSpine<T> {
+    fn clone(&self) -> Self {
+        Self {
+            entries: self.entries.clone(),
+            facts: self.facts,
+            held: self.held.clone(),
+            ranked: self.ranked.clone(),
+            identity: self.identity,
+        }
+    }
+}
+
+impl MetavarSpine {
+    /// The rank's summary of the entries, kept as the spine is built and rewritten: what a metavariable's node is ranked by, read without reading an entry.
+    pub(crate) fn ranked(&self) -> &Ranked {
+        self.ranked.ranked()
     }
 }
 
@@ -216,7 +231,7 @@ impl<T: Shaped> MetavarSpine<T> {
         let rank = self.entries.len() as i64;
         self.facts.add(Facts::of(rank, &entry));
         self.held.add(&entry);
-        self.ranked.changed(rank, entry.ranked(), true);
+        T::rank_changed(&mut self.ranked, rank, &entry, true);
         self.entries.insert(rank, entry);
     }
 
@@ -256,16 +271,11 @@ impl<T: Shaped> MetavarSpine<T> {
             spine.facts.add(Facts::of(rank, &new));
             spine.held.remove(&old);
             spine.held.add(&new);
-            spine.ranked.changed(rank, old.ranked(), false);
-            spine.ranked.changed(rank, new.ranked(), true);
+            T::rank_changed(&mut spine.ranked, rank, &old, false);
+            T::rank_changed(&mut spine.ranked, rank, &new, true);
         }
 
         Some(spine)
-    }
-
-    /// The rank's summary of the entries, kept as the spine is built and rewritten: what a metavariable's node is ranked by, read without reading an entry.
-    pub(crate) fn ranked(&self) -> &Ranked {
-        self.ranked.ranked()
     }
 
     pub(crate) fn reach(&self) -> usize {

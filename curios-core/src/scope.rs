@@ -4,8 +4,8 @@
 
 use {
     super::{
-        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Ranked, Subterm,
-        Term, UniverseError, UniverseMetaId, UniverseParam, Universes,
+        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Subterm, Term,
+        UniverseError, UniverseMetaId, UniverseParam, Universes,
     },
     curios_common::{Keyed, Symbol},
     std::{
@@ -286,8 +286,11 @@ pub trait Shaped: Bound<Self> {
     /// Whether a recursive group occurs in the term.
     fn has_group(&self) -> bool;
 
-    /// The term's rank summary.
-    fn ranked(&self) -> &Ranked;
+    /// What a metavariable's spine keeps of its entries' ranks, kept as it is built and rewritten: a term ranked among the atoms of a reading keeps its entries' summary, and a term nothing ranks keeps nothing.
+    type SpineRank: Clone + Default;
+
+    /// `summary` with `entry`'s rank placed at `rank`, put in or taken out.
+    fn rank_changed(summary: &mut Self::SpineRank, rank: i64, entry: &Self, put_in: bool);
 
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;
