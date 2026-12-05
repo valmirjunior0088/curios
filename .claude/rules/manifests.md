@@ -15,4 +15,4 @@ paths:
 - A build script and its dependencies are compiled optimized under both profiles, the prelude's being the compiler run over the library; a change to a build profile retakes `documentation/design/every-profile-compiles-optimized-and-checks-overflow.md`'s measurement.
 - `rust-toolchain.toml`'s floor is Wasmtime's; bump it when the workspace manifest's `wasmtime` row moves past it.
 - A build product that outlives its build lives in `.artifacts/` beside its owner, never under `target/`; `cargo clean` leaves it, so delete one by hand to force a rebuild. Generated `.wasm` and other build products are never committed; `Cargo.lock` is.
-- `target/debug/incremental` is rustc cache, safe to delete when no build runs.
+- What `target/` holds is cleared with `cargo clean`, run in the tree it clears while no build runs there: nothing under `target/` is deleted by hand, the incremental cache included.
