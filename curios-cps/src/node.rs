@@ -168,14 +168,8 @@ impl BoxOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IntrinsicCall {
     ListMap,
-    /// Whether a native call of a frame that weighs `weight` fits the module's frame budget, taking the weight from it where it fits: `1` to call natively, `0` to run on the heap ([`bound_frames`](crate::bound_frames)). It takes no operand.
-    FrameEnter {
-        weight: u32,
-    },
-    /// Hand back the weight a native call took from the frame budget once it returns. It takes no operand and resumes with nothing.
-    FrameLeave {
-        weight: u32,
-    },
+    /// An operation on the module's frame budget ([`bound_frames`](crate::bound_frames)). It takes no operand.
+    Frame(FrameOp),
     /// `(closure, argument…, k)`: the call of `closure` on the arguments run on the heap, its answer handed to the closure `k`. A closure whose function has a twin ([`Module::twin`](crate::Module::twin)) enters the twin; any other is called natively and hands its answer to `k`. It answers what `k` does, as a closure call does.
     HeapApply,
 }
@@ -184,10 +178,27 @@ impl IntrinsicCall {
     /// How many values the continuation it resumes takes.
     pub fn result_arity(self) -> usize {
         match self {
-            IntrinsicCall::ListMap
-            | IntrinsicCall::FrameEnter { .. }
-            | IntrinsicCall::HeapApply => 1,
-            IntrinsicCall::FrameLeave { .. } => 0,
+            IntrinsicCall::ListMap | IntrinsicCall::HeapApply => 1,
+            IntrinsicCall::Frame(op) => op.result_arity(),
+        }
+    }
+}
+
+/// An operation on the module's frame budget, each over the weight of one native frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameOp {
+    /// Whether a native call of a frame that weighs `weight` fits the budget, taking the weight from it where it fits: `1` to call natively, `0` to run on the heap.
+    Enter { weight: u32 },
+    /// Hand back the weight a native call took from the budget once it returns. It resumes with nothing.
+    Leave { weight: u32 },
+}
+
+impl FrameOp {
+    /// How many values the continuation it resumes takes.
+    pub fn result_arity(self) -> usize {
+        match self {
+            FrameOp::Enter { .. } => 1,
+            FrameOp::Leave { .. } => 0,
         }
     }
 }

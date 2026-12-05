@@ -79,7 +79,7 @@ impl<'a> Context<'a, '_> {
         };
         let mut output = Vec::new();
         let arity = match frame.op {
-            curios_cps::IntrinsicCall::FrameEnter { weight } => {
+            curios_cps::FrameOp::Enter { weight } => {
                 let room = curios_cps::FRAME_BUDGET - weight;
                 output.push(get());
                 output.push(i32_const(
@@ -100,7 +100,7 @@ impl<'a> Context<'a, '_> {
                 output.push(curios_wasm::Instr::RefI31);
                 1
             }
-            curios_cps::IntrinsicCall::FrameLeave { weight } => {
+            curios_cps::FrameOp::Leave { weight } => {
                 output.push(get());
                 output.push(i32_const(
                     i32::try_from(weight).expect("a weight is a word"),
@@ -108,9 +108,6 @@ impl<'a> Context<'a, '_> {
                 output.push(curios_wasm::Instr::I32Sub);
                 output.push(set());
                 0
-            }
-            op @ (curios_cps::IntrinsicCall::ListMap | curios_cps::IntrinsicCall::HeapApply) => {
-                unreachable!("{op:?} is no frame-budget operation")
             }
         };
         self.coordination_resume(&mut output, &frame.resume, arity);

@@ -997,7 +997,7 @@ fn solve(
                     IntrinsicCall::HeapApply => rules.add(move |solver| {
                         deliver(solver, *return_to, &|_| Source::Fact(ValueFact::any()));
                     }),
-                    IntrinsicCall::FrameEnter { .. } | IntrinsicCall::FrameLeave { .. } => {}
+                    IntrinsicCall::Frame(_) => {}
                 },
                 // A host's reply is its wire values.
                 Node::Foreign { .. }

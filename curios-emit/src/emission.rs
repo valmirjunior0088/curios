@@ -142,10 +142,10 @@ impl EmissionCellTarget {
     }
 }
 
-/// A frame-budget operation, performed inline on the module's budget global and delivering its results to `resume`: [`curios_cps::IntrinsicCall::FrameEnter`] answers whether a native call fits, [`curios_cps::IntrinsicCall::FrameLeave`] answers nothing.
+/// A frame-budget operation, performed inline on the module's budget global and delivering its results to `resume`: [`curios_cps::FrameOp::Enter`] answers whether a native call fits, [`curios_cps::FrameOp::Leave`] answers nothing.
 #[derive(Debug, Clone)]
 pub struct EmissionFrameTarget {
-    pub op: curios_cps::IntrinsicCall,
+    pub op: curios_cps::FrameOp,
     pub resume: EmissionBlockName,
 }
 

@@ -1217,7 +1217,7 @@ impl Module {
                 }
             }
             Node::Intrinsic {
-                op: op @ (IntrinsicCall::FrameEnter { .. } | IntrinsicCall::FrameLeave { .. }),
+                op: op @ IntrinsicCall::Frame(_),
                 args,
                 return_to,
             } => {

@@ -389,12 +389,16 @@ impl<'a> MachineFunctionBridge<'a> {
             MachineTerminator::BoxReturn { op, args } => {
                 self.box_(*op, args, self.resume.clone(), values)
             }
-            MachineTerminator::ListMap { args, resume } => {
+            MachineTerminator::ListMap {
+                list,
+                mapper,
+                resume,
+            } => {
                 let resume = self.resume_target(*resume, &[None], blocks);
-                self.list_map(args, resume, values)
+                self.list_map(list, mapper, resume, values)
             }
-            MachineTerminator::ListMapReturn { args } => {
-                self.list_map(args, self.resume.clone(), values)
+            MachineTerminator::ListMapReturn { list, mapper } => {
+                self.list_map(list, mapper, self.resume.clone(), values)
             }
             MachineTerminator::HeapApply {
                 closure,
@@ -507,11 +511,13 @@ impl<'a> MachineFunctionBridge<'a> {
 
     fn list_map(
         &mut self,
-        args: &[MachineOperand],
+        list: &MachineOperand,
+        mapper: &MachineOperand,
         resume: EmissionBlockName,
         values: &mut Vec<(EmissionValueName, EmissionValue)>,
     ) -> EmissionTail {
-        let args = self.operands(args, values);
+        let list = self.operand(list, values);
+        let mapper = self.operand(mapper, values);
         let synthetic = self.literal_entropy.fresh();
         let result = EmissionValueName::from(format!(
             "intrinsic/{}/{}",
@@ -520,7 +526,7 @@ impl<'a> MachineFunctionBridge<'a> {
         ));
         values.push((
             result.clone(),
-            EmissionValue::Eval(EmissionCode::ListMap(args[0].clone(), args[1].clone())),
+            EmissionValue::Eval(EmissionCode::ListMap(list, mapper)),
         ));
         EmissionTail::Jump(EmissionJumpTarget {
             target: resume,

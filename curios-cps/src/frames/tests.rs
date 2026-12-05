@@ -421,11 +421,11 @@ fn budget_operations(module: &Module) -> Vec<bool> {
         .live_nodes()
         .filter_map(|(_, node)| match node {
             Node::Intrinsic {
-                op: IntrinsicCall::FrameEnter { .. },
+                op: IntrinsicCall::Frame(FrameOp::Enter { .. }),
                 ..
             } => Some(true),
             Node::Intrinsic {
-                op: IntrinsicCall::FrameLeave { .. },
+                op: IntrinsicCall::Frame(FrameOp::Leave { .. }),
                 ..
             } => Some(false),
             _ => None,

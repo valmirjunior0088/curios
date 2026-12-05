@@ -17,9 +17,9 @@ mod tests;
 
 use {
     super::{
-        Atom, BoxOp, Callee, CellOp, ContinuationId, Edge, FieldGroup, FunctionId, Intrinsic,
-        IntrinsicCall, Literal, Module, Node, NodeId, Panic, Register, RowId, Slot, ValueExpr,
-        ValueId,
+        Atom, BoxOp, Callee, CellOp, ContinuationId, Edge, FieldGroup, FrameOp, FunctionId,
+        Intrinsic, IntrinsicCall, Literal, Module, Node, NodeId, Panic, Register, RowId, Slot,
+        ValueExpr, ValueId,
     },
     curios_abi::Namespace,
     curios_common::{Qualifier, grown, recurse},
@@ -648,10 +648,9 @@ impl Printer<'_, '_, '_, '_> {
                     return_to,
                 } => {
                     let call = match op {
-                        IntrinsicCall::FrameEnter { weight }
-                        | IntrinsicCall::FrameLeave { weight } => {
-                            format!("{}({weight})", intrinsic_call_name(*op))
-                        }
+                        IntrinsicCall::Frame(
+                            FrameOp::Enter { weight } | FrameOp::Leave { weight },
+                        ) => format!("{}({weight})", intrinsic_call_name(*op)),
                         IntrinsicCall::ListMap | IntrinsicCall::HeapApply => {
                             format!("{}({})", intrinsic_call_name(*op), self.operands(args))
                         }
@@ -948,8 +947,8 @@ fn cell_name(op: CellOp) -> &'static str {
 fn intrinsic_call_name(op: IntrinsicCall) -> &'static str {
     match op {
         IntrinsicCall::ListMap => "List/map",
-        IntrinsicCall::FrameEnter { .. } => "frame/enter",
-        IntrinsicCall::FrameLeave { .. } => "frame/leave",
+        IntrinsicCall::Frame(FrameOp::Enter { .. }) => "frame/enter",
+        IntrinsicCall::Frame(FrameOp::Leave { .. }) => "frame/leave",
         IntrinsicCall::HeapApply => "heap/apply",
     }
 }

@@ -2,7 +2,7 @@
 
 use {
     curios_common::fill,
-    curios_cps::{Atom, Callee, Edge, IntrinsicCall, Literal, Module, Node, NodeId},
+    curios_cps::{Atom, Callee, Edge, FrameOp, IntrinsicCall, Literal, Module, Node, NodeId},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_native::{Compiled, ForeignBindings, test_support::*},
@@ -40,7 +40,7 @@ fn refused(module: &Module) -> Module {
         .live_nodes()
         .filter_map(|(id, node)| match node {
             Node::Intrinsic {
-                op: IntrinsicCall::FrameEnter { .. },
+                op: IntrinsicCall::Frame(FrameOp::Enter { .. }),
                 return_to,
                 ..
             } => Some((id, *return_to)),
@@ -281,7 +281,7 @@ fn every_native_call_a_recursion_makes_of_itself_asks_the_budget() {
                 matches!(
                     resumed,
                     Some(Some(Node::LetCont { body, .. }))
-                        if matches!(heap.node(*body), Some(Node::Intrinsic { op: IntrinsicCall::FrameLeave { .. }, .. }))
+                        if matches!(heap.node(*body), Some(Node::Intrinsic { op: IntrinsicCall::Frame(FrameOp::Leave { .. }), .. }))
                 ),
                 "{function} calls itself natively past the budget:\n{heap}"
             );
@@ -304,7 +304,7 @@ fn every_recursion_answers_under_the_budget_and_past_it_what_it_answers_natively
                 matches!(
                     heap.node(node),
                     Some(Node::Intrinsic {
-                        op: IntrinsicCall::FrameEnter { .. },
+                        op: IntrinsicCall::Frame(FrameOp::Enter { .. }),
                         ..
                     })
                 )

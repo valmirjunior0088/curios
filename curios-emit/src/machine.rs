@@ -123,21 +123,23 @@ pub enum MachineTerminator {
         op: curios_cps::BoxOp,
         args: Vec<MachineOperand>,
     },
-    /// [`curios_cps::IntrinsicCall::ListMap`]: the list, then the mapper.
+    /// [`curios_cps::IntrinsicCall::ListMap`]: `mapper` run on each element of `list`.
     ListMap {
-        args: Vec<MachineOperand>,
+        list: MachineOperand,
+        mapper: MachineOperand,
         resume: MachineBlockId,
     },
     ListMapReturn {
-        args: Vec<MachineOperand>,
+        list: MachineOperand,
+        mapper: MachineOperand,
     },
-    /// A frame-budget operation, [`curios_cps::IntrinsicCall::FrameEnter`] or [`curios_cps::IntrinsicCall::FrameLeave`], which takes no operand.
+    /// An operation on the frame budget, which takes no operand.
     Frame {
-        op: curios_cps::IntrinsicCall,
+        op: curios_cps::FrameOp,
         resume: MachineBlockId,
     },
     FrameReturn {
-        op: curios_cps::IntrinsicCall,
+        op: curios_cps::FrameOp,
     },
     /// [`curios_cps::IntrinsicCall::HeapApply`]: the call of `closure`'s heap entry, `args` its arguments and then the continuation.
     HeapApply {
@@ -885,20 +887,23 @@ impl<'a> MachineFunctionLowerer<'a> {
                 args,
                 return_to,
             } => {
-                let args = self.lower_atoms(args, instructions);
+                let [list, mapper] = args.as_slice() else {
+                    unreachable!("the verifier admits a list map of a list and a mapper")
+                };
+                let list = self.lower_atom(list, instructions);
+                let mapper = self.lower_atom(mapper, instructions);
                 if *return_to == self.function.return_cont {
-                    MachineTerminator::ListMapReturn { args }
+                    MachineTerminator::ListMapReturn { list, mapper }
                 } else {
                     MachineTerminator::ListMap {
-                        args,
+                        list,
+                        mapper,
                         resume: self.queue_continuation(*return_to),
                     }
                 }
             }
             curios_cps::Node::Intrinsic {
-                op:
-                    op @ (curios_cps::IntrinsicCall::FrameEnter { .. }
-                    | curios_cps::IntrinsicCall::FrameLeave { .. }),
+                op: curios_cps::IntrinsicCall::Frame(op),
                 return_to,
                 ..
             } => {
@@ -1307,12 +1312,7 @@ impl MachineModule {
             MachineTerminator::IndirectCall { resume, .. } => {
                 verify_block_resume(function, *resume, 1)?
             }
-            MachineTerminator::ListMap { args, resume } => {
-                if args.len() != 2 {
-                    return Err(MachineVerifyError(format!(
-                        "{owner} ListMap has the wrong operand count"
-                    )));
-                }
+            MachineTerminator::ListMap { resume, .. } => {
                 verify_block_resume(function, *resume, 1)?;
             }
             MachineTerminator::Frame { op, resume } => {
@@ -1328,14 +1328,7 @@ impl MachineModule {
             }
             // Every tail position hands its own results straight out of the function, as a tail direct call does, so each is held to the function's result count: a closure call and a `ListMap` produce one, a host or cell operation what its row says.
             MachineTerminator::TailIndirectCall { .. } => tail_returns(owner, function, 1)?,
-            MachineTerminator::ListMapReturn { args } => {
-                if args.len() != 2 {
-                    return Err(MachineVerifyError(format!(
-                        "{owner} tail ListMap has the wrong operand count"
-                    )));
-                }
-                tail_returns(owner, function, 1)?
-            }
+            MachineTerminator::ListMapReturn { .. } => tail_returns(owner, function, 1)?,
             MachineTerminator::FrameReturn { op } => {
                 tail_returns(owner, function, op.result_arity())?
             }

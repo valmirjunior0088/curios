@@ -2,7 +2,7 @@
 //!
 //! **Only a cycle grows the stack with the input.** A chain of calls on no cycle of the call graph is as deep as the program text allows, so the calls [`bound_frames`] guards are the calls that may close a cycle, a strongly connected component, through the function making them, other than by a tail call. The graph is the known calls and, for a call through a closure or a list map, an edge to every function its callee or its mapper may be ([`ValueFlow`]), every function some atom names that takes as many parameters where that may be any. Twins copy calls at fresh identities, and each copy answers by the site it was copied from. A tail call keeps no frame and is left alone; a list map keeps its helper's frame under every element, so it is guarded wherever it stands.
 //!
-//! **A guarded call asks the frame budget first.** [`IntrinsicCall::FrameEnter`] takes the callee's weight from one budget the whole program shares, where it fits, and the call runs natively as it is written, handing the weight back by [`IntrinsicCall::FrameLeave`] once it returns; where it does not fit, the call goes to the heap with a continuation that hands the answer straight back, so everything deeper runs on the heap inside that one native call. The native code is the code as the optimizer left it, the guard aside. A known callee's heap is its twin; a closure's is the entry [`IntrinsicCall::HeapApply`] reaches, which the emitter dispatches beside the closure's own; a list map's is a loop of those ([`heap_map`]).
+//! **A guarded call asks the frame budget first.** [`FrameOp::Enter`] takes the callee's weight from one budget the whole program shares, where it fits, and the call runs natively as it is written, handing the weight back by [`FrameOp::Leave`] once it returns; where it does not fit, the call goes to the heap with a continuation that hands the answer straight back, so everything deeper runs on the heap inside that one native call. The native code is the code as the optimizer left it, the guard aside. A known callee's heap is its twin; a closure's is the entry [`IntrinsicCall::HeapApply`] reaches, which the emitter dispatches beside the closure's own; a list map's is a loop of those ([`heap_map`]).
 //!
 //! **A twin runs its function on the heap.** It is a copy of the function's own body taking one more parameter, the continuation `k` its answer goes to, and a return becomes a tail call of `k`. A call in it that may close the cycle goes to the heap, handing over the rest of the body as a closure, and a tail call does where what it may reach has a twin, handing `k` on; a call that closes no cycle stays native, its frame popped before the twin goes on. A continuation such a call resumes is lifted to a function bound where its `LetCont` stood, and so is each one such a function's body reaches outside itself, so the rest of the body after the call is a function, its scope the scope the continuation had, and a jump to it becomes a tail call; every other continuation stays one, a loop's among them. [`Module::twin`] names each function's twin, which is what a closure's heap entry enters.
 //!
@@ -17,9 +17,10 @@ mod tests;
 
 use {
     super::{
-        Atom, CallAnalysis, Callee, Continuation, ContinuationId, Droppable, Edge, Function,
-        FunctionId, Intrinsic, IntrinsicCall, Literal, Mapping, MayBe, Module, Node, NodeId,
-        ValueExpr, ValueFlow, ValueId, analyze_sccs, clone_node, function_nodes, prune_unreachable,
+        Atom, CallAnalysis, Callee, Continuation, ContinuationId, Droppable, Edge, FrameOp,
+        Function, FunctionId, Intrinsic, IntrinsicCall, Literal, Mapping, MayBe, Module, Node,
+        NodeId, ValueExpr, ValueFlow, ValueId, analyze_sccs, clone_node, function_nodes,
+        prune_unreachable,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -475,7 +476,7 @@ fn guard(
         terminates: false,
     });
     let leave_call = module.add_node(Node::Intrinsic {
-        op: IntrinsicCall::FrameLeave { weight },
+        op: IntrinsicCall::Frame(FrameOp::Leave { weight }),
         args: Vec::new(),
         return_to: back,
     });
@@ -546,7 +547,7 @@ fn guard(
         terminates: false,
     });
     let enter = module.add_node(Node::Intrinsic {
-        op: IntrinsicCall::FrameEnter { weight },
+        op: IntrinsicCall::Frame(FrameOp::Enter { weight }),
         args: Vec::new(),
         return_to: chosen,
     });
