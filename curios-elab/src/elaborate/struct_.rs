@@ -290,7 +290,7 @@ fn elaborate_struct_entries(
     }
 
     // A `..base` spread takes its own path: the base is let-bound in a fresh frame and every unwritten position copies from it.
-    let members = match Literal::of(name, entries)? {
+    let members = match Literal::of(entries) {
         Literal::Whole(members) => members,
         Literal::Spread(overrides) => {
             return elaborate_struct_spread(
@@ -429,39 +429,30 @@ impl<'a> Member<'a> {
     }
 }
 
-/// What a struct literal's entries write, its spread told from its members once: a member an entry, or a spread ahead of the members written over it. A spread stands first and alone, so each path reads members and meets no spread among them.
+/// What a struct literal's entries write, its spread told from its members once: a member an entry, or a spread ahead of the members written over it. The grammar takes a spread first and once, and lowering writes it so, so each path reads members and meets no spread among them.
 enum Literal<'a> {
     Whole(Vec<Member<'a>>),
     Spread(Vec<Member<'a>>),
 }
 
 impl<'a> Literal<'a> {
-    /// The literal `entries` write, of the structure `name`: refused where a spread is not the first entry, or is one of several.
-    fn of(name: &Global, entries: &'a [StructEntry]) -> Result<Self, Error> {
+    /// The literal `entries` write.
+    fn of(entries: &'a [StructEntry]) -> Self {
         let members = |entries: &'a [StructEntry]| {
             entries
                 .iter()
                 .map(|entry| match entry {
-                    StructEntry::Field(label) => Some(Member::Field(label.as_deref())),
-                    StructEntry::Implicit(label) => Some(Member::Implicit(label.as_deref())),
-                    StructEntry::Use => Some(Member::Use),
-                    StructEntry::Spread => None,
+                    StructEntry::Field(label) => Member::Field(label.as_deref()),
+                    StructEntry::Implicit(label) => Member::Implicit(label.as_deref()),
+                    StructEntry::Use => Member::Use,
+                    StructEntry::Spread => unreachable!("a literal's spread is written first and once"),
                 })
-                .collect::<Option<Vec<_>>>()
+                .collect()
         };
-        let spreads = entries
-            .iter()
-            .filter(|entry| matches!(entry, StructEntry::Spread))
-            .count();
 
-        match (entries.split_first(), spreads) {
-            (Some((StructEntry::Spread, overrides)), _) => members(overrides)
-                .map(Literal::Spread)
-                .ok_or_else(|| Error::multiple_spreads(*name)),
-            (_, 0 | 1) => members(entries)
-                .map(Literal::Whole)
-                .ok_or_else(|| Error::spread_not_first(*name)),
-            _ => Err(Error::multiple_spreads(*name)),
+        match entries.split_first() {
+            Some((StructEntry::Spread, overrides)) => Literal::Spread(members(overrides)),
+            _ => Literal::Whole(members(entries)),
         }
     }
 }

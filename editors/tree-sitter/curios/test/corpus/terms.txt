@@ -693,10 +693,9 @@ Sized { ..base, @_, items = other }
       (struct_literal
         (path
           (identifier))
-        (struct_entry
-          (spread
-            (path
-              (identifier))))
+        (spread
+          (path
+            (identifier)))
         (struct_entry
           (held))
         (struct_entry

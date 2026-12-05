@@ -193,6 +193,7 @@ pub fn literal_written<D: Rendered>(
     let literal = tree(crate::Subterm::StructLit(StructLit {
         head,
         params: stated.then(|| nominal_arguments(params, marks, 0, frame)),
+        spread: None,
         entries: fields
             .into_iter()
             .map(|field: Term| {
@@ -363,6 +364,7 @@ pub fn literal_read(
     crate::StructLit {
         head,
         params,
+        spread,
         entries,
     }: &crate::StructLit<CoreText>,
     fields: &mut Fields<'_>,
@@ -371,6 +373,9 @@ pub fn literal_read(
     let refused = |what: &'static str| ReadError::at(Refusal::Malformed(what), head.span());
     if !head.is_abs() {
         return Err(refused("a literal's absolute name"));
+    }
+    if spread.is_some() {
+        return Err(refused("a literal's field, unlabelled and in its place"));
     }
     let name = Global::Authored(*head.qualifier());
     let params = match params {
@@ -392,13 +397,23 @@ pub fn literal_read(
         })
         .collect::<Result<_, _>>()?;
     let universes = nominal_universes(fields)?;
-    let written = match fields.take("entries") {
+    let written: Vec<_> = match fields.take("entries") {
         Some(value) => value_list(value)?
             .iter()
             .map(entry_read)
             .collect::<Result<_, _>>()?,
         None => Vec::new(),
     };
+    // A spread stands first and once, as the program's grammar takes it.
+    if written
+        .iter()
+        .skip(1)
+        .any(|entry| *entry == StructEntry::Spread)
+    {
+        return Err(refused(
+            "a literal's spread, its first entry and its only one",
+        ));
+    }
 
     Ok(Term::from(curios_core::Subterm::Struct(Struct {
         name,

@@ -325,13 +325,12 @@ pub struct Proj<D: Dialect = Program> {
     pub field: Field,
 }
 
-/// One struct-literal entry: a plain field (the tuple-literal field grammar — `fst = a` or positional), an `@` field written under its mark in the same grammar (`@ok = proof`, `@proof`, or `@_` to hold its place), a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration), or a `..base` spread copying every unwritten plain field from `base` (legal only first and at most once, also enforced at core elaboration).
+/// One struct-literal entry: a plain field (the tuple-literal field grammar — `fst = a` or positional), an `@` field written under its mark in the same grammar (`@ok = proof`, `@proof`, or `@_` to hold its place), or a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration).
 #[derive(Debug, Clone, PartialEq)]
 pub enum StructLitEntry<D: Dialect = Program> {
     Field(TupleField<D>),
     Implicit(TupleField<D>),
     Use(Term<D>),
-    Spread(Term<D>),
 }
 
 /// A struct literal: a head naming the struct type (`Pair`, possibly applied — `Pair(Nat, Bytes)` / `Pair(Nat, ?)` — to pin the parameters) followed by a brace of entries. `params` is the head's argument list where one was written — `None` for the bare-name head, and the empty list for `Box()`, the application with nothing written; holes appear as `?` terms. An applied head is an application of the type former, so its arguments take the marks a call's do: `Box(@Nat) { … }`. Plain entries are validated positionally against the declared non-`use` labels at core elaboration; a concept's `use`-marked fields are filled by `use <term>` entries or, when omitted, by witness resolution.
@@ -339,6 +338,8 @@ pub enum StructLitEntry<D: Dialect = Program> {
 pub struct StructLit<D: Dialect = Program> {
     pub head: Name,
     pub params: Option<Vec<Argument<D>>>,
+    /// A `..base` spread, which copies every field the entries leave unwritten from `base`: written first and once, so the tree holds it ahead of the entries and holds no other.
+    pub spread: Option<Term<D>>,
     pub entries: Vec<StructLitEntry<D>>,
 }
 

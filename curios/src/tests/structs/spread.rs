@@ -183,9 +183,9 @@ fn struct_spread_unknown_field_rejected() {
     assert!(error.contains("no field"), "unexpected error: {error}");
 }
 
-// The spread must be the first entry.
+// The spread is written first and once, so one after an entry begins none, and the literal is refused at its `..`.
 #[test]
-fn struct_spread_not_first_rejected() {
+fn a_spread_after_an_entry_is_a_syntax_error() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
@@ -195,12 +195,15 @@ fn struct_spread_not_first_rejected() {
         "#;
 
     let error = error(source);
-    assert!(error.contains("first"), "unexpected error: {error}");
+    assert!(
+        error.contains("obtained: `..`"),
+        "unexpected error: {error}"
+    );
 }
 
-// At most one spread per literal.
+// A second spread begins no entry either.
 #[test]
-fn struct_spread_multiple_rejected() {
+fn a_second_spread_is_a_syntax_error() {
     let source = r#"
         use /std/{Nat}
         pub struct Pair(A : Type, B : Type) : pub Type { fst : A, snd : B }
@@ -210,7 +213,10 @@ fn struct_spread_multiple_rejected() {
         "#;
 
     let error = error(source);
-    assert!(error.contains("at most one"), "unexpected error: {error}");
+    assert!(
+        error.contains("obtained: `..`"),
+        "unexpected error: {error}"
+    );
 }
 
 // The base must be a value of the literal's own struct — a structurally matching tuple does not qualify.

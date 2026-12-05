@@ -4617,10 +4617,6 @@
           "named": true
         },
         {
-          "type": "spread",
-          "named": true
-        },
-        {
           "type": "string",
           "named": true
         },
@@ -4687,6 +4683,10 @@
       "multiple": true,
       "required": false,
       "types": [
+        {
+          "type": "spread",
+          "named": true
+        },
         {
           "type": "struct_entry",
           "named": true

@@ -267,12 +267,10 @@ pub fn parse_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>
         .parse(state)
 }
 
-// A struct-literal entry: a `..base` spread (no term begins with `..` — a leading-dot float has a single dot — so the prefix commits), a `use <term>` fill for a concept's `use`-marked field (the call-site argument form — a mark can never begin a field label or value), or a field, plain or under `@`: after the mark comes the field as a plain one is written, `label = value` or the value alone, and `@_` holds a hidden field's place. Spread position and multiplicity are core elaboration's job.
+// A struct-literal entry: a `use <term>` fill for a concept's `use`-marked field (the call-site argument form — a mark can never begin a field label or value), or a field, plain or under `@`: after the mark comes the field as a plain one is written, `label = value` or the value alone, and `@_` holds a hidden field's place.
 pub fn parse_struct_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, StructLitEntry<D>> {
-    parse_literal("..")
-        .and_keep(parse_term::<D>)
-        .map(StructLitEntry::Spread)
-        .or(parse_mark.flat_map(|plicity| match plicity {
+    parse_mark
+        .flat_map(|plicity| match plicity {
             Plicity::Witness => parse_held
                 .or(parse_term::<D>)
                 .map(StructLitEntry::Use)
@@ -287,8 +285,15 @@ pub fn parse_struct_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
                 .map(StructLitEntry::Implicit)
                 .boxed(),
             Plicity::Explicit => parse_tuple_field.map(StructLitEntry::Field).boxed(),
-        }))
+        })
         .parse(state)
+}
+
+// A struct literal's entries, a comma apart, with one trailing comma.
+fn parse_struct_entries<'a, D: Grammar>(
+    state: ParserState<'a>,
+) -> Parsed<'a, Vec<StructLitEntry<D>>> {
+    sep_by0_trailing(parse_struct_entry, || parse_literal(",")).parse(state)
 }
 
 // A struct literal: `Name { … }` or `Name(args) { … }`, where a list with nothing written, `Name() { … }`, is kept as the application it is and not read as the bare name. The trailing `{` is the commit point — it distinguishes the literal from a bare name / name-application (no brace) and from a Σ-type `{ x : A }` (no head name), so there is no grammar conflict. Plain entries reuse the tuple-value grammar (`= value` or positional) and `use <term>` fills a concept's `use`-marked field; the head's arguments are a call's, marks included, since an applied head is an application of the type former.
@@ -304,14 +309,24 @@ pub fn parse_struct_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
                 .or(pure(None)),
         )
         .and_drop(parse_literal("{"))
+        // A `..base` spread is written first, before the entries and a comma apart from them: no term begins with `..` — a leading-dot float has a single dot — so a `..` anywhere else begins no entry.
         .and(commit(
-            sep_by0_trailing(parse_struct_entry, || parse_literal(","))
+            parse_literal("..")
+                .and_keep(parse_term::<D>)
+                .map(Some)
+                .and(
+                    parse_literal(",")
+                        .and_keep(parse_struct_entries)
+                        .or(pure(Vec::new())),
+                )
+                .or(parse_struct_entries.map(|entries| (None, entries)))
                 .and_drop(parse_literal("}")),
         ))
-        .map(|((head, params), entries)| {
+        .map(|((head, params), (spread, entries))| {
             Subterm::StructLit(StructLit {
                 head,
                 params,
+                spread,
                 entries,
             })
             .into()

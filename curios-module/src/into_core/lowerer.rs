@@ -868,11 +868,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     }
                 }
             }
-            // A struct literal lowers to a `curios_core::Struct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), and the written entries — plain field values with their names (validated positionally and dropped by elaborate), `use <term>` fills for a concept's `use`-marked positions, and a `..base` spread carrying its base — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy and spread shape are enforced in core (`elaborate_struct`), alongside projection privacy.
-            Subterm::StructLit(lit) => self.struct_literal(
-                lit,
-                self.resolve_nominal(&lit.head)?,
-                lit.entries
+            // A struct literal lowers to a `curios_core::Struct` carrying the resolved (qualified) struct name, no parameters (core elaboration mints metavariables for them), and the written entries — plain field values with their names (validated positionally and dropped by elaborate), `use <term>` fills for a concept's `use`-marked positions, and a `..base` spread carrying its base, first as the grammar takes it — stated at its head's type where the head is applied ([`Self::headed`]). Construction privacy is enforced in core (`elaborate_struct`), alongside projection privacy.
+            Subterm::StructLit(lit) => {
+                let head = self.resolve_nominal(&lit.head)?;
+                let spread = match &lit.spread {
+                    Some(base) => Some((curios_core::StructEntry::Spread, self.term(base)?)),
+                    None => None,
+                };
+                let entries = lit
+                    .entries
                     .iter()
                     .map(|entry| match entry {
                         StructLitEntry::Field(field) => Ok((
@@ -889,12 +893,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         StructLitEntry::Use(term) => {
                             Ok((curios_core::StructEntry::Use, self.term(term)?))
                         }
-                        StructLitEntry::Spread(term) => {
-                            Ok((curios_core::StructEntry::Spread, self.term(term)?))
-                        }
                     })
-                    .collect::<Result<Vec<_>, Error>>()?,
-            )?,
+                    .collect::<Result<Vec<_>, Error>>()?;
+
+                self.struct_literal(lit, head, spread.into_iter().chain(entries).collect())?
+            }
             Subterm::Match(match_) => {
                 // A match is handed on as the matrix of its arms, each as it is written — see `MatchCompiler::headed`. Elaboration compiles the patterns, where the scrutinee's type is known.
                 let head = self.term(&match_.head)?;
@@ -1210,10 +1213,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 }
             }
             // A struct literal's entry values hoist their bangs into this region, exactly like a tuple's fields. Its head is a type, which has no region to hoist into.
-            Subterm::StructLit(lit) => self.struct_literal(
-                lit,
-                self.resolve_nominal(&lit.head)?,
-                lit.entries
+            Subterm::StructLit(lit) => {
+                let head = self.resolve_nominal(&lit.head)?;
+                let spread = match &lit.spread {
+                    Some(base) => {
+                        Some((curios_core::StructEntry::Spread, self.collect(base, binds)?))
+                    }
+                    None => None,
+                };
+                let entries = lit
+                    .entries
                     .iter()
                     .map(|entry| match entry {
                         StructLitEntry::Field(field) => {
@@ -1233,12 +1242,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         StructLitEntry::Use(term) => {
                             Ok((curios_core::StructEntry::Use, self.collect(term, binds)?))
                         }
-                        StructLitEntry::Spread(term) => {
-                            Ok((curios_core::StructEntry::Spread, self.collect(term, binds)?))
-                        }
                     })
-                    .collect::<Result<Vec<_>, Error>>()?,
-            )?,
+                    .collect::<Result<Vec<_>, Error>>()?;
+
+                self.struct_literal(lit, head, spread.into_iter().chain(entries).collect())?
+            }
             // An infix operator's operands hoist their bangs into this region, exactly like an application's arguments.
             Subterm::Infix(infix) => curios_core::Term::infix(
                 infix.op,

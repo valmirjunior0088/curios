@@ -1076,14 +1076,6 @@ pub enum Error {
     UseEntryOutsideConcept {
         name: Global,
     },
-    /// A `..` spread entry written anywhere but first in the literal.
-    SpreadNotFirst {
-        name: Global,
-    },
-    /// More than one `..` spread entry in one literal.
-    MultipleSpreads {
-        name: Global,
-    },
     /// The base of a `..` spread is not a value of the literal's own struct.
     SpreadBaseTypeMismatch {
         name: Global,
@@ -1439,8 +1431,6 @@ variants!(Error {
     UnknownDeclaration,
     UnknownStructField,
     UseEntryOutsideConcept,
-    SpreadNotFirst,
-    MultipleSpreads,
     SpreadBaseTypeMismatch,
     UnlabeledSpreadOverride,
     SpreadOverrideOutOfOrder,
@@ -2019,14 +2009,6 @@ impl Error {
 
     pub fn use_entry_outside_concept(name: Global) -> Self {
         Self::UseEntryOutsideConcept { name }
-    }
-
-    pub fn spread_not_first(name: Global) -> Self {
-        Self::SpreadNotFirst { name }
-    }
-
-    pub fn multiple_spreads(name: Global) -> Self {
-        Self::MultipleSpreads { name }
     }
 
     pub fn spread_base_type_mismatch<T: Into<Term>>(name: Global, found: T) -> Self {

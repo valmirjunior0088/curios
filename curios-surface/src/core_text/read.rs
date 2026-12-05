@@ -732,6 +732,12 @@ pub fn literal_variant(literal: &StructLit<CoreText>) -> Option<&str> {
 /// The fields `literal` writes, each by its label: a variant's fields are each written, and named.
 pub fn literal_fields(literal: &StructLit<CoreText>) -> Result<LiteralFields<'_>, ReadError> {
     let span = literal.head.span();
+    if literal.spread.is_some() {
+        return Err(ReadError::at(
+            Refusal::Malformed("a variant's field, `label = value`"),
+            span,
+        ));
+    }
     let entries = literal
         .entries
         .iter()

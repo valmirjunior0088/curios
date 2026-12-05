@@ -1478,21 +1478,6 @@ impl Displayed<'_> {
                 ));
                 f.stating("only a concept's literal takes `use` entries");
             }
-            Error::SpreadNotFirst { name } => {
-                f.text("misplaced spread");
-                f.stating(format_args!(
-                    "a `..` spread is the first entry of the `{}` literal",
-                    spelling.symbol(name)
-                ));
-            }
-            Error::MultipleSpreads { name } => {
-                f.text("duplicate spread");
-                f.stating(format_args!(
-                    "the `{}` literal writes more than one `..` spread",
-                    spelling.symbol(name)
-                ));
-                f.stating("a struct literal takes at most one");
-            }
             Error::SpreadBaseTypeMismatch { name, found } => {
                 let name = spelling.symbol(name);
                 f.text("type mismatch");

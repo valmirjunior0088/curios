@@ -244,6 +244,7 @@ pub fn literal_of<D: Rendered>(head: &str, fields: Vec<(&str, crate::Term<D>)>) 
     tree(crate::Subterm::StructLit(StructLit {
         head: Name::new(false, Qualifier::from(vec![head.to_string()])),
         params: None,
+        spread: None,
         entries: fields
             .into_iter()
             .map(|(label, value)| {

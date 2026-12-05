@@ -529,6 +529,7 @@ pub(super) fn lower_declaration(
                         Some(fields) => Subterm::StructLit(StructLit {
                             head: witness.concept.clone(),
                             params: None,
+                            spread: None,
                             entries: fields
                                 .iter()
                                 .map(|field| {

@@ -218,6 +218,7 @@ fn struct_literal_disambiguates_from_tuple_type() {
         Subterm::StructLit(StructLit {
             head: Name::from(["Pair".to_string()]),
             params: None,
+            spread: None,
             entries: vec![
                 StructLitEntry::Field(TupleField {
                     label: Some("fst".into()),
@@ -239,6 +240,7 @@ fn struct_literal_disambiguates_from_tuple_type() {
         Subterm::StructLit(StructLit {
             head: Name::from(["Str".to_string()]),
             params: None,
+            spread: None,
             entries: vec![StructLitEntry::Field(TupleField {
                 label: None,
                 func_params: None,

@@ -576,14 +576,17 @@ module.exports = grammar({
         field("type", $.path),
         optional(field("arguments", $.arguments)),
         "{",
-        commaList($.struct_entry),
+        // A `..base` spread is written first, and once.
+        choice(
+          seq($.spread, optional(seq(",", commaList($.struct_entry)))),
+          commaList($.struct_entry),
+        ),
         "}",
       ),
 
-    // A `..base` spread, a `use` fill of a concept's superclass, or a field — plain, or a hidden one under `@`.
+    // A `use` fill of a concept's superclass, or a field — plain, or a hidden one under `@`.
     struct_entry: ($) =>
       choice(
-        $.spread,
         seq("use", choice($.held, $._term)),
         seq("@", $.held),
         seq(optional("@"), choice($.field_definition, $._term)),

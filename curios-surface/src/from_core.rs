@@ -1200,14 +1200,18 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
         unreachable!("a declaration is written as a name");
     };
 
-    // A literal elaboration has not rebuilt holds the entries it was written with, one a field, and is written back by them: its fields are the written ones, a spread's base among them, and not the declaration's slots. One whose head was applied holds the arguments with no mark, which is no form to write back.
+    // A literal elaboration has not rebuilt holds the entries it was written with, one a field, and is written back by them: its fields are the written ones, a spread's base among them, and not the declaration's slots. One whose head was applied holds the arguments with no mark, which is no form to write back, and so is a spread anywhere but first.
     if !entries.is_empty() {
         if !params.is_empty() {
             return None;
         }
-        let written = fields
-            .into_iter()
-            .zip(entries)
+        let mut written = fields.into_iter().zip(entries).peekable();
+        let spread = match written.next_if(|(_, entry)| *entry == curios_core::StructEntry::Spread)
+        {
+            Some((base, _)) => Some(sub(base, frame)?),
+            None => None,
+        };
+        let entries = written
             .map(|(field, entry)| {
                 let value = sub(field, frame)?;
                 let labelled = |label: Option<curios_core::FieldLabel>| TupleField {
@@ -1216,16 +1220,16 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
                     value: value.clone(),
                 };
 
-                Some(match entry {
+                match entry {
                     curios_core::StructEntry::Field(label) => {
-                        StructLitEntry::Field(labelled(label))
+                        Some(StructLitEntry::Field(labelled(label)))
                     }
                     curios_core::StructEntry::Implicit(label) => {
-                        StructLitEntry::Implicit(labelled(label))
+                        Some(StructLitEntry::Implicit(labelled(label)))
                     }
-                    curios_core::StructEntry::Use => StructLitEntry::Use(value),
-                    curios_core::StructEntry::Spread => StructLitEntry::Spread(value),
-                })
+                    curios_core::StructEntry::Use => Some(StructLitEntry::Use(value)),
+                    curios_core::StructEntry::Spread => None,
+                }
             })
             .collect::<Option<Vec<_>>>()?;
 
@@ -1233,7 +1237,8 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
             Subterm::StructLit(StructLit {
                 head,
                 params: None,
-                entries: written,
+                spread,
+                entries,
             })
             .into(),
         );
@@ -1298,6 +1303,7 @@ fn written_struct(literal: curios_core::Struct, frame: Frame) -> Option<Term> {
         Subterm::StructLit(StructLit {
             head,
             params,
+            spread: None,
             entries,
         })
         .into(),

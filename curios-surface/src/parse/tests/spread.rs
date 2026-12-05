@@ -6,31 +6,35 @@ use {
 };
 
 #[test]
-fn spread_entries_are_struct_literal_only() {
-    // A `..base` spread parses as a struct-literal entry, on any head shape.
+fn a_struct_literal_spread_stands_first_and_once() {
+    // A `..base` spread parses ahead of a struct literal's entries, on any head shape.
     let term = "Pair { ..p, snd = b }".parse::<Term>().unwrap();
-    let Subterm::StructLit(StructLit { entries, .. }) = term.as_subterm() else {
+    let Subterm::StructLit(StructLit {
+        spread, entries, ..
+    }) = term.as_subterm()
+    else {
         panic!("expected a struct literal");
     };
-    assert!(matches!(entries[0], StructLitEntry::Spread(_)));
-    assert!(matches!(entries[1], StructLitEntry::Field(_)));
+    assert!(spread.is_some());
+    assert!(matches!(entries[..], [StructLitEntry::Field(_)]));
 
     let term = "Pair(Nat, Bin) { ..p }".parse::<Term>().unwrap();
     let Subterm::StructLit(StructLit {
-        params, entries, ..
+        params,
+        spread,
+        entries,
+        ..
     }) = term.as_subterm()
     else {
         panic!("expected a struct literal");
     };
     assert_eq!(params.as_ref().map(Vec::len), Some(2));
-    assert!(matches!(entries[0], StructLitEntry::Spread(_)));
+    assert!(spread.is_some() && entries.is_empty());
 
-    // A misplaced spread still parses — position and multiplicity are rejected at elaboration, not parse (like non-concept `use` entries).
-    let term = "Pair { fst = a, ..p }".parse::<Term>().unwrap();
-    let Subterm::StructLit(StructLit { entries, .. }) = term.as_subterm() else {
-        panic!("expected a struct literal");
-    };
-    assert!(matches!(entries[1], StructLitEntry::Spread(_)));
+    // A spread anywhere but first, or a second one, is no entry, and the literal fails to parse where it stands.
+    assert!("Pair { fst = a, ..p }".parse::<Term>().is_err());
+    assert!("Pair { ..p, ..q }".parse::<Term>().is_err());
+    assert!("Pair { ..p snd = b }".parse::<Term>().is_err());
 
     // No tuple spread: `..` is not a term prefix, so the tuple parser cannot take it as a field, and the term fails to parse.
     assert!("(..p, 2)".parse::<Term>().is_err());

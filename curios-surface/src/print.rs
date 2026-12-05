@@ -1015,13 +1015,12 @@ impl<D: Layout> TreePrinter<D> {
         }
     }
 
-    /// A struct-literal entry: a `..base` spread, a `use <term>` fill, or a field, plain or under `@`.
+    /// A struct-literal entry: a `use <term>` fill, or a field, plain or under `@`.
     fn struct_entry(self, entry: StructLitEntry<D>) -> Printer {
         match entry {
             StructLitEntry::Field(field) => self.tuple_field(field),
             StructLitEntry::Implicit(field) => flat([pure("@"), self.tuple_field(field)]),
             StructLitEntry::Use(term) => flat([lead(&[Keyword::Use]), self.term(term)]),
-            StructLitEntry::Spread(term) => flat([pure(".."), self.term(term)]),
         }
     }
 
@@ -1268,6 +1267,7 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::StructLit(StructLit {
                 head,
                 params,
+                spread,
                 entries,
             }) => flat([
                 pure(head.join()),
@@ -1285,9 +1285,10 @@ impl<D: Layout> TreePrinter<D> {
                 pure(" "),
                 listed_block(
                     "{",
-                    entries
+                    spread
+                        .map(|base| flat([pure(".."), self.term(base)]))
                         .into_iter()
-                        .map(|entry| self.struct_entry(entry))
+                        .chain(entries.into_iter().map(|entry| self.struct_entry(entry)))
                         .collect(),
                     "}",
                 ),
