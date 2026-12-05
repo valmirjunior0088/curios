@@ -13,10 +13,10 @@ use scope::*;
 pub use scope::{
     Advance, ArchivedBinding, ArchivedLabel, ArchivedMany, ArchivedOne, ArchivedScope,
     ArchivedTelescope, ArchivedTwo, ArchivedVar, ArchivedWidth, Arity, Binding, Bound, Cursor,
-    Entry, Label, Link, LocallyNameless, Lockstep, Many, NodeMemo, One, ProofBinders, Scope,
-    Sharing, Step, Telescope, Two, Var, Visit, Visitor, Width, instantiate_qualities,
-    instantiate_universes, open_quality, rewrite_universe_levels, rewrite_universe_qualities,
-    stamp_declaration_instance, substitute_universe_metas, universe_metas, universe_params,
+    Entry, Label, Link, Lockstep, Many, NodeMemo, One, ProofBinders, Scope, Shaped, Sharing, Step,
+    Telescope, Two, Var, Visit, Visitor, Width, instantiate_qualities, instantiate_universes,
+    open_quality, rewrite_universe_levels, rewrite_universe_qualities, stamp_declaration_instance,
+    substitute_universe_metas, universe_metas, universe_params,
 };
 
 mod concept;
@@ -189,10 +189,9 @@ pub use term::{
     LoweredSort, Match, Matrix, MentionCache, Mentions, MentionsIter, Metavar, MetavarId,
     MetavarOrigin, MetavarSpine, Method, Names, NumLit, Numeral, Paired, Pattern, Proj, Ranked,
     Rec, RecGroup, RecMemberScopes, Row, ScalarCache, Scalars, Slot, Sort, SortKey, SortPlace,
-    SpineEntries, SpineEntry, Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple,
-    TupleType, Variant, WantedPremise, WitnessOrigin, WitnessRole, WrittenAt, WrittenField,
-    WrittenPlace, WrittenProj, WrittenStruct, WrittenTuple, former_eta, goal_at, keys_paired,
-    looks, paired,
+    SpineEntries, Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple, TupleType,
+    Variant, WantedPremise, WitnessOrigin, WitnessRole, WrittenAt, WrittenField, WrittenPlace,
+    WrittenProj, WrittenStruct, WrittenTuple, former_eta, goal_at, keys_paired, looks, paired,
 };
 
 mod walk;

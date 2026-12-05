@@ -4,9 +4,9 @@
 
 use {
     crate::{
-        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level,
-        LocallyNameless, Many, Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm,
-        SpineEntry, Subterm, Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
+        ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
+        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, SortForm, Subterm,
+        Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -186,7 +186,7 @@ pub enum SortPlace {
     Local,
 }
 
-impl<T: LocallyNameless> Transient<T> {
+impl<T: Shaped> Transient<T> {
     /// The direct child terms, for the structural walks that must traverse a lowered (or display-folded) term, a scope's body closed over its binders. Only a `Matrix`'s rows bind (`Bang`'s continuation is an ordinary `Func`, which carries its binder), so a walk that counts binders goes through `Bound`'s `traverse` or `reach` instead.
     pub fn subterms(&self) -> impl Iterator<Item = &T> {
         let none: [Option<&T>; 2] = [None, None];
@@ -293,7 +293,7 @@ pub struct FuncType<T = Term> {
     pub telescope: Telescope<T, T>,
 }
 
-impl<T: LocallyNameless> FuncType<T> {
+impl<T: Shaped> FuncType<T> {
     /// A function type over `telescope` with its members under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
     pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
         Self {
@@ -316,7 +316,7 @@ pub struct Func<T = Term> {
     pub telescope: Telescope<T, T>,
 }
 
-impl<T: LocallyNameless> Func<T> {
+impl<T: Shaped> Func<T> {
     /// A function literal over `telescope` with its binders under `plicities`, one per binder: for a caller that holds the marks apart from the entries it built.
     pub fn new(telescope: Telescope<T, T>, plicities: Vec<Plicity>) -> Self {
         Self {
@@ -345,7 +345,7 @@ pub struct Apply<T = Term> {
     pub arguments: Vec<Argument<T>>,
 }
 
-impl<T: LocallyNameless> Apply<T> {
+impl<T: Shaped> Apply<T> {
     /// The argument terms alone, in application order — the dominant read; the marks ride beside them.
     pub fn params(&self) -> impl ExactSizeIterator<Item = &T> + Clone + '_ {
         self.arguments.iter().map(|argument| &argument.term)
@@ -653,7 +653,7 @@ pub struct InductArm<T = Term> {
     plicities: Vec<Plicity>,
 }
 
-impl<T: LocallyNameless> InductArm<T> {
+impl<T: Shaped> InductArm<T> {
     /// The one construction door outside this crate: one mark per payload binder, asserted here rather than at every use.
     pub fn new(body: Scope<Many, T>, plicities: Vec<Plicity>) -> Self {
         assert_eq!(plicities.len(), body.arity());
@@ -726,7 +726,7 @@ pub enum Cases<T = Term> {
     FreeMonoid { carrier: Carrier<T> },
 }
 
-impl<T: LocallyNameless> Cases<T> {
+impl<T: Shaped> Cases<T> {
     /// The one arm of a match that has no other and no catch-all beside it, with its constructor: the match a scrutinee's type decides, since no value of it is another case. `None` for every other match.
     pub fn sole_arm(&self) -> Option<(&Atom, &InductArm<T>)> {
         let Cases::Induct {
@@ -780,7 +780,7 @@ pub enum Keys<T = Term> {
     Byte(Keyed<u8, T>),
 }
 
-impl<T: LocallyNameless> Keys<T> {
+impl<T: Shaped> Keys<T> {
     /// The arms, in the order of their keys.
     pub fn bodies(&self) -> impl Iterator<Item = &T> {
         self.naturals()
@@ -904,7 +904,7 @@ pub struct Keyed<K, T = Term> {
     arms: Vec<(K, T)>,
 }
 
-impl<K: Ord, T: LocallyNameless> Keyed<K, T> {
+impl<K: Ord, T: Shaped> Keyed<K, T> {
     /// `arms` under their keys, where they are one at least and strictly ascending, and `None` otherwise.
     pub fn new(arms: Vec<(K, T)>) -> Option<Self> {
         let ascending = arms.windows(2).all(|pair| pair[0].0 < pair[1].0);
@@ -913,7 +913,7 @@ impl<K: Ord, T: LocallyNameless> Keyed<K, T> {
     }
 }
 
-impl<K: Clone, T: LocallyNameless> Keyed<K, T> {
+impl<K: Clone, T: Shaped> Keyed<K, T> {
     /// Each key beside its arm, ascending.
     pub fn arms(&self) -> &[(K, T)] {
         &self.arms
@@ -991,7 +991,7 @@ pub struct Let<T = Term> {
     tail: Scope<Many, T>,
 }
 
-impl<T: LocallyNameless> Let<T> {
+impl<T: Shaped> Let<T> {
     /// The block of `bindings` and `tail`, whose binders are one per binding.
     pub fn new(bindings: Vec<LetBinding<T>>, tail: Scope<Many, T>) -> Self {
         assert_eq!(
@@ -1026,7 +1026,7 @@ pub struct LetBinding<T = Term> {
     value: T,
 }
 
-impl<T: LocallyNameless> LetBinding<T> {
+impl<T: Shaped> LetBinding<T> {
     pub fn new(type_: T, value: T) -> Self {
         Self { type_, value }
     }
@@ -1061,7 +1061,7 @@ pub struct RecGroup<T = Term> {
     members: Rc<Vec<RecMemberScopes<T>>>,
 }
 
-impl<T: LocallyNameless> RecGroup<T> {
+impl<T: Shaped> RecGroup<T> {
     /// A group of `members`, each a binder with its type and its body, every term closed over every binder in order.
     ///
     /// **The door, and why there is one.** A member scope's arity is a fact about the members the group holds, and `member_type` and `member_body` open a scope over one term per member. Taking the binders here makes the arity *be* the member count rather than a second number to agree with, so the disagreement cannot be written; the traversals that rebuild a group in place go through `RecGroup::from_scopes`, which holds them to it.
@@ -1177,7 +1177,7 @@ impl RecGroup {
 }
 
 // A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
-impl<T: LocallyNameless> Bound<T> for RecGroup<T> {
+impl<T: Shaped> Bound<T> for RecGroup<T> {
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.iter()
             .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
@@ -1237,7 +1237,7 @@ pub struct Rec<T = Term> {
     tail: Scope<Many, T>,
 }
 
-impl<T: LocallyNameless> Rec<T> {
+impl<T: Shaped> Rec<T> {
     /// The block of `group` and `tail`, whose binders are one per member.
     pub fn new(group: RecGroup<T>, tail: Scope<Many, T>) -> Self {
         assert_eq!(
@@ -1386,7 +1386,7 @@ impl fmt::Display for MetavarId {
 /// The spine is persistent and carries its own facts ([`MetavarSpine`]): every metavariable born under one scope shares the scope's identity spine, and a node holding one derives its hash and flags without reading it, which is what keeps minting a metavariable O(1) instead of O(|Γ|).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Metavar<T: SpineEntry = Term> {
+pub struct Metavar<T: Shaped = Term> {
     pub id: MetavarId,
     #[archived_with(crate::AsSpineEntries)]
     pub spine: MetavarSpine<T>,

@@ -1,7 +1,8 @@
 use {
     super::{
-        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Telescope, Term, UniverseContext,
-        UniverseError, Universes, Variance, Visitor, instantiate_qualities, instantiate_universes,
+        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Shaped, Telescope, Term,
+        UniverseContext, UniverseError, Universes, Variance, Visitor, instantiate_qualities,
+        instantiate_universes,
     },
     crate::Sharing,
     curios_common::{Plicity, Qualifier},
@@ -15,9 +16,9 @@ use {
 /// Erasure is sort-driven: `erase` drops a payload field whose type is a proof or a type, by its own reading of the signature. Each payload binder states besides whether it binds a proof ([`Scope::binds_proof`](crate::Scope::binds_proof)), said when the declaration is published: an arm binds under it and the closed machine reads it, and it decides no layout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct InductParam {
+pub struct InductParam<T = Term> {
     /// Each payload binder under its mark — the value constructor's calling convention past the family's parameters — ending in the case's index targets, under the family's parameters.
-    payload: Scope<Many, Telescope<Vec<Term>>>,
+    payload: Scope<Many, Telescope<Vec<T>, T>>,
 }
 
 impl InductParam {
@@ -110,10 +111,10 @@ impl InductParam {
 /// **No two cases share a tag.** A tag is the elimination key and the runtime index, and every reader resolves one to the case at its position, so a repeat would hide the case behind it rather than add one: a rule walking the cases one by one would answer about the first once per case, and coverage, asked whether each case is impossible at the scrutinee's indices, would report a family empty at an index its own later case constructs at. So a sequence that repeats a tag is no family's cases, which is why the cases are made only by `TryFrom`, and every door after it keeps the tags they were made with.
 ///
 /// The positions are found where the cases are made, and the first time a tag is looked up in cases restored from an archive, and never stored, being read off the cases: a scan for a tag would make every construction and every reader of one case pay the family's width. Nothing reorders or renames a case once the sequence is made, so the positions found stand; equality, and the debug form, are the cases'.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 #[curios_archive::archived]
-pub struct Constructors {
-    cases: Vec<(Atom, InductParam)>,
+pub struct Constructors<T = Term> {
+    cases: Vec<(Atom, InductParam<T>)>,
     #[archived_skip]
     positions: OnceLock<HashMap<Atom, usize>>,
 }
@@ -184,41 +185,50 @@ impl Constructors {
     }
 }
 
-impl Deref for Constructors {
-    type Target = [(Atom, InductParam)];
+impl<T> Deref for Constructors<T> {
+    type Target = [(Atom, InductParam<T>)];
 
     fn deref(&self) -> &Self::Target {
         &self.cases
     }
 }
 
-impl<'c> IntoIterator for &'c Constructors {
-    type Item = &'c (Atom, InductParam);
-    type IntoIter = std::slice::Iter<'c, (Atom, InductParam)>;
+impl<'c, T> IntoIterator for &'c Constructors<T> {
+    type Item = &'c (Atom, InductParam<T>);
+    type IntoIter = std::slice::Iter<'c, (Atom, InductParam<T>)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.cases.iter()
     }
 }
 
-impl IntoIterator for Constructors {
-    type Item = (Atom, InductParam);
-    type IntoIter = std::vec::IntoIter<(Atom, InductParam)>;
+impl<T> IntoIterator for Constructors<T> {
+    type Item = (Atom, InductParam<T>);
+    type IntoIter = std::vec::IntoIter<(Atom, InductParam<T>)>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.cases.into_iter()
     }
 }
 
-impl PartialEq for Constructors {
+impl<T> Default for Constructors<T> {
+    fn default() -> Self {
+        Self {
+            cases: Vec::new(),
+            positions: OnceLock::new(),
+        }
+    }
+}
+
+impl<T: PartialEq> PartialEq for Constructors<T> {
     fn eq(&self, other: &Self) -> bool {
         self.cases == other.cases
     }
 }
 
-impl Eq for Constructors {}
+impl<T: Eq> Eq for Constructors<T> {}
 
-impl fmt::Debug for Constructors {
+impl<T: fmt::Debug> fmt::Debug for Constructors<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.cases.fmt(formatter)
     }
@@ -229,16 +239,16 @@ impl fmt::Debug for Constructors {
 /// The elaborator consults this when checking an inductive match: each arm's binders are typed directly from the matching constructor's telescope (instantiated at the scrutinee type's parameters), and the arm's binder count is arity-checked against that telescope statically. `erase` consults it again to type constructor payloads and order runtime tags.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct InductDecl {
+pub struct InductDecl<T = Term> {
     universe_context: UniverseContext,
     /// The declaration's parameters, terminating in its index telescope: `induct Vec(T : Type) : (n : Nat)` is `(T : Type)` ending in `(n : Nat)` ending in `()`. Each parameter stands under the mark it binds as at the type constructor — the marks the former's own function type carries, stated here for the elaborator, which opens the parameters over the indices and the signatures — and every index is plain. A value constructor takes the parameters hidden ([`Self::parameter_marks`]) and each payload under its case's own mark ([`InductParam`]).
     ///
     /// Nested rather than two parallel telescopes. The indices are scoped under the parameters *by construction*, so there is no agreement between two encodings to state, nothing to keep in sync, and no malformed pairing for a judgment to refuse — a declaration claiming one parameter and an index telescope that does not lead with it is unspellable rather than rejected.
-    arity: Telescope<Telescope<()>>,
+    arity: Telescope<Telescope<(), T>, T>,
     /// The cases **in declaration order** — each its payload under the parameters (see [`InductParam`]), its position its runtime tag ([`Constructors`]) — each held under as many parameters as the arity states, by [`Self::new`] and every door after it.
-    constructors: Constructors,
+    constructors: Constructors<T>,
     /// The declared result sort — `Type` or `Prop` — the codomain of the type-constructor's kind. A fully-applied `InductType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
-    result_sort: Term,
+    result_sort: T,
     /// The exact source module that owns construction and elimination rights. This is finer-grained than the mount that owns the declaration: nested modules under one mount do not share representation access.
     module: Qualifier,
     /// Whether construction and elimination are available outside `module`. This metadata is elaboration-only and does not affect erased layouts.
@@ -247,6 +257,48 @@ pub struct InductDecl {
     polarities: Vec<Polarity>,
     /// How two instances of this family compare in each of its universe parameters, one entry per parameter of `universe_context`. Computed by `curios-elab` and carried into the prelude archive, as the polarities are. Empty until then; read through [`Self::variance`], never indexed directly.
     variances: Vec<Variance>,
+}
+
+impl<T: Shaped> InductDecl<T> {
+    /// The universe context the family is declared under.
+    pub fn universe_context(&self) -> &UniverseContext {
+        &self.universe_context
+    }
+
+    /// The family's parameters, ending in its index telescope.
+    pub fn arity(&self) -> &Telescope<Telescope<(), T>, T> {
+        &self.arity
+    }
+
+    /// The family's cases, in declaration order.
+    pub fn constructors(&self) -> &Constructors<T> {
+        &self.constructors
+    }
+
+    /// The sort the family lands in.
+    pub fn result_sort(&self) -> &T {
+        &self.result_sort
+    }
+
+    /// The module whose representation the family is.
+    pub fn module(&self) -> Qualifier {
+        self.module
+    }
+
+    /// Whether the family's representation is everyone's.
+    pub fn rep_public(&self) -> bool {
+        self.rep_public
+    }
+
+    /// The family's polarity vector, as filed; read a parameter's through [`Self::polarity`].
+    pub fn polarities(&self) -> &[Polarity] {
+        &self.polarities
+    }
+
+    /// The family's variance vector, as filed; read a level's through [`Self::variance`].
+    pub fn variances(&self) -> &[Variance] {
+        &self.variances
+    }
 }
 
 impl InductDecl {
@@ -275,46 +327,6 @@ impl InductDecl {
             polarities: Vec::new(),
             variances: Vec::new(),
         }
-    }
-
-    /// The universe context the family is declared under.
-    pub fn universe_context(&self) -> &UniverseContext {
-        &self.universe_context
-    }
-
-    /// The family's parameters, ending in its index telescope.
-    pub fn arity(&self) -> &Telescope<Telescope<()>> {
-        &self.arity
-    }
-
-    /// The family's cases, in declaration order.
-    pub fn constructors(&self) -> &Constructors {
-        &self.constructors
-    }
-
-    /// The sort the family lands in.
-    pub fn result_sort(&self) -> &Term {
-        &self.result_sort
-    }
-
-    /// The module whose representation the family is.
-    pub fn module(&self) -> Qualifier {
-        self.module
-    }
-
-    /// Whether the family's representation is everyone's.
-    pub fn rep_public(&self) -> bool {
-        self.rep_public
-    }
-
-    /// The family's polarity vector, as filed; read a parameter's through [`Self::polarity`].
-    pub fn polarities(&self) -> &[Polarity] {
-        &self.polarities
-    }
-
-    /// The family's variance vector, as filed; read a level's through [`Self::variance`].
-    pub fn variances(&self) -> &[Variance] {
-        &self.variances
     }
 
     /// Every part of this entry, each borrowed: for a reader that classifies each part, which a part added to the entry does not compile without.

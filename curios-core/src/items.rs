@@ -15,7 +15,7 @@
 use {
     crate::{
         ArchivedItemRun, Declared, Definition, Definitions, Global, GroupAt, Item, ItemRun, LetAt,
-        Place, RecItem,
+        Place, RecItem, Shaped, Term,
     },
     curios_archive::{Bytes, Pooled, Proxy, Via},
     curios_common::{Blob, Ordered},
@@ -102,7 +102,7 @@ impl Outlines {
     }
 
     /// Whether `item` is the kind of item the outline at `index` states: a group where it states one, and otherwise a definition where the first name it gives the item is no made one, and a declaration where it is. A place is made of the outline ([`crate::Places`]), so an item it agrees with is read at its place with nothing asked of its kind.
-    fn states(&self, index: usize, item: &Item) -> bool {
+    fn states<T>(&self, index: usize, item: &Item<T>) -> bool {
         let made = self.declared[self.run(index)]
             .first()
             .is_some_and(|declared| declared.is_made());
@@ -116,7 +116,7 @@ impl Outlines {
 }
 
 /// The first name `item` declares.
-fn first_name(item: &Item) -> Option<&Global> {
+fn first_name<T: Shaped>(item: &Item<T>) -> Option<&Global> {
     match item {
         Item::Let(definition) => Some(&definition.name),
         Item::Rec(rec) => rec.exports().first().map(|definition| &definition.name),
@@ -124,15 +124,22 @@ fn first_name(item: &Item) -> Option<&Global> {
     }
 }
 
-/// A stored module's items: a cell for each, what each declares, and the blob each was stored as.
-struct Stored {
-    cells: Vec<OnceCell<Item>>,
+/// A stored module's items: a cell for each, what each declares, the blob each was stored as, and how an item is read out of its blob.
+struct Stored<T> {
+    cells: Vec<OnceCell<Item<T>>>,
     outlines: Outlines,
     /// The blob each item was stored as: none where they were not handed over, and no item can be read.
     parts: Vec<Blob>,
-    /// Each run a part is a member of, read the first time one of its members is, by where its bytes lie: a run is read once for every member of it.
-    runs: RefCell<BTreeMap<(usize, usize), Rc<ReadRun>>>,
+    /// How an item is read out of the blob it was stored as: installed by the one constructor, [`Items::parted`], which is [`Term`]'s, so a store holds Core's items alone.
+    read: Box<ReadItem<T>>,
 }
+
+/// How a stored module's item is read out of the blob it was stored as.
+type ReadItem<T> = dyn Fn(&Blob) -> Result<Item<T>, String>;
+
+/// How a stored Core item is read: out of its own blob, or as a member of a run, each run read the first time one of its members is, by where its bytes lie, so a run is read once for every member of it.
+#[derive(Default)]
+struct Runs(RefCell<BTreeMap<(usize, usize), Rc<ReadRun>>>);
 
 /// A run read: a view of one that is a constant of the executable, checked once, with the pool its members are restored through; or one read for a unit, restored whole, since a view borrows the bytes it was checked over.
 enum ReadRun {
@@ -140,32 +147,44 @@ enum ReadRun {
     Restored(ItemRun),
 }
 
-impl Stored {
+impl<T> Stored<T> {
     /// The item at `index`, restored the first time it is asked for.
-    fn item(&self, index: usize) -> &Item {
+    fn item(&self, index: usize) -> &Item<T> {
         self.cells[index].get_or_init(|| {
             let part = self
                 .parts
                 .get(index)
                 .expect("a stored module's items are handed over before one is read");
-            match part.member {
-                None => curios_archive::from_bytes::<Item>(part.bytes.as_slice()),
-                Some(member) => self.member(&part.bytes, member.index),
-            }
-            .and_then(|item| match self.outlines.states(index, &item) {
-                true => Ok(item),
-                false => Err(format!(
-                    "the item at {index} is another kind than its outline states"
-                )),
-            })
-            .unwrap_or_else(|error| panic!("a stored item failed to restore: {error}"))
+            (self.read)(part)
+                .and_then(|item| match self.outlines.states(index, &item) {
+                    true => Ok(item),
+                    false => Err(format!(
+                        "the item at {index} is another kind than its outline states"
+                    )),
+                })
+                .unwrap_or_else(|error| panic!("a stored item failed to restore: {error}"))
         })
+    }
+
+    /// The blob the item at `index` was stored as, where it was handed over.
+    fn part(&self, index: usize) -> Option<&Blob> {
+        self.parts.get(index)
+    }
+}
+
+impl Runs {
+    /// The item `part` holds: its own blob's, or a run's member.
+    fn read(&self, part: &Blob) -> Result<Item, String> {
+        match part.member {
+            None => curios_archive::from_bytes::<Item>(part.bytes.as_slice()),
+            Some(member) => self.member(&part.bytes, member.index),
+        }
     }
 
     /// The item that is member `member` of the run `run` holds, the run read the first time one of its members is.
     fn member(&self, run: &Bytes, member: u32) -> Result<Item, String> {
         let key = (run.as_slice().as_ptr() as usize, run.as_slice().len());
-        let read = self.runs.borrow().get(&key).cloned();
+        let read = self.0.borrow().get(&key).cloned();
         let read = match read {
             Some(read) => read,
             None => {
@@ -178,7 +197,7 @@ impl Stored {
                         ReadRun::Restored(curios_archive::from_bytes::<ItemRun>(run.as_slice())?)
                     }
                 });
-                self.runs.borrow_mut().insert(key, Rc::clone(&read));
+                self.0.borrow_mut().insert(key, Rc::clone(&read));
                 read
             }
         };
@@ -192,29 +211,24 @@ impl Stored {
             ReadRun::Restored(run) => run.items.get(member).cloned().ok_or_else(missing),
         }
     }
-
-    /// The blob the item at `index` was stored as, where it was handed over.
-    fn part(&self, index: usize) -> Option<&Blob> {
-        self.parts.get(index)
-    }
 }
 
 /// One item of a version [`Items::arranged`] puts in order: one the items hold, at its place among them, or one new to them.
-pub enum Arranged {
+pub enum Arranged<T = Term> {
     Held(usize),
-    New(Rc<Item>),
+    New(Rc<Item<T>>),
 }
 
 /// An item a version holds: one in hand, or a stored module's, read where it is first asked for.
 #[derive(Clone)]
-enum Entry {
-    Made(Rc<Item>),
-    Stored(Rc<Stored>, usize),
+enum Entry<T> {
+    Made(Rc<Item<T>>),
+    Stored(Rc<Stored<T>>, usize),
 }
 
-impl Entry {
+impl<T: Shaped> Entry<T> {
     /// Whether this is `other`, the one item: an item in hand shared between the two, or one stored module's item at one place. Two items alike in every term but made apart are two.
-    fn is(&self, other: &Entry) -> bool {
+    fn is(&self, other: &Entry<T>) -> bool {
         match (self, other) {
             (Entry::Made(this), Entry::Made(that)) => Rc::ptr_eq(this, that),
             (Entry::Stored(this, at), Entry::Stored(that, there)) => {
@@ -231,7 +245,7 @@ impl Entry {
         }
     }
 
-    fn item(&self) -> &Item {
+    fn item(&self) -> &Item<T> {
         match self {
             Entry::Made(item) => item,
             Entry::Stored(stored, index) => stored.item(*index),
@@ -268,13 +282,13 @@ impl Entry {
 }
 
 #[derive(Clone)]
-enum Held {
+enum Held<T> {
     /// Every item, as a module made in this process holds them.
-    Made(Vec<Item>),
+    Made(Vec<Item<T>>),
     /// The items of a module that was stored, shared by every clone of it, so one reading serves them all.
-    Stored(Rc<Stored>),
+    Stored(Rc<Stored<T>>),
     /// The items of a version, each at its place ([`Items::version`]).
-    Placed(Ordered<Entry>),
+    Placed(Ordered<Entry<T>>),
 }
 
 /// The places of a module's items, in order: a version's taken as the walk begins.
@@ -326,7 +340,7 @@ pub struct Changes {
 
 /// A module's items, in the order it stores them — see the module documentation.
 #[derive(Clone)]
-pub struct Items(Held);
+pub struct Items<T = Term>(Held<T>);
 
 impl Items {
     /// The items of a stored module whose items were each stored as a blob: one for each of `outlines`, the item at a place read out of its part the first time it is asked for. No part is handed over yet where `parts` is empty, and reading an item is then a fault; `Err` is parts that are neither none nor one for each item.
@@ -339,11 +353,12 @@ impl Items {
             ));
         }
 
+        let runs = Runs::default();
         Ok(Self(Held::Stored(Rc::new(Stored {
             cells: (0..outlines.len()).map(|_| OnceCell::new()).collect(),
             outlines,
             parts,
-            runs: RefCell::default(),
+            read: Box::new(move |part| runs.read(part)),
         }))))
     }
 
@@ -354,7 +369,9 @@ impl Items {
             _ => Err("items not stored are handed no parts".to_string()),
         }
     }
+}
 
+impl<T: Shaped> Items<T> {
     /// The blob the item at `place` was archived as on its own, where it was read from one and these items hold it as it was read: what it is archived as again.
     pub fn part(&self, place: usize) -> Option<&Blob> {
         match &self.0 {
@@ -388,7 +405,7 @@ impl Items {
     }
 
     /// What these items changed of `earlier`, where both are versions and so hold each item by place: every place at which they hold another item than `earlier` holds there, or one where it holds none, and every place `earlier` holds an item at and these do not. An item both share is passed over unread, so two versions are compared at the cost of what they do not share. `None` where either is no version, and nothing says which items they share.
-    pub fn changed_since(&self, earlier: &Items) -> Option<Changes> {
+    pub fn changed_since(&self, earlier: &Items<T>) -> Option<Changes> {
         let (Held::Placed(now), Held::Placed(then)) = (&self.0, &earlier.0) else {
             return None;
         };
@@ -446,12 +463,12 @@ impl Items {
     }
 
     /// These items as a version to change, sharing every item with them: their own places where they are a version, and their indices spaced apart otherwise, so an item new to the version has a place between any two.
-    pub fn version(&self) -> Items {
+    pub fn version(&self) -> Items<T> {
         Self(Held::Placed(self.versioned()))
     }
 
     /// The entries of [`Items::version`], each at its place.
-    fn versioned(&self) -> Ordered<Entry> {
+    fn versioned(&self) -> Ordered<Entry<T>> {
         match &self.0 {
             Held::Placed(placed) => placed.clone(),
             Held::Made(items) => {
@@ -475,7 +492,7 @@ impl Items {
     }
 
     /// These items as a version placed apart again, each at its rank as a version made of a module that placed its items at their indices holds it, sharing every item: what a version with no place left between two items is made again as.
-    pub fn respaced(&self) -> Items {
+    pub fn respaced(&self) -> Items<T> {
         let Held::Placed(placed) = &self.0 else {
             return self.version();
         };
@@ -488,13 +505,13 @@ impl Items {
     }
 
     /// `item` at `place`, in place of what this version held there.
-    pub fn replace(&mut self, place: usize, item: Item) {
+    pub fn replace(&mut self, place: usize, item: Item<T>) {
         self.placed()
             .insert(position(place), Entry::Made(Rc::new(item)));
     }
 
     /// `item` at a place after `after`, or first where it is `None`, and before the place that follows it, or a version's spacing after `after` where none follows: the place given, or `None` where no place lies between the two, and the version is as it was.
-    pub fn insert_after(&mut self, after: Option<usize>, item: Item) -> Option<usize> {
+    pub fn insert_after(&mut self, after: Option<usize>, item: Item<T>) -> Option<usize> {
         let placed = self.placed();
         let low = after.map_or(-1, position);
         let place = between(placed, low)?;
@@ -504,7 +521,7 @@ impl Items {
     }
 
     /// `items`, in their order, at places after `after`, or first where it is `None`, spread evenly up to the place that follows it, or spaced as a version first spaces its items where none follows: their places, or `None` where fewer places lie between the two than there are items, and the version is as it was. One item stands midway, so one put between the same two again stands where it stood.
-    pub fn insert_run(&mut self, after: Option<usize>, items: Vec<Item>) -> Option<Vec<usize>> {
+    pub fn insert_run(&mut self, after: Option<usize>, items: Vec<Item<T>>) -> Option<Vec<usize>> {
         let placed = self.placed();
         let low = after.map_or(-1, position);
         let count = i64::try_from(items.len()).ok()?;
@@ -546,7 +563,7 @@ impl Items {
     }
 
     /// These items, as a version, in the order `arranged` gives — each one held at a place of these items, or one new to them — placed apart as a version first places its items, sharing every item held: what a version with no place left between two items is made again as.
-    pub fn arranged(&self, arranged: impl IntoIterator<Item = Arranged>) -> Items {
+    pub fn arranged(&self, arranged: impl IntoIterator<Item = Arranged<T>>) -> Items<T> {
         let placed = self.versioned();
         let mut respaced = Ordered::new();
         for (rank, item) in arranged.into_iter().enumerate() {
@@ -564,7 +581,7 @@ impl Items {
     }
 
     /// The items as a version's.
-    fn placed(&mut self) -> &mut Ordered<Entry> {
+    fn placed(&mut self) -> &mut Ordered<Entry<T>> {
         if !matches!(self.0, Held::Placed(_)) {
             self.0 = Held::Placed(self.versioned());
         }
@@ -580,7 +597,7 @@ impl Items {
     }
 
     /// Every item in order, each restored where it was not in hand.
-    pub fn iter(&self) -> Iter<'_> {
+    pub fn iter(&self) -> Iter<'_, T> {
         Iter {
             items: self,
             places: self.places(),
@@ -621,12 +638,12 @@ impl Items {
     }
 
     /// The definition the item at `at` is.
-    pub fn definition(&self, at: LetAt) -> &Definition {
+    pub fn definition(&self, at: LetAt) -> &Definition<T> {
         self[at.item()].definition_at(at)
     }
 
     /// The group the item at `at` is.
-    pub fn group(&self, at: GroupAt) -> &RecItem {
+    pub fn group(&self, at: GroupAt) -> &RecItem<T> {
         self[at.item()].group_at(at)
     }
 
@@ -640,22 +657,22 @@ impl Items {
     }
 
     /// The items as a vector of their own, every one restored where the module was stored.
-    pub fn to_vec(&self) -> Vec<Item> {
+    pub fn to_vec(&self) -> Vec<Item<T>> {
         self.iter().cloned().collect()
     }
 
     /// Every item in order, to change: a stored module's are all restored first, as [`Items::push`] restores them.
-    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, Item> {
+    pub fn iter_mut(&mut self) -> std::slice::IterMut<'_, Item<T>> {
         self.made().iter_mut()
     }
 
     /// Add `item` after the others. A stored module's items are all restored first: a module that grows is one being made.
-    pub fn push(&mut self, item: Item) {
+    pub fn push(&mut self, item: Item<T>) {
         self.made().push(item);
     }
 
     /// The items as a vector to change, every one restored where the module was stored.
-    fn made(&mut self) -> &mut Vec<Item> {
+    fn made(&mut self) -> &mut Vec<Item<T>> {
         if !matches!(self.0, Held::Made(_)) {
             self.0 = Held::Made(self.iter().cloned().collect());
         }
@@ -669,7 +686,7 @@ impl Items {
 
 /// The place a version made of a module that placed its items at their indices holds the item at `index` at: spaced apart, with room before the first.
 /// The position midway between `low` and the position after it in `placed`, or a version's spacing after `low` where none follows: `None` where no position lies between the two.
-fn between(placed: &Ordered<Entry>, low: i64) -> Option<i64> {
+fn between<T: Shaped>(placed: &Ordered<Entry<T>>, low: i64) -> Option<i64> {
     let place = match placed.after(low) {
         Some((high, _)) => low + (high - low) / 2,
         None => low.checked_add(position(SPACING))?,
@@ -693,41 +710,41 @@ fn place_of(position: i64) -> usize {
 }
 
 /// The entry a version holds at `place`, which it must hold.
-fn entry(placed: &Ordered<Entry>, place: usize) -> &Entry {
+fn entry<T: Shaped>(placed: &Ordered<Entry<T>>, place: usize) -> &Entry<T> {
     placed
         .get(position(place))
         .expect("a place the version holds")
 }
 
-impl Default for Items {
+impl<T: Shaped> Default for Items<T> {
     fn default() -> Self {
         Self(Held::Made(Vec::new()))
     }
 }
 
-impl From<Vec<Item>> for Items {
-    fn from(items: Vec<Item>) -> Self {
+impl<T: Shaped> From<Vec<Item<T>>> for Items<T> {
+    fn from(items: Vec<Item<T>>) -> Self {
         Self(Held::Made(items))
     }
 }
 
 /// Items added after the others, as [`Items::push`] adds one.
-impl Extend<Item> for Items {
-    fn extend<I: IntoIterator<Item = Item>>(&mut self, items: I) {
+impl<T: Shaped> Extend<Item<T>> for Items<T> {
+    fn extend<I: IntoIterator<Item = Item<T>>>(&mut self, items: I) {
         self.made().extend(items);
     }
 }
 
-impl FromIterator<Item> for Items {
-    fn from_iter<I: IntoIterator<Item = Item>>(items: I) -> Self {
+impl<T: Shaped> FromIterator<Item<T>> for Items<T> {
+    fn from_iter<I: IntoIterator<Item = Item<T>>>(items: I) -> Self {
         Self(Held::Made(items.into_iter().collect()))
     }
 }
 
-impl Index<usize> for Items {
-    type Output = Item;
+impl<T: Shaped> Index<usize> for Items<T> {
+    type Output = Item<T>;
 
-    fn index(&self, place: usize) -> &Item {
+    fn index(&self, place: usize) -> &Item<T> {
         match &self.0 {
             Held::Made(items) => &items[place],
             Held::Stored(stored) => stored.item(place),
@@ -737,25 +754,25 @@ impl Index<usize> for Items {
 }
 
 /// The item at a place, to change: a stored module's are all restored first, as [`Items::push`] restores them.
-impl IndexMut<usize> for Items {
-    fn index_mut(&mut self, place: usize) -> &mut Item {
+impl<T: Shaped> IndexMut<usize> for Items<T> {
+    fn index_mut(&mut self, place: usize) -> &mut Item<T> {
         &mut self.made()[place]
     }
 }
 
 /// The items by value, every one restored where the module was stored.
-impl IntoIterator for Items {
-    type Item = Item;
-    type IntoIter = std::vec::IntoIter<Item>;
+impl<T: Shaped> IntoIterator for Items<T> {
+    type Item = Item<T>;
+    type IntoIter = std::vec::IntoIter<Item<T>>;
 
     fn into_iter(mut self) -> Self::IntoIter {
         std::mem::take(self.made()).into_iter()
     }
 }
 
-impl<'a> IntoIterator for &'a Items {
-    type Item = &'a Item;
-    type IntoIter = Iter<'a>;
+impl<'a, T: Shaped> IntoIterator for &'a Items<T> {
+    type Item = &'a Item<T>;
+    type IntoIter = Iter<'a, T>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
@@ -763,15 +780,15 @@ impl<'a> IntoIterator for &'a Items {
 }
 
 /// A module's items in order ([`Items::iter`]), each restored as it is reached.
-pub struct Iter<'a> {
-    items: &'a Items,
+pub struct Iter<'a, T = Term> {
+    items: &'a Items<T>,
     places: ItemPlaces,
 }
 
-impl<'a> Iterator for Iter<'a> {
-    type Item = &'a Item;
+impl<'a, T: Shaped> Iterator for Iter<'a, T> {
+    type Item = &'a Item<T>;
 
-    fn next(&mut self) -> Option<&'a Item> {
+    fn next(&mut self) -> Option<&'a Item<T>> {
         self.places.next().map(|place| &self.items[place])
     }
 
@@ -780,23 +797,23 @@ impl<'a> Iterator for Iter<'a> {
     }
 }
 
-impl DoubleEndedIterator for Iter<'_> {
+impl<T: Shaped> DoubleEndedIterator for Iter<'_, T> {
     fn next_back(&mut self) -> Option<Self::Item> {
         self.places.next_back().map(|place| &self.items[place])
     }
 }
 
-impl ExactSizeIterator for Iter<'_> {}
+impl<T: Shaped> ExactSizeIterator for Iter<'_, T> {}
 
 /// Two modules hold the same items where each place holds an equal one, however either came by them.
-impl PartialEq for Items {
+impl<T: Shaped> PartialEq for Items<T> {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len() && self.iter().eq(other.iter())
     }
 }
 
 /// The items in hand, and how many a stored module has yet to read: printing a module restores nothing.
-impl fmt::Debug for Items {
+impl<T: Shaped> fmt::Debug for Items<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.0 {
             Held::Made(items) => items.fmt(formatter),
@@ -813,7 +830,7 @@ impl fmt::Debug for Items {
                     .count();
 
                 formatter
-                    .debug_struct("Items")
+                    .debug_struct("Items<T>")
                     .field("read", &read.collect::<Vec<_>>())
                     .field("unread", &unread)
                     .finish()
@@ -877,10 +894,10 @@ pub struct ItemVector;
 
 pub type AsVector = Via<ItemVector>;
 
-impl Proxy<Items> for ItemVector {
-    type Archivable = Vec<Item>;
+impl<T: Shaped> Proxy<Items<T>> for ItemVector {
+    type Archivable = Vec<Item<T>>;
 
-    fn to_archivable(items: &Items) -> impl Borrow<Vec<Item>> {
+    fn to_archivable(items: &Items<T>) -> impl Borrow<Vec<Item<T>>> {
         match &items.0 {
             Held::Made(items) => std::borrow::Cow::Borrowed(items),
             Held::Stored(_) | Held::Placed(_) => {
@@ -889,7 +906,7 @@ impl Proxy<Items> for ItemVector {
         }
     }
 
-    fn from_archivable(items: Vec<Item>) -> Result<Items, String> {
+    fn from_archivable(items: Vec<Item<T>>) -> Result<Items<T>, String> {
         Ok(items.into())
     }
 }

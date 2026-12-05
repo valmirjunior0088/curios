@@ -6,9 +6,9 @@ use {
     super::{Mentions, Union},
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
-        Instance, Intrinsic, Let, LetBinding, Level, LocallyNameless, Match, Mention, Metavar,
-        Method, Nat, Proj, Quality, Rec, RecGroup, Sort, SpineEntry, Struct, StructType, Term,
-        Transient, Tuple, TupleType, UniverseMetaId, Var, Variant, Visitor,
+        Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
+        Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Transient, Tuple,
+        TupleType, UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -18,7 +18,7 @@ use {
 /// The actual node of the core term language — one variant per term former. [`Term`] wraps a `Subterm` in an `Rc` with cached hash/reach and an optional extent, and `Deref`s here, so pattern matches are written against `Subterm` while construction goes through `Term`'s smart constructors. The final variant groups the elaboration-transient constructors under [`Transient`]: born in `into_core`, consumed by `elaborate`, never seen by reduce/convert/zonk/erase.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Subterm<T: SpineEntry = Term> {
+pub enum Subterm<T: Shaped = Term> {
     Sort(Sort),
     Intrinsic(Intrinsic<T>),
     Foreign(Foreign<T>),
@@ -364,7 +364,7 @@ impl Subterm {
     }
 }
 
-impl<T: LocallyNameless> Subterm<T> {
+impl<T: Shaped> Subterm<T> {
     /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
     ///
     /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.
@@ -509,7 +509,7 @@ impl<T: LocallyNameless> Subterm<T> {
     }
 }
 
-impl<T: LocallyNameless> Bound<T> for Subterm<T> {
+impl<T: Shaped> Bound<T> for Subterm<T> {
     fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         match self {
             Subterm::Sort(Sort { quality, level }) => Subterm::Sort(Sort {
@@ -806,7 +806,7 @@ impl<T: LocallyNameless> Bound<T> for Subterm<T> {
     }
 }
 
-fn max_reach<'a, T: SpineEntry + 'a>(terms: impl IntoIterator<Item = &'a T>) -> usize {
+fn max_reach<'a, T: Shaped + 'a>(terms: impl IntoIterator<Item = &'a T>) -> usize {
     terms
         .into_iter()
         .map(|term| term.reach())

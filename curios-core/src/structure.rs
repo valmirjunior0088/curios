@@ -15,14 +15,14 @@ use {
 /// A struct is a nominal record — there is no value-constructor function and no tag — so this is an [`InductDecl`](super::InductDecl) minus the indices and the per-constructor map, plus the privacy metadata the representation boundary needs. Elaboration consults it to check a struct literal's fields and to type a projection; `erase` consults it to lower the fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[curios_archive::archived]
-pub struct StructDecl {
+pub struct StructDecl<T = Term> {
     pub universe_context: UniverseContext,
     /// The declaration's parameters, terminating in its field telescope: `struct Pair(A : Type, B : Type) { fst : A, snd : B }` is `(A : Type, B : Type)` ending in `(fst : A, snd : B)` ending in `()`. Each parameter stands under the mark it binds as — the marks the type former's own function type carries, stated here for the elaborator, which opens the parameters over the fields and has no function type to read them from. A `use` parameter joins the witness scope the field types resolve in. The certifier reads no mark of either telescope.
     ///
     /// Nested rather than two parallel telescopes, for the reason [`InductDecl::arity`](super::InductDecl) gives: the fields are scoped under the parameters *by construction*, so there is no agreement between two encodings to state and no malformed pairing for a judgment to refuse.
-    pub arity: Telescope<Telescope<()>>,
+    pub arity: Telescope<Telescope<(), T>, T>,
     /// The declared result sort — `Type` or `Prop` — the codomain of the type-former's kind. A fully-applied `StructType { name, .. }` has this sort, which `Sort::of` reads to decide propositional irrelevance.
-    pub result_sort: Term,
+    pub result_sort: T,
     /// The declaring module's qualifier (e.g. `Foo/Bar`); the root module is the empty qualifier. Compared against the use-site module for the representation-privacy checks.
     pub module: Qualifier,
     /// The inner `pub`: whether the representation — construction and projection — is exported.

@@ -1,11 +1,11 @@
 //! De Bruijn machinery for the `core` stage's terms.
 //!
-//! `Scope`, `Telescope`, `Var`, the `Bound` traversal trait, and the `Visit` driver operate over `core`'s `Term` and `Subterm`. `core` keeps its own `Subterm::traverse` (the big structural match, including its intrinsics) and plugs it into this machinery by implementing `Bound`.
+//! `Scope`, `Telescope`, `Var` and the `Bound` traversal trait hold any term that is [`Shaped`], walked by a [`Visitor`] of it; `core`'s `Term` is one, its visitor the `Visit` driver. `core` keeps its own `Subterm::traverse` (the big structural match, including its intrinsics) and plugs it into this machinery by implementing `Bound`.
 
 use {
     super::{
-        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, SpineEntry,
-        Subterm, Term, UniverseError, UniverseMetaId, UniverseParam, Universes,
+        Extent, Free, Global, Level, LevelHead, Mentions, MetavarSpine, Quality, Ranked, Subterm,
+        Term, UniverseError, UniverseMetaId, UniverseParam, Universes,
     },
     curios_common::{Keyed, Symbol},
     std::{
@@ -15,7 +15,6 @@ use {
         fmt,
         hash::Hash,
         mem,
-        ops::Deref,
         rc::Rc,
     },
 };
@@ -143,7 +142,7 @@ impl Var {
 /// What a walk does at each place a shape holds something: a term, a variable, a metavariable's spine, a scope it enters and the labels it crosses, a level, a quality. Every shape's [`Bound::traverse`] is written once against it, so a shape walks the same way whichever walk it is handed.
 ///
 /// [`Visit`] is the one visitor, every walk the compiler makes over a term being one of its modes.
-pub trait Visitor<T: SpineEntry = Term> {
+pub trait Visitor<T: Shaped = Term> {
     /// A term a shape holds, as the walk rebuilds it.
     fn term(&mut self, term: &T) -> T;
 
@@ -207,7 +206,7 @@ pub trait Visitor<T: SpineEntry = Term> {
 }
 
 /// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
-pub trait Bound<T: SpineEntry = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
+pub trait Bound<T: Shaped = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
     /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic the rest of the trait is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
     fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self;
 
@@ -229,38 +228,26 @@ pub trait Bound<T: SpineEntry = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
     }
 
     /// De Bruijn weakening: add `amount` to every loose bound index (`>= depth`), making room for that many new enclosing binders when a term is moved under them. Index-monotonic, so the traversal prunes by `reach`, and a node more than one owner holds is shifted once per depth.
-    fn shift(&self, amount: usize) -> Self
-    where
-        T: LocallyNameless,
-    {
+    fn shift(&self, amount: usize) -> Self {
         T::shifted(self, amount)
     }
 
     /// The closing half of the locally-nameless discipline: turn free occurrences of `binders` into bound indices (position in `binders`, offset by the current depth) while shifting already-loose indices past the new binders. `Scope::close` is this plus the name bookkeeping. Rewrites *free* names, so it can never be pruned by `reach`.
     ///
     /// Memoized on node identity and depth, so a DAG-shaped input — the weak-head form of a web of definitions each naming the one before it twice, whose tree is `2^n` — is captured in its own size and not its tree's. And a subterm whose every local is older than each binder, with no loose index to shift, is handed back unwalked, since nothing in it is a binder's occurrence. Binders are minted as they are opened and closed innermost first, so a body's own locals are older than the binder closing it: a nest of lambdas whose bodies name only an outer binder closes each lambda without walking the lambdas within it.
-    fn capture(&self, binders: &[&Free]) -> Self
-    where
-        T: LocallyNameless,
-    {
+    fn capture(&self, binders: &[&Free]) -> Self {
         T::captured(self, binders.len(), oldest_local(binders), |name| {
             binders.iter().position(|&candidate| name == candidate)
         })
     }
 
     /// The opening half of the locally-nameless discipline: substitute the outermost `terms.len()` loose bound indices with `terms` (each shifted by the depth it lands under) and re-tighten the loose indices beyond them. `Scope::open` is this plus the arity check; effects depend only on indices `>= depth`, so the traversal prunes by `reach`, and a node more than one owner holds is instantiated once per depth.
-    fn instantiate(&self, terms: &[&T]) -> Self
-    where
-        T: LocallyNameless,
-    {
+    fn instantiate(&self, terms: &[&T]) -> Self {
         self.instantiate_by(terms.len(), |delta| terms[delta].clone())
     }
 
     /// [`Bound::instantiate`] of `count` terms, `term` handing out the one for each index, innermost first, where an occurrence of it is met: for a caller that holds them in another order, or makes one only where it is read, so an instantiation costs what the instantiated value holds rather than every term it could have named.
-    fn instantiate_by(&self, count: usize, term: impl FnMut(usize) -> T) -> Self
-    where
-        T: LocallyNameless,
-    {
+    fn instantiate_by(&self, count: usize, term: impl FnMut(usize) -> T) -> Self {
         T::instantiated(self, count, term)
     }
 
@@ -271,8 +258,29 @@ pub trait Bound<T: SpineEntry = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
     fn mentions(&self) -> Mentions;
 }
 
-/// How a term is shifted, captured and instantiated: the walks [`Bound`]'s locally-nameless operations make over a value holding it. Each term states its own, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
-pub trait LocallyNameless: SpineEntry {
+/// What Core's shapes and items ask of the term they hold, whichever term it is: the facts a metavariable's spine keeps of its entries without reading them, beside what [`Bound`] answers of any value; how the term is shifted, captured and instantiated, the walks [`Bound`]'s locally-nameless operations make over a value holding it; and what a node is. Each term states its own walks, since what replaces a variable, and what a walk keeps of the nodes it meets, is the term's: [`Term`]'s are modes of [`Visit`], pruned by reach and memoized on its nodes.
+pub trait Shaped: Bound<Self> {
+    /// The entry standing for `binder` itself: what a spine born under it holds at its rank.
+    fn binder(binder: &Free) -> Self;
+
+    /// The newest binder occurring free in the term, by its index, or `None` where no local does.
+    fn newest_local(&self) -> Option<u64>;
+
+    /// The term's structural hash, the one its `Hash` writes: what a spine's own hash sums, placed at each rank.
+    fn hash_value(&self) -> u64;
+
+    /// Whether a level or quality is held anywhere in the term, a variable's or a constant's.
+    fn has_universe_data(&self) -> bool;
+
+    /// Whether an occurrence's instance is held anywhere in the term.
+    fn has_universes(&self) -> bool;
+
+    /// Whether a recursive group occurs in the term.
+    fn has_group(&self) -> bool;
+
+    /// The term's rank summary.
+    fn ranked(&self) -> &Ranked;
+
     /// `value` with every loose bound index raised by `amount` ([`Bound::shift`]).
     fn shifted<B: Bound<Self>>(value: &B, amount: usize) -> B;
 
@@ -286,41 +294,16 @@ pub trait LocallyNameless: SpineEntry {
 
     /// `value` with its outermost `count` loose bound indices replaced by what `term` hands out for each ([`Bound::instantiate_by`]).
     fn instantiated<B: Bound<Self>>(value: &B, count: usize, term: impl FnMut(usize) -> Self) -> B;
-}
 
-impl LocallyNameless for Term {
-    fn shifted<B: Bound>(value: &B, amount: usize) -> B {
-        value.traverse(&mut Visit::pruning(|depth, var| {
-            var.as_bound()
-                .filter(|&index| index >= depth)
-                .map(|index| Subterm::Var(Var::bound(index + amount)))
-        }))
-    }
+    /// The node as one of Core's shapes over this term, where it is one.
+    fn shape(&self) -> Option<&Subterm<Self>>;
 
-    fn captured<B: Bound>(
-        value: &B,
-        count: usize,
-        oldest: u64,
-        place: impl Fn(&Free) -> Option<usize>,
-    ) -> B {
-        capture_placed(value, count, oldest, place)
-    }
-
-    fn instantiated<B: Bound>(value: &B, count: usize, mut term: impl FnMut(usize) -> Self) -> B {
-        value.traverse(&mut Visit::pruning(|depth, var| {
-            var.as_bound().and_then(|index| {
-                index.checked_sub(depth).map(|delta| match delta < count {
-                    // Shifted as a term, whose own reach passes a closed one over whole: as a bare subterm a metavariable would visit its spine, an entry for every binder it was born under.
-                    true => term(delta).shift(depth).deref().clone(),
-                    false => Subterm::Var(Var::bound(index - count)),
-                })
-            })
-        }))
-    }
+    /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope ([`Term::ends_in_sort`]).
+    fn ends_in_sort(&self) -> bool;
 }
 
 /// A constructor's index targets, which is all its signature's terminal carries: the family and its parameters are fixed by the declaration, so nothing else in a terminal is information.
-impl<T: SpineEntry> Bound<T> for Vec<T> {
+impl<T: Shaped> Bound<T> for Vec<T> {
     fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         self.iter().map(|target| target.traverse(visit)).collect()
     }
@@ -350,7 +333,7 @@ impl<T: SpineEntry> Bound<T> for Vec<T> {
     }
 }
 
-impl<T: SpineEntry> Bound<T> for () {
+impl<T: Shaped> Bound<T> for () {
     fn traverse<V: Visitor<T>>(&self, _: &mut V) -> Self {}
 
     fn any_term<P: FnMut(&T) -> bool>(&self, _: &mut P) -> bool {
@@ -708,7 +691,7 @@ impl<A: Arity, B: Bound> Scope<A, B> {
 }
 
 impl<A: Arity, B> Scope<A, B> {
-    pub fn close<'a, T: LocallyNameless>(arity: A, binders: A::Params<'a, Free>, body: B) -> Self
+    pub fn close<'a, T: Shaped>(arity: A, binders: A::Params<'a, Free>, body: B) -> Self
     where
         B: Bound<T>,
     {
@@ -752,7 +735,7 @@ impl<A: Arity, B> Scope<A, B> {
         })
     }
 
-    pub fn open<'a, T: LocallyNameless + 'a>(&self, terms: A::Params<'a, T>) -> B
+    pub fn open<'a, T: Shaped + 'a>(&self, terms: A::Params<'a, T>) -> B
     where
         B: Bound<T>,
     {
@@ -885,7 +868,7 @@ impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
 }
 
 /// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
-impl<T: SpineEntry, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
+impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
     fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
         visit.scope(self)
     }
@@ -1189,7 +1172,7 @@ where
     }
 
     /// Like `new`, but lets a `Term::traverse` impl skip (and structurally share) subtrees the visit provably leaves unchanged. Only sound for index-monotonic visits whose effect depends solely on bound indices `>= depth` — i.e. `shift` and `instantiate`. Must NOT be used for `capture` (rewrites free names) or `mentions` (must observe every node).
-    fn pruning(visit: F) -> Self {
+    pub(crate) fn pruning(visit: F) -> Self {
         Self {
             term_depth: 0,
             visit,

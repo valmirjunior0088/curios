@@ -2,7 +2,7 @@
 
 **Adopted.** Core's term and items hold what lowering writes for elaboration to read: forms of its own, states written inside Core's forms, metavariables and sorts it mints, a binder's written place and an item's island. So `curios-core`, a crate of the trusted base, defines them, every stage after elaboration answers for them, and the certifier judges terms some of whose fields it ignores. They leave Core: what lowering writes is a term of its own above `curios-core`, sharing Core's shapes, and Core is what elaboration hands on and nothing else. The user adopted it on 2026-12-02 for the trusted base it shrinks, and settled its direction, its reach and its design on 2026-12-05. [An independent certifier re-checks what the elaborator accepts](../../design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md) states the tree until this replaces it.
 
-**Its next step is delivery**, stage 5 first.
+**Its next step is delivery**, stage 6 first.
 
 ## What is wrong today
 
@@ -21,7 +21,7 @@ Lines and figures are at `abe55fba0`; a code line is one neither blank, comment-
 
 ## The direction
 
-Core's shapes become generic over the term they hold. `Intrinsic<T = Term>` (`curios-core/src/intrinsic.rs`) already is, "everything that gives an intrinsic meaning … stated at `Term` alone", and `Scope<A, B: Bound = Term>` and `Telescope<B>` already are over what they bind. Core's term is a handle over `Subterm<Term>`, with no variant for anything lowering writes. The lowered term is a handle of its own, defined above `curios-core`, over a node that is either one of Core's shapes over lowered children or a written form:
+Core's shapes and items are generic over the term they hold, as `Intrinsic<T = Term>` (`curios-core/src/intrinsic.rs`) is, "everything that gives an intrinsic meaning … stated at `Term` alone", and `Shaped` (`curios-core/src/scope.rs`) states what they ask of it. Core's term is a handle over `Subterm<Term>`, with no variant for anything lowering writes. The lowered term is a handle of its own, defined above `curios-core`, over a node that is either one of Core's shapes over lowered children or a written form:
 
 ```text
 Term     = handle over Subterm<Term>
@@ -46,7 +46,7 @@ Lowering writes the lowered term, elaboration reads it and builds Core, and Core
 - **Where the lowered term lives.** `curios-surface` sits above `curios-core`, below `curios-module` and `curios-elab`, and outside the trusted base, since `curios-cert` takes it for its tests alone, behind `test-support`. The lowered term goes there, with `Mints` and `Minted` beside it, and no crate is added.
 - **Core enters the lowered term by a walk that embeds it**, keeping the graph's sharing by a memo keyed by the held node, where re-validation and a suggestion hand Core back. Derivation and the rebuilt match build lowered terms directly. Turned down: a node holding a Core term whole, read by an elaborator generic over its input, which instantiates every rule of `curios-elab/src/elaborate/` twice.
 - **Items are generic over the term too.** `Definitions`, `Items`, `Item`, `Definition`, `Made`, `RecItem`, `RecDefinition`, `InductDecl`, `StructDecl`, `ConceptDecl` and their parts default to `Term`. Lowering hands on `Definitions<Lowered>`, which `PreparedText` archives. Turned down: a lowered module of its own, a second set of item shapes.
-- **What the lowered handle derives.** Its extent, and what a lowered term is asked for: its hash and archive, for `PreparedText` and a witness's key; its reach, for its scopes; its mentions, for the order of the items. `Bound` gains an associated node and label, `traverse` handing back the node.
+- **What the lowered handle derives.** Its extent, and what a lowered term is asked for: its hash and archive, for `PreparedText` and a witness's key; its reach, for its scopes; its mentions, for the order of the items. It is `Shaped`, as `Term` is, and `Bound` and `Visitor` walk it as they walk Core's term, taking the term as a parameter.
 - **One printer for the lowered term.** `written.rs` builds lowered terms for a report. `from_core` translates a lowered term to the program's tree. `wonder --stage core` prints the lowered module through it, in the program's spelling, which no reader reads back. Turned down: removing the rung.
 - **A binder's written place rides the lowered scope's label.** Core's label, `Mint` and `Free` hold none, and the elaborator keeps the place of each binder it opens in its own scope (`curios-elab/src/context/scope.rs`). Turned down: a table beside the declaration, which nothing links to a closed binder but a label.
 - **A dependency's islands are published beside its stored module**, as `Minted` is, for a later unit's elaborator (`curios-elab/src/context/in_scope.rs`). Turned down: re-deriving them from a name, which is flattened before.
@@ -69,7 +69,6 @@ None shares its kernel term's shapes with its elaborator's input. Curios can, be
 
 ## Stages
 
-5. **Core's shapes and items are generic over the term they hold**, with `Scope`, `Telescope` and `Bound`, and `Term` a handle over `Subterm<Term>`. `Bound` states a walk over the terms a binding form holds, so what `Telescope` writes once per body today, `any_metavar` four times and `any_term` twice (`curios-core/src/scope/telescope.rs`), is one implementation each. Check: no behaviour moves, and `/std`'s images are byte for byte.
 6. **The lowered term.** `curios-surface` gains the lowered handle and its written forms, and `Mints` and `Minted` move beside them. Lowering writes `Definitions<Lowered>`, elaboration and derivation read it, re-validation and suggestions embed Core into it, reports and `wonder --stage core` print it, and `executed` rewrites it. `Transient` leaves `Subterm`, and with it every arm after elaboration and `NotCore`'s case for it. The written place leaves Core's labels and locals, and the island leaves Core's items. The comments of totality's arm and of the infix's arguments are corrected where they move.
 7. **Curios/Core text spells Core.** The lowered forms' spellings and `#{written = n}` go, the program's sugar leaves Curios/Core's tree and grammars, and `Refusal::ProgramForm` goes.
 

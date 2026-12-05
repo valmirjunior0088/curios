@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, SpineEntry, Subterm,
-        Term, Visitor, capture_placed,
+        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Shaped, Subterm, Term,
+        Visitor, capture_placed,
     },
     curios_common::Plicity,
     std::{collections::HashMap, fmt, hash::Hash, iter},
@@ -815,7 +815,7 @@ impl<B: Hash, T: Hash> Hash for Telescope<B, T> {
 /// All three derivations walk the spine in a loop rather than one native frame per parameter.
 ///
 /// A telescope's length is its written arity, and "written depth is a bound the default stack tolerates" is an assumption this crate does not make for `Let`/`Rec` spines either — `Visit::enter_scope`/`Visit::leave_scope` exist for exactly this shape. Recursion here would be invisible in authored signatures and unbounded in generated ones.
-impl<T: SpineEntry, B: Bound<T>> Bound<T> for Telescope<B, T> {
+impl<T: Shaped, B: Bound<T>> Bound<T> for Telescope<B, T> {
     /// Each entry's type, then what the terminal holds: a loop down the chain rather than a native frame per link.
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         let mut current = self;

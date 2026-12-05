@@ -4,8 +4,7 @@
 
 use {
     crate::{
-        Atom, Bound, FieldLabel, LocallyNameless, Many, Mention, NumLit, Scope, Term, Visitor,
-        WrittenAt,
+        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Shaped, Term, Visitor, WrittenAt,
     },
     curios_common::Plicity,
     curios_num::Natural,
@@ -20,7 +19,7 @@ pub struct Matrix<T = Term> {
     pub arms: Vec<Arm<T>>,
 }
 
-impl<T: LocallyNameless> Matrix<T> {
+impl<T: Shaped> Matrix<T> {
     /// The direct child terms, each scope's body closed over its binders: the scrutinee, and each row's guards and body. For the walks that read a body as it stands under its binders; one that counts them goes through `Bound`'s `traverse` or `reach` instead.
     pub fn subterms(&self) -> impl Iterator<Item = &T> {
         iter::once(&self.head).chain(self.rows().flat_map(|row| {
@@ -79,7 +78,7 @@ pub struct Row<T = Term> {
     at: WrittenAt,
 }
 
-impl<T: LocallyNameless> Row<T> {
+impl<T: Shaped> Row<T> {
     /// The one construction door: each guard under the binders written before it and the body under all of them, asserted here rather than at every reader.
     pub fn new(
         pattern: Pattern,
@@ -178,7 +177,7 @@ pub enum Guard<T = Term> {
     },
 }
 
-impl<T: LocallyNameless> Guard<T> {
+impl<T: Shaped> Guard<T> {
     /// What the guard tests, under the binders written before it: its condition, or the value its pattern matches.
     pub fn scope(&self) -> &Scope<Many, T> {
         match self {

@@ -36,8 +36,8 @@ pub use subterm::*;
 use {
     super::{
         Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, Many, MaskedLevels,
-        Mention, One, Quality, QualityMetaId, Scope, Telescope, UniverseMetaId, Universes, Var,
-        Variance, Visit, Visitor, capture_placed, stamp_declaration_instance, universe_metas,
+        Mention, One, Quality, QualityMetaId, Scope, Shaped, Telescope, UniverseMetaId, Universes,
+        Var, Variance, Visit, Visitor, capture_placed, stamp_declaration_instance, universe_metas,
     },
     curios_abi::ForeignFunction,
     curios_algebra::Rank,
@@ -2097,6 +2097,73 @@ impl From<Subterm> for Term {
             extent: None,
             inner: Rc::new(Node::new(built(term))),
         }
+    }
+}
+
+impl Shaped for Term {
+    fn binder(binder: &Free) -> Self {
+        Term::free_var(binder)
+    }
+
+    fn newest_local(&self) -> Option<u64> {
+        Term::newest_local(self)
+    }
+
+    fn hash_value(&self) -> u64 {
+        self.get_or_init_hash()
+    }
+
+    fn has_universe_data(&self) -> bool {
+        Term::has_universe_data(self)
+    }
+
+    fn has_universes(&self) -> bool {
+        Term::has_universes(self)
+    }
+
+    fn has_group(&self) -> bool {
+        Term::has_group(self)
+    }
+
+    fn ranked(&self) -> &Ranked {
+        Term::ranked(self)
+    }
+
+    fn shifted<B: Bound>(value: &B, amount: usize) -> B {
+        value.traverse(&mut Visit::pruning(|depth, var| {
+            var.as_bound()
+                .filter(|&index| index >= depth)
+                .map(|index| Subterm::Var(Var::bound(index + amount)))
+        }))
+    }
+
+    fn captured<B: Bound>(
+        value: &B,
+        count: usize,
+        oldest: u64,
+        place: impl Fn(&Free) -> Option<usize>,
+    ) -> B {
+        capture_placed(value, count, oldest, place)
+    }
+
+    fn instantiated<B: Bound>(value: &B, count: usize, mut term: impl FnMut(usize) -> Self) -> B {
+        value.traverse(&mut Visit::pruning(|depth, var| {
+            var.as_bound().and_then(|index| {
+                index.checked_sub(depth).map(|delta| match delta < count {
+                    // Shifted as a term, whose own reach passes a closed one over whole: as a bare subterm a metavariable would visit its spine, an entry for every binder it was born under.
+                    true => term(delta).shift(depth).deref().clone(),
+                    false => Subterm::Var(Var::bound(index - count)),
+                })
+            })
+        }))
+    }
+
+    fn shape(&self) -> Option<&Subterm> {
+        Some(self)
+    }
+
+    fn ends_in_sort(&self) -> bool {
+        Term::ends_in_sort(self)
     }
 }
 
