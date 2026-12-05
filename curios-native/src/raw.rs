@@ -1,6 +1,6 @@
 //! The raw form each carrier crosses in, and how a type that crosses as one value is made from it and becomes it.
 //!
-//! A carrier ([`Carrier`](curios_abi::Carrier)) is given its raw form once, with the one piece of code that reads it from a `Val` and the one that writes it ([`Raw`]); a `Val` of another kind is refused as a compiler fault. A type that crosses as one value ([`Single`]) names its wire type alone, by [`WireOperand`], and says how it is made from that wire type's raw form and becomes it, its checks there: the form is computed from the wire type and stated nowhere else. How one value's form stands in what a list or an option of it is carried by is stated once for each pair of carriers ([`Within`]), so `Lift` and `Lower` are one implementation each over a single value, a list and an option.
+//! A carrier one value crosses in ([`Carrier`](curios_abi::Carrier)) is given its raw form once, with the one piece of code that reads it from a `Val` and the one that writes it ([`Raw`]); a `Val` of another kind is refused as a compiler fault. A type that crosses as one value ([`Single`]) names its wire type alone, by [`WireOperand`], and says how it is made from that wire type's raw form and becomes it, its checks there: the form is computed from the wire type and stated nowhere else. A carrier that holds other values, an array of numbers or of references, has no form of its own: how one value stands in what a list or an option of it is carried by is stated once for each pair of carriers ([`Within`]), a value at a time, so `Lift` and `Lower` are one implementation each over a single value, a list and an option, and neither builds a list a second time.
 
 use {
     super::{Arrays, Guest, handle_of, handle_ref, raised},
@@ -46,20 +46,6 @@ fn array(
             format_args!("a number is no {what}"),
         )),
     }
-}
-
-/// Every element of the array `value` is, as the engine reads each.
-fn elements(
-    caller: &mut Caller<'_, Guest>,
-    value: &Val,
-    what: &str,
-) -> Result<Vec<Val>, wasmtime::Error> {
-    let array = array(caller, value, what)?;
-    let length = array.len(&*caller)?;
-
-    (0..length)
-        .map(|index| array.get(&mut *caller, index))
-        .collect()
 }
 
 /// A fresh array of `values`, made by the guest's allocator `pre` reads off its store's.
@@ -135,53 +121,6 @@ impl Raw for BytesCarrier {
         Ok(Val::AnyRef(Some(
             ArrayRef::new_from_i8_slice(&mut *caller, &arrays.bytes, &form)?.to_anyref(),
         )))
-    }
-}
-
-impl Raw for LongsCarrier {
-    type Form = Vec<i64>;
-
-    fn read(caller: &mut Caller<'_, Guest>, value: &Val) -> Result<Vec<i64>, wasmtime::Error> {
-        elements(caller, value, "array of i64")?
-            .iter()
-            .map(|element| I64Carrier::read(caller, element))
-            .collect()
-    }
-
-    fn write(caller: &mut Caller<'_, Guest>, form: Vec<i64>) -> Result<Val, wasmtime::Error> {
-        let values = form.into_iter().map(Val::I64).collect::<Vec<_>>();
-
-        allocated(caller, |arrays| &arrays.longs, &values)
-    }
-}
-
-impl Raw for WordsCarrier {
-    type Form = Vec<i32>;
-
-    fn read(caller: &mut Caller<'_, Guest>, value: &Val) -> Result<Vec<i32>, wasmtime::Error> {
-        elements(caller, value, "array of i32")?
-            .iter()
-            .map(|element| I32Carrier::read(caller, element))
-            .collect()
-    }
-
-    fn write(caller: &mut Caller<'_, Guest>, form: Vec<i32>) -> Result<Val, wasmtime::Error> {
-        let values = form.into_iter().map(Val::I32).collect::<Vec<_>>();
-
-        allocated(caller, |arrays| &arrays.words, &values)
-    }
-}
-
-/// An array of references, each read and written as its element's carrier reads and writes it ([`Within`]).
-impl Raw for ElemsCarrier {
-    type Form = Vec<Val>;
-
-    fn read(caller: &mut Caller<'_, Guest>, value: &Val) -> Result<Vec<Val>, wasmtime::Error> {
-        elements(caller, value, "array of references")
-    }
-
-    fn write(caller: &mut Caller<'_, Guest>, form: Vec<Val>) -> Result<Val, wasmtime::Error> {
-        allocated(caller, |arrays| &arrays.elems, &form)
     }
 }
 
@@ -326,72 +265,88 @@ closed_codes!(
     SerialOp: "a serial control",
 );
 
-/// How the form of one value stands in what a list or an option of it is carried by, stated once for each pair of carriers: a number in its array, a reference in the array of them, and a reference as its own option.
-pub trait Within<Whole: Raw>: Raw {
-    fn joined(
-        caller: &mut Caller<'_, Guest>,
-        forms: Vec<Self::Form>,
-    ) -> Result<Whole::Form, wasmtime::Error>;
+/// How one value stands in what a list or an option of it is carried by, stated once for each pair of carriers: a number in its array, a reference in the array of them, and a reference as its own option. The whole is read and written a value at a time, each as the `Val` the value's own carrier reads and writes, so a list crosses through the one vector that holds its values and an option through none.
+pub trait Within<Whole>: Raw {
+    /// The whole opened to be read: its array, or the reference it is.
+    type Opened;
 
-    fn split(
+    /// `whole` opened, and how many values it holds.
+    fn opened(
         caller: &mut Caller<'_, Guest>,
-        whole: Whole::Form,
-    ) -> Result<Vec<Self::Form>, wasmtime::Error>;
+        whole: &Val,
+    ) -> Result<(Self::Opened, u32), wasmtime::Error>;
+
+    /// The value at `index` of an opened whole, as the `Val` this carrier reads.
+    fn held(
+        caller: &mut Caller<'_, Guest>,
+        opened: &Self::Opened,
+        index: u32,
+    ) -> Result<Val, wasmtime::Error>;
+
+    /// What carries `values`, each a `Val` this carrier wrote.
+    fn holding(caller: &mut Caller<'_, Guest>, values: &[Val]) -> Result<Val, wasmtime::Error>;
 }
 
-/// A number stands in its array as itself.
-macro_rules! numbers_within {
-    ($($one:ty: $form:ty => $whole:ty),+ $(,)?) => {
+/// A value stands in an array as the `Val` its own carrier reads and writes: a number in the array of its width, a reference in the array of references.
+macro_rules! within_arrays {
+    ($($one:ty => $whole:ty: $pre:ident, $what:literal);+ $(;)?) => {
         $(
             impl Within<$whole> for $one {
-                fn joined(_: &mut Caller<'_, Guest>, forms: Vec<$form>) -> Result<Vec<$form>, wasmtime::Error> {
-                    Ok(forms)
+                type Opened = Rooted<ArrayRef>;
+
+                fn opened(caller: &mut Caller<'_, Guest>, whole: &Val) -> Result<(Rooted<ArrayRef>, u32), wasmtime::Error> {
+                    let array = array(caller, whole, $what)?;
+                    let length = array.len(&*caller)?;
+
+                    Ok((array, length))
                 }
 
-                fn split(_: &mut Caller<'_, Guest>, whole: Vec<$form>) -> Result<Vec<$form>, wasmtime::Error> {
-                    Ok(whole)
-                }
-            }
-        )+
-    };
-}
-
-numbers_within!(I64Carrier: i64 => LongsCarrier, I32Carrier: i32 => WordsCarrier);
-
-/// A reference stands in the array of references as the `Val` its own carrier writes and reads.
-macro_rules! references_within {
-    ($($one:ty),+ $(,)?) => {
-        $(
-            impl Within<ElemsCarrier> for $one {
-                fn joined(caller: &mut Caller<'_, Guest>, forms: Vec<Self::Form>) -> Result<Vec<Val>, wasmtime::Error> {
-                    forms.into_iter().map(|form| Self::write(caller, form)).collect()
+                fn held(caller: &mut Caller<'_, Guest>, opened: &Rooted<ArrayRef>, index: u32) -> Result<Val, wasmtime::Error> {
+                    opened.get(caller, index)
                 }
 
-                fn split(caller: &mut Caller<'_, Guest>, whole: Vec<Val>) -> Result<Vec<Self::Form>, wasmtime::Error> {
-                    whole.iter().map(|value| Self::read(caller, value)).collect()
+                fn holding(caller: &mut Caller<'_, Guest>, values: &[Val]) -> Result<Val, wasmtime::Error> {
+                    allocated(caller, |arrays| &arrays.$pre, values)
                 }
             }
         )+
     };
 }
 
-references_within!(BytesCarrier, AnyCarrier);
+within_arrays!(
+    I64Carrier => LongsCarrier: longs, "array of i64";
+    I32Carrier => WordsCarrier: words, "array of i32";
+    BytesCarrier => ElemsCarrier: elems, "array of references";
+    AnyCarrier => ElemsCarrier: elems, "array of references";
+);
 
-/// An option of a reference is the reference as it stands, so what carries it holds one of itself.
-macro_rules! itself_within {
+/// An option of a reference is the reference as it stands, so what carries it is the one value it holds.
+macro_rules! within_itself {
     ($($one:ty),+ $(,)?) => {
         $(
             impl Within<$one> for $one {
-                fn joined(_: &mut Caller<'_, Guest>, mut forms: Vec<Self::Form>) -> Result<Self::Form, wasmtime::Error> {
-                    Ok(forms.remove(0))
+                type Opened = Val;
+
+                fn opened(_: &mut Caller<'_, Guest>, whole: &Val) -> Result<(Val, u32), wasmtime::Error> {
+                    Ok((*whole, 1))
                 }
 
-                fn split(_: &mut Caller<'_, Guest>, whole: Self::Form) -> Result<Vec<Self::Form>, wasmtime::Error> {
-                    Ok(vec![whole])
+                fn held(_: &mut Caller<'_, Guest>, opened: &Val, _: u32) -> Result<Val, wasmtime::Error> {
+                    Ok(*opened)
+                }
+
+                fn holding(_: &mut Caller<'_, Guest>, values: &[Val]) -> Result<Val, wasmtime::Error> {
+                    match values {
+                        [value] => Ok(*value),
+                        values => Err(raised(
+                            "compiler fault",
+                            format_args!("a reference stands as one value, and it was handed {}", values.len()),
+                        )),
+                    }
                 }
             }
         )+
     };
 }
 
-itself_within!(BytesCarrier, AnyCarrier);
+within_itself!(BytesCarrier, AnyCarrier);

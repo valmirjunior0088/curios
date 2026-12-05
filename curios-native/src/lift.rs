@@ -48,8 +48,23 @@ type ListOf<T> = <<T as WireOperand>::Wire as Held>::List;
 /// What carries an option of `T`.
 type OneOf<T> = <<T as WireOperand>::Wire as Held>::One;
 
-/// A list: what carries it read, split into its elements' forms, and each made as a single value is.
-impl<T: Single<Wire: Held<List: Raw>>> Lift for Vec<T>
+/// The value at `index` of an opened whole: read as its own carrier reads one, and made as a single value is.
+fn held_at<T: Single, Whole>(
+    caller: &mut Caller<'_, Guest>,
+    opened: &<CarrierOf<T> as Within<Whole>>::Opened,
+    index: u32,
+) -> Result<T, wasmtime::Error>
+where
+    CarrierOf<T>: Within<Whole>,
+{
+    let value = <CarrierOf<T> as Within<Whole>>::held(caller, opened, index)?;
+    let form = <CarrierOf<T> as Raw>::read(caller, &value)?;
+
+    T::made(caller, form)
+}
+
+/// A list: what carries it opened, and each value it holds made into the one vector the list is.
+impl<T: Single<Wire: Held>> Lift for Vec<T>
 where
     CarrierOf<T>: Within<ListOf<T>>,
 {
@@ -58,18 +73,18 @@ where
     }
 
     fn lift(caller: &mut Caller<'_, Guest>, params: &[Val]) -> Result<Self, wasmtime::Error> {
-        let whole = <ListOf<T> as Raw>::read(caller, &params[0])?;
-        let forms = <CarrierOf<T> as Within<ListOf<T>>>::split(caller, whole)?;
+        let (opened, count) = <CarrierOf<T> as Within<ListOf<T>>>::opened(caller, &params[0])?;
+        let mut list = Vec::with_capacity(count as usize);
+        for index in 0..count {
+            list.push(held_at::<T, ListOf<T>>(caller, &opened, index)?);
+        }
 
-        forms
-            .into_iter()
-            .map(|form| T::made(caller, form))
-            .collect()
+        Ok(list)
     }
 }
 
-/// An option: null for `none`, and for `some` what carries it read and split into the one value it holds. Any other count is refused, since no guest builds one.
-impl<T: Single<Wire: Held<One: Raw>>> Lift for Option<T>
+/// An option: null for `none`, and for `some` what carries it opened and the one value it holds made. Any other count is refused, since no guest builds one.
+impl<T: Single<Wire: Held>> Lift for Option<T>
 where
     CarrierOf<T>: Within<OneOf<T>>,
 {
@@ -82,11 +97,10 @@ where
             return Ok(None);
         }
 
-        let whole = <OneOf<T> as Raw>::read(caller, &params[0])?;
-        let mut forms = <CarrierOf<T> as Within<OneOf<T>>>::split(caller, whole)?;
+        let (opened, count) = <CarrierOf<T> as Within<OneOf<T>>>::opened(caller, &params[0])?;
 
-        match forms.len() {
-            1 => T::made(caller, forms.remove(0)).map(Some),
+        match count {
+            1 => held_at::<T, OneOf<T>>(caller, &opened, 0).map(Some),
             length => Err(raised(
                 "compiler fault",
                 format_args!(

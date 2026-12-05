@@ -1,9 +1,9 @@
 use {
     super::{CarrierOf, ExitTrap, Guest, Raw, Returned, Single, Within, raised},
     curios_abi::{
-        BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, Held, HostOp, LongsCarrier,
-        ReplyShape, StdioCodes, Termination, WireOperand, WireReply, WireType, WireValue,
-        WordsCarrier,
+        AnyCarrier, BytesCarrier, Carrier, ElemsCarrier, Encoded, Handle, Held, HostOp, I32Carrier,
+        I64Carrier, LongsCarrier, ReplyShape, StdioCodes, Termination, WireOperand, WireReply,
+        WireType, WireValue, WordsCarrier,
     },
     std::{any::Any, slice, sync::Arc},
     wasmtime::{AnyRef, AsContextMut, Caller, ExternRef, GcHeapOutOfMemory, I31, Rooted, Val},
@@ -61,8 +61,18 @@ type ListOf<T> = <<T as WireOperand>::Wire as Held>::List;
 /// What carries an option of `T`.
 type OneOf<T> = <<T as WireOperand>::Wire as Held>::One;
 
-/// A list: each element's form made, joined into what carries the list, and written.
-impl<T: Single<Wire: Held<List: Raw>>> Lower for Vec<T>
+/// A value as the `Val` its own carrier writes: its form made, and written.
+fn written_alone<T: Single>(
+    value: T,
+    caller: &mut Caller<'_, Guest>,
+) -> Result<Val, wasmtime::Error> {
+    let form = value.form(caller)?;
+
+    <CarrierOf<T> as Raw>::write(caller, form)
+}
+
+/// A list: each element written as a single value is, into the one vector what carries the list is made from.
+impl<T: Single<Wire: Held>> Lower for Vec<T>
 where
     CarrierOf<T>: Within<ListOf<T>>,
 {
@@ -75,19 +85,18 @@ where
         caller: &mut Caller<'_, Guest>,
         results: &mut [Val],
     ) -> Result<(), wasmtime::Error> {
-        let forms = self
-            .into_iter()
-            .map(|value| value.form(caller))
-            .collect::<Result<Vec<_>, _>>()?;
-        let whole = <CarrierOf<T> as Within<ListOf<T>>>::joined(caller, forms)?;
-        results[0] = <ListOf<T> as Raw>::write(caller, whole)?;
+        let mut values = Vec::with_capacity(self.len());
+        for value in self {
+            values.push(written_alone(value, caller)?);
+        }
+        results[0] = <CarrierOf<T> as Within<ListOf<T>>>::holding(caller, &values)?;
 
         Ok(())
     }
 }
 
-/// An option: null for `none`, which allocates nothing, and for `some` its one value's form joined into what carries the option, and written.
-impl<T: Single<Wire: Held<One: Raw>>> Lower for Option<T>
+/// An option: null for `none`, and for `some` its one value written as a single value is and held by what carries the option, with no list made of it.
+impl<T: Single<Wire: Held>> Lower for Option<T>
 where
     CarrierOf<T>: Within<OneOf<T>>,
 {
@@ -105,9 +114,8 @@ where
 
             return Ok(());
         };
-        let form = value.form(caller)?;
-        let whole = <CarrierOf<T> as Within<OneOf<T>>>::joined(caller, vec![form])?;
-        results[0] = <OneOf<T> as Raw>::write(caller, whole)?;
+        let value = written_alone(value, caller)?;
+        results[0] = <CarrierOf<T> as Within<OneOf<T>>>::holding(caller, slice::from_ref(&value))?;
 
         Ok(())
     }
@@ -294,9 +302,10 @@ pub fn filled(
             Carrier::Any => Val::AnyRef(None),
             _ if result.admits_null() => Val::AnyRef(None),
             Carrier::Bytes => BytesCarrier::write(caller, Box::default())?,
-            Carrier::Longs => LongsCarrier::write(caller, Vec::new())?,
-            Carrier::Words => WordsCarrier::write(caller, Vec::new())?,
-            Carrier::Elems => ElemsCarrier::write(caller, Vec::new())?,
+            // An array that holds nothing, made as the carrier of what it would hold makes one: of references, either's.
+            Carrier::Longs => <I64Carrier as Within<LongsCarrier>>::holding(caller, &[])?,
+            Carrier::Words => <I32Carrier as Within<WordsCarrier>>::holding(caller, &[])?,
+            Carrier::Elems => <AnyCarrier as Within<ElemsCarrier>>::holding(caller, &[])?,
         };
     }
 
