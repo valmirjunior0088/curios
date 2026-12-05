@@ -166,7 +166,6 @@ impl Reachability {
         }
         for module in &open {
             if let Some(interface) = public.get(module) {
-                #[expect(clippy::iter_over_hash_type, reason = "the items reached are a set")]
                 for entry in interface.bindings.values() {
                     pending.extend(items.place(&curios_core::Global::Authored(entry.target)));
                 }

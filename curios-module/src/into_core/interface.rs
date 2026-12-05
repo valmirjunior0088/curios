@@ -2,7 +2,7 @@ use {
     super::{
         Consulted, Declares, Head, Headed, Loaded, ModuleInfo, PreparedText, Reach, Scoped, Table,
     },
-    crate::{Error, OrderedMap},
+    crate::Error,
     curios_common::{Mount, Persistent, Qualifier, RootKind, nearest},
     curios_surface::{GroupItem, Name, UseGroup},
     std::{
@@ -15,17 +15,15 @@ use {
 #[derive(Clone, PartialEq)]
 #[curios_archive::archived]
 pub struct PublicInterface {
-    #[archived_with(OrderedMap)]
-    pub children: HashMap<String, Entry>,
-    #[archived_with(OrderedMap)]
-    pub bindings: HashMap<String, Entry>,
+    pub children: BTreeMap<String, Entry>,
+    pub bindings: BTreeMap<String, Entry>,
 }
 
 impl PublicInterface {
     fn new() -> Self {
         Self {
-            children: HashMap::new(),
-            bindings: HashMap::new(),
+            children: BTreeMap::new(),
+            bindings: BTreeMap::new(),
         }
     }
 }
@@ -175,10 +173,6 @@ impl Audiences {
 
         for (module, interface) in public.iter() {
             let exposure = modules.get(module).cloned().unwrap_or_default();
-            #[expect(
-                clippy::iter_over_hash_type,
-                reason = "each name's relays are sorted below"
-            )]
             for (label, entry) in &interface.bindings {
                 let site = module.with(label);
                 if site != entry.target {
@@ -199,10 +193,6 @@ impl Audiences {
         let mut relayed_modules: HashMap<Qualifier, Vec<Relay>> = HashMap::new();
         for (module, interface) in public.iter() {
             let exposure = modules.get(module).cloned().unwrap_or_default();
-            #[expect(
-                clippy::iter_over_hash_type,
-                reason = "each module's relays are sorted below"
-            )]
             for (label, entry) in &interface.children {
                 let site = module.with(label);
                 if site != entry.target {
@@ -227,10 +217,6 @@ impl Audiences {
             .for_each(|relays| relays.sort_by_key(|relay| relay.site));
         let mut exports = HashMap::<Qualifier, Vec<(Qualifier, String)>>::new();
         for (module, interface) in public.iter() {
-            #[expect(
-                clippy::iter_over_hash_type,
-                reason = "each name's exports are looked up, never read in order"
-            )]
             for (label, entry) in &interface.bindings {
                 exports
                     .entry(entry.target)
@@ -307,10 +293,6 @@ impl Audiences {
                 let Some(interface) = public.get(module) else {
                     continue;
                 };
-                #[expect(
-                    clippy::iter_over_hash_type,
-                    reason = "a name's exports are looked up, and its relays sorted where they are read again"
-                )]
                 for (label, entry) in &interface.bindings {
                     names.insert(entry.target);
                     let mut held = revised

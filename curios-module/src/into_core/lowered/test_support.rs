@@ -486,8 +486,8 @@ fn sited<'t>(
 /// A module's export view holding nothing.
 fn nothing_exported() -> PublicInterface {
     PublicInterface {
-        children: HashMap::new(),
-        bindings: HashMap::new(),
+        children: BTreeMap::new(),
+        bindings: BTreeMap::new(),
     }
 }
 
