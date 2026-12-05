@@ -1,5 +1,7 @@
 use {
-    super::{insert_auto_argument, method_call, method_type, reference},
+    super::{
+        insert_implicit_argument, insert_witness_argument, method_call, method_type, reference,
+    },
     crate::{
         Context, Error, Mode, SlotPositions, attempt_witness_goal, expect_as, reduce_with,
         stuck_on_metavar,
@@ -193,11 +195,10 @@ pub fn insert_implicits_on_check(
         let mut positions = SlotPositions::default();
         while let Some((hint, domain)) = cursor.entry() {
             match cursor.mark() {
-                Some(plicity @ (Plicity::Implicit | Plicity::Witness)) => {
-                    let position = positions.next(plicity);
-                    let arg = insert_auto_argument(
+                Some(Plicity::Implicit) => {
+                    let position = positions.next(Plicity::Implicit);
+                    let arg = insert_implicit_argument(
                         context,
-                        plicity,
                         &domain,
                         hint,
                         &func_label,
@@ -205,7 +206,21 @@ pub fn insert_implicits_on_check(
                         position,
                     )?;
                     cursor.advance(arg.clone());
-                    head_args.push((plicity, arg));
+                    head_args.push((Plicity::Implicit, arg));
+                }
+                Some(Plicity::Witness) => {
+                    let position = positions.next(Plicity::Witness);
+                    let arg = insert_witness_argument(
+                        context,
+                        &domain,
+                        &func_label,
+                        term,
+                        position,
+                        true,
+                        None,
+                    )?;
+                    cursor.advance(arg.clone());
+                    head_args.push((Plicity::Witness, arg));
                 }
                 Some(Plicity::Explicit) => {
                     positions.next(Plicity::Explicit);

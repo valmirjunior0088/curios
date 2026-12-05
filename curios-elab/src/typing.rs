@@ -3,13 +3,14 @@ mod tests;
 
 use {
     super::{
-        AwaitId, Binders, Choice, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames,
-        Mode, Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
-        Spines, Watched, answer_witness, answers_differ, callee, elaborate, elaborate_func_settle,
-        hold_spines, mismatch, no_witness_error, numeral_default, obligation_shown, pending,
-        probe_open_sort, problem_outcome, reduce_forced, reduces_to_false, region_flex,
-        resolved_for_display, retry_discharge, retry_witness, subsume_outcome, synth_neutral,
-        terms_differ, unfold_kept_call, waits_as_reference, zonk_solved_term_metas,
+        AwaitId, Binders, Context, DeadArm, Error, Expectation, HeldConversion, HeldFrames, Mode,
+        Opened, Outcome, ParkedChoice, ParkedConversion, ParkedProblem, ParkedWork, Problem,
+        Spines, Waiting, Watched, answer_witness, answers_differ, callee, elaborate,
+        elaborate_func_settle, hold_spines, mismatch, no_witness_error, numeral_default,
+        obligation_shown, pending, probe_open_sort, problem_outcome, reduce_forced,
+        reduces_to_false, region_flex, resolved_for_display, retry_discharge, retry_witness,
+        subsume_outcome, synth_neutral, terms_differ, unfold_kept_call, waits_as_reference,
+        zonk_solved_term_metas,
     },
     crate::{
         at_one_instance, declared_quality, is_call, is_prop_to, key_spelling, sort_of, sort_of_in,
@@ -475,7 +476,7 @@ impl Context<'_> {
         }
     }
 
-    /// Take one choice among the problems `term` awaits, the lowest-ranked there is ([`Choice`]): a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then what the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
+    /// Take one choice among the problems `term` awaits, the first there is in the order they are taken in, each committing less than the next and able to decide it: a `use` slot's witness, then a literal's shape, then the numerals' default, then a lambda whose annotations state its whole type, then what the conversions parked apart would solve with spines held, and last a lambda with a domain left open, at the function type its expectation has come to or, where it has come to none, at the type its annotations and body state. A dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what holding spines would solve is an answer among several, taken after them. `taken` holds what was taken already — a metavariable shaped or defaulted, a lambda's placeholder — so a choice conversion could not commit is not offered again. Answers whether one was taken.
     fn take_choice(
         &mut self,
         term: Option<AwaitId>,
@@ -505,24 +506,28 @@ impl Context<'_> {
             };
             waiting.push((bare, reduced, choice));
         }
-        let open = |choice: Choice, taken: &BTreeSet<MetavarId>| {
-            waiting.iter().position(|(bare, _, waiting)| {
-                waiting.choice == choice && bare.is_some_and(|id| !taken.contains(&id))
-            })
-        };
-
-        if let Some(at) = open(Choice::Shape, taken) {
-            let (bare, _, choice) = &waiting[at];
-            let id = bare.expect("an open choice waits on a bare metavariable");
+        // What waits in each check is read once where its choice is looked for, with the literal the choice works on ([`Waiting`]): the first of a kind on a bare metavariable no choice was taken for is the one taken.
+        let shape = waiting
+            .iter()
+            .find_map(|(bare, _, parked)| match (parked.waiting(), bare) {
+                (Some(Waiting::Shape(tuple)), Some(id)) if !taken.contains(id) => {
+                    Some((*id, tuple, parked))
+                }
+                _ => None,
+            });
+        if let Some((id, tuple, choice)) = shape {
             taken.insert(id);
-            self.shape(id, choice)?;
+            self.shape(id, tuple, choice)?;
             return Ok(true);
         }
 
-        if let Some(at) = open(Choice::Numeral, taken) {
-            let first = waiting[at]
-                .0
-                .expect("an open choice waits on a bare metavariable");
+        let numeral = waiting
+            .iter()
+            .find_map(|(bare, _, parked)| match (parked.waiting(), bare) {
+                (Some(Waiting::Numeral(_)), Some(id)) if !taken.contains(id) => Some((*id, parked)),
+                _ => None,
+            });
+        if let Some((first, choice)) = numeral {
             taken.insert(first);
 
             // The metavariables held to the first by the conversions parked between them: numerals wait on one type where it is one metavariable, or two a parked conversion holds together.
@@ -538,17 +543,16 @@ impl Context<'_> {
                     break;
                 }
             }
-            let literals = waiting
-                .iter()
-                .filter(|(bare, _, waiting)| {
-                    waiting.choice == Choice::Numeral && bare.is_some_and(|id| held.contains(&id))
-                })
-                .filter_map(|(_, _, waiting)| match &*waiting.written {
-                    Subterm::Transient(Transient::NumLit(literal)) => Some(literal),
-                    _ => None,
-                });
+            let literals =
+                waiting
+                    .iter()
+                    .filter_map(|(bare, _, parked)| match (parked.waiting(), bare) {
+                        (Some(Waiting::Numeral(literal)), Some(id)) if held.contains(id) => {
+                            Some(literal)
+                        }
+                        _ => None,
+                    });
             let default = numeral_default(self, literals);
-            let choice = &waiting[at].2;
             self.standing_on(&choice.frames, |context| {
                 expect_as(context, &choice.written, &default, &choice.expected)
             })?;
@@ -557,21 +561,19 @@ impl Context<'_> {
 
         // The lambdas that wait on a bare metavariable, each with whether a domain of it is left open.
         let mut bare = Vec::new();
-        for (at, (open, _, waiting)) in waiting.iter().enumerate() {
-            if let Subterm::Func(func) = &*waiting.written
-                && waiting.choice == Choice::Lambda
+        for (open, _, parked) in &waiting {
+            if let Some(Waiting::Lambda(func)) = parked.waiting()
                 && open.is_some()
-                && !taken.contains(&waiting.placeholder)
+                && !taken.contains(&parked.placeholder)
             {
-                bare.push((!annotated(self, func), at));
+                bare.push((!annotated(self, func), func, parked));
             }
         }
 
         // One whose every domain is annotated: nothing its term reads gives it a function type any more, and its annotations state one. That type is written and no guess, so it is taken ahead of the guesses it may decide.
-        if let Some(&(_, at)) = bare.iter().find(|(open, _)| !open) {
-            let choice = &waiting[at].2;
+        if let Some(&(_, func, choice)) = bare.iter().find(|(open, ..)| !open) {
             taken.insert(choice.placeholder);
-            self.settle(choice)?;
+            self.settle(func, choice)?;
             return Ok(true);
         }
 
@@ -581,10 +583,10 @@ impl Context<'_> {
         }
 
         // A lambda whose expectation has become a function type and that still waits, a domain of it being open: nothing its term reads or holds can give that domain any more, so the body is what grounds it.
-        let lambda = waiting.iter().find(|(_, reduced, waiting)| {
-            waiting.choice == Choice::Lambda
+        let lambda = waiting.iter().find(|(_, reduced, parked)| {
+            matches!(parked.waiting(), Some(Waiting::Lambda(_)))
                 && matches!(&**reduced, Subterm::FuncType(_))
-                && !taken.contains(&waiting.placeholder)
+                && !taken.contains(&parked.placeholder)
         });
         if let Some((_, _, choice)) = lambda {
             taken.insert(choice.placeholder);
@@ -598,10 +600,9 @@ impl Context<'_> {
         }
 
         // A lambda on a bare metavariable with a domain left open, the annotated ones having been taken above: checked at the type its annotations and its body state.
-        if let Some(&(_, at)) = bare.first() {
-            let choice = &waiting[at].2;
+        if let Some(&(_, func, choice)) = bare.first() {
             taken.insert(choice.placeholder);
-            self.settle(choice)?;
+            self.settle(func, choice)?;
             return Ok(true);
         }
 
@@ -699,10 +700,7 @@ impl Context<'_> {
     }
 
     /// Check the lambda of `choice`, parked on a bare metavariable, at the type its annotations state, and hold that type to the metavariable: a domain left open stands as a metavariable named after its binder, and the body states the codomain ([`elaborate_func_settle`]). Only an expectation can supply a hidden binder, and this is where none is coming: a function type with hidden binders handed to the lambda afterwards is refused, as it is for a lambda bound with no call around it.
-    fn settle(&mut self, choice: &ParkedChoice) -> Result<(), Error> {
-        let Subterm::Func(func) = &*choice.written else {
-            unreachable!("a lambda's choice is a lambda's");
-        };
+    fn settle(&mut self, func: &Func, choice: &ParkedChoice) -> Result<(), Error> {
         // Out of the store while it is checked, as a literal is while it is shaped.
         if self.take_checking(choice.placeholder).is_none() {
             return Ok(());
@@ -722,10 +720,7 @@ impl Context<'_> {
     /// The literal is checked at the product first, and each field that says what it is of itself is read in its turn ([`Context::structure`]), and only then is the product held to `id`: a product is a proposition where every field is one, which the fields alone say, so held to `id` unread it would be sized as a type's whatever it came to hold. Every other literal that waits on `id` is checked at the product by the wake, each filling what the other left open.
     ///
     /// A part is a type left to inference, at a sort of its own: a proposition's where `id`'s own sort is one, every field of a record of propositions being one, and its quality open otherwise. Its level is bounded by the field it is given and by the product it stands in, as a field's is where a product is synthesized from its fields.
-    fn shape(&mut self, id: MetavarId, choice: &ParkedChoice) -> Result<(), Error> {
-        let Subterm::Tuple(tuple) = &*choice.written else {
-            unreachable!("a shape is a tuple literal's");
-        };
+    fn shape(&mut self, id: MetavarId, tuple: &Tuple, choice: &ParkedChoice) -> Result<(), Error> {
         // Out of the store while it is checked, so a wake its own fields set off cannot run it a second time.
         if self.take_checking(choice.placeholder).is_none() {
             return Ok(());
@@ -781,9 +776,9 @@ impl Context<'_> {
             return Ok(());
         };
 
-        match (&*inner.written, inner.choice) {
-            (_, Choice::Shape) => self.shape(id, &inner),
-            (Subterm::Func(func), Choice::Lambda) if annotated(self, func) => self.settle(&inner),
+        match inner.waiting() {
+            Some(Waiting::Shape(tuple)) => self.shape(id, tuple, &inner),
+            Some(Waiting::Lambda(func)) if annotated(self, func) => self.settle(func, &inner),
             _ => Ok(()),
         }
     }

@@ -9,8 +9,8 @@ use {
     crate::{DeadArm, Expectation, Problem, Refusal, Unreached},
     curios_common::Entropy,
     curios_core::{
-        ArgumentSite, Bound, Extent, Free, Metavar, MetavarId, MetavarOrigin, NumLit, Subterm,
-        Term, Transient, WitnessOrigin,
+        ArgumentSite, Bound, Extent, Free, Func, Metavar, MetavarId, MetavarOrigin, NumLit,
+        Subterm, Term, Transient, Tuple, WitnessOrigin,
     },
     std::{
         cmp::Reverse,
@@ -304,62 +304,54 @@ pub struct ParkedConversion {
     pub frames: HeldFrames,
 }
 
-/// What a completing term may do for a parked problem nothing else answers: the problem's own answer, one among those it admits ([`ParkedWork::choice`]). Their order is the order they are taken in, each committing less than the next and able to decide it, with one exception the store cannot tell by a problem's shape: a lambda with a domain left open is read after the spines are held, which may be what gives the domain ([`Context::complete`](crate::Context::complete)).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Choice {
-    /// A `use` slot nothing solved takes the witness resolution finds for its goal, where the goal's key has come to a head resolution reads.
-    Witness,
-    /// A tuple literal gives the metavariable it waits on its shape: a non-dependent product of one open type a field.
-    Shape,
-    /// The numerals that wait on one metavariable take their default together.
-    Numeral,
-    /// A lambda is checked: at the type its annotations state where every domain is written, and otherwise, after the spines, at the function type its expectation has come to or at the one its annotations and body state.
-    Lambda,
-    /// A conversion parked apart is asked again with spines held: two applications of one definition agree by whatever that solves, one answer among those a definition that is not injective has, and an application of an unsolved metavariable is imitated against a type former's node, one function among those it may stand for. Taken where every conversion its term awaits has offered its own answers and none differs.
-    Spines,
+/// What waits in a parked check a completing term has a choice for, read off the check's term: the literal the choice works on, a choice being the check's own answer where nothing else gives one, one among those it admits. Stated here once, so no consumer of the store recognizes a problem by its shape, and whoever takes a choice is handed its literal where it asks what waits and reads the term for nothing more. The order the choices are taken in is the completing term's ([`Context::complete`](crate::Context::complete)).
+#[derive(Debug, Clone, Copy)]
+pub enum Waiting<'a> {
+    /// A tuple literal with a field, which gives the metavariable it waits on its shape: a non-dependent product of one open type a field.
+    Shape(&'a Tuple),
+    /// A numeral: those that wait on one metavariable take their default together.
+    Numeral(&'a NumLit),
+    /// A lambda, which is checked: at the type its annotations state where every domain is written, and otherwise, after the spines, at the function type its expectation has come to or at the one its annotations and body state.
+    Lambda(&'a Func),
 }
 
-impl ParkedWork {
-    /// The choice a completing term may take for this problem, or `None` where only a solution answers it. Stated here once, so no consumer of the store recognizes a problem by its shape.
-    pub fn choice(&self) -> Option<Choice> {
-        match self {
-            ParkedWork::Checking { term, .. } => match &**term {
-                Subterm::Tuple(tuple) if !tuple.fields.is_empty() => Some(Choice::Shape),
-                Subterm::Transient(Transient::NumLit(_)) => Some(Choice::Numeral),
-                Subterm::Func(_) => Some(Choice::Lambda),
-                _ => None,
-            },
-            ParkedWork::Witness { .. } => Some(Choice::Witness),
-            // Whether its sides are two applications of one definition is read where the choice is taken, through what has been solved since it parked.
-            ParkedWork::Conversion { .. } => Some(Choice::Spines),
+impl<'a> Waiting<'a> {
+    /// What waits in a check of `term`, or `None` where a completing term has no choice for it.
+    pub fn of(term: &'a Term) -> Option<Self> {
+        match &**term {
+            Subterm::Tuple(tuple) if !tuple.fields.is_empty() => Some(Waiting::Shape(tuple)),
+            Subterm::Transient(Transient::NumLit(literal)) => Some(Waiting::Numeral(literal)),
+            Subterm::Func(func) => Some(Waiting::Lambda(func)),
             _ => None,
         }
     }
 }
 
-/// A parked check with a choice a completing term may take for it ([`ParkedWork::choice`]): the term as written, the type it waits at, the placeholder that stands for it and the frames it holds.
+/// A parked check with a choice a completing term may take for it ([`Waiting::of`]): the term as written, the type it waits at, the placeholder that stands for it and the frames it holds.
 #[derive(Debug, Clone)]
 pub struct ParkedChoice {
-    pub choice: Choice,
     pub written: Term,
     pub expected: Expectation,
     pub placeholder: MetavarId,
     pub frames: HeldFrames,
 }
 
+impl ParkedChoice {
+    /// What waits in the check, with the literal its choice works on ([`Waiting::of`]).
+    pub fn waiting(&self) -> Option<Waiting<'_>> {
+        Waiting::of(&self.written)
+    }
+}
+
 impl ParkedProblem {
-    /// This problem as a check with a choice of its own, where it is one ([`ParkedWork::choice`]).
+    /// This problem as a check with a choice of its own, where it is one ([`Waiting::of`]).
     fn as_choice(&self) -> Option<ParkedChoice> {
-        match (&self.work, self.work.choice()) {
-            (
-                ParkedWork::Checking {
-                    term,
-                    expected,
-                    placeholder,
-                },
-                Some(choice),
-            ) => Some(ParkedChoice {
-                choice,
+        match &self.work {
+            ParkedWork::Checking {
+                term,
+                expected,
+                placeholder,
+            } if Waiting::of(term).is_some() => Some(ParkedChoice {
                 written: term.clone(),
                 expected: expected.clone(),
                 placeholder: *placeholder,
@@ -633,7 +625,7 @@ impl Solutions {
         (choices, links)
     }
 
-    /// The conversions `term` awaits, in the order they were parked: what a completing term may hold to spines that agree ([`Choice::Spines`]). `None` asks for what no standing term awaits, which is the item's.
+    /// The conversions `term` awaits, in the order they were parked: what a completing term may hold to spines that agree. `None` asks for what no standing term awaits, which is the item's.
     pub fn conversions_awaited_by(&self, term: Option<AwaitId>) -> Vec<ParkedConversion> {
         self.parked
             .serials()

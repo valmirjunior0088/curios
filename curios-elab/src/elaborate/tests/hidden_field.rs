@@ -267,3 +267,70 @@ fn a_spread_never_copies_a_hidden_field() {
         Err(Error::UnknownStructField { label, .. }) if label == "@m"
     ));
 }
+
+// A literal wrong twice over is refused for the entry written first: every member meets its field by one walk, a plain one counted where the walk comes to it and no sooner.
+#[test]
+fn a_literal_wrong_twice_is_refused_for_the_entry_written_first() {
+    let mut context = context();
+    register_marked(&mut context);
+    let mut refusal = |entries: [(StructEntry, Term); 3]| {
+        elaborate(&mut context, &marked_literal(entries), Mode::Infer).unwrap_err()
+    };
+
+    assert!(matches!(
+        refusal([
+            (StructEntry::Field(None), nat_lit(5)),
+            (StructEntry::Implicit(None), nat_lit(3)),
+            (StructEntry::Field(None), nat_lit(7)),
+        ]),
+        Error::HiddenMemberWithoutSlot {
+            written: Plicity::Implicit
+        }
+    ));
+    assert!(matches!(
+        refusal([
+            (StructEntry::Field(None), nat_lit(5)),
+            (StructEntry::Field(None), nat_lit(7)),
+            (StructEntry::Implicit(None), nat_lit(3)),
+        ]),
+        Error::WrongNumberOfFields { .. }
+    ));
+}
+
+// A hidden entry after a spread is held to the run it is written in: ahead of an override it meets the hidden fields before the override's own, and after the last override it meets what is left, here nothing. Wrong twice over, the literal is refused for the entry written first, as one with no spread is.
+#[test]
+fn a_hidden_entry_after_a_spread_is_held_to_its_run() {
+    let mut context = context();
+    let marked = register_marked(&mut context);
+    let value = context.fresh(Some("v"));
+    context.assume(&value, &marked);
+    let base = || (StructEntry::Spread, Term::free_var(&value));
+    let hidden = |value| (StructEntry::Implicit(None), nat_lit(value));
+    let plain = || (StructEntry::Field(Some("x".into())), nat_lit(7));
+
+    let ahead = marked_literal([base(), hidden(3), plain()]);
+    let (_, type_) = elaborate(&mut context, &ahead, Mode::Infer).unwrap();
+    assert_eq!(type_, marked);
+
+    let after = marked_literal([base(), plain(), hidden(3)]);
+    assert!(matches!(
+        elaborate(&mut context, &after, Mode::Infer),
+        Err(Error::HiddenMemberWithoutSlot {
+            written: Plicity::Implicit
+        })
+    ));
+
+    let twice = marked_literal([
+        base(),
+        hidden(3),
+        hidden(4),
+        plain(),
+        (StructEntry::Field(Some("y".into())), nat_lit(1)),
+    ]);
+    assert!(matches!(
+        elaborate(&mut context, &twice, Mode::Infer),
+        Err(Error::HiddenMemberWithoutSlot {
+            written: Plicity::Implicit
+        })
+    ));
+}

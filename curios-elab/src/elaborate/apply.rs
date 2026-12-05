@@ -1,5 +1,5 @@
 use {
-    super::{Misaligned, align, method_call, park_checking, trivially_inhabited},
+    super::{Fill, Misaligned, align, method_call, park_checking, trivially_inhabited},
     crate::{
         BoundAt, Context, Entailed, ErasedSite, Error, Expectation, FunctionTyped, HeldFrames,
         Mode, ParkedWork, attempt_witness_goal, blocked_on_metavar, bound_over_a_loop, callee,
@@ -144,88 +144,78 @@ impl SlotPositions {
     }
 }
 
-/// Fill an omitted non-explicit slot: an implicit binder gets a fresh metavariable; a witness binder gets a fresh metavariable *plus* a resolution goal, attempted eagerly (solved now, parked on a flex key, or deferred on a missing table entry). `origin` is the application node — the extent anchor for the goal. `position` is the slot's place among the head's slots of its kind, which names a witness goal's premise.
-pub fn insert_auto_argument(
+/// Fill an omitted `@` slot: a fresh metavariable, or the proof of a bound the facts in scope already decide. An omitted `use` slot is [`insert_witness_argument`]'s, and a plain slot is never omitted, so a site says which of the two it fills and no mark is handed over. `origin` is the application node — the extent anchor. `position` is the slot's place among the head's `@` slots.
+pub fn insert_implicit_argument(
     context: &mut Context,
-    plicity: Plicity,
     type_: &Term,
     label: Option<&str>,
     func: &CalleeId,
     origin: &Term,
     position: usize,
 ) -> Result<Term, Error> {
-    match plicity {
-        // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
-        //
-        // A proof stands however a metavariable is solved, and a refusal does not: the procedure read the scope as well as the bound, so one refused under a scope that still holds an unsolved metavariable is parked too, and asked again as each is solved.
-        Plicity::Implicit => {
-            let provenance = ArgumentSite {
-                callee: func.clone(),
-                parameter: label.map(Symbol::new),
-                plicity: Plicity::Implicit,
-                position,
-            };
-            let (reduced, inhabitant) = trivially_inhabited(context, type_)
-                .map_err(|error| bound_exhausted(context, error, type_, &provenance))?;
-            if let Some(inhabitant) = inhabitant {
-                return Ok(inhabitant);
-            }
-
-            // Whether the slot is a bound or a value is decided here, where the sort can still be asked, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name.
-            let proposition = is_prop(context, type_).probed()?.unwrap_or(false);
-            let waiting = proposition && waits_on_metavariable(context, &reduced);
-            let mut scope_waits = false;
-            let mut refusal = None;
-            if proposition && !waits_past_its_group(context, &reduced) {
-                match entail(context, type_, &reduced)
-                    .map_err(|error| bound_exhausted(context, error, type_, &provenance))?
-                {
-                    Entailed::Proved(proof) => return Ok(proof),
-                    Entailed::Refused(refused) => refusal = Some(refused),
-                }
-                let frames = context.hold_frames();
-                scope_waits = context.any_unsolved(frames.terms());
-                if !waiting
-                    && !scope_waits
-                    && let Some(refused) =
-                        bound_over_a_loop(context, &reduced, bound_site(context, &provenance))
-                {
-                    return Err(refused);
-                }
-            }
-            let reduct =
-                (proposition && matches!(&*reduced, Subterm::InductType(_))).then_some(reduced);
-            let (slot, hole) = context.fresh_metavar(
-                type_.clone(),
-                origin.extent(),
-                provenance.clone(),
-                proposition,
-                reduct,
-            );
-            if let Some(refusal) = refusal {
-                context.note_refusal(slot, refusal);
-                // Its subject waits on nothing, so the refusal is reported as it stands unless the scope brings a retry.
-                if !waiting {
-                    note_dead_guard(context, slot);
-                }
-            }
-            if (waiting || scope_waits) && context.may_park() {
-                context.park(
-                    ParkedWork::Discharge {
-                        slot,
-                        bound: type_.clone(),
-                        at: BoundAt::Argument(provenance),
-                    },
-                    origin.clone(),
-                );
-            }
-            Ok(hole)
-        }
-        Plicity::Witness => {
-            insert_witness_argument(context, type_, func, origin, position, true, None)
-        }
-        Plicity::Explicit => unreachable!("explicit slots are never auto-filled"),
+    // An obligation already decided in the goal's favour is filled here, because *here* is where the facts that decide it are in scope: a scrutinee refinement lives only inside its arm, so an index guarded by `i < len(b)` has its bound established in the arm the call sits in, and the inhabitant written here sits inside that arm. One that follows from the facts in scope is proved here for the same reason ([`crate::entail`]). A bound not yet decided because its subject still waits on a metavariable — one a later argument or the expectation pins — is parked instead, and filled once the subject is known ([`attempt_discharge`]); one waiting only on a recursive member's slot is asked of that procedure first ([`waits_past_its_group`]).
+    //
+    // A proof stands however a metavariable is solved, and a refusal does not: the procedure read the scope as well as the bound, so one refused under a scope that still holds an unsolved metavariable is parked too, and asked again as each is solved.
+    let provenance = ArgumentSite {
+        callee: func.clone(),
+        parameter: label.map(Symbol::new),
+        plicity: Plicity::Implicit,
+        position,
+    };
+    let (reduced, inhabitant) = trivially_inhabited(context, type_)
+        .map_err(|error| bound_exhausted(context, error, type_, &provenance))?;
+    if let Some(inhabitant) = inhabitant {
+        return Ok(inhabitant);
     }
+
+    // Whether the slot is a bound or a value is decided here, where the sort can still be asked, and kept on the birth record for the report an unsolved one becomes — with what the bound reduced to, when that is an inductive type the report can name.
+    let proposition = is_prop(context, type_).probed()?.unwrap_or(false);
+    let waiting = proposition && waits_on_metavariable(context, &reduced);
+    let mut scope_waits = false;
+    let mut refusal = None;
+    if proposition && !waits_past_its_group(context, &reduced) {
+        match entail(context, type_, &reduced)
+            .map_err(|error| bound_exhausted(context, error, type_, &provenance))?
+        {
+            Entailed::Proved(proof) => return Ok(proof),
+            Entailed::Refused(refused) => refusal = Some(refused),
+        }
+        let frames = context.hold_frames();
+        scope_waits = context.any_unsolved(frames.terms());
+        if !waiting
+            && !scope_waits
+            && let Some(refused) =
+                bound_over_a_loop(context, &reduced, bound_site(context, &provenance))
+        {
+            return Err(refused);
+        }
+    }
+    let reduct = (proposition && matches!(&*reduced, Subterm::InductType(_))).then_some(reduced);
+    let (slot, hole) = context.fresh_metavar(
+        type_.clone(),
+        origin.extent(),
+        provenance.clone(),
+        proposition,
+        reduct,
+    );
+    if let Some(refusal) = refusal {
+        context.note_refusal(slot, refusal);
+        // Its subject waits on nothing, so the refusal is reported as it stands unless the scope brings a retry.
+        if !waiting {
+            note_dead_guard(context, slot);
+        }
+    }
+    if (waiting || scope_waits) && context.may_park() {
+        context.park(
+            ParkedWork::Discharge {
+                slot,
+                bound: type_.clone(),
+                at: BoundAt::Argument(provenance),
+            },
+            origin.clone(),
+        );
+    }
+    Ok(hole)
 }
 
 /// Fill an omitted `use` slot: a fresh metavariable and its resolution goal. `named` says whether what follows the slot in its telescope mentions its binder — a later parameter's type or the result type — and so whether unification can give the slot a dictionary. One it can waits for its term ([`attempt_witness_goal`]), so that a part read later names the dictionary whichever of the two the walk reaches first; one it cannot has resolution as its one source, and is resolved where it stands ([`resolve_witness_goal`]). `served` is the written argument the premise lets the call take, where one does ([`served_slot`]): the goal is anchored there rather than at `origin`, the call, and named by it.
@@ -494,11 +484,12 @@ pub fn elaborate_apply(
         let (hint, ty) = cursor.entry().expect("a mark stands at an entry");
         let position = positions.next(*plicity);
         // A hidden argument written `_` holds its slot's place and says nothing, so the slot is filled as one left out is.
-        let written = fills[index]
-            .map(|member| arguments[member].term.clone())
-            .filter(|written| *plicity == Plicity::Explicit || !is_placeholder(context, written));
-        let arg = match written {
-            Some(written) => {
+        let fill = fills[index].unless_placeholder(*plicity, |member| {
+            is_placeholder(context, &arguments[member].term)
+        });
+        let arg = match fill {
+            Fill::Written(member) => {
+                let written = arguments[member].term.clone();
                 let blocked =
                     !context.parking_suppressed() && matches!(&*written, Subterm::Func(_)) && {
                         let result_metavars = result_metavars_from(context, &opened_link(&cursor));
@@ -538,9 +529,9 @@ pub fn elaborate_apply(
                     )?
                 }
             }
-            None if *plicity == Plicity::Witness => {
+            Fill::Witness => {
                 let served = served_slot(&ty, &opened_link(&cursor), &marks[index + 1..])
-                    .and_then(|offset| fills[index + 1 + offset])
+                    .and_then(|offset| fills[index + 1 + offset].member())
                     .map(|member| &arguments[member].term);
                 insert_witness_argument(
                     context,
@@ -552,8 +543,8 @@ pub fn elaborate_apply(
                     served,
                 )?
             }
-            None => {
-                insert_auto_argument(context, *plicity, &ty, hint, &func_label, term, position)?
+            Fill::Implicit => {
+                insert_implicit_argument(context, &ty, hint, &func_label, term, position)?
             }
         };
         cursor.advance(arg.clone());

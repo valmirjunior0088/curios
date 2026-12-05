@@ -661,22 +661,26 @@ pub fn resolve_witness(
         });
     };
     // Step 2: superclass projections of local binders, breadth-first by depth. The graph is acyclic (checked at registration), so this is finite; two matches at the same minimal depth are ambiguous.
-    let mut frontier: Vec<Term> = Vec::new();
-    for (name, type_) in binders.iter().rev() {
+    let mut frontier: Vec<Node> = Vec::new();
+    for (premise, (name, type_)) in binders.iter().enumerate().rev() {
         let reduced = reduce_with(context, type_)?;
         if as_concept_app(context, &reduced).is_some() {
-            frontier.push(Term::free_var(name));
+            frontier.push(Node {
+                term: Term::free_var(name),
+                type_: type_.clone(),
+                premise,
+            });
         }
     }
 
     while !frontier.is_empty() {
         let mut next = Vec::new();
-        let mut matched: Vec<(Term, Term)> = Vec::new();
+        let mut matched: Vec<Node> = Vec::new();
 
         for node in &frontier {
-            for (projection, field_type) in superclass_projections(context, node)? {
-                match probe_match(context, &field_type, &goal_whnf)? {
-                    Probe::Yes => matched.push((projection.clone(), field_type.clone())),
+            for projection in superclass_projections(context, node)? {
+                match probe_match(context, &projection.type_, &goal_whnf)? {
+                    Probe::Yes => matched.push(projection.clone()),
                     Probe::Undecided => saw_undecided = true,
                     Probe::No => {}
                 }
@@ -687,21 +691,21 @@ pub fn resolve_witness(
         match matched.len() {
             0 => {}
             1 => {
-                let (projection, field_type) = matched.into_iter().next().unwrap();
+                let projection = matched.into_iter().next().unwrap();
                 // Re-run committing: the probe rolled its solutions back.
-                match commit_match(context, &field_type, &goal_whnf)? {
-                    Probe::Yes => return Ok(Resolution::Solved(projection)),
+                match commit_match(context, &projection.type_, &goal_whnf)? {
+                    Probe::Yes => return Ok(Resolution::Solved(projection.term)),
                     _ => unreachable!("a probed match commits deterministically"),
                 }
             }
             // Each match is named by the premise it is reached from, which the reader wrote: the projection spells a binder no program names. The frontier is seeded last binder first, so the second match is named first, as its premise is written.
             _ => {
-                let (one, one_type) = premise(context, &matched[1].0)?;
-                let (another, another_type) = premise(context, &matched[0].0)?;
+                let (one, one_type) = &binders[matched[1].premise];
+                let (another, another_type) = &binders[matched[0].premise];
                 let apart = one != another;
                 return Err(pending(
                     context,
-                    [&goal_whnf, &one_type, &another_type],
+                    [&goal_whnf, one_type, another_type],
                     move |reporting, [goal, one, another]| {
                         Error::ambiguous_witness(
                             resolved_for_display(reporting, &goal),
@@ -794,11 +798,17 @@ fn key_beneath(context: &mut Context, head: &Term) -> Result<Option<HeadKey>, Er
     })
 }
 
-/// The immediate superclass projections of a node whose type reduces to a concept application: `(projection term, projected field type)` per `use`-marked field.
-fn superclass_projections(context: &mut Context, node: &Term) -> Result<Vec<(Term, Term)>, Error> {
-    // The node's type: a local binder's assumption, or the previously computed field type — re-derive it via inference-free means: nodes are either a free var (assumption lookup) or a projection whose type we compute here.
-    let node_type = node_type(context, node)?;
-    let reduced = reduce_with(context, &node_type)?;
+/// A node of step 2's search: a local `use` premise, or a superclass projection reached from one, with its type and the premise it is reached from among the binders the search read. A node is made with all three in hand, so no reader derives one of them again from the term.
+#[derive(Clone)]
+struct Node {
+    term: Term,
+    type_: Term,
+    premise: usize,
+}
+
+/// The immediate superclass projections of `node`, whose type reduces to a concept application: one per `use`-marked field, at the field's type.
+fn superclass_projections(context: &mut Context, node: &Node) -> Result<Vec<Node>, Error> {
+    let reduced = reduce_with(context, &node.type_)?;
     let Subterm::StructType(StructType {
         name,
         universes,
@@ -826,61 +836,16 @@ fn superclass_projections(context: &mut Context, node: &Term) -> Result<Vec<(Ter
         }
         let field_type = telescope
             .clone()
-            .field_type_from(node, &Field::Struct(*name, index))
+            .field_type_from(&node.term, &Field::Struct(*name, index))
             .expect("a field's position is within its telescope");
-        out.push((Term::proj_struct(node.clone(), *name, index), field_type));
+        out.push(Node {
+            term: Term::proj_struct(node.term.clone(), *name, index),
+            type_: field_type,
+            premise: node.premise,
+        });
     }
 
     Ok(out)
-}
-
-/// The local `use` premise a step-2 projection is reached from, the binder at the root of its chain of superclass projections, beside its type.
-fn premise(context: &mut Context, projection: &Term) -> Result<(Term, Term), Error> {
-    let mut root = projection;
-    while let Subterm::Proj(proj) = &**root {
-        root = &proj.head;
-    }
-    Ok((root.clone(), node_type(context, root)?))
-}
-
-/// The type of a step-2 node: an assumption for a variable, or the projected field type for a projection (recursing on its head).
-fn node_type(context: &mut Context, node: &Term) -> Result<Term, Error> {
-    match &**node {
-        Subterm::Var(var) => var
-            .as_free()
-            .and_then(|free| context.assumption(free))
-            .cloned()
-            .ok_or_else(|| context.unbound_variable(node.clone())),
-        Subterm::Instance(Instance { name, universes }) => context
-            .instantiate_declaration_at(name, universes, None)?
-            .ok_or_else(|| context.unbound_variable(node.clone())),
-        Subterm::Proj(proj) => {
-            let head_type = node_type(context, &proj.head)?;
-            let reduced = reduce_with(context, &head_type)?;
-            let Subterm::StructType(StructType {
-                name,
-                universes,
-                params,
-            }) = &*reduced
-            else {
-                return Err(pending(context, [&head_type], |reporting, [head_type]| {
-                    Error::not_a_tuple(resolved_for_display(reporting, &head_type))
-                }));
-            };
-            let struct_decl = context
-                .struct_decl(name)
-                .cloned()
-                .ok_or_else(|| Error::unknown_declaration(*name))?;
-            let arity = struct_decl
-                .universe_context
-                .read_at(&struct_decl.arity, universes)?;
-            Ok(arity
-                .open(&params.iter().collect::<Vec<_>>())
-                .field_type_from(&proj.head, &proj.field)
-                .expect("a step-2 projection is a slot of its head's concept"))
-        }
-        _ => unreachable!("step-2 nodes are variables or their projections"),
-    }
 }
 
 /// `term` read through the metavariables that are solved at its head.
@@ -1021,8 +986,8 @@ fn instantiate(
             while let Some(plicity) = cursor.mark() {
                 let (hint, ty) = cursor.entry().expect("a mark stands at an entry");
                 let position = positions.next(plicity);
-                let arg = match plicity {
-                    Plicity::Implicit => {
+                let arg = match witness_parameter(plicity)? {
+                    Parameter::Implicit => {
                         let proposition =
                             curios_core::Probe::probed(is_prop(context, &ty))?.unwrap_or(false);
                         let provenance = ArgumentSite {
@@ -1043,7 +1008,7 @@ fn instantiate(
                         }
                         hole
                     }
-                    Plicity::Witness => {
+                    Parameter::Premise => {
                         let provenance = WitnessOrigin {
                             func: CalleeId::Witness(witness.name),
                             role: Some(WitnessRole::Premise(position)),
@@ -1052,9 +1017,6 @@ fn instantiate(
                             context.fresh_witness_metavar(ty.clone(), extent, provenance.clone());
                         premises.push((id, ty.clone(), provenance));
                         metavar
-                    }
-                    Plicity::Explicit => {
-                        unreachable!("registration rejects explicit witness parameters")
                     }
                 };
                 cursor.advance(arg.clone());
@@ -1282,8 +1244,8 @@ pub fn answer_witness(
 
 /// What a witness declaration's type says: its telescope with every binder opened, the concept it witnesses with that application's parameters, and the key it registers under — the tuple of rigid heads of those parameters.
 struct WitnessSignature {
-    /// Each binder as plicity, opened free variable and declared type, in written order.
-    pub binders: Vec<(Plicity, Free, Term)>,
+    /// Each binder as what it is to the witness ([`witness_parameter`]), opened free variable and declared type, in written order.
+    pub binders: Vec<(Parameter, Free, Term)>,
     pub concept: Global,
     /// The concept application's parameters, under the opened binders.
     pub params: Vec<Term>,
@@ -1303,6 +1265,22 @@ fn keyed<'a>(context: &Context, concept: &Global, args: &'a [Term]) -> Vec<(usiz
         .collect()
 }
 
+/// What a parameter is to its witness: an `@` one, which unifying the witness's head with a goal solves, or a premise, a `use` one, resolved in its turn once the head is met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Parameter {
+    Implicit,
+    Premise,
+}
+
+/// What a witness's parameter of mark `mark` is. A witness is found by its key and never applied by a program, so a plain parameter has no argument to take and is refused. Read where a witness is registered and where a registered one is instantiated, so neither walk holds what the other decided of a mark.
+fn witness_parameter(mark: Plicity) -> Result<Parameter, Error> {
+    match mark {
+        Plicity::Implicit => Ok(Parameter::Implicit),
+        Plicity::Witness => Ok(Parameter::Premise),
+        Plicity::Explicit => Err(Error::ExplicitWitnessParam),
+    }
+}
+
 /// Read `signature` as a witness declaration's type; see [`WitnessSignature`]. What a key *is* is defined here and nowhere else, which is what lets a second caller holding a witness's signature answer the question without restating the answer — `recovery::withhold`, which poisons the key of a witness its item never got to register.
 ///
 /// `signature` is *elaborated*, and must be: reduction leaves a lowered concept application as the `Apply` it was written as, since a concept's name is rigid and unfolds to no `StructType` — building the node the heads are read off is elaboration's, not reduction's. Every refusal below is one `register_witness` raises, and a caller that only wants the key discards them.
@@ -1313,17 +1291,15 @@ fn read_witness_signature(
     let reduced = reduce_with(context, signature)?;
 
     // Peel the telescope, opening each binder with its own label as a neutral free variable (elaborated binder labels are entropy-fresh, so they cannot collide).
-    let mut binders: Vec<(Plicity, Free, Term)> = Vec::new();
+    let mut binders: Vec<(Parameter, Free, Term)> = Vec::new();
     let terminal = match &*reduced {
         Subterm::FuncType(ft) => {
             let mut cursor = ft.telescope.cursor();
             while let Some(plicity) = cursor.mark() {
                 let (_, ty) = cursor.entry().expect("a mark stands at an entry");
-                if matches!(plicity, Plicity::Explicit) {
-                    return Err(Error::ExplicitWitnessParam);
-                }
+                let parameter = witness_parameter(plicity)?;
                 let binder = cursor.advance_fresh(|hint| context.fresh(hint));
-                binders.push((plicity, binder, ty));
+                binders.push((parameter, binder, ty));
             }
             cursor.body().expect("a cursor past every entry")
         }
@@ -1415,8 +1391,8 @@ pub fn register_witness(
     let binder_names: BTreeSet<&Free> = binders.iter().map(|(_, n, _)| n).collect();
     let (head_size, head_occurrences) =
         measure(&keyed(context, &concept_name, &params), &binder_names);
-    for (plicity, _, type_) in &binders {
-        if !matches!(plicity, Plicity::Witness) {
+    for (parameter, _, type_) in &binders {
+        if !matches!(parameter, Parameter::Premise) {
             continue;
         }
         let premise = reduce_with(context, type_)?;

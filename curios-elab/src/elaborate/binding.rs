@@ -1,13 +1,15 @@
 use {
     super::{
-        Misaligned, align, check_witness_domain, insert_auto_argument, method_type, stands_at,
+        Fill, Misaligned, align, check_witness_domain, insert_implicit_argument,
+        insert_witness_argument, method_type, stands_at,
     },
     crate::{
         BinderSite, Binding, Context, DomainScope, EmbeddingSite, ErasedSite, Error, Expectation,
-        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, Turns, check,
-        check_is_sort, convert, elaborate, expect, expect_as, is_proof_in, metavar_origins,
-        metavar_spines, mismatch, read_by_value, reduce_with, resolve_witness_goal,
-        resolve_witness_goal_or, stuck_on_metavar, written_monad, zonk_solved_term_metas,
+        Mode, Occurrence, Opened, ParkedWork, Provenance, Restriction, SlotPositions, Turns,
+        callee, check, check_is_sort, convert, elaborate, expect, expect_as, is_proof_in,
+        metavar_origins, metavar_spines, mismatch, read_by_value, reduce_with,
+        resolve_witness_goal, resolve_witness_goal_or, stuck_on_metavar, written_monad,
+        zonk_solved_term_metas,
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
     curios_core::{
@@ -591,15 +593,38 @@ impl InfixMethod {
 
         while let Some((_, domain)) = cursor.entry() {
             let plicity = cursor.mark().expect("a mark stands at an entry");
-            let filled = insert_auto_argument(
-                context,
-                plicity,
-                &domain,
-                None,
-                &CalleeId::Operator(op),
-                origin,
-                positions.next(plicity),
-            )?;
+            let position = positions.next(plicity);
+            let filled = match plicity {
+                Plicity::Implicit => insert_implicit_argument(
+                    context,
+                    &domain,
+                    None,
+                    &CalleeId::Operator(op),
+                    origin,
+                    position,
+                )?,
+                Plicity::Witness => insert_witness_argument(
+                    context,
+                    &domain,
+                    &CalleeId::Operator(op),
+                    origin,
+                    position,
+                    true,
+                    None,
+                )?,
+                // An operator writes its two operands and nothing more, so a plain parameter past them has no argument: the method is called with too few, as a call written out would be.
+                Plicity::Explicit => {
+                    let plain = self
+                        .signature
+                        .marks()
+                        .into_iter()
+                        .filter(|mark| *mark == Plicity::Explicit)
+                        .count();
+                    return Err(Error::wrong_number_of_arguments(plain, 2)
+                        .of_callee(callee(context, &CalleeId::Operator(op)))
+                        .at_opt(origin.extent()));
+                }
+            };
             cursor.advance(filled.clone());
             arguments.push((plicity, filled));
         }
@@ -1400,7 +1425,7 @@ pub fn elaborate_func_check(
             let (_, e_domain) = expecting.entry().expect("a mark stands at an entry");
             let name = match fill {
                 // A binder was written for this slot. Unify the *rebuilt* written annotation against the expected domain (`expect` reduces both sides; an omitted annotation is a hole `check` births and `expect` solves to the expected domain).
-                Some(_) => {
+                Fill::Written(_) => {
                     let (_, w_domain) = written
                         .entry()
                         .expect("the alignment matched a written binder to this slot");
@@ -1412,7 +1437,7 @@ pub fn elaborate_func_check(
                     name
                 }
                 // A hidden slot no binder was written for: a real fresh bound variable, checked at the expected domain.
-                None => context.fresh(None),
+                Fill::Implicit | Fill::Witness => context.fresh(None),
             };
             // Under the *expected* slot's mark, so a `use` slot joins the witness scope and resolution in later domains and the body finds it there.
             context.enter(&name, &e_domain, *slot);

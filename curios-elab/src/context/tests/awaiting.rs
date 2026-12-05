@@ -3,9 +3,10 @@
 use {
     crate::context::test_support::park_bound,
     crate::*,
-    curios_analysis::{By, test_support::*},
+    curios_analysis::test_support::*,
     curios_core::{
-        CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, Term, WitnessOrigin, WitnessRole,
+        CalleeId, Free, Intrinsic, Mention, MetavarId, Nat, NumLit, Term, WitnessOrigin,
+        WitnessRole,
     },
     std::collections::BTreeSet,
 };
@@ -205,58 +206,35 @@ fn a_problem_waits_on_what_its_metavariables_were_solved_to() {
     assert_eq!(context.wake_parked().len(), 1);
 }
 
-// A parked problem states the choice a completing term may take for it, and the choices are taken in the order they are declared: a dictionary decides what a type beside it reduces to, a shape commits less than a default, a default less than a lambda's check at the type it states, and what holding spines would solve is an answer among several, taken after them.
+// A parked check's term states what waits in it for a choice, with the literal the choice works on: a tuple literal with a field, a numeral or a lambda. An empty tuple and a realized number wait for none.
 #[test]
-fn a_parked_problem_states_the_choice_its_term_may_take() {
-    let parked = |term: Term| ParkedWork::Checking {
-        term,
-        expected: Expectation::own(Term::hole(0)),
-        placeholder: MetavarId(1),
-    };
-    let goal = ParkedWork::Witness {
-        slot: MetavarId(2),
-        goal: Term::type_ground(),
-        provenance: premise(),
-    };
+fn a_parked_check_states_what_waits_for_its_choice() {
     let number = Term::intrinsic(Intrinsic::Nat(Nat::new(0usize)));
     let binder = Free::local(0, None);
     let lambda = Term::func([(binder, Term::type_ground())], Term::free_var(&binder));
+    let shape = Term::tuple(vec![number.clone()]);
+    let numeral = Term::num_lit_char('a');
 
-    assert_eq!(
-        parked(Term::tuple(vec![number.clone()])).choice(),
-        Some(Choice::Shape)
-    );
-    assert_eq!(
-        parked(Term::num_lit_char('a')).choice(),
-        Some(Choice::Numeral)
-    );
-    assert_eq!(parked(lambda).choice(), Some(Choice::Lambda));
-    assert_eq!(goal.choice(), Some(Choice::Witness));
-    let pair = ParkedWork::Conversion {
-        problem: Problem {
-            by: By::sort(),
-            this: Term::hole(0),
-            that: Term::hole(1),
-            binders: Binders::default(),
-            pairs: Pairs::default(),
-            relation: Relation::Equal,
-        },
-        site: None,
-    };
-    assert_eq!(pair.choice(), Some(Choice::Spines));
-    assert_eq!(
-        parked(Term::tuple(Vec::<Term>::new())).choice(),
-        None,
+    assert!(matches!(
+        Waiting::of(&shape),
+        Some(Waiting::Shape(tuple)) if tuple.fields == [number.clone()]
+    ));
+    assert!(matches!(
+        Waiting::of(&numeral),
+        Some(Waiting::Numeral(NumLit::Character('a')))
+    ));
+    assert!(matches!(
+        Waiting::of(&lambda),
+        Some(Waiting::Lambda(func)) if func.telescope.len() == 1
+    ));
+    assert!(
+        Waiting::of(&Term::tuple(Vec::<Term>::new())).is_none(),
         "an empty tuple is its own type's"
     );
-    assert_eq!(
-        parked(number).choice(),
-        None,
+    assert!(
+        Waiting::of(&number).is_none(),
         "a realized number is no literal"
     );
-    assert!(Choice::Witness < Choice::Shape);
-    assert!(Choice::Shape < Choice::Numeral && Choice::Numeral < Choice::Lambda);
-    assert!(Choice::Lambda < Choice::Spines);
 }
 
 // A goal watches its slot as well as what its key mentions: over a closed key it is awaited as its slot is, by the term being read where one is and by the item where none is, and the solution that names a dictionary for the slot wakes it.

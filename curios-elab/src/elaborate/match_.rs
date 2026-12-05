@@ -3,7 +3,7 @@
 //! An eliminator *resolves* its scrutinee and its result, *enters* a case, which is the frame an arm is typed in and the type it is typed at, and *rebuilds* the match from its arms ([`NominalSplit`], [`BoolSplit`], [`SwitchSplit`], [`NatSplit`], [`SequenceSplit`]). What an arm's body is comes from whoever asked: a match written one level deep hands its lowered arm to be checked ([`elaborate_match`]), and the matrix compiler hands the rows of the case over the columns left (`matrix`). So what an arm assumes is stated once and read by both.
 
 use {
-    super::{Expectation, Misaligned, Mode, align, elaborate, stands_at},
+    super::{Expectation, Fill, Misaligned, Mode, align, elaborate, stands_at},
     crate::{
         BinderSite, Context, Error, check_as, check_is_sort, dead_guard, decided_sort_of, expect,
         hold_prop, is_prop, pending, probe_open_sort, quality_of, reduce_with, refine_head,
@@ -1351,30 +1351,34 @@ pub fn payload_fills(
             .filter(|mark| **mark == Plicity::Explicit)
             .count()
     };
-    align(&payload_plicities, written).map_err(|misaligned| match misaligned {
-        // Plain payloads against plain binders: a hidden payload is bound rather than written, so a total would name a count the arm may not write.
-        Misaligned::Missing | Misaligned::Extra { .. } => {
-            Error::ctor_arity_mismatch(tag.clone(), plain(&payload_plicities), plain(written))
-        }
-        Misaligned::Mark { member, slot } => Error::hidden_member_out_of_order(
-            written[member],
-            payload_plicities[slot],
-            payload.hints()[slot],
-        ),
-        // A marked binder with no hidden payload left in its run: at the plain payload the plain binders before it have reached, which no mark binds, or past the last.
-        Misaligned::Surplus { member } => match stands_at(&payload_plicities, written, member) {
-            Some(slot) => Error::BinderPlicityMismatch {
-                site: BinderSite::Payload {
-                    constructor: tag.to_string(),
-                },
-                position: slot + 1,
-                binder: None,
-                expected: payload_plicities[slot],
-                written: written[member],
-            },
-            None => Error::hidden_member_without_slot(written[member]),
-        },
-    })
+    align(&payload_plicities, written)
+        .map_err(|misaligned| match misaligned {
+            // Plain payloads against plain binders: a hidden payload is bound rather than written, so a total would name a count the arm may not write.
+            Misaligned::Missing | Misaligned::Extra { .. } => {
+                Error::ctor_arity_mismatch(tag.clone(), plain(&payload_plicities), plain(written))
+            }
+            Misaligned::Mark { member, slot } => Error::hidden_member_out_of_order(
+                written[member],
+                payload_plicities[slot],
+                payload.hints()[slot],
+            ),
+            // A marked binder with no hidden payload left in its run: at the plain payload the plain binders before it have reached, which no mark binds, or past the last.
+            Misaligned::Surplus { member } => {
+                match stands_at(&payload_plicities, written, member) {
+                    Some(slot) => Error::BinderPlicityMismatch {
+                        site: BinderSite::Payload {
+                            constructor: tag.to_string(),
+                        },
+                        position: slot + 1,
+                        binder: None,
+                        expected: payload_plicities[slot],
+                        written: written[member],
+                    },
+                    None => Error::hidden_member_without_slot(written[member]),
+                }
+            }
+        })
+        .map(|fills| fills.into_iter().map(Fill::member).collect())
 }
 
 /// A nominal match written one level deep: each arm is its lowered body under the binders it writes, checked.

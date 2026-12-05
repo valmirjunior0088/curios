@@ -1,6 +1,7 @@
 use {
     super::{
-        Misaligned, SlotPositions, align, check_args_against, insert_auto_argument, is_placeholder,
+        Fill, Misaligned, Misplaced, SlotPositions, align, align_run, check_args_against,
+        insert_implicit_argument, is_placeholder,
     },
     crate::{
         Context, Error, Expectation, FieldReading, Mode, Occurrence, RecordKeyword,
@@ -144,7 +145,7 @@ pub fn elaborate_struct_type(
 pub enum FieldSource<'a> {
     /// A written term, beside the slot of the structure it fills, where it fills one: a record literal's field does, a tuple's component is of the tuple type's own making.
     Written(&'a Term, Option<ArgumentSite>),
-    /// An unfilled `@` position, filled as a call's omitted `@` argument is ([`insert_auto_argument`]): by unification, by reduction to truth, or from the facts in scope, and reported as that argument is where nothing fills it. `label` is the field's, empty where it has none.
+    /// An unfilled `@` position, filled as a call's omitted `@` argument is ([`insert_implicit_argument`]): by unification, by reduction to truth, or from the facts in scope, and reported as that argument is where nothing fills it. `label` is the field's, empty where it has none.
     Infer {
         func: CalleeId,
         label: String,
@@ -194,9 +195,8 @@ pub fn check_dependent_fields(
             func,
             label,
             position,
-        } => insert_auto_argument(
+        } => insert_implicit_argument(
             context,
-            Plicity::Implicit,
             &ty,
             (!label.is_empty()).then_some(label.as_str()),
             func,
@@ -284,19 +284,21 @@ fn elaborate_struct_entries(
         ));
     }
 
-    // A `..base` spread takes its own path: the base is let-bound in a fresh frame and every unwritten position copies from it. At most one spread, and it must be the first entry.
-    match entries
-        .iter()
-        .filter(|e| matches!(e, StructEntry::Spread))
-        .count()
-    {
-        0 => {}
-        1 if matches!(entries[0], StructEntry::Spread) => {
-            return elaborate_struct_spread(context, &struct_decl, &universes, s, term, mode);
+    // A `..base` spread takes its own path: the base is let-bound in a fresh frame and every unwritten position copies from it.
+    let members = match Literal::of(name, entries)? {
+        Literal::Whole(members) => members,
+        Literal::Spread(overrides) => {
+            return elaborate_struct_spread(
+                context,
+                &struct_decl,
+                &universes,
+                s,
+                &overrides,
+                term,
+                mode,
+            );
         }
-        1 => return Err(Error::spread_not_first(*name)),
-        _ => return Err(Error::multiple_spreads(*name)),
-    }
+    };
 
     let resolved = resolve_struct_params(context, name, &struct_decl, params, term)?;
     seed_struct_expectation(context, name, &universes, &resolved, term, mode)?;
@@ -331,15 +333,10 @@ fn elaborate_struct_entries(
                 Vec::new(),
             ));
         }
-        false => entries
+        false => members
             .iter()
             .zip(fields)
-            .map(|(entry, field)| match entry {
-                StructEntry::Field(label) => (Plicity::Explicit, label.as_deref(), field),
-                StructEntry::Implicit(label) => (Plicity::Implicit, label.as_deref(), field),
-                StructEntry::Use => (Plicity::Witness, None, field),
-                StructEntry::Spread => unreachable!("a spread literal takes the spread path"),
-            })
+            .map(|(member, field)| (member.mark(), member.label(), field))
             .collect(),
     };
     if written.iter().any(|(mark, ..)| *mark == Plicity::Witness) && context.concept(name).is_none()
@@ -364,15 +361,14 @@ fn elaborate_struct_entries(
         .enumerate()
         .map(|(position, (fill, slot))| {
             // A hidden field written `@_` or `use _` holds its place and says nothing, so it is filled as one left out is.
-            let field = fill
-                .map(|member| written[member].2)
-                .filter(|field| *slot == Plicity::Explicit || !is_placeholder(context, field));
-            match field {
-                Some(field) => FieldSource::Written(
-                    field,
+            let fill =
+                fill.unless_placeholder(*slot, |member| is_placeholder(context, written[member].2));
+            match fill {
+                Fill::Written(member) => FieldSource::Written(
+                    written[member].2,
                     Some(field_site(*name, labels[position], &slots, position)),
                 ),
-                None if *slot == Plicity::Implicit => FieldSource::Infer {
+                Fill::Implicit => FieldSource::Infer {
                     func: CalleeId::Structure(*name),
                     label: labels[position].to_string(),
                     position: slots[..position]
@@ -381,7 +377,7 @@ fn elaborate_struct_entries(
                         .count(),
                 },
                 // A `use` position is an anonymous superclass field, so the provenance names the concept it *edges to* rather than reaching for a label, which it does not have; the report spells it where its reader stands.
-                None => FieldSource::Resolve {
+                Fill::Witness => FieldSource::Resolve {
                     func: CalleeId::Function(Mention::Declaration(*name)),
                     edge: use_positions
                         .iter()
@@ -401,16 +397,80 @@ fn elaborate_struct_entries(
     ))
 }
 
+/// An entry of a struct literal that is no spread, under the label it was written with: a plain field, an `@` field, or a `use` entry, which writes none.
+#[derive(Clone, Copy)]
+enum Member<'a> {
+    Field(Option<&'a str>),
+    Implicit(Option<&'a str>),
+    Use,
+}
+
+impl<'a> Member<'a> {
+    /// The mark the member is written under.
+    fn mark(self) -> Plicity {
+        match self {
+            Member::Field(_) => Plicity::Explicit,
+            Member::Implicit(_) => Plicity::Implicit,
+            Member::Use => Plicity::Witness,
+        }
+    }
+
+    /// The label the member was written with.
+    fn label(self) -> Option<&'a str> {
+        match self {
+            Member::Field(label) | Member::Implicit(label) => label,
+            Member::Use => None,
+        }
+    }
+}
+
+/// What a struct literal's entries write, its spread told from its members once: a member an entry, or a spread ahead of the members written over it. A spread stands first and alone, so each path reads members and meets no spread among them.
+enum Literal<'a> {
+    Whole(Vec<Member<'a>>),
+    Spread(Vec<Member<'a>>),
+}
+
+impl<'a> Literal<'a> {
+    /// The literal `entries` write, of the structure `name`: refused where a spread is not the first entry, or is one of several.
+    fn of(name: &Global, entries: &'a [StructEntry]) -> Result<Self, Error> {
+        let members = |entries: &'a [StructEntry]| {
+            entries
+                .iter()
+                .map(|entry| match entry {
+                    StructEntry::Field(label) => Some(Member::Field(label.as_deref())),
+                    StructEntry::Implicit(label) => Some(Member::Implicit(label.as_deref())),
+                    StructEntry::Use => Some(Member::Use),
+                    StructEntry::Spread => None,
+                })
+                .collect::<Option<Vec<_>>>()
+        };
+        let spreads = entries
+            .iter()
+            .filter(|entry| matches!(entry, StructEntry::Spread))
+            .count();
+
+        match (entries.split_first(), spreads) {
+            (Some((StructEntry::Spread, overrides)), _) => members(overrides)
+                .map(Literal::Spread)
+                .ok_or_else(|| Error::multiple_spreads(*name)),
+            (_, 0 | 1) => members(entries)
+                .map(Literal::Whole)
+                .ok_or_else(|| Error::spread_not_first(*name)),
+            _ => Err(Error::multiple_spreads(*name)),
+        }
+    }
+}
+
 /// One member written where a structure's or a concept's fields are met: its mark, the label it is written with, and where it was written.
 pub type WrittenMember<'w> = (Plicity, Option<&'w str>, Option<Extent>);
 
-/// Which of the `written` members fills each of the fields `fields` holds, the fields of `name`, `None` for a hidden field left out: what a literal's entries and a structure pattern's fields are both read by. The plain members are the plain fields in order, counted against them and held to their labels by position, and a plain member labelled as a hidden field is that field unmarked. The hidden ones meet the hidden fields of their run as a call's hidden arguments meet its parameters ([`align()`]), each held to the label it is written with: it says which field the author meant and selects nothing. In a dependent telescope the written order is the check order, so no member is reordered.
+/// How each of the fields `fields` holds is filled, the fields of `name`, by one of the `written` members or, a hidden one, left out: what a literal's entries and a structure pattern's fields are both read by. Every member meets its field by one walk, as a call's arguments meet its parameters ([`align()`]), and the walk's first refusal in the order written is the one reported: the plain members are the plain fields in order, a wrong count of them reported with the labels it can name, and the hidden ones meet the hidden fields of their run. A plain member is held to its field's label by position, a plain member labelled as a hidden field is that field unmarked, and a hidden one is held to the label it is written with: it says which field the author meant and selects nothing. In a dependent telescope the written order is the check order, so no member is reordered.
 pub fn aligned_fields(
     name: &Global,
     keyword: RecordKeyword,
     fields: &Telescope<()>,
     written: &[WrittenMember],
-) -> Result<Vec<Option<usize>>, Error> {
+) -> Result<Vec<Fill>, Error> {
     let slots = fields.marks();
     let labels = fields.labels();
     let plain = written
@@ -455,7 +515,8 @@ pub fn aligned_fields(
         reached = Some(slot);
     }
 
-    if plain.len() != plain_labels.len() {
+    // What a wrong count of plain members reports, made where the alignment answers a plain field with no member or a plain member with no field.
+    let miscounted = || {
         // Where every written member carries its label, the labels say which fields are absent and which are no field of the struct; a positional one says only how many it wrote, so what it lacks is the declared tail.
         let named = |labels: Vec<&str>| {
             labels
@@ -498,7 +559,7 @@ pub fn aligned_fields(
             false => Vec::new(),
         };
 
-        return Err(Error::wrong_number_of_fields(
+        Error::wrong_number_of_fields(
             *name,
             keyword,
             plain_labels.len(),
@@ -506,9 +567,23 @@ pub fn aligned_fields(
             missing,
             surplus,
             hidden,
-        ));
-    }
+        )
+    };
 
+    // One member per declared position, by the alignment walk, whose first refusal in the order written is the one reported: a plain field with no member or a plain member with no field, as the count with the labels it can name; a hidden member of the other mark than the field it meets; or one with no hidden field left in its run — written after the plain field the run precedes, or past the last of it.
+    let marks = written.iter().map(|(mark, ..)| *mark).collect::<Vec<_>>();
+    let fills = align(&slots, &marks).map_err(|misaligned| match misaligned {
+        Misaligned::Surplus { member } => {
+            Error::hidden_member_without_slot(marks[member]).at_opt(written[member].2)
+        }
+        Misaligned::Mark { member, slot } => {
+            Error::hidden_member_out_of_order(marks[member], slots[slot], fields.hints()[slot])
+                .at_opt(written[member].2)
+        }
+        Misaligned::Missing | Misaligned::Extra { .. } => miscounted(),
+    })?;
+
+    // A plain member's label is held to the field it fills, once the walk has placed every one.
     for (position, written) in plain.iter().enumerate() {
         let Some(written) = written else { continue };
         let declared = plain_labels.get(position).copied().unwrap_or_default();
@@ -526,23 +601,8 @@ pub fn aligned_fields(
         }
     }
 
-    // One member per declared position, by the alignment walk. The plain members were counted against the telescope above, with the labels that report can name, so the refusals left are a hidden member's: one of the other mark than the field it meets, or one with no hidden field left in its run — written after the plain field the run precedes, or past the last of it.
-    let marks = written.iter().map(|(mark, ..)| *mark).collect::<Vec<_>>();
-    let fills = align(&slots, &marks).map_err(|misaligned| match misaligned {
-        Misaligned::Surplus { member } => {
-            Error::hidden_member_without_slot(marks[member]).at_opt(written[member].2)
-        }
-        Misaligned::Mark { member, slot } => {
-            Error::hidden_member_out_of_order(marks[member], slots[slot], fields.hints()[slot])
-                .at_opt(written[member].2)
-        }
-        Misaligned::Missing | Misaligned::Extra { .. } => {
-            unreachable!("the plain members are counted before the members are aligned")
-        }
-    })?;
-
     for (position, fill) in fills.iter().enumerate() {
-        let Some((mark, Some(label), at)) = fill.map(|member| written[member]) else {
+        let Some((mark, Some(label), at)) = fill.member().map(|member| written[member]) else {
             continue;
         };
         if mark != Plicity::Explicit && labels[position] != label {
@@ -792,11 +852,12 @@ pub fn seed_struct_expectation(
 /// The `..base` spread path of a struct literal: the base is elaborated once and let-bound in a fresh frame, written overrides claim their declared positions by label — an order-preserving subsequence of the field telescope, so written order stays check order — a hidden entry claims the next hidden field after the entries before it, and every remaining plain field and superclass edge copies from the base by positional projection (a superclass field is *copied*, not re-resolved, and `use _` says so in writing). An `@` field left out is never copied: what it states is stated of the fields the new value has, so it is inferred anew as it is in any literal, and the author who means the base's writes `@label = base.label`.
 ///
 /// The parameters are minted *inside* the frame: an omitted parameter's metavariable may need to solve to a projection of the bound base (e.g. `?A := b.A`), which is only in scope there. The result type is reduced before the frame closes — the `elaborate_let` discipline — so occurrences of the binder unfold to the base before escaping the rebuilt `let b = base; Name { … }`, which downstream stages see as existing nodes.
-pub fn elaborate_struct_spread(
+fn elaborate_struct_spread(
     context: &mut Context,
     struct_decl: &StructDecl,
     universes: &Universes,
     s: &Struct,
+    members: &[Member],
     term: &Term,
     mode: &Mode,
 ) -> Result<(Term, Term), Error> {
@@ -804,7 +865,6 @@ pub fn elaborate_struct_spread(
         name,
         params,
         fields,
-        entries,
         ..
     } = s;
 
@@ -831,9 +891,7 @@ pub fn elaborate_struct_spread(
         // The hidden slots are the telescope's `@` and `use` fields; what an edge reaches is unused here, because a spread *copies* a superclass field from the base rather than re-resolving it.
         let slots = field_telescope.marks();
 
-        if entries[1..]
-            .iter()
-            .any(|entry| matches!(entry, StructEntry::Use))
+        if members.iter().any(|member| matches!(member, Member::Use))
             && context.concept(name).is_none()
         {
             return Err(Error::use_entry_outside_concept(*name));
@@ -851,16 +909,54 @@ pub fn elaborate_struct_spread(
         };
 
         // The entries after the spread, in written order. A labeled override names its field, and the overrides are an order-preserving subsequence of the fields: positional values would be ambiguous across the spread's gaps, so every plain override is labeled.
-        let mut claimed: Vec<usize> = Vec::new();
-        for entry in &entries[1..] {
-            match entry {
-                StructEntry::Field(Some(written)) => {
-                    let named = |position: &usize| {
-                        !is_hidden(*position) && labels[*position] == written.as_str()
-                    };
-                    let from = claimed.last().map_or(0, |last| last + 1);
+        //
+        // The hidden entries meet the hidden fields as hidden members meet their slots anywhere, a run at a time ([`align_run`]): those written before an override meet the hidden fields between the override before it and its own, and those after the last meet the rest, a plain field left to the base standing in no run's way. One walk in the order written places both, so the first entry that is wrong is the one refused.
+        let place_run = |span: std::ops::Range<usize>,
+                         run: &[(usize, Plicity)],
+                         placed: &mut Vec<(usize, usize)>| {
+            let positions = span
+                .filter(|position| is_hidden(*position))
+                .collect::<Vec<_>>();
+            let run_slots = positions
+                .iter()
+                .map(|position| slots[*position])
+                .collect::<Vec<_>>();
+            let written = run.iter().map(|(_, mark)| *mark).collect::<Vec<_>>();
+            let fills = align_run(&run_slots, &written).map_err(|misplaced| match misplaced {
+                Misplaced::Surplus { member } => Error::hidden_member_without_slot(written[member])
+                    .at_opt(fields[1 + run[member].0].extent()),
+                Misplaced::Mark { member, slot } => Error::hidden_member_out_of_order(
+                    written[member],
+                    run_slots[slot],
+                    field_telescope.hints()[positions[slot]],
+                )
+                .at_opt(fields[1 + run[member].0].extent()),
+            })?;
+            placed.extend(
+                positions
+                    .iter()
+                    .zip(fills)
+                    .filter_map(|(position, fill)| fill.map(|member| (*position, run[member].0))),
+            );
+
+            Ok::<_, Error>(())
+        };
+        // Each field an entry fills, beside the entry, in the fields' order; the first field the next override may name; and the hidden entries written since the last override.
+        let mut placed: Vec<(usize, usize)> = Vec::new();
+        let mut from = 0;
+        let mut run: Vec<(usize, Plicity)> = Vec::new();
+        for (member, written) in members.iter().enumerate() {
+            match *written {
+                Member::Field(Some(written)) => {
+                    let named =
+                        |position: &usize| !is_hidden(*position) && labels[*position] == written;
                     match (from..labels.len()).find(named) {
-                        Some(position) => claimed.push(position),
+                        Some(position) => {
+                            place_run(from..position, &run, &mut placed)?;
+                            run.clear();
+                            placed.push((position, member));
+                            from = position + 1;
+                        }
                         // Found only among the fields already passed: repeated, or out of order.
                         None if (0..from).any(|position| named(&position)) => {
                             return Err(Error::spread_override_out_of_order(
@@ -884,52 +980,20 @@ pub fn elaborate_struct_spread(
                         }
                     }
                 }
-                StructEntry::Field(None) => {
+                Member::Field(None) => {
                     return Err(Error::unlabeled_spread_override(*name));
                 }
-                StructEntry::Use | StructEntry::Implicit(_) => {}
-                StructEntry::Spread => unreachable!("spread multiplicity was validated"),
+                Member::Implicit(_) | Member::Use => run.push((member, written.mark())),
             }
         }
-
-        // The fields the overrides name are the plain members written, and the hidden entries meet the hidden fields as hidden members meet their slots anywhere ([`align`]): between two overrides they are written from the first. So the slots an entry may claim are every hidden field and each plain field an override names, and a field the spread copies is no slot at all.
-        let claimable = (0..labels.len())
-            .filter(|position| is_hidden(*position) || claimed.contains(position))
-            .collect::<Vec<_>>();
-        let claimable_marks = claimable
-            .iter()
-            .map(|position| slots[*position])
-            .collect::<Vec<_>>();
-        let marks = entries[1..]
-            .iter()
-            .map(|entry| match entry {
-                StructEntry::Use => Plicity::Witness,
-                StructEntry::Implicit(_) => Plicity::Implicit,
-                StructEntry::Field(_) | StructEntry::Spread => Plicity::Explicit,
-            })
-            .collect::<Vec<_>>();
-        let fills = align(&claimable_marks, &marks).map_err(|misaligned| match misaligned {
-            Misaligned::Surplus { member } => {
-                Error::hidden_member_without_slot(marks[member]).at_opt(fields[1 + member].extent())
-            }
-            Misaligned::Mark { member, slot } => Error::hidden_member_out_of_order(
-                marks[member],
-                claimable_marks[slot],
-                field_telescope.hints()[claimable[slot]],
-            )
-            .at_opt(fields[1 + member].extent()),
-            Misaligned::Missing | Misaligned::Extra { .. } => {
-                unreachable!("the plain slots are the overrides written")
-            }
-        })?;
+        place_run(from..labels.len(), &run, &mut placed)?;
 
         let mut overrides: Vec<Option<&Term>> = vec![None; field_telescope.len()];
-        for (position, fill) in claimable.iter().zip(fills) {
-            let Some(member) = fill else { continue };
+        for (position, member) in placed {
             let field = &fields[1 + member];
             // A hidden entry's written name is held to the field it fills, as in a literal with no spread.
-            if let StructEntry::Implicit(Some(written)) = &entries[1 + member]
-                && labels[*position] != written.as_str()
+            if let Member::Implicit(Some(written)) = members[member]
+                && labels[position] != written
             {
                 return Err(Error::unknown_struct_field(
                     *name,
@@ -940,8 +1004,8 @@ pub fn elaborate_struct_spread(
                 .at_opt(field.extent()));
             }
             // A hidden field written `@_` or `use _` is claimed and left as the spread leaves it.
-            if slots[*position] == Plicity::Explicit || !is_placeholder(context, field) {
-                overrides[*position] = Some(field);
+            if slots[position] == Plicity::Explicit || !is_placeholder(context, field) {
+                overrides[position] = Some(field);
             }
         }
 
