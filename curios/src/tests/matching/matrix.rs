@@ -213,3 +213,17 @@ fn a_default_reached_from_a_nested_dispatch_is_typed_after_the_arms_in_inference
 
     assert_eq!(run(source), b"-7");
 }
+
+// Two columns that are one term are two columns all the same: a row that writes a binder at the first states no case of the dispatch there, so a case it writes at the second is entered by a split of its own.
+#[test]
+fn a_row_enters_its_own_case_at_a_column_that_is_the_same_term_as_the_one_dispatched() {
+    let source = r#"
+        use /std/{Nat}
+        let f(x : Nat) -> Nat =>
+            match (x, x) | (5, 0) => 1 | (n, m + 1) => n + m | (_, _) => 3 end;
+        /std/print(Nat/to_str(f(0) + 10 * f(4) + 100 * f(5)))
+        "#;
+
+    // f(0) → 3; f(4) → 4 + 3; f(5) → 5 + 4, its second `5` no `0`.
+    assert_eq!(run(source), b"973");
+}

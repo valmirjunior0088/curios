@@ -451,18 +451,10 @@ pub fn realize(num_lit: &NumLit, carrier: &Subterm) -> Result<Option<Intrinsic>,
                 };
                 Intrinsic::Byte(value)
             }
-            Subterm::Intrinsic(Intrinsic::BoolType) if !numeral.is_negative() => {
-                let magnitude = numeral.magnitude();
-                match u8::try_from(&magnitude).ok() {
-                    Some(0) => Intrinsic::Bool(false),
-                    Some(1) => Intrinsic::Bool(true),
-                    _ => {
-                        return Err(Error::BoolLiteralOutOfRange {
-                            value: magnitude.to_string(),
-                        });
-                    }
-                }
-            }
+            Subterm::Intrinsic(Intrinsic::BoolType) => match realize_truth(num_lit)? {
+                Some(value) => Intrinsic::Bool(value),
+                None => return Ok(None),
+            },
             Subterm::Intrinsic(Intrinsic::IntType) => Intrinsic::Int(match numeral {
                 Numeral::Natural(natural) => Integer::from(natural.clone()),
                 Numeral::Integer(integer) => integer.clone(),
@@ -501,6 +493,25 @@ pub fn realize(num_lit: &NumLit, carrier: &Subterm) -> Result<Option<Intrinsic>,
             }
         }
     }))
+}
+
+/// The truth value a literal realizes as at a `Bool`: `0` and `1` its `false` and `true`, since a bit is a `Bool` in this language; `None` for a negative numeral and a character, which a `Bool` takes none of; and a refusal past `1`. What a literal term realizes as where a `Bool` is expected ([`realize`]) and what a literal pattern at a `Bool`'s column is a case of.
+pub fn realize_truth(num_lit: &NumLit) -> Result<Option<bool>, Error> {
+    let NumLit::Number(numeral) = num_lit else {
+        return Ok(None);
+    };
+    if numeral.is_negative() {
+        return Ok(None);
+    }
+    let magnitude = numeral.magnitude();
+
+    match u8::try_from(&magnitude).ok() {
+        Some(0) => Ok(Some(false)),
+        Some(1) => Ok(Some(true)),
+        _ => Err(Error::BoolLiteralOutOfRange {
+            value: magnitude.to_string(),
+        }),
+    }
 }
 
 /// The certified `/std/Char` value a character literal denotes: the code point beside the one inhabitant of `True`. `Char`'s `Valid` is decided and a Rust `char` is already a Unicode scalar, so `qed` checks against `Valid(code)` by reduction — the compiler decides nothing about the code point.

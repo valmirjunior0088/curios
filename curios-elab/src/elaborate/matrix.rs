@@ -18,18 +18,18 @@ use {
     super::{
         BoolSplit, Expectation, Mode, NatSplit, NominalSplit, Scrutinee, SecondName, Sequence,
         SequenceSplit, SwitchSplit, absurd, elaborate, payload_fills, read_fields, realize,
-        record_keyword, reference,
+        realize_truth, record_keyword, reference,
     },
     crate::{
         BoundAt, Context, Entailed, Error, HeldFrames, ParkedWork, PatternShape, Resolved,
         Unreached, WrittenLiteral, check, entail, expect_as, pending, reduce_with,
-        resolved_for_display, stuck_on_metavar,
+        resolved_for_display, stuck_on_metavar, zonk_solved_term_metas,
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Arm, Atom, Elements, Ending, Free, Global, Guard, InductArm, Intrinsic, IntrinsicHead,
-        Keyed, Keys, Label, Matrix, Mention, Nat, NumLit, Numeral, Pattern, Row, Slot, StructType,
-        Subterm, Telescope, Term, Tuple, TupleType, WrittenPlace,
+        Arm, Atom, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
+        IntrinsicHead, Keyed, Keys, Label, Matrix, Mention, Nat, NumLit, Numeral, Pattern, Row,
+        Slot, StructType, Subterm, Telescope, Term, Tuple, TupleType, WrittenAt, WrittenPlace,
     },
     curios_num::{Integer, Natural},
     curios_surface::written_pattern,
@@ -64,7 +64,6 @@ pub fn elaborate_matrix(
         mode: mode.clone(),
         held: context.hold_frames(),
         fallthrough: None,
-        outermost: None,
         strays: vec![false; rows],
         walks: vec![None; rows],
         taken: vec![false; rows],
@@ -81,115 +80,309 @@ pub fn elaborate_matrix(
 /// What a row writes at one column beside the place of the first binder it writes there among its row's, or nothing where the compiler put the column under a pattern another row wrote, which the row reads as a binder that binds nothing.
 type Cell<'m> = Option<(Shape<'m>, usize)>;
 
-/// What a row writes at a column: a pattern, what is left of a run once a split has read elements off its front, which is a run of its own, or what is left of a successor's step once splits have peeled successors off its value, which is a successor of its own.
+/// A row a split or a flattening reads, beside what it writes at the column read, as that reader takes it, and the place of the first binder it writes there; or nothing, where it writes a name, `_` or nothing there.
+type Typed<'m, T> = (Option<(T, usize)>, Line<'m>);
+
+/// What a row writes at a column, read once ([`Shape::of`]): a name, `_`, or what takes the column apart. Every reader of a cell matches this answer, and none asks a pattern again what it is.
 #[derive(Clone, Copy)]
 enum Shape<'m> {
-    Pattern(&'m Pattern),
-    /// The elements of a run after the ones read, and how it ends, over the sequence it is a run of.
+    Binder,
+    Wildcard(WrittenPlace),
+    Apart(Apart<'m>),
+}
+
+/// What takes a column apart: fields, which every value of the column's type has, or a case of the type, which a split of the column is made by.
+#[derive(Clone, Copy)]
+enum Apart<'m> {
+    Fields(Fields<'m>),
+    Case(Case<'m>),
+}
+
+/// A tuple pattern, or a struct pattern: the head it is written with, the structure the head resolved to, and its fields.
+#[derive(Clone, Copy)]
+enum Fields<'m> {
+    Tuple(&'m [(Option<FieldLabel>, Pattern)]),
+    Struct {
+        head: &'m str,
+        structure: &'m Mention,
+        fields: &'m [(Plicity, Option<FieldLabel>, Pattern)],
+    },
+}
+
+/// A case a row writes, which a split of its column is made by.
+#[derive(Clone, Copy)]
+enum Case<'m> {
+    Variant(Variant<'m>),
+    Truth(bool),
+    Number(Number<'m>),
+    Run(Run<'m>),
+}
+
+/// A constructor pattern: its tag, where the tag was written, and a pattern for each payload it writes, under the mark it is written under.
+#[derive(Clone, Copy)]
+struct Variant<'m> {
+    tag: &'m Atom,
+    at: &'m WrittenAt,
+    args: &'m [(Plicity, Pattern)],
+}
+
+/// A number a row writes, a literal or a successor, less as many successors of its value as the splits around it peeled ([`Number::peel`]).
+#[derive(Clone, Copy)]
+enum Number<'m> {
+    Literal(Literal<'m>),
+    Successor(Successor<'m>),
+}
+
+/// A literal, a numeral with its sign or a character, as it is written, less `peeled` successors of its value.
+#[derive(Clone, Copy)]
+struct Literal<'m> {
+    written: &'m NumLit,
+    peeled: usize,
+}
+
+/// `predecessor + step`, less `peeled` successors: always short of the whole step, since one peeled to its step is its predecessor's binder.
+#[derive(Clone, Copy)]
+struct Successor<'m> {
+    predecessor: Slot,
+    step: &'m Natural,
+    peeled: usize,
+}
+
+/// What a literal is as a key: the integer a numeral written with its sign is, or the natural any other spells, a character its code point, less what was peeled.
+enum Key<'m> {
+    Signed(&'m Integer),
+    Unsigned(Natural),
+}
+
+/// What a row writes at a column of truth values or of numbers, which share a `Bool`'s column, a numeral being realized at its column's type.
+#[derive(Clone, Copy)]
+enum Scalar<'m> {
+    Truth(bool),
+    Number(Number<'m>),
+}
+
+/// A run a row writes at a column of a sequence: a run pattern; what is left of one once a split has read elements off its front, which is a run of its own; a string pattern, the closed run of its bytes; or what is left of one.
+#[derive(Clone, Copy)]
+enum Run<'m> {
+    Written(Sequence, &'m Elements),
     Remains(Sequence, &'m [Pattern], Ending),
-    /// What a string pattern spells past the bytes read: a closed run of those bytes.
+    Str(&'m str),
     Text(&'m [u8]),
-    /// A successor pattern or a literal with this many successors of its value peeled by the splits around it: what is left of a successor's step, always short of the whole step since one peeled to its step is its predecessor's binder, or a literal's value less them ([`Shape::peel`]).
-    Peeled(&'m Pattern, usize),
 }
 
 impl<'m> Shape<'m> {
-    /// What a successor pattern or a literal past `0` leaves past one more successor of its value: what is left of a successor's step, or its predecessor's binder once its step is spent, and a literal one less.
-    fn peel(self) -> Shape<'m> {
-        let (pattern, peeled) = match self {
-            Shape::Pattern(pattern) => (pattern, 1),
-            Shape::Peeled(pattern, peeled) => (pattern, peeled + 1),
-            Shape::Remains(..) | Shape::Text(_) => unreachable!("only a number is peeled"),
-        };
+    /// What `pattern` writes at its column.
+    fn of(pattern: &'m Pattern) -> Shape<'m> {
+        let case = |case| Shape::Apart(Apart::Case(case));
 
         match pattern {
-            Pattern::Succ { predecessor, step } if Natural::from(peeled) == *step => {
-                Shape::Pattern(slot_pattern(*predecessor))
+            Pattern::Binder => Shape::Binder,
+            Pattern::Wildcard(written) => Shape::Wildcard(*written),
+            Pattern::Tuple(fields) => Shape::Apart(Apart::Fields(Fields::Tuple(fields))),
+            Pattern::Struct {
+                head,
+                structure,
+                fields,
+            } => Shape::Apart(Apart::Fields(Fields::Struct {
+                head,
+                structure,
+                fields,
+            })),
+            Pattern::Variant { tag, at, args } => case(Case::Variant(Variant { tag, at, args })),
+            Pattern::Bool(value) => case(Case::Truth(*value)),
+            Pattern::Literal(written) => case(Case::Number(Number::Literal(Literal {
+                written,
+                peeled: 0,
+            }))),
+            Pattern::Succ { predecessor, step } => {
+                case(Case::Number(Number::Successor(Successor {
+                    predecessor: *predecessor,
+                    step,
+                    peeled: 0,
+                })))
             }
-            _ => Shape::Peeled(pattern, peeled),
+            Pattern::Str(value) => case(Case::Run(Run::Str(value))),
+            Pattern::List(elements) => case(Case::Run(Run::Written(Sequence::List, elements))),
+            Pattern::Bytes(elements) => case(Case::Run(Run::Written(Sequence::Bytes, elements))),
         }
-    }
-
-    /// The value of a literal at its column, where this is one: the value it is written as, less what the splits around it peeled.
-    fn value(self) -> Option<Natural> {
-        let (pattern, peeled) = match self {
-            Shape::Pattern(pattern) => (pattern, 0usize),
-            Shape::Peeled(pattern, peeled) => (pattern, peeled),
-            Shape::Remains(..) | Shape::Text(_) => return None,
-        };
-        // A column reads a value only once its rows have been realized at its type, a signed numeral being no natural's ([`Compiler::numbers`]), so a numeral's value is the natural it spells and a character's its code point.
-        let written = match pattern {
-            Pattern::Literal(NumLit::Number(Numeral::Natural(natural))) => natural.clone(),
-            Pattern::Literal(NumLit::Character(character)) => Natural::from(*character as u32),
-            _ => return None,
-        };
-
-        Some(written.monus(&Natural::from(peeled)))
     }
 
     /// Whether this is what a split peeling successors leaves of a literal: no part of the value is the row's to bind, so the successors peeled off it are the compiler's, and the row states no case by them, as its own walk, which reads the literal by its value, states none ([`Compiler::alone`]).
     fn is_peeled_literal(self) -> bool {
-        matches!(self, Shape::Peeled(pattern, _) if !matches!(pattern, Pattern::Succ { .. }))
+        matches!(
+            self,
+            Shape::Apart(Apart::Case(Case::Number(Number::Literal(Literal { peeled, .. })))) if peeled > 0
+        )
     }
 
-    /// What is left of a successor pattern's step at its column, where this is one: its step, less what the splits around it peeled.
-    fn step_left(self) -> Option<Natural> {
+    /// Whether nothing written here can fail: a name, `_`, or fields whose patterns take nothing apart.
+    fn takes_nothing_apart(self) -> bool {
         match self {
-            Shape::Pattern(Pattern::Succ { step, .. }) => Some(step.clone()),
-            Shape::Peeled(Pattern::Succ { step, .. }, peeled) => {
-                Some(step.monus(&Natural::from(peeled)))
+            Shape::Binder | Shape::Wildcard(_) => true,
+            Shape::Apart(Apart::Fields(fields)) => fields
+                .patterns()
+                .into_iter()
+                .all(|field| refutations(field) == 0),
+            Shape::Apart(Apart::Case(_)) => false,
+        }
+    }
+}
+
+impl Apart<'_> {
+    /// What this takes apart, as a report on a column whose patterns disagree names it: what is left of a run is a run of its sequence, and what is left of a number a number.
+    fn said(self) -> PatternShape {
+        match self {
+            Apart::Fields(Fields::Tuple(fields)) => PatternShape::Tuple(fields.len()),
+            Apart::Fields(Fields::Struct { head, .. }) => PatternShape::Structure(head.to_string()),
+            Apart::Case(Case::Variant(_)) => PatternShape::Constructor,
+            Apart::Case(Case::Truth(_)) => PatternShape::Truth,
+            Apart::Case(Case::Number(_)) => PatternShape::Number,
+            Apart::Case(Case::Run(Run::Str(_) | Run::Text(_))) => PatternShape::Text,
+            Apart::Case(Case::Run(Run::Written(sequence, _) | Run::Remains(sequence, ..))) => {
+                match sequence {
+                    Sequence::List => PatternShape::List,
+                    Sequence::Bytes => PatternShape::Bytes,
+                }
             }
-            _ => None,
+        }
+    }
+}
+
+impl<'m> Fields<'m> {
+    /// The pattern of each field, in the order written.
+    fn patterns(self) -> Vec<&'m Pattern> {
+        match self {
+            Fields::Tuple(fields) => fields.iter().map(|(_, field)| field).collect(),
+            Fields::Struct { fields, .. } => fields.iter().map(|(_, _, field)| field).collect(),
+        }
+    }
+
+    /// Whether `other`, written at the column this is, takes it apart into as many fields as this does: a tuple's as many, and a structure's as many of the same structure. Where it does not, the column's patterns disagree.
+    fn agrees(self, other: Fields<'_>) -> bool {
+        match (self, other) {
+            (Fields::Tuple(these), Fields::Tuple(those)) => these.len() == those.len(),
+            (
+                Fields::Struct {
+                    structure: this,
+                    fields: these,
+                    ..
+                },
+                Fields::Struct {
+                    structure: that,
+                    fields: those,
+                    ..
+                },
+            ) => this == that && these.len() == those.len(),
+            _ => false,
+        }
+    }
+}
+
+impl<'m> Number<'m> {
+    /// What this leaves past one more successor of its value: what is left of a successor's step, or its predecessor's binder once its step is spent, and a literal one less.
+    fn peel(self) -> Shape<'m> {
+        let number = match self {
+            Number::Successor(Successor {
+                predecessor,
+                step,
+                peeled,
+            }) if Natural::from(peeled + 1) == *step => {
+                return Shape::of(slot_pattern(predecessor));
+            }
+            Number::Successor(successor) => Number::Successor(Successor {
+                peeled: successor.peeled + 1,
+                ..successor
+            }),
+            Number::Literal(literal) => Number::Literal(Literal {
+                peeled: literal.peeled + 1,
+                ..literal
+            }),
+        };
+
+        Shape::Apart(Apart::Case(Case::Number(number)))
+    }
+
+    /// What this writes, which says the carriers it takes apart ([`Error::MatrixLiteralColumn`]).
+    fn written(self) -> WrittenLiteral {
+        match self {
+            Number::Literal(Literal {
+                written: NumLit::Number(Numeral::Integer(_)),
+                ..
+            }) => WrittenLiteral::Signed,
+            Number::Literal(Literal {
+                written: NumLit::Character(_),
+                ..
+            }) => WrittenLiteral::Character,
+            Number::Literal(_) => WrittenLiteral::Numeral,
+            Number::Successor(_) => WrittenLiteral::Successor,
+        }
+    }
+}
+
+impl<'m> Literal<'m> {
+    /// The key the literal is at its column. A column reads a key only once its rows have been realized at its type, a signed numeral being no natural's ([`Compiler::numbers`]), so an unsigned numeral's key is the natural it spells and a character's its code point.
+    fn key(self) -> Key<'m> {
+        let written = match self.written {
+            NumLit::Number(Numeral::Integer(integer)) => return Key::Signed(integer),
+            NumLit::Number(Numeral::Natural(natural)) => natural.clone(),
+            NumLit::Character(character) => Natural::from(*character as u32),
+        };
+
+        Key::Unsigned(written.monus(&Natural::from(self.peeled)))
+    }
+}
+
+impl Literal<'_> {
+    /// Whether the literal's value at its column is `0`.
+    fn is_zero(self) -> bool {
+        matches!(self.key(), Key::Unsigned(value) if value.is_zero())
+    }
+}
+
+impl Successor<'_> {
+    /// What is left of the step, less what the splits around it peeled.
+    fn left(self) -> Natural {
+        self.step.monus(&Natural::from(self.peeled))
+    }
+}
+
+impl<'m> Run<'m> {
+    /// The sequence this is a run of: a string's and what is left of one are its bytes'.
+    fn sequence(self) -> Sequence {
+        match self {
+            Run::Written(sequence, _) | Run::Remains(sequence, ..) => sequence,
+            Run::Str(_) | Run::Text(_) => Sequence::Bytes,
+        }
+    }
+
+    /// The run's first element beside what follows it, or nothing where it is empty.
+    fn split(self) -> Option<(&'m Pattern, Shape<'m>)> {
+        // A string is the closed run of its bytes, each a byte's literal.
+        let text = |bytes: &'m [u8]| {
+            bytes.split_first().map(|(first, then)| {
+                let after = Shape::Apart(Apart::Case(Case::Run(Run::Text(then))));
+
+                (byte_pattern(*first), after)
+            })
+        };
+
+        match self {
+            Run::Written(sequence, elements) => elements
+                .split()
+                .map(|(first, then, ending)| (first, Run::after(sequence, then, ending))),
+            Run::Remains(sequence, elements, ending) => elements
+                .split_first()
+                .map(|(first, then)| (first, Run::after(sequence, then, ending))),
+            Run::Str(value) => text(value.as_bytes()),
+            Run::Text(bytes) => text(bytes),
         }
     }
 
     /// What a run leaves past an element: its elements after it and its end, or its rest itself where no element is left of an open one.
     fn after(sequence: Sequence, then: &'m [Pattern], ending: Ending) -> Shape<'m> {
         match (then, ending) {
-            ([], Ending::Open(rest)) => Shape::Pattern(slot_pattern(rest)),
-            _ => Shape::Remains(sequence, then, ending),
-        }
-    }
-
-    /// The run this is, where it is one: its sequence, and its first element beside what follows it, or nothing where it is empty.
-    fn run(self) -> Option<(Sequence, Option<(&'m Pattern, Shape<'m>)>)> {
-        let split = |sequence, elements: &'m Elements| {
-            elements
-                .split()
-                .map(|(first, then, ending)| (first, Shape::after(sequence, then, ending)))
-        };
-
-        // A string is the closed run of its bytes, each a byte's literal.
-        let text = |bytes: &'m [u8]| {
-            bytes
-                .split_first()
-                .map(|(first, then)| (byte_pattern(*first), Shape::Text(then)))
-        };
-
-        match self {
-            Shape::Pattern(Pattern::List(elements)) => {
-                Some((Sequence::List, split(Sequence::List, elements)))
-            }
-            Shape::Pattern(Pattern::Bytes(elements)) => {
-                Some((Sequence::Bytes, split(Sequence::Bytes, elements)))
-            }
-            Shape::Pattern(Pattern::Str(value)) => Some((Sequence::Bytes, text(value.as_bytes()))),
-            Shape::Text(bytes) => Some((Sequence::Bytes, text(bytes))),
-            Shape::Pattern(_) | Shape::Peeled(..) => None,
-            Shape::Remains(sequence, elements, ending) => Some((
-                sequence,
-                elements
-                    .split_first()
-                    .map(|(first, then)| (first, Shape::after(sequence, then, ending))),
-            )),
-        }
-    }
-
-    /// The pattern this is, where it is no run's remainder: a successor peeled short of its step is the successor it was written as.
-    fn pattern(self) -> Option<&'m Pattern> {
-        match self {
-            Shape::Pattern(pattern) | Shape::Peeled(pattern, _) => Some(pattern),
-            Shape::Remains(..) | Shape::Text(_) => None,
+            ([], Ending::Open(rest)) => Shape::of(slot_pattern(rest)),
+            _ => Shape::Apart(Apart::Case(Case::Run(Run::Remains(sequence, then, ending)))),
         }
     }
 }
@@ -209,37 +402,16 @@ fn byte_pattern(byte: u8) -> &'static Pattern {
     })[usize::from(byte)]
 }
 
-/// What a literal pattern or a successor writes, which says the carriers it takes apart ([`Error::MatrixLiteralColumn`]).
-fn written_literal(pattern: &Pattern) -> WrittenLiteral {
-    match pattern {
-        Pattern::Literal(NumLit::Number(Numeral::Integer(_))) => WrittenLiteral::Signed,
-        Pattern::Literal(NumLit::Character(_)) => WrittenLiteral::Character,
-        Pattern::Succ { .. } => WrittenLiteral::Successor,
-        _ => WrittenLiteral::Numeral,
-    }
-}
-
-/// The pattern of the truth value `value`, which a numeral realized at a `Bool` is read as.
-fn truth_pattern(value: bool) -> &'static Pattern {
-    const FALSE: &Pattern = &Pattern::Bool(false);
-    const TRUE: &Pattern = &Pattern::Bool(true);
-
-    match value {
-        false => FALSE,
-        true => TRUE,
-    }
-}
-
 /// A key a dispatch reads off its rows: a natural's, which a byte's and a character's are read as, or an integer's. One statement of a dispatch serves every carrier ([`Compiler::dispatch`]), each saying how its keys are read, written and typed, and which value no row writes.
 trait DispatchKey: Ord + Clone + Sized {
     /// The carrier the scrutinee is held to.
     const CARRIER: IntrinsicHead;
 
-    /// The key `shape` writes, where it writes one of this carrier's.
-    fn of(shape: Shape<'_>) -> Option<Self>;
+    /// The key `literal` writes, where it writes one of this carrier's.
+    fn of(literal: Literal<'_>) -> Option<Self>;
 
-    /// The key as its first row writes it, which a report names its case by.
-    fn spelled(&self, shape: Shape<'_>) -> String;
+    /// The key as `literal`, its first row's, writes it, which a report names its case by.
+    fn spelled(&self, literal: Literal<'_>) -> String;
 
     /// The key as the literal its arm is typed at.
     fn literal(&self) -> Term;
@@ -257,15 +429,19 @@ trait DispatchKey: Ord + Clone + Sized {
 impl DispatchKey for Natural {
     const CARRIER: IntrinsicHead = IntrinsicHead::Nat;
 
-    fn of(shape: Shape<'_>) -> Option<Self> {
-        shape.value()
+    fn of(literal: Literal<'_>) -> Option<Self> {
+        match literal.key() {
+            Key::Unsigned(value) => Some(value),
+            Key::Signed(_) => None,
+        }
     }
 
-    fn spelled(&self, shape: Shape<'_>) -> String {
-        match shape {
-            Shape::Pattern(Pattern::Literal(NumLit::Character(character))) => {
-                format!("{character:?}")
-            }
+    fn spelled(&self, literal: Literal<'_>) -> String {
+        match literal {
+            Literal {
+                written: NumLit::Character(character),
+                peeled: 0,
+            } => format!("{character:?}"),
             _ => self.to_string(),
         }
     }
@@ -301,12 +477,15 @@ impl DispatchKey for Natural {
 impl DispatchKey for u8 {
     const CARRIER: IntrinsicHead = IntrinsicHead::Byte;
 
-    fn of(shape: Shape<'_>) -> Option<Self> {
-        u8::try_from(&shape.value()?).ok()
+    fn of(literal: Literal<'_>) -> Option<Self> {
+        match literal.key() {
+            Key::Unsigned(value) => u8::try_from(&value).ok(),
+            Key::Signed(_) => None,
+        }
     }
 
-    fn spelled(&self, shape: Shape<'_>) -> String {
-        Natural::from(u32::from(*self)).spelled(shape)
+    fn spelled(&self, literal: Literal<'_>) -> String {
+        Natural::from(u32::from(*self)).spelled(literal)
     }
 
     fn literal(&self) -> Term {
@@ -332,14 +511,14 @@ impl DispatchKey for u8 {
 impl DispatchKey for Integer {
     const CARRIER: IntrinsicHead = IntrinsicHead::Int;
 
-    fn of(shape: Shape<'_>) -> Option<Self> {
-        match shape.pattern()? {
-            Pattern::Literal(NumLit::Number(Numeral::Integer(integer))) => Some(integer.clone()),
-            _ => None,
+    fn of(literal: Literal<'_>) -> Option<Self> {
+        match literal.key() {
+            Key::Signed(integer) => Some(integer.clone()),
+            Key::Unsigned(_) => None,
         }
     }
 
-    fn spelled(&self, _: Shape<'_>) -> String {
+    fn spelled(&self, _: Literal<'_>) -> String {
         format!("{self:+}")
     }
 
@@ -374,33 +553,6 @@ fn states_no_case(cells: &[Cell<'_>]) -> bool {
         .any(|(shape, _)| shape.is_peeled_literal())
 }
 
-/// What `shape` takes apart, as a report on a column whose patterns disagree names it: what is left of a run is a run of its sequence, and what is left of a number a number.
-fn said_shape(shape: Shape<'_>) -> PatternShape {
-    match shape {
-        Shape::Pattern(pattern) | Shape::Peeled(pattern, _) => shape_of(pattern),
-        Shape::Remains(Sequence::List, ..) => PatternShape::List,
-        Shape::Remains(Sequence::Bytes, ..) => PatternShape::Bytes,
-        Shape::Text(_) => PatternShape::Text,
-    }
-}
-
-/// What `pattern` takes apart, as a report on a column whose patterns disagree names it. A binder and a wildcard take nothing apart, so no column disagrees over one.
-fn shape_of(pattern: &Pattern) -> PatternShape {
-    match pattern {
-        Pattern::Tuple(fields) => PatternShape::Tuple(fields.len()),
-        Pattern::Struct { head, .. } => PatternShape::Structure(head.clone()),
-        Pattern::Variant { .. } => PatternShape::Constructor,
-        Pattern::Bool(_) => PatternShape::Truth,
-        Pattern::Succ { .. } | Pattern::Literal(_) => PatternShape::Number,
-        Pattern::Str(_) => PatternShape::Text,
-        Pattern::List(_) => PatternShape::List,
-        Pattern::Bytes(_) => PatternShape::Bytes,
-        Pattern::Binder | Pattern::Wildcard(_) => {
-            unreachable!("a binder or a wildcard is no pattern a column is split by")
-        }
-    }
-}
-
 /// The pattern a part a case always holds is read as at a column of its own, a predecessor or an open run's rest: a binder, or `_`.
 fn slot_pattern(slot: Slot) -> &'static Pattern {
     const BINDER: &Pattern = &Pattern::Binder;
@@ -410,6 +562,37 @@ fn slot_pattern(slot: Slot) -> &'static Pattern {
         Slot::Binder => BINDER,
         Slot::Wildcard => WILDCARD,
     }
+}
+
+/// `rows` each read as `narrow` reads what it writes, where it reads every row's; and otherwise `rows` as they were, `widen` restoring what was read before the first it does not read. One pass decides which a column's rows are, so no reader asks again.
+fn narrowed<'m, A, B>(
+    rows: Vec<Typed<'m, A>>,
+    narrow: impl Fn(A) -> Result<B, A>,
+    widen: impl Fn(B) -> A,
+) -> Result<Vec<Typed<'m, B>>, Vec<Typed<'m, A>>> {
+    let mut narrowed = Vec::with_capacity(rows.len());
+    let mut rows = rows.into_iter();
+    while let Some((written, line)) = rows.next() {
+        let written = match written {
+            None => None,
+            Some((written, place)) => match narrow(written) {
+                Ok(read) => Some((read, place)),
+                Err(written) => {
+                    let read = narrowed.into_iter().map(|(read, line): Typed<'m, B>| {
+                        (read.map(|(read, place)| (widen(read), place)), line)
+                    });
+
+                    return Err(read
+                        .chain([(Some((written, place)), line)])
+                        .chain(rows)
+                        .collect());
+                }
+            },
+        };
+        narrowed.push((written, line));
+    }
+
+    Ok(narrowed)
 }
 
 /// One column: the term it is, and the place of the value it holds in the pattern the match's scrutinee is being read as ([`Compiler::seen`]).
@@ -455,20 +638,88 @@ enum Seen {
     Cons(Sequence, usize, usize),
 }
 
-/// The outermost dispatch, resolved once: what a row's own walk enters its first case by, so the row and the tree are typed against one result.
-#[derive(Clone)]
-enum Outermost {
-    Nominal(Rc<NominalSplit>),
-    Bool(Rc<BoolSplit>),
-    Switch(Rc<SwitchSplit>),
-    Nat(Rc<NatSplit>),
-    Sequence(Rc<SequenceSplit>),
+/// The outermost dispatch, resolved once: the type the match stands at, and for each row that writes a case of it, that case as the tree read it beside the split it read it by, which the row's own walk enters its first case by, so the row and the tree are typed against one result.
+struct Outermost<'m> {
+    stands: Term,
+    entries: Vec<Option<Entered<'m>>>,
 }
 
-/// A row elaborated by its own walk: the binders of the cases it states, in the order it states them, and its body under them.
+/// A case of a split beside the split it is a case of: what a row's own walk enters, made by the tree's dispatch where the row's case is the outermost dispatch's, and by the walk's own split otherwise ([`Compiler::own`]).
+#[derive(Clone)]
+enum Entered<'m> {
+    Nominal(Rc<NominalSplit>, Variant<'m>),
+    Bool(Rc<BoolSplit>, bool),
+    /// A dispatch on keys, at the key's literal.
+    Switch(Rc<SwitchSplit>, Term),
+    Nat(Rc<NatSplit>, NatCase<'m>),
+    Sequence(Rc<SequenceSplit>, SequenceCase<'m>),
+}
+
+/// A case of a natural's case split: `0`, or a successor, over what is left past it at its predecessor.
+#[derive(Clone, Copy)]
+enum NatCase<'m> {
+    Zero,
+    Successor(Shape<'m>),
+}
+
+/// A case of a run's split: the empty run, or an element ahead of what follows it.
+#[derive(Clone, Copy)]
+enum SequenceCase<'m> {
+    Empty,
+    Cons(&'m Pattern, Shape<'m>),
+}
+
+/// Where the compiler stands: where no dispatch of the matrix stands above, the match's own place or a guard's case at a leaf there, read at its mode; or beneath a case of the outermost dispatch, at the type the case is typed at.
+#[derive(Clone)]
+enum At<'m> {
+    Top(Mode),
+    Case {
+        expected: Expectation,
+        outermost: Rc<Outermost<'m>>,
+    },
+}
+
+impl At<'_> {
+    /// How what the rows come to is read here: as the match is, or a guard's case at a leaf, where no dispatch stands above, and against the type of its case beneath one.
+    fn mode(&self) -> Mode {
+        match self {
+            At::Top(mode) => mode.clone(),
+            At::Case { expected, .. } => Mode::Check(expected.clone()),
+        }
+    }
+}
+
+/// A row elaborated by its own walk: the binders of the cases it states, in the order it states them, with the binder of what its guards' failures take after them where it has guards, and its body under them.
 struct Walked {
-    cases: Vec<Free>,
+    binders: Vec<Free>,
     body: Term,
+}
+
+/// The pattern of the row that cannot fail, read as what it is: names, `_`, and fields of them, which take nothing apart.
+enum Unfailing<'m> {
+    Binder,
+    Wildcard,
+    Fields(Fields<'m>, Vec<Unfailing<'m>>),
+}
+
+impl<'m> Unfailing<'m> {
+    /// `pattern` as a pattern that takes nothing apart, or nothing where it takes something apart.
+    fn of(pattern: &'m Pattern) -> Option<Self> {
+        match Shape::of(pattern) {
+            Shape::Binder => Some(Unfailing::Binder),
+            Shape::Wildcard(_) => Some(Unfailing::Wildcard),
+            Shape::Apart(Apart::Fields(fields)) => {
+                let parts = fields
+                    .patterns()
+                    .into_iter()
+                    .map(Unfailing::of)
+                    .collect::<Option<Vec<_>>>()?;
+
+                Some(Unfailing::Fields(fields, parts))
+            }
+            Shape::Apart(Apart::Case(_)) => None,
+        }
+    }
 }
 
 struct Compiler<'m> {
@@ -486,9 +737,7 @@ struct Compiler<'m> {
     /// The frames that stand where the match is entered, which a row's own walk stands on.
     held: HeldFrames,
     /// The row that cannot fail, where the matrix ends in one.
-    fallthrough: Option<Fallthrough>,
-    /// The outermost dispatch, once it is resolved, with the column it is of and the type the match stands at.
-    outermost: Option<(Outermost, Term, Term)>,
+    fallthrough: Option<Fallthrough<'m>>,
     /// The rows a binder of their own put under a case another row wrote.
     strays: Vec<bool>,
     /// Each such row as its own walk elaborated it, once a leaf takes it.
@@ -508,9 +757,11 @@ struct Compiler<'m> {
 }
 
 /// The row that cannot fail, while the rows before it are read.
-struct Fallthrough {
+struct Fallthrough<'m> {
     /// Which row it is.
     row: usize,
+    /// Its pattern, read as what it is.
+    pattern: Unfailing<'m>,
     /// What stands at each leaf that takes it until it is read.
     stand_in: Free,
     /// How many leaves take it.
@@ -525,13 +776,14 @@ impl<'m> Compiler<'m> {
 
         // A final row that takes nothing apart and has no guard states no case. A lone one is a binding, read where its one leaf stands, and so is one after rows none of which takes the scrutinee apart: there is one leaf, and the row is read there, after the guards of the rows before it.
         if rows > 1
-            && let Some(last) = self.rows.last()
-            && refutations(&last.pattern) == 0
+            && let Some(&last) = self.rows.last()
             && last.guards.is_empty()
+            && let Some(pattern) = Unfailing::of(&last.pattern)
             && (0..rows).any(|row| refutations(&self.row(row).pattern) > 0)
         {
             self.fallthrough = Some(Fallthrough {
                 row: rows - 1,
+                pattern,
                 stand_in: context.fresh(None),
                 reached: 0,
             });
@@ -541,13 +793,14 @@ impl<'m> Compiler<'m> {
             term: matrix.head.clone(),
             seen: 0,
         };
+        let at = At::Top(mode);
         let compiled = match rows {
             // With no row the match is a vacuous elimination, which has no column to read a dispatch off and is the nominal one.
-            0 => self.variants(context, vec![head], Vec::new(), true, mode)?,
+            0 => self.variants(context, vec![head], Vec::new(), at)?,
             _ => {
                 let lines = (0..rows).map(|row| self.line(row)).collect();
 
-                self.columns(context, vec![head], lines, true, mode)?
+                self.columns(context, vec![head], lines, at)?
             }
         };
 
@@ -578,7 +831,7 @@ impl<'m> Compiler<'m> {
     fn line(&self, row: usize) -> Line<'m> {
         Line {
             row,
-            cells: vec![Some((Shape::Pattern(&self.row(row).pattern), 0))],
+            cells: vec![Some((Shape::of(&self.row(row).pattern), 0))],
             taken: vec![None; self.row(row).pattern.binders()],
             guarded: !self.row(row).guards.is_empty(),
             lets: Vec::new(),
@@ -586,170 +839,135 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// One step: the leftmost column is retired where no row takes it apart, flattened where the rows that do write a tuple or a struct, and otherwise split by what they write. `top` says no dispatch stands above the column: its dispatch is where the row that cannot fail is read, and `mode` is how what the rows come to is read: as the match is at its scrutinee, and against the type of its case beneath a dispatch.
+    /// One step: the leftmost column is retired where no row takes it apart, flattened where the rows that do write a tuple or a struct, and otherwise split by the case they write. Which of these a column is, is read once off what its first row that takes it apart writes, and every row is handed to the reader beside what it writes there as that reader takes it ([`Compiler::typed`]). `at` says where the compiler stands: where no dispatch stands above the column, its dispatch is the outermost, where the row that cannot fail is read, and what the rows come to is read as the match is at its scrutinee; beneath one, against the type of its case.
     fn columns(
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
         mut lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         if columns.is_empty() {
-            return self.leaf(context, lines, mode);
+            return self.leaf(context, lines, at);
         }
         // A `_` the lowering placed binds the column it stands at, which binds nothing for it: what a lint asks the class of.
         for line in &lines {
-            if let Some((Shape::Pattern(Pattern::Wildcard(WrittenPlace(Some(place)))), _)) =
-                line.cells[0]
-            {
-                context.open_column_site(*place, &columns[0].term);
+            if let Some((Shape::Wildcard(WrittenPlace(Some(place))), _)) = line.cells[0] {
+                context.open_column_site(place, &columns[0].term);
             }
         }
 
-        let written = lines
-            .iter()
-            .filter_map(|line| line.cells[0].map(|(shape, _)| shape))
-            .filter(|shape| {
-                !matches!(
-                    shape,
-                    Shape::Pattern(Pattern::Binder | Pattern::Wildcard(_))
-                )
-            })
-            .collect::<Vec<_>>();
-        let Some(first) = written.first().copied() else {
+        let first = lines.iter().find_map(|line| match line.cells[0] {
+            Some((Shape::Apart(apart), _)) => Some(apart),
+            _ => None,
+        });
+        let Some(first) = first else {
             let column = columns.remove(0);
             for line in &mut lines {
-                if let Some((Shape::Pattern(Pattern::Binder), place)) = line.cells.remove(0) {
+                if let Some((Shape::Binder, place)) = line.cells.remove(0) {
                     self.named(context, line, place, column.term.clone());
                 }
             }
 
-            return recurse(|| self.columns(context, columns, lines, top, mode));
+            return recurse(|| self.columns(context, columns, lines, at));
         };
 
-        if let Some((sequence, _)) = first.run() {
-            if let Some(other) = written
-                .iter()
-                .find(|other| !other.run().is_some_and(|(other, _)| other == sequence))
-            {
-                return Err(Error::matrix_inconsistent_shape(Some((
-                    said_shape(first),
-                    said_shape(*other),
-                ))));
-            }
-
-            return self.sequence(context, sequence, columns, lines, top, mode);
-        }
-        // What is left of a run is a run, so every other shape is a pattern as written.
-        let Some(written) = written
-            .iter()
-            .map(|shape| shape.pattern())
-            .collect::<Option<Vec<_>>>()
-        else {
-            let other = written.iter().find(|shape| shape.pattern().is_none());
-            return Err(Error::matrix_inconsistent_shape(
-                other.map(|other| (said_shape(first), said_shape(*other))),
-            ));
-        };
-        let first = written[0];
-
-        // The first written pattern that is not `alike` the first, which a refusal names beside it.
-        let disagreeing = |alike: fn(&Pattern, &Pattern) -> bool| {
-            written.iter().find(|other| !alike(first, other)).copied()
-        };
-        let apart = |other: &Pattern| {
-            Error::matrix_inconsistent_shape(Some((shape_of(first), shape_of(other))))
-        };
         match first {
-            Pattern::Variant { .. } => {
-                if let Some(other) =
-                    disagreeing(|_, other| matches!(other, Pattern::Variant { .. }))
-                {
-                    return Err(apart(other));
-                }
+            Apart::Fields(fields) => {
+                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
+                    Apart::Fields(other) if fields.agrees(other) => Some(other),
+                    _ => None,
+                })?;
 
-                self.variants(context, columns, lines, top, mode)
+                self.fields(context, columns, fields, rows, at)
             }
-            Pattern::Tuple(_) => {
-                if let Some(other) = disagreeing(
-                    |first, other| matches!((first, other), (Pattern::Tuple(first), Pattern::Tuple(other)) if first.len() == other.len()),
-                ) {
-                    return Err(apart(other));
-                }
+            Apart::Case(Case::Variant(_)) => {
+                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
+                    Apart::Case(Case::Variant(variant)) => Some(variant),
+                    _ => None,
+                })?;
 
-                self.fields(context, columns, lines, top, mode)
-            }
-            Pattern::Struct { .. } => {
-                if let Some(other) = disagreeing(|first, other| {
-                    matches!(
-                        (first, other),
-                        (
-                            Pattern::Struct { structure: first_structure, fields: first, .. },
-                            Pattern::Struct { structure: other_structure, fields: other, .. },
-                        ) if first_structure == other_structure && first.len() == other.len()
-                    )
-                }) {
-                    return Err(apart(other));
-                }
-
-                self.fields(context, columns, lines, top, mode)
+                self.variants(context, columns, rows, at)
             }
             // A numeral is realized at its column's type, so `0` and `1` share a `Bool`'s column with its truth values.
-            Pattern::Bool(_) => {
-                if let Some(other) =
-                    disagreeing(|_, other| matches!(other, Pattern::Bool(_) | Pattern::Literal(_)))
-                {
-                    return Err(apart(other));
-                }
+            Apart::Case(Case::Truth(_)) => {
+                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
+                    Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
+                    Apart::Case(Case::Number(number @ Number::Literal(_))) => {
+                        Some(Scalar::Number(number))
+                    }
+                    _ => None,
+                })?;
 
-                self.booleans(context, columns, lines, top, mode)
+                self.booleans(context, columns, rows, at)
             }
-            // A character is a dispatch case spelled by its scalar value, so it shares a column with the numerals.
-            Pattern::Succ { .. } | Pattern::Literal(_) => {
-                if let Some(other) = disagreeing(|_, other| {
-                    matches!(
-                        other,
-                        Pattern::Succ { .. } | Pattern::Literal(_) | Pattern::Bool(_)
-                    )
-                }) {
-                    return Err(apart(other));
-                }
+            // A character is a dispatch case spelled by its scalar value, so it shares a column with the numerals, and so does a truth value, which makes the column a `Bool`'s ([`Compiler::numbers`]).
+            Apart::Case(Case::Number(_)) => {
+                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
+                    Apart::Case(Case::Truth(value)) => Some(Scalar::Truth(value)),
+                    Apart::Case(Case::Number(number)) => Some(Scalar::Number(number)),
+                    _ => None,
+                })?;
 
-                let truths = written
-                    .iter()
-                    .any(|other| matches!(other, Pattern::Bool(_)));
-                let peels = written
-                    .iter()
-                    .any(|other| matches!(other, Pattern::Succ { .. }));
-                match (truths, peels) {
-                    (true, true) => Err(Error::matrix_inconsistent_shape(Some((
-                        PatternShape::Truth,
-                        PatternShape::Number,
-                    )))),
-                    (true, false) => self.booleans(context, columns, lines, top, mode),
-                    (false, _) => self.numbers(context, columns, lines, top, mode),
-                }
+                self.numbers(context, columns, rows, at)
             }
-            Pattern::List(_) | Pattern::Bytes(_) | Pattern::Str(_) => {
-                unreachable!("a run is read above")
-            }
-            Pattern::Binder | Pattern::Wildcard(_) => {
-                unreachable!("a binder or a wildcard is no pattern a column is split by")
+            Apart::Case(Case::Run(run)) => {
+                let sequence = run.sequence();
+                let rows = self.typed(context, &columns[0], lines, first, |apart| match apart {
+                    Apart::Case(Case::Run(other)) if other.sequence() == sequence => Some(other),
+                    _ => None,
+                })?;
+
+                self.sequence(context, sequence, columns, rows, at)
             }
         }
     }
 
-    /// The arm of one case: its rows over the columns left, read against the type the case is typed at, and where no row reaches the case, the leaf no arm reaches ([`Compiler::unreached`]). Guarded by [`recurse`]: a row is read a pattern at a time, so the depth is that of the patterns a reader wrote.
+    /// The rows of `column`, which is about to be read apart, each beside what it writes there as `kind` reads it, and its cell taken off: nothing where it writes a name, `_` or nothing, a name being bound to the column, its row put under whichever case of the column the compiler puts it, none of which it states, and which of those make it a stray is the column's to say once it knows its cases ([`Compiler::strayed`]). A row that takes the column apart otherwise than `kind` reads is refused beside `first`, the first row's, before any name is bound.
+    fn typed<T>(
+        &self,
+        context: &mut Context,
+        column: &Column,
+        lines: Vec<Line<'m>>,
+        first: Apart<'m>,
+        kind: impl Fn(Apart<'m>) -> Option<T>,
+    ) -> Result<Vec<Typed<'m, T>>, Error> {
+        let read = lines
+            .iter()
+            .map(|line| match line.cells[0] {
+                Some((Shape::Apart(apart), place)) => {
+                    kind(apart).map(|read| Some((read, place))).ok_or_else(|| {
+                        Error::matrix_inconsistent_shape(Some((first.said(), apart.said())))
+                    })
+                }
+                _ => Ok(None),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(read
+            .into_iter()
+            .zip(lines)
+            .map(|(read, mut line)| {
+                if let Some((Shape::Binder, place)) = line.cells.remove(0) {
+                    self.named(context, &mut line, place, column.term.clone());
+                }
+
+                (read, line)
+            })
+            .collect())
+    }
+
+    /// The arm of one case: its rows over the columns left, read at `at`, beneath the case, and where no row reaches the case, the leaf no arm reaches ([`Compiler::unreached`]). Guarded by [`recurse`]: a row is read a pattern at a time, so the depth is that of the patterns a reader wrote.
     fn case(
         &mut self,
         context: &mut Context,
         columns: Vec<Column>,
         lines: Vec<Line<'m>>,
-        expected: Term,
+        at: At<'m>,
     ) -> Result<Term, Error> {
-        let mode = Mode::Check(self.mode.at(expected));
         if lines.is_empty() {
+            let mode = at.mode();
+
             return self
                 .unreached(context, mode, |value| Unreached::Uncovered {
                     value,
@@ -757,45 +975,81 @@ impl<'m> Compiler<'m> {
                 })
                 .map(|(arm, _)| arm);
         }
-        recurse(|| self.columns(context, columns, lines, false, mode)).map(|(arm, _)| arm)
+        recurse(|| self.columns(context, columns, lines, at)).map(|(arm, _)| arm)
     }
 
-    /// The rows of a column a dispatch is about to split, with the column read by each row that writes a binder there: its name is bound to the column, and the row is under whichever case of the column the compiler puts it, none of which it states. Which of them are strays is the column's to say once it knows its cases ([`Compiler::strayed`]).
-    fn joined(&mut self, context: &mut Context, lines: &mut [Line<'m>], column: &Column) {
-        for line in lines {
-            match line.cells[0] {
-                Some((Shape::Pattern(Pattern::Binder), place)) => {
-                    self.named(context, line, place, column.term.clone());
-                    line.cells[0] = None;
+    /// Beneath the case of a dispatch under `outermost` that is typed at `expected`.
+    fn beneath(&self, outermost: &Rc<Outermost<'m>>, expected: Term) -> At<'m> {
+        At::Case {
+            expected: self.mode.at(expected),
+            outermost: Rc::clone(outermost),
+        }
+    }
+
+    /// Beneath the case of a guard's split at a leaf standing at `at`, typed at `expected`: where no dispatch stands above, none stands above the guard's case either.
+    fn under(&self, at: &At<'m>, expected: Term) -> At<'m> {
+        match at {
+            At::Top(_) => At::Top(Mode::Check(self.mode.at(expected))),
+            At::Case { outermost, .. } => self.beneath(outermost, expected),
+        }
+    }
+
+    /// The outermost dispatch a split resolved at `at` stands beneath: at the top, the split itself, the match standing at `stands`, over the case each row writes there as `entries` makes them; beneath, the one above.
+    fn outermost(
+        &self,
+        at: &At<'m>,
+        stands: Term,
+        entries: impl FnOnce() -> Vec<(usize, Entered<'m>)>,
+    ) -> Rc<Outermost<'m>> {
+        match at {
+            At::Top(_) => {
+                let mut all = vec![None; self.rows.len()];
+                for (row, entered) in entries() {
+                    all[row] = Some(entered);
                 }
-                Some((Shape::Pattern(Pattern::Wildcard(_)), _)) => line.cells[0] = None,
-                _ => {}
+
+                Rc::new(Outermost {
+                    stands,
+                    entries: all,
+                })
             }
+            At::Case { outermost, .. } => Rc::clone(outermost),
+        }
+    }
+
+    /// Where the row at `row` is typed by its own walk, at a leaf standing at `at`: the type of the case there and the outermost dispatch, where a binder of its own put it under a case another row wrote, which only a case of a dispatch does ([`Compiler::strayed`]).
+    fn stray(&self, at: &At<'m>, row: usize) -> Option<(Expectation, Rc<Outermost<'m>>)> {
+        match at {
+            At::Case {
+                expected,
+                outermost,
+            } if self.strays[row] => Some((expected.clone(), Rc::clone(outermost))),
+            _ => None,
         }
     }
 
     /// How many of the `places` a column puts a joined row under each such row is still reached at: every place but the ones a row before it closes, a row closing the case its pattern takes whole (`closes`) where it has no guard and nothing else it writes can fail. A row a binder of its own puts under one case alone is that case's arm, typed under its facts as a row writing the case's pattern is; one put under several stands on none of them ([An arm is taken by its patterns, then its guards](../../../documentation/design/surface/an-arm-is-taken-by-its-patterns-then-its-guards.md)).
-    fn reached<K: Ord>(
+    fn reached<T, K: Ord>(
         &self,
-        lines: &[Line<'m>],
-        closes: impl Fn(Shape<'m>) -> Option<K>,
+        rows: &[Typed<'m, T>],
+        closes: impl Fn(&T) -> Option<K>,
         places: usize,
     ) -> Vec<(usize, usize)> {
         let mut closed = BTreeSet::new();
         let mut reached = Vec::new();
-        for line in lines {
-            if let Some((shape, _)) = line.cells[0] {
-                let unfailing = self.row(line.row).guards.is_empty()
-                    && line.cells[1..].iter().all(|cell| match cell {
-                        None => true,
-                        Some((Shape::Pattern(pattern), _)) => refutations(pattern) == 0,
-                        Some(_) => false,
-                    });
-                if unfailing && let Some(case) = closes(shape) {
-                    closed.insert(case);
+        for (written, line) in rows {
+            match written {
+                Some((written, _)) => {
+                    let unfailing = self.row(line.row).guards.is_empty()
+                        && line
+                            .cells
+                            .iter()
+                            .all(|cell| cell.is_none_or(|(shape, _)| shape.takes_nothing_apart()));
+                    if unfailing && let Some(case) = closes(written) {
+                        closed.insert(case);
+                    }
                 }
-            } else {
-                reached.push((line.row, places.saturating_sub(closed.len())));
+                None => reached.push((line.row, places.saturating_sub(closed.len()))),
             }
         }
 
@@ -985,7 +1239,7 @@ impl<'m> Compiler<'m> {
         &mut self,
         context: &mut Context,
         mut lines: Vec<Line<'m>>,
-        mode: Mode,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let line = lines.remove(0);
         for other in &lines {
@@ -1033,37 +1287,44 @@ impl<'m> Compiler<'m> {
         self.taken[line.row] = true;
 
         if line.guarded {
-            return self.guarded(context, line, lines, mode);
+            return self.guarded(context, line, lines, at);
         }
-        if self
-            .fallthrough
-            .as_ref()
-            .is_some_and(|fallthrough| fallthrough.row == line.row)
+        let row = line.row;
+        let stray = self.stray(&at, row);
+        // The row that cannot fail, put here by a binder of its own where it is reached at more than one case: the stand-in it is read in place of once the rows before it are ([`Compiler::settled`]). The match's own type, which that row is read at, is held to the type of the case here, where the cases above are in view.
+        if let Some((expected, outermost)) = &stray
+            && let Some(fallthrough) = self.fallthrough.as_mut()
+            && fallthrough.row == row
         {
-            if self.strays[line.row] {
-                return self.fallen(context, mode);
+            fallthrough.reached += 1;
+            let stand_in = Term::free_var(&fallthrough.stand_in);
+            expect_as(context, self.term, &outermost.stands, expected)?;
+
+            return Ok((stand_in, expected.type_.clone()));
+        }
+        // Reached at one case alone, it is that case's arm, read here under the case's facts.
+        if let Some(fallthrough) = &self.fallthrough
+            && fallthrough.row == row
+        {
+            let body = self.unfailing(context, row, &fallthrough.pattern)?;
+
+            return elaborate(context, &body, at.mode())
+                .map_err(|error| self.in_alternative(row, error));
+        }
+
+        match stray {
+            None => {
+                self.watch_lone(context, row);
+                let leaf = self.body_of(context, line);
+
+                elaborate(context, &leaf, at.mode())
+                    .map_err(|error| self.in_alternative(row, error))
             }
-            // Reached at one case alone, it is that case's arm, read here under the case's facts.
-            let row = line.row;
-            let body = self.unfailing(context, row)?;
-
-            return elaborate(context, &body, mode)
-                .map_err(|error| self.in_alternative(row, error));
+            Some((expected, outermost)) => Ok((
+                self.walked(context, &line, &outermost, None)?,
+                expected.type_,
+            )),
         }
-        if !self.strays[line.row] {
-            let row = line.row;
-            self.watch_lone(context, row);
-            let leaf = self.body_of(context, line);
-
-            return elaborate(context, &leaf, mode)
-                .map_err(|error| self.in_alternative(row, error));
-        }
-
-        let Mode::Check(expected) = mode else {
-            unreachable!("a row is put under a case beneath a dispatch");
-        };
-
-        Ok((self.walked(context, &line)?, expected.type_))
     }
 
     /// Watch the row at `row` where it is its match's one arm, written as one alternative with no guard and taking something apart: the frames that stand at its leaf, above the match's own, are the cases it states, which the `unused-case` lint asks whether its body read ([`Context::watch_lone_arm`]). A match written nowhere, or a row whose binders the lowering did not write, is no written arm a lint can name.
@@ -1089,67 +1350,66 @@ impl<'m> Compiler<'m> {
 
     /// The first candidate at a leaf when it has guards to run, and `rest`, the candidates after it: what a value there takes where one of its guards fails.
     ///
-    /// A row whose one guard is a `Bool`, typed at this leaf, is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. Any other fails in more ways than one: `rest` is read once, here, and the row is read as the function of it ([`Compiler::failing`]), applied where it stands — `rest` in place where the row has one guard, and a function of no argument, called at each failure, where it has more. A row typed once by its own walk is read so too, its walk the function. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]).
+    /// A row whose one guard is a `Bool`, typed at this leaf, is a `Bool` split on that condition: its body the true case and `rest` the false one, so each row of `rest` typed at this leaf is read where the condition is false. Any other fails in more ways than one: `rest` is read once, here, and the row is read in place over a binder of what its failures take ([`Compiler::failing`]), which is `rest` itself where the row has one guard, and where it has more a function of no argument, bound once and called at each failure. A row typed once by its own walk is read so too, its walk standing over a binder of its own for the failures. Where no candidate follows the row, what its guards refuse reaches no arm ([`Compiler::failed`]).
     fn guarded(
         &mut self,
         context: &mut Context,
         mut line: Line<'m>,
         rest: Vec<Line<'m>>,
-        mode: Mode,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let row = line.row;
+        let stray = self.stray(&at, row);
         if let [Guard::Holds(condition)] = self.row(row).guards.as_slice()
-            && !self.strays[row]
+            && stray.is_none()
         {
             let condition = Self::opened_at(condition, &line);
             line.guarded = false;
             let scrutinee = Scrutinee::read(context, &condition)?;
             let goal = Term::hole(context.mint_metavar());
+            let mode = at.mode();
 
             return context.awaiting(|context| {
                 let split = Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?);
                 let false_case = split.arm(context, false, |context, expected| {
-                    let mode = Mode::Check(self.mode.at(expected));
-                    self.failed(context, row, rest, mode).map(|(arm, _)| arm)
+                    let at = self.under(&at, expected);
+                    self.failed(context, row, rest, at).map(|(arm, _)| arm)
                 })?;
                 let true_case = split.arm(context, true, |context, expected| {
-                    let mode = Mode::Check(self.mode.at(expected));
-                    recurse(|| self.leaf(context, vec![line], mode)).map(|(arm, _)| arm)
+                    let at = self.under(&at, expected);
+                    recurse(|| self.leaf(context, vec![line], at)).map(|(arm, _)| arm)
                 })?;
 
                 Ok(split.rebuild(false_case, true_case))
             });
         }
 
-        let (rest, type_) = self.failed(context, row, rest, mode)?;
-        let function = match self.strays[row] {
-            true => self.walked(context, &line)?,
-            false => {
-                let function = self.failing(context, line);
-                let expected = failing_type(context, &type_);
-                let (function, _) =
-                    elaborate(context, &function, Mode::Check(Expectation::own(expected)))
-                        .map_err(|error| self.in_alternative(row, error))?;
-
-                function
-            }
-        };
-        let Subterm::Func(function) = &*function else {
-            unreachable!("a row with guards is read as the function of what its failures take");
-        };
-        let taken = match self.row(row).guards.len() {
-            1 => function.telescope.open(&[&rest]),
+        let (rest, type_) = self.failed(context, row, rest, at)?;
+        // What a failure of the row's guards stands for: what a value then takes, in place where the row has one guard, and where it has more a call of it as a function of no argument, bound once.
+        let (failure, thunk) = match self.row(row).guards.len() {
+            1 => (rest, None),
             _ => {
                 let bound = context.fresh(None);
                 let call = Term::apply(Term::free_var(&bound), Vec::<Term>::new());
                 let thunk_type = Term::func_type(Vec::<(Free, Term)>::new(), type_.clone());
                 let thunk = Term::func(Vec::<(Free, Term)>::new(), rest);
 
-                Term::let_block(
-                    vec![(bound, thunk_type, thunk)],
-                    function.telescope.open(&[&call]),
-                )
+                (call, Some((bound, thunk_type, thunk)))
             }
+        };
+        let taken = match stray {
+            Some((_, outermost)) => self.walked(context, &line, &outermost, Some(failure))?,
+            None => {
+                let (failed, chain) = self.failing(context, line);
+                let body = Self::in_place(context, &failed, &chain, &type_)
+                    .map_err(|error| self.in_alternative(row, error))?;
+
+                body.substitute(&[(failed, failure)])
+            }
+        };
+        let taken = match thunk {
+            Some(thunk) => Term::let_block(vec![thunk], taken),
+            None => taken,
         };
 
         Ok((taken, type_))
@@ -1161,28 +1421,35 @@ impl<'m> Compiler<'m> {
         context: &mut Context,
         row: usize,
         rest: Vec<Line<'m>>,
-        mode: Mode,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         if !rest.is_empty() {
-            return recurse(|| self.leaf(context, rest, mode));
+            return recurse(|| self.leaf(context, rest, at));
         }
         let guarded = self.written(row);
-        let at = self.row(row).body.extent();
+        let at_written = self.row(row).body.extent();
+        let mode = at.mode();
 
         self.unreached(context, mode, |value| Unreached::Guarded {
             value,
             guarded,
-            at,
+            at: at_written,
         })
     }
 
-    /// The instance a leaf holds of a row its own walk elaborated: the walk's body with the leaf's binders in the places of the walk's.
-    fn walked(&mut self, context: &mut Context, line: &Line<'m>) -> Result<Term, Error> {
+    /// The instance a leaf holds of a row its own walk elaborated, beneath `outermost`: the walk's body with the leaf's binders in the places of the walk's, and `failure`, what the row's guards' failures take at this leaf where it has guards, in the place of the walk's binder for it.
+    fn walked(
+        &mut self,
+        context: &mut Context,
+        line: &Line<'m>,
+        outermost: &Rc<Outermost<'m>>,
+        failure: Option<Term>,
+    ) -> Result<Term, Error> {
         let walked = match &self.walks[line.row] {
             Some(walked) => Rc::clone(walked),
             None => {
                 let walked = Rc::new(
-                    self.walk(context, line.row)
+                    self.walk(context, line.row, outermost)
                         .map_err(|error| self.in_alternative(line.row, error))?,
                 );
                 self.walks[line.row] = Some(Rc::clone(&walked));
@@ -1190,58 +1457,36 @@ impl<'m> Compiler<'m> {
                 walked
             }
         };
+        let stands = line
+            .cases
+            .iter()
+            .map(Term::free_var)
+            .chain(failure)
+            .collect::<Vec<_>>();
         assert_eq!(
-            walked.cases.len(),
-            line.cases.len(),
+            walked.binders.len(),
+            stands.len(),
             "a leaf names each binder its row's walk binds"
         );
         let renamed = walked
-            .cases
+            .binders
             .iter()
             .copied()
-            .zip(line.cases.iter().map(Term::free_var))
+            .zip(stands)
             .collect::<Vec<_>>();
 
         Ok(walked.body.substitute(&renamed))
-    }
-
-    /// The stand-in for the row that cannot fail, which is read once the rows before it are ([`Compiler::settled`]). The match's own type, which that row is read at, is held to the type of the case here, where the cases above are in view.
-    fn fallen(&mut self, context: &mut Context, mode: Mode) -> Result<(Term, Term), Error> {
-        let fallthrough = self
-            .fallthrough
-            .as_mut()
-            .expect("the row that cannot fail is the one a leaf took");
-        let Mode::Check(expected) = mode else {
-            unreachable!("the row that cannot fail is reached beneath a dispatch");
-        };
-        fallthrough.reached += 1;
-        let stand_in = Term::free_var(&fallthrough.stand_in);
-        let (_, _, stands) = self
-            .outermost
-            .as_ref()
-            .expect("a case is entered beneath the outermost dispatch");
-        let stands = stands.clone();
-        expect_as(context, self.term, &stands, &expected)?;
-
-        Ok((stand_in, expected.type_))
-    }
-
-    /// Note the outermost dispatch where it is resolved, with the column it is of and the type the match stands at.
-    fn resolved(&mut self, top: bool, split: impl FnOnce() -> (Outermost, Term, Term)) {
-        if top {
-            self.outermost = Some(split());
-        }
     }
 
     /// The match a dispatch rebuilt, at the type `type_` it stands at. Beneath another dispatch, and where the matrix ends in no row that cannot fail, it is the match as rebuilt. The outermost one takes that row: it states no case, so it is typed where the match stands and against the match's own type, once, after the rows before it. It is written in place where one leaf takes it; where more do, it is bound once as a function of no argument and called from each, so it is written once and evaluated only where a value falls through to it.
     fn settled(
         &mut self,
         context: &mut Context,
-        top: bool,
+        at: &At<'m>,
         rebuilt: Term,
         type_: Term,
     ) -> Result<(Term, Term), Error> {
-        let Some(fallthrough) = self.fallthrough.take_if(|_| top) else {
+        let Some(fallthrough) = self.fallthrough.take_if(|_| matches!(at, At::Top(_))) else {
             return Ok((rebuilt, type_));
         };
         // No leaf takes it, which is refused once every row has been read.
@@ -1249,7 +1494,7 @@ impl<'m> Compiler<'m> {
             return Ok((rebuilt, type_));
         }
 
-        let body = self.unfailing(context, fallthrough.row)?;
+        let body = self.unfailing(context, fallthrough.row, &fallthrough.pattern)?;
         let body = check(context, &body, type_.clone())?;
         if fallthrough.reached == 1 {
             return Ok((rebuilt.substitute(&[(fallthrough.stand_in, body)]), type_));
@@ -1267,10 +1512,14 @@ impl<'m> Compiler<'m> {
         Ok((rebuilt, type_))
     }
 
-    /// The row that cannot fail as a term over the scrutinee: its body under each name its pattern writes, bound to the part of the scrutinee it stands at.
-    fn unfailing(&mut self, context: &mut Context, row: usize) -> Result<Term, Error> {
+    /// The row that cannot fail, whose pattern is `pattern`, as a term over the scrutinee: its body under each name its pattern writes, bound to the part of the scrutinee it stands at.
+    fn unfailing(
+        &self,
+        context: &mut Context,
+        row: usize,
+        pattern: &Unfailing<'m>,
+    ) -> Result<Term, Error> {
         let head = &self.matrix.head;
-        let pattern = &self.row(row).pattern;
         let mut line = self.line(row);
         line.cells.clear();
         self.unfailing_parts(context, &mut line, pattern, 0, head.clone())?;
@@ -1280,24 +1529,25 @@ impl<'m> Compiler<'m> {
 
     /// Bind each name `pattern`, which takes nothing apart, writes to the part of `value` it stands at.
     fn unfailing_parts(
-        &mut self,
+        &self,
         context: &mut Context,
         line: &mut Line<'m>,
-        pattern: &Pattern,
+        pattern: &Unfailing<'m>,
         mut place: usize,
         value: Term,
     ) -> Result<(), Error> {
         match pattern {
-            Pattern::Binder => self.bind(context, line, place, value),
-            Pattern::Wildcard(_) => {}
-            Pattern::Tuple(_) | Pattern::Struct { .. } => {
-                for (index, (read, _, field)) in parts(context, pattern)?.into_iter().enumerate() {
+            Unfailing::Binder => self.bind(context, line, place, value),
+            Unfailing::Wildcard => {}
+            Unfailing::Fields(fields, inner) => {
+                for (index, ((read, _, field), inner)) in
+                    parts(context, *fields)?.into_iter().zip(inner).enumerate()
+                {
                     let projected = read.of(&value, index);
-                    self.unfailing_parts(context, line, field, place, projected)?;
+                    self.unfailing_parts(context, line, inner, place, projected)?;
                     place += field.binders();
                 }
             }
-            _ => unreachable!("the row that cannot fail takes nothing apart"),
         }
 
         Ok(())
@@ -1309,11 +1559,11 @@ impl<'m> Compiler<'m> {
         context: &mut Context,
         split: &NominalSplit,
     ) -> Option<Error> {
-        let row = self.fallthrough.as_ref()?.row;
-        if !matches!(self.row(row).pattern, Pattern::Binder) {
+        let fallthrough = self.fallthrough.as_ref()?;
+        if !matches!(fallthrough.pattern, Unfailing::Binder) {
             return None;
         }
-        let label = self.labels[row].first()?.as_ref()?;
+        let label = self.labels[fallthrough.row].first()?.as_ref()?;
         let binder = label.hint()?.to_string();
         let constructor = split.constructor_named(context, &binder)?;
         // The refusal stands on the binder it is about, and speaks for it: no lint says of it again what to write.
@@ -1335,48 +1585,50 @@ impl<'m> Compiler<'m> {
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
-        mut lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        rows: Vec<Typed<'m, Variant<'m>>>,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
-        self.joined(context, &mut lines, &column);
 
         let mut tags: BTreeMap<String, Atom> = BTreeMap::new();
-        for line in &lines {
-            if let Some((Shape::Pattern(Pattern::Variant { tag, .. }), _)) = line.cells[0] {
-                tags.entry(tag.as_string()).or_insert_with(|| tag.clone());
+        for (written, _) in &rows {
+            if let Some((variant, _)) = written {
+                tags.entry(variant.tag.as_string())
+                    .or_insert_with(|| variant.tag.clone());
             }
         }
         let named = self.reached(
-            &lines,
-            |shape| match shape.pattern()? {
-                Pattern::Variant { tag, args, .. }
-                    if args.iter().all(|(_, arg)| refutations(arg) == 0) =>
-                {
-                    Some(tag.as_string())
-                }
-                _ => None,
+            &rows,
+            |variant| {
+                variant
+                    .args
+                    .iter()
+                    .all(|(_, arg)| refutations(arg) == 0)
+                    .then(|| variant.tag.as_string())
             },
             tags.len(),
         );
+        // The case each row writes, which its own walk enters the outermost dispatch by.
+        let stated = rows
+            .iter()
+            .filter_map(|(written, line)| written.map(|(variant, _)| (line.row, variant)))
+            .collect::<Vec<_>>();
         // Each group in the order its rows are written, which is the order a leaf reads its candidates in.
-        let mut groups: BTreeMap<String, Vec<Line<'m>>> =
+        let mut groups: BTreeMap<String, Vec<Typed<'m, Variant<'m>>>> =
             tags.keys().map(|tag| (tag.clone(), Vec::new())).collect();
         let mut binders = Vec::new();
-        for mut line in lines {
-            match line.cells[0] {
-                Some((Shape::Pattern(Pattern::Variant { tag, .. }), _)) => groups
-                    .get_mut(&tag.as_string())
+        for (written, line) in rows {
+            match written {
+                Some((variant, place)) => groups
+                    .get_mut(&variant.tag.as_string())
                     .expect("a group stands for each constructor a row names")
-                    .push(line),
-                _ => {
+                    .push((Some((variant, place)), line)),
+                // Under the arm of the constructors no row names it reads the columns left alone.
+                None => {
                     for group in groups.values_mut() {
-                        group.push(line.clone());
+                        group.push((None, line.clone()));
                     }
-                    // Under the arm of the constructors no row names it reads the columns left alone.
-                    line.cells.remove(0);
                     binders.push(line);
                 }
             }
@@ -1385,20 +1637,20 @@ impl<'m> Compiler<'m> {
         let scrutinee = Scrutinee::read(context, &column.term)?;
         let goal = Term::hole(context.mint_metavar());
         let term = self.term;
+        let mode = at.mode();
 
         context.awaiting(|context| {
             let vacuous = groups.is_empty() && binders.is_empty();
             let split = Rc::new(NominalSplit::resolve(
                 context, scrutinee, &goal, &mode, vacuous,
             )?);
-            self.resolved(top, || {
-                (
-                    Outermost::Nominal(Rc::clone(&split)),
-                    column.term.clone(),
-                    split.result_type(),
-                )
+            let outermost = self.outermost(&at, split.result_type(), || {
+                stated
+                    .into_iter()
+                    .map(|(row, variant)| (row, Entered::Nominal(Rc::clone(&split), variant)))
+                    .collect()
             });
-            if top
+            if matches!(at, At::Top(_))
                 && column.seen == 0
                 && let Some(refused) = self.default_named_as_a_constructor(context, &split)
             {
@@ -1432,8 +1684,43 @@ impl<'m> Compiler<'m> {
             let mut waited = false;
             let mut arms = Vec::with_capacity(cases.len());
             for tag in &cases {
+                // The arm of a named case over the rows that reach it: the ones that name it, and the ones that write a binder where they do. The one row that names a case names a payload it binds by its own binder, as a match written one level deep does; a payload a pattern takes apart, a payload no row writes, and every payload of a case several rows name, is a binder of the compiler's. Each row's patterns meet the payloads by its own marks ([`payload_fills`]), so two rows may write different hidden payloads.
                 if let Some(group) = groups.remove(&tag.as_string()) {
-                    arms.push(self.variant(context, &split, tag, group, &column, &rest)?);
+                    let payload = split.payload(context, tag)?;
+                    let marks = payload.marks();
+                    let places = self.parts(marks.len());
+                    let mut written = Vec::with_capacity(group.len());
+                    for (variant, line) in group {
+                        let cells = match variant {
+                            Some((variant, first)) => {
+                                if let Some(constructor) = split.constructor(tag) {
+                                    context
+                                        .resolved(*variant.at, Resolved::Declaration(constructor));
+                                }
+                                Some(payload_cells(variant, &payload, first)?)
+                            }
+                            None => None,
+                        };
+                        written.push((cells, line));
+                    }
+                    let (binders, mut columns, lines) = self.case_parts(context, written, &places);
+                    columns.extend(rest.iter().cloned());
+
+                    self.seen[column.seen] = Seen::Variant(
+                        tag.as_string(),
+                        places
+                            .iter()
+                            .zip(&marks)
+                            .filter(|(_, mark)| **mark == Plicity::Explicit)
+                            .map(|(place, _)| *place)
+                            .collect(),
+                    );
+                    let arm = split.arm(context, tag, payload, &binders, |context, expected| {
+                        let at = self.beneath(&outermost, expected);
+                        self.case(context, columns, lines, at)
+                    });
+                    self.seen[column.seen] = Seen::Any;
+                    arms.push(arm?);
                 } else if unnamed.contains(&tag.as_string()) {
                     let waiting = self.waiting;
                     arms.push(self.unnamed(context, &split, tag, &column, second.as_ref())?);
@@ -1443,7 +1730,8 @@ impl<'m> Compiler<'m> {
 
             let default = match defaulted {
                 true => Some(split.default(context, |context, expected| {
-                    self.case(context, rest, binders, expected)
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest, binders, at)
                 })?),
                 false => None,
             };
@@ -1459,57 +1747,8 @@ impl<'m> Compiler<'m> {
                 _ => rebuilt,
             };
 
-            self.settled(context, top, rebuilt, type_)
+            self.settled(context, &at, rebuilt, type_)
         })
-    }
-
-    /// The arm of `tag`'s case over the rows that reach it: the ones that name it, and the ones that write a binder where they do.
-    ///
-    /// The one row that names a case names a payload it binds by its own binder, as a match written one level deep does; a payload a pattern takes apart, a payload no row writes, and every payload of a case several rows name, is a binder of the compiler's. Each row's patterns meet the payloads by its own marks ([`payload_fills`]), so two rows may write different hidden payloads.
-    fn variant(
-        &mut self,
-        context: &mut Context,
-        split: &NominalSplit,
-        tag: &Atom,
-        group: Vec<Line<'m>>,
-        column: &Column,
-        rest: &[Column],
-    ) -> Result<(Atom, InductArm), Error> {
-        let payload = split.payload(context, tag)?;
-        let marks = payload.marks();
-        let places = self.parts(marks.len());
-
-        let mut written = Vec::with_capacity(group.len());
-        for mut line in group {
-            let cells = match line.cells.remove(0) {
-                Some((Shape::Pattern(Pattern::Variant { at, args, .. }), first)) => {
-                    if let Some(constructor) = split.constructor(tag) {
-                        context.resolved(*at, Resolved::Declaration(constructor));
-                    }
-                    Some(payload_cells(tag, &payload, args, first)?)
-                }
-                _ => None,
-            };
-            written.push((cells, line));
-        }
-        let (binders, mut columns, lines) = self.case_parts(context, written, &places);
-        columns.extend(rest.iter().cloned());
-
-        self.seen[column.seen] = Seen::Variant(
-            tag.as_string(),
-            places
-                .iter()
-                .zip(&marks)
-                .filter(|(_, mark)| **mark == Plicity::Explicit)
-                .map(|(place, _)| *place)
-                .collect(),
-        );
-        let arm = split.arm(context, tag, payload, &binders, |context, expected| {
-            self.case(context, columns, lines, expected)
-        });
-        self.seen[column.seen] = Seen::Any;
-
-        arm
     }
 
     /// The arm of `tag`'s case where no row names it and inversion leaves it possible, closed by the contradiction the facts prove where the arm stands ([`Compiler::unreached`]). Its refusal is the arm's, and says whether the family is indexed, which inversion alone excuses a case of.
@@ -1676,16 +1915,14 @@ impl<'m> Compiler<'m> {
         let mut front = Vec::new();
         for (slot, cell) in cells.into_iter().enumerate() {
             let binder = match cell {
-                Some((Shape::Pattern(Pattern::Binder), place)) => {
+                Some((Shape::Binder, place)) => {
                     let name = self.name(context, line, place);
                     line.taken[place] = Some(Term::free_var(&name));
 
                     name
                 }
                 // A `_` the lowering placed is read as a column, which binds nothing for it, so its column's type is asked where columns are read ([`Compiler::columns`]).
-                Some((Shape::Pattern(Pattern::Wildcard(WrittenPlace(None))), _)) | None => {
-                    context.fresh(None)
-                }
+                Some((Shape::Wildcard(WrittenPlace(None)), _)) | None => context.fresh(None),
                 Some(cell) => {
                     slots.push(slot);
                     front.push(Some(cell));
@@ -1704,22 +1941,21 @@ impl<'m> Compiler<'m> {
         (binders, slots)
     }
 
-    /// The numerals the rows write at a `Bool` column as the truth values they realize as, `0` and `1` its `false` and `true`, as a numeral term is realized where a `Bool` is expected ([`realize`]). A column whose type is no `Bool` takes no numeral beside a truth value, and a numeral past `1`, a signed one and a character are refused where their row is written.
+    /// The rows of a `Bool` column, each beside the truth value it writes: a numeral the one it realizes as, `0` and `1` its `false` and `true`, as a numeral term is realized where a `Bool` is expected ([`realize_truth`]). A column whose type is no `Bool` takes no numeral beside a truth value, and a numeral past `1`, a signed one and a character are refused where their row is written.
     fn truths(
         &self,
         context: &mut Context,
-        lines: &mut [Line<'m>],
         column: &Column,
-    ) -> Result<(), Error> {
-        let literal = |line: &Line<'m>| {
-            matches!(
-                line.cells[0],
-                Some((Shape::Pattern(Pattern::Literal(_)), _))
-            )
+        rows: Vec<Typed<'m, Scalar<'m>>>,
+    ) -> Result<Vec<Typed<'m, bool>>, Error> {
+        let truth = |scalar: Scalar<'m>| match scalar {
+            Scalar::Truth(value) => Ok(value),
+            number => Err(number),
         };
-        if !lines.iter().any(literal) {
-            return Ok(());
-        }
+        let rows = match narrowed(rows, truth, Scalar::Truth) {
+            Ok(truths) => return Ok(truths),
+            Err(rows) => rows,
+        };
         // A truth value beside the numerals decides a column of a type nothing has decided yet as a `Bool`, which its split then holds it to.
         let scrutinee = Scrutinee::read(context, &column.term)?;
         if !scrutinee.is_bool() && !scrutinee.is_undecided(context) {
@@ -1728,26 +1964,39 @@ impl<'m> Compiler<'m> {
                 PatternShape::Number,
             ))));
         }
-        let carrier = Subterm::Intrinsic(Intrinsic::BoolType);
-        for line in lines.iter_mut() {
-            let Some((Shape::Pattern(pattern @ Pattern::Literal(literal)), place)) = line.cells[0]
-            else {
-                continue;
+
+        let mut truths = Vec::with_capacity(rows.len());
+        for (written, line) in rows {
+            let written = match written {
+                None => None,
+                Some((Scalar::Truth(value), place)) => Some((value, place)),
+                Some((Scalar::Number(number), place)) => {
+                    let realized = match number {
+                        Number::Literal(Literal {
+                            written: NumLit::Number(Numeral::Integer(_)),
+                            ..
+                        })
+                        | Number::Successor(_) => None,
+                        Number::Literal(literal) => realize_truth(literal.written)
+                            .map_err(|error| error.at_opt(self.row(line.row).body.extent()))?,
+                    };
+                    let Some(value) = realized else {
+                        return Err(self.literal_refused(
+                            context,
+                            &scrutinee,
+                            line.row,
+                            number.written(),
+                            None,
+                        ));
+                    };
+
+                    Some((value, place))
+                }
             };
-            let written = written_literal(pattern);
-            match (written, realize(literal, &carrier)) {
-                (WrittenLiteral::Signed, _) | (_, Ok(None)) => {
-                    return Err(self.literal_refused(context, &scrutinee, line.row, written, None));
-                }
-                (_, Err(error)) => return Err(error.at_opt(self.row(line.row).body.extent())),
-                (_, Ok(Some(Intrinsic::Bool(value)))) => {
-                    line.cells[0] = Some((Shape::Pattern(truth_pattern(value)), place));
-                }
-                (_, Ok(Some(_))) => unreachable!("a literal realized at a `Bool` is a truth value"),
-            }
+            truths.push((written, line));
         }
 
-        Ok(())
+        Ok(truths)
     }
 
     /// Rows split by the `Bool` they write, a row that writes a binder under both.
@@ -1755,31 +2004,28 @@ impl<'m> Compiler<'m> {
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
-        mut lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        rows: Vec<Typed<'m, Scalar<'m>>>,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
-        self.joined(context, &mut lines, &column);
-        self.truths(context, &mut lines, &column)?;
-        let reached = self.reached(
-            &lines,
-            |shape| match shape.pattern()? {
-                Pattern::Bool(value) => Some(*value),
-                _ => None,
-            },
-            2,
-        );
+        let rows = self.truths(context, &column, rows)?;
+        let reached = self.reached(&rows, |value| Some(*value), 2);
         self.strayed(&reached);
 
+        let mut stated = Vec::new();
         let mut falses = Vec::new();
         let mut trues = Vec::new();
-        for mut line in lines {
-            match line.cells.remove(0) {
-                Some((Shape::Pattern(Pattern::Bool(false)), _)) => falses.push(line),
-                Some((Shape::Pattern(Pattern::Bool(true)), _)) => trues.push(line),
-                _ => {
+        for (written, line) in rows {
+            match written {
+                Some((value, _)) => {
+                    stated.push((line.row, value));
+                    match value {
+                        false => falses.push(line),
+                        true => trues.push(line),
+                    }
+                }
+                None => {
                     falses.push(line.clone());
                     trues.push(line);
                 }
@@ -1788,69 +2034,99 @@ impl<'m> Compiler<'m> {
 
         let scrutinee = Scrutinee::read(context, &column.term)?;
         let goal = Term::hole(context.mint_metavar());
+        let mode = at.mode();
 
         context.awaiting(|context| {
             let split = Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?);
-            self.resolved(top, || {
-                (
-                    Outermost::Bool(Rc::clone(&split)),
-                    column.term.clone(),
-                    split.result_type(),
-                )
+            let outermost = self.outermost(&at, split.result_type(), || {
+                stated
+                    .into_iter()
+                    .map(|(row, value)| (row, Entered::Bool(Rc::clone(&split), value)))
+                    .collect()
             });
 
             self.seen[column.seen] = Seen::Leaf("false".to_string());
             let false_case = split.arm(context, false, |context, expected| {
-                self.case(context, rest.clone(), falses, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, rest.clone(), falses, at)
             })?;
             self.seen[column.seen] = Seen::Leaf("true".to_string());
             let true_case = split.arm(context, true, |context, expected| {
-                self.case(context, rest, trues, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, rest, trues, at)
             })?;
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(false_case, true_case);
 
-            self.settled(context, top, rebuilt, type_)
+            self.settled(context, &at, rebuilt, type_)
         })
     }
 
-    /// Rows over a column of numbers: naturals, bytes or integers. A natural's column takes one of two forms the rows that write a case choose: a case split, `0` and `n + 1`, where a row writes a successor or only `0` beside binders, and dispatch otherwise, over the literals written, with the rows that write a binder as what any other value takes, as a byte's column and an integer's always are. A case split takes each literal apart as the successors it is, `0` at its zero case and a literal past it one less at the predecessor, so a column peels as many successors as its largest step and dispatches on the literals past it there. A byte is dispatched on its values, an integer on its signed keys, and a column of any other type takes no literal.
+    /// Rows over a column of numbers: naturals, bytes or integers. A natural's column takes one of two forms the rows that write a case choose: a case split, `0` and `n + 1`, where a row writes a successor or only `0` beside binders, and dispatch otherwise, over the literals written, with the rows that write a binder as what any other value takes, as a byte's column and an integer's always are. A case split takes each literal apart as the successors it is, `0` at its zero case and a literal past it one less at the predecessor, so a column peels as many successors as its largest step and dispatches on the literals past it there. A byte is dispatched on its values, an integer on its signed keys, and a column of any other type takes no literal; a truth value among the rows makes the column a `Bool`'s, whose numerals are its two cases and which has no successor.
     fn numbers(
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
-        mut lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        rows: Vec<Typed<'m, Scalar<'m>>>,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
-        let column = columns.remove(0);
-        let rest = columns;
-        self.joined(context, &mut lines, &column);
-
-        let first = |alike: fn(&Pattern) -> bool| {
-            lines
-                .iter()
-                .find(|line| {
-                    line.cells[0].is_some_and(|(shape, _)| shape.pattern().is_some_and(alike))
-                })
-                .map(|line| line.row)
+        let number = |scalar: Scalar<'m>| match scalar {
+            Scalar::Number(number) => Ok(number),
+            truth => Err(truth),
         };
-        let peels = first(|pattern| matches!(pattern, Pattern::Succ { .. }));
-        // A literal past `0`, or a character, makes the column a dispatch where no successor makes it a case split.
-        let dispatches = first(|pattern| match pattern {
-            Pattern::Literal(NumLit::Number(numeral)) => !numeral.magnitude().is_zero(),
-            Pattern::Literal(NumLit::Character(_)) => true,
+        let rows = match narrowed(rows, number, Scalar::Number) {
+            Ok(numbers) => numbers,
+            Err(rows) => {
+                let peels = rows.iter().any(|(written, _)| {
+                    matches!(written, Some((Scalar::Number(Number::Successor(_)), _)))
+                });
+                if peels {
+                    return Err(Error::matrix_inconsistent_shape(Some((
+                        PatternShape::Truth,
+                        PatternShape::Number,
+                    ))));
+                }
+
+                return self.booleans(context, columns, rows, at);
+            }
+        };
+
+        let peels = rows
+            .iter()
+            .find(|(written, _)| matches!(written, Some((Number::Successor(_), _))))
+            .map(|(_, line)| line.row);
+        // A literal past `0` as it is written, or a character, makes the column a dispatch where no successor makes it a case split.
+        let dispatches = rows.iter().any(|(written, _)| match written {
+            Some((
+                Number::Literal(Literal {
+                    written: NumLit::Number(numeral),
+                    ..
+                }),
+                _,
+            )) => !numeral.magnitude().is_zero(),
+            Some((
+                Number::Literal(Literal {
+                    written: NumLit::Character(_),
+                    ..
+                }),
+                _,
+            )) => true,
             _ => false,
         });
         let place = |row: usize| self.row(row).body.extent();
 
-        let scrutinee = Scrutinee::read(context, &column.term)?;
+        let scrutinee = Scrutinee::read(context, &columns[0].term)?;
         // A literal is realized at its column's type, so a `Bool`'s numerals are its two cases.
         if scrutinee.is_bool() && peels.is_none() {
-            let mut columns = rest;
-            columns.insert(0, column);
+            let rows = rows
+                .into_iter()
+                .map(|(written, line)| {
+                    let written = written.map(|(number, place)| (Scalar::Number(number), place));
+                    (written, line)
+                })
+                .collect();
 
-            return self.booleans(context, columns, lines, top, mode);
+            return self.booleans(context, columns, rows, at);
         }
         // What a column's literals are is its type's: a byte's are its values, a character's its code point, which only a character's literal names, a natural's its values, an integer's the keys written with their sign, and a type that is none of these takes none.
         let byte = scrutinee.is_byte();
@@ -1865,15 +2141,12 @@ impl<'m> Compiler<'m> {
             () if scrutinee.is_bool() => Some(Subterm::Intrinsic(Intrinsic::BoolType)),
             () => None,
         };
-        for line in &lines {
-            let Some((shape, _)) = line.cells[0] else {
+        for (written, line) in &rows {
+            let Some((number, _)) = written else {
                 continue;
             };
-            let Some(pattern) = shape.pattern() else {
-                continue;
-            };
-            let written = written_literal(pattern);
-            let taken = match written {
+            let literal = number.written();
+            let taken = match literal {
                 WrittenLiteral::Numeral => carrier.is_some() && !character && !integer,
                 WrittenLiteral::Signed => integer,
                 WrittenLiteral::Successor => natural && !character,
@@ -1882,27 +2155,25 @@ impl<'m> Compiler<'m> {
             };
             if !taken {
                 // At an integer's column, the key a reader means is the value with its sign.
-                let instead = match pattern {
-                    Pattern::Literal(NumLit::Number(numeral)) if integer => {
-                        Some(format!("+{}", numeral.magnitude()))
-                    }
-                    Pattern::Literal(NumLit::Character(character)) if integer => {
-                        Some(format!("+{}", u32::from(*character)))
-                    }
+                let instead = match number {
+                    Number::Literal(Literal {
+                        written: NumLit::Number(numeral),
+                        ..
+                    }) if integer => Some(format!("+{}", numeral.magnitude())),
+                    Number::Literal(Literal {
+                        written: NumLit::Character(character),
+                        ..
+                    }) if integer => Some(format!("+{}", u32::from(*character))),
                     _ => None,
                 };
-                return Err(self.literal_refused(context, &scrutinee, line.row, written, instead));
+                return Err(self.literal_refused(context, &scrutinee, line.row, literal, instead));
             }
             // A literal is realized where it is first read, at the column it is written at; what a split peels off it is the same value less what was peeled.
-            if let (Some(carrier), Shape::Pattern(Pattern::Literal(literal))) = (&carrier, shape) {
-                realize(literal, carrier).map_err(|error| error.at_opt(place(line.row)))?;
+            if let (Some(carrier), Number::Literal(Literal { written, peeled: 0 })) =
+                (&carrier, number)
+            {
+                realize(written, carrier).map_err(|error| error.at_opt(place(line.row)))?;
             }
-        }
-        if integer {
-            let mut columns = rest;
-            columns.insert(0, column);
-
-            return self.dispatch::<Integer>(context, columns, lines, top, mode, scrutinee);
         }
         if byte && let Some(successor) = peels {
             return Err(Error::MatrixByteSuccessor {
@@ -1911,43 +2182,59 @@ impl<'m> Compiler<'m> {
             .at_opt(place(successor)));
         }
         // `0` and a binder are induction's two cases, so `| 0 => … | _ => …` is the term `| 0 => … | _ + 1 => …` is, and takes its successor arm at a successor whose predecessor is unknown, where a dispatch takes an arm only at a literal. A byte has no successor, so its `0` is a literal.
-        if peels.is_none() && (byte || character || dispatches.is_some()) {
-            let mut columns = rest;
-            columns.insert(0, column);
-
-            return match byte {
-                true => self.dispatch::<u8>(context, columns, lines, top, mode, scrutinee),
-                false => self.dispatch::<Natural>(context, columns, lines, top, mode, scrutinee),
-            };
-        }
+        let literal = |number: Number<'m>| match number {
+            Number::Literal(literal) => Ok(literal),
+            successor => Err(successor),
+        };
+        let rows = match narrowed(rows, literal, Number::Literal) {
+            Ok(literals) if integer => {
+                return self.dispatch::<Integer>(context, columns, literals, at, scrutinee);
+            }
+            Ok(literals) if byte => {
+                return self.dispatch::<u8>(context, columns, literals, at, scrutinee);
+            }
+            Ok(literals) if character || dispatches => {
+                return self.dispatch::<Natural>(context, columns, literals, at, scrutinee);
+            }
+            Ok(literals) => literals
+                .into_iter()
+                .map(|(written, line)| {
+                    let written = written.map(|(literal, place)| (Number::Literal(literal), place));
+                    (written, line)
+                })
+                .collect::<Vec<_>>(),
+            Err(numbers) => numbers,
+        };
+        let column = columns.remove(0);
+        let rest = columns;
 
         // A literal of `0` closes the zero case, and a successor the case of every successor where a step of one is left of it; a larger step leaves the successor of `0` to the rows after it, and a literal past `0` closes no case of the split.
         let reached = self.reached(
-            &lines,
-            |shape| match shape.value() {
-                Some(value) => value.is_zero().then_some(false),
-                None => shape.step_left().filter(Natural::is_one).map(|_| true),
+            &rows,
+            |number| match number {
+                Number::Literal(literal) => literal.is_zero().then_some(false),
+                Number::Successor(successor) => successor.left().is_one().then_some(true),
             },
             2,
         );
         self.strayed(&reached);
+        let mut stated = Vec::new();
         let mut zeros = Vec::new();
         let mut successors = Vec::new();
-        for mut line in lines {
-            let cell = line.cells.remove(0);
-            let value = cell.and_then(|(shape, _)| shape.value());
-            match (cell, value) {
+        for (written, line) in rows {
+            match written {
                 // A literal is the successors it builds over zero: `0` is the zero case,
-                (_, Some(value)) if value.is_zero() => zeros.push(line),
-                // and one past it the successor case, one less at the predecessor, `7` at `n` being `6` at `n - 1`.
-                (Some((shape, place)), Some(_)) => {
-                    successors.push((Some(vec![Some((shape.peel(), place))]), line));
+                Some((Number::Literal(literal), _)) if literal.is_zero() => {
+                    stated.push((line.row, NatCase::Zero));
+                    zeros.push(line);
                 }
-                // A successor of a step past one is one of a step less over the predecessor, `p + 2` at `n` being `p + 1` at `n - 1`.
-                (Some((shape, place)), None) if shape.step_left().is_some() => {
-                    successors.push((Some(vec![Some((shape.peel(), place))]), line));
+                // and one past it the successor case, one less at the predecessor, `7` at `n` being `6` at `n - 1`; a successor of a step past one is one of a step less over the predecessor, `p + 2` at `n` being `p + 1` at `n - 1`.
+                Some((number, place)) => {
+                    let after = number.peel();
+                    stated.push((line.row, NatCase::Successor(after)));
+                    successors.push((Some(vec![Some((after, place))]), line));
                 }
-                _ => {
+                None => {
                     zeros.push(line.clone());
                     successors.push((None, line));
                 }
@@ -1957,20 +2244,21 @@ impl<'m> Compiler<'m> {
         let unreached = successors.is_empty();
 
         let goal = Term::hole(context.mint_metavar());
+        let mode = at.mode();
 
         context.awaiting(|context| {
             let split = Rc::new(NatSplit::resolve(context, scrutinee, &goal, &mode)?);
-            self.resolved(top, || {
-                (
-                    Outermost::Nat(Rc::clone(&split)),
-                    column.term.clone(),
-                    split.result_type(),
-                )
+            let outermost = self.outermost(&at, split.result_type(), || {
+                stated
+                    .into_iter()
+                    .map(|(row, case)| (row, Entered::Nat(Rc::clone(&split), case)))
+                    .collect()
             });
 
             self.seen[column.seen] = Seen::Leaf("0".to_string());
             let zero = split.zero(context, |context, expected| {
-                self.case(context, rest.clone(), zeros, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, rest.clone(), zeros, at)
             })?;
 
             let places = self.parts(1);
@@ -1982,12 +2270,13 @@ impl<'m> Compiler<'m> {
                 false => Seen::Successor(places[0]),
             };
             let successor = split.successor(context, &predecessor, |context, expected| {
-                self.case(context, columns, group, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, columns, group, at)
             })?;
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(zero, &predecessor, successor);
 
-            self.settled(context, top, rebuilt, type_)
+            self.settled(context, &at, rebuilt, type_)
         })
     }
 
@@ -1997,25 +2286,25 @@ impl<'m> Compiler<'m> {
         context: &mut Context,
         sequence: Sequence,
         mut columns: Vec<Column>,
-        mut lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        rows: Vec<Typed<'m, Run<'m>>>,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
-        self.joined(context, &mut lines, &column);
         // A run's cases are its lengths, which no row closes one at a time here.
-        let reached = self.reached(&lines, |_| None::<()>, usize::MAX);
+        let reached = self.reached(&rows, |_| None::<()>, usize::MAX);
         self.strayed(&reached);
 
         // A string pattern takes a `Str` apart by its bytes, and a column a row writes one at holds strings alone: the row that writes the first, where one does.
-        let whole =
-            |line: &Line<'m>| matches!(line.cells[0], Some((Shape::Pattern(Pattern::Str(_)), _)));
-        let texts = lines.iter().find(|line| whole(line)).map(|line| line.row);
+        let whole = |written: &Option<(Run<'m>, usize)>| matches!(written, Some((Run::Str(_), _)));
+        let texts = rows
+            .iter()
+            .find(|(written, _)| whole(written))
+            .map(|(_, line)| line.row);
         if texts.is_some()
-            && lines
+            && rows
                 .iter()
-                .any(|line| line.cells[0].is_some() && !whole(line))
+                .any(|(written, _)| written.is_some() && !whole(written))
         {
             return Err(Error::matrix_inconsistent_shape(None));
         }
@@ -2039,25 +2328,25 @@ impl<'m> Compiler<'m> {
             None => None,
         };
 
+        let mut stated = Vec::new();
         let mut empties = Vec::new();
         let mut conses = Vec::new();
-        for mut line in lines {
-            match line.cells.remove(0) {
-                Some((shape, place)) => {
-                    let (_, split) = shape
-                        .run()
-                        .expect("every row that takes the column apart writes a run");
-                    match split {
-                        None => empties.push(line),
-                        Some((first, after)) => {
-                            let cells = vec![
-                                Some((Shape::Pattern(first), place)),
-                                Some((after, place + first.binders())),
-                            ];
-                            conses.push((Some(cells), line));
-                        }
+        for (written, line) in rows {
+            match written {
+                Some((run, place)) => match run.split() {
+                    None => {
+                        stated.push((line.row, SequenceCase::Empty));
+                        empties.push(line);
                     }
-                }
+                    Some((first, after)) => {
+                        stated.push((line.row, SequenceCase::Cons(first, after)));
+                        let cells = vec![
+                            Some((Shape::of(first), place)),
+                            Some((after, place + first.binders())),
+                        ];
+                        conses.push((Some(cells), line));
+                    }
+                },
                 None => {
                     empties.push(line.clone());
                     conses.push((None, line));
@@ -2069,22 +2358,23 @@ impl<'m> Compiler<'m> {
             None => Scrutinee::read(context, &column.term)?,
         };
         let goal = Term::hole(context.mint_metavar());
+        let mode = at.mode();
 
         context.awaiting(|context| {
             let split = Rc::new(SequenceSplit::resolve(
                 context, sequence, scrutinee, &goal, &mode,
             )?);
-            self.resolved(top, || {
-                (
-                    Outermost::Sequence(Rc::clone(&split)),
-                    column.term.clone(),
-                    split.result_type(),
-                )
+            let outermost = self.outermost(&at, split.result_type(), || {
+                stated
+                    .into_iter()
+                    .map(|(row, case)| (row, Entered::Sequence(Rc::clone(&split), case)))
+                    .collect()
             });
 
             self.seen[column.seen] = Seen::Empty(sequence);
             let empty = split.empty(context, |context, expected| {
-                self.case(context, rest.clone(), empties, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, rest.clone(), empties, at)
             })?;
 
             let places = self.parts(2);
@@ -2093,87 +2383,64 @@ impl<'m> Compiler<'m> {
             let binders = [binders[0], binders[1]];
             self.seen[column.seen] = Seen::Cons(sequence, places[0], places[1]);
             let cons = split.cons(context, &binders, |context, expected| {
-                self.case(context, columns, group, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, columns, group, at)
             })?;
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(empty, &binders, cons);
 
-            self.settled(context, top, rebuilt, type_)
+            self.settled(context, &at, rebuilt, type_)
         })
     }
 
-    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. The rows that write the shape agree, field by field, on the label each is written with; a row that writes a binder binds its name to the column and reads no field. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
+    /// A tuple or struct column flattened into one column for each field, a projection of the scrutinee: a value of either has one shape, so matching one is reading its fields, and no row is put under a case by it. The rows that write the shape, `first` the first of them, agree, field by field, on the label each is written with; a row that writes a binder reads no field. A struct pattern's head is the structure the column's type is, and a tuple pattern's fields are every field of the tuple it is.
     fn fields(
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
-        lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        first: Fields<'m>,
+        rows: Vec<Typed<'m, Fields<'m>>>,
+        at: At<'m>,
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
 
-        let written = |context: &Context, shape: Shape<'m>| match shape {
-            Shape::Pattern(pattern @ (Pattern::Tuple(_) | Pattern::Struct { .. })) => {
-                parts(context, pattern)
-            }
-            _ => unreachable!("every row that takes the column apart writes a tuple or a struct"),
-        };
         let reads = |parts: &[(Read<'m>, String, &'m Pattern)]| {
             parts.iter().map(|(read, ..)| *read).collect::<Vec<_>>()
         };
-        let shape = lines
-            .iter()
-            .find_map(|line| {
-                line.cells[0].filter(|(shape, _)| {
-                    !matches!(
-                        shape,
-                        Shape::Pattern(Pattern::Binder | Pattern::Wildcard(_))
-                    )
-                })
-            })
-            .map(|(shape, _)| shape)
-            .expect("a column is flattened for a row that writes its shape");
-        let head = match shape {
-            Shape::Pattern(Pattern::Struct {
+        let head = match first {
+            Fields::Struct {
                 head, structure, ..
-            }) => {
+            } => {
                 held_to_structure(context, &column.term, head, structure)?;
 
-                Some(head.clone())
+                Some(head.to_string())
             }
-            Shape::Pattern(Pattern::Tuple(fields)) => {
+            Fields::Tuple(fields) => {
                 held_to_arity(context, &column.term, fields.len())?;
 
                 None
             }
-            _ => None,
         };
-        // Every row that takes the column apart reads its fields as this one does, each where the literal would write it.
-        let first = written(context, shape)?;
+        // Every row that takes the column apart reads its fields as the first does, each where the literal would write it.
+        let first = parts(context, first)?;
         let canonical = reads(&first);
 
-        let mut flattened = Vec::with_capacity(lines.len());
-        for mut line in lines {
-            let cells = match line.cells.remove(0) {
-                Some((Shape::Pattern(Pattern::Binder), place)) => {
-                    self.named(context, &mut line, place, column.term.clone());
-
-                    vec![None; canonical.len()]
-                }
-                Some((Shape::Pattern(Pattern::Wildcard(_)), _)) => vec![None; canonical.len()],
-                Some((shape, mut place)) => {
-                    let parts = written(context, shape)?;
+        let mut flattened = Vec::with_capacity(rows.len());
+        for (written, mut line) in rows {
+            let mut cells: Vec<Cell<'m>> = match written {
+                None => vec![None; canonical.len()],
+                Some((fields, mut place)) => {
+                    let parts = parts(context, fields)?;
                     if reads(&parts) != canonical {
                         return Err(Error::matrix_inconsistent_shape(None));
                     }
                     // What each label names, at the row's own place for it.
-                    if let Some(Pattern::Struct {
+                    if let Fields::Struct {
                         structure: Mention::Declaration(structure),
                         fields,
                         ..
-                    }) = shape.pattern()
+                    } = fields
                     {
                         for (_, label, _) in fields {
                             if let Some(label) = label {
@@ -2185,18 +2452,16 @@ impl<'m> Compiler<'m> {
                     parts
                         .iter()
                         .map(|(_, _, field)| {
-                            let cell = Some((Shape::Pattern(field), place));
+                            let cell = Some((Shape::of(field), place));
                             place += field.binders();
 
                             cell
                         })
                         .collect()
                 }
-                None => vec![None; canonical.len()],
             };
-            let mut front: Vec<Cell<'m>> = cells;
-            front.append(&mut line.cells);
-            line.cells = front;
+            cells.append(&mut line.cells);
+            line.cells = cells;
             flattened.push(line);
         }
 
@@ -2219,14 +2484,14 @@ impl<'m> Compiler<'m> {
                 .collect(),
         );
 
-        let compiled = recurse(|| self.columns(context, projections, flattened, top, mode));
+        let compiled = recurse(|| self.columns(context, projections, flattened, at));
         self.seen[column.seen] = Seen::Any;
 
         compiled
     }
 
     /// A row with every column read, as the term it comes to where it stands: its body over what its binders stand for, under the binders bound ahead of it.
-    fn body_of(&mut self, context: &mut Context, line: Line<'m>) -> Term {
+    fn body_of(&self, context: &mut Context, line: Line<'m>) -> Term {
         let values = line
             .taken
             .iter()
@@ -2250,8 +2515,8 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// A row with guards as the function of what a value takes where one of them fails, `(failed) => …`: each guard a `Bool` match or a match over its value, the row's body past the last, and `failed` wherever one fails — under what the row binds ahead of it, as [`Compiler::body_of`] writes a body. It is checked at [`failing_type`], whose domain gives `failed` its type: the type the leaf answers is elaborated already, and written in again as an annotation it would be elaborated a second time, in the match's module, where a projection reduction left in it may be private (a sealed concept's method, as `Parse(I, A)` reduces to `Input/Admits` of `I`'s witness).
-    fn failing(&mut self, context: &mut Context, line: Line<'m>) -> Term {
+    /// A row with guards as what it comes to over `failed`, a binder of what a value takes where one of them fails: each guard a `Bool` match or a match over its value, the row's body past the last, and `failed` wherever one fails — under what the row binds ahead of it, as [`Compiler::body_of`] writes a body. It is checked in place, where the row stands, `failed` assumed at the type the leaf answers ([`Compiler::in_place`]), so the region a `!` sequences in is the match's own: read as a function of `failed`, the row would stand in a function's body, which a `!` may sequence in where the match itself may not.
+    fn failing(&mut self, context: &mut Context, line: Line<'m>) -> (Free, Term) {
         let failed = context.fresh(None);
         let mut values = line
             .taken
@@ -2263,9 +2528,24 @@ impl<'m> Compiler<'m> {
             })
             .collect::<Vec<_>>();
         let passing = self.passing(context, line.row, 0, &mut values, &Term::free_var(&failed));
-        let chain = Self::bound_ahead(context, line.lets, passing);
 
-        Term::func(vec![(failed, Term::hole(context.mint_metavar()))], chain)
+        (failed, Self::bound_ahead(context, line.lets, passing))
+    }
+
+    /// `chain`, a row with guards over `failed` ([`Compiler::failing`]), checked at `type_` where `failed` is assumed at it. The type the leaf answers is elaborated already, so it is assumed rather than written in again as an annotation: elaborated a second time, in the match's module, a projection reduction left in it may be private (a sealed concept's method, as `Parse(I, A)` reduces to `Input/Admits` of `I`'s witness).
+    fn in_place(
+        context: &mut Context,
+        failed: &Free,
+        chain: &Term,
+        type_: &Term,
+    ) -> Result<Term, Error> {
+        let body = context.with_frame(|context| {
+            context.assume(failed, type_);
+            check(context, chain, type_.clone())
+        })?;
+
+        // Materialized before `failed` is replaced, as a function's body is before its binders close over it.
+        Ok(zonk_solved_term_metas(context, &body))
     }
 
     /// The guards of the row at `row` from the one at `index`, with `values` standing for the binders written before it, as the term a value that passed the ones before comes to: the row's body where none is left, and `failed` where this one fails.
@@ -2349,94 +2629,73 @@ impl<'m> Compiler<'m> {
         opened(guard, &values).substitute(&line.lets)
     }
 
-    /// The row at `row` elaborated by its own walk: its cases entered alone, standing on the frames held where the match is entered.
-    fn walk(&mut self, context: &mut Context, row: usize) -> Result<Walked, Error> {
+    /// The row at `row` elaborated by its own walk beneath `outermost`: its cases entered alone, standing on the frames held where the match is entered.
+    fn walk(
+        &mut self,
+        context: &mut Context,
+        row: usize,
+        outermost: &Rc<Outermost<'m>>,
+    ) -> Result<Walked, Error> {
         let held = self.held.clone();
         let line = self.line(row);
         let columns = vec![self.matrix.head.clone()];
-        let mode = self.mode.clone();
 
         context.standing_on(&held, |context| {
-            self.alone_over(context, columns, line, true, mode)
+            self.alone_over(context, outermost, columns, line, None)
         })
     }
 
-    /// How a row alone enters a case it states of `column`, where `top` says it has stated none yet: by the tree's outermost dispatch where that is of this column, and otherwise by a dispatch of its own. A row that wrote a binder at the tree's outermost dispatch states no case of it, so its own first one is read against the type the match stands at. Answers the dispatch to enter by where it is the tree's, how the case is read, and whether it awaits as a dispatch beneath another does.
-    fn entering(&self, top: bool, column: &Term, mode: Mode) -> (Option<Outermost>, Mode, bool) {
-        if !top {
-            return (None, mode, true);
-        }
-
-        let (outermost, at, stands) = self
-            .outermost
-            .as_ref()
-            .expect("a row is walked beneath the outermost dispatch");
-        match at == column {
-            true => (Some(outermost.clone()), mode, false),
-            false => (None, Mode::Check(self.mode.at(stands.clone())), true),
-        }
-    }
-
-    /// One step of a row's own walk: `line` alone over `columns`. A name it writes is bound to its column, a tuple or a struct it writes is flattened, and a case it states is entered by the eliminator's own step, with the columns left as the arm; nothing is rebuilt. `top` says it has stated no case yet. Answers the row's body elaborated where every column is read, with the binders of the cases it stated.
+    /// One step of a row's own walk: `line` alone over `columns`, beneath `outermost`. A name it writes is bound to its column, a tuple or a struct it writes is flattened, and a case it states is entered by the eliminator's own step, with the columns left as the arm; nothing is rebuilt. `stated` is the type the case it stated last is typed at, or nothing where it has stated none yet. Answers the row's body elaborated where every column is read, under the binders of the cases it stated, and after them the binder of what its guards' failures take where it has guards.
     fn alone_over(
         &mut self,
         context: &mut Context,
+        outermost: &Rc<Outermost<'m>>,
         mut columns: Vec<Term>,
         mut line: Line<'m>,
-        top: bool,
-        mode: Mode,
+        stated: Option<Expectation>,
     ) -> Result<Walked, Error> {
         if columns.is_empty() {
             // A row that states no case at all is read as the row that cannot fail is: against the type the match stands at.
-            let mode = match (top, &self.outermost) {
-                (true, Some((_, _, stands))) => Mode::Check(self.mode.at(stands.clone())),
-                _ => mode,
-            };
-            let cases = line.cases.clone();
-            // A row with guards is read as the function of what its failures take, which each leaf it reaches supplies.
+            let expected = stated.unwrap_or_else(|| self.mode.at(outermost.stands.clone()));
+            let mut binders = line.cases.clone();
+            // A row with guards is read over a binder of what its failures take, which each leaf it reaches supplies.
             if line.guarded {
-                let Mode::Check(type_) = mode else {
-                    unreachable!("a row is walked against the type its case stands at");
-                };
-                let function = self.failing(context, line);
-                let expected = failing_type(context, &type_.type_);
-                let (body, _) =
-                    elaborate(context, &function, Mode::Check(Expectation::own(expected)))?;
+                let (failed, chain) = self.failing(context, line);
+                let body = Self::in_place(context, &failed, &chain, &expected.type_)?;
+                binders.push(failed);
 
-                return Ok(Walked { cases, body });
+                return Ok(Walked { binders, body });
             }
             let leaf = self.body_of(context, line);
-            let (body, _) = elaborate(context, &leaf, mode)?;
+            let (body, _) = elaborate(context, &leaf, Mode::Check(expected))?;
 
-            return Ok(Walked { cases, body });
+            return Ok(Walked { binders, body });
         }
 
         let column = columns.remove(0);
-        let (shape, place) = line
-            .cells
-            .remove(0)
-            .expect("a row alone writes every column it reads");
-
-        match shape {
-            Shape::Pattern(Pattern::Binder) => {
+        let (case, place) = match line.cells.remove(0) {
+            // A column the compiler put under a pattern another row wrote, which the row reads as a binder that binds nothing.
+            None => {
+                return recurse(|| self.alone_over(context, outermost, columns, line, stated));
+            }
+            Some((Shape::Binder, place)) => {
                 self.bind(context, &mut line, place, column);
 
-                return recurse(|| self.alone_over(context, columns, line, top, mode));
+                return recurse(|| self.alone_over(context, outermost, columns, line, stated));
             }
-            Shape::Pattern(Pattern::Wildcard(written)) => {
+            Some((Shape::Wildcard(written), _)) => {
                 if let WrittenPlace(Some(place)) = written {
-                    context.open_column_site(*place, &column);
+                    context.open_column_site(place, &column);
                 }
 
-                return recurse(|| self.alone_over(context, columns, line, top, mode));
+                return recurse(|| self.alone_over(context, outermost, columns, line, stated));
             }
-            Shape::Pattern(pattern @ (Pattern::Tuple(_) | Pattern::Struct { .. })) => {
-                let parts = parts(context, pattern)?;
+            Some((Shape::Apart(Apart::Fields(fields)), mut place)) => {
+                let parts = parts(context, fields)?;
                 let mut cells = Vec::with_capacity(parts.len() + line.cells.len());
                 let mut projections = Vec::with_capacity(parts.len() + columns.len());
-                let mut place = place;
                 for (index, (read, _, field)) in parts.into_iter().enumerate() {
-                    cells.push(Some((Shape::Pattern(field), place)));
+                    cells.push(Some((Shape::of(field), place)));
                     place += field.binders();
                     projections.push(read.of(&column, index));
                 }
@@ -2444,12 +2703,26 @@ impl<'m> Compiler<'m> {
                 line.cells = cells;
                 projections.extend(columns);
 
-                return recurse(|| self.alone_over(context, projections, line, top, mode));
+                return recurse(|| self.alone_over(context, outermost, projections, line, stated));
             }
-            _ => {}
-        }
+            Some((Shape::Apart(Apart::Case(case)), place)) => (case, place),
+        };
 
-        let (shared, mode, awaits) = self.entering(top, &column, mode);
+        // The row's first case is the outermost dispatch's where the row writes one there, and is entered by the tree's split, which the walk runs inside. Any other is entered by a split of the row's own, which awaits as a dispatch beneath another does: beneath the case it stated last, or, where it wrote a binder at the outermost dispatch and so states no case of it, against the type the match stands at.
+        let (entered, awaits) = match (&stated, &outermost.entries[line.row]) {
+            (None, Some(entered)) => (entered.clone(), false),
+            _ => {
+                let expected = match &stated {
+                    Some(expected) => expected.clone(),
+                    None => self.mode.at(outermost.stands.clone()),
+                };
+
+                (
+                    self.own(context, &column, case, line.row, Mode::Check(expected))?,
+                    true,
+                )
+            }
+        };
 
         // What the arm of the row's case comes to: the walk of the columns left, kept apart from the arm the eliminator closes over it.
         let mut walked = None;
@@ -2459,267 +2732,99 @@ impl<'m> Compiler<'m> {
                        line: Line<'m>,
                        expected: Term| {
             let reached = recurse(|| {
-                let mode = Mode::Check(compiler.mode.at(expected));
-                compiler.alone_over(context, columns, line, false, mode)
+                let stated = compiler.mode.at(expected);
+                compiler.alone_over(context, outermost, columns, line, Some(stated))
             })?;
             let body = reached.body.clone();
             walked = Some(reached);
 
             Ok(body)
         };
+        // The columns of the parts the row's `cells` take apart, ahead of the columns left, beside the binders the case is entered under ([`Compiler::alone`]).
+        let taken_apart = |compiler: &mut Self,
+                           context: &mut Context,
+                           line: &mut Line<'m>,
+                           cells: Vec<Cell<'m>>,
+                           columns: Vec<Term>| {
+            let (binders, slots) = compiler.alone(context, line, cells);
+            let mut parts = slots
+                .into_iter()
+                .map(|slot| Term::free_var(&binders[slot]))
+                .collect::<Vec<_>>();
+            parts.extend(columns);
 
-        if let Some((sequence, run)) = shape.run() {
-            let split = match shared {
-                Some(Outermost::Sequence(split)) => split,
-                Some(_) => unreachable!("a column is split by one shape"),
-                None => {
-                    let scrutinee = Scrutinee::read(context, &column)?;
-                    // A string pattern reads its `Str` through its bytes, as the tree's split does.
-                    let scrutinee = match shape {
-                        Shape::Pattern(Pattern::Str(_)) => scrutinee.of_text(context)?,
-                        _ => scrutinee,
-                    };
-                    let goal = Term::hole(context.mint_metavar());
-
-                    Rc::new(SequenceSplit::resolve(
-                        context, sequence, scrutinee, &goal, &mode,
-                    )?)
-                }
-            };
-
-            match run {
-                Some((first, after)) => {
-                    let cells = vec![
-                        Some((Shape::Pattern(first), place)),
-                        Some((after, place + first.binders())),
-                    ];
-                    let (binders, slots) = self.alone(context, &mut line, cells);
-                    let mut parts = slots
-                        .into_iter()
-                        .map(|slot| Term::free_var(&binders[slot]))
-                        .collect::<Vec<_>>();
-                    parts.extend(columns);
-                    let binders = [binders[0], binders[1]];
-
-                    walk_awaited(context, awaits, |context| {
-                        split.cons(context, &binders, |context, expected| {
-                            arm(self, context, parts, line, expected)
-                        })
-                    })?;
-                }
-                None => {
-                    walk_awaited(context, awaits, |context| {
-                        split.empty(context, |context, expected| {
-                            arm(self, context, columns, line, expected)
-                        })
-                    })?;
-                }
-            }
-
-            return Ok(walked.expect("the arm of a row's case is its walk"));
-        }
-        let Some(pattern) = shape.pattern() else {
-            unreachable!("what is left of a run is a run");
+            (binders, parts)
         };
 
-        match pattern {
-            Pattern::Binder | Pattern::Wildcard(_) | Pattern::Tuple(_) | Pattern::Struct { .. } => {
-                unreachable!("a pattern that states no case is read above")
-            }
-            Pattern::List(_) | Pattern::Bytes(_) | Pattern::Str(_) => {
-                unreachable!("a run is read above")
-            }
-            Pattern::Variant { tag, at, args } => {
-                let split = match shared {
-                    Some(Outermost::Nominal(split)) => split,
-                    Some(_) => unreachable!("a column is split by one shape"),
-                    None => {
-                        let scrutinee = Scrutinee::read(context, &column)?;
-                        let goal = Term::hole(context.mint_metavar());
-
-                        Rc::new(NominalSplit::resolve(
-                            context, scrutinee, &goal, &mode, false,
-                        )?)
-                    }
-                };
-                let payload = split.payload(context, tag)?;
-                if let Some(constructor) = split.constructor(tag) {
-                    context.resolved(*at, Resolved::Declaration(constructor));
+        match entered {
+            Entered::Nominal(split, variant) => {
+                let payload = split.payload(context, variant.tag)?;
+                if let Some(constructor) = split.constructor(variant.tag) {
+                    context.resolved(*variant.at, Resolved::Declaration(constructor));
                 }
-                let cells = payload_cells(tag, &payload, args, place)?;
-                let (binders, slots) = self.alone(context, &mut line, cells);
-                let mut payloads = slots
-                    .into_iter()
-                    .map(|slot| Term::free_var(&binders[slot]))
-                    .collect::<Vec<_>>();
-                payloads.extend(columns);
+                let cells = payload_cells(variant, &payload, place)?;
+                let (binders, payloads) = taken_apart(self, context, &mut line, cells, columns);
 
                 walk_awaited(context, awaits, |context| {
-                    split.arm(context, tag, payload, &binders, |context, expected| {
-                        arm(self, context, payloads, line, expected)
-                    })
+                    split.arm(
+                        context,
+                        variant.tag,
+                        payload,
+                        &binders,
+                        |context, expected| arm(self, context, payloads, line, expected),
+                    )
                 })?;
             }
-            Pattern::Bool(value) => {
-                let split = match shared {
-                    Some(Outermost::Bool(split)) => split,
-                    Some(_) => unreachable!("a column is split by one shape"),
-                    None => {
-                        let scrutinee = Scrutinee::read(context, &column)?;
-                        let goal = Term::hole(context.mint_metavar());
-
-                        Rc::new(BoolSplit::resolve(context, scrutinee, &goal, &mode)?)
-                    }
-                };
-
+            Entered::Bool(split, value) => {
                 walk_awaited(context, awaits, |context| {
-                    split.arm(context, *value, |context, expected| {
+                    split.arm(context, value, |context, expected| {
                         arm(self, context, columns, line, expected)
                     })
                 })?;
             }
-            Pattern::Literal(_) if Integer::of(shape).is_some() => {
-                let key = Integer::of(shape).expect("an integer's key, as read");
-                let split = match shared {
-                    Some(Outermost::Switch(split)) => split,
-                    Some(_) => unreachable!("a column is split by one shape"),
-                    None => {
-                        let scrutinee = Scrutinee::read(context, &column)?;
-                        let goal = Term::hole(context.mint_metavar());
-
-                        Rc::new(SwitchSplit::resolve(
-                            context,
-                            scrutinee,
-                            IntrinsicHead::Int,
-                            &goal,
-                            &mode,
-                        )?)
-                    }
-                };
-
+            Entered::Switch(split, key) => {
                 walk_awaited(context, awaits, |context| {
-                    split.arm(context, key.literal(), |context, expected| {
+                    split.arm(context, key, |context, expected| {
                         arm(self, context, columns, line, expected)
                     })
                 })?;
             }
-            Pattern::Literal(_) => {
-                let value = shape.value().expect("a literal has a value");
-                // A numeral at a `Bool` is the truth value it realizes as, which the tree held to `0` or `1` where it read the column ([`Compiler::truths`]).
-                let mut truth = |context: &mut Context, split: &BoolSplit, line, columns| {
-                    walk_awaited(context, awaits, |context| {
-                        split.arm(context, !value.is_zero(), |context, expected| {
-                            arm(self, context, columns, line, expected)
-                        })
-                    })
-                };
-                let split = match shared {
-                    Some(Outermost::Switch(split)) => split,
-                    Some(Outermost::Bool(split)) => {
-                        truth(context, &split, line, columns)?;
-
-                        return Ok(walked.expect("the arm of a row's case is its walk"));
-                    }
-                    // The tree peels successors at this column, so a literal is the successors it builds over zero there: `0` the zero case, and one past it the successor case, one less at the predecessor, which states no case of the row's.
-                    Some(Outermost::Nat(split)) => {
-                        match value.is_zero() {
-                            true => {
-                                walk_awaited(context, awaits, |context| {
-                                    split.zero(context, |context, expected| {
-                                        arm(self, context, columns, line, expected)
-                                    })
-                                })?;
-                            }
-                            false => {
-                                let cells = vec![Some((shape.peel(), place))];
-                                let (binders, slots) = self.alone(context, &mut line, cells);
-                                let predecessor = binders[0];
-                                let mut parts = slots
-                                    .into_iter()
-                                    .map(|slot| Term::free_var(&binders[slot]))
-                                    .collect::<Vec<_>>();
-                                parts.extend(columns);
-
-                                walk_awaited(context, awaits, |context| {
-                                    split.successor(context, &predecessor, |context, expected| {
-                                        arm(self, context, parts, line, expected)
-                                    })
-                                })?;
-                            }
-                        }
-
-                        return Ok(walked.expect("the arm of a row's case is its walk"));
-                    }
-                    Some(_) => unreachable!("a column is split by one shape"),
-                    None => {
-                        let scrutinee = Scrutinee::read(context, &column)?;
-                        let goal = Term::hole(context.mint_metavar());
-                        if scrutinee.is_bool() {
-                            let split = BoolSplit::resolve(context, scrutinee, &goal, &mode)?;
-                            truth(context, &split, line, columns)?;
-
-                            return Ok(walked.expect("the arm of a row's case is its walk"));
-                        }
-                        // A `0` written alone is induction's zero case, as a column whose rows write no literal past it reads it; a byte has no successor, so its `0` is a literal's case.
-                        let zero = matches!(
-                            shape,
-                            Shape::Pattern(Pattern::Literal(NumLit::Number(Numeral::Natural(natural))))
-                                if natural.is_zero()
-                        );
-                        if zero && !scrutinee.is_byte() {
-                            let split = NatSplit::resolve(context, scrutinee, &goal, &mode)?;
-                            walk_awaited(context, awaits, |context| {
-                                split.zero(context, |context, expected| {
-                                    arm(self, context, columns, line, expected)
-                                })
-                            })?;
-
-                            return Ok(walked.expect("the arm of a row's case is its walk"));
-                        }
-
-                        let carrier = match scrutinee.is_byte() {
-                            true => IntrinsicHead::Byte,
-                            false => IntrinsicHead::Nat,
-                        };
-                        let scrutinee = dispatched(context, scrutinee);
-
-                        Rc::new(SwitchSplit::resolve(
-                            context, scrutinee, carrier, &goal, &mode,
-                        )?)
-                    }
-                };
-
-                let literal = split.key(value);
+            Entered::Nat(split, NatCase::Zero) => {
                 walk_awaited(context, awaits, |context| {
-                    split.arm(context, literal, |context, expected| {
+                    split.zero(context, |context, expected| {
                         arm(self, context, columns, line, expected)
                     })
                 })?;
             }
-            // What is left of a step past one is read at the predecessor, as a column of its own.
-            Pattern::Succ { .. } => {
-                let split = match shared {
-                    Some(Outermost::Nat(split)) => split,
-                    Some(_) => unreachable!("a column is split by one shape"),
-                    None => {
-                        let scrutinee = Scrutinee::read(context, &column)?;
-                        let goal = Term::hole(context.mint_metavar());
-
-                        Rc::new(NatSplit::resolve(context, scrutinee, &goal, &mode)?)
-                    }
-                };
-
-                let cells = vec![Some((shape.peel(), place))];
-                let (binders, slots) = self.alone(context, &mut line, cells);
+            // What is left past one successor is read at the predecessor, as a column of its own: a literal one less, which states no case of the row's, or a successor of a step less.
+            Entered::Nat(split, NatCase::Successor(after)) => {
+                let cells = vec![Some((after, place))];
+                let (binders, parts) = taken_apart(self, context, &mut line, cells, columns);
                 let predecessor = binders[0];
-                let mut parts = slots
-                    .into_iter()
-                    .map(|slot| Term::free_var(&binders[slot]))
-                    .collect::<Vec<_>>();
-                parts.extend(columns);
 
                 walk_awaited(context, awaits, |context| {
                     split.successor(context, &predecessor, |context, expected| {
+                        arm(self, context, parts, line, expected)
+                    })
+                })?;
+            }
+            Entered::Sequence(split, SequenceCase::Empty) => {
+                walk_awaited(context, awaits, |context| {
+                    split.empty(context, |context, expected| {
+                        arm(self, context, columns, line, expected)
+                    })
+                })?;
+            }
+            Entered::Sequence(split, SequenceCase::Cons(first, after)) => {
+                let cells = vec![
+                    Some((Shape::of(first), place)),
+                    Some((after, place + first.binders())),
+                ];
+                let (binders, parts) = taken_apart(self, context, &mut line, cells, columns);
+                let binders = [binders[0], binders[1]];
+
+                walk_awaited(context, awaits, |context| {
+                    split.cons(context, &binders, |context, expected| {
                         arm(self, context, parts, line, expected)
                     })
                 })?;
@@ -2729,39 +2834,147 @@ impl<'m> Compiler<'m> {
         Ok(walked.expect("the arm of a row's case is its walk"))
     }
 
-    /// A dispatch on the literals the rows write at a column, each a key of `K`'s carrier: a case for each key, and what any other value takes, the rows that write a binder there, typed where each key's test failed. Where no row writes a binder, the value no row writes is refused as one no arm matches.
+    /// The case `case`, which the row at `row` states of `column`, entered by a split of the row's own, read at `mode`. A literal is read as the tree reads its column's: a signed one an integer's key, a numeral at a `Bool` the truth value it realizes as, a `0` written alone induction's zero case where its column is no byte's, and any other a key of a byte's or a natural's dispatch.
+    fn own(
+        &self,
+        context: &mut Context,
+        column: &Term,
+        case: Case<'m>,
+        row: usize,
+        mode: Mode,
+    ) -> Result<Entered<'m>, Error> {
+        let scrutinee = Scrutinee::read(context, column)?;
+        let goal = Term::hole(context.mint_metavar());
+
+        Ok(match case {
+            Case::Variant(variant) => {
+                let split = NominalSplit::resolve(context, scrutinee, &goal, &mode, false)?;
+
+                Entered::Nominal(Rc::new(split), variant)
+            }
+            Case::Truth(value) => {
+                let split = BoolSplit::resolve(context, scrutinee, &goal, &mode)?;
+
+                Entered::Bool(Rc::new(split), value)
+            }
+            Case::Run(run) => {
+                // A string pattern reads its `Str` through its bytes, as the tree's split does.
+                let scrutinee = match run {
+                    Run::Str(_) => scrutinee.of_text(context)?,
+                    _ => scrutinee,
+                };
+                let split =
+                    SequenceSplit::resolve(context, run.sequence(), scrutinee, &goal, &mode)?;
+                let case = match run.split() {
+                    None => SequenceCase::Empty,
+                    Some((first, after)) => SequenceCase::Cons(first, after),
+                };
+
+                Entered::Sequence(Rc::new(split), case)
+            }
+            Case::Number(Number::Successor(successor)) => {
+                let split = NatSplit::resolve(context, scrutinee, &goal, &mode)?;
+                let after = Number::Successor(successor).peel();
+
+                Entered::Nat(Rc::new(split), NatCase::Successor(after))
+            }
+            Case::Number(Number::Literal(literal)) => match literal.key() {
+                Key::Signed(key) => {
+                    let split =
+                        SwitchSplit::resolve(context, scrutinee, IntrinsicHead::Int, &goal, &mode)?;
+
+                    Entered::Switch(Rc::new(split), key.literal())
+                }
+                Key::Unsigned(value) => {
+                    if scrutinee.is_bool() {
+                        let realized = realize_truth(literal.written)
+                            .map_err(|error| error.at_opt(self.row(row).body.extent()))?;
+                        let Some(truth) = realized else {
+                            let written = Number::Literal(literal).written();
+                            return Err(
+                                self.literal_refused(context, &scrutinee, row, written, None)
+                            );
+                        };
+                        let split = BoolSplit::resolve(context, scrutinee, &goal, &mode)?;
+
+                        return Ok(Entered::Bool(Rc::new(split), truth));
+                    }
+                    // A `0` written alone is induction's zero case, as a column whose rows write no literal past it reads it; a byte has no successor, so its `0` is a literal's case.
+                    let zero = literal.peeled == 0
+                        && matches!(literal.written, NumLit::Number(Numeral::Natural(natural)) if natural.is_zero());
+                    if zero && !scrutinee.is_byte() {
+                        let split = NatSplit::resolve(context, scrutinee, &goal, &mode)?;
+
+                        return Ok(Entered::Nat(Rc::new(split), NatCase::Zero));
+                    }
+                    let carrier = match scrutinee.is_byte() {
+                        true => IntrinsicHead::Byte,
+                        false => IntrinsicHead::Nat,
+                    };
+                    let scrutinee = dispatched(context, scrutinee);
+                    let split = SwitchSplit::resolve(context, scrutinee, carrier, &goal, &mode)?;
+                    let key = split.key(value);
+
+                    Entered::Switch(Rc::new(split), key)
+                }
+            },
+        })
+    }
+
+    /// A dispatch on the literals the rows write at a column, each a key of `K`'s carrier: a case for each key, and what any other value takes, the rows that write a binder there, typed where each key's test failed. Where no row writes a binder, the value no row writes is refused as one no arm matches; and a literal no key of `K`'s is refused where its row is written.
     fn dispatch<K: DispatchKey>(
         &mut self,
         context: &mut Context,
         mut columns: Vec<Column>,
-        lines: Vec<Line<'m>>,
-        top: bool,
-        mode: Mode,
+        rows: Vec<Typed<'m, Literal<'m>>>,
+        at: At<'m>,
         scrutinee: Scrutinee,
     ) -> Result<(Term, Term), Error> {
         let column = columns.remove(0);
         let rest = columns;
-        let key = |shape: Shape<'m>| K::of(shape).expect("every row of a dispatch writes a key");
-        let mut groups: BTreeMap<K, Vec<Line<'m>>> = lines
-            .iter()
-            .filter_map(|line| line.cells[0].map(|(shape, _)| (key(shape), Vec::new())))
-            .collect();
-        // Each case as its first row writes it.
+        let mut keyed = Vec::with_capacity(rows.len());
+        for (written, line) in rows {
+            let written = match written {
+                None => None,
+                Some((literal, place)) => match K::of(literal) {
+                    Some(key) => Some(((key, literal), place)),
+                    None => {
+                        let written = Number::Literal(literal).written();
+
+                        return Err(
+                            self.literal_refused(context, &scrutinee, line.row, written, None)
+                        );
+                    }
+                },
+            };
+            keyed.push((written, line));
+        }
+        // A group for each key, and each case as its first row writes it.
+        let mut groups: BTreeMap<K, Vec<Line<'m>>> = BTreeMap::new();
         let mut spelled = BTreeMap::new();
-        for line in &lines {
-            if let Some((shape, _)) = line.cells[0] {
-                let written = key(shape);
-                let spelling = written.spelled(shape);
-                spelled.entry(written).or_insert(spelling);
+        for (written, _) in &keyed {
+            if let Some(((key, literal), _)) = written {
+                groups.entry(key.clone()).or_default();
+                spelled
+                    .entry(key.clone())
+                    .or_insert_with(|| key.spelled(*literal));
             }
         }
-        let reached = self.reached(&lines, K::of, groups.len() + 1);
+        let reached = self.reached(&keyed, |(key, _)| Some(key.clone()), groups.len() + 1);
         self.strayed(&reached);
+        let stated = keyed
+            .iter()
+            .filter_map(|(written, line)| {
+                written
+                    .as_ref()
+                    .map(|((key, _), _)| (line.row, key.literal()))
+            })
+            .collect::<Vec<_>>();
         let mut others = Vec::new();
-        for mut line in lines {
-            match line.cells.remove(0) {
-                Some((shape, _)) => groups
-                    .get_mut(&key(shape))
+        for (written, line) in keyed {
+            match written {
+                Some(((key, _), _)) => groups
+                    .get_mut(&key)
                     .expect("a group stands for each key a row writes")
                     .push(line),
                 None => {
@@ -2779,6 +2992,7 @@ impl<'m> Compiler<'m> {
 
         let scrutinee = K::viewed(context, scrutinee);
         let goal = Term::hole(context.mint_metavar());
+        let mode = at.mode();
 
         context.awaiting(|context| {
             let split = Rc::new(SwitchSplit::resolve(
@@ -2788,19 +3002,19 @@ impl<'m> Compiler<'m> {
                 &goal,
                 &mode,
             )?);
-            self.resolved(top, || {
-                (
-                    Outermost::Switch(Rc::clone(&split)),
-                    column.term.clone(),
-                    split.result_type(),
-                )
+            let outermost = self.outermost(&at, split.result_type(), || {
+                stated
+                    .into_iter()
+                    .map(|(row, key)| (row, Entered::Switch(Rc::clone(&split), key)))
+                    .collect()
             });
 
             let mut cases = Vec::with_capacity(groups.len());
             for (value, group) in groups {
                 self.seen[column.seen] = Seen::Leaf(spelled[&value].clone());
                 let arm = split.arm(context, value.literal(), |context, expected| {
-                    self.case(context, rest.clone(), group, expected)
+                    let at = self.beneath(&outermost, expected);
+                    self.case(context, rest.clone(), group, at)
                 })?;
                 cases.push((value, arm));
             }
@@ -2810,12 +3024,13 @@ impl<'m> Compiler<'m> {
                     .expect("a dispatch's keys are its groups', one at least, ascending"),
             );
             let default = split.default(context, &keys, |context, expected| {
-                self.case(context, rest, others, expected)
+                let at = self.beneath(&outermost, expected);
+                self.case(context, rest, others, at)
             })?;
             self.seen[column.seen] = Seen::Any;
             let (rebuilt, type_) = split.rebuild(keys, default);
 
-            self.settled(context, top, rebuilt, type_)
+            self.settled(context, &at, rebuilt, type_)
         })
     }
 
@@ -2856,7 +3071,7 @@ impl<'m> Compiler<'m> {
     }
 }
 
-/// A case of a row's own walk entered as a term that awaits where the tree's dispatch of it does: beneath a dispatch it completes where its arm is read, and the outermost is the matrix's own, which the walk runs inside ([`Compiler::entering`]).
+/// A case of a row's own walk entered as a term that awaits where the tree's dispatch of it does: beneath a dispatch it completes where its arm is read, and the outermost is the matrix's own, which the walk runs inside ([`Compiler::alone_over`]).
 fn walk_awaited<R>(
     context: &mut Context,
     awaits: bool,
@@ -2897,11 +3112,6 @@ fn opened(function: &Term, values: &[Term]) -> Term {
     };
 
     func.telescope.open(&values.iter().collect::<Vec<_>>())
-}
-
-/// The type of a row with guards read as the function of what its failures take: from `type_`, what a failure takes, to `type_`.
-fn failing_type(context: &mut Context, type_: &Term) -> Term {
-    Term::func_type(vec![(context.fresh(None), type_.clone())], type_.clone())
 }
 
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is.
@@ -2968,10 +3178,10 @@ impl Read<'_> {
     }
 }
 
-/// Each field the tuple or struct `pattern` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`read_fields`]), or as written where its head names no structure, which [`held_to_structure`] refuses where its column is read.
+/// Each field `fields` writes, beside how it is read out of a value of its shape and how a report spells it: a tuple's by its label or its place, and a structure's by the slot of its fields it reads ([`read_fields`]), or as written where its head names no structure, which [`held_to_structure`] refuses where its column is read.
 fn parts<'m>(
     context: &Context,
-    pattern: &'m Pattern,
+    fields: Fields<'m>,
 ) -> Result<Vec<(Read<'m>, String, &'m Pattern)>, Error> {
     let spelled = |mark: Plicity, label: Option<&str>| match (mark, label) {
         (Plicity::Explicit, None) => String::new(),
@@ -2979,15 +3189,15 @@ fn parts<'m>(
         (_, None) => "@".to_string(),
         (_, Some(label)) => format!("@{label} = "),
     };
-    match pattern {
-        Pattern::Tuple(fields) => Ok(fields
+    match fields {
+        Fields::Tuple(fields) => Ok(fields
             .iter()
             .map(|(label, field)| {
                 let label = label.as_deref();
                 (Read::Tuple(label), spelled(Plicity::Explicit, label), field)
             })
             .collect()),
-        Pattern::Struct {
+        Fields::Struct {
             structure, fields, ..
         } => {
             let declared = match structure {
@@ -3023,7 +3233,6 @@ fn parts<'m>(
                 .map(|(read, (mark, label, field))| (read, spelled(*mark, label.as_deref()), field))
                 .collect())
         }
-        _ => unreachable!("only a tuple or a struct is read by its fields"),
     }
 }
 
@@ -3044,15 +3253,15 @@ fn projection(value: &Term, label: Option<&str>, index: usize) -> Term {
     }
 }
 
-/// What a row writes for each payload of `tag`'s case, whose patterns `args` begin at the place `first` among its binders: its patterns met with the payloads by its own marks.
+/// What a row writes for each payload of the case `variant` writes, whose patterns begin at the place `first` among its binders: its patterns met with the payloads by its own marks.
 fn payload_cells<'m>(
-    tag: &Atom,
+    variant: Variant<'m>,
     payload: &Telescope<Vec<Term>>,
-    args: &'m [(Plicity, Pattern)],
     first: usize,
 ) -> Result<Vec<Cell<'m>>, Error> {
+    let args = variant.args;
     let marks = args.iter().map(|(plicity, _)| *plicity).collect::<Vec<_>>();
-    let fills = payload_fills(tag, payload, &marks)?;
+    let fills = payload_fills(variant.tag, payload, &marks)?;
 
     let mut places = Vec::with_capacity(args.len());
     let mut place = first;
@@ -3063,7 +3272,7 @@ fn payload_cells<'m>(
 
     Ok(fills
         .into_iter()
-        .map(|fill| fill.map(|member| (Shape::Pattern(&args[member].1), places[member])))
+        .map(|fill| fill.map(|member| (Shape::of(&args[member].1), places[member])))
         .collect())
 }
 
@@ -3159,7 +3368,28 @@ fn instance(context: &Context, this: &Pattern, that: &Pattern) -> bool {
             .zip(others)
             .all(|((_, field), (_, other))| instance(context, field, other)),
         // A field one row reads and another leaves out is a binder where it is left out: the two read the value's fields by slot.
-        (Pattern::Struct { .. }, Pattern::Struct { .. }) => {
+        (
+            Pattern::Struct {
+                head,
+                structure,
+                fields,
+            },
+            Pattern::Struct {
+                head: other_head,
+                structure: other_structure,
+                fields: others,
+            },
+        ) => {
+            let this = Fields::Struct {
+                head,
+                structure,
+                fields,
+            };
+            let that = Fields::Struct {
+                head: other_head,
+                structure: other_structure,
+                fields: others,
+            };
             let (Ok(these), Ok(those)) = (parts(context, this), parts(context, that)) else {
                 return false;
             };

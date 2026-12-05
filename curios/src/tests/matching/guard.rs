@@ -529,3 +529,16 @@ fn a_guarded_arm_is_read_in_a_region_whose_type_holds_a_sealed_method() {
 
     assert_eq!(run(source), b"1 2 3 4");
 }
+
+// A guarded arm is read where its match stands, however many guards it writes, so its body sequences a `!` only where the match may: a value holds none.
+#[test]
+fn a_guarded_arm_sequences_only_where_its_match_may() {
+    for arm in ["3", "n, n > 1", "n, n > 1, n > 2"] {
+        let source = fill!(
+            "use /std/{Nat, Io}\nlet v: Io(Nat) = match 3 | ${arm} => let () = /std/print(\"x\")!; Io/pure(1) | _ => Io/pure(0) end;\n()\n",
+            arm
+        );
+        let error = typecheck(&source).expect_err("a value holds no `!`");
+        assert!(error.contains("`!` outside a function"), "{error}");
+    }
+}
