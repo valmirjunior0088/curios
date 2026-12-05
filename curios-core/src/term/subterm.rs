@@ -188,31 +188,6 @@ impl Subterm {
         <Subterm as Bound>::mentions(self)
     }
 
-    /// The newest binder occurring free in this subterm, by its index, or `None` where it holds no free variable — the uncached spelling of [`Term::newest_local`], which supplies the per-node memoization.
-    pub(crate) fn newest_local(&self) -> Option<u64> {
-        match self {
-            Subterm::Var(var) => var.as_free().map(Free::index),
-            Subterm::Metavar(Metavar { spine, .. }) => spine.newest_local(),
-            _ => {
-                let mut newest = None;
-                self.any_child_term(&mut |child| {
-                    newest = newest.max(child.newest_local());
-                    false
-                });
-                newest
-            }
-        }
-    }
-
-    /// Whether a recursive group occurs in this subterm, as a `Rec` node — the uncached spelling of [`Term::has_group`], which supplies the per-node memoization.
-    pub(crate) fn has_group(&self) -> bool {
-        match self {
-            Subterm::Rec(_) => true,
-            Subterm::Metavar(Metavar { spine, .. }) => spine.has_group(),
-            _ => self.any_child_term(&mut |t| t.has_group()),
-        }
-    }
-
     /// Whether this term, in weak-head normal form, is a type former: a function, record, struct or family type, or an intrinsic one ([`Intrinsic::is_type_former`]). A sort is none, being where types live; neither is a neutral, which has not said what it is.
     ///
     /// Both checkers read it, beside a sort, to tell a goal's type that says what its values are from one still stuck once forced.
@@ -328,6 +303,33 @@ impl Subterm {
             _ => self.any_child_term(&mut |t| t.has_derive()),
         }
     }
+}
+
+impl<T: Shaped> Subterm<T> {
+    /// The newest binder occurring free in this subterm, by its index, or `None` where it holds no free variable — the uncached spelling of [`Term::newest_local`], which supplies the per-node memoization.
+    pub(crate) fn newest_local(&self) -> Option<u64> {
+        match self {
+            Subterm::Var(var) => var.as_free().map(Free::index),
+            Subterm::Metavar(Metavar { spine, .. }) => spine.newest_local(),
+            _ => {
+                let mut newest = None;
+                self.any_child_term(&mut |child| {
+                    newest = newest.max(child.newest_local());
+                    false
+                });
+                newest
+            }
+        }
+    }
+
+    /// Whether a recursive group occurs in this subterm, as a `Rec` node — the uncached spelling of [`Term::has_group`], which supplies the per-node memoization.
+    pub(crate) fn has_group(&self) -> bool {
+        match self {
+            Subterm::Rec(_) => true,
+            Subterm::Metavar(Metavar { spine, .. }) => spine.has_group(),
+            _ => self.any_child_term(&mut |t| t.has_group()),
+        }
+    }
 
     pub(crate) fn has_universe_data(&self) -> bool {
         match self {
@@ -362,9 +364,7 @@ impl Subterm {
             _ => self.any_child_term(&mut |term| term.has_universes()),
         }
     }
-}
 
-impl<T: Shaped> Subterm<T> {
     /// Whether any direct child `Term` of this subterm satisfies `pred`, short-circuiting on the first hit — the shared structural walk under the cached `has_local_free`/`has_metavar` bits, which pass a child's own memoized accessor as `pred` so shared subterms are never re-walked. `Term::any_metavar` recurses over it too, so the metavariables a walk can reach are exactly the ones the cached bit knows about. Scope bodies are visited closed: binder occurrences are bound indices there, so binder labels stay invisible to any free-variable predicate.
     ///
     /// Also the descent `positivity` uses for the forms it cannot see through, with a `pred` that always returns `false` so the walk is exhaustive rather than short-circuiting. That reuse is deliberate: it is what keeps the positivity check from silently missing a recursive occurrence when a new term former is added.

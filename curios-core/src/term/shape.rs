@@ -225,16 +225,16 @@ impl<T: Shaped> Transient<T> {
             .chain(matrix.into_iter().flat_map(Matrix::subterms))
     }
 
-    /// How far this transient reaches past the binders above it: its children's reach, a row's past its own binders ([`Matrix::reach`]).
-    pub(crate) fn reach(&self) -> usize {
+    /// How far this transient reaches past the binders above it: its children's reach, a matrix row's past its own binders.
+    pub fn reach(&self) -> usize {
         match self {
             Transient::Matrix(matrix) => matrix.reach(),
             _ => self.subterms().map(Bound::reach).fold(0, usize::max),
         }
     }
 
-    /// Rebuild this transient by `visit`, a row's guards and body under their binders ([`Matrix::traverse`]).
-    pub(crate) fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Transient<U>
+    /// Rebuild this transient by `visit`, a matrix row's guards and body under their binders.
+    pub fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Transient<U>
     where
         T: Traverse<T, U, Into = U>,
     {

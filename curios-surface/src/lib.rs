@@ -29,6 +29,9 @@ pub use term::{
     func_sugar_type_params,
 };
 
+mod lowered;
+pub use lowered::{Lowered, Node, embed};
+
 mod spell;
 pub use spell::spell;
 use spell::*;

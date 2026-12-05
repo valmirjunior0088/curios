@@ -9,6 +9,7 @@ mod tests;
 
 use {
     super::{Bound, Subterm},
+    crate::Shaped,
     std::{
         cell::Cell,
         collections::hash_map::DefaultHasher,
@@ -32,8 +33,8 @@ pub struct Scalars {
 }
 
 impl Scalars {
-    /// Derive one node's scalars from its subterm, reading each child's already-filled cache in O(1).
-    pub(crate) fn of(subterm: &Subterm) -> Self {
+    /// Derive one node's scalars from its subterm, reading each child's already-filled cache in O(1): a node of Core's term, or of any term over Core's shapes.
+    pub fn of<T: Shaped>(subterm: &Subterm<T>) -> Self {
         let mut hasher = DefaultHasher::new();
         subterm.hash(&mut hasher);
 

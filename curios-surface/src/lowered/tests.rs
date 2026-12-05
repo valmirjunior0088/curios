@@ -1,0 +1,61 @@
+//! A lowered term against Core's: an embedding shares as the term does, and the walks a scope makes land over an embedded term where they land over the term.
+
+use {
+    super::*,
+    curios_core::{Apply, Argument, HoleKey},
+};
+
+#[test]
+fn an_embedding_shares_a_node_where_the_term_does() {
+    let x = Term::free_var(&Free::local(0, Some("x")));
+    let shared = Term::apply(x.clone(), [x]);
+    let term = Term::apply(shared.clone(), [shared]);
+
+    let lowered = embed(&term);
+    let Node::Core(Subterm::Apply(Apply { head, arguments })) = &*lowered else {
+        panic!("an application is embedded as one");
+    };
+    let [Argument { term: argument, .. }] = arguments.as_slice() else {
+        panic!("its one argument is embedded with it");
+    };
+
+    assert!(Rc::ptr_eq(&head.inner, &argument.inner));
+}
+
+#[test]
+fn capturing_instantiating_and_shifting_commute_with_an_embedding() {
+    let (x, y, z) = (
+        Free::local(0, Some("x")),
+        Free::local(1, Some("y")),
+        Free::local(2, Some("z")),
+    );
+    let term = Term::func(
+        [(y, Term::free_var(&x))],
+        Term::apply(Term::free_var(&x), [Term::free_var(&y)]),
+    );
+    let captured = term.capture(&[&x]);
+    let value = Term::free_var(&z);
+
+    assert_eq!(embed(&captured), embed(&term).capture(&[&x]));
+    assert_eq!(
+        embed(&captured.instantiate(&[&value])),
+        embed(&captured).instantiate(&[&embed(&value)]),
+    );
+    assert_eq!(embed(&captured.shift(2)), embed(&captured).shift(2));
+}
+
+#[test]
+fn a_variable_instantiated_at_a_transient_stands_as_its_node() {
+    let x = Free::local(0, Some("x"));
+    let captured = Term::apply(Term::free_var(&x), [Term::free_var(&x)]).capture(&[&x]);
+    let hole = embed(&Term::lowered_hole(HoleKey(0)));
+
+    let instantiated = embed(&captured).instantiate(&[&hole]);
+    let Node::Core(Subterm::Apply(Apply { head, arguments })) = &*instantiated else {
+        panic!("the application stays one");
+    };
+
+    assert!(matches!(&**head, Node::Transient(Transient::Hole(_))));
+    assert!(Rc::ptr_eq(&head.inner, &arguments[0].term.inner));
+    assert!(Rc::ptr_eq(&head.inner, &hole.inner));
+}

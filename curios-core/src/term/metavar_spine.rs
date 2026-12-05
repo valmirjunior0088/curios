@@ -235,6 +235,15 @@ impl<T: Shaped> MetavarSpine<T> {
         self.entries.insert(rank, entry);
     }
 
+    /// The same spine over another term, each entry what `entry` makes of it, in binding order: what a walk into another term rebuilds a spine as. Not known to be the identity, the cautious answer.
+    pub fn walked<U: Shaped>(&self, mut entry: impl FnMut(&T) -> U) -> MetavarSpine<U> {
+        let mut spine = MetavarSpine::default();
+        for held in self.iter() {
+            spine.push(entry(held));
+        }
+        spine
+    }
+
     /// The spine over `binders`, each standing for itself: the identity a metavariable is born with, built again where a reader has only its binders.
     pub fn identity_over<'a>(binders: impl IntoIterator<Item = &'a Free>) -> Self {
         let mut spine = Self::new();

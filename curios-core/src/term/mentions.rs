@@ -24,14 +24,14 @@ impl Mentions {
     }
 
     /// The set of `name` alone.
-    pub(crate) fn single(name: Mention) -> Self {
+    pub fn single(name: Mention) -> Self {
         let mut set = Sorted::new();
         set.insert(name, ());
         Self(Rc::new(set))
     }
 
-    /// The union of `sets` ([`Union`]).
-    pub(crate) fn union(sets: impl IntoIterator<Item = Mentions>) -> Self {
+    /// The union of `sets`, each the smaller put into the larger, so the union is the largest set itself wherever the others add nothing to it.
+    pub fn union(sets: impl IntoIterator<Item = Mentions>) -> Self {
         let mut union = Union::default();
         for set in sets {
             union.add(&set);
