@@ -63,21 +63,34 @@ enum Bound {
 
 /// One scope-walk work item: visit a node under the current table, or retract what a binder inserted once its subtree is done. The LIFO order makes retraction happen exactly between a `LetCont`'s sibling subtrees, which is what keeps one sibling's bindings invisible to the next.
 ///
-/// A retraction names the *node* or the resume, not the key it inserted. The walk never mutates the module — every rewrite is batched after the last function is walked — so the node, or the call a resume is entered from, still carries the operator and operands that produced its key, and recomputing costs one key. Carrying the key instead would park an owned `Vec<AtomKey>` here for the whole extent of the binder's subtree, and an `AtomKey::Bytes` holds a packed literal's entire byte string, so a chain of literal-bearing intrinsics would hold one copy of each literal per pending retraction.
-enum Task {
+/// A retraction carries the operator and operands that produced its key, borrowed from the node the walk read them off, not the key it inserted. The walk never mutates the module — every rewrite is batched after the last function is walked — so the borrow stands, and recomputing costs one key. Carrying the key instead would park an owned `Vec<AtomKey>` here for the whole extent of the binder's subtree, and an `AtomKey::Bytes` holds a packed literal's entire byte string, so a chain of literal-bearing intrinsics would hold one copy of each literal per pending retraction.
+enum Task<'m> {
     Visit(NodeId),
-    Retract(NodeId),
+    Retract(Intrinsic, &'m [Atom]),
     /// Enter a resume's body with its call's results in the table, where no call of the same key is in scope already.
     Resume(ContinuationId),
-    RetractResume(ContinuationId),
+    RetractResume(Resumed<'m>),
 }
 
-/// The calls whose results a resume's body may reuse: each resume a droppable call of a known function is the one entry of, with that call's node.
-fn resumed_calls(module: &Module) -> BTreeMap<ContinuationId, NodeId> {
+/// A droppable call of a known function, the one entry of the resume it returns to: its callee and its operands, borrowed from its node.
+#[derive(Clone, Copy)]
+struct Resumed<'m> {
+    callee: FunctionId,
+    args: &'m [Atom],
+}
+
+impl Resumed<'_> {
+    fn key(self) -> Key {
+        call_key(self.callee, self.args)
+    }
+}
+
+/// The calls whose results a resume's body may reuse: each resume a droppable call of a known function is the one entry of, with that call.
+fn resumed_calls(module: &Module) -> BTreeMap<ContinuationId, Resumed<'_>> {
     let entries = module.continuation_entries();
     module
         .live_nodes()
-        .filter_map(|(node, definition)| match definition {
+        .filter_map(|(_, definition)| match definition {
             Node::ApplyFun {
                 callee: Callee::Known(callee),
                 args,
@@ -87,23 +100,17 @@ fn resumed_calls(module: &Module) -> BTreeMap<ContinuationId, NodeId> {
                 .is_some_and(|from| from == &[Some(*callee)])
                 && module.may_drop_call(*callee, args) =>
             {
-                Some((*return_to, node))
+                Some((
+                    *return_to,
+                    Resumed {
+                        callee: *callee,
+                        args,
+                    },
+                ))
             }
             _ => None,
         })
         .collect()
-}
-
-fn resumed_key(module: &Module, call: NodeId) -> Key {
-    let Some(Node::ApplyFun {
-        callee: Callee::Known(callee),
-        args,
-        ..
-    }) = module.node(call)
-    else {
-        unreachable!("a resumed call names a known call this walk read")
-    };
-    call_key(*callee, args)
 }
 
 /// Remove every computation whose key already has a binding in scope: an intrinsic's binding goes, its uses rewritten to the dominating result, and a call becomes a jump to its resume with the results of the call that dominates it. One walk collects every duplicate — a duplicate of a duplicate resolves to the first binder because only the first occupies the table — and the rewrites apply as a batch afterwards.
@@ -122,31 +129,24 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
         while let Some(task) = work.pop() {
             let node_id = match task {
                 Task::Visit(node_id) => node_id,
-                Task::Retract(node) => {
-                    let Node::LetIntrinsic { op, args, .. } = module
-                        .node(node)
-                        .expect("a retraction names a node this walk visited")
-                    else {
-                        unreachable!("a retraction is scheduled only for a LetIntrinsic")
-                    };
-
-                    table.remove(&intrinsic_key(*op, args));
+                Task::Retract(op, args) => {
+                    table.remove(&intrinsic_key(op, args));
                     continue;
                 }
                 Task::Resume(resume) => {
                     let definition = module
                         .continuation(resume)
                         .expect("a resume names a continuation this walk met");
-                    if let Entry::Vacant(slot) = table.entry(resumed_key(module, resumed[&resume]))
-                    {
+                    let call = resumed[&resume];
+                    if let Entry::Vacant(slot) = table.entry(call.key()) {
                         slot.insert(Bound::Results(definition.params.clone()));
-                        work.push(Task::RetractResume(resume));
+                        work.push(Task::RetractResume(call));
                     }
                     work.push(Task::Visit(definition.body));
                     continue;
                 }
-                Task::RetractResume(resume) => {
-                    table.remove(&resumed_key(module, resumed[&resume]));
+                Task::RetractResume(call) => {
+                    table.remove(&call.key());
                     continue;
                 }
             };
@@ -167,7 +167,7 @@ pub fn dedupe_computations(module: &mut Module) -> bool {
                             duplicates.push((node_id, *result, *next));
                         } else {
                             table.insert(key, Bound::Result(*result));
-                            work.push(Task::Retract(node_id));
+                            work.push(Task::Retract(*op, args));
                         }
                     }
                     work.push(Task::Visit(*next));

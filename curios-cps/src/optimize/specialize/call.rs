@@ -4,8 +4,8 @@ use {
     super::{ConstructorPattern, PatternRoot, function_introductions, tagged_row_values},
     crate::{
         Atom, BRANCH_SPECIALIZATION_GROWTH_LIMIT, Callee, CopyBudget, CopyPlan, CopyPriority,
-        FunctionId, Intrinsic, Literal, Module, Node, NodeId, ValueExpr, ValueId, copy_bodies,
-        function_nodes, visit_atoms_mut,
+        FunctionId, FunctionIntroduction, Intrinsic, KnownCall, Literal, Module, Node, NodeId,
+        ValueExpr, ValueId, copy_bodies, function_nodes, visit_atoms_mut,
     },
     curios_common::ArenaId,
     curios_num::Natural,
@@ -171,13 +171,27 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             || changed_callers.contains(&candidate.callee)
             || !candidate.extent.is_disjoint(&touched)
             || !budget.admits(candidate.priority.weight)
-            || !matches!(module.node(candidate.intro), Some(Node::LetFun { functions, .. }) if functions.contains(&candidate.callee))
         {
             continue;
         }
-        let sites = candidate.sites.iter().copied().filter(|id| {
-            matches!(module.node(*id), Some(Node::ApplyFun { callee: Callee::Known(target), args, .. }) if *target == candidate.callee && candidate.pattern.fields(args, &constructors).is_some())
-        }).collect::<Vec<_>>();
+        let Some(intro) = module
+            .function_introduction(candidate.intro)
+            .filter(|intro| intro.functions.contains(&candidate.callee))
+        else {
+            continue;
+        };
+        // Each site with the fields its constructor hands the copy in place of the matched argument.
+        let sites = candidate
+            .sites
+            .iter()
+            .filter_map(|&id| {
+                let call = module
+                    .known_call(id)
+                    .filter(|call| call.callee == candidate.callee)?;
+                let passed = candidate.pattern.fields(&call.args, &constructors)?[1..].to_vec();
+                Some((call, passed))
+            })
+            .collect::<Vec<_>>();
         if sites.is_empty() {
             continue;
         }
@@ -192,23 +206,21 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             continue;
         }
         let first_node = module.nodes().len();
-        let clone = apply_copy(
-            module,
-            candidate.callee,
-            candidate.intro,
-            candidate.pattern,
-            plan,
-        );
+        let clone = apply_copy(module, candidate.callee, intro, candidate.pattern, plan);
         touched.insert(candidate.intro);
-        for id in sites {
-            let Node::ApplyFun { callee, args, .. } = module.node_mut(id).unwrap() else {
-                unreachable!()
-            };
-            let fields = candidate.pattern.fields(args, &constructors).unwrap();
-            let passed = fields[1..].to_vec();
-            *callee = Callee::Known(clone);
+        for (call, passed) in sites {
+            touched.insert(call.id);
+            let mut args = call.args;
             args.splice(candidate.pattern.index..=candidate.pattern.index, passed);
-            touched.insert(id);
+            module.set_node(
+                call.id,
+                KnownCall {
+                    callee: clone,
+                    args,
+                    ..call
+                }
+                .into_node(),
+            );
         }
         for index in first_node..module.nodes().len() {
             if let Node::ApplyFun {
@@ -229,7 +241,7 @@ pub fn specialize_call_patterns(module: &mut Module, budget: &mut CopyBudget) ->
 fn apply_copy(
     module: &mut Module,
     callee: FunctionId,
-    intro: NodeId,
+    mut intro: FunctionIntroduction,
     pattern: ConstructorPattern,
     plan: CopyPlan,
 ) -> FunctionId {
@@ -284,9 +296,8 @@ fn apply_copy(
     clone_function.body = entry;
 
     // Introduce the clone in the callee's lexical scope.
-    if let Some(Node::LetFun { functions, .. }) = module.node_mut(intro) {
-        functions.push(clone);
-    }
+    intro.functions.push(clone);
+    module.set_node(intro.id, intro.into_node());
 
     clone
 }

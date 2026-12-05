@@ -786,7 +786,7 @@ fn independent_tail_classes_advance_in_one_invocation() {
     let calls = analyze_calls(&module);
     let site = calls.call_sites[&forwarder]
         .iter()
-        .copied()
+        .map(|site| site.id)
         .find(|id| calls.node_owners[id] == entry)
         .unwrap();
     let plan = CopyPlan::functions(&module, BTreeSet::from([leader, forwarder]));

@@ -389,46 +389,29 @@ impl<'a> MachineFunctionBridge<'a> {
             MachineTerminator::BoxReturn { op, args } => {
                 self.box_(*op, args, self.resume.clone(), values)
             }
-            MachineTerminator::Intrinsic {
-                op: curios_cps::IntrinsicCall::ListMap,
-                args,
-                resume,
-            } => {
+            MachineTerminator::ListMap { args, resume } => {
                 let resume = self.resume_target(*resume, &[None], blocks);
                 self.list_map(args, resume, values)
             }
-            MachineTerminator::IntrinsicReturn {
-                op: curios_cps::IntrinsicCall::ListMap,
-                args,
-            } => self.list_map(args, self.resume.clone(), values),
-            MachineTerminator::Intrinsic {
-                op: curios_cps::IntrinsicCall::HeapApply,
+            MachineTerminator::ListMapReturn { args } => {
+                self.list_map(args, self.resume.clone(), values)
+            }
+            MachineTerminator::HeapApply {
+                closure,
                 args,
                 resume,
             } => {
                 let resume = self.resume_target(*resume, &[None], blocks);
-                self.heap_apply(args, resume, values)
+                self.heap_apply(*closure, args, resume, values)
             }
-            MachineTerminator::IntrinsicReturn {
-                op: curios_cps::IntrinsicCall::HeapApply,
-                args,
-            } => self.heap_apply(args, self.resume.clone(), values),
-            MachineTerminator::Intrinsic {
-                op:
-                    op @ (curios_cps::IntrinsicCall::FrameEnter { .. }
-                    | curios_cps::IntrinsicCall::FrameLeave { .. }),
-                resume,
-                ..
-            } => {
+            MachineTerminator::HeapApplyReturn { closure, args } => {
+                self.heap_apply(*closure, args, self.resume.clone(), values)
+            }
+            MachineTerminator::Frame { op, resume } => {
                 let resume = self.resume_target(*resume, &vec![None; op.result_arity()], blocks);
                 EmissionTail::Frame(EmissionFrameTarget { op: *op, resume })
             }
-            MachineTerminator::IntrinsicReturn {
-                op:
-                    op @ (curios_cps::IntrinsicCall::FrameEnter { .. }
-                    | curios_cps::IntrinsicCall::FrameLeave { .. }),
-                ..
-            } => EmissionTail::Frame(EmissionFrameTarget {
+            MachineTerminator::FrameReturn { op } => EmissionTail::Frame(EmissionFrameTarget {
                 op: *op,
                 resume: self.resume.clone(),
             }),
@@ -545,19 +528,17 @@ impl<'a> MachineFunctionBridge<'a> {
         })
     }
 
-    /// The call of a closure's heap entry, `args` the closure, its arguments and then the continuation.
+    /// The call of `closure`'s heap entry, `args` its arguments and then the continuation.
     fn heap_apply(
         &mut self,
+        closure: MachineValueId,
         args: &[MachineOperand],
         resume: EmissionBlockName,
         values: &mut Vec<(EmissionValueName, EmissionValue)>,
     ) -> EmissionTail {
-        let [MachineOperand::Value(closure), params @ ..] = args else {
-            unreachable!("a heap call's first operand is its closure");
-        };
         EmissionTail::Call(EmissionCallTarget::Heap {
-            target: value_name(*closure),
-            params: self.jump_args(params, values),
+            target: value_name(closure),
+            params: self.jump_args(args, values),
             resume,
         })
     }

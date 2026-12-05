@@ -15,9 +15,10 @@ mod tests;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic, Literal,
-        Module, Node, NodeId, Origin, PARAM_SPLIT_GROWTH_LIMIT, RowId, UseTarget, ValueExpr,
-        ValueId, atoms, demand_of, rewire_node, visit_atoms_mut,
+        Atom, CallAnalysis, Callee, ContinuationId, Demand, Edge, FunctionId, Intrinsic,
+        IntrinsicBinding, KnownCall, Literal, Module, Node, NodeId, Origin,
+        PARAM_SPLIT_GROWTH_LIMIT, RowId, Transfer, UseTarget, ValueExpr, ValueId, atoms, demand_of,
+        rewire_node, visit_atoms_mut,
     },
     curios_num::Natural,
     std::collections::{BTreeMap, BTreeSet},
@@ -120,7 +121,7 @@ fn admit(module: &Module, origins: &BTreeMap<ValueId, Origin>) -> Vec<Split> {
     admitted
 }
 
-/// Whether `split`, admitted against the snapshot `origins`, still holds on the live module after the splits applied before it in the same sweep.
+/// Each node of `carriers` holding an edge into `split`'s continuation, with the value each such edge hands at the split's position, in the order of its edges, where `split`, admitted against the snapshot `origins`, still holds on the live module after the splits applied before it in the same sweep.
 ///
 /// The sweep reuses one snapshot for every split, which is `inline_known_calls`' shape, and what keeps that honest is that a fresh value *declines* here where the rewrite below could *assume*. An earlier split's head rebuild is absent from the snapshot. Outside a sweep that absence means a value the fixpoint never reached, and the rewrite reads the region's full width for it; in a sweep the rebuild may be standing on an edge into this very candidate — the earlier split's parameter was redirected to it everywhere — at its own region's width rather than this one's, and projecting it at this width would read past a narrower construction. So every incoming argument must be this parameter or a value the snapshot holds a fact for, and whatever an earlier split put there waits for the next round's facts. That wait is the one genuine dependency between two splits, and the only one that costs a round.
 ///
@@ -130,27 +131,34 @@ fn still_admissible(
     origins: &BTreeMap<ValueId, Origin>,
     carriers: &[NodeId],
     split: &Split,
-) -> bool {
-    let Some(definition) = module.continuation(split.continuation) else {
-        return false;
-    };
+) -> Option<Vec<(Transfer, Vec<ValueId>)>> {
+    let definition = module.continuation(split.continuation)?;
     if definition.params.get(split.position) != Some(&split.param)
         || grouped(module, split.continuation, split.position)
         || definition.params.len() - 1 + split.width > PARAM_SPLIT_GROWTH_LIMIT
     {
-        return false;
+        return None;
     }
     carriers
         .iter()
-        .filter_map(|&carrier| module.node(carrier))
-        .flat_map(edges_of)
-        .filter(|edge| edge.target == split.continuation)
-        .all(|edge| match edge.args.get(split.position) {
-            Some(Atom::Value(value)) => {
-                *value == split.param || origins.get(value).is_some_and(Origin::is_settled)
-            }
-            _ => false,
+        .filter_map(|&carrier| module.transfer(carrier))
+        .map(|transfer| {
+            let sources = transfer
+                .edges()
+                .filter(|edge| edge.target == split.continuation)
+                .map(|edge| match edge.args.get(split.position) {
+                    Some(Atom::Value(value))
+                        if *value == split.param
+                            || origins.get(value).is_some_and(Origin::is_settled) =>
+                    {
+                        Some(*value)
+                    }
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?;
+            Some((transfer, sources))
         })
+        .collect()
 }
 
 /// Split every admissible continuation parameter into its fields against one forward snapshot, record each group, and leave the cleanup to the chain.
@@ -178,20 +186,20 @@ pub fn split_parameters(module: &mut Module) -> bool {
         let carriers = carriers
             .get(&split.continuation)
             .map_or(&[][..], Vec::as_slice);
-        if !still_admissible(module, &origins, carriers, &split) {
+        let Some(carried) = still_admissible(module, &origins, carriers, &split) else {
             continue;
-        }
-        apply_split(module, &origins, carriers, &split);
+        };
+        apply_split(module, &origins, carried, &split);
         changed = true;
     }
     changed
 }
 
-/// The three local edits of one split: splice the parameter list and record the group, rebuild the aggregate at the head and redirect the old parameter to it, and project every incoming edge's argument into fields above the jump — `carriers` being the nodes that hold those edges.
+/// The three local edits of one split: splice the parameter list and record the group, rebuild the aggregate at the head, project every incoming edge's argument into fields above the jump — `carried` being the nodes that hold those edges, each with what its edges hand at the split's position — and redirect the old parameter to the rebuild.
 fn apply_split(
     module: &mut Module,
     origins: &BTreeMap<ValueId, Origin>,
-    carriers: &[NodeId],
+    carried: Vec<(Transfer, Vec<ValueId>)>,
     split: &Split,
 ) {
     // The field parameters, and the group that records them.
@@ -223,26 +231,23 @@ fn apply_split(
         .continuation_mut(split.continuation)
         .expect("admitted continuation is live")
         .body = head;
-    module.replace_atom(UseTarget::Value(split.param), Atom::Value(rebuilt));
-    module.remove_value(split.param);
 
     // Every incoming edge projects its argument into fields above the jump; forwarding collapses the reads through visible constructions on the next rounds.
-    for &carrier in carriers {
-        let mut node = module.node(carrier).expect("carrier is live").clone();
+    for (mut transfer, sources) in carried {
+        let carrier = transfer.id();
         let mut chain = Vec::new();
-        for edge in edges_of_mut(&mut node) {
-            if edge.target != split.continuation {
-                continue;
-            }
-            let Atom::Value(source) = &edge.args[split.position] else {
-                unreachable!("a construction origin admits only value arguments");
+        let edges = transfer
+            .edges_mut()
+            .filter(|edge| edge.target == split.continuation);
+        for (edge, source) in edges.zip(sources) {
+            // How wide *this* edge's argument is: the one width its own flows settle on, admission having refused any edge whose source has no such width. The parameter itself, handed back along a backedge, stands for the head rebuild minted above, which is the region's full width by construction; so is a value the fixpoint never reached, which only unreachable code can hold — and nothing else is, since [`still_admissible`] declines a sweep-mate's rebuild rather than letting it fall through to here.
+            let carried = match source == split.param {
+                true => split.width,
+                false => origins
+                    .get(&source)
+                    .and_then(Origin::settled_width)
+                    .unwrap_or(split.width),
             };
-            let source = *source;
-            // How wide *this* edge's argument is: the one width its own flows settle on, admission having refused any edge whose source has no such width. The head rebuild minted above is absent from the pre-rewrite facts and is the region's full width by construction; so is a value the fixpoint never reached, which only unreachable code can hold — and nothing else is, since [`still_admissible`] declines a sweep-mate's rebuild rather than letting it fall through to here.
-            let carried = origins
-                .get(&source)
-                .and_then(Origin::settled_width)
-                .unwrap_or(split.width);
             let mut replacement = Vec::with_capacity(split.width);
             for index in 0..carried {
                 let projection =
@@ -273,8 +278,11 @@ fn apply_split(
                 },
             );
         }
-        module.set_node(carrier, node);
+        module.set_node(carrier, transfer.into_node());
     }
+    // Last, so a projection of the parameter itself, made for an edge handing it back, reads the rebuild as every other use of it does.
+    module.replace_atom(UseTarget::Value(split.param), Atom::Value(rebuilt));
+    module.remove_value(split.param);
 }
 
 // -- known-function workers --------------------------------------------------
@@ -321,7 +329,9 @@ fn admit_workers(
                 continue;
             }
             if !calls.call_sites[&function].iter().all(|site| {
-                matches!(module.node(*site), Some(Node::ApplyFun { args, .. }) if args.get(position).is_some_and(|atom| takeable(origins, param, atom)))
+                site.args
+                    .get(position)
+                    .is_some_and(|atom| takeable(origins, param, atom))
             }) {
                 continue;
             }
@@ -337,11 +347,18 @@ fn admit_workers(
     workers
 }
 
+/// A projection a worker split puts above a call: `result` is field `op` reads of `source`.
+struct Projection {
+    result: ValueId,
+    op: Intrinsic,
+    source: ValueId,
+}
+
 /// Compatible worker edits accumulated before a single substitution and predecessor-redirection walk.
 #[derive(Default)]
 struct WorkerEdits {
     substitutions: BTreeMap<ValueId, Atom>,
-    projections: BTreeMap<NodeId, Vec<Node>>,
+    projections: BTreeMap<NodeId, Vec<Projection>>,
 }
 
 impl WorkerEdits {
@@ -349,7 +366,7 @@ impl WorkerEdits {
         &mut self,
         module: &mut Module,
         origins: &BTreeMap<ValueId, Origin>,
-        callers: &[NodeId],
+        callers: Vec<(KnownCall, ValueId)>,
         worker: &Worker,
     ) {
         let fields = (0..worker.width)
@@ -371,13 +388,8 @@ impl WorkerEdits {
         module.function_mut(worker.function).unwrap().body = head;
         self.substitutions
             .insert(worker.param, Atom::Value(rebuilt));
-        for &caller in callers {
-            let Node::ApplyFun { args, .. } = module.node(caller).unwrap() else {
-                unreachable!()
-            };
-            let Atom::Value(source) = args[worker.position] else {
-                unreachable!()
-            };
+        for (call, source) in callers {
+            let caller = call.id;
             let carried = origins
                 .get(&source)
                 .and_then(Origin::settled_width)
@@ -387,19 +399,17 @@ impl WorkerEdits {
             for index in 0..carried {
                 let projection =
                     module.add_value(Some(format!("worker/{}/{index}", caller.index())));
-                projections.push(Node::LetIntrinsic {
+                projections.push(Projection {
                     result: projection,
                     op: projection_of(worker.row, index),
-                    args: vec![Atom::Value(source)],
-                    next: caller,
+                    source,
                 });
                 replacement.push(Atom::Value(projection));
             }
             replacement.extend((carried..worker.width).map(|index| module.pad(worker.row, index)));
-            let Node::ApplyFun { args, .. } = module.node_mut(caller).unwrap() else {
-                unreachable!()
-            };
+            let mut args = call.args;
             args.splice(worker.position..=worker.position, replacement);
+            module.set_node(caller, KnownCall { args, ..call }.into_node());
         }
     }
 
@@ -407,20 +417,24 @@ impl WorkerEdits {
         // Redirect only the preexisting chains: a fresh projection chain's tail deliberately retains its original carrier.
         let boundary = module.nodes().len();
         let mut redirects = BTreeMap::new();
-        for (carrier, nodes) in self.projections {
-            let ids = nodes
+        for (carrier, projections) in self.projections {
+            let ids = projections
                 .iter()
                 .map(|_| module.reserve_node())
                 .collect::<Vec<_>>();
             if let Some(&head) = ids.first() {
                 redirects.insert(carrier, head);
             }
-            for (index, mut node) in nodes.into_iter().enumerate() {
-                let Node::LetIntrinsic { next, .. } = &mut node else {
-                    unreachable!()
-                };
-                *next = ids.get(index + 1).copied().unwrap_or(carrier);
-                module.define_node(ids[index], node);
+            for (index, projection) in projections.into_iter().enumerate() {
+                module.define_node(
+                    ids[index],
+                    Node::LetIntrinsic {
+                        result: projection.result,
+                        op: projection.op,
+                        args: vec![Atom::Value(projection.source)],
+                        next: ids.get(index + 1).copied().unwrap_or(carrier),
+                    },
+                );
             }
         }
         let redirect = |id: &mut NodeId| {
@@ -472,28 +486,26 @@ pub fn split_workers(module: &mut Module) -> bool {
         {
             continue;
         }
-        let callers = &calls.call_sites[&worker.function];
-        if !callers.iter().all(|site| {
-            let Some(Node::ApplyFun {
-                callee: Callee::Known(target),
-                args,
-                ..
-            }) = module.node(*site)
-            else {
-                return false;
-            };
-            if *target != worker.function {
-                return false;
-            }
-            let Some(Atom::Value(source)) = args.get(worker.position) else {
-                return false;
-            };
-            (*source == worker.param
-                || !edits.substitutions.contains_key(source) && origins.contains_key(source))
-                && takeable(&origins, worker.param, &Atom::Value(*source))
-        }) {
+        // Each call as it stands, an earlier worker of the same function having spliced its arguments, with the value it hands at the worker's position.
+        let Some(callers) = calls.call_sites[&worker.function]
+            .iter()
+            .map(|site| {
+                let call = module
+                    .known_call(site.id)
+                    .filter(|call| call.callee == worker.function)?;
+                let Some(Atom::Value(source)) = call.args.get(worker.position) else {
+                    return None;
+                };
+                let source = *source;
+                ((source == worker.param
+                    || !edits.substitutions.contains_key(&source) && origins.contains_key(&source))
+                    && takeable(&origins, worker.param, &Atom::Value(source)))
+                .then_some((call, source))
+            })
+            .collect::<Option<Vec<_>>>()
+        else {
             continue;
-        }
+        };
         edits.apply(module, &origins, callers, &worker);
         changed = true;
     }
@@ -628,7 +640,8 @@ fn window_uses(module: &Module) -> BTreeMap<ValueId, Vec<WindowUse>> {
 struct WindowRegion {
     row: WindowFamily,
     params: Vec<(ContinuationId, usize, ValueId)>,
-    slices: Vec<NodeId>,
+    /// Each slice, with the member it slices.
+    slices: Vec<(NodeId, ValueId)>,
     members: BTreeSet<ValueId>,
 }
 
@@ -670,7 +683,7 @@ fn grow_window_region(
                         return None;
                     };
                     unify(&mut row, *op)?;
-                    slices.push(*node);
+                    slices.push((*node, value));
                     if members.insert(*result) {
                         work.push(*result);
                     }
@@ -760,6 +773,7 @@ pub fn split_windows(module: &mut Module) -> bool {
         let carriers = carriers_of(module);
         let mut members = BTreeSet::new();
         let mut continuations = BTreeSet::new();
+        let mut progressed = false;
         for region in regions {
             if !region.members.is_disjoint(&members) {
                 continue;
@@ -773,8 +787,13 @@ pub fn split_windows(module: &mut Module) -> bool {
             }
             members.extend(region.members.iter().copied());
             continuations.extend(region.params.iter().map(|(continuation, ..)| *continuation));
-            split_window(module, &uses, &carriers, region);
-            split = true;
+            if split_window(module, &uses, &carriers, region).is_some() {
+                split = true;
+                progressed = true;
+            }
+        }
+        if !progressed {
+            return split;
         }
     }
 }
@@ -826,13 +845,37 @@ fn carriers_of(module: &Module) -> BTreeMap<ContinuationId, Vec<NodeId>> {
     carriers
 }
 
-/// Virtualize one whole window region: every parameter becomes `(base, end, length)` under a recorded group, every slice becomes a guarded extent and the end it leaves, every read reaches the base directly, and every entry edge opens its rope as a whole window. The physical views and the helper calls that built them are simply never emitted — nothing here deletes them, they are unread.
+/// Virtualize one whole window region: every parameter becomes `(base, end, length)` under a recorded group, every slice becomes a guarded extent and the end it leaves, every read reaches the base directly, and every entry edge opens its rope as a whole window. The physical views and the helper calls that built them are simply never emitted — nothing here deletes them, they are unread. `None`, with nothing written, where a binding the region was planned on is one no more.
 fn split_window(
     module: &mut Module,
     uses: &BTreeMap<ValueId, Vec<WindowUse>>,
     carriers: &BTreeMap<ContinuationId, Vec<NodeId>>,
     region: WindowRegion,
-) {
+) -> Option<()> {
+    // A region split before this one in the same plan may have moved what one of its bindings reads or where it goes on, so each is read again as it stands, and a region whose reads are no longer what its plan found waits for fresh facts.
+    let slices = region
+        .slices
+        .iter()
+        .map(|&(slice, source)| Some((module.intrinsic_binding(slice)?, source)))
+        .collect::<Option<Vec<_>>>()?;
+    /// A read of a member's length or of an element of it, as it stands.
+    enum Read {
+        Len(IntrinsicBinding),
+        Get(IntrinsicBinding),
+    }
+    let mut reads = Vec::new();
+    for &member in &region.members {
+        for this in uses.get(&member).map_or(&[][..], Vec::as_slice) {
+            let read = match this {
+                WindowUse::Len(node) => Read::Len(module.intrinsic_binding(*node)?),
+                WindowUse::Get(node) => Read::Get(module.intrinsic_binding(*node)?),
+                WindowUse::Slice(_) | WindowUse::Transfer(_, _) => continue,
+                WindowUse::Hostile => return None,
+            };
+            reads.push((member, read));
+        }
+    }
+
     // 1. Split the parameters, highest position first within each continuation so earlier positions stay stable, and record each group.
     let mut fields = BTreeMap::<ValueId, [Atom; 3]>::new();
     let mut splits = region.params.clone();
@@ -855,25 +898,20 @@ fn split_window(
     }
 
     // 2. Turn each slice into its guard and the end it leaves, in dependency order: a slice of a slice waits until its source's fields exist.
-    let mut pending = region.slices.clone();
+    let mut pending = slices;
     while !pending.is_empty() {
         let before = pending.len();
-        pending.retain(|&slice| {
-            let Node::LetIntrinsic {
-                op,
-                result,
-                args,
-                next,
-            } = module.node(slice).expect("slice node is live").clone()
-            else {
-                unreachable!("the region collected only slice intrinsics");
-            };
-            let Atom::Value(source) = &args[0] else {
-                unreachable!("a region slice reads a region member");
-            };
+        pending.retain(|(binding, source)| {
             let Some([base, end, length]) = fields.get(source).cloned() else {
                 return true;
             };
+            let IntrinsicBinding {
+                id: slice,
+                result,
+                op,
+                ref args,
+                next,
+            } = *binding;
             let extent = module.add_value(Some(format!("window/{}/extent", slice.index())));
 
             // A *suffix* names no count, so one is computed here from the member's own `length` — the same fact the emitted rope would have read off itself, derived in this pass because the physical rope is what it is removing — and keeps its end. The guard is the same either way: `WindowExtent` refuses a start past the end, which is exactly what the underflowing difference would ask it for.
@@ -958,60 +996,56 @@ fn split_window(
     }
 
     // 3. Rewrite the reads. A length is an alias of the length field, replaced in one walk once every read is rewritten; a read reaches the base at `end ∸ (length ∸ index)`, which is `end - length + index` for every index the read's evidence admits.
+    // A read goes on to what follows it as it now stands: removing a length read before it repoints a read that followed that one.
+    let successor = |module: &Module, node: NodeId| {
+        module
+            .node(node)
+            .and_then(Node::successor)
+            .expect("a window read binds what follows it")
+    };
     let mut aliased = BTreeMap::<ValueId, Atom>::new();
-    for &member in &region.members {
-        for this in uses.get(&member).map_or(&[][..], Vec::as_slice) {
-            match this {
-                WindowUse::Len(node) => {
-                    let Node::LetIntrinsic { result, next, .. } =
-                        module.node(*node).expect("len node is live").clone()
-                    else {
-                        unreachable!("the region collected only len intrinsics");
-                    };
-                    rewire_node(module, *node, next);
-                    module.remove_node(*node);
-                    aliased.insert(result, fields[&member][2].clone());
-                    module.remove_value(result);
-                }
-                WindowUse::Get(node) => {
-                    let Node::LetIntrinsic {
-                        result, args, next, ..
-                    } = module.node(*node).expect("get node is live").clone()
-                    else {
-                        unreachable!("the region collected only get intrinsics");
-                    };
-                    let ahead = module.add_value(Some(format!("window/{}/ahead", node.index())));
-                    let at = module.add_value(Some(format!("window/{}/at", node.index())));
-                    insert_above(
-                        module,
-                        *node,
-                        vec![
-                            Node::LetIntrinsic {
-                                result: ahead,
-                                op: Intrinsic::NatSub,
-                                args: vec![fields[&member][2].clone(), args[1].clone()],
-                                next: *node,
-                            },
-                            Node::LetIntrinsic {
-                                result: at,
-                                op: Intrinsic::NatSub,
-                                args: vec![fields[&member][1].clone(), Atom::Value(ahead)],
-                                next: *node,
-                            },
-                        ],
-                    );
-                    module.set_node(
-                        *node,
+    for (member, read) in reads {
+        match read {
+            Read::Len(IntrinsicBinding { id, result, .. }) => {
+                let next = successor(module, id);
+                rewire_node(module, id, next);
+                module.remove_node(id);
+                aliased.insert(result, fields[&member][2].clone());
+                module.remove_value(result);
+            }
+            Read::Get(IntrinsicBinding {
+                id, result, args, ..
+            }) => {
+                let ahead = module.add_value(Some(format!("window/{}/ahead", id.index())));
+                let at = module.add_value(Some(format!("window/{}/at", id.index())));
+                insert_above(
+                    module,
+                    id,
+                    vec![
                         Node::LetIntrinsic {
-                            result,
-                            op: region.row.get_op(),
-                            args: vec![fields[&member][0].clone(), Atom::Value(at)],
-                            next,
+                            result: ahead,
+                            op: Intrinsic::NatSub,
+                            args: vec![fields[&member][2].clone(), args[1].clone()],
+                            next: id,
                         },
-                    );
-                }
-                WindowUse::Slice(_) | WindowUse::Transfer(_, _) => {}
-                WindowUse::Hostile => unreachable!("an admitted region has no hostile use"),
+                        Node::LetIntrinsic {
+                            result: at,
+                            op: Intrinsic::NatSub,
+                            args: vec![fields[&member][1].clone(), Atom::Value(ahead)],
+                            next: id,
+                        },
+                    ],
+                );
+                let next = successor(module, id);
+                module.set_node(
+                    id,
+                    Node::LetIntrinsic {
+                        result,
+                        op: region.row.get_op(),
+                        args: vec![fields[&member][0].clone(), Atom::Value(at)],
+                        next,
+                    },
+                );
             }
         }
     }
@@ -1061,6 +1095,7 @@ fn split_window(
     for member in &region.members {
         module.remove_value(*member);
     }
+    Some(())
 }
 
 /// The continuations that receive call results — the interface the return protocol owns.

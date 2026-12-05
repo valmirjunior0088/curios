@@ -1,8 +1,8 @@
 use {
     super::{
-        Atom, Callee, ContinuationId, Edge, FunctionId, InScope, Knowledge, Module, Node, NodeId,
-        Solver, ValueExpr, ValueId, atoms, invariant_fixpoint, merge_inputs, record_known_literals,
-        scc_invariant_knowns,
+        Atom, Callee, ContinuationId, Edge, FunctionId, InScope, Knowledge, KnownCall, Module,
+        Node, NodeId, Solver, ValueExpr, ValueId, atoms, invariant_fixpoint, merge_inputs,
+        record_known_literals, scc_invariant_knowns,
     },
     std::{
         cell::OnceCell,
@@ -12,7 +12,8 @@ use {
 
 #[derive(Default)]
 pub struct CallAnalysis {
-    pub call_sites: BTreeMap<FunctionId, Vec<NodeId>>,
+    /// Each live function's known calls, as the walk read each call's node.
+    pub call_sites: BTreeMap<FunctionId, Vec<KnownCall>>,
     pub call_graph: BTreeMap<FunctionId, BTreeSet<FunctionId>>,
     /// The function whose body holds each known call and each `LetFun`: the nodes contification, the inliner, the frame bound and the scopes ask the owner of, and no other.
     pub node_owners: BTreeMap<NodeId, FunctionId>,
@@ -152,14 +153,20 @@ pub fn analyze_calls(module: &Module) -> CallAnalysis {
             match node {
                 Node::ApplyFun {
                     callee: Callee::Known(callee),
-                    ..
+                    args,
+                    return_to,
                 } => {
                     analysis.node_owners.insert(node_id, owner);
                     analysis
                         .call_sites
                         .entry(*callee)
                         .or_default()
-                        .push(node_id);
+                        .push(KnownCall {
+                            id: node_id,
+                            callee: *callee,
+                            args: args.clone(),
+                            return_to: *return_to,
+                        });
                     analysis
                         .call_graph
                         .entry(owner)

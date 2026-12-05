@@ -1197,6 +1197,12 @@ impl Module {
                         args.len()
                     )));
                 }
+                if let Atom::Literal(_) | Atom::Filler = args[0] {
+                    return Err(VerifyError(format!(
+                        "{id} HeapApply's closure is a value or a function, not {:?}",
+                        args[0]
+                    )));
+                }
                 if self.continuation_arity(
                     current_function,
                     return_cont,

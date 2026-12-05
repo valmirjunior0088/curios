@@ -170,10 +170,15 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
             || changed_entries.contains(&candidate.target)
             || !candidate.extent.is_disjoint(&touched)
             || !budget.admits(candidate.priority.weight)
-            || !matches!(module.node(candidate.intro), Some(Node::LetCont { continuations, .. }) if continuations.contains(&candidate.target))
         {
             continue;
         }
+        let Some(mut intro) = module
+            .continuation_introduction(candidate.intro)
+            .filter(|intro| intro.continuations.contains(&candidate.target))
+        else {
+            continue;
+        };
         let live = transfers[&candidate.target]
             .iter()
             .filter(|id| {
@@ -188,9 +193,9 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         let carriers = candidate
             .carriers
             .iter()
-            .copied()
-            .filter(|id| {
-                edges(module.node(*id).unwrap()).iter().any(|edge| {
+            .filter_map(|&id| module.transfer(id))
+            .filter(|transfer| {
+                transfer.edges().any(|edge| {
                     edge.target == candidate.target
                         && candidate
                             .pattern
@@ -232,41 +237,23 @@ pub fn specialize_jump_patterns(module: &mut Module, budget: &mut CopyBudget) ->
         let definition = module.continuation_mut(clone).unwrap();
         definition.params = params;
         definition.body = head;
-        let Node::LetCont { continuations, .. } = module.node_mut(candidate.intro).unwrap() else {
-            unreachable!()
-        };
-        continuations.push(clone);
+        intro.continuations.push(clone);
+        module.set_node(intro.id, intro.into_node());
         touched.insert(candidate.intro);
-        for id in carriers {
-            let node = module.node_mut(id).unwrap();
-            let repoint = |edge: &mut Edge| {
+        for mut transfer in carriers {
+            for edge in transfer.edges_mut() {
                 if edge.target == candidate.target
-                    && candidate
-                        .pattern
-                        .fields(&edge.args, &constructors)
-                        .is_some()
+                    && let Some(fields) = candidate.pattern.fields(&edge.args, &constructors)
                 {
-                    let Atom::Value(value) = edge.args[candidate.pattern.index] else {
-                        unreachable!()
-                    };
-                    let fields = &constructors[&value].1;
                     edge.target = clone;
                     edge.args.splice(
                         candidate.pattern.index..=candidate.pattern.index,
                         fields[1..].iter().cloned(),
                     );
                 }
-            };
-            match node {
-                Node::ApplyCont(edge) => repoint(edge),
-                Node::Switch { cases, default, .. } => {
-                    for edge in cases.values_mut().chain(default.iter_mut()) {
-                        repoint(edge);
-                    }
-                }
-                _ => unreachable!(),
             }
-            touched.insert(id);
+            touched.insert(transfer.id());
+            module.set_node(transfer.id(), transfer.into_node());
         }
         for index in first_node..module.nodes().len() {
             collect_control_targets(

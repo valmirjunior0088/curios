@@ -8,15 +8,15 @@ mod tests;
 use {
     super::values_bound_in,
     crate::{
-        Atom, Callee, ContinuationId, Edge, FunctionId, Module, Node, NodeId, ValueId, atoms,
-        function_nodes, nodes_from, retarget_transfers,
+        Atom, Callee, ContinuationId, Edge, FunctionId, KnownCall, Module, Node, NodeId, ValueId,
+        atoms, function_nodes, nodes_from, retarget_transfers,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
 
 /// Collapse every nest whose calls all apply it in turn, to the depth every call applies, answering whether one was.
 ///
-/// Nests are independent: a level is bound inside the one before it, a call's resumes are entered by calls of its function alone, and a collapse rewrites only its own levels' nodes and its calls' applications, each read as it then stands, so one snapshot admits them all.
+/// Nests are independent: a level is bound inside the one before it, a call's resumes are entered by calls of its function alone, and a collapse rewrites only its own levels' nodes and its calls and their applications, each read as it then stands, so one snapshot admits them all.
 pub fn uncurry_nests(module: &mut Module) -> bool {
     let facts = Facts::of(module);
     let entries = module.continuation_entries();
@@ -24,9 +24,9 @@ pub fn uncurry_nests(module: &mut Module) -> bool {
         .function_ids()
         .filter_map(|function| plan(module, &facts, &entries, function))
         .collect::<Vec<_>>();
-    let changed = !nests.is_empty();
+    let mut changed = false;
     for nest in nests {
-        collapse(module, nest);
+        changed |= collapse(module, nest);
     }
     changed
 }
@@ -74,12 +74,32 @@ struct Nest {
     applications: BTreeMap<ContinuationId, Vec<Application>>,
 }
 
-/// One application a resume makes of what the call before it returned.
+/// One application a resume makes of what the call before it returned, as its node was read.
 #[derive(Clone)]
 struct Application {
     node: NodeId,
     args: Vec<Atom>,
     result: ValueId,
+    after: ContinuationId,
+}
+
+impl Application {
+    /// The application `node` holds of `result`, where it is a call of that value.
+    fn at(module: &Module, node: NodeId, result: ValueId) -> Option<Self> {
+        match module.node(node)? {
+            Node::ApplyFun {
+                callee: Callee::Closure(applied),
+                args,
+                return_to,
+            } if *applied == result => Some(Self {
+                node,
+                args: args.clone(),
+                result,
+                after: *return_to,
+            }),
+            _ => None,
+        }
+    }
 }
 
 fn plan(
@@ -194,28 +214,19 @@ fn applications(
             break;
         }
         let node = past_continuations(module, resume.body);
-        let Some(Node::ApplyFun {
-            callee: Callee::Closure(applied_value),
-            args,
-            return_to: after,
-        }) = module.node(node)
-        else {
+        let Some(application) = Application::at(module, node, *result) else {
             break;
         };
-        let stands = args.iter().all(|arg| match arg {
+        let stands = application.args.iter().all(|arg| match arg {
             Atom::Value(value) => !values.contains(value),
             Atom::Fun(named) => !functions.contains(named),
             Atom::Literal(_) | Atom::Filler => true,
         });
-        if applied_value != result || !module.applies(*level, args.len()) || !stands {
+        if !module.applies(*level, application.args.len()) || !stands {
             break;
         }
-        applied.push(Application {
-            node,
-            args: args.clone(),
-            result: *result,
-        });
-        at = *after;
+        at = application.after;
+        applied.push(application);
     }
     Some((*first, applied))
 }
@@ -244,13 +255,51 @@ fn bound_within(module: &Module, body: NodeId) -> (BTreeSet<ValueId>, BTreeSet<F
     (values, functions)
 }
 
-fn collapse(module: &mut Module, nest: Nest) {
+/// Collapse `nest`, answering whether it was: a nest collapsed before it may have retargeted where one of its calls or applications returns, so each is read again as it stands before anything is written, and one no longer what its plan read waits for fresh facts.
+fn collapse(module: &mut Module, nest: Nest) -> bool {
     let Nest {
         function,
         levels,
         calls,
         applications,
     } = nest;
+    let Some(calls) = calls
+        .into_iter()
+        .map(|(call, passed)| {
+            let call = module
+                .known_call(call)
+                .filter(|call| call.callee == function)?;
+            Some((call, passed))
+        })
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let Some(applications) = applications
+        .into_values()
+        .flatten()
+        .map(|application| Application::at(module, application.node, application.result))
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+
+    // A call now passes what its resumes applied, and returns the answer every application made, so each resume hands it on to the next, where the application returned. Written ahead of the retargeting below, which carries a call or an application standing in the innermost level's tail on to the nest's own return with the rest of that level.
+    for (call, passed) in calls {
+        let mut args = call.args;
+        args.extend(passed);
+        module.set_node(call.id, KnownCall { args, ..call }.into_node());
+    }
+    for application in applications {
+        module.set_node(
+            application.node,
+            Node::ApplyCont(Edge {
+                target: application.after,
+                args: vec![Atom::Value(application.result)],
+            }),
+        );
+    }
+
     let definition = module.function(function).cloned().expect("a nest is live");
     let innermost = *levels.last().expect("a nest has a level");
     let inner = module
@@ -286,24 +335,5 @@ fn collapse(module: &mut Module, nest: Nest) {
     rewritten.body = inner.body;
     // A call now runs the innermost body, which the outer levels only bound: its claim is the call's, naming values every level's parameters still hold.
     rewritten.droppable = inner.droppable;
-
-    for (call, passed) in calls {
-        if let Some(Node::ApplyFun { args, .. }) = module.node_mut(call) {
-            args.extend(passed);
-        }
-    }
-    // What the call now returns is the answer every application made, so each resume hands it on to the next: the one the application returns to as it now stands, which the collapse of the nest whose innermost tail it stands in has retargeted, this one's or one collapsed before it.
-    for application in applications.into_values().flatten() {
-        let Some(Node::ApplyFun { return_to, .. }) = module.node(application.node) else {
-            unreachable!("an application stays a call until its nest collapses");
-        };
-        let after = *return_to;
-        module.set_node(
-            application.node,
-            Node::ApplyCont(Edge {
-                target: after,
-                args: vec![Atom::Value(application.result)],
-            }),
-        );
-    }
+    true
 }

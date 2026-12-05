@@ -365,15 +365,15 @@ fn a_loop_copy_is_called_from_outside_by_its_call_alone() {
         let plan = LoopEntryPlan::prepare(&module, &module.calls(), loop_fn, 1)
             .expect("the loop's second call is given a copy");
 
-        let (copy, call) = plan.copied(&mut module);
+        let call = plan.copied(&mut module);
 
         let analysis = module.calls();
-        let outside = analysis.call_sites[&copy]
+        let outside = analysis.call_sites[&call.callee]
             .iter()
-            .copied()
-            .filter(|site| analysis.node_owners[site] != copy)
+            .map(|site| site.id)
+            .filter(|site| analysis.node_owners[site] != call.callee)
             .collect::<Vec<_>>();
-        assert_eq!(outside, vec![call], "with its helpers: {nested}");
+        assert_eq!(outside, vec![call.id], "with its helpers: {nested}");
     }
 }
 

@@ -82,6 +82,21 @@ pub enum ValueExpr {
     },
 }
 
+impl ValueExpr {
+    /// Every operand the value reads, in order.
+    pub fn atoms(&self) -> Vec<&Atom> {
+        match self {
+            ValueExpr::Literal(_) => Vec::new(),
+            ValueExpr::List(values) | ValueExpr::Tuple(values) | ValueExpr::Row(_, values) => {
+                values.iter().collect()
+            }
+            ValueExpr::Rebuilt { of, slots, .. } => std::iter::once(of)
+                .chain(slots.iter().map(|(_, atom)| atom))
+                .collect(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Callee {
     Known(FunctionId),
@@ -241,11 +256,172 @@ pub enum Node {
 }
 
 impl Node {
+    /// The one node a binding goes on to: a `let`'s next, or what a `LetFun` or `LetCont` scopes over. A transfer has none.
+    pub fn successor(&self) -> Option<NodeId> {
+        match self {
+            Self::LetValue { next, .. } | Self::LetIntrinsic { next, .. } => Some(*next),
+            Self::LetFun { body, .. } | Self::LetCont { body, .. } => Some(*body),
+            _ => None,
+        }
+    }
+
+    /// The slot holding [`Node::successor`], to point the binding at another node.
+    pub fn successor_mut(&mut self) -> Option<&mut NodeId> {
+        match self {
+            Self::LetValue { next, .. } | Self::LetIntrinsic { next, .. } => Some(next),
+            Self::LetFun { body, .. } | Self::LetCont { body, .. } => Some(body),
+            _ => None,
+        }
+    }
+
     /// What this node weighs in a copy's allowance: an intrinsic's [`Intrinsic::weight`], and one for every other node, the sixteen instructions or so such a node emits on average being the unit an intrinsic is weighed in.
     pub fn weight(&self) -> usize {
         match self {
             Self::LetIntrinsic { op, .. } => op.weight(),
             _ => 1,
+        }
+    }
+}
+
+/// A call of a known function, as the check that found it read its node: a step that selected the node for being one reads these parts, and writes the node whole from them ([`KnownCall::into_node`]), never the arena again. It is the node as its check found it, read only until the plan that checked it writes: a rewrite may give another node at the same id ([`Module::known_call`] checks again).
+#[derive(Debug, Clone)]
+pub struct KnownCall {
+    pub id: NodeId,
+    pub callee: FunctionId,
+    pub args: Vec<Atom>,
+    pub return_to: ContinuationId,
+}
+
+impl KnownCall {
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        Node::ApplyFun {
+            callee: Callee::Known(self.callee),
+            args: self.args,
+            return_to: self.return_to,
+        }
+    }
+}
+
+/// A `LetFun`, as the check that found it read its node: the functions it introduces and the body they scope over, read as [`KnownCall`] is.
+#[derive(Debug, Clone)]
+pub struct FunctionIntroduction {
+    pub id: NodeId,
+    pub functions: Vec<FunctionId>,
+    pub body: NodeId,
+}
+
+impl FunctionIntroduction {
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        Node::LetFun {
+            functions: self.functions,
+            body: self.body,
+        }
+    }
+}
+
+/// A `LetCont`, as the check that found it read its node: the continuations it introduces and the body they scope over, read as [`KnownCall`] is.
+#[derive(Debug, Clone)]
+pub struct ContinuationIntroduction {
+    pub id: NodeId,
+    pub continuations: Vec<ContinuationId>,
+    pub body: NodeId,
+}
+
+impl ContinuationIntroduction {
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        Node::LetCont {
+            continuations: self.continuations,
+            body: self.body,
+        }
+    }
+}
+
+/// A `LetIntrinsic`, as the check that found it read its node: its result, operation, operands and successor, read as [`KnownCall`] is.
+#[derive(Debug, Clone)]
+pub struct IntrinsicBinding {
+    pub id: NodeId,
+    pub result: ValueId,
+    pub op: Intrinsic,
+    pub args: Vec<Atom>,
+    pub next: NodeId,
+}
+
+impl IntrinsicBinding {
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        Node::LetIntrinsic {
+            result: self.result,
+            op: self.op,
+            args: self.args,
+            next: self.next,
+        }
+    }
+}
+
+/// A `Switch`, as the check that found it read its node: what it dispatches on, its cases and its default, read as [`KnownCall`] is.
+#[derive(Debug, Clone)]
+pub struct Switch {
+    pub id: NodeId,
+    pub scrutinee: Atom,
+    pub cases: BTreeMap<u32, Edge>,
+    pub default: Option<Edge>,
+}
+
+impl Switch {
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        Node::Switch {
+            scrutinee: self.scrutinee,
+            cases: self.cases,
+            default: self.default,
+        }
+    }
+}
+
+/// A node that transfers by edges, a jump or a switch, as the check that found it read its node: read as [`KnownCall`] is.
+#[derive(Debug, Clone)]
+pub enum Transfer {
+    Jump { id: NodeId, edge: Edge },
+    Switch(Switch),
+}
+
+impl Transfer {
+    pub fn id(&self) -> NodeId {
+        match self {
+            Self::Jump { id, .. } | Self::Switch(Switch { id, .. }) => *id,
+        }
+    }
+
+    /// Its edges: a jump's one, or a switch's cases and then its default.
+    pub fn edges(&self) -> impl Iterator<Item = &Edge> {
+        let (one, cases, default) = match self {
+            Self::Jump { edge, .. } => (Some(edge), None, None),
+            Self::Switch(Switch { cases, default, .. }) => (None, Some(cases), default.as_ref()),
+        };
+        one.into_iter()
+            .chain(cases.into_iter().flat_map(BTreeMap::values))
+            .chain(default)
+    }
+
+    /// Its edges, to rewrite before the node is written whole.
+    pub fn edges_mut(&mut self) -> impl Iterator<Item = &mut Edge> {
+        let (one, cases, default) = match self {
+            Self::Jump { edge, .. } => (Some(edge), None, None),
+            Self::Switch(Switch { cases, default, .. }) => (None, Some(cases), default.as_mut()),
+        };
+        one.into_iter()
+            .chain(cases.into_iter().flat_map(BTreeMap::values_mut))
+            .chain(default)
+    }
+
+    /// The node, built from these parts.
+    pub fn into_node(self) -> Node {
+        match self {
+            Self::Jump { edge, .. } => Node::ApplyCont(edge),
+            Self::Switch(switch) => switch.into_node(),
         }
     }
 }
@@ -390,16 +566,7 @@ pub enum UseTarget {
 pub fn atoms(node: &Node) -> Vec<&Atom> {
     let mut output = Vec::new();
     match node {
-        Node::LetValue { value, .. } => match value {
-            ValueExpr::Literal(_) => {}
-            ValueExpr::List(values) | ValueExpr::Tuple(values) | ValueExpr::Row(_, values) => {
-                output.extend(values)
-            }
-            ValueExpr::Rebuilt { of, slots, .. } => {
-                output.push(of);
-                output.extend(slots.iter().map(|(_, atom)| atom));
-            }
-        },
+        Node::LetValue { value, .. } => output.extend(value.atoms()),
         Node::LetIntrinsic { args, .. }
         | Node::ApplyFun { args, .. }
         | Node::Foreign { args, .. }

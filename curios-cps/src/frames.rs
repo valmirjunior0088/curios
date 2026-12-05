@@ -39,28 +39,83 @@ enum Reach {
     Map(NodeId),
 }
 
-impl Reach {
-    /// What `node` may call and the continuation it resumes, where it is a call.
-    fn of(id: NodeId, node: &Node) -> Option<(Self, ContinuationId)> {
+/// A call, as its node holds it: the parts both its native form and its heap form are built of.
+#[derive(Debug, Clone)]
+enum Call {
+    Known { callee: FunctionId, args: Vec<Atom> },
+    Closure { closure: ValueId, args: Vec<Atom> },
+    Map { list: Atom, mapper: Atom },
+}
+
+impl Call {
+    /// The call `node` makes and the continuation it resumes, where it is a call.
+    fn of(node: &Node) -> Option<(Self, ContinuationId)> {
         match node {
             Node::ApplyFun {
-                callee: Callee::Known(callee),
-                return_to,
-                ..
-            } => Some((Reach::Known(*callee), *return_to)),
-            Node::ApplyFun {
-                callee: Callee::Closure(_),
+                callee,
                 args,
                 return_to,
-            } => Some((Reach::Closure(args.len(), id), *return_to)),
+            } => Some((Call::applying(callee.clone(), args.clone()), *return_to)),
             Node::Intrinsic {
                 op: IntrinsicCall::ListMap,
+                args,
                 return_to,
-                ..
-            } => Some((Reach::Map(id), *return_to)),
+            } => Some((Call::mapping(args.clone()), *return_to)),
             _ => None,
         }
     }
+
+    /// The application of `callee` to `args`.
+    fn applying(callee: Callee, args: Vec<Atom>) -> Self {
+        match callee {
+            Callee::Known(callee) => Call::Known { callee, args },
+            Callee::Closure(closure) => Call::Closure { closure, args },
+        }
+    }
+
+    /// The list map of `args`, the list then the mapper.
+    fn mapping(args: Vec<Atom>) -> Self {
+        let [list, mapper] = <[Atom; 2]>::try_from(args)
+            .expect("the verifier admits a list map of a list and a mapper");
+        Call::Map { list, mapper }
+    }
+
+    /// What the call at `id` may reach.
+    fn reach(&self, id: NodeId) -> Reach {
+        match self {
+            Call::Known { callee, .. } => Reach::Known(*callee),
+            Call::Closure { args, .. } => Reach::Closure(args.len(), id),
+            Call::Map { .. } => Reach::Map(id),
+        }
+    }
+
+    /// The call, resuming `to`.
+    fn resuming(self, to: ContinuationId) -> Node {
+        match self {
+            Call::Known { callee, args } => Node::ApplyFun {
+                callee: Callee::Known(callee),
+                args,
+                return_to: to,
+            },
+            Call::Closure { closure, args } => Node::ApplyFun {
+                callee: Callee::Closure(closure),
+                args,
+                return_to: to,
+            },
+            Call::Map { list, mapper } => Node::Intrinsic {
+                op: IntrinsicCall::ListMap,
+                args: vec![list, mapper],
+                return_to: to,
+            },
+        }
+    }
+}
+
+/// A call that may close a cycle, at the node it stands at.
+struct Site {
+    node: NodeId,
+    call: Call,
+    return_to: ContinuationId,
 }
 
 /// The cycles of the call graph, read off the module before any twin is written.
@@ -113,8 +168,8 @@ impl Cycles {
         let mut graph = calls.call_graph.clone();
         for (owner, _) in module.live_functions() {
             for node in function_nodes(module, owner) {
-                if let Some((reach @ (Reach::Closure(..) | Reach::Map(_)), _)) =
-                    Reach::of(node, module.node(node).unwrap())
+                if let Some((call, _)) = Call::of(module.node(node).unwrap())
+                    && let reach @ (Reach::Closure(..) | Reach::Map(_)) = call.reach(node)
                 {
                     let reached = cycles.reached(reach);
                     graph.entry(owner).or_default().extend(reached);
@@ -257,7 +312,8 @@ fn bound_component(
         }
     }
     for &function in component {
-        for (node, reach) in closing_sites(module, cycles, function) {
+        for site in closing_sites(module, cycles, function) {
+            let reach = site.call.reach(site.node);
             // A call that may reach several members weighs the heaviest, and a map its helper's frame besides.
             let weight = cycles
                 .reached(reach)
@@ -273,29 +329,28 @@ fn bound_component(
                 Reach::Known(callee) => arities.get(&callee).copied().unwrap_or(1),
                 Reach::Closure(..) | Reach::Map(_) => 1,
             };
-            let native = guard(
-                module,
-                node,
-                reach,
-                twins,
-                weight.min(FRAME_BUDGET / 4),
-                returns,
-            );
+            let node = site.node;
+            let native = guard(module, site, twins, weight.min(FRAME_BUDGET / 4), returns);
             cycles.copied_node(node, native);
         }
     }
 }
 
 /// The calls of `owner`'s body that may close its cycle other than by a tail call, each with what it may reach; a list map keeps its helper's frame in tail position too.
-fn closing_sites(module: &Module, cycles: &Cycles, owner: FunctionId) -> Vec<(NodeId, Reach)> {
+fn closing_sites(module: &Module, cycles: &Cycles, owner: FunctionId) -> Vec<Site> {
     let sentinel = module.function(owner).unwrap().return_cont;
     function_nodes(module, owner)
         .into_iter()
         .filter_map(|node| {
-            let (reach, return_to) = Reach::of(node, module.node(node).unwrap())?;
+            let (call, return_to) = Call::of(module.node(node).unwrap())?;
+            let reach = call.reach(node);
             ((return_to != sentinel || matches!(reach, Reach::Map(_)))
                 && cycles.within(owner, reach))
-            .then_some((node, reach))
+            .then_some(Site {
+                node,
+                call,
+                return_to,
+            })
         })
         .collect()
 }
@@ -390,17 +445,21 @@ fn copy_alone(
     (copy, nodes)
 }
 
-/// Guard the call at `node`, which may reach `reach` and answers `returns` values, its frame weighing `weight`: native as it is written where the budget admits it, handing the weight back once it returns, and otherwise on the heap with a continuation that hands its answer back. Answers the node the native call is reissued at.
+/// Guard the call `site` holds, which answers `returns` values, its frame weighing `weight`: native as it is written where the budget admits it, handing the weight back once it returns, and otherwise on the heap with a continuation that hands its answer back. Answers the node the native call is reissued at.
+///
+/// A site is the call as [`closing_sites`] found it: guarding one rewrites its own node alone, so the sites of a function hold while each is guarded in turn.
 fn guard(
     module: &mut Module,
-    node: NodeId,
-    reach: Reach,
+    site: Site,
     twins: &BTreeMap<FunctionId, FunctionId>,
     weight: u32,
     returns: usize,
 ) -> NodeId {
-    let call = module.node(node).unwrap().clone();
-    let (_, return_to) = Reach::of(node, &call).expect("a guarded site is a call");
+    let Site {
+        node,
+        call,
+        return_to,
+    } = site;
 
     // Native: the call as it was, resuming where the weight is handed back.
     let answers: Vec<ValueId> = (0..returns).map(|_| module.add_value(None)).collect();
@@ -431,7 +490,7 @@ fn guard(
         body: leave_body,
         terminates: false,
     });
-    let native_call = module.add_node(resuming(call.clone(), leave));
+    let native_call = module.add_node(call.clone().resuming(leave));
     let native = module.add_continuation(Continuation {
         lineage: None,
         debug_name: None,
@@ -442,7 +501,7 @@ fn guard(
 
     // Heap: handed a continuation that answers what the call would have.
     let (handed, resumed) = handing_back(module, return_to, returns);
-    let heap_call = on_heap(module, call, reach, twins, Atom::Fun(handed), resumed);
+    let heap_call = on_heap(module, call, twins, Atom::Fun(handed), resumed);
     let heap_call = module.add_node(heap_call);
     let heap_call = match resumed == return_to {
         true => heap_call,
@@ -528,6 +587,46 @@ fn heap_named(name: Option<&str>) -> String {
     format!("heap/{}", name.unwrap_or_default())
 }
 
+/// The walk of one twin's body: where it stands and what it has lifted so far.
+struct Walk {
+    /// The continuation the twin's body returns through.
+    returned: ContinuationId,
+    /// The continuation the twin is handed, which a return calls.
+    k: ValueId,
+    /// How many values the original returns.
+    returns: usize,
+    /// The continuations that must become functions ([`Twin::liftings`]).
+    lifting: BTreeSet<ContinuationId>,
+    /// Each continuation lifted so far, with the function bound in its place.
+    lifted: BTreeMap<ContinuationId, FunctionId>,
+    /// The nodes left to lower, each with the return of the function it stands in.
+    work: Vec<(NodeId, ContinuationId)>,
+}
+
+impl Walk {
+    /// Whether a transfer to `target` leaves the body as it was written: a return, or a jump to a lifted continuation.
+    fn moved(&self, target: ContinuationId) -> bool {
+        target == self.returned || self.lifted.contains_key(&target)
+    }
+
+    /// The transfer of `args` to `target` from the function whose return is `current`: a call of `k` for a return, a call of the function a lifted continuation became, and the jump as it was otherwise.
+    fn to(&self, target: ContinuationId, args: Vec<Atom>, current: ContinuationId) -> Node {
+        match (target == self.returned, self.lifted.get(&target)) {
+            (true, _) => Node::ApplyFun {
+                callee: Callee::Closure(self.k),
+                args,
+                return_to: current,
+            },
+            (false, Some(&function)) => Node::ApplyFun {
+                callee: Callee::Known(function),
+                args,
+                return_to: current,
+            },
+            (false, None) => Node::ApplyCont(Edge { target, args }),
+        }
+    }
+}
+
 /// The rewrite of one function's copy into its twin.
 struct Twin<'a> {
     module: &'a mut Module,
@@ -560,70 +659,25 @@ impl Twin<'_> {
         let lifting = self.liftings(body, sentinel);
 
         // Each continuation that must be a function, lifted to the function bound in its place; the rest stay continuations.
-        let mut lifted: BTreeMap<ContinuationId, FunctionId> = BTreeMap::new();
-        let mut work = vec![(body, sentinel)];
+        let mut walk = Walk {
+            returned: sentinel,
+            k,
+            returns,
+            lifting,
+            lifted: BTreeMap::new(),
+            work: vec![(body, sentinel)],
+        };
         let mut seen = BTreeSet::new();
-        while let Some((node, current)) = work.pop() {
+        while let Some((node, current)) = walk.work.pop() {
             if !seen.insert(node) {
                 continue;
             }
-            match self.module.node(node).unwrap().clone() {
-                Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => {
-                    work.push((next, current));
-                }
-                Node::LetFun { body, .. } => work.push((body, current)),
-                Node::LetCont {
-                    continuations,
-                    body,
-                } => {
-                    let (lift, keep): (Vec<ContinuationId>, Vec<ContinuationId>) = continuations
-                        .iter()
-                        .partition(|continuation| lifting.contains(continuation));
-                    for &id in &keep {
-                        work.push((self.module.continuation(id).unwrap().body, current));
-                    }
-                    work.push((body, current));
-                    if lift.is_empty() {
-                        continue;
-                    }
-                    let functions = lift
-                        .iter()
-                        .map(|&id| {
-                            let continuation = self.module.continuation(id).unwrap().clone();
-                            let return_cont = self.module.reserve_continuation();
-                            let function = self.module.add_function(Function {
-                                lineage: continuation.lineage,
-                                debug_name: Some(heap_named(continuation.debug_name.as_deref())),
-                                params: continuation.params.clone(),
-                                return_cont,
-                                body: continuation.body,
-                                droppable: Droppable::Never,
-                                terminates: false,
-                            });
-                            lifted.insert(id, function);
-                            work.push((continuation.body, return_cont));
-                            function
-                        })
-                        .collect();
-                    // A lifted function reaches no continuation bound beside it, so the ones kept are bound inside the group, where the body and they themselves call the functions.
-                    let body = match keep.is_empty() {
-                        true => body,
-                        false => self.module.add_node(Node::LetCont {
-                            continuations: keep,
-                            body,
-                        }),
-                    };
-                    self.module.set_node(node, Node::LetFun { functions, body });
-                }
-                _ => {
-                    let rewritten = self.terminator(node, sentinel, current, k, returns, &lifted);
-                    self.module.set_node(node, rewritten);
-                }
-            }
+            let owned = self.module.node(node).unwrap().clone();
+            self.step(node, owned, current, &mut walk);
         }
 
         // The lifted continuations are bound nowhere now, and the rewrite read their arity until it was done.
-        for continuation in lifted.into_keys() {
+        for continuation in walk.lifted.into_keys() {
             self.module.remove_continuation(continuation);
         }
     }
@@ -661,9 +715,9 @@ impl Twin<'_> {
                         work.push((*body, region));
                     }
                     terminator => {
-                        if let Some((reach, return_to)) = Reach::of(node, terminator)
+                        if let Some((call, return_to)) = Call::of(terminator)
                             && return_to != returned
-                            && self.closes(reach)
+                            && self.closes(call.reach(node))
                         {
                             lifting.insert(return_to);
                         }
@@ -687,36 +741,62 @@ impl Twin<'_> {
         }
     }
 
-    /// The terminator at `id` of the twin's body, standing in the function whose return is `current`: a jump to a lifted continuation calls its function, a return calls `k`, a call that may close a cycle goes to the heap, anything resuming a lifted continuation or the return resumes a thin one that does either, and anything else stays as it is.
-    fn terminator(
-        &mut self,
-        id: NodeId,
-        returned: ContinuationId,
-        current: ContinuationId,
-        k: ValueId,
-        returns: usize,
-        lifted: &BTreeMap<ContinuationId, FunctionId>,
-    ) -> Node {
-        let node = self.module.node(id).unwrap().clone();
-        let moved = |target: ContinuationId| target == returned || lifted.contains_key(&target);
-        let to = |target: ContinuationId, args: Vec<Atom>| -> Node {
-            match (target == returned, lifted.get(&target)) {
-                (true, _) => Node::ApplyFun {
-                    callee: Callee::Closure(k),
-                    args,
-                    return_to: current,
-                },
-                (false, Some(&function)) => Node::ApplyFun {
-                    callee: Callee::Known(function),
-                    args,
-                    return_to: current,
-                },
-                (false, None) => Node::ApplyCont(Edge { target, args }),
+    /// Lower `node`, standing at `id` of the twin's body in the function whose return is `current`. A binding goes on to what it binds over, and a group of continuations binds those [`Walk::lifting`] holds as functions. A terminator is rewritten in place: a jump to a lifted continuation calls its function, a return calls `k`, a call that may close a cycle goes to the heap, anything resuming a lifted continuation or the return resumes a thin one that does either, and anything else stays as it is.
+    fn step(&mut self, id: NodeId, node: Node, current: ContinuationId, walk: &mut Walk) {
+        let rewritten = match node {
+            Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => {
+                walk.work.push((next, current));
+                return;
             }
-        };
-
-        match node {
-            Node::ApplyCont(Edge { target, args }) => to(target, args),
+            Node::LetFun { body, .. } => {
+                walk.work.push((body, current));
+                return;
+            }
+            Node::LetCont {
+                continuations,
+                body,
+            } => {
+                let (lift, keep): (Vec<ContinuationId>, Vec<ContinuationId>) = continuations
+                    .iter()
+                    .partition(|continuation| walk.lifting.contains(continuation));
+                for &kept in &keep {
+                    walk.work
+                        .push((self.module.continuation(kept).unwrap().body, current));
+                }
+                walk.work.push((body, current));
+                if lift.is_empty() {
+                    return;
+                }
+                let functions = lift
+                    .iter()
+                    .map(|&lifting| {
+                        let continuation = self.module.continuation(lifting).unwrap().clone();
+                        let return_cont = self.module.reserve_continuation();
+                        let function = self.module.add_function(Function {
+                            lineage: continuation.lineage,
+                            debug_name: Some(heap_named(continuation.debug_name.as_deref())),
+                            params: continuation.params.clone(),
+                            return_cont,
+                            body: continuation.body,
+                            droppable: Droppable::Never,
+                            terminates: false,
+                        });
+                        walk.lifted.insert(lifting, function);
+                        walk.work.push((continuation.body, return_cont));
+                        function
+                    })
+                    .collect();
+                // A lifted function reaches no continuation bound beside it, so the ones kept are bound inside the group, where the body and they themselves call the functions.
+                let body = match keep.is_empty() {
+                    true => body,
+                    false => self.module.add_node(Node::LetCont {
+                        continuations: keep,
+                        body,
+                    }),
+                };
+                Node::LetFun { functions, body }
+            }
+            Node::ApplyCont(Edge { target, args }) => walk.to(target, args, current),
             Node::Switch {
                 scrutinee,
                 cases,
@@ -724,7 +804,7 @@ impl Twin<'_> {
             } => {
                 let mut thins = Vec::new();
                 let mut thin_edge = |edge: Edge| {
-                    if !moved(edge.target) {
+                    if !walk.moved(edge.target) {
                         return edge;
                     }
                     let params: Vec<ValueId> = edge
@@ -732,9 +812,10 @@ impl Twin<'_> {
                         .iter()
                         .map(|_| self.module.add_value(None))
                         .collect();
-                    let body = self.module.add_node(to(
+                    let body = self.module.add_node(walk.to(
                         edge.target,
                         params.iter().copied().map(Atom::Value).collect(),
+                        current,
                     ));
                     let thin = self.module.add_continuation(Continuation {
                         lineage: None,
@@ -759,58 +840,29 @@ impl Twin<'_> {
                     cases,
                     default,
                 };
-                if thins.is_empty() {
-                    return switch;
-                }
-                let switch = self.module.add_node(switch);
-                Node::LetCont {
-                    continuations: thins,
-                    body: switch,
+                match thins.is_empty() {
+                    true => switch,
+                    false => Node::LetCont {
+                        continuations: thins,
+                        body: self.module.add_node(switch),
+                    },
                 }
             }
-            call @ (Node::ApplyFun { .. }
-            | Node::Intrinsic {
+            Node::ApplyFun {
+                callee,
+                args,
+                return_to,
+            } => self.call(id, Call::applying(callee, args), return_to, current, walk),
+            Node::Intrinsic {
                 op: IntrinsicCall::ListMap,
-                ..
-            }) => {
-                let (reach, return_to) =
-                    Reach::of(id, &call).expect("a call reaches what it calls");
-                let tail = return_to == returned;
-                // A tail call hands its own continuation on wherever what it may reach has a twin; any other call goes to the heap where it may close the cycle through this twin's original, handing on the rest of the body as the function its continuation was lifted to.
-                let heap = match (tail, reach) {
-                    (true, Reach::Known(callee)) => self.twins.contains_key(&callee),
-                    (true, _) => self
-                        .cycles
-                        .reached(reach)
-                        .into_iter()
-                        .any(|callee| self.twins.contains_key(&callee)),
-                    (false, _) => self.closes(reach),
-                };
-                if heap {
-                    let then = match tail {
-                        true => Atom::Value(k),
-                        false => Atom::Fun(lifted[&return_to]),
-                    };
-                    return on_heap(self.module, call, reach, self.twins, then, current);
-                }
-                if !moved(return_to) {
-                    return call;
-                }
-                let arity = match (&call, tail) {
-                    (_, true) => returns,
-                    (Node::Intrinsic { .. }, false) => 1,
-                    (_, false) => self
-                        .module
-                        .continuation(return_to)
-                        .map_or(1, |continuation| continuation.params.len()),
-                };
-                self.thin(id, call, return_to, arity, &to)
-            }
+                args,
+                return_to,
+            } => self.call(id, Call::mapping(args), return_to, current, walk),
             Node::Foreign { return_to, .. }
             | Node::Cell { return_to, .. }
             | Node::Box { return_to, .. }
             | Node::Intrinsic { return_to, .. }
-                if !moved(return_to) =>
+                if !walk.moved(return_to) =>
             {
                 node
             }
@@ -820,36 +872,78 @@ impl Twin<'_> {
                 ..
             } => {
                 let arity = function.signature().imported_results().len();
-                self.thin(id, node, return_to, arity, &to)
+                self.thin(id, node, return_to, arity, walk, current)
             }
             Node::Cell { op, return_to, .. } => {
-                self.thin(id, node, return_to, op.result_arity(), &to)
+                self.thin(id, node, return_to, op.result_arity(), walk, current)
             }
             Node::Box { op, return_to, .. } => {
-                self.thin(id, node, return_to, op.result_arity(), &to)
+                self.thin(id, node, return_to, op.result_arity(), walk, current)
             }
-            Node::Intrinsic { return_to, .. } => self.thin(id, node, return_to, 1, &to),
+            Node::Intrinsic { return_to, .. } => self.thin(id, node, return_to, 1, walk, current),
             other @ (Node::Halt { .. } | Node::Panic(_) | Node::Unreachable) => other,
-            Node::LetValue { .. }
-            | Node::LetIntrinsic { .. }
-            | Node::LetFun { .. }
-            | Node::LetCont { .. } => unreachable!("a binding is no terminator"),
-        }
+        };
+        self.module.set_node(id, rewritten);
     }
 
-    /// `node`, which resumes `return_to` with `arity` values, made to resume a thin continuation instead that hands them where `to` sends `return_to`'s.
+    /// The call at `id`, which resumes `return_to`, rewritten as [`Twin::step`] rewrites a terminator.
+    fn call(
+        &mut self,
+        id: NodeId,
+        call: Call,
+        return_to: ContinuationId,
+        current: ContinuationId,
+        walk: &Walk,
+    ) -> Node {
+        let reach = call.reach(id);
+        let tail = return_to == walk.returned;
+        // A tail call hands its own continuation on wherever what it may reach has a twin; any other call goes to the heap where it may close the cycle through this twin's original, handing on the rest of the body as the function its continuation was lifted to.
+        let heap = match (tail, reach) {
+            (true, Reach::Known(callee)) => self.twins.contains_key(&callee),
+            (true, _) => self
+                .cycles
+                .reached(reach)
+                .into_iter()
+                .any(|callee| self.twins.contains_key(&callee)),
+            (false, _) => self.closes(reach),
+        };
+        if heap {
+            let then = match tail {
+                true => Atom::Value(walk.k),
+                false => Atom::Fun(walk.lifted[&return_to]),
+            };
+            return on_heap(self.module, call, self.twins, then, current);
+        }
+        let arity = match (&call, tail) {
+            (_, true) => walk.returns,
+            (Call::Map { .. }, false) => 1,
+            (_, false) => self
+                .module
+                .continuation(return_to)
+                .map_or(1, |continuation| continuation.params.len()),
+        };
+        let node = call.resuming(return_to);
+        if !walk.moved(return_to) {
+            return node;
+        }
+        self.thin(id, node, return_to, arity, walk, current)
+    }
+
+    /// `node`, which resumes `return_to` with `arity` values, made to resume a thin continuation instead that hands them where [`Walk::to`] sends `return_to`'s from the function whose return is `current`.
     fn thin(
         &mut self,
         id: NodeId,
         node: Node,
         return_to: ContinuationId,
         arity: usize,
-        to: &dyn Fn(ContinuationId, Vec<Atom>) -> Node,
+        walk: &Walk,
+        current: ContinuationId,
     ) -> Node {
         let params: Vec<ValueId> = (0..arity).map(|_| self.module.add_value(None)).collect();
-        let body = self.module.add_node(to(
+        let body = self.module.add_node(walk.to(
             return_to,
             params.iter().copied().map(Atom::Value).collect(),
+            current,
         ));
         let thin = self.module.add_continuation(Continuation {
             lineage: None,
@@ -923,17 +1017,16 @@ fn resuming(node: Node, to: ContinuationId) -> Node {
     }
 }
 
-/// What runs `call`, a call that may reach `reach`, on the heap, handing its answer to `then` and resuming `to`: the callee's twin, the closure's heap entry, or a map's loop.
+/// What runs `call` on the heap, handing its answer to `then` and resuming `to`: the callee's twin, the closure's heap entry, or a map's loop.
 fn on_heap(
     module: &mut Module,
-    call: Node,
-    reach: Reach,
+    call: Call,
     twins: &BTreeMap<FunctionId, FunctionId>,
     then: Atom,
     to: ContinuationId,
 ) -> Node {
-    match (reach, call) {
-        (Reach::Known(callee), Node::ApplyFun { mut args, .. }) => {
+    match call {
+        Call::Known { callee, mut args } => {
             args.push(then);
             Node::ApplyFun {
                 callee: Callee::Known(twins[&callee]),
@@ -941,14 +1034,7 @@ fn on_heap(
                 return_to: to,
             }
         }
-        (
-            Reach::Closure(..),
-            Node::ApplyFun {
-                callee: Callee::Closure(closure),
-                args,
-                ..
-            },
-        ) => Node::Intrinsic {
+        Call::Closure { closure, args } => Node::Intrinsic {
             op: IntrinsicCall::HeapApply,
             args: std::iter::once(Atom::Value(closure))
                 .chain(args)
@@ -956,12 +1042,7 @@ fn on_heap(
                 .collect(),
             return_to: to,
         },
-        (Reach::Map(_), Node::Intrinsic { args, .. }) => {
-            let [list, mapper] =
-                <[Atom; 2]>::try_from(args).expect("a map takes a list and a mapper");
-            heap_map(module, list, mapper, then, to)
-        }
-        (reach, call) => unreachable!("{reach:?} is not what {call:?} reaches"),
+        Call::Map { list, mapper } => heap_map(module, list, mapper, then, to),
     }
 }
 

@@ -123,13 +123,30 @@ pub enum MachineTerminator {
         op: curios_cps::BoxOp,
         args: Vec<MachineOperand>,
     },
-    Intrinsic {
-        op: curios_cps::IntrinsicCall,
+    /// [`curios_cps::IntrinsicCall::ListMap`]: the list, then the mapper.
+    ListMap {
         args: Vec<MachineOperand>,
         resume: MachineBlockId,
     },
-    IntrinsicReturn {
+    ListMapReturn {
+        args: Vec<MachineOperand>,
+    },
+    /// A frame-budget operation, [`curios_cps::IntrinsicCall::FrameEnter`] or [`curios_cps::IntrinsicCall::FrameLeave`], which takes no operand.
+    Frame {
         op: curios_cps::IntrinsicCall,
+        resume: MachineBlockId,
+    },
+    FrameReturn {
+        op: curios_cps::IntrinsicCall,
+    },
+    /// [`curios_cps::IntrinsicCall::HeapApply`]: the call of `closure`'s heap entry, `args` its arguments and then the continuation.
+    HeapApply {
+        closure: MachineValueId,
+        args: Vec<MachineOperand>,
+        resume: MachineBlockId,
+    },
+    HeapApplyReturn {
+        closure: MachineValueId,
         args: Vec<MachineOperand>,
     },
     /// A call to a host row that diverges; see [`curios_cps::Node::Halt`].
@@ -248,13 +265,11 @@ pub fn lower(
             .iter()
             .copied()
             .filter(|value| {
-                curios_cps::atoms(source.node(constants[value]).unwrap())
-                    .into_iter()
-                    .all(|atom| match atom {
-                        curios_cps::Atom::Fun(function) => free_values[function].is_empty(),
-                        curios_cps::Atom::Value(named) => rebound.contains(named),
-                        curios_cps::Atom::Literal(_) | curios_cps::Atom::Filler => true,
-                    })
+                constants[value].atoms().into_iter().all(|atom| match atom {
+                    curios_cps::Atom::Fun(function) => free_values[function].is_empty(),
+                    curios_cps::Atom::Value(named) => rebound.contains(named),
+                    curios_cps::Atom::Literal(_) | curios_cps::Atom::Filler => true,
+                })
             })
             .collect::<BTreeSet<_>>();
         if closed.len() == rebound.len() {
@@ -332,13 +347,13 @@ pub fn lower(
 /// Each value [`curios_cps::Module::constant_data`] states, by the `LetValue` that binds it.
 fn constant_definitions(
     source: &curios_cps::Module,
-) -> BTreeMap<curios_cps::ValueId, curios_cps::NodeId> {
+) -> BTreeMap<curios_cps::ValueId, &curios_cps::ValueExpr> {
     let constant = source.constant_data();
     source
         .live_nodes()
-        .filter_map(|(id, node)| match node {
-            curios_cps::Node::LetValue { result, .. } if constant.contains(result) => {
-                Some((*result, id))
+        .filter_map(|(_, node)| match node {
+            curios_cps::Node::LetValue { result, value, .. } if constant.contains(result) => {
+                Some((*result, value))
             }
             _ => None,
         })
@@ -539,13 +554,19 @@ fn function_nodes(
     nodes
 }
 
+/// What lowering one node gives its block: a binding goes on to the node after it, and a terminator ends the block.
+enum Lowered {
+    Next(curios_cps::NodeId),
+    End(MachineTerminator),
+}
+
 pub struct MachineFunctionLowerer<'a> {
     source: &'a curios_cps::Module,
     id: curios_cps::FunctionId,
     function: &'a curios_cps::Function,
     free_values: &'a BTreeMap<curios_cps::FunctionId, Vec<MachineValueId>>,
-    /// The constants a function binds again rather than being handed, by the `LetValue` that binds each.
-    constants: &'a BTreeMap<curios_cps::ValueId, curios_cps::NodeId>,
+    /// The constants a function binds again rather than being handed, each with the data it is bound to.
+    constants: &'a BTreeMap<curios_cps::ValueId, &'a curios_cps::ValueExpr>,
     results: Vec<Option<curios_cps::Repr>>,
     blocks: BTreeMap<MachineBlockId, MachineBlock>,
     block_scopes: BTreeMap<MachineBlockId, Vec<MachineBlockId>>,
@@ -562,7 +583,7 @@ impl<'a> MachineFunctionLowerer<'a> {
         id: curios_cps::FunctionId,
         function: &'a curios_cps::Function,
         free_values: &'a BTreeMap<curios_cps::FunctionId, Vec<MachineValueId>>,
-        constants: &'a BTreeMap<curios_cps::ValueId, curios_cps::NodeId>,
+        constants: &'a BTreeMap<curios_cps::ValueId, &'a curios_cps::ValueExpr>,
         results: Vec<Option<curios_cps::Repr>>,
         value_entropy: &'a Entropy<MachineValueId>,
     ) -> Self {
@@ -624,75 +645,9 @@ impl<'a> MachineFunctionLowerer<'a> {
         self.materialized_closures.clear();
         let mut instructions = Vec::new();
         loop {
-            match self.source.node(node_id).unwrap() {
-                curios_cps::Node::LetValue {
-                    result,
-                    value,
-                    next,
-                } => {
-                    let value = match value {
-                        curios_cps::ValueExpr::Rebuilt { of, row, slots } => {
-                            let of = self.lower_atom(of, &mut instructions);
-                            let values = slots
-                                .iter()
-                                .map(|(_, atom)| self.lower_atom(atom, &mut instructions))
-                                .collect();
-                            instructions.push(MachineInstruction::Rebuild {
-                                result: value_id(*result),
-                                row: *row,
-                                of,
-                                slots: slots.iter().map(|(slot, _)| *slot).collect(),
-                                values,
-                            });
-                            node_id = *next;
-                            continue;
-                        }
-                        value => self.construct(value, &mut instructions),
-                    };
-                    instructions.push(MachineInstruction::Construct {
-                        result: value_id(*result),
-                        value,
-                    });
-                    node_id = *next;
-                }
-                curios_cps::Node::LetIntrinsic {
-                    result,
-                    op,
-                    args,
-                    next,
-                } => {
-                    let args = self.lower_atoms(args, &mut instructions);
-                    instructions.push(MachineInstruction::Intrinsic {
-                        result: value_id(*result),
-                        op: *op,
-                        args,
-                    });
-                    node_id = *next;
-                }
-                curios_cps::Node::LetFun { body, .. } => node_id = *body,
-                curios_cps::Node::LetCont {
-                    continuations,
-                    body,
-                } => {
-                    let members = continuations
-                        .iter()
-                        .map(|continuation| self.queue_continuation(*continuation))
-                        .collect::<Vec<_>>();
-                    let scope = self.block_entropy.fresh();
-                    self.work.push_back((scope, *body, vec![]));
-                    self.block_scopes.entry(block).or_default().push(scope);
-                    self.block_scopes.entry(scope).or_default().extend(members);
-                    return MachineBlock {
-                        params,
-                        instructions,
-                        terminator: MachineTerminator::Jump(MachineEdge {
-                            target: scope,
-                            args: vec![],
-                        }),
-                    };
-                }
-                terminal => {
-                    let terminator = self.lower_terminator(block, terminal, &mut instructions);
+            match self.lower_node(block, node_id, &mut instructions) {
+                Lowered::Next(next) => node_id = next,
+                Lowered::End(terminator) => {
                     return MachineBlock {
                         params,
                         instructions,
@@ -756,13 +711,55 @@ impl<'a> MachineFunctionLowerer<'a> {
         }
     }
 
-    fn lower_terminator(
+    /// `node`'s part of `block`: a binding's instructions, going on to what follows it, or the terminator that ends the block.
+    fn lower_node(
         &mut self,
         block: MachineBlockId,
-        node: &curios_cps::Node,
+        node: curios_cps::NodeId,
         instructions: &mut Vec<MachineInstruction>,
-    ) -> MachineTerminator {
-        match node {
+    ) -> Lowered {
+        let terminator = match self.source.node(node).unwrap() {
+            curios_cps::Node::LetValue {
+                result,
+                value,
+                next,
+            } => {
+                let bound = self.bind_value(*result, value, instructions);
+                instructions.push(bound);
+                return Lowered::Next(*next);
+            }
+            curios_cps::Node::LetIntrinsic {
+                result,
+                op,
+                args,
+                next,
+            } => {
+                let args = self.lower_atoms(args, instructions);
+                instructions.push(MachineInstruction::Intrinsic {
+                    result: value_id(*result),
+                    op: *op,
+                    args,
+                });
+                return Lowered::Next(*next);
+            }
+            curios_cps::Node::LetFun { body, .. } => return Lowered::Next(*body),
+            curios_cps::Node::LetCont {
+                continuations,
+                body,
+            } => {
+                let members = continuations
+                    .iter()
+                    .map(|continuation| self.queue_continuation(*continuation))
+                    .collect::<Vec<_>>();
+                let scope = self.block_entropy.fresh();
+                self.work.push_back((scope, *body, vec![]));
+                self.block_scopes.entry(block).or_default().push(scope);
+                self.block_scopes.entry(scope).or_default().extend(members);
+                MachineTerminator::Jump(MachineEdge {
+                    target: scope,
+                    args: vec![],
+                })
+            }
             curios_cps::Node::ApplyCont(edge) if edge.target == self.function.return_cont => {
                 MachineTerminator::Return(
                     edge.args
@@ -884,16 +881,58 @@ impl<'a> MachineFunctionLowerer<'a> {
                 }
             }
             curios_cps::Node::Intrinsic {
-                op,
+                op: curios_cps::IntrinsicCall::ListMap,
                 args,
                 return_to,
             } => {
                 let args = self.lower_atoms(args, instructions);
                 if *return_to == self.function.return_cont {
-                    MachineTerminator::IntrinsicReturn { op: *op, args }
+                    MachineTerminator::ListMapReturn { args }
                 } else {
-                    MachineTerminator::Intrinsic {
+                    MachineTerminator::ListMap {
+                        args,
+                        resume: self.queue_continuation(*return_to),
+                    }
+                }
+            }
+            curios_cps::Node::Intrinsic {
+                op:
+                    op @ (curios_cps::IntrinsicCall::FrameEnter { .. }
+                    | curios_cps::IntrinsicCall::FrameLeave { .. }),
+                return_to,
+                ..
+            } => {
+                if *return_to == self.function.return_cont {
+                    MachineTerminator::FrameReturn { op: *op }
+                } else {
+                    MachineTerminator::Frame {
                         op: *op,
+                        resume: self.queue_continuation(*return_to),
+                    }
+                }
+            }
+            curios_cps::Node::Intrinsic {
+                op: curios_cps::IntrinsicCall::HeapApply,
+                args,
+                return_to,
+            } => {
+                let closure = match args.first() {
+                    Some(curios_cps::Atom::Value(closure)) => value_id(*closure),
+                    Some(curios_cps::Atom::Fun(function)) => {
+                        self.materialize(*function, instructions)
+                    }
+                    Some(curios_cps::Atom::Literal(_) | curios_cps::Atom::Filler) | None => {
+                        unreachable!(
+                            "the verifier admits a heap call whose first operand is a value or a function"
+                        )
+                    }
+                };
+                let args = self.lower_atoms(&args[1..], instructions);
+                if *return_to == self.function.return_cont {
+                    MachineTerminator::HeapApplyReturn { closure, args }
+                } else {
+                    MachineTerminator::HeapApply {
+                        closure,
                         args,
                         resume: self.queue_continuation(*return_to),
                     }
@@ -905,17 +944,18 @@ impl<'a> MachineFunctionLowerer<'a> {
             },
             curios_cps::Node::Panic(panic) => MachineTerminator::Panic(*panic),
             curios_cps::Node::Unreachable => MachineTerminator::Unreachable,
-            _ => unreachable!("non-terminal CPS node reached terminal lowering"),
-        }
+        };
+        Lowered::End(terminator)
     }
 
-    /// `value`'s construction, its operands lowered into `instructions`: any but a rebuild, which writes where it stands.
-    fn construct(
+    /// The instruction binding `result` to `value`, its operands lowered into `instructions`: a construction, or a rebuild, which writes where it stands.
+    fn bind_value(
         &mut self,
+        result: curios_cps::ValueId,
         value: &curios_cps::ValueExpr,
         instructions: &mut Vec<MachineInstruction>,
-    ) -> MachineConstruct {
-        match value {
+    ) -> MachineInstruction {
+        let value = match value {
             curios_cps::ValueExpr::Literal(literal) => MachineConstruct::Literal(literal.clone()),
             curios_cps::ValueExpr::List(values) => {
                 MachineConstruct::List(self.lower_atoms(values, instructions))
@@ -926,9 +966,24 @@ impl<'a> MachineFunctionLowerer<'a> {
             curios_cps::ValueExpr::Row(row, values) => {
                 MachineConstruct::Row(*row, self.lower_atoms(values, instructions))
             }
-            curios_cps::ValueExpr::Rebuilt { .. } => {
-                unreachable!("a rebuild is no construction")
+            curios_cps::ValueExpr::Rebuilt { of, row, slots } => {
+                let of = self.lower_atom(of, instructions);
+                let values = slots
+                    .iter()
+                    .map(|(_, atom)| self.lower_atom(atom, instructions))
+                    .collect();
+                return MachineInstruction::Rebuild {
+                    result: value_id(result),
+                    row: *row,
+                    of,
+                    slots: slots.iter().map(|(slot, _)| *slot).collect(),
+                    values,
+                };
             }
+        };
+        MachineInstruction::Construct {
+            result: value_id(result),
+            value,
         }
     }
 
@@ -955,26 +1010,19 @@ impl<'a> MachineFunctionLowerer<'a> {
         let mut seen = BTreeSet::new();
         let mut instructions = Vec::new();
         while let Some((value, named_first)) = pending.pop() {
-            let Some(binding) = self.constants.get(&value) else {
+            let Some(&data) = self.constants.get(&value) else {
                 continue;
             };
-            let Some(curios_cps::Node::LetValue { value: data, .. }) = self.source.node(*binding)
-            else {
-                unreachable!("a constant is bound by a `LetValue`")
-            };
             if named_first {
-                let construct = self.construct(data, &mut instructions);
-                instructions.push(MachineInstruction::Construct {
-                    result: value_id(value),
-                    value: construct,
-                });
+                let bound = self.bind_value(value, data, &mut instructions);
+                instructions.push(bound);
                 continue;
             }
             if owned.contains(&value_id(value)) || !seen.insert(value) {
                 continue;
             }
             pending.push((value, true));
-            for atom in curios_cps::atoms(self.source.node(*binding).unwrap()) {
+            for atom in data.atoms() {
                 if let curios_cps::Atom::Value(named) = atom {
                     pending.push((*named, false));
                 }
@@ -1004,24 +1052,33 @@ impl<'a> MachineFunctionLowerer<'a> {
             curios_cps::Atom::Literal(literal) => MachineOperand::Literal(literal.clone()),
             curios_cps::Atom::Filler => MachineOperand::Filler,
             curios_cps::Atom::Fun(function) => {
-                if let Some(existing) = self.materialized_closures.get(function) {
-                    return MachineOperand::Value(*existing);
-                }
-                let result = self.value_entropy.fresh();
-                let captures = self.free_values[function]
-                    .iter()
-                    .copied()
-                    .map(MachineOperand::Value)
-                    .collect();
-                instructions.push(MachineInstruction::MakeClosure {
-                    result,
-                    function: *function,
-                    captures,
-                });
-                self.materialized_closures.insert(*function, result);
-                MachineOperand::Value(result)
+                MachineOperand::Value(self.materialize(*function, instructions))
             }
         }
+    }
+
+    /// The closure of `function`, made once a block and read again after.
+    fn materialize(
+        &mut self,
+        function: curios_cps::FunctionId,
+        instructions: &mut Vec<MachineInstruction>,
+    ) -> MachineValueId {
+        if let Some(existing) = self.materialized_closures.get(&function) {
+            return *existing;
+        }
+        let result = self.value_entropy.fresh();
+        let captures = self.free_values[&function]
+            .iter()
+            .copied()
+            .map(MachineOperand::Value)
+            .collect();
+        instructions.push(MachineInstruction::MakeClosure {
+            result,
+            function,
+            captures,
+        });
+        self.materialized_closures.insert(function, result);
+        result
     }
 }
 
@@ -1250,11 +1307,7 @@ impl MachineModule {
             MachineTerminator::IndirectCall { resume, .. } => {
                 verify_block_resume(function, *resume, 1)?
             }
-            MachineTerminator::Intrinsic {
-                op: curios_cps::IntrinsicCall::ListMap,
-                args,
-                resume,
-            } => {
+            MachineTerminator::ListMap { args, resume } => {
                 if args.len() != 2 {
                     return Err(MachineVerifyError(format!(
                         "{owner} ListMap has the wrong operand count"
@@ -1262,46 +1315,28 @@ impl MachineModule {
                 }
                 verify_block_resume(function, *resume, 1)?;
             }
-            MachineTerminator::Intrinsic {
-                op:
-                    op @ (curios_cps::IntrinsicCall::FrameEnter { .. }
-                    | curios_cps::IntrinsicCall::FrameLeave { .. }),
-                args,
-                resume,
-            } => {
-                if !args.is_empty() {
-                    return Err(MachineVerifyError(format!(
-                        "{owner} {op:?} takes no operand"
-                    )));
-                }
+            MachineTerminator::Frame { op, resume } => {
                 verify_block_resume(function, *resume, op.result_arity())?;
             }
-            MachineTerminator::Intrinsic {
-                op: curios_cps::IntrinsicCall::HeapApply,
-                args,
-                resume,
-            } => {
+            MachineTerminator::HeapApply { args, resume, .. } => {
                 heap_operands(owner, args)?;
                 verify_block_resume(function, *resume, 1)?;
             }
-            MachineTerminator::IntrinsicReturn {
-                op: curios_cps::IntrinsicCall::HeapApply,
-                args,
-            } => {
+            MachineTerminator::HeapApplyReturn { args, .. } => {
                 heap_operands(owner, args)?;
                 tail_returns(owner, function, 1)?;
             }
             // Every tail position hands its own results straight out of the function, as a tail direct call does, so each is held to the function's result count: a closure call and a `ListMap` produce one, a host or cell operation what its row says.
             MachineTerminator::TailIndirectCall { .. } => tail_returns(owner, function, 1)?,
-            MachineTerminator::IntrinsicReturn {
-                op: curios_cps::IntrinsicCall::ListMap,
-                args,
-            } if args.len() != 2 => {
-                return Err(MachineVerifyError(format!(
-                    "{owner} tail ListMap has the wrong operand count"
-                )));
+            MachineTerminator::ListMapReturn { args } => {
+                if args.len() != 2 {
+                    return Err(MachineVerifyError(format!(
+                        "{owner} tail ListMap has the wrong operand count"
+                    )));
+                }
+                tail_returns(owner, function, 1)?
             }
-            MachineTerminator::IntrinsicReturn { op, .. } => {
+            MachineTerminator::FrameReturn { op } => {
                 tail_returns(owner, function, op.result_arity())?
             }
             MachineTerminator::Foreign {
@@ -1399,16 +1434,16 @@ fn tail_returns(
     Ok(())
 }
 
-/// A heap call's operands: a closure, its arguments and then the continuation.
+/// A heap call's operands after its closure: its arguments and then the continuation.
 fn heap_operands(
     owner: curios_cps::FunctionId,
     args: &[MachineOperand],
 ) -> Result<(), MachineVerifyError> {
-    match args {
-        [MachineOperand::Value(_), .., _] => Ok(()),
-        _ => Err(MachineVerifyError(format!(
-            "{owner} HeapApply takes a closure value, its arguments and a continuation"
+    match args.is_empty() {
+        true => Err(MachineVerifyError(format!(
+            "{owner} HeapApply takes its closure's arguments and then a continuation"
         ))),
+        false => Ok(()),
     }
 }
 

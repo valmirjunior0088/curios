@@ -6,8 +6,8 @@ use {
         scc_invariant_knowns, useful_knowns,
     },
     crate::{
-        Atom, Callee, CopyBudget, CopyPlan, CopyPriority, FunctionId, Literal, Module, Node,
-        NodeId, SCC_CLONE_WEIGHT_LIMIT, Scopes, ValueId, copy_bodies,
+        Atom, Callee, CopyBudget, CopyPlan, CopyPriority, FunctionId, KnownCall, Literal, Module,
+        Node, NodeId, SCC_CLONE_WEIGHT_LIMIT, Scopes, ValueId, copy_bodies,
     },
     curios_common::ArenaId,
     std::{
@@ -203,10 +203,8 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
         let mut groups: Vec<Group> = Vec::new();
         let mut indices = HashMap::new();
         for &member in &members {
-            for &id in &analysis.call_sites[&member] {
-                let Node::ApplyFun { args, .. } = module.node(id).unwrap() else {
-                    unreachable!()
-                };
+            for site in &analysis.call_sites[&member] {
+                let (id, args) = (site.id, &site.args);
                 // A call the copy reproduces is the component's own: a member's, and one a function nested in a member makes back into the component. Read as a caller from outside, a call through a closure a member defines would stand as a context of its own and never constrain the others, so a context naming what that call changes would look known, and its copy, the original pruned behind it, would be the same component again at the next round.
                 if copy.nodes().contains(&id) {
                     internal.push((member, args.clone()));
@@ -280,15 +278,30 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
             || !component.extent.is_disjoint(&touched)
             || !component.members.is_disjoint(&changed_callers)
             || !budget.admits(candidate.priority.weight)
-            || !matches!(module.node(component.intro), Some(Node::LetFun { functions, .. }) if component.members.iter().all(|member| functions.contains(member)))
-            || !matches!(module.node(candidate.intro), Some(Node::LetFun { .. }))
+            || !module
+                .function_introduction(component.intro)
+                .is_some_and(|intro| {
+                    component
+                        .members
+                        .iter()
+                        .all(|member| intro.functions.contains(member))
+                })
         {
             continue;
         }
+        let Some(mut intro) = module.function_introduction(candidate.intro) else {
+            continue;
+        };
         let group = &component.groups[candidate.group];
-        let sites = group.sites.iter().copied().filter(|id| {
-            matches!(module.node(*id), Some(Node::ApplyFun { callee: Callee::Known(callee), args, .. }) if *callee == group.context.entry && *args == group.context.args)
-        }).collect::<Vec<_>>();
+        let sites = group
+            .sites
+            .iter()
+            .filter_map(|&id| {
+                module.known_call(id).filter(|call| {
+                    call.callee == group.context.entry && call.args == group.context.args
+                })
+            })
+            .collect::<Vec<_>>();
         if sites.is_empty() {
             continue;
         }
@@ -307,18 +320,22 @@ pub fn specialize_scc_calls(module: &mut Module, budget: &mut CopyBudget) -> boo
         let first_node = module.nodes().len();
         let copies = copy_bodies(module, plan).functions;
         let clone = copies[&group.context.entry];
-        let Node::LetFun { functions, .. } = module.node_mut(candidate.intro).unwrap() else {
-            unreachable!()
-        };
-        functions.extend(component.members.iter().map(|member| copies[member]));
+        intro
+            .functions
+            .extend(component.members.iter().map(|member| copies[member]));
+        module.set_node(intro.id, intro.into_node());
         touched.insert(component.intro);
         touched.insert(candidate.intro);
-        for id in sites {
-            let Node::ApplyFun { callee, .. } = module.node_mut(id).unwrap() else {
-                unreachable!()
-            };
-            *callee = Callee::Known(clone);
-            touched.insert(id);
+        for site in sites {
+            touched.insert(site.id);
+            module.set_node(
+                site.id,
+                KnownCall {
+                    callee: clone,
+                    ..site
+                }
+                .into_node(),
+            );
         }
         for index in first_node..module.nodes().len() {
             if let Node::ApplyFun {

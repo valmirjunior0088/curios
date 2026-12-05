@@ -125,6 +125,7 @@ fn refers(node: &Node) -> Refers {
         }
     }
     collect_control_targets(node, &mut refers.targets);
+    refers.child = node.successor();
     match node {
         Node::ApplyFun {
             callee: Callee::Known(function),
@@ -134,21 +135,11 @@ fn refers(node: &Node) -> Refers {
             callee: Callee::Closure(value),
             ..
         } => refers.values.push(*value),
-        Node::LetValue { result, next, .. } | Node::LetIntrinsic { result, next, .. } => {
+        Node::LetValue { result, .. } | Node::LetIntrinsic { result, .. } => {
             refers.defines = Some(*result);
-            refers.child = Some(*next);
         }
-        Node::LetFun { functions, body } => {
-            refers.binds = functions.clone();
-            refers.child = Some(*body);
-        }
-        Node::LetCont {
-            continuations,
-            body,
-        } => {
-            refers.holds = continuations.clone();
-            refers.child = Some(*body);
-        }
+        Node::LetFun { functions, .. } => refers.binds = functions.clone(),
+        Node::LetCont { continuations, .. } => refers.holds = continuations.clone(),
         _ => {}
     }
     refers
@@ -253,11 +244,40 @@ enum Rewrite {
     /// Pin an intrinsic to the literal it computes.
     Fold(ValueId, Literal, NodeId),
     /// Name an operand wherever an intrinsic's result is named, and drop the intrinsic.
-    Forward(ValueId, Atom),
+    Forward(ValueId, Replacement),
     /// Take an empty group out of its chain.
     Splice,
     /// Take a switch's edge.
     Take(Edge),
+}
+
+/// What names a value in its place, as [`Shrink::substitutable`] admits it at every site naming that value.
+enum Replacement {
+    /// Another value, which a closure call of the replaced one calls in turn.
+    Value(ValueId),
+    /// A function, which a closure call of the replaced value calls by name.
+    Function(FunctionId),
+    /// A literal or a filler, admitted only where no site calls the value it replaces.
+    Constant(Atom),
+}
+
+impl Replacement {
+    fn atom(&self) -> Atom {
+        match self {
+            Self::Value(value) => Atom::Value(*value),
+            Self::Function(function) => Atom::Fun(*function),
+            Self::Constant(constant) => constant.clone(),
+        }
+    }
+
+    /// The callee a closure call of the replaced value becomes: a constant replaces none.
+    fn callee(&self) -> Option<Callee> {
+        match self {
+            Self::Value(value) => Some(Callee::Closure(*value)),
+            Self::Function(function) => Some(Callee::Known(*function)),
+            Self::Constant(_) => None,
+        }
+    }
 }
 
 /// Where a jump to a continuation stands relative to that continuation's own body.
@@ -392,13 +412,13 @@ impl<'m> Shrink<'m> {
     /// Point `referrer` at `child`.
     fn link(&mut self, referrer: Referrer, child: NodeId) {
         match referrer {
-            Referrer::Node(parent) => match self.module.node_mut(parent) {
-                Some(Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. }) => {
-                    *next = child
-                }
-                Some(Node::LetFun { body, .. } | Node::LetCont { body, .. }) => *body = child,
-                _ => unreachable!("a referring node has one successor"),
-            },
+            Referrer::Node(parent) => {
+                *self
+                    .module
+                    .node_mut(parent)
+                    .and_then(Node::successor_mut)
+                    .expect("the census holds a node by the binding it succeeds") = child;
+            }
             Referrer::Continuation(continuation) => {
                 self.module
                     .continuation_mut(continuation)
@@ -418,11 +438,10 @@ impl<'m> Shrink<'m> {
     /// Take the binding at `id` out of its chain, its successor taking its place.
     fn splice(&mut self, id: NodeId) {
         let referrer = self.census.parent.get(&id).copied();
-        let child = match self.remove(id) {
-            Node::LetValue { next, .. } | Node::LetIntrinsic { next, .. } => next,
-            Node::LetFun { body, .. } | Node::LetCont { body, .. } => body,
-            _ => unreachable!("only a binding is spliced"),
-        };
+        let child = self
+            .remove(id)
+            .successor()
+            .expect("only a binding is spliced");
         if let Some(referrer) = referrer {
             self.link(referrer, child);
         }
@@ -435,24 +454,29 @@ impl<'m> Shrink<'m> {
         self.changed = true;
     }
 
-    /// Whether every site naming `value` can name `replacement` instead: a closure call's callee can be a value or a function, never a literal or a filler.
-    fn substitutable(&self, value: ValueId, replacement: &Atom) -> bool {
-        if !matches!(replacement, Atom::Literal(_) | Atom::Filler) {
-            return true;
+    /// `atom` as what names `value` in its place, where every site naming `value` can name it instead: a closure call's callee can be a value or a function, never a literal or a filler.
+    fn substitutable(&self, value: ValueId, atom: &Atom) -> Option<Replacement> {
+        match atom {
+            Atom::Value(replacement) => Some(Replacement::Value(*replacement)),
+            Atom::Fun(function) => Some(Replacement::Function(*function)),
+            Atom::Literal(_) | Atom::Filler => {
+                let called = self.census.uses.get(&value).is_some_and(|sites| {
+                    sites.iter().any(|site| {
+                        matches!(
+                            self.module.node(*site),
+                            Some(Node::ApplyFun { callee: Callee::Closure(callee), .. }) if *callee == value
+                        )
+                    })
+                });
+                (!called).then(|| Replacement::Constant(atom.clone()))
+            }
         }
-        !self.census.uses.get(&value).is_some_and(|sites| {
-            sites.iter().any(|site| {
-                matches!(
-                    self.module.node(*site),
-                    Some(Node::ApplyFun { callee: Callee::Closure(callee), .. }) if *callee == value
-                )
-            })
-        })
     }
 
     /// Name `replacement` wherever `value` is named, where each site stands: the census moves the site from `value` to what replaces it, and nothing else about the site changes. A closure call whose callee becomes a function is a call of it, or stands where no run arrives when the function takes another number of arguments ([`Module::applies`]).
-    fn substitute(&mut self, value: ValueId, replacement: &Atom) {
-        self.substitute_claims(value, replacement);
+    fn substitute(&mut self, value: ValueId, replacement: &Replacement) {
+        let atom = replacement.atom();
+        self.substitute_claims(value, &atom);
         let Some(sites) = self.census.uses.remove(&value) else {
             return;
         };
@@ -462,7 +486,7 @@ impl<'m> Shrink<'m> {
                 (self.module.node(site), replacement),
                 (
                     Some(Node::ApplyFun { callee: Callee::Closure(callee), args, .. }),
-                    Atom::Fun(function),
+                    Replacement::Function(function),
                 ) if *callee == value && !self.module.applies(*function, args.len())
             );
             if unreachable {
@@ -473,26 +497,21 @@ impl<'m> Shrink<'m> {
             let mut named = false;
             visit_atoms_mut(node, &mut |atom| {
                 if *atom == Atom::Value(value) {
-                    *atom = replacement.clone();
+                    *atom = replacement.atom();
                     named = true;
                 }
             });
             let mut called = false;
-            if let Node::ApplyFun { callee, .. } = node
+            if let Some(replaced) = replacement.callee()
+                && let Node::ApplyFun { callee, .. } = node
                 && let Callee::Closure(callee_value) = *callee
                 && callee_value == value
             {
                 called = true;
-                *callee = match replacement {
-                    Atom::Value(replacement) => Callee::Closure(*replacement),
-                    Atom::Fun(function) => Callee::Known(*function),
-                    Atom::Literal(_) | Atom::Filler => {
-                        unreachable!("a callee is replaced only where it is substitutable")
-                    }
-                };
+                *callee = replaced;
             }
             match replacement {
-                Atom::Value(replacement) => {
+                Replacement::Value(replacement) => {
                     self.census
                         .uses
                         .entry(*replacement)
@@ -500,7 +519,7 @@ impl<'m> Shrink<'m> {
                         .insert(site);
                     self.pending.push(Redex::Value(*replacement));
                 }
-                Atom::Fun(function) => {
+                Replacement::Function(function) => {
                     if named {
                         self.census.names.entry(*function).or_default().insert(site);
                     }
@@ -509,7 +528,7 @@ impl<'m> Shrink<'m> {
                     }
                     self.pending.push(Redex::Function(*function));
                 }
-                Atom::Literal(_) | Atom::Filler => {}
+                Replacement::Constant(_) => {}
             }
             self.pending.push(Redex::Node(site));
         }
@@ -550,15 +569,16 @@ impl<'m> Shrink<'m> {
 
     /// Replace each of `params` by its argument, unless one cannot be.
     fn bind_params(&mut self, params: &[ValueId], args: &[Atom]) -> bool {
-        if !params
+        let Some(replacements) = params
             .iter()
             .zip(args)
-            .all(|(param, arg)| self.substitutable(*param, arg))
-        {
+            .map(|(param, arg)| self.substitutable(*param, arg))
+            .collect::<Option<Vec<_>>>()
+        else {
             return false;
-        }
-        for (param, arg) in params.iter().zip(args) {
-            self.substitute(*param, arg);
+        };
+        for (param, replacement) in params.iter().zip(&replacements) {
+            self.substitute(*param, replacement);
         }
         true
     }
@@ -660,15 +680,15 @@ impl<'m> Shrink<'m> {
                     .forwarded(*op, args)
                     .or_else(|| identity_fold(*op, args))
                 {
-                    Some(Fold::Operand(replacement))
-                        if self.substitutable(*result, &replacement) =>
-                    {
-                        return Some(Rewrite::Forward(*result, replacement));
+                    Some(Fold::Operand(operand)) => {
+                        if let Some(replacement) = self.substitutable(*result, &operand) {
+                            return Some(Rewrite::Forward(*result, replacement));
+                        }
                     }
                     Some(Fold::Literal(literal)) => {
                         return Some(Rewrite::Fold(*result, literal, *next));
                     }
-                    Some(Fold::Operand(_)) | None => {}
+                    None => {}
                 }
                 (op.drops_unread() && unread(result)).then_some(Rewrite::Unbind(*result))
             }
@@ -696,8 +716,8 @@ impl<'m> Shrink<'m> {
         };
         match rewrite {
             Rewrite::Propagate(result, literal) => {
-                if self.substitutable(result, &literal) {
-                    self.substitute(result, &literal);
+                if let Some(replacement) = self.substitutable(result, &literal) {
+                    self.substitute(result, &replacement);
                 }
                 if Census::count(&self.census.uses, &result) == 0 {
                     self.unbind(id, result);

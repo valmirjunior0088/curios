@@ -10,9 +10,10 @@ use written::*;
 
 use {
     super::{
-        Atom, Callee, Continuation, ContinuationId, Droppable, Edge, Function, FunctionId,
-        Intrinsic, Literal, MemberId, Node, NodeId, Repr, RowId, UseTarget, ValueDef, ValueExpr,
-        ValueId, atoms, nodes_from, visit_atoms_mut,
+        Atom, Callee, Continuation, ContinuationId, ContinuationIntroduction, Droppable, Edge,
+        Function, FunctionId, FunctionIntroduction, Intrinsic, IntrinsicBinding, KnownCall,
+        Literal, MemberId, Node, NodeId, Repr, RowId, Switch, Transfer, UseTarget, ValueDef,
+        ValueExpr, ValueId, atoms, nodes_from, visit_atoms_mut,
     },
     curios_common::{Arena, ArenaId},
     curios_num::{Floating, Natural},
@@ -314,6 +315,90 @@ impl Module {
 
     pub fn node(&self, id: NodeId) -> Option<&Node> {
         self.graph.nodes.get(id)
+    }
+
+    /// The call `id` holds, where it is a live call of a known function.
+    pub fn known_call(&self, id: NodeId) -> Option<KnownCall> {
+        match self.node(id)? {
+            Node::ApplyFun {
+                callee: Callee::Known(callee),
+                args,
+                return_to,
+            } => Some(KnownCall {
+                id,
+                callee: *callee,
+                args: args.clone(),
+                return_to: *return_to,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The introduction `id` holds, where it is a live `LetFun`.
+    pub fn function_introduction(&self, id: NodeId) -> Option<FunctionIntroduction> {
+        match self.node(id)? {
+            Node::LetFun { functions, body } => Some(FunctionIntroduction {
+                id,
+                functions: functions.clone(),
+                body: *body,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The introduction `id` holds, where it is a live `LetCont`.
+    pub fn continuation_introduction(&self, id: NodeId) -> Option<ContinuationIntroduction> {
+        match self.node(id)? {
+            Node::LetCont {
+                continuations,
+                body,
+            } => Some(ContinuationIntroduction {
+                id,
+                continuations: continuations.clone(),
+                body: *body,
+            }),
+            _ => None,
+        }
+    }
+
+    /// The transfer `id` holds, where it is a live jump or switch.
+    pub fn transfer(&self, id: NodeId) -> Option<Transfer> {
+        match self.node(id)? {
+            Node::ApplyCont(edge) => Some(Transfer::Jump {
+                id,
+                edge: edge.clone(),
+            }),
+            Node::Switch {
+                scrutinee,
+                cases,
+                default,
+            } => Some(Transfer::Switch(Switch {
+                id,
+                scrutinee: scrutinee.clone(),
+                cases: cases.clone(),
+                default: default.clone(),
+            })),
+            _ => None,
+        }
+    }
+
+    /// The binding `id` holds, where it is a live `LetIntrinsic`.
+    pub fn intrinsic_binding(&self, id: NodeId) -> Option<IntrinsicBinding> {
+        match self.node(id)? {
+            Node::LetIntrinsic {
+                result,
+                op,
+                args,
+                next,
+            } => Some(IntrinsicBinding {
+                id,
+                result: *result,
+                op: *op,
+                args: args.clone(),
+                next: *next,
+            }),
+            _ => None,
+        }
     }
 
     pub fn function(&self, id: FunctionId) -> Option<&Function> {

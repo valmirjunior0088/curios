@@ -2,7 +2,7 @@ use {
     super::{SCC_CLONE_WEIGHT_LIMIT, copy_bodies, introducing_letfun},
     crate::{
         CallAnalysis, Callee, Continuation, ContinuationId, CopyPlan, Edge, Function, FunctionId,
-        Module, Node, NodeId, function_nodes,
+        FunctionIntroduction, KnownCall, Module, Node, function_nodes,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -43,20 +43,19 @@ pub fn contify_calls(module: &mut Module) -> bool {
         let sites = &analysis.call_sites[&callee];
         let external = sites
             .iter()
-            .copied()
-            .filter(|site| analysis.node_owners[site] != callee)
+            .filter(|site| analysis.node_owners[&site.id] != callee)
             .collect::<Vec<_>>();
-        let Some(&first) = external.first() else {
+        let Some(first) = external.first() else {
             continue;
         };
-        let owner = analysis.node_owners[&first];
+        let owner = analysis.node_owners[&first.id];
         // Several sites return to one place where each is a tail call of the function whose body binds the callee: that function's own return.
         if external.len() > 1 {
             let tail = definers.get(&callee) == Some(&owner)
                 && module.function(owner).is_some_and(|definer| {
                     external.iter().all(|site| {
-                        analysis.node_owners[site] == owner
-                            && matches!(module.node(*site), Some(Node::ApplyFun { return_to, .. }) if *return_to == definer.return_cont)
+                        analysis.node_owners[&site.id] == owner
+                            && site.return_to == definer.return_cont
                     })
                 });
             if !tail {
@@ -70,26 +69,30 @@ pub fn contify_calls(module: &mut Module) -> bool {
             continue;
         }
 
-        let mut compatible = true;
-        for &site in sites {
-            let Node::ApplyFun { return_to, .. } = module.node(site).unwrap() else {
-                unreachable!()
-            };
-            if analysis.node_owners[&site] == callee && *return_to != function.return_cont {
-                compatible = false;
-                break;
-            }
-        }
+        let compatible = sites.iter().all(|site| {
+            analysis.node_owners[&site.id] != callee || site.return_to == function.return_cont
+        });
         if compatible {
-            admitted.push((callee, external));
+            admitted.push((
+                callee,
+                external.iter().map(|site| site.id).collect::<Vec<_>>(),
+            ));
         }
     }
 
     let mut changed = false;
     for (callee, calls) in admitted {
-        match calls.as_slice() {
-            [call] => contify_call(module, callee, *call),
-            calls => contify_at_binding(module, callee, calls),
+        // A contification applied before this one may have handed one of these calls another return, so each is read again as the module stands.
+        let Some(calls) = calls
+            .iter()
+            .map(|&call| module.known_call(call).filter(|call| call.callee == callee))
+            .collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
+        match <[KnownCall; 1]>::try_from(calls) {
+            Ok([call]) => contify_call(module, call),
+            Err(calls) => contify_at_binding(module, callee, calls),
         }
         changed = true;
     }
@@ -104,8 +107,8 @@ const CONTIFICATION_OVERHEAD: usize = 1;
 /// The copy's complete extent must contain no call back to the root from a nested function: that call would follow the copy and give it another external entry. Ordinary self-tail calls belong to the root itself and become backedges. Preparation mints nothing and reads the loop's extent as the module stands; application copies and contifies immediately, with no graph mutation between them that could invalidate admission.
 struct LoopEntryPlan {
     function: FunctionId,
-    call: NodeId,
-    intro: NodeId,
+    call: KnownCall,
+    intro: FunctionIntroduction,
     copy: CopyPlan,
 }
 
@@ -130,49 +133,53 @@ impl LoopEntryPlan {
         let function = module.function(callee).unwrap();
         let (internal, external): (Vec<_>, Vec<_>) = analysis.call_sites[&callee]
             .iter()
-            .copied()
-            .partition(|site| analysis.node_owners[site] == callee);
-        let tail = internal.iter().all(|&site| {
-            matches!(module.node(site), Some(Node::ApplyFun { return_to, .. }) if *return_to == function.return_cont)
-        });
-        let reentered = external
+            .partition(|site| analysis.node_owners[&site.id] == callee);
+        let tail = internal
             .iter()
-            .any(|site| function_reaches(&analysis.call_graph, callee, analysis.node_owners[site]));
+            .all(|site| site.return_to == function.return_cont);
+        let reentered = external.iter().any(|site| {
+            function_reaches(&analysis.call_graph, callee, analysis.node_owners[&site.id])
+        });
         if internal.is_empty() || external.len() < 2 || !tail || reentered {
             return None;
         }
         let body_limit = SCC_CLONE_WEIGHT_LIMIT.checked_sub(CONTIFICATION_OVERHEAD)?;
         let copy = CopyPlan::functions_with_limit(module, BTreeSet::from([callee]), body_limit)?;
-        if external.iter().any(|site| copy.nodes().contains(site)) {
+        if external.iter().any(|site| copy.nodes().contains(&site.id)) {
             return None;
         }
+        // A plan applied before this one may have rewritten the call, so it is read as the module stands.
+        let call = module
+            .known_call(external.get(entry)?.id)
+            .filter(|call| call.callee == callee)?;
         Some(Self {
             function: callee,
-            call: *external.get(entry)?,
+            call,
             intro: introducing_letfun(module, &BTreeSet::from([callee]))?,
             copy,
         })
     }
 
-    /// Copy the loop beside itself and retarget the plan's call to the copy, answering the copy and that call, its one caller outside it.
-    fn copied(self, module: &mut Module) -> (FunctionId, NodeId) {
+    /// Copy the loop beside itself and retarget the plan's call to the copy, answering that call, the copy's one caller outside it.
+    fn copied(self, module: &mut Module) -> KnownCall {
         let copy = copy_bodies(module, self.copy).functions[&self.function];
-        let Node::LetFun { functions, .. } = module.node_mut(self.intro).unwrap() else {
-            unreachable!()
+        let mut intro = self.intro;
+        intro.functions.push(copy);
+        module.set_node(intro.id, intro.into_node());
+        let call = KnownCall {
+            callee: copy,
+            ..self.call
         };
-        functions.push(copy);
-        let Node::ApplyFun { callee, .. } = module.node_mut(self.call).unwrap() else {
-            unreachable!()
-        };
-        *callee = Callee::Known(copy);
+        module.set_node(call.id, call.clone().into_node());
 
-        (copy, self.call)
+        call
     }
 
     /// Copy the loop for the plan's call and contify the copy into it.
     fn apply(self, module: &mut Module) {
-        let (copy, call) = self.copied(module);
-        contify_call(module, copy, call);
+        let call = self.copied(module);
+        let copy = call.callee;
+        contify_call(module, call);
         assert!(
             module.function(copy).is_none(),
             "a contified copy is a function no more"
@@ -228,17 +235,15 @@ pub fn function_reaches(
     }
     false
 }
-pub fn contify_call(module: &mut Module, callee: FunctionId, call: NodeId) {
-    let function = module.function(callee).unwrap().clone();
-    let Node::ApplyFun {
-        callee: Callee::Known(found),
+/// Contify `call`'s callee at `call`, its one call outside itself, read as the module stands.
+pub fn contify_call(module: &mut Module, call: KnownCall) {
+    let KnownCall {
+        id: call,
+        callee,
         args,
         return_to,
-    } = module.node(call).unwrap().clone()
-    else {
-        unreachable!()
-    };
-    assert_eq!(found, callee);
+    } = call;
+    let function = module.function(callee).unwrap().clone();
 
     let loop_cont = module.reserve_continuation();
     hand_returns(module, callee, &function, loop_cont, return_to);
@@ -274,36 +279,22 @@ pub fn contify_call(module: &mut Module, callee: FunctionId, call: NodeId) {
 /// Contify `callee` where the function defining it binds it, each of `calls`, its tail calls outside itself, a jump: the continuation stands over the whole of what the binding holds, which holds every one of them, and returns where they all did.
 ///
 /// The sites are read as the module stands. A contification applied before this one in the same sweep may have moved the definer into its own caller, and then every one of them returns where that call did, together.
-fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: &[NodeId]) {
+fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: Vec<KnownCall>) {
     let function = module.function(callee).unwrap().clone();
-    let Some(Node::ApplyFun { return_to, .. }) = module.node(calls[0]) else {
-        unreachable!()
-    };
-    let return_to = *return_to;
-    let intro = introducing_letfun(module, &BTreeSet::from([callee]))
-        .expect("a function another's body defines is bound by a `LetFun`");
+    let return_to = calls[0].return_to;
 
     let loop_cont = module.reserve_continuation();
     hand_returns(module, callee, &function, loop_cont, return_to);
-    for &call in calls {
-        let Node::ApplyFun {
-            callee: Callee::Known(found),
-            args,
-            return_to: returned,
-        } = module.node(call).unwrap().clone()
-        else {
-            unreachable!()
-        };
-        assert_eq!(found, callee);
+    for call in calls {
         assert_eq!(
-            returned, return_to,
+            call.return_to, return_to,
             "every call contified at a binding returns where the first does"
         );
         module.set_node(
-            call,
+            call.id,
             Node::ApplyCont(Edge {
                 target: loop_cont,
-                args,
+                args: call.args,
             }),
         );
     }
@@ -318,18 +309,20 @@ fn contify_at_binding(module: &mut Module, callee: FunctionId, calls: &[NodeId])
         },
     );
 
-    let Some(Node::LetFun { body, .. }) = module.node(intro) else {
-        unreachable!()
-    };
-    let held = *body;
+    let intro = introducing_letfun(module, &BTreeSet::from([callee]))
+        .expect("a function another's body defines is bound by a `LetFun`");
     let scoped = module.add_node(Node::LetCont {
         continuations: vec![loop_cont],
-        body: held,
+        body: intro.body,
     });
-    let Some(Node::LetFun { body, .. }) = module.node_mut(intro) else {
-        unreachable!()
-    };
-    *body = scoped;
+    module.set_node(
+        intro.id,
+        FunctionIntroduction {
+            body: scoped,
+            ..intro
+        }
+        .into_node(),
+    );
     retire(module, callee);
 }
 

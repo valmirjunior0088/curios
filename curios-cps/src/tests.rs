@@ -525,6 +525,43 @@ fn a_cycle_naming_a_member_the_module_does_not_hold_is_refused() {
     assert!(error.to_string().contains("holds no name for"), "{error}");
 }
 
+/// A heap call enters its first operand's heap entry, so a first operand that names no closure is refused before the emitter takes it for one.
+#[test]
+fn a_heap_call_whose_closure_is_a_literal_is_refused() {
+    let mut module = Module::new();
+    let main = module.reserve_function();
+    let return_cont = module.reserve_continuation();
+    let body = module.add_node(Node::Intrinsic {
+        op: IntrinsicCall::HeapApply,
+        args: vec![
+            Atom::Literal(Literal::Nat(Natural::from(0u32))),
+            Atom::Fun(main),
+        ],
+        return_to: return_cont,
+    });
+    module.define_function(
+        main,
+        Function {
+            lineage: None,
+            debug_name: Some("main".into()),
+            params: vec![],
+            return_cont,
+            body,
+            droppable: Droppable::Never,
+            terminates: false,
+        },
+    );
+    module.set_entry(main);
+
+    let error = module.verify().unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("closure is a value or a function"),
+        "{error}"
+    );
+}
+
 /// A module holding one rebuild ahead of the minimal body: `built`, a `Pair`, rebuilt at `slots` into `rebuilt` as a `Pair` where `as_row` and as another row of its width otherwise, then a read of `built` where `read_after` and of `rebuilt` otherwise, each at the row it was made as.
 fn module_rebuilding(as_row: bool, slots: Vec<(usize, Atom)>, read_after: bool) -> Module {
     let mut module = minimal_module();

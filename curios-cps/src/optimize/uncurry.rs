@@ -10,8 +10,8 @@ pub use nest::*;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, ContinuationId, Droppable, Edge, FunctionId, Module, Node,
-        NodeId, ValueId, atoms, collect_control_targets, function_nodes, nodes_from,
+        Atom, CallAnalysis, Callee, ContinuationId, Droppable, Edge, FunctionId, KnownCall, Module,
+        Node, NodeId, ValueId, atoms, collect_control_targets, function_nodes, nodes_from,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -120,7 +120,7 @@ fn admit_site(
     let [result] = resume.params.as_slice() else {
         return None;
     };
-    let (site, passed) = sole_application(module, resume.body, *result)?;
+    let (site, passed, after) = sole_application(module, resume.body, *result)?;
     if passed.is_empty() {
         return None;
     }
@@ -134,12 +134,6 @@ fn admit_site(
     if !reached_directly(module, resume.body, site) {
         return None;
     }
-    let Node::ApplyFun {
-        return_to: after, ..
-    } = *module.node(site).unwrap()
-    else {
-        unreachable!("an application site is an application")
-    };
     // Both forms are correct rewrites of this site, and the cheap one is available wherever losing it would cost: a call whose stack depth matters is in tail position, so the application that follows it is too, and a continuation holding nothing but that application is what [`Resume::Retarget`] asks for.
     let (resume, callers) = if resume.body == site {
         (Resume::Retarget(after), BTreeSet::new())
@@ -164,10 +158,14 @@ fn admit_site(
     })
 }
 
-/// The one application of `value` beneath `body`, with its arguments, when that application is the value's only use — or `None` when any use does anything else: a second application, an ordinary operand, which would dangle once the callee returns the answer instead of the closure, or any mention inside a function defined beneath `body`, which captures the closure and outlives the site.
+/// The one application of `value` beneath `body`, with its arguments and where it returns, when that application is the value's only use — or `None` when any use does anything else: a second application, an ordinary operand, which would dangle once the callee returns the answer instead of the closure, or any mention inside a function defined beneath `body`, which captures the closure and outlives the site.
 ///
 /// The capture rule is what [`function_nodes`] warns a pass about to remove a binding of: [`nodes_from`] enters a `LetFun`'s continuation and not its members, so a lambda defined below the application that applies the closure again would be invisible to it: the site would be admitted on its one visible application, the callee would absorb it, and the lambda would go on applying what is by then the applied answer — a trap where the program prints a number.
-fn sole_application(module: &Module, body: NodeId, value: ValueId) -> Option<(NodeId, Vec<Atom>)> {
+fn sole_application(
+    module: &Module,
+    body: NodeId,
+    value: ValueId,
+) -> Option<(NodeId, Vec<Atom>, ContinuationId)> {
     let mut found = None;
     for node_id in nodes_from(module, body) {
         let node = module.node(node_id).unwrap();
@@ -186,14 +184,14 @@ fn sole_application(module: &Module, body: NodeId, value: ValueId) -> Option<(No
         if let Node::ApplyFun {
             callee: Callee::Closure(callee),
             args,
-            ..
+            return_to,
         } = node
             && *callee == value
         {
             if found.is_some() {
                 return None;
             }
-            found = Some((node_id, args.clone()));
+            found = Some((node_id, args.clone(), *return_to));
         }
     }
     found
@@ -277,7 +275,7 @@ enum Resume {
 struct ClassPlan {
     members: Vec<FunctionId>,
     width: usize,
-    sites: Vec<(NodeId, Site)>,
+    sites: Vec<(KnownCall, Site)>,
     reads: BTreeSet<NodeId>,
     functions: BTreeSet<FunctionId>,
 }
@@ -290,10 +288,7 @@ pub fn uncurry_returns(module: &mut Module) -> bool {
         .call_sites
         .values()
         .flatten()
-        .filter_map(|id| match module.node(*id).unwrap() {
-            Node::ApplyFun { return_to, .. } => Some(*return_to),
-            _ => None,
-        })
+        .map(|site| site.return_to)
         .collect::<BTreeSet<_>>();
     let observations = observed
         .into_iter()
@@ -328,12 +323,9 @@ pub fn uncurry_returns(module: &mut Module) -> bool {
                 }
             }
         }
-        for (id, _) in &sites {
-            reads.insert(*id);
-            let Node::ApplyFun { return_to, .. } = *module.node(*id).unwrap() else {
-                unreachable!()
-            };
-            if let Some(resume) = module.continuation(return_to) {
+        for (call, _) in &sites {
+            reads.insert(call.id);
+            if let Some(resume) = module.continuation(call.return_to) {
                 reads.extend(region_nodes(module, resume.body));
             }
         }
@@ -356,8 +348,8 @@ pub fn uncurry_returns(module: &mut Module) -> bool {
             .members
             .iter()
             .flat_map(|member| function_nodes(module, *member))
-            .chain(plan.sites.iter().flat_map(|(id, site)| {
-                let mut nodes = vec![*id];
+            .chain(plan.sites.iter().flat_map(|(call, site)| {
+                let mut nodes = vec![call.id];
                 if let Resume::Jump { site, .. } = site.resume {
                     nodes.push(site);
                 }
@@ -376,7 +368,7 @@ fn apply_class(
     module: &mut Module,
     members: &[FunctionId],
     width: usize,
-    plan: Vec<(NodeId, Site)>,
+    plan: Vec<(KnownCall, Site)>,
 ) {
     let mut extra = BTreeMap::new();
     for &member in members {
@@ -439,16 +431,9 @@ fn apply_class(
         }
     }
 
-    for (node_id, Site { passed, resume, .. }) in plan {
-        let Some(Node::ApplyFun {
-            callee,
-            args,
-            return_to,
-        }) = module.node(node_id)
-        else {
-            unreachable!("a planned site is a call")
-        };
-        let (callee, mut args, return_to) = (callee.clone(), args.clone(), *return_to);
+    // A plan is applied only where no plan before it wrote a node it read, and this class's own rewrite above writes no site, so each call stands as the plan read it.
+    for (call, Site { passed, resume, .. }) in plan {
+        let mut args = call.args;
         args.extend(passed);
         let return_to = match resume {
             Resume::Retarget(after) => after,
@@ -464,16 +449,17 @@ fn apply_class(
                         args: vec![Atom::Value(result)],
                     }),
                 );
-                return_to
+                call.return_to
             }
         };
         module.set_node(
-            node_id,
-            Node::ApplyFun {
-                callee,
+            call.id,
+            KnownCall {
                 args,
                 return_to,
-            },
+                ..call
+            }
+            .into_node(),
         );
     }
 }
@@ -486,34 +472,22 @@ fn plan_class(
     calls: &CallAnalysis,
     observations: &BTreeMap<ContinuationId, Option<Site>>,
     members: &[FunctionId],
-) -> Option<Vec<(NodeId, Site)>> {
+) -> Option<Vec<(KnownCall, Site)>> {
     let mut plan = Vec::new();
-    for node_id in members
+    for call in members
         .iter()
         .flat_map(|member| calls.call_sites[member].iter())
-        .copied()
     {
-        let Some(Node::ApplyFun {
-            callee: Callee::Known(callee),
-            return_to,
-            ..
-        }) = module.node(node_id)
-        else {
-            continue;
-        };
-        if !members.contains(callee) {
-            continue;
-        }
         // A tail call between members forwards the caller's own parameters, and is rewritten with the member rather than here.
-        if module.continuation(*return_to).is_none() {
+        if module.continuation(call.return_to).is_none() {
             continue;
         }
-        let site = observations.get(return_to)?.clone()?;
+        let site = observations.get(&call.return_to)?.clone()?;
         // A kept resume is rewritten for every call entering it, so a call to anything outside the class would still hand it a closure.
         if !site.callers.iter().all(|caller| members.contains(caller)) {
             return None;
         }
-        plan.push((node_id, site));
+        plan.push((call.clone(), site));
     }
     Some(plan)
 }

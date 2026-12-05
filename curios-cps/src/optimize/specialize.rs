@@ -12,8 +12,8 @@ pub use jump::*;
 
 use {
     crate::{
-        Atom, CallAnalysis, Callee, FunctionId, Lattice, Literal, Module, Node, NodeId, Scopes,
-        Slot, Solver, ValueExpr, ValueId, resolve_atom,
+        Atom, CallAnalysis, Callee, FunctionId, FunctionIntroduction, Lattice, Literal, Module,
+        Node, NodeId, Scopes, Slot, Solver, ValueExpr, ValueId, resolve_atom,
     },
     std::{
         cell::OnceCell,
@@ -223,17 +223,23 @@ pub fn function_introductions(module: &Module) -> BTreeMap<FunctionId, NodeId> {
     }
     introductions
 }
-/// The single `LetFun` node introducing every member, or `None` if the members are split across nodes. The clones are added to this node so they share the members' lexical scope.
-pub fn introducing_letfun(module: &Module, members: &BTreeSet<FunctionId>) -> Option<NodeId> {
-    for (id, node) in module.live_nodes() {
-        if let Node::LetFun { functions, .. } = node {
-            let introduced: BTreeSet<FunctionId> = functions.iter().copied().collect();
-            if members.is_subset(&introduced) {
-                return Some(id);
-            }
+/// The single `LetFun` introducing every member, or `None` if the members are split across nodes. The clones are added to this node so they share the members' lexical scope.
+pub fn introducing_letfun(
+    module: &Module,
+    members: &BTreeSet<FunctionId>,
+) -> Option<FunctionIntroduction> {
+    module.live_nodes().find_map(|(id, node)| match node {
+        Node::LetFun { functions, body }
+            if members.is_subset(&functions.iter().copied().collect()) =>
+        {
+            Some(FunctionIntroduction {
+                id,
+                functions: functions.clone(),
+                body: *body,
+            })
         }
-    }
-    None
+        _ => None,
+    })
 }
 pub fn merge_inputs(inputs: &mut [Knowledge], args: Option<&[Atom]>) {
     for (index, input) in inputs.iter_mut().enumerate() {
