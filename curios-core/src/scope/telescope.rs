@@ -2,8 +2,8 @@
 
 use {
     crate::{
-        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Subterm, Term, Var,
-        Visit, capture_placed,
+        Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Subterm, Term, Visitor,
+        capture_placed,
     },
     curios_common::Plicity,
     std::{collections::HashMap, fmt, hash::Hash, iter},
@@ -871,22 +871,14 @@ impl<B: Bound> Hash for Telescope<B> {
 ///
 /// A telescope's length is its written arity, and "written depth is a bound the default stack tolerates" is an assumption this crate does not make for `Let`/`Rec` spines either — `Visit::enter_scope`/`Visit::leave_scope` exist for exactly this shape. Recursion here would be invisible in authored signatures and unbounded in generated ones.
 impl<B: Bound> Bound for Telescope<B> {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
-        // Each entry type is visited under the binders declared *before* it, so a link's own binders are entered after its type and retracted in the reverse order on the way back up — which is the bracket `visit_scope` keeps, without its native frame.
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+        // Each entry type is visited under the binders declared *before* it, so a link's own binders are entered after its type and retracted in the reverse order on the way back up — which is the bracket [`Visitor::scope`] keeps, without its native frame.
         let mut entries = Vec::new();
         let mut current = self;
         let body = loop {
             match current {
                 Telescope::Cons(mark, ty, rest, ..) => {
-                    entries.push((
-                        *mark,
-                        visit.visit_subterm(ty),
-                        rest.labels.clone(),
-                        rest.arity(),
-                    ));
+                    entries.push((*mark, visit.term(ty), rest.labels.clone(), rest.arity()));
                     visit.cross(&rest.labels);
                     visit.enter_scope(rest.arity());
                     current = rest.body();

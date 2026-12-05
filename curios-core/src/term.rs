@@ -37,7 +37,7 @@ use {
     super::{
         Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, Many, MaskedLevels,
         Mention, One, Quality, QualityMetaId, Scope, Telescope, UniverseMetaId, Universes, Var,
-        Variance, Visit, capture_placed, stamp_declaration_instance, universe_metas,
+        Variance, Visit, Visitor, capture_placed, stamp_declaration_instance, universe_metas,
     },
     curios_abi::ForeignFunction,
     curios_algebra::Rank,
@@ -2101,7 +2101,35 @@ impl From<Subterm> for Term {
 }
 
 impl Bound for Term {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+        visit.term(self)
+    }
+
+    fn reach(&self) -> usize {
+        self.scalars().reach
+    }
+
+    fn has_metavar(&self) -> bool {
+        Term::has_metavar(self)
+    }
+
+    fn has_transient(&self) -> bool {
+        Term::has_transient(self)
+    }
+
+    fn has_universe_meta(&self) -> bool {
+        Term::has_universe_meta(self)
+    }
+
+    /// Cached alongside `hash`/`reach`: a closed subterm that a visit's pruning short-circuit (`Term::visited`) hands back via `Rc::clone` keeps this same cell across every later traversal, so a term shared across many conversion goals — e.g. a `rec` group's own unchanging members, re-enqueued each round an unfolding cycle revisits them — fills its set once rather than once per goal. Uniform in every term, not specific to recursive ones.
+    fn mentions(&self) -> Mentions {
+        Term::mentions(self)
+    }
+}
+
+impl Term {
+    /// This term as `visit` rebuilds it: what [`Visit`] answers for a term a shape holds ([`Visitor::term`]).
+    pub(crate) fn visited<F>(&self, visit: &mut Visit<F>) -> Self
     where
         F: FnMut(usize, &Var) -> Option<Subterm>,
     {
@@ -2129,29 +2157,6 @@ impl Bound for Term {
         })
     }
 
-    fn reach(&self) -> usize {
-        self.scalars().reach
-    }
-
-    fn has_metavar(&self) -> bool {
-        Term::has_metavar(self)
-    }
-
-    fn has_transient(&self) -> bool {
-        Term::has_transient(self)
-    }
-
-    fn has_universe_meta(&self) -> bool {
-        Term::has_universe_meta(self)
-    }
-
-    /// Cached alongside `hash`/`reach`: a closed subterm that `traverse`'s pruning short-circuit (above) hands back via `Rc::clone` keeps this same cell across every later traversal, so a term shared across many conversion goals — e.g. a `rec` group's own unchanging members, re-enqueued each round an unfolding cycle revisits them — fills its set once rather than once per goal. Uniform in every term, not specific to recursive ones.
-    fn mentions(&self) -> Mentions {
-        Term::mentions(self)
-    }
-}
-
-impl Term {
     /// This term as the canonical node of its spelling in a consing visit's table, under no extent.
     ///
     /// **Built over its canonical children, never handed back as it was.** [`Term::rebuilt`] answers a payload equal to the node's own with the node, which holds the children it had — and under a consing visit every payload is equal to the node's own, since consing changes no structure. Taken through it, the first node met of a structure is adopted with every duplicate beneath it kept, and what the pass shares is whole terms that repeat. A node whose children are the canonical ones already, each under no extent, is the node a rebuild would make, and is adopted as itself: a term consed before — a restored image, a key asked again — costs no copy.
@@ -2327,7 +2332,7 @@ impl Term {
                             tag,
                             ..
                         }) => {
-                            let universes = visit.visit_universes(universes);
+                            let universes = visit.universes(universes);
                             let params = children.by_ref().take(params.len()).collect();
                             Subterm::Variant(Variant {
                                 name: *name,

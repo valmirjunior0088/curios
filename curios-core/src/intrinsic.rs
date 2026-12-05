@@ -8,7 +8,7 @@ mod signature;
 pub use signature::*;
 
 use {
-    super::{Bound, Free, Nat, Subterm, Term, Universes, Var, Visit},
+    super::{Bound, Free, Nat, Subterm, Term, Universes, Visitor},
     crate::Global,
     crate::Sort,
     curios_abi::{ForeignFunction, ResultShape, WireResults, WireReturn, WireType},
@@ -1215,17 +1215,14 @@ impl Intrinsic {
         found
     }
 
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Intrinsic
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Intrinsic {
         match self {
             Intrinsic::BoolType => Intrinsic::BoolType,
             Intrinsic::Bool(value) => Intrinsic::Bool(*value),
             Intrinsic::NatType => Intrinsic::NatType,
             Intrinsic::Nat(Nat::Zero) => Intrinsic::Nat(Nat::Zero),
             Intrinsic::Nat(Nat::Succ(spine, inner)) => {
-                Intrinsic::Nat(Nat::Succ(spine.clone(), visit.visit_subterm(inner)))
+                Intrinsic::Nat(Nat::Succ(spine.clone(), visit.term(inner)))
             }
             Intrinsic::NatEql(l, r) => traverse_binary(l, r, visit, Intrinsic::NatEql),
             Intrinsic::NatNeq(l, r) => traverse_binary(l, r, visit, Intrinsic::NatNeq),
@@ -1238,18 +1235,18 @@ impl Intrinsic {
                 divisor: b,
                 non_zero: p,
             } => Intrinsic::NatDiv {
-                dividend: visit.visit_subterm(a),
-                divisor: visit.visit_subterm(b),
-                non_zero: visit.visit_subterm(p),
+                dividend: visit.term(a),
+                divisor: visit.term(b),
+                non_zero: visit.term(p),
             },
             Intrinsic::NatRem {
                 dividend: a,
                 divisor: b,
                 non_zero: p,
             } => Intrinsic::NatRem {
-                dividend: visit.visit_subterm(a),
-                divisor: visit.visit_subterm(b),
-                non_zero: visit.visit_subterm(p),
+                dividend: visit.term(a),
+                divisor: visit.term(b),
+                non_zero: visit.term(p),
             },
             Intrinsic::NatLe(l, r) => traverse_binary(l, r, visit, Intrinsic::NatLe),
             Intrinsic::NatAnd(l, r) => traverse_binary(l, r, visit, Intrinsic::NatAnd),
@@ -1262,10 +1259,10 @@ impl Intrinsic {
             Intrinsic::NatShr(l, r) => traverse_binary(l, r, visit, Intrinsic::NatShr),
             Intrinsic::ByteType => Intrinsic::ByteType,
             Intrinsic::Byte(value) => Intrinsic::Byte(*value),
-            Intrinsic::ByteToNat(inner) => Intrinsic::ByteToNat(visit.visit_subterm(inner)),
+            Intrinsic::ByteToNat(inner) => Intrinsic::ByteToNat(visit.term(inner)),
             Intrinsic::NatToByte { nat, below } => Intrinsic::NatToByte {
-                nat: visit.visit_subterm(nat),
-                below: visit.visit_subterm(below),
+                nat: visit.term(nat),
+                below: visit.term(below),
             },
             Intrinsic::BoolAnd(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolAnd),
             Intrinsic::BoolOr(l, r) => traverse_binary(l, r, visit, Intrinsic::BoolOr),
@@ -1283,18 +1280,18 @@ impl Intrinsic {
                 divisor: b,
                 non_zero: p,
             } => Intrinsic::IntDiv {
-                dividend: visit.visit_subterm(a),
-                divisor: visit.visit_subterm(b),
-                non_zero: visit.visit_subterm(p),
+                dividend: visit.term(a),
+                divisor: visit.term(b),
+                non_zero: visit.term(p),
             },
             Intrinsic::IntRem {
                 dividend: a,
                 divisor: b,
                 non_zero: p,
             } => Intrinsic::IntRem {
-                dividend: visit.visit_subterm(a),
-                divisor: visit.visit_subterm(b),
-                non_zero: visit.visit_subterm(p),
+                dividend: visit.term(a),
+                divisor: visit.term(b),
+                non_zero: visit.term(p),
             },
             Intrinsic::IntLt(l, r) => traverse_binary(l, r, visit, Intrinsic::IntLt),
             Intrinsic::IntLe(l, r) => traverse_binary(l, r, visit, Intrinsic::IntLe),
@@ -1326,66 +1323,61 @@ impl Intrinsic {
             Intrinsic::FltMin(l, r) => traverse_binary(l, r, visit, Intrinsic::FltMin),
             Intrinsic::FltMax(l, r) => traverse_binary(l, r, visit, Intrinsic::FltMax),
             Intrinsic::FltCopysign(l, r) => traverse_binary(l, r, visit, Intrinsic::FltCopysign),
-            Intrinsic::FltNeg(inner) => Intrinsic::FltNeg(visit.visit_subterm(inner)),
-            Intrinsic::FltAbs(inner) => Intrinsic::FltAbs(visit.visit_subterm(inner)),
-            Intrinsic::FltSqrt(rounding, inner) => {
-                Intrinsic::FltSqrt(*rounding, visit.visit_subterm(inner))
-            }
+            Intrinsic::FltNeg(inner) => Intrinsic::FltNeg(visit.term(inner)),
+            Intrinsic::FltAbs(inner) => Intrinsic::FltAbs(visit.term(inner)),
+            Intrinsic::FltSqrt(rounding, inner) => Intrinsic::FltSqrt(*rounding, visit.term(inner)),
             Intrinsic::FltRoundIntegral(rounding, inner) => {
-                Intrinsic::FltRoundIntegral(*rounding, visit.visit_subterm(inner))
+                Intrinsic::FltRoundIntegral(*rounding, visit.term(inner))
             }
-            Intrinsic::FltFma(rounding, a, b, c) => Intrinsic::FltFma(
-                *rounding,
-                visit.visit_subterm(a),
-                visit.visit_subterm(b),
-                visit.visit_subterm(c),
-            ),
-            Intrinsic::FltToLeBytes(inner) => Intrinsic::FltToLeBytes(visit.visit_subterm(inner)),
+            Intrinsic::FltFma(rounding, a, b, c) => {
+                Intrinsic::FltFma(*rounding, visit.term(a), visit.term(b), visit.term(c))
+            }
+            Intrinsic::FltToLeBytes(inner) => Intrinsic::FltToLeBytes(visit.term(inner)),
             Intrinsic::FltOfLeBytes { bytes, eight_bytes } => Intrinsic::FltOfLeBytes {
-                bytes: visit.visit_subterm(bytes),
-                eight_bytes: visit.visit_subterm(eight_bytes),
+                bytes: visit.term(bytes),
+                eight_bytes: visit.term(eight_bytes),
             },
-            Intrinsic::NatToInt(inner) => Intrinsic::NatToInt(visit.visit_subterm(inner)),
-            Intrinsic::IntAbs(inner) => Intrinsic::IntAbs(visit.visit_subterm(inner)),
-            Intrinsic::IntSign(inner) => Intrinsic::IntSign(visit.visit_subterm(inner)),
+            Intrinsic::NatToInt(inner) => Intrinsic::NatToInt(visit.term(inner)),
+            Intrinsic::IntAbs(inner) => Intrinsic::IntAbs(visit.term(inner)),
+            Intrinsic::IntSign(inner) => Intrinsic::IntSign(visit.term(inner)),
             Intrinsic::NatToFlt(rounding, inner) => {
-                Intrinsic::NatToFlt(*rounding, visit.visit_subterm(inner))
+                Intrinsic::NatToFlt(*rounding, visit.term(inner))
             }
             Intrinsic::IntToNat { int, non_neg } => Intrinsic::IntToNat {
-                int: visit.visit_subterm(int),
-                non_neg: visit.visit_subterm(non_neg),
+                int: visit.term(int),
+                non_neg: visit.term(non_neg),
             },
             Intrinsic::IntToFlt(rounding, inner) => {
-                Intrinsic::IntToFlt(*rounding, visit.visit_subterm(inner))
+                Intrinsic::IntToFlt(*rounding, visit.term(inner))
             }
             Intrinsic::FltToNat { flt, non_neg } => Intrinsic::FltToNat {
-                flt: visit.visit_subterm(flt),
-                non_neg: visit.visit_subterm(non_neg),
+                flt: visit.term(flt),
+                non_neg: visit.term(non_neg),
             },
             Intrinsic::FltToInt { flt, finite } => Intrinsic::FltToInt {
-                flt: visit.visit_subterm(flt),
-                finite: visit.visit_subterm(finite),
+                flt: visit.term(flt),
+                finite: visit.term(finite),
             },
             Intrinsic::FltMantissa { flt, finite } => Intrinsic::FltMantissa {
-                flt: visit.visit_subterm(flt),
-                finite: visit.visit_subterm(finite),
+                flt: visit.term(flt),
+                finite: visit.term(finite),
             },
             Intrinsic::FltExponent { flt, finite } => Intrinsic::FltExponent {
-                flt: visit.visit_subterm(flt),
-                finite: visit.visit_subterm(finite),
+                flt: visit.term(flt),
+                finite: visit.term(finite),
             },
             Intrinsic::BytesType => Intrinsic::BytesType,
             Intrinsic::Bytes(value) => Intrinsic::Bytes(value.clone()),
-            Intrinsic::BytesLen(bytes) => Intrinsic::BytesLen(visit.visit_subterm(bytes)),
+            Intrinsic::BytesLen(bytes) => Intrinsic::BytesLen(visit.term(bytes)),
             Intrinsic::BytesEql(l, r) => traverse_binary(l, r, visit, Intrinsic::BytesEql),
             Intrinsic::BytesGet {
                 bytes,
                 index,
                 in_range,
             } => Intrinsic::BytesGet {
-                bytes: visit.visit_subterm(bytes),
-                index: visit.visit_subterm(index),
-                in_range: visit.visit_subterm(in_range),
+                bytes: visit.term(bytes),
+                index: visit.term(index),
+                in_range: visit.term(in_range),
             },
             Intrinsic::BytesSlice {
                 bytes,
@@ -1393,10 +1385,10 @@ impl Intrinsic {
                 length,
                 within,
             } => Intrinsic::BytesSlice {
-                bytes: visit.visit_subterm(bytes),
-                start: visit.visit_subterm(start),
-                length: visit.visit_subterm(length),
-                within: visit.visit_subterm(within),
+                bytes: visit.term(bytes),
+                start: visit.term(start),
+                length: visit.term(length),
+                within: visit.term(within),
             },
             Intrinsic::BytesAppend {
                 bytes: b,
@@ -1406,7 +1398,7 @@ impl Intrinsic {
                 element: atom,
             }),
             Intrinsic::BytesConcat { operands } => Intrinsic::BytesConcat {
-                operands: operands.iter().map(|e| visit.visit_subterm(e)).collect(),
+                operands: operands.iter().map(|e| visit.term(e)).collect(),
             },
             Intrinsic::BytesReplicate { count, atom } => {
                 traverse_binary(count, atom, visit, |count, atom| {
@@ -1418,35 +1410,35 @@ impl Intrinsic {
                 right,
                 same_length,
             } => Intrinsic::BytesAnd {
-                left: visit.visit_subterm(left),
-                right: visit.visit_subterm(right),
-                same_length: visit.visit_subterm(same_length),
+                left: visit.term(left),
+                right: visit.term(right),
+                same_length: visit.term(same_length),
             },
             Intrinsic::BytesOr {
                 left,
                 right,
                 same_length,
             } => Intrinsic::BytesOr {
-                left: visit.visit_subterm(left),
-                right: visit.visit_subterm(right),
-                same_length: visit.visit_subterm(same_length),
+                left: visit.term(left),
+                right: visit.term(right),
+                same_length: visit.term(same_length),
             },
             Intrinsic::BytesXor {
                 left,
                 right,
                 same_length,
             } => Intrinsic::BytesXor {
-                left: visit.visit_subterm(left),
-                right: visit.visit_subterm(right),
-                same_length: visit.visit_subterm(same_length),
+                left: visit.term(left),
+                right: visit.term(right),
+                same_length: visit.term(same_length),
             },
-            Intrinsic::ListType(elem) => Intrinsic::ListType(visit.visit_subterm(elem)),
+            Intrinsic::ListType(elem) => Intrinsic::ListType(visit.term(elem)),
             Intrinsic::List {
                 element: elem,
                 items: elems,
             } => Intrinsic::List {
-                element: visit.visit_subterm(elem),
-                items: elems.iter().map(|e| visit.visit_subterm(e)).collect(),
+                element: visit.term(elem),
+                items: elems.iter().map(|e| visit.term(e)).collect(),
             },
             Intrinsic::ListLen { element: ty, list } => {
                 traverse_binary(ty, list, visit, |element, list| Intrinsic::ListLen {
@@ -1460,10 +1452,10 @@ impl Intrinsic {
                 index,
                 in_range,
             } => Intrinsic::ListGet {
-                element: visit.visit_subterm(ty),
-                list: visit.visit_subterm(list),
-                index: visit.visit_subterm(index),
-                in_range: visit.visit_subterm(in_range),
+                element: visit.term(ty),
+                list: visit.term(list),
+                index: visit.term(index),
+                in_range: visit.term(in_range),
             },
             Intrinsic::ListSlice {
                 element: ty,
@@ -1472,11 +1464,11 @@ impl Intrinsic {
                 length,
                 within,
             } => Intrinsic::ListSlice {
-                element: visit.visit_subterm(ty),
-                list: visit.visit_subterm(list),
-                start: visit.visit_subterm(start),
-                length: visit.visit_subterm(length),
-                within: visit.visit_subterm(within),
+                element: visit.term(ty),
+                list: visit.term(list),
+                start: visit.term(start),
+                length: visit.term(length),
+                within: visit.term(within),
             },
             Intrinsic::ListSet {
                 element: ty,
@@ -1485,27 +1477,27 @@ impl Intrinsic {
                 item,
                 in_range,
             } => Intrinsic::ListSet {
-                element: visit.visit_subterm(ty),
-                list: visit.visit_subterm(list),
-                index: visit.visit_subterm(index),
-                item: visit.visit_subterm(item),
-                in_range: visit.visit_subterm(in_range),
+                element: visit.term(ty),
+                list: visit.term(list),
+                index: visit.term(index),
+                item: visit.term(item),
+                in_range: visit.term(in_range),
             },
             Intrinsic::ListAppend {
                 element: ty,
                 list,
                 item: elem,
             } => Intrinsic::ListAppend {
-                element: visit.visit_subterm(ty),
-                list: visit.visit_subterm(list),
-                item: visit.visit_subterm(elem),
+                element: visit.term(ty),
+                list: visit.term(list),
+                item: visit.term(elem),
             },
             Intrinsic::ListConcat {
                 element: ty,
                 operands,
             } => Intrinsic::ListConcat {
-                element: visit.visit_subterm(ty),
-                operands: operands.iter().map(|e| visit.visit_subterm(e)).collect(),
+                element: visit.term(ty),
+                operands: operands.iter().map(|e| visit.term(e)).collect(),
             },
             Intrinsic::ListMap {
                 from: a,
@@ -1513,10 +1505,10 @@ impl Intrinsic {
                 list,
                 function: f,
             } => Intrinsic::ListMap {
-                from: visit.visit_subterm(a),
-                to: visit.visit_subterm(b),
-                list: visit.visit_subterm(list),
-                function: visit.visit_subterm(f),
+                from: visit.term(a),
+                to: visit.term(b),
+                list: visit.term(list),
+                function: visit.term(f),
             },
             Intrinsic::ListFold {
                 element,
@@ -1525,41 +1517,41 @@ impl Intrinsic {
                 init,
                 function,
             } => Intrinsic::ListFold {
-                element: visit.visit_subterm(element),
-                result: visit.visit_subterm(result),
-                list: visit.visit_subterm(list),
-                init: visit.visit_subterm(init),
-                function: visit.visit_subterm(function),
+                element: visit.term(element),
+                result: visit.term(result),
+                list: visit.term(list),
+                init: visit.term(init),
+                function: visit.term(function),
             },
             Intrinsic::HandleType => Intrinsic::HandleType,
             Intrinsic::Handle(token) => Intrinsic::Handle(*token),
             Intrinsic::LatchType => Intrinsic::LatchType,
-            Intrinsic::BoxType(a) => Intrinsic::BoxType(visit.visit_subterm(a)),
+            Intrinsic::BoxType(a) => Intrinsic::BoxType(visit.term(a)),
             Intrinsic::Latch => Intrinsic::Latch,
             Intrinsic::LatchTrip { latch } => Intrinsic::LatchTrip {
-                latch: visit.visit_subterm(latch),
+                latch: visit.term(latch),
             },
             Intrinsic::LatchTripped { latch } => Intrinsic::LatchTripped {
-                latch: visit.visit_subterm(latch),
+                latch: visit.term(latch),
             },
             Intrinsic::Box { element, value } => Intrinsic::Box {
-                element: visit.visit_subterm(element),
-                value: visit.visit_subterm(value),
+                element: visit.term(element),
+                value: visit.term(value),
             },
             Intrinsic::BoxGet { element, target } => Intrinsic::BoxGet {
-                element: visit.visit_subterm(element),
-                target: visit.visit_subterm(target),
+                element: visit.term(element),
+                target: visit.term(target),
             },
             Intrinsic::BoxSet {
                 element,
                 target,
                 value,
             } => Intrinsic::BoxSet {
-                element: visit.visit_subterm(element),
-                target: visit.visit_subterm(target),
-                value: visit.visit_subterm(value),
+                element: visit.term(element),
+                target: visit.term(target),
+                value: visit.term(value),
             },
-            Intrinsic::IoType(a) => Intrinsic::IoType(visit.visit_subterm(a)),
+            Intrinsic::IoType(a) => Intrinsic::IoType(visit.term(a)),
             Intrinsic::IoPure {
                 result: a,
                 value: b,
@@ -1573,10 +1565,10 @@ impl Intrinsic {
                 action,
                 continuation: f,
             } => Intrinsic::IoBind {
-                from: visit.visit_subterm(a),
-                to: visit.visit_subterm(b),
-                action: visit.visit_subterm(action),
-                continuation: visit.visit_subterm(f),
+                from: visit.term(a),
+                to: visit.term(b),
+                action: visit.term(action),
+                continuation: visit.term(f),
             },
             Intrinsic::IoSuspend {
                 result,
@@ -1585,11 +1577,11 @@ impl Intrinsic {
                 cancel,
                 rest,
             } => Intrinsic::IoSuspend {
-                result: visit.visit_subterm(result),
-                on: visit.visit_subterm(on),
-                tripped: visit.visit_subterm(tripped),
-                cancel: visit.visit_subterm(cancel),
-                rest: visit.visit_subterm(rest),
+                result: visit.term(result),
+                on: visit.term(on),
+                tripped: visit.term(tripped),
+                cancel: visit.term(cancel),
+                rest: visit.term(rest),
             },
             Intrinsic::IoAdvance {
                 from,
@@ -1598,11 +1590,11 @@ impl Intrinsic {
                 done,
                 suspended,
             } => Intrinsic::IoAdvance {
-                from: visit.visit_subterm(from),
-                to: visit.visit_subterm(to),
-                action: visit.visit_subterm(action),
-                done: visit.visit_subterm(done),
-                suspended: visit.visit_subterm(suspended),
+                from: visit.term(from),
+                to: visit.term(to),
+                action: visit.term(action),
+                done: visit.term(done),
+                suspended: visit.term(suspended),
             },
         }
     }
@@ -2035,14 +2027,11 @@ pub enum IntrinsicHead {
 }
 
 /// Visit both operands of a binary intrinsic and rebuild it through `build`. The constructor is taken generically (not as a `fn` pointer) so every call site monomorphises to the same direct construction — this is the de Bruijn traversal hot path, so the indirection must vanish.
-fn traverse_binary<F>(
+fn traverse_binary<V: Visitor>(
     left: &Term,
     right: &Term,
-    visit: &mut Visit<F>,
+    visit: &mut V,
     build: impl FnOnce(Term, Term) -> Intrinsic,
-) -> Intrinsic
-where
-    F: FnMut(usize, &Var) -> Option<Subterm>,
-{
-    build(visit.visit_subterm(left), visit.visit_subterm(right))
+) -> Intrinsic {
+    build(visit.term(left), visit.term(right))
 }

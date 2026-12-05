@@ -12,7 +12,7 @@ use {
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
         Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope,
         Sharing, StructDecl, StructType, Subterm, Symbols, Telescope, Term, Transient,
-        UniverseContext, UniverseError, UniverseParam, Universes, Var, Variance, Visit, WitnessId,
+        UniverseContext, UniverseError, UniverseParam, Universes, Variance, Visitor, WitnessId,
         foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
@@ -830,10 +830,7 @@ impl Nominal {
     }
 
     /// The entry with every term it holds rebuilt by `visit`: a family's, or its record's, since a concept holds no term of its own.
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         match self {
             Nominal::Inductive(declaration) => Nominal::Inductive(declaration.traverse(visit)),
             Nominal::Struct(record) => Nominal::Struct(record.traverse(visit)),
@@ -1442,10 +1439,7 @@ impl Nominals {
     }
 
     /// The declaration with every term its entries hold rebuilt by `visit`.
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         Self {
             entries: self
                 .entries
@@ -1477,10 +1471,7 @@ impl Item {
     }
 
     /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, and each entry a nominal declaration carries.
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Item
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Item {
         match self {
             Item::Let(definition) => Item::Let(Box::new(Definition {
                 name: definition.name,
@@ -2031,10 +2022,7 @@ impl Term {
 
 impl Entrypoint {
     /// The entry with its body and stated type rebuilt by one `visit`, as [`Item::traverse`] rebuilds an item.
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         Self {
             body: self.body.traverse(visit),
             type_: self.type_.as_ref().map(|type_| type_.traverse(visit)),

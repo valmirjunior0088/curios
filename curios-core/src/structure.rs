@@ -3,8 +3,8 @@ mod tests;
 
 use {
     super::{
-        Bound, Field, Polarity, Quality, Subterm, Telescope, Term, UniverseContext, UniverseError,
-        Universes, Var, Variance, Visit, instantiate_qualities, instantiate_universes, open_field,
+        Bound, Field, Polarity, Quality, Telescope, Term, UniverseContext, UniverseError,
+        Universes, Variance, Visitor, instantiate_qualities, instantiate_universes, open_field,
     },
     crate::Sharing,
     curios_common::Qualifier,
@@ -84,10 +84,7 @@ impl StructDecl {
     }
 
     /// This declaration with every term it holds rebuilt by `visit`: its arity, which its fields end, and its result sort.
-    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         Self {
             universe_context: self.universe_context.clone(),
             arity: self.arity.traverse(visit),

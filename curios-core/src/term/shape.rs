@@ -6,7 +6,7 @@ use {
     crate::{
         ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
         Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm, Subterm, Telescope,
-        Term, Two, UniverseRole, Universes, Var, Visit, WrittenSort,
+        Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -234,15 +234,12 @@ impl Transient {
     }
 
     /// Rebuild this transient by `visit`, a row's guards and body under their binders ([`Matrix::traverse`]).
-    pub(crate) fn traverse<F>(&self, visit: &mut Visit<F>) -> Transient
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub(crate) fn traverse<V: Visitor>(&self, visit: &mut V) -> Transient {
         match self {
             Transient::Infix(Infix { op, left, right }) => Transient::Infix(Infix {
                 op: *op,
-                left: visit.visit_subterm(left),
-                right: visit.visit_subterm(right),
+                left: visit.term(left),
+                right: visit.term(right),
             }),
             Transient::NumLit(num_lit) => Transient::NumLit(num_lit.clone()),
             Transient::Derive => Transient::Derive,
@@ -255,23 +252,20 @@ impl Transient {
                 action,
                 continuation,
             }) => Transient::Bang(Bang {
-                action: visit.visit_subterm(action),
-                continuation: visit.visit_subterm(continuation),
+                action: visit.term(action),
+                continuation: visit.term(continuation),
             }),
             Transient::Ascribed(Ascribed { term, type_ }) => Transient::Ascribed(Ascribed {
-                term: visit.visit_subterm(term),
-                type_: visit.visit_subterm(type_),
+                term: visit.term(term),
+                type_: visit.term(type_),
             }),
             Transient::Matrix(matrix) => Transient::Matrix(matrix.traverse(visit)),
             Transient::Proj(WrittenProj { head, field }) => Transient::Proj(WrittenProj {
-                head: visit.visit_subterm(head),
+                head: visit.term(head),
                 field: field.clone(),
             }),
             Transient::Tuple(WrittenTuple { fields, names }) => Transient::Tuple(WrittenTuple {
-                fields: fields
-                    .iter()
-                    .map(|term| visit.visit_subterm(term))
-                    .collect(),
+                fields: fields.iter().map(|term| visit.term(term)).collect(),
                 names: names.clone(),
             }),
             Transient::Struct(WrittenStruct {
@@ -281,14 +275,11 @@ impl Transient {
                 entries,
             }) => Transient::Struct(WrittenStruct {
                 name: *name,
-                params: params
-                    .iter()
-                    .map(|term| visit.visit_subterm(term))
-                    .collect(),
-                spread: spread.as_ref().map(|term| visit.visit_subterm(term)),
+                params: params.iter().map(|term| visit.term(term)).collect(),
+                spread: spread.as_ref().map(|term| visit.term(term)),
                 entries: entries
                     .iter()
-                    .map(|(entry, value)| (entry.clone(), visit.visit_subterm(value)))
+                    .map(|(entry, value)| (entry.clone(), visit.term(value)))
                     .collect(),
             }),
         }
@@ -1184,16 +1175,13 @@ impl RecGroup {
 
 // A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
 impl Bound for RecGroup {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         // No universe scope is entered: a member's level and quality parameters are the enclosing declaration's, so a walk that substitutes the declaration's parameters substitutes a member's with them. Entering one here would shadow exactly what every positional reader of a member reads.
         Self::from_scopes(
             self.iter()
                 .map(|member| RecMemberScopes {
-                    type_: visit.visit_scope(&member.type_),
-                    body: visit.visit_scope(&member.body),
+                    type_: visit.scope(&member.type_),
+                    body: visit.scope(&member.body),
                 })
                 .collect(),
         )

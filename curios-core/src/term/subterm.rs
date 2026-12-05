@@ -8,7 +8,7 @@ use {
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
         Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
         Quality, Rec, RecGroup, Sort, Struct, StructType, Term, Transient, Tuple, TupleType,
-        UniverseMetaId, Var, Variant, Visit,
+        UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -514,14 +514,11 @@ impl Subterm {
 }
 
 impl Bound for Subterm {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         match self {
             Subterm::Sort(Sort { quality, level }) => Subterm::Sort(Sort {
-                quality: visit.visit_quality(quality),
-                level: visit.visit_level(level),
+                quality: visit.quality(quality),
+                level: visit.level(level),
             }),
             Subterm::Intrinsic(intrinsic) => Subterm::Intrinsic(intrinsic.traverse(visit)),
             Subterm::Foreign(Foreign {
@@ -531,7 +528,7 @@ impl Bound for Subterm {
             }) => Subterm::Foreign(Foreign {
                 function: Arc::clone(function),
                 declared: *declared,
-                arguments: args.iter().map(|arg| visit.visit_subterm(arg)).collect(),
+                arguments: args.iter().map(|arg| visit.term(arg)).collect(),
             }),
             Subterm::FuncType(FuncType { telescope }) => Subterm::FuncType(FuncType {
                 telescope: telescope.traverse(visit),
@@ -541,11 +538,11 @@ impl Bound for Subterm {
             }),
             Subterm::Transient(transient) => Subterm::Transient(transient.traverse(visit)),
             Subterm::Apply(Apply { head, arguments }) => Subterm::Apply(Apply {
-                head: visit.visit_subterm(head),
+                head: visit.term(head),
                 arguments: arguments
                     .iter()
                     .map(|argument| Argument {
-                        term: visit.visit_subterm(&argument.term),
+                        term: visit.term(&argument.term),
                         plicity: argument.plicity,
                     })
                     .collect(),
@@ -554,10 +551,10 @@ impl Bound for Subterm {
                 telescope: telescope.traverse(visit),
             }),
             Subterm::Tuple(Tuple { fields }) => Subterm::Tuple(Tuple {
-                fields: fields.iter().map(|f| visit.visit_subterm(f)).collect(),
+                fields: fields.iter().map(|f| visit.term(f)).collect(),
             }),
             Subterm::Proj(Proj { head, field }) => Subterm::Proj(Proj {
-                head: visit.visit_subterm(head),
+                head: visit.term(head),
                 field: field.clone(),
             }),
             Subterm::InductType(InductType {
@@ -567,9 +564,9 @@ impl Bound for Subterm {
                 indices,
             }) => Subterm::InductType(InductType {
                 name: *name,
-                universes: visit.visit_universes(universes),
-                params: params.iter().map(|p| visit.visit_subterm(p)).collect(),
-                indices: indices.iter().map(|i| visit.visit_subterm(i)).collect(),
+                universes: visit.universes(universes),
+                params: params.iter().map(|p| visit.term(p)).collect(),
+                indices: indices.iter().map(|i| visit.term(i)).collect(),
             }),
             Subterm::Variant(Variant {
                 name,
@@ -579,10 +576,10 @@ impl Bound for Subterm {
                 payload,
             }) => Subterm::Variant(Variant {
                 name: *name,
-                universes: visit.visit_universes(universes),
-                params: params.iter().map(|p| visit.visit_subterm(p)).collect(),
+                universes: visit.universes(universes),
+                params: params.iter().map(|p| visit.term(p)).collect(),
                 tag: tag.clone(),
-                payload: payload.iter().map(|p| visit.visit_subterm(p)).collect(),
+                payload: payload.iter().map(|p| visit.term(p)).collect(),
             }),
             Subterm::StructType(StructType {
                 name,
@@ -590,8 +587,8 @@ impl Bound for Subterm {
                 params,
             }) => Subterm::StructType(StructType {
                 name: *name,
-                universes: visit.visit_universes(universes),
-                params: params.iter().map(|p| visit.visit_subterm(p)).collect(),
+                universes: visit.universes(universes),
+                params: params.iter().map(|p| visit.term(p)).collect(),
             }),
             Subterm::Struct(Struct {
                 name,
@@ -600,24 +597,24 @@ impl Bound for Subterm {
                 fields,
             }) => Subterm::Struct(Struct {
                 name: *name,
-                universes: visit.visit_universes(universes),
-                params: params.iter().map(|p| visit.visit_subterm(p)).collect(),
-                fields: fields.iter().map(|f| visit.visit_subterm(f)).collect(),
+                universes: visit.universes(universes),
+                params: params.iter().map(|p| visit.term(p)).collect(),
+                fields: fields.iter().map(|f| visit.term(f)).collect(),
             }),
             Subterm::Match(Match { head, goal, cases }) => Subterm::Match(Match {
-                head: visit.visit_subterm(head),
-                goal: visit.visit_subterm(goal),
+                head: visit.term(head),
+                goal: visit.term(goal),
                 cases: match cases {
                     Cases::Bool {
                         false_case,
                         true_case,
                     } => Cases::Bool {
-                        false_case: visit.visit_subterm(false_case),
-                        true_case: visit.visit_subterm(true_case),
+                        false_case: visit.term(false_case),
+                        true_case: visit.term(true_case),
                     },
                     Cases::Switch { keys, default } => Cases::Switch {
-                        keys: keys.map(|body| visit.visit_subterm(body)),
-                        default: visit.visit_subterm(default),
+                        keys: keys.map(|body| visit.term(body)),
+                        default: visit.term(default),
                     },
                     Cases::Induct {
                         family,
@@ -629,12 +626,12 @@ impl Bound for Subterm {
                         cases: cases
                             .iter()
                             .map(|(atom, arm)| {
-                                (atom.clone(), arm.with_body(visit.visit_scope(arm.body())))
+                                (atom.clone(), arm.with_body(visit.scope(arm.body())))
                             })
                             .collect(),
                         // The default binds nothing — it lives in the enclosing scope, like `head`, and so does the instance the match states.
-                        default: default.as_ref().map(|d| visit.visit_subterm(d)),
-                        stated: stated.as_ref().map(|s| visit.visit_subterm(s)),
+                        default: default.as_ref().map(|d| visit.term(d)),
+                        stated: stated.as_ref().map(|s| visit.term(s)),
                     },
                     Cases::FreeMonoid { carrier } => Cases::FreeMonoid {
                         carrier: match carrier {
@@ -642,24 +639,24 @@ impl Bound for Subterm {
                                 empty_case,
                                 cons_case,
                             } => Carrier::Nat {
-                                empty_case: visit.visit_subterm(empty_case),
-                                cons_case: visit.visit_scope(cons_case),
+                                empty_case: visit.term(empty_case),
+                                cons_case: visit.scope(cons_case),
                             },
                             Carrier::Bytes {
                                 empty_case,
                                 cons_case,
                             } => Carrier::Bytes {
-                                empty_case: visit.visit_subterm(empty_case),
-                                cons_case: visit.visit_scope(cons_case),
+                                empty_case: visit.term(empty_case),
+                                cons_case: visit.scope(cons_case),
                             },
                             Carrier::List {
                                 elem,
                                 empty_case,
                                 cons_case,
                             } => Carrier::List {
-                                elem: visit.visit_subterm(elem),
-                                empty_case: visit.visit_subterm(empty_case),
-                                cons_case: visit.visit_scope(cons_case),
+                                elem: visit.term(elem),
+                                empty_case: visit.term(empty_case),
+                                cons_case: visit.scope(cons_case),
                             },
                         },
                     },
@@ -667,55 +664,35 @@ impl Bound for Subterm {
             }),
             Subterm::Let(block) => {
                 let (bindings, tail) = (block.bindings(), block.tail());
-                // Binding `i` sits under the `i` binders written before it, so bracket the visit at that depth; the enter/leave don't stack with `visit_scope(tail)`, which owns all the binders on its own. A forward loop over `bindings` is what a flat block buys over a nested chain — no native frame per binding.
+                // Binding `i` sits under the `i` binders written before it, so bracket the visit at that depth; the enter/leave don't stack with `visit.scope(tail)`, which owns all the binders on its own. A forward loop over `bindings` is what a flat block buys over a nested chain — no native frame per binding.
                 let bindings = bindings
                     .iter()
                     .enumerate()
                     .map(|(i, binding)| {
                         visit.enter_scope(i);
                         let out = LetBinding::new(
-                            visit.visit_subterm(binding.type_()),
-                            visit.visit_subterm(binding.value()),
+                            visit.term(binding.type_()),
+                            visit.term(binding.value()),
                         );
                         visit.leave_scope(i);
                         out
                     })
                     .collect();
 
-                Subterm::Let(Let::new(bindings, visit.visit_scope(tail)))
+                Subterm::Let(Let::new(bindings, visit.scope(tail)))
             }
             Subterm::Rec(block) => Subterm::Rec(Rec::new(
                 block.group().traverse(visit),
-                visit.visit_scope(block.tail()),
+                visit.scope(block.tail()),
             )),
             // A reference holds no variable for the hook: only its levels are visited.
             Subterm::Instance(Instance { name, universes }) => Subterm::Instance(Instance {
                 name: *name,
-                universes: visit.visit_universes(universes),
+                universes: visit.universes(universes),
             }),
-            Subterm::Var(var) => visit.call(var).unwrap_or_else(|| Subterm::Var(var.clone())),
-            // The spine is ordinary term content: visiting it is what keeps the delayed substitution aligned through `close`/`open`. Spines are wide (one entry per birth binder) and overwhelmingly identity (bare variables a visit does not touch), so an untouched entry is kept as it stands and an entirely untouched spine is the spine itself, identity and all.
-            // A run of entries the visit would leave as they are is passed over by what the spine keeps of it, as a term is by its scalars ([`Visit::passes_over`]): a capture of the binders just opened reads the entries holding them.
-            // The metavariables born under one scope share its spine, so a spine already rewritten at this depth is not rewritten again ([`Visit::spine_get`]).
+            Subterm::Var(var) => visit.var(var).unwrap_or_else(|| Subterm::Var(var.clone())),
             Subterm::Metavar(Metavar { id, spine, origin }) => {
-                let rewritten = match visit.spine_get(spine) {
-                    Some(remembered) => remembered,
-                    None => {
-                        let pass_over = visit.pass_over();
-                        let rewritten = spine.rewritten(
-                            |reach, newest_local| pass_over.passes(reach, newest_local),
-                            |entry| match &**entry {
-                                Subterm::Var(var) => visit.call(var).map(Term::from),
-                                _ => {
-                                    let rebuilt = visit.visit_subterm(entry);
-                                    (rebuilt != *entry).then_some(rebuilt)
-                                }
-                            },
-                        );
-                        visit.spine_put(spine, rewritten.clone());
-                        rewritten
-                    }
-                };
+                let rewritten = visit.spine(spine);
                 Subterm::Metavar(Metavar {
                     id: *id,
                     spine: rewritten.unwrap_or_else(|| spine.clone()),

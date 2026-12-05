@@ -3,9 +3,7 @@
 //! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`Pattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
 
 use {
-    crate::{
-        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Subterm, Term, Var, Visit, WrittenAt,
-    },
+    crate::{Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Term, Visitor, WrittenAt},
     curios_common::Plicity,
     curios_num::Natural,
     std::{hash, iter},
@@ -36,12 +34,9 @@ impl Matrix {
     }
 
     /// This matrix rebuilt by `visit`, each row's guards and body under their binders, its patterns as they stand.
-    pub(crate) fn traverse<F>(&self, visit: &mut Visit<F>) -> Matrix
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    pub(crate) fn traverse<V: Visitor>(&self, visit: &mut V) -> Matrix {
         Matrix {
-            head: visit.visit_subterm(&self.head),
+            head: visit.term(&self.head),
             arms: self
                 .arms
                 .iter()
@@ -140,10 +135,7 @@ impl Row {
     }
 
     /// This row with each guard's scope and its body rebuilt by `visit`, entering each one's binders.
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Row
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Row {
         Row {
             pattern: self.pattern.clone(),
             guards: self
@@ -151,7 +143,7 @@ impl Row {
                 .iter()
                 .map(|guard| guard.traverse(visit))
                 .collect(),
-            body: visit.visit_scope(&self.body),
+            body: visit.scope(&self.body),
             at: self.at,
         }
     }
@@ -195,15 +187,12 @@ impl Guard {
         }
     }
 
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Guard
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Guard {
         match self {
-            Guard::Holds(condition) => Guard::Holds(visit.visit_scope(condition)),
+            Guard::Holds(condition) => Guard::Holds(visit.scope(condition)),
             Guard::Binds { pattern, value } => Guard::Binds {
                 pattern: pattern.clone(),
-                value: visit.visit_scope(value),
+                value: visit.scope(value),
             },
         }
     }

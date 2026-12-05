@@ -140,12 +140,76 @@ impl Var {
 
 // === Bound ===================================================================
 
+/// What a walk does at each place a shape holds something: a term, a variable, a metavariable's spine, a scope it enters and the labels it crosses, a level, a quality. Every shape's [`Bound::traverse`] is written once against it, so a shape walks the same way whichever walk it is handed.
+///
+/// [`Visit`] is the one visitor, every walk the compiler makes over a term being one of its modes.
+pub trait Visitor {
+    /// A term a shape holds, as the walk rebuilds it.
+    fn term(&mut self, term: &Term) -> Term;
+
+    /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does.
+    fn var(&mut self, var: &Var) -> Option<Subterm>;
+
+    /// A metavariable's spine, as the walk rebuilds its entries: `None` where it leaves every entry as it is.
+    fn spine(&mut self, spine: &MetavarSpine) -> Option<MetavarSpine>;
+
+    /// Stand `amount` binders deeper, for a shape that walks a chain of binders a link at a time rather than a scope at once ([`Visitor::scope`]). Paired with [`Visitor::leave_scope`] in the reverse order the links were entered.
+    fn enter_scope(&mut self, amount: usize);
+
+    /// Stand `amount` binders back out, as [`Visitor::enter_scope`] stood in.
+    fn leave_scope(&mut self, amount: usize);
+
+    /// The labels of a scope the walk crosses: nothing to a walk that reads none.
+    fn cross(&mut self, _labels: &Option<Vec<Label>>) {}
+
+    /// A level a shape holds, through the walk: as it is, to a walk that reads none.
+    fn level(&mut self, level: &Level) -> Level {
+        level.clone()
+    }
+
+    /// A sort's quality, through the walk: as it is, to a walk that reads none.
+    fn quality(&mut self, quality: &Quality) -> Quality {
+        *quality
+    }
+
+    /// An occurrence's instance through the walk: each level through [`Visitor::level`] and each quality through [`Visitor::quality`].
+    fn universes(&mut self, universes: &Universes) -> Universes {
+        Universes {
+            levels: universes
+                .levels
+                .iter()
+                .map(|level| self.level(level))
+                .collect(),
+            qualities: universes
+                .qualities
+                .iter()
+                .map(|quality| self.quality(quality))
+                .collect(),
+        }
+    }
+
+    /// A scope, its labels crossed and its body walked under its binders.
+    fn scope<A: Arity, B: Bound>(&mut self, scope: &Scope<A, B>) -> Scope<A, B>
+    where
+        Self: Sized,
+    {
+        self.cross(&scope.labels);
+        self.enter_scope(scope.arity.arity());
+        let body = scope.body.traverse(self).into();
+        self.leave_scope(scope.arity.arity());
+
+        Scope {
+            arity: scope.arity,
+            labels: scope.labels.clone(),
+            body,
+        }
+    }
+}
+
 /// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
 pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
-    /// Rebuild the term, invoking the visit callback at every variable with the binder depth it sits under; a `Some(replacement)` substitutes that variable. The single intrinsic the rest of the trait is defined from — implementations must route subterms through `Visit::visit_subterm`/`visit_scope` so depth tracking, pruning, and the rewrite hook fire.
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>;
+    /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic the rest of the trait is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self;
 
     /// Number of outer de Bruijn binders this term depends on: `1 + max escaping bound index`, or `0` if none. A term with `reach <= depth` contains no bound index `>= depth`, so `shift`/`instantiate` at that depth are the identity on it.
     fn reach(&self) -> usize;
@@ -206,10 +270,7 @@ pub trait Bound: Sized + Clone + Eq + Hash + fmt::Debug {
 
 /// A constructor's index targets, which is all its signature's terminal carries: the family and its parameters are fixed by the declaration, so nothing else in a terminal is information.
 impl Bound for Vec<Term> {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
         self.iter().map(|target| target.traverse(visit)).collect()
     }
 
@@ -235,11 +296,7 @@ impl Bound for Vec<Term> {
 }
 
 impl Bound for () {
-    fn traverse<F>(&self, _: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
-    }
+    fn traverse<V: Visitor>(&self, _: &mut V) -> Self {}
 
     fn reach(&self) -> usize {
         0
@@ -764,11 +821,8 @@ impl<A: Arity + fmt::Debug, B: Bound> fmt::Debug for Scope<A, B> {
 
 /// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
 impl<A: Arity + Eq + Hash + fmt::Debug, B: Bound> Bound for Scope<A, B> {
-    fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
-    where
-        F: FnMut(usize, &Var) -> Option<Subterm>,
-    {
-        visit.visit_scope(self)
+    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+        visit.scope(self)
     }
 
     fn reach(&self) -> usize {
@@ -896,7 +950,7 @@ enum Qualities {
     Rewritten(QualityRewrite),
 }
 
-/// The traversal driver threaded through [`Bound::traverse`]: it owns the current binder depth (bumped and restored by `visit_scope` as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
+/// The traversal driver threaded through [`Bound::traverse`]: it owns the current binder depth (bumped and restored by [`Visitor::scope`] as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
 pub struct Visit<F> {
     term_depth: usize,
     visit: F,
@@ -1210,65 +1264,6 @@ impl<F> Visit<F>
 where
     F: FnMut(usize, &Var) -> Option<Subterm>,
 {
-    /// Enter `amount` binders without visiting a whole scope body in one call — the peeled-chain counterpart of `visit_scope`, for a `Bound::traverse` impl that walks a `Let`/`Rec` spine one link at a time in a loop instead of recursing once per binding. Pair with `leave_scope` in the reverse order links were entered.
-    pub(crate) fn enter_scope(&mut self, amount: usize) {
-        self.term_depth += amount;
-    }
-
-    pub(crate) fn leave_scope(&mut self, amount: usize) {
-        self.term_depth -= amount;
-    }
-
-    /// Invoke the underlying visit callback on a variable at the current depth.
-    pub(crate) fn call(&mut self, var: &Var) -> Option<Subterm> {
-        (self.visit)(self.term_depth, var)
-    }
-
-    pub(crate) fn visit_level(&mut self, level: &Level) -> Level {
-        match &mut self.mode {
-            Mode::RewritingLevels(rewrite, _) => rewrite(level),
-            Mode::MaskingLevels { levels, .. } => {
-                levels.push(level.clone());
-                Level::constant(1)
-            }
-            Mode::Filling { levels, .. } => levels
-                .pop_front()
-                .expect("a level for each one the mask stood down"),
-            _ => level.clone(),
-        }
-    }
-
-    /// An occurrence's instance through the walk: each level through [`Visit::visit_level`] and each quality through [`Visit::visit_quality`].
-    pub(crate) fn visit_universes(&mut self, universes: &Universes) -> Universes {
-        Universes {
-            levels: universes
-                .levels
-                .iter()
-                .map(|level| self.visit_level(level))
-                .collect(),
-            qualities: universes
-                .qualities
-                .iter()
-                .map(|quality| self.visit_quality(quality))
-                .collect(),
-        }
-    }
-
-    /// A sort's quality through the walk's quality hook, where it has one, or stood down to a sentinel by a masking walk that keeps sorts ([`Mode::MaskingLevels`]); every other walk leaves a quality as it is.
-    pub(crate) fn visit_quality(&mut self, quality: &Quality) -> Quality {
-        match &mut self.mode {
-            Mode::RewritingLevels(_, Qualities::Rewritten(rewrite)) => rewrite(quality),
-            Mode::MaskingLevels {
-                qualities: Some(qualities),
-                ..
-            } => {
-                qualities.push(*quality);
-                Quality::Type
-            }
-            _ => *quality,
-        }
-    }
-
     pub(crate) fn rewrite_term(&mut self, term: &Term) -> Option<Term> {
         let term_depth = self.term_depth;
         match &mut self.mode {
@@ -1460,21 +1455,6 @@ where
         table.adopt(Spelling { labels, children }, fresh)
     }
 
-    /// A scope is being crossed: its labels are part of the spelling of the node a consing visit is rebuilding, and of the node a visit that reads labels is masking.
-    pub(crate) fn cross(&mut self, labels: &Option<Vec<Label>>) {
-        match &mut self.mode {
-            Mode::Sharing { crossed, .. } => {
-                if let Some(node) = crossed.last_mut() {
-                    node.push(labels.clone());
-                }
-            }
-            Mode::Masking {
-                labels: Some(read), ..
-            } => read.push(labels.clone()),
-            _ => {}
-        }
-    }
-
     /// A free local is being adopted: what `binder` is called is part of the spelling of its leaf, as the names a scope binds under are of the node that holds the scope.
     pub(crate) fn name(&mut self, binder: Free) {
         self.cross(&Some(vec![Label::of(binder)]));
@@ -1502,21 +1482,92 @@ where
                 .insert(at.identity(), (at.clone(), canonical));
         }
     }
+}
 
-    pub(crate) fn visit_subterm(&mut self, term: &Term) -> Term {
-        term.traverse(self)
+impl<F> Visitor for Visit<F>
+where
+    F: FnMut(usize, &Var) -> Option<Subterm>,
+{
+    fn term(&mut self, term: &Term) -> Term {
+        term.visited(self)
     }
 
-    pub(crate) fn visit_scope<A: Arity, B: Bound>(&mut self, scope: &Scope<A, B>) -> Scope<A, B> {
-        self.cross(&scope.labels);
-        self.term_depth += scope.arity.arity();
-        let body = scope.body.traverse(self).into();
-        self.term_depth -= scope.arity.arity();
+    /// The underlying visit callback on a variable at the current depth.
+    fn var(&mut self, var: &Var) -> Option<Subterm> {
+        (self.visit)(self.term_depth, var)
+    }
 
-        Scope {
-            arity: scope.arity,
-            labels: scope.labels.clone(),
-            body,
+    /// The spine is ordinary term content: visiting it is what keeps the delayed substitution aligned through `close`/`open`. Spines are wide (one entry per birth binder) and overwhelmingly identity (bare variables a visit does not touch), so an untouched entry is kept as it stands and an entirely untouched spine is the spine itself, identity and all.
+    ///
+    /// A run of entries the visit would leave as they are is passed over by what the spine keeps of it, as a term is by its scalars (`Visit::passes_over`): a capture of the binders just opened reads the entries holding them. The metavariables born under one scope share its spine, so a spine already rewritten at this depth is not rewritten again (`Visit::spine_get`).
+    fn spine(&mut self, spine: &MetavarSpine) -> Option<MetavarSpine> {
+        if let Some(remembered) = self.spine_get(spine) {
+            return remembered;
+        }
+        let pass_over = self.pass_over();
+        let rewritten = spine.rewritten(
+            |reach, newest_local| pass_over.passes(reach, newest_local),
+            |entry| match &**entry {
+                Subterm::Var(var) => self.var(var).map(Term::from),
+                _ => {
+                    let rebuilt = self.term(entry);
+                    (rebuilt != *entry).then_some(rebuilt)
+                }
+            },
+        );
+        self.spine_put(spine, rewritten.clone());
+        rewritten
+    }
+
+    fn enter_scope(&mut self, amount: usize) {
+        self.term_depth += amount;
+    }
+
+    fn leave_scope(&mut self, amount: usize) {
+        self.term_depth -= amount;
+    }
+
+    /// A scope is being crossed: its labels are part of the spelling of the node a consing visit is rebuilding, and of the node a visit that reads labels is masking.
+    fn cross(&mut self, labels: &Option<Vec<Label>>) {
+        match &mut self.mode {
+            Mode::Sharing { crossed, .. } => {
+                if let Some(node) = crossed.last_mut() {
+                    node.push(labels.clone());
+                }
+            }
+            Mode::Masking {
+                labels: Some(read), ..
+            } => read.push(labels.clone()),
+            _ => {}
+        }
+    }
+
+    fn level(&mut self, level: &Level) -> Level {
+        match &mut self.mode {
+            Mode::RewritingLevels(rewrite, _) => rewrite(level),
+            Mode::MaskingLevels { levels, .. } => {
+                levels.push(level.clone());
+                Level::constant(1)
+            }
+            Mode::Filling { levels, .. } => levels
+                .pop_front()
+                .expect("a level for each one the mask stood down"),
+            _ => level.clone(),
+        }
+    }
+
+    /// A sort's quality through the walk's quality hook, where it has one, or stood down to a sentinel by a masking walk that keeps sorts (`Mode::MaskingLevels`); every other walk leaves a quality as it is.
+    fn quality(&mut self, quality: &Quality) -> Quality {
+        match &mut self.mode {
+            Mode::RewritingLevels(_, Qualities::Rewritten(rewrite)) => rewrite(quality),
+            Mode::MaskingLevels {
+                qualities: Some(qualities),
+                ..
+            } => {
+                qualities.push(*quality);
+                Quality::Type
+            }
+            _ => *quality,
         }
     }
 }
