@@ -58,7 +58,7 @@ fn a_binding_member_is_a_binder_under_its_mark() {
         "(n, m : Nat, _, @a, @b : Nat, @_, @_ : Holds(0 < n), use _) => n",
         "((lo, hi), @Pair { fst, snd }, use _) => lo",
         "Fm { fm(@B, use _, a, b : Nat) => b }",
-        "(fm(@B, use _, a) => a)",
+        "(fm(@B, use _, a) => a,)",
     ] {
         let term = source.parse::<Term>().unwrap();
         assert_eq!(

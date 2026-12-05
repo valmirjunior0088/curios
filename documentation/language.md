@@ -297,7 +297,7 @@ A tuple value is its fields in parentheses:
 ()
 ```
 
-A tuple of one field is written `(x,)`, since `(x)` is `x` in parentheses. A labeled one needs no comma: `(only = 1)`.
+A tuple of one field takes its comma, `(x,)` and `(only = 1,)` alike, since `(x)` is `x` in parentheses.
 
 A tuple literal is read against its expected type's labels, position by position, and its fields are never reordered. An unlabeled literal takes the expected labels, so `(1, true)` is a `{a: Nat, b: Bool}` where one is expected. A labeled literal is refused where the expected label at a position differs or is missing. With no expected type — an unannotated `let`, a projection's head — a literal has the labels it wrote: `(a = 1, b = true)` is a `{a: Nat, b: Bool}`, `(1, true)` is a `{Nat, Bool}`, and no later annotation relabels either.
 
@@ -440,7 +440,7 @@ pub let total(value: {Nat, {Nat, Nat}}, point: Point) -> Nat =>
     a + b + x + y + color;
 ```
 
-Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`.
+Such a pattern projects, and matches nothing at run time. A structure pattern names the structure its binder is; a head naming another structure, or nothing, is refused. A tuple pattern writes every field of its tuple, `_` for one it does not read: `(a, b)` takes apart a pair, and a triple is refused. A pattern of one field takes its comma as the literal does, `(a,)` and `(only = a,)`. `()`, which writes none, is the pattern of `{}`, as `()` is its value: `let () = print("hi")!;`.
 
 A structure pattern writes its fields where its literal would write them, and may leave any of them out: it reads a value its literal builds whole.
 

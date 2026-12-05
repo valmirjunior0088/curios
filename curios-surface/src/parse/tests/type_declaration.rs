@@ -252,8 +252,8 @@ fn function_field_sugar_in_values() {
         Subterm::Func(_)
     ));
 
-    // The one-element form needs no trailing comma — the `=` disambiguates.
-    let term = "(bump(x : Nat) => f(x))".parse::<Term>().unwrap();
+    // The one-element form takes its comma, as every tuple of one field does.
+    let term = "(bump(x : Nat) => f(x),)".parse::<Term>().unwrap();
     let Subterm::Tuple(Tuple { fields }) = term.as_subterm() else {
         panic!("expected a tuple literal");
     };
@@ -319,7 +319,7 @@ fn function_field_sugar_round_trips() {
     for source in [
         "{ len(s : Str) -> Nat, x : Nat }",
         "(bump(x) => f(x), 3)",
-        "(bump(x : Nat) => f(x))",
+        "(bump(x : Nat) => f(x),)",
         "Api { ping(x) => f(x) }",
     ] {
         let term = source.parse::<Term>().unwrap();

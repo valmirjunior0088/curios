@@ -601,16 +601,8 @@ module.exports = grammar({
 
     unit: (_) => seq("(", ")"),
 
-    // A first field followed by a comma, or a single labeled field, is what makes a tuple rather than a parenthesized term.
-    tuple: ($) =>
-      seq(
-        "(",
-        choice(
-          seq($.tuple_field, ",", commaList($.tuple_field)),
-          $.field_definition,
-        ),
-        ")",
-      ),
+    // A first field followed by a comma is what makes a tuple rather than a parenthesized term, a labeled field's too.
+    tuple: ($) => seq("(", $.tuple_field, ",", commaList($.tuple_field), ")"),
 
     tuple_field: ($) => choice($.field_definition, $._term),
 
@@ -683,12 +675,7 @@ module.exports = grammar({
     tuple_pattern: ($) =>
       seq(
         "(",
-        optional(
-          choice(
-            seq($.pattern_field, ",", commaList($.pattern_field)),
-            seq(field("name", $._name), "=", $._pattern),
-          ),
-        ),
+        optional(seq($.pattern_field, ",", commaList($.pattern_field))),
         ")",
       ),
 
@@ -762,10 +749,7 @@ module.exports = grammar({
       seq(
         "(",
         optional(
-          choice(
-            seq($.match_pattern_field, ",", commaList($.match_pattern_field)),
-            seq(field("name", $._name), "=", $._match_pattern),
-          ),
+          seq($.match_pattern_field, ",", commaList($.match_pattern_field)),
         ),
         ")",
       ),

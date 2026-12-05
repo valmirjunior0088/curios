@@ -364,9 +364,8 @@ impl<D: Layout> TreePrinter<D> {
             Pattern::Tuple(TuplePattern { fields, .. }) => {
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
-                    // A labeled one-element tuple pattern needs no trailing comma — the `=` already disambiguates it from a grouped pattern.
-                    let trailer = if field.label.is_some() { ")" } else { ",)" };
-                    flat([pure("("), self.pattern_field(field), pure(trailer)])
+                    // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
+                    flat([pure("("), self.pattern_field(field), pure(",)")])
                 } else {
                     listed(
                         "(",
@@ -487,9 +486,8 @@ impl<D: Layout> TreePrinter<D> {
             MatchPattern::Tuple(fields) => {
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
-                    // A labeled one-element tuple pattern needs no trailing comma — the `=` already disambiguates it from a grouped pattern.
-                    let trailer = if field.label.is_some() { ")" } else { ",)" };
-                    flat([pure("("), self.match_pattern_field(field), pure(trailer)])
+                    // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
+                    flat([pure("("), self.match_pattern_field(field), pure(",)")])
                 } else {
                     listed(
                         "(",
@@ -1241,12 +1239,11 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Tuple(Tuple { fields }) => {
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
-                    // A labeled one-element tuple needs no trailing comma — the `=` already disambiguates it from a parenthesized term.
-                    let comma = if field.label.is_some() { "" } else { "," };
+                    // A tuple of one field takes its comma, labeled or not: `(x)` is a parenthesized term.
                     flat([
                         pure("("),
                         self.tuple_field(field),
-                        pure(comma),
+                        pure(","),
                         indent(ends()),
                         pure(")"),
                     ])

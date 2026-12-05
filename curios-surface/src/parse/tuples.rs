@@ -247,26 +247,20 @@ pub fn parse_tuple_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, T
         .parse(state)
 }
 
-pub fn parse_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    // Two committing prefixes distinguish a tuple literal from a parenthesized term: a first field followed by a comma (`(x,` / `(a = 1,`), or a named first field alone (`(a = 1)` / `(f(x) => e)` — the `=` or the `=>` after a label already disambiguates, so the one-element form needs no trailing comma).
+// The comma after a tuple literal's first field, which is what tells a tuple from a term in parentheses, `(x,)` from `(x)`. A labeled field has told the two apart already, no term in parentheses holding a field's `=` or `=>` at its top, so its comma is committed to and `(a = 1)` is refused at its `)`; an unlabeled field without one leaves the text to the parenthesized reading.
+fn parse_first_comma<'a>(labeled: bool) -> impl Parser<'a, ()> {
+    match labeled {
+        true => commit(parse_literal(",")).boxed(),
+        false => parse_literal(",").boxed(),
+    }
+}
 
+pub fn parse_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     parse_literal("(")
         .and_keep(parse_tuple_field)
-        .and_drop(parse_literal(","))
+        .flat_map(|first| parse_first_comma(first.label.is_some()).map(move |()| first))
         .and(sep_by0_trailing(parse_tuple_field, || parse_literal(",")))
         .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
-        .or(parse_literal("(")
-            .and_keep(parse_tuple_field_prefix)
-            .flat_map(|prefix| {
-                field_value(prefix.1.is_some()).map(move |value| (prefix.clone(), value))
-            })
-            .map(|((label, func_params), value)| {
-                vec![TupleField {
-                    label: Some(label),
-                    func_params,
-                    value,
-                }]
-            }))
         .and_drop(parse_literal(")"))
         .map(|fields| Subterm::Tuple(Tuple { fields }))
         .map(Into::into)

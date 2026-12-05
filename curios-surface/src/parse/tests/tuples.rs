@@ -65,10 +65,11 @@ fn proj_chained_mixed_fields() {
     );
 }
 
+/// A tuple of one field takes its comma, labeled or not, in a literal, a binder's pattern and a match's, and prints back with it; without one an unlabeled field is its term in parentheses and a labeled one is refused at its `)`, as any list missing its comma is.
 #[test]
-fn named_tuple_single_needs_no_trailing_comma() {
+fn a_tuple_of_one_field_takes_its_comma_labeled_or_not() {
     assert_eq!(
-        "(a = x)".parse::<Term>().unwrap(),
+        "(a = x,)".parse::<Term>().unwrap(),
         Term::from(Subterm::Tuple(Tuple {
             fields: vec![TupleField {
                 label: Some("a".into()),
@@ -82,6 +83,40 @@ fn named_tuple_single_needs_no_trailing_comma() {
         "(x)".parse::<Term>().unwrap(),
         Term::from(Subterm::Name(Name::from(["x".to_string()])))
     );
+    for (source, written) in [
+        ("(a = x,)", "(a = x,)"),
+        ("(x,)", "(x,)"),
+        ("(twice(n) => n * 2,)", "(twice(n) => n * 2,)"),
+        ("let (a = x,) = t; x", "(a = x,)"),
+        ("let (x,) = t; x", "(x,)"),
+        ("match t | (a = x,) => x end", "(a = x,)"),
+        ("match t | (x,) => x end", "(x,)"),
+    ] {
+        let term = source.parse::<Term>().unwrap();
+        let printed = term.printed(&SYNTAX).to_string();
+        assert!(printed.contains(written), "{source}: {printed}");
+        assert_eq!(printed.parse::<Term>().unwrap(), term, "{source}");
+    }
+    // A lambda's parameters are read ahead of a tuple, so a labeled field whose value only opens as a pattern is left to the term it is.
+    assert!(matches!(
+        "((a = s.x, b = y), c)"
+            .parse::<Term>()
+            .unwrap()
+            .as_subterm(),
+        Subterm::Tuple(_)
+    ));
+    for source in [
+        "(a = x)",
+        "(twice(n) => n * 2)",
+        "let (a = x) = t; x",
+        "match t | (a = x) => x end",
+    ] {
+        let report = source.parse::<Term>().unwrap_err().format();
+        assert!(
+            report.contains("obtained: `)`\n│  expected: `,`"),
+            "{source} reported {report}"
+        );
+    }
 }
 
 #[test]
@@ -146,9 +181,9 @@ fn the_tuple_of_no_fields_is_a_pattern() {
 #[test]
 fn a_field_definition_takes_patterns() {
     for (source, written) in [
-        ("(g((a, b)) => a + b)", "g((a, b))"),
+        ("(g((a, b)) => a + b,)", "g((a, b))"),
         ("S { g((a, _): {Nat, Nat}) => a, h(()) => 1 }", "h(())"),
-        ("(g(@A, (x, y)) => x)", "g(@A, (x, y))"),
+        ("(g(@A, (x, y)) => x,)", "g(@A, (x, y))"),
     ] {
         let term = source.parse::<Term>().unwrap();
         let printed = term.printed(&SYNTAX).to_string();

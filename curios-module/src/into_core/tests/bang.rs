@@ -28,7 +28,7 @@ fn function_bodies_keep_their_sequencing_regions() {
         "let f() -> M => let x = action!; finish(x); f()",
         "let f() -> M => let g() -> N => action!; finish(g()); f()",
         "let c: C = C { field() => action! }; c",
-        "(field() => action!)",
+        "(field() => action!,)",
         "concept C(A: Type): pub Type { field() -> M } satisfy (@A: Type) -> C(A) { field() => action! } tail",
     ] {
         let _ = run(source);

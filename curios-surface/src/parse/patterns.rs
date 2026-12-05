@@ -132,7 +132,17 @@ pub fn parse_pattern_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .parse(state)
 }
 
-// A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with neither a comma nor a label is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below.
+// The comma after a tuple pattern's first field, which is what tells a tuple pattern from a pattern in parentheses, as a literal's tells a tuple from a term. A labeled field's is committed to only at the `)` the field stands alone before, so `(a = x)` is refused there as the literal is: short of one the text may be a term a pattern was tried over, a lambda's parameters being read ahead of a tuple, which `((a = s.x, b), c)` opens as, and at the `)` both readings refuse the same text for the same comma.
+fn parse_first_pattern_comma<'a>(labeled: bool) -> impl Parser<'a, ()> {
+    match labeled {
+        true => parse_literal(",")
+            .or(look_ahead(parse_literal(")")).and_keep(commit(parse_literal(","))))
+            .boxed(),
+        false => parse_literal(",").boxed(),
+    }
+}
+
+// A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with no comma is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below — and a labeled field alone is refused for its comma, as a literal's is ([`parse_first_pattern_comma`]).
 pub fn parse_tuple_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
     placed(tuple_pattern_fields::<D>)
         .map(|(span, fields)| {
@@ -150,20 +160,11 @@ fn tuple_pattern_fields<'a, D: Grammar>(
 ) -> Parsed<'a, Vec<PatternField<D>>> {
     parse_literal("(")
         .and_keep(parse_pattern_field::<D>)
-        .and_drop(parse_literal(","))
+        .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
         .and(sep_by0_trailing(parse_pattern_field::<D>, || {
             parse_literal(",")
         }))
         .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
-        .or(parse_literal("(")
-            .and_keep(parse_pattern_field_prefix)
-            .and(parse_pattern::<D>)
-            .map(|(label, value)| {
-                vec![PatternField {
-                    label: Some(label),
-                    value,
-                }]
-            }))
         .or(parse_literal("(").map(|_| Vec::new()))
         .and_drop(parse_literal(")"))
         .parse(state)
@@ -286,20 +287,11 @@ pub fn parse_tuple_match_pattern<'a, D: Grammar>(
 ) -> Parsed<'a, MatchPattern<D>> {
     parse_literal("(")
         .and_keep(parse_match_pattern_field::<D>)
-        .and_drop(parse_literal(","))
+        .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
         .and(sep_by0_trailing(parse_match_pattern_field::<D>, || {
             parse_literal(",")
         }))
         .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
-        .or(parse_literal("(")
-            .and_keep(parse_pattern_field_prefix)
-            .and(parse_match_pattern::<D>)
-            .map(|(label, value)| {
-                vec![MatchPatternField {
-                    label: Some(label),
-                    value,
-                }]
-            }))
         .or(parse_literal("(").map(|_| Vec::new()))
         .and_drop(parse_literal(")"))
         .map(MatchPattern::Tuple)
