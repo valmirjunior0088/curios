@@ -15,8 +15,8 @@ use {
     super::Certifier,
     crate::{at_sorts, bears_proof},
     curios_core::{
-        Bound, Definition, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders, Quality,
-        Telescope, Term, UniverseContext,
+        Bound, Definition, Entry, Entrypoint, Free, InductDecl, Item, Nominal, ProofBinders,
+        Quality, Telescope, Term, UniverseContext,
     },
     std::convert::Infallible,
 };
@@ -118,7 +118,7 @@ fn telescope_proofs<B: Bound>(
             certifier.scoped(|certifier| {
                 let mut proofs = Vec::new();
                 let mut cursor = telescope.cursor();
-                while let Some((_, type_)) = cursor.entry() {
+                while let Some(Entry { domain: type_, .. }) = cursor.entry() {
                     proofs.push(bears_proof(certifier, &type_).unwrap_or(false));
                     certifier.advance_assumed(&mut cursor, &type_);
                 }

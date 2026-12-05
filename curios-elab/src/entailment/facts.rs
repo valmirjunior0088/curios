@@ -36,7 +36,7 @@ use {
     },
     curios_common::{OrderSyntax, Plicity, SyntaxName, recurse},
     curios_core::{
-        Aligned, Apply, Cases, Extremum, Free, Global, InductType, Instance, Intrinsic,
+        Aligned, Apply, Cases, Entry, Extremum, Free, Global, InductType, Instance, Intrinsic,
         LinearViews, Match, Nat, Probe, Proj, StructType, Subterm, Term, TupleType,
         instantiate_universes,
     },
@@ -1952,7 +1952,12 @@ fn fields(
     let mut stated = Vec::with_capacity(telescope.len());
     let mut cursor = telescope.cursor();
     let mut index = 0;
-    while let Some((label, domain)) = cursor.entry() {
+    while let Some(Entry {
+        hint: label,
+        domain,
+        ..
+    }) = cursor.entry()
+    {
         let label = label.map_or_else(|| index.to_string(), str::to_string);
         stated.push(Statement {
             stated: domain,

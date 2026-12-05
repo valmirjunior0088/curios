@@ -9,7 +9,7 @@
 use {
     crate::{Declarations, Driver, binders, forceable, labelled},
     curios_core::{
-        Advance, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm, Term,
+        Advance, Entry, Free, FuncType, Global, InductType, Intrinsic, StructType, Subterm, Term,
         TupleType,
     },
     std::{
@@ -144,7 +144,7 @@ impl<D: Driver> Reading<'_, '_, D> {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let mut need = Need::Given(BTreeSet::new());
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(Entry { domain, .. }) = cursor.entry() {
                     need = need.join(self.need(&domain));
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }
@@ -154,7 +154,7 @@ impl<D: Driver> Reading<'_, '_, D> {
             Subterm::TupleType(TupleType { telescope }) => {
                 let mut need = Need::Given(BTreeSet::new());
                 let mut cursor = telescope.cursor();
-                while let Some((_, field)) = cursor.entry() {
+                while let Some(Entry { domain: field, .. }) = cursor.entry() {
                     need = need.join(self.need(&field));
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }

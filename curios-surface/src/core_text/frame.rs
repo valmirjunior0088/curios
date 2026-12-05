@@ -393,7 +393,7 @@ pub fn parameter_types<D: Rendered>(
     frame: Frame<'_, D>,
     params: &mut Vec<FuncTypeParam<D>>,
 ) -> crate::Term<D> {
-    let Some((_, ty)) = cursor.entry() else {
+    let Some(curios_core::Entry { domain: ty, .. }) = cursor.entry() else {
         return sub(cursor.body().expect("a cursor past every entry"), frame);
     };
     let raw = cursor.label();
@@ -445,7 +445,7 @@ pub fn lambda_parameters<D: Rendered>(
         .copied()
         .unwrap_or(Plicity::Explicit);
     let annotation = match minting.core_text() {
-        true => cursor.entry().map(|(_, domain)| sub(domain, minting)),
+        true => cursor.entry().map(|entry| sub(entry.domain, minting)),
         false => None,
     };
     // Asked before the cursor moves past the binder it asks about.

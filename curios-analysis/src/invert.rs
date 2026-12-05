@@ -29,7 +29,7 @@ use {
     curios_algebra::Deduction,
     curios_common::recurse,
     curios_core::{
-        Bound, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType, Subterm,
+        Bound, Entry, Field, Free, Global, Names, Nat, Proj, Quality, Sort, StructType, Subterm,
         Telescope, Term, TupleType, Universes, leading_element, peel_intrinsic, word_contents,
     },
     std::{
@@ -216,7 +216,7 @@ fn field_type<J: Judge>(judge: &mut J, term: &Term) -> Result<Option<Term>, J::E
                 cursor.advance(Term::proj(head.clone(), position));
             }
 
-            Ok(cursor.entry().map(|(_, type_)| type_))
+            Ok(cursor.entry().map(|entry| entry.domain))
         }
         Subterm::StructType(StructType {
             name,
@@ -234,7 +234,7 @@ fn field_type<J: Judge>(judge: &mut J, term: &Term) -> Result<Option<Term>, J::E
                 cursor.advance(Term::proj_struct(head.clone(), *name, position));
             }
 
-            Ok(cursor.entry().map(|(_, type_)| type_))
+            Ok(cursor.entry().map(|entry| entry.domain))
         }
         _ => Ok(None),
     }
@@ -268,7 +268,12 @@ fn components<B: Bound, D: Driver>(
     let mut cursor = telescope.cursor();
     let mut binders = Vec::new();
     let mut read = Vec::new();
-    while let Some((hint, type_)) = cursor.entry() {
+    while let Some(Entry {
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    {
         if read.len() == components.len() {
             break;
         }

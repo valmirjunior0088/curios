@@ -69,7 +69,13 @@ pub fn binders<D: Rendered, B: Bound>(
     frame: Frame<'_, D>,
 ) -> Vec<DeclaredBinder> {
     let mut binders = Vec::new();
-    while let (Some((hint, type_)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+    while let Some(curios_core::Entry {
+        mark,
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    {
         let kept = cursor.label().copied();
         let label = frame.label(cursor.label());
         let read = cursor.binder_used();
@@ -174,7 +180,7 @@ pub fn family_declared<D: Rendered>(
 /// Whether a case whose payload, at the family's parameters, is `payload` reads the family's parameter `param`.
 fn reads(payload: &Telescope<Vec<Term>>, param: &DeclaredBinder) -> bool {
     let mut cursor = payload.cursor();
-    while let Some((_, type_)) = cursor.entry() {
+    while let Some(curios_core::Entry { domain: type_, .. }) = cursor.entry() {
         if param.variable_is(&type_) {
             return true;
         }

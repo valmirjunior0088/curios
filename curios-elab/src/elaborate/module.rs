@@ -30,11 +30,11 @@ use {
     },
     curios_common::{Candidates, Mount, Plicity, Qualifier, grown},
     curios_core::{
-        Advance, Bound, Declarations, Definition, DefinitionKind, Definitions, Entrypoint, Free,
-        FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level, Made, Minted, Names,
-        Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort, StructDecl,
-        Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin, UniverseContext,
-        Universes, Visit, stamp_declaration_instance,
+        Advance, Bound, Declarations, Definition, DefinitionKind, Definitions, Entry, Entrypoint,
+        Free, FuncType, Global, InductParam, Intrinsic, Item, Items, Label, Level, Made, Minted,
+        Names, Nominal, Nominals, Obtains, Order, Places, Quality, RecItem, Revised, Sort,
+        StructDecl, Subterm, Telescope, Term, Totality, Transient, UniverseConstraintOrigin,
+        UniverseContext, Universes, Visit, stamp_declaration_instance,
     },
     std::{collections::BTreeSet, rc::Rc},
 };
@@ -91,8 +91,10 @@ fn check_telescope_entries<B: Bound>(
     let mut entries = Vec::new();
     let mut levels = Vec::new();
     let mut cursor = telescope.cursor();
-    while let Some((_, ty)) = cursor.entry() {
-        let mark = cursor.mark().expect("a mark stands at an entry");
+    while let Some(Entry {
+        mark, domain: ty, ..
+    }) = cursor.entry()
+    {
         let (rebuilt, sort) = check_is_sort(context, &ty)?;
         let label = cursor.advance_labelled(|label| context.fresh_from(label));
         context.enter(&label, &rebuilt, mark);
@@ -118,10 +120,19 @@ fn case_telescope_entries(
     let mut levels = Vec::new();
     let mut family = arity.cursor();
     let mut cursor = signature.cursor();
-    while let Some((_, written)) = cursor.entry() {
-        let mark = cursor.mark().expect("a mark stands at an entry");
+    while let Some(Entry {
+        mark,
+        domain: written,
+        ..
+    }) = cursor.entry()
+    {
         let (type_, level) = match (family.entry(), param_levels.get(entries.len())) {
-            (Some((_, parameter)), Some(level)) => (parameter, level.clone()),
+            (
+                Some(Entry {
+                    domain: parameter, ..
+                }),
+                Some(level),
+            ) => (parameter, level.clone()),
             _ => {
                 let (rebuilt, sort) = check_is_sort(context, &written)?;
                 (rebuilt, sort.level)
@@ -175,8 +186,10 @@ fn assume_telescope_entries<B: Bound>(
 ) -> (Members, B) {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
-    while let Some((_, ty)) = cursor.entry() {
-        let mark = cursor.mark().expect("a mark stands at an entry");
+    while let Some(Entry {
+        mark, domain: ty, ..
+    }) = cursor.entry()
+    {
         let parameter = lowered.get(entries.len()).and_then(Option::as_ref);
         let label = cursor.advance_labelled(|label| context.fresh_from(parameter.or(label)));
         context.enter(&label, &ty, mark);
@@ -467,8 +480,8 @@ fn opened_in_step<B: Bound>(
     let mut written = telescope.cursor();
     let mut binders = Vec::with_capacity(count);
     for _ in 0..count {
-        let (Some((_, domain)), Some(mark), Some((hint, _))) =
-            (written.entry(), written.mark(), cursor.entry())
+        let (Some(Entry { mark, domain, .. }), Some(Entry { hint, .. })) =
+            (written.entry(), cursor.entry())
         else {
             unreachable!("a former's type and its entry are spelled from one telescope");
         };

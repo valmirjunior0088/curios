@@ -9,8 +9,8 @@ use {
     },
     curios_common::{Candidates, SyntaxRegistry, fill, grown},
     curios_core::{
-        Certification, Definitions, Entrypoint, Free, Global, Item, Obtains, Places, Subterm, Term,
-        Universes,
+        Certification, Definitions, Entry, Entrypoint, Free, Global, Item, Obtains, Places,
+        Subterm, Term, Universes,
     },
     curios_surface::{CoreFile, FormScope, ReadError, to_core, to_core_at},
     std::{cell::RefCell, collections::BTreeSet},
@@ -230,7 +230,7 @@ pub fn opened(certifier: &mut Certifier, text: &str) -> (Vec<Free>, Term) {
     };
     let mut cursor = function.telescope.cursor();
     let mut locals = Vec::new();
-    while let Some((_, domain)) = cursor.entry() {
+    while let Some(Entry { domain, .. }) = cursor.entry() {
         locals.push(certifier.advance_assumed(&mut cursor, &domain));
     }
     let body = cursor

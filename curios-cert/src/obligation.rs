@@ -19,7 +19,7 @@ use {
         reached_as_reduced,
     },
     curios_core::{
-        Enter, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
+        Enter, Entry, Foreign, FuncType, Global, Item, Reducer, Sharing, Subterm, Term, Totality,
     },
     std::collections::{BTreeMap, BTreeSet, HashMap, HashSet},
 };
@@ -286,7 +286,7 @@ impl ByValue<'_, '_> {
 
         self.scoped(|certifier| {
             let mut cursor = telescope.cursor();
-            while let Some((_, domain)) = cursor.entry() {
+            while let Some(Entry { domain, .. }) = cursor.entry() {
                 certifier.advance_assumed(&mut cursor, &domain);
             }
             let codomain = cursor.body().expect("a cursor past every entry");
@@ -317,7 +317,7 @@ impl ByValue<'_, '_> {
 
         self.scoped(|certifier| {
             let mut cursor = telescope.cursor();
-            while let Some((_, domain)) = cursor.entry() {
+            while let Some(Entry { domain, .. }) = cursor.entry() {
                 certifier.advance_assumed(&mut cursor, &domain);
             }
             let codomain = cursor.body().expect("a cursor past every entry");

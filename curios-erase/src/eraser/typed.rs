@@ -48,7 +48,7 @@ impl Eraser<'_> {
                     return Ok(false);
                 };
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
                     advance_assumed(context, &mut cursor, &domain);
                 }
                 type_ = cursor.body().expect("a cursor past every entry");
@@ -244,7 +244,7 @@ impl Eraser<'_> {
         context.scoped(|context| {
             let mut domains = Vec::with_capacity(func.telescope.len());
             let mut cursor = func.telescope.cursor();
-            while let Some((_, domain)) = cursor.entry() {
+            while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
                 let name = advance_assumed(context, &mut cursor, &domain);
                 domains.push((name, domain));
             }

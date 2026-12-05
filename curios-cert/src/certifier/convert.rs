@@ -35,10 +35,10 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Apply, Atom, Bound, Carrier, Cases, Cost, Cursor, FuncType, Global, InductType, Instance,
-        Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality, ReduceError, Reducer, Step,
-        Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes, Variant,
-        instantiate_universes, keys_paired, paired,
+        Apply, Atom, Bound, Carrier, Cases, Cost, Cursor, Entry, FuncType, Global, InductType,
+        Instance, Inward, Lockstep, Match, Operand, Paired, Probe, Proj, Quality, ReduceError,
+        Reducer, Step, Struct, StructType, Subterm, Telescope, Term, Tuple, TupleType, Universes,
+        Variant, instantiate_universes, keys_paired, paired,
     },
 };
 
@@ -477,7 +477,7 @@ fn inhabited_once(
         match &*at {
             Subterm::FuncType(FuncType { telescope, .. }) => certifier.scoped(|certifier| {
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(Entry { domain, .. }) = cursor.entry() {
                     certifier.advance_assumed(&mut cursor, &domain);
                 }
                 let codomain = cursor.body().expect("a cursor past every entry");
@@ -524,7 +524,7 @@ fn fields_inhabited_once(
 ) -> Result<bool, Error> {
     certifier.scoped(|certifier| {
         let mut cursor = telescope.cursor();
-        while let Some((_, field)) = cursor.entry() {
+        while let Some(Entry { domain: field, .. }) = cursor.entry() {
             if !inhabited_once(certifier, &field, entered)? {
                 return Ok(false);
             }
@@ -666,7 +666,7 @@ fn eta_function(
 ) -> Result<bool, Error> {
     certifier.scoped(|certifier| {
         let mut cursor = telescope.cursor();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             certifier.advance_assumed(&mut cursor, &domain);
         }
         let codomain = cursor.body().expect("a cursor past every entry");
@@ -696,7 +696,7 @@ fn eta_tuple(
 ) -> Result<bool, Error> {
     let mut cursor = telescope.cursor();
 
-    while let Some((_, field)) = cursor.entry() {
+    while let Some(Entry { domain: field, .. }) = cursor.entry() {
         let index = cursor.args().len();
         let left = Term::proj(this.clone(), index);
         let right = Term::proj(that.clone(), index);
@@ -725,7 +725,7 @@ fn eta_struct(
     curios_tracing::profile!("convert::eta_struct");
     let mut cursor = fields.cursor();
 
-    while let Some((_, field)) = cursor.entry() {
+    while let Some(Entry { domain: field, .. }) = cursor.entry() {
         let index = cursor.args().len();
         let left = Term::proj_struct(this.clone(), name, index);
         let right = Term::proj_struct(that.clone(), name, index);
@@ -1035,7 +1035,7 @@ fn params_at<B: Bound>(
 
     let mut cursor = telescope.cursor();
     for (left, right) in this.iter().zip(that) {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             return Ok(false);
         };
         if !at_type(certifier, pairs, &type_, left, right)? {
@@ -1095,7 +1095,7 @@ fn induct_type_args(
     // The parameters, against the outer telescope; each one opens what follows, because a later domain may name it.
     let mut cursor = arity.cursor();
     for (left, right) in left_params.iter().zip(right_params) {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             return Ok(false);
         };
         if !at_type(certifier, pairs, &type_, left, right)? {
@@ -1111,7 +1111,7 @@ fn induct_type_args(
 
     let mut cursor = indices.cursor();
     for (left, right) in left_indices.iter().zip(right_indices) {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             return Ok(false);
         };
         if !at_type(certifier, pairs, &type_, left, right)? {
@@ -1140,7 +1140,7 @@ fn struct_eta(
     let fields = at.fields(certifier)?;
     let mut cursor = fields.cursor();
     for (index, field) in literal.fields.iter().enumerate() {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             return Ok(false);
         };
         cursor.advance(field.clone());
@@ -1293,7 +1293,7 @@ fn compare_arm(
         let payload = match signature {
             Some(signature) => {
                 let mut cursor = signature.cursor();
-                while let Some((_, field)) = cursor.entry() {
+                while let Some(Entry { domain: field, .. }) = cursor.entry() {
                     certifier.advance_assumed(&mut cursor, &field);
                 }
                 cursor.into_args()
@@ -1655,9 +1655,12 @@ fn compare_fields_at<B: Bound>(
 
     let mut cursor = telescope.as_ref().map(Telescope::cursor);
     for (left, right) in this.iter().zip(that) {
-        let entry = cursor.as_ref().and_then(Cursor::entry);
-        let by = match (entry, cursor.as_mut()) {
-            (Some((_, type_)), Some(cursor)) => {
+        let domain = cursor
+            .as_ref()
+            .and_then(Cursor::entry)
+            .map(|entry| entry.domain);
+        let by = match (domain, cursor.as_mut()) {
+            (Some(type_), Some(cursor)) => {
                 cursor.advance(left.clone());
                 By::Type(type_)
             }
@@ -1697,7 +1700,7 @@ pub fn proof_parts(certifier: &mut ByValue, term: &Term) -> Result<Vec<usize>, E
             let mut cursor = arity.cursor();
             let mut proofs = Vec::new();
             for param in &family.params {
-                let Some((_, type_)) = cursor.entry() else {
+                let Some(Entry { domain: type_, .. }) = cursor.entry() else {
                     return Ok(proofs);
                 };
                 cursor.advance(param.clone());
@@ -1747,7 +1750,7 @@ fn at_a_proposition<B: Bound>(
     let mut cursor = telescope.cursor();
     let mut proofs = Vec::new();
     for part in parts {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             break;
         };
         cursor.advance(part.clone());

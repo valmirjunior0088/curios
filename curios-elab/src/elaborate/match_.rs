@@ -13,9 +13,9 @@ use {
     curios_analysis::{Invert, catch_all_tests, retyped, scrutinee_solution, wholly_pinned},
     curios_common::Plicity,
     curios_core::{
-        Advance, Atom, Carrier, Cases, Free, Global, InductArm, InductDecl, InductType, Intrinsic,
-        IntrinsicHead, Keys, Many, Match, Nat, One, Quality, Scope, StructType, Subterm, Telescope,
-        Term, Two, Universes, goal_at,
+        Advance, Atom, Carrier, Cases, Entry, Free, Global, InductArm, InductDecl, InductType,
+        Intrinsic, IntrinsicHead, Keys, Many, Match, Nat, One, Quality, Scope, StructType, Subterm,
+        Telescope, Term, Two, Universes, goal_at,
     },
     curios_num::{Binary, Natural},
     std::collections::{HashMap, HashSet},
@@ -1127,13 +1127,10 @@ impl NominalSplit {
 
         let payload = self.payload(context, tag)?;
         let indices = self.indices(context)?;
-        let labels = (0..payload.len())
-            .map(|_| context.fresh(None))
-            .collect::<Vec<_>>();
 
         // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
         let inversion = context.with_frame(|context| {
-            let ix_c = assume_payload(context, payload, &labels);
+            let (labels, ix_c) = open_payload(context, payload);
             solve_case_indices(context, &indices, &self.actual_indices, &ix_c, &labels)
         })?;
 
@@ -1493,21 +1490,19 @@ fn eliminated_into_data(context: &mut Context, name: &Global, result_type: &Term
 
 /// Open a case's instantiated telescope under `labels`, each entered at its declared (dependent) type under its payload's mark, and answer the index targets the signature terminates in, stated over those binders. The caller holds the frame the assumptions live in.
 ///
-/// A written arm, an omitted one and a suggested constructor open their case the same way, so inversion is put the same question about each — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
-pub fn assume_payload(
+/// A written arm, an omitted one and a suggested constructor open their case the same way ([`open_payload`]), so inversion is put the same question about each — which is also the question the certifier puts, its callers reaching the unifier through a payload open that assumes every binder.
+fn assume_payload(
     context: &mut Context,
     telescope: Telescope<Vec<Term>>,
     labels: &[Free],
 ) -> Vec<Term> {
     let mut cursor = telescope.cursor();
     for label in labels {
-        let (_, type_) = cursor
-            .entry()
-            .expect("a case's binders parallel its telescope");
-        let mark = cursor
-            .mark()
-            .expect("a case's binders parallel its telescope");
-        context.enter(label, &type_, mark);
+        // A written arm's binders are named by the match compiler, one for each payload, before the arm is entered.
+        let Some(Entry { mark, domain, .. }) = cursor.entry() else {
+            unreachable!("a case's binders parallel its telescope");
+        };
+        context.enter(label, &domain, mark);
         cursor.advance(Term::free_var(label));
     }
 
@@ -1515,6 +1510,24 @@ pub fn assume_payload(
         Some(targets) => targets,
         None => unreachable!("a case's binders parallel its telescope"),
     }
+}
+
+/// Open a case's instantiated telescope under a binder of the compiler's for each entry, named as the walk reaches it and entered as [`assume_payload`] enters a written arm's: the binders, and the index targets the signature terminates in, stated over them. The caller holds the frame the assumptions live in.
+pub fn open_payload(
+    context: &mut Context,
+    telescope: Telescope<Vec<Term>>,
+) -> (Vec<Free>, Vec<Term>) {
+    let mut cursor = telescope.cursor();
+    let mut labels = Vec::new();
+    while let Some(Entry { mark, domain, .. }) = cursor.entry() {
+        let label = context.fresh(None);
+        context.enter(&label, &domain, mark);
+        cursor.advance(Term::free_var(&label));
+        labels.push(label);
+    }
+    let targets = cursor.body().expect("a cursor past every entry");
+
+    (labels, targets)
 }
 
 /// Re-assume every local a case's solution re-types, at its specialized type: `curios_analysis::retyped` over `solutions` joined by the scrutinee's own (`curios_analysis::scrutinee_solution`), which is the list and the rule the certifier's arm applies. The arm's refinements make such a type *reduce* at the case, which is enough for the body's own conversions, but not for a metavariable born in the arm: it keeps the types of its birth context and checks its solution against them, retried outside the frame — `z : Sizes(s)` used as `(z).0` under `s := node(a, b)` has to be a tuple there, which the re-typed entry states outright.

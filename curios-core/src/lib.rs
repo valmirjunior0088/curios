@@ -13,8 +13,8 @@ use scope::*;
 pub use scope::{
     Advance, ArchivedBinding, ArchivedLabel, ArchivedMany, ArchivedOne, ArchivedScope,
     ArchivedTelescope, ArchivedTwo, ArchivedVar, ArchivedWidth, Arity, Binding, Bound, Cursor,
-    Label, Lockstep, Many, NodeMemo, One, ProofBinders, Scope, Sharing, Step, Telescope, Two, Var,
-    Visit, Width, instantiate_qualities, instantiate_universes, open_quality,
+    Entry, Label, Link, Lockstep, Many, NodeMemo, One, ProofBinders, Scope, Sharing, Step,
+    Telescope, Two, Var, Visit, Width, instantiate_qualities, instantiate_universes, open_quality,
     rewrite_universe_levels, rewrite_universe_qualities, stamp_declaration_instance,
     substitute_universe_metas, universe_metas, universe_params,
 };

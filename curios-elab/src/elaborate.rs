@@ -23,7 +23,7 @@ mod intrinsic;
 use intrinsic::*;
 
 mod match_;
-pub use match_::assume_payload;
+pub use match_::open_payload;
 use match_::*;
 
 mod matrix;
@@ -42,8 +42,8 @@ use {
     super::{Context, Error, Occurrence, check, check_is_sort, elaborate_derive, expect_as},
     curios_common::{Plicity, recurse},
     curios_core::{
-        ArgumentSite, Ascribed, Bound, Extent, Func, FuncType, Global, Method, Sort, Subterm, Term,
-        Transient, Universes, foreign_operands, foreign_produced, former_spelling,
+        ArgumentSite, Ascribed, Bound, Entry, Extent, Func, FuncType, Global, Method, Sort,
+        Subterm, Term, Transient, Universes, foreign_operands, foreign_produced, former_spelling,
         instantiate_universes, method_spelling,
     },
     curios_surface::intrinsic_former,
@@ -471,7 +471,7 @@ fn spelled_former(
     if telescope.len() != 1 || !matches!(&**telescope.terminal(), Subterm::Sort(_)) {
         return Ok(None);
     }
-    let Some((hint, domain)) = telescope.cursor().entry() else {
+    let Some(Entry { hint, domain, .. }) = telescope.cursor().entry() else {
         return Ok(None);
     };
     let binder = context.fresh(hint);

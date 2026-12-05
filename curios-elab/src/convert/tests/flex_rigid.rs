@@ -148,7 +148,7 @@ fn a_candidate_is_committed_as_its_check_rebuilt_it() {
             .cursor()
             .entry()
             .expect("a lambda binds a parameter")
-            .1
+            .domain
     };
 
     // ?0 : (Type 1) -> Type 1, against the identity annotated at Type 0.

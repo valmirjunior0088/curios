@@ -166,7 +166,11 @@ impl Eraser<'_> {
         context.scoped(|context| {
             let mut cursor = func.telescope.cursor();
             for argument in arguments {
-                let (label, domain) = cursor
+                let curios_core::Entry {
+                    hint: label,
+                    domain,
+                    ..
+                } = cursor
                     .entry()
                     .expect("a lambda applied in full has an entry for each argument");
                 let name = context.fresh(label);
@@ -217,7 +221,7 @@ impl Eraser<'_> {
         let body = context.scoped(|context| -> Result<_, Error> {
             let telescope = ft.telescope;
             let mut cursor = telescope.cursor();
-            while let Some((_, domain)) = cursor.entry() {
+            while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
                 let name = context.fresh(None);
                 context.assume(&name, &domain);
                 params.push(self.builder.value(None));
@@ -260,7 +264,7 @@ fn never_a_function(context: &mut Reader, type_: &curios_core::Term) -> Result<b
     context.scoped(|context| {
         let mut cursor = ft.telescope.cursor();
         let mut fresh = Vec::new();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(curios_core::Entry { domain, .. }) = cursor.entry() {
             fresh.push(advance_assumed(context, &mut cursor, &domain));
         }
         let generalized = curios_core::Term::apply_marked(

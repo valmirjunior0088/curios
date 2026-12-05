@@ -15,7 +15,7 @@
 use {
     crate::test_support::*,
     curios_common::{Plicity, Qualifier},
-    curios_core::{Definition, Free, Global, Item, Subterm, Term},
+    curios_core::{Definition, Entry, Free, Global, Item, Subterm, Term},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_pipeline::test_support::*,
@@ -264,10 +264,12 @@ fn certified(
             // Open the statement's binders at locals carrying their own hints, which what is taken closes back over.
             let mut cursor = function.telescope.cursor();
             let mut binders = Vec::new();
-            while let Some((hint, domain)) = cursor.entry() {
-                let at = binders.len();
-                let binder = Free::local(at as u64, hint);
-                binders.push((function.plicities()[at], binder, domain));
+            while let Some(Entry {
+                mark, hint, domain, ..
+            }) = cursor.entry()
+            {
+                let binder = Free::local(binders.len() as u64, hint);
+                binders.push((mark, binder, domain));
                 cursor.advance(Term::free_var(&binder));
             }
             let body = cursor.body().expect("a cursor past every entry");

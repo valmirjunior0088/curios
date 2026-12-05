@@ -8,9 +8,10 @@ use {
     crate::{Context, Error, Published, zonk_solved_term_metas},
     curios_analysis::{Declarations, VarianceVectors, held_by, held_levels, variance_vectors},
     curios_core::{
-        Bound, Families, Func, FuncType, Global, InductDecl, Level, LevelHead, ParameterField,
-        Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple, UniverseContext,
-        UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels, universe_params,
+        Bound, Entry, Families, Func, FuncType, Global, InductDecl, Level, LevelHead,
+        ParameterField, Proj, RecGroup, Struct, StructDecl, Subterm, Term, Totality, Tuple,
+        UniverseContext, UniverseMetaId, UniverseParam, Variance, rewrite_universe_levels,
+        universe_params,
     },
     std::{
         collections::{BTreeMap, BTreeSet},
@@ -184,13 +185,11 @@ pub fn definition_variances(
         true => {
             let applied = match outer {
                 Some(telescope) => {
-                    let mut arguments = Vec::with_capacity(telescope.len());
-                    let mut cursor = telescope.cursor();
-                    while let Some(mark) = cursor.mark() {
-                        let binder = Term::free_var(&context.fresh(None));
-                        arguments.push((mark, binder.clone()));
-                        cursor.advance(binder);
-                    }
+                    let arguments = telescope
+                        .marks()
+                        .into_iter()
+                        .map(|mark| (mark, Term::free_var(&context.fresh(None))))
+                        .collect::<Vec<_>>();
 
                     Term::apply_marked(body.clone(), arguments)
                 }
@@ -349,7 +348,7 @@ pub fn compared_levels(context: &mut Context, type_: &Term) -> BTreeSet<Universe
         let rest = match &*terminal {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(Entry { domain, .. }) = cursor.entry() {
                     parts.push(domain);
                     cursor.advance(Term::free_var(&context.fresh(None)));
                 }

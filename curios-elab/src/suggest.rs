@@ -14,14 +14,15 @@
 
 use {
     super::{
-        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, assume_payload, check,
-        convert_outcome, entail, facts_in_scope, is_prop, proved_there, reduce_with,
-        subsume_outcome, trivially_inhabited, zonk_solved_term_metas,
+        Answer, Context, Entailed, Error, HeldFrames, Outcome, Problem, check, convert_outcome,
+        entail, facts_in_scope, is_prop, open_payload, proved_there, reduce_with, subsume_outcome,
+        trivially_inhabited, zonk_solved_term_metas,
     },
     curios_analysis::{Invert, invert_indices},
     curios_common::Plicity,
     curios_core::{
-        Apply, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType, Subterm, Term,
+        Apply, Entry, Entrypoint, Free, Global, InductType, Item, StructEntry, StructType, Subterm,
+        Term,
     },
     std::collections::{BTreeMap, BTreeSet},
 };
@@ -329,7 +330,7 @@ fn apply_fit(
     retracted(context, |context| {
         let mut args: Vec<(Term, Term)> = Vec::new();
         let mut cursor = params.cursor();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             let arg = context.fresh_hole_metavar(domain.clone(), None);
             cursor.advance(arg.clone());
             args.push((arg, domain));
@@ -498,15 +499,14 @@ fn constructor_fits(
                 else {
                     continue;
                 };
-                let labels: Vec<Free> = (0..ctor_telescope.len())
-                    .map(|_| context.fresh(None))
-                    .collect();
-
                 let mark = context.solution_mark();
                 // The case is opened as a written arm's is, its binders assumed, so inversion solves it as it solves the arm: a binder's solution must fit its variable, which is read at the binder's type.
-                let inverted = context.with_frame(|context| {
-                    let targets = assume_payload(context, ctor_telescope, &labels);
-                    invert_indices(context, Some(&telescope), indices, &targets, &labels)
+                let (labels, inverted) = context.with_frame(|context| {
+                    let (labels, targets) = open_payload(context, ctor_telescope);
+                    let inverted =
+                        invert_indices(context, Some(&telescope), indices, &targets, &labels);
+
+                    (labels, inverted)
                 });
                 let candidate = match inverted {
                     Ok(Invert::Solved {

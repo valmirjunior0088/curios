@@ -37,13 +37,13 @@ use {
     curios_common::{SyntaxRegistry, recurse},
     curios_core::{
         Advance, Applications, Apply, Argument, Atom, Bound, Carrier, Cases, ClosedHost,
-        ClosedMemo, Cost, Demand, Free, FreeMonoid, Func, FuncType, Global, InductDecl, InductType,
-        Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity, Probe, Proj,
-        Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl, StructType,
-        Subterm, Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin, UniverseParam,
-        Universes, Var, Variant, Visit, accelerable, eta_head, instantiate_universes,
-        probe_spellings, project_literal, reduce_closed, reduce_intrinsic, switch_arm,
-        universe_params, weak_head_value,
+        ClosedMemo, Cost, Demand, Entry, Free, FreeMonoid, Func, FuncType, Global, InductDecl,
+        InductType, Instance, Intrinsic, Layer, Let, Match, Metavar, Obtains, Operand, Polarity,
+        Probe, Proj, Quality, Rec, RecGroup, ReduceError, Reducer, Sort, Struct, StructDecl,
+        StructType, Subterm, Telescope, Term, Tuple, TupleType, UniverseConstraintOrigin,
+        UniverseParam, Universes, Var, Variant, Visit, accelerable, eta_head,
+        instantiate_universes, probe_spellings, project_literal, reduce_closed, reduce_intrinsic,
+        switch_arm, universe_params, weak_head_value,
     },
     curios_surface::{IntrinsicForm, Spellable, Spelling, intrinsic_form, intrinsic_global},
     std::{
@@ -431,7 +431,7 @@ fn typed_parts<B: Bound>(telescope: Option<Telescope<B>>, parts: &[Term]) -> Vec
     let mut cursor = telescope.cursor();
     let mut typed = Vec::new();
     for part in parts {
-        let Some((_, type_)) = cursor.entry() else {
+        let Some(Entry { domain: type_, .. }) = cursor.entry() else {
             break;
         };
         cursor.advance(part.clone());
@@ -2494,8 +2494,10 @@ fn normalize_members<B: Bound>(
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
 
-    while let Some((_, ty)) = cursor.entry() {
-        let mark = cursor.mark().expect("a mark stands at an entry");
+    while let Some(Entry {
+        mark, domain: ty, ..
+    }) = cursor.entry()
+    {
         let ty = normalize_known(context, known, ty)?;
         entries.push((mark, cursor.advance_fresh(|hint| context.fresh(hint)), ty));
     }

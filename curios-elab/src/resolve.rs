@@ -21,9 +21,10 @@ use {
     crate::{SlotPositions, is_prop, stuck_on_metavar},
     curios_common::{Mount, Plicity, Qualifier, Symbol, SyntaxName},
     curios_core::{
-        Advance, ArgumentSite, Bound, CalleeId, ConceptDecl, Enter, Extent, Field, Free, Global,
-        HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term, Transient,
-        UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole, project_literal,
+        Advance, ArgumentSite, Bound, CalleeId, ConceptDecl, Enter, Entry, Extent, Field, Free,
+        Global, HeadKey, Instance, Mention, Metavar, MetavarId, Proj, StructType, Subterm, Term,
+        Transient, UniverseContext, Universes, Visit, WitnessKey, WitnessOrigin, WitnessRole,
+        project_literal,
     },
     std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque},
 };
@@ -788,7 +789,7 @@ fn key_beneath(context: &mut Context, head: &Term) -> Result<Option<HeadKey>, Er
 
     context.with_frame(|context| {
         let mut cursor = func.telescope.cursor();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             context.advance_assumed(&mut cursor, &domain);
         }
         let body = cursor.body().expect("a cursor past every entry");
@@ -983,8 +984,13 @@ fn instantiate(
             let mut bounds: Vec<(MetavarId, Term, ArgumentSite)> = Vec::new();
             let mut positions = SlotPositions::default();
             let mut cursor = ft.telescope.cursor();
-            while let Some(plicity) = cursor.mark() {
-                let (hint, ty) = cursor.entry().expect("a mark stands at an entry");
+            while let Some(Entry {
+                mark: plicity,
+                hint,
+                domain: ty,
+                ..
+            }) = cursor.entry()
+            {
                 let position = positions.next(plicity);
                 let arg = match witness_parameter(plicity)? {
                     Parameter::Implicit => {
@@ -1295,8 +1301,12 @@ fn read_witness_signature(
     let terminal = match &*reduced {
         Subterm::FuncType(ft) => {
             let mut cursor = ft.telescope.cursor();
-            while let Some(plicity) = cursor.mark() {
-                let (_, ty) = cursor.entry().expect("a mark stands at an entry");
+            while let Some(Entry {
+                mark: plicity,
+                domain: ty,
+                ..
+            }) = cursor.entry()
+            {
                 let parameter = witness_parameter(plicity)?;
                 let binder = cursor.advance_fresh(|hint| context.fresh(hint));
                 binders.push((parameter, binder, ty));

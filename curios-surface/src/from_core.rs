@@ -334,7 +334,12 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
             let mut fields = Vec::with_capacity(telescope.len());
             let mut labels = Vec::with_capacity(telescope.len());
             let mut cursor = telescope.cursor();
-            while let Some((hint, type_)) = cursor.entry() {
+            while let Some(curios_core::Entry {
+                hint,
+                domain: type_,
+                ..
+            }) = cursor.entry()
+            {
                 let label = frame.mint.cursor_label(&cursor);
                 labels.push((label, type_.clone()));
                 // An unnameable label nothing references is left out, so the field reads the way source wrote it.
@@ -597,7 +602,7 @@ fn written_row(
     let mut cursor = function.telescope.cursor();
     let mut opened = Vec::with_capacity(function.telescope.len());
     let mut names: Vec<Binder> = Vec::with_capacity(function.telescope.len());
-    while let Some((hint, _)) = cursor.entry() {
+    while let Some(curios_core::Entry { hint, .. }) = cursor.entry() {
         let label = frame.mint.cursor_label(&cursor);
         // Asked before the cursor moves past the binder it asks about.
         let named = hint.is_some() || cursor.binder_used();
@@ -797,7 +802,12 @@ fn parameter_types(
     frame: Frame,
     params: &mut Vec<Option<FuncTypeParam>>,
 ) -> Option<Term> {
-    let Some((hint, type_)) = cursor.entry() else {
+    let Some(curios_core::Entry {
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    else {
         return sub(cursor.body().expect("a cursor past every entry"), frame);
     };
     let label = frame.mint.cursor_label(&cursor);
@@ -845,7 +855,12 @@ fn lambda_parameters(
     annotated: bool,
     params: &mut Vec<Option<FuncParam>>,
 ) -> Option<Term> {
-    let Some((hint, type_)) = cursor.entry() else {
+    let Some(curios_core::Entry {
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    else {
         return sub(cursor.body().expect("a cursor past every entry"), frame);
     };
     let label = frame.mint.cursor_label(&cursor);

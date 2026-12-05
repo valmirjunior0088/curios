@@ -24,7 +24,7 @@ pub fn case(
     let mut cursor = marked.cursor();
     let mut binders = Vec::new();
     for _ in 0..params {
-        let (hint, _) = cursor
+        let Entry { hint, .. } = cursor
             .entry()
             .expect("a signature leads with its family's parameters");
         let binder = fresh(hint);

@@ -24,8 +24,8 @@ use {
     crate::bears_proof,
     curios_analysis::{blocker, known_to_terminate, yields_a_sort_where},
     curios_core::{
-        Bound, DefinitionKind, Free, Global, InductDecl, Quality, RecGroup, Reducer, StructDecl,
-        Subterm, Telescope, Term, Totality, UniverseContext, instantiate_qualities,
+        Bound, DefinitionKind, Entry, Free, Global, InductDecl, Quality, RecGroup, Reducer,
+        StructDecl, Subterm, Telescope, Term, Totality, UniverseContext, instantiate_qualities,
     },
 };
 
@@ -563,14 +563,14 @@ fn walk_arity<B: Bound>(
 ) -> Result<(), Error> {
     certifier.scoped(|certifier| {
         let mut cursor = arity.cursor();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             parameter(certifier, &domain)?;
             certifier.advance_assumed(&mut cursor, &domain);
         }
 
         let inner = cursor.body().expect("a cursor past every entry");
         let mut cursor = inner.cursor();
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             terminal(certifier, &domain)?;
             certifier.advance_assumed(&mut cursor, &domain);
         }
@@ -616,7 +616,7 @@ fn check_constructed(
     let mut cursor = telescope.cursor();
     for target in targets {
         // Loud rather than a `break`, because the quiet exit fails open: every target past it would stand unchecked, and inversion and the arm rule read them.
-        let (_, domain) = cursor
+        let Entry { domain, .. } = cursor
             .entry()
             .expect("the index telescope holds exactly `index_count` binders");
 
@@ -723,7 +723,7 @@ fn check_signature<B: Bound + Clone>(
         let mut entries: Vec<(Free, Term)> = Vec::new();
         let mut cursor = telescope.cursor();
 
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             let sort = infer_type(certifier, &domain)?;
 
             if let Some((bound, raised)) = &sized {

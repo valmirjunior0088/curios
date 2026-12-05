@@ -9,8 +9,8 @@ use {
     super::{Applied, Call},
     crate::Driver,
     curios_core::{
-        Advance, Applications, CallMatrix, Free, Func, Global, Inward, PartApplications, RecGroup,
-        Size, Struct, Subterm, Term, Tuple,
+        Advance, Applications, CallMatrix, Entry, Free, Func, Global, Inward, PartApplications,
+        RecGroup, Size, Struct, Subterm, Term, Tuple,
     },
     std::{collections::VecDeque, mem},
 };
@@ -465,7 +465,7 @@ pub fn peel<D: Driver>(driver: &mut D, mut body: Term) -> (Vec<Free>, Vec<Term>,
     let mut types = Vec::new();
     while let Subterm::Func(Func { telescope, .. }) = &*body {
         let mut cursor = telescope.cursor();
-        while let Some((_, type_)) = cursor.entry() {
+        while let Some(Entry { domain: type_, .. }) = cursor.entry() {
             types.push(type_);
             params.push(cursor.advance_fresh(|hint| driver.fresh(hint)));
         }

@@ -27,7 +27,7 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Arm, Atom, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
+        Arm, Atom, Elements, Ending, Entry, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
         IntrinsicHead, Keyed, Keys, Label, Matrix, Mention, Nat, NumLit, Numeral, Pattern, Row,
         Slot, StructType, Subterm, Telescope, Term, Tuple, TupleType, WrittenAt, WrittenPlace,
     },
@@ -3091,7 +3091,7 @@ fn labels(row: &Row) -> Vec<Option<Label>> {
 
     let mut labels = Vec::with_capacity(func.telescope.len());
     let mut cursor = func.telescope.cursor();
-    while let Some((_, domain)) = cursor.entry() {
+    while let Some(Entry { domain, .. }) = cursor.entry() {
         labels.push(cursor.label().copied());
         // A row's binder has no type written, so nothing after it reads what stands in its place here.
         cursor.advance(domain);

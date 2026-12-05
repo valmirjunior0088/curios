@@ -17,7 +17,12 @@ pub fn constructor_entries<B: Bound>(
 ) -> Result<Vec<(Option<String>, bool, curios_anf::FieldShape)>, Error> {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
-    while let Some((hint, type_)) = cursor.entry() {
+    while let Some(curios_core::Entry {
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    {
         let label = hint.map(str::to_string);
         let erasable = lowering.is_erasable(context, &type_)?;
         let shape = match erasable {
@@ -108,7 +113,7 @@ fn entry_at<B: Bound>(
         }
         cursor.advance_fresh(|hint| context.fresh(hint));
     }
-    cursor.entry().map(|(_, type_)| type_)
+    cursor.entry().map(|entry| entry.domain)
 }
 
 /// The walk behind [`field_shape`] and [`register_shape`]. A nominal type is what its declaration's row says ([`Relevance`]), read where the row is registered, and `rows` says whether a product or a family names its row.
@@ -185,7 +190,8 @@ fn shape_walk(
         curios_core::Subterm::TupleType(curios_core::TupleType { telescope }) => {
             match telescope.len() {
                 1 => {
-                    let (_, domain) = telescope.cursor().entry().expect("a tuple of one field");
+                    let curios_core::Entry { domain, .. } =
+                        telescope.cursor().entry().expect("a tuple of one field");
 
                     shape_walk(lowering, rows, context, visited, &domain)
                 }

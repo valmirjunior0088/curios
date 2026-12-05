@@ -11,8 +11,8 @@
 use {
     crate::{Context, Error, Opened, Published, is_proof_in, sort_of},
     curios_core::{
-        Advance, Bound, Definition, DefinitionKind, Free, Item, ProofBinders, Quality, Subterm,
-        Telescope, Term,
+        Advance, Bound, Definition, DefinitionKind, Entry, Free, Item, ProofBinders, Quality,
+        Subterm, Telescope, Term,
     },
 };
 
@@ -71,7 +71,7 @@ fn stated_telescope<B: Bound>(
     let mut proofs = Vec::new();
     let mut opened = Opened::default();
     let mut cursor = telescope.cursor();
-    while let Some((_, type_)) = cursor.entry() {
+    while let Some(Entry { domain: type_, .. }) = cursor.entry() {
         proofs.push(is_proof_in(context, &mut opened, &type_)?);
         opened.push(cursor.advance_fresh(|hint| context.fresh(hint)), type_);
     }

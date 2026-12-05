@@ -8,10 +8,10 @@
 
 use {
     super::{
-        Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Free, Func, FuncType, Global,
-        GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members, Mentions,
-        Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope, Sharing,
-        Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext,
+        Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
+        Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
+        Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope,
+        Sharing, Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, UniverseContext,
         UniverseError, UniverseParam, Universes, Variance, WitnessId, foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
@@ -1181,7 +1181,10 @@ pub fn former_spelling(
     // The entry's telescopes are closed, so any binders open them: counted from zero, under the hints the entry keeps.
     let mut params = Vec::new();
     let mut cursor = arity.cursor();
-    while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+    while let Some(Entry {
+        mark, hint, domain, ..
+    }) = cursor.entry()
+    {
         let binder = Free::local(params.len() as u64, hint);
         cursor.advance(Term::free_var(&binder));
         params.push((mark, binder, domain));
@@ -1193,7 +1196,7 @@ pub fn former_spelling(
             .body()
             .expect("a cursor past every entry holds its payload");
         let mut cursor = within.cursor();
-        while let Some((hint, domain)) = cursor.entry() {
+        while let Some(Entry { hint, domain, .. }) = cursor.entry() {
             let binder = Free::local((params.len() + indices.len()) as u64, hint);
             cursor.advance(Term::free_var(&binder));
             indices.push((Plicity::Explicit, binder, domain));
@@ -1230,7 +1233,10 @@ pub fn former_spelling(
 /// A telescope's entries opened over fresh locals, each under its mark, counted from zero under the hints the entries keep, with what the telescope ends in opened over them.
 fn opened<B: Bound>(mut cursor: Cursor<'_, B>) -> (Vec<(Plicity, Free, Term)>, B) {
     let mut binders = Vec::new();
-    while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+    while let Some(Entry {
+        mark, hint, domain, ..
+    }) = cursor.entry()
+    {
         let binder = Free::local(binders.len() as u64, hint);
         cursor.advance(Term::free_var(&binder));
         binders.push((mark, binder, domain));

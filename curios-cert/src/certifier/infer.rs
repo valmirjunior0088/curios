@@ -32,9 +32,9 @@ use {
     curios_analysis::{Segment, call_path, catch_all_tests},
     curios_common::recurse,
     curios_core::{
-        Bound, Carrier, Cases, Cost, Field, Foreign, Free, Func, FuncType, InductType, Intrinsic,
-        LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer, Scope, Step, Struct,
-        StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Variant,
+        Bound, Carrier, Cases, Cost, Entry, Field, Foreign, Free, Func, FuncType, InductType,
+        Intrinsic, LetBinding, Lockstep, Many, Nat, Produced, Proj, Quality, Reducer, Scope, Step,
+        Struct, StructType, Subterm, Telescope, Term, Totality, Tuple, TupleType, Variant,
         foreign_operands, foreign_signature, goal_at,
     },
     curios_num::{Binary, Natural},
@@ -273,9 +273,12 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
             let mut cursor = telescope.cursor();
             for (position, argument) in apply.arguments.iter().enumerate() {
-                let (_, domain) = cursor.entry().expect("arity was checked above");
+                let Entry {
+                    mark: declared,
+                    domain,
+                    ..
+                } = cursor.entry().expect("arity was checked above");
                 // An argument stands under its parameter's mark. Held here, where the parameter is at hand, so a spine's marks are a function of its head's type and conversion has nothing to read in them.
-                let declared = cursor.mark().expect("arity was checked above");
                 if argument.plicity != declared {
                     return Err(Error::Mark {
                         counted: Counted::Arguments,
@@ -503,7 +506,7 @@ fn infer_within(certifier: &mut Certifier, term: &Term, spine_head: bool) -> Res
 
             let mut cursor = telescope.cursor();
             for (slot, field) in fields.iter().enumerate() {
-                let (_, domain) = cursor.entry().expect("the arity guard bounds the walk");
+                let Entry { domain, .. } = cursor.entry().expect("the arity guard bounds the walk");
                 check_field(certifier, slot, field, &domain, record, literal.as_ref())?;
                 cursor.advance(field.clone());
             }
@@ -1230,7 +1233,7 @@ fn check_fields(
 
     let mut cursor = telescope.cursor();
     for (slot, field) in fields.iter().enumerate() {
-        let (_, type_) = cursor
+        let Entry { domain: type_, .. } = cursor
             .entry()
             .expect("the arity guard bounds the walk to the telescope's length");
         check_field(certifier, slot, field, &type_, record, handed)?;
@@ -1325,7 +1328,7 @@ fn check_along<B: Bound>(
 ) -> Result<B, Error> {
     let mut cursor = telescope.cursor();
     for argument in arguments {
-        let (_, domain) = cursor.entry().expect("the caller checked the count");
+        let Entry { domain, .. } = cursor.entry().expect("the caller checked the count");
 
         check(certifier, argument, &domain)?;
         cursor.advance(argument.clone());
@@ -1355,8 +1358,7 @@ fn infer_telescope(
         let mut entries = Vec::new();
         let mut cursor = telescope.cursor();
 
-        while let Some((_, domain)) = cursor.entry() {
-            let mark = cursor.mark().expect("a mark stands at an entry");
+        while let Some(Entry { mark, domain, .. }) = cursor.entry() {
             infer_type(certifier, &domain)?;
 
             let binder = certifier.advance_assumed(&mut cursor, &domain);

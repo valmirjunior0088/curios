@@ -5,8 +5,8 @@ use {
     crate::test_support::*,
     curios_cert::{Refusal, certify_definitions, infer, test_support::*},
     curios_core::{
-        Definitions, Exhaustion, Free, FuncType, Intrinsic, Item, Nat, Quality, Reducer, Subterm,
-        Telescope, Term, instantiate_qualities,
+        Definitions, Entry, Exhaustion, Free, FuncType, Intrinsic, Item, Nat, Quality, Reducer,
+        Subterm, Telescope, Term, instantiate_qualities,
     },
     curios_elab::DEFAULT_BUDGET,
     curios_module::SYNTAX,
@@ -156,7 +156,7 @@ fn values_at(domain: &Term) -> Vec<Term> {
 fn domains(telescope: &Telescope<Term>) -> Vec<Term> {
     let mut cursor = telescope.cursor();
     let mut domains = Vec::new();
-    while let Some((hint, domain)) = cursor.entry() {
+    while let Some(Entry { hint, domain, .. }) = cursor.entry() {
         let index = domains.len() as u64;
         domains.push(domain);
         cursor.advance(Term::free_var(&Free::local(index, hint)));
@@ -172,8 +172,9 @@ fn at_a_value(telescope: &Telescope<Term>, position: usize, value: &Term) -> Ter
     let mut kept_proofs = Vec::new();
 
     for (index, proof) in telescope.proofs().into_iter().enumerate() {
-        let (hint, domain) = cursor.entry().expect("a telescope has an entry a mark");
-        let mark = cursor.mark().expect("a telescope has a mark an entry");
+        let Entry {
+            mark, hint, domain, ..
+        } = cursor.entry().expect("a telescope has an entry a mark");
         if index == position {
             cursor.advance(value.clone());
             continue;

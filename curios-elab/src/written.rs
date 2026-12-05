@@ -15,10 +15,11 @@ use {
     },
     curios_common::{Plicity, recurse},
     curios_core::{
-        Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Field, FieldLabel, Free,
-        Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let, LetBinding,
-        Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType, Subterm,
-        Telescope, Term, Transient, TupleType, Two, Visit, WitnessOrigin, WrittenAt, method_labels,
+        Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Entry, Field, FieldLabel,
+        Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let,
+        LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType,
+        Subterm, Telescope, Term, Transient, TupleType, Two, Visit, WitnessOrigin, WrittenAt,
+        method_labels,
     },
     curios_num::Binary,
     std::{
@@ -367,7 +368,7 @@ impl Writing {
             };
             let mut cursor = telescope.cursor();
             for (slot, (member, opened)) in members.iter().zip(&opened).enumerate() {
-                let Some((_, bound)) = cursor.entry() else {
+                let Some(Entry { domain: bound, .. }) = cursor.entry() else {
                     return;
                 };
                 filled[slot] = asked(member) && proved_there(context, &bound);
@@ -1239,7 +1240,7 @@ fn determined<B: Bound>(
     let mut cursor = telescope.cursor();
     let mut hole = None;
     for (index, ((plicity, _), opened)) in members.iter().zip(opened).enumerate() {
-        let Some((_, domain)) = cursor.entry() else {
+        let Some(Entry { domain, .. }) = cursor.entry() else {
             break;
         };
         if index == slot {

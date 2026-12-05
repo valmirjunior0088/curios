@@ -14,9 +14,9 @@ use {
     crate::{Driver, forceable},
     curios_common::recurse,
     curios_core::{
-        Advance, Atom, Bound, Carrier, Cases, Exhaustion, Field, Free, Func, FuncType, Global,
-        InductArm, InductDecl, Instance, LetBinding, Match, Obtains, Quality, RecGroup, Subterm,
-        Telescope, Term, TupleType,
+        Advance, Atom, Bound, Carrier, Cases, Entry, Exhaustion, Field, Free, Func, FuncType,
+        Global, InductArm, InductDecl, Instance, LetBinding, Match, Obtains, Quality, RecGroup,
+        Subterm, Telescope, Term, TupleType,
     },
     std::collections::{HashMap, HashSet},
 };
@@ -177,7 +177,7 @@ impl<D: Driver> Inhabitation<'_, D> {
     /// Whether every entry of `telescope`, each read over fresh variables for those before it, is a type a total term is known to inhabit.
     fn entries<B: Bound>(&mut self, telescope: Telescope<B>) -> Result<bool, D::Error> {
         let mut cursor = telescope.cursor();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(Entry { domain: entry, .. }) = cursor.entry() {
             if !self.inhabited(&entry)? {
                 return Ok(false);
             }
@@ -719,7 +719,7 @@ impl<'a, D: Driver> Proofs<'a, D> {
     fn parameters<B: Bound>(&mut self, telescope: Telescope<B>) -> (Vec<Term>, B) {
         let mut cursor = telescope.cursor();
         let mut params = Vec::new();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(Entry { domain: entry, .. }) = cursor.entry() {
             let binder = cursor.advance_fresh(|hint| self.driver.fresh(hint));
             self.kinds.insert(binder, entry);
             params.push(Term::free_var(&binder));
@@ -731,7 +731,7 @@ impl<'a, D: Driver> Proofs<'a, D> {
     fn binders<B: Bound>(&mut self, telescope: Telescope<B>) -> Result<Vec<bool>, D::Error> {
         let mut cursor = telescope.cursor();
         let mut proofs = Vec::new();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(Entry { domain: entry, .. }) = cursor.entry() {
             proofs.push(!self.types_no_proof(&entry)?);
             let binder = cursor.advance_fresh(|hint| self.driver.fresh(hint));
             self.kinds.insert(binder, entry);

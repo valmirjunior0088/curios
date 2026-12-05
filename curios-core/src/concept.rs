@@ -3,7 +3,7 @@
 //! A concept lowers to a representation-public nominal structure, whose [`StructDecl`] entry drives literals and projections; this entry adds what resolution needs on top: what each superclass edge reaches. Its scheme, its parameters and its fields' labels are its record's, stated once there, a superclass field's label empty. Resolution itself — witness keys, head keys, and the instance search — is elaboration machinery and lives in `curios-elab`.
 
 use {
-    super::{Field, Free, Global, Proj, StructDecl, Subterm, Telescope, Term},
+    super::{Entry, Field, Free, Global, Proj, StructDecl, Subterm, Telescope, Term},
     curios_common::Plicity,
 };
 
@@ -56,7 +56,10 @@ pub fn method_spelling(name: Global, record: &StructDecl, field: &str) -> Option
     let mut hidden = Vec::new();
     let mut parameters = Vec::new();
     let mut cursor = record.arity.cursor();
-    while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+    while let Some(Entry {
+        mark, hint, domain, ..
+    }) = cursor.entry()
+    {
         let binder = Free::local(hidden.len() as u64, hint);
         cursor.advance(Term::free_var(&binder));
         parameters.push(Term::free_var(&binder));
@@ -91,7 +94,10 @@ pub fn method_spelling(name: Global, record: &StructDecl, field: &str) -> Option
         Subterm::FuncType(function) => {
             let mut cursor = function.telescope.cursor();
             let mut own = Vec::with_capacity(function.telescope.len());
-            while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+            while let Some(Entry {
+                mark, hint, domain, ..
+            }) = cursor.entry()
+            {
                 let binder = Free::local((hidden.len() + own.len()) as u64, hint);
                 cursor.advance(Term::free_var(&binder));
                 own.push((mark, binder, domain));

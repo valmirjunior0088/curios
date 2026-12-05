@@ -10,9 +10,9 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        ArgumentSite, CalleeId, Extent, Global, Mention, Probe, Struct, StructDecl, StructEntry,
-        StructType, Subterm, Telescope, Term, UniverseContext, Universes, WitnessOrigin,
-        WitnessRole, instantiate_universes,
+        ArgumentSite, CalleeId, Entry, Extent, Global, Mention, Probe, Struct, StructDecl,
+        StructEntry, StructType, Subterm, Telescope, Term, UniverseContext, Universes,
+        WitnessOrigin, WitnessRole, instantiate_universes,
     },
 };
 
@@ -101,8 +101,13 @@ pub fn elaborate_struct_type(
     if params.is_empty() && param_count != 0 {
         let mut cursor = parameters.cursor();
         let mut positions = SlotPositions::default();
-        while let Some((hint, ty)) = cursor.entry() {
-            let plicity = cursor.mark().expect("a mark stands at an entry");
+        while let Some(Entry {
+            mark: plicity,
+            hint,
+            domain: ty,
+            ..
+        }) = cursor.entry()
+        {
             let position = positions.next(plicity);
             let proposition = is_prop(context, &ty).probed()?.unwrap_or(false);
             let (_, arg) = context.fresh_metavar(
@@ -789,8 +794,13 @@ pub fn resolve_struct_params(
     let mut written = params.iter();
     let mut positions = SlotPositions::default();
     let mut cursor = struct_decl.arity.cursor();
-    while let Some((hint, ty)) = cursor.entry() {
-        let plicity = cursor.mark().expect("a mark stands at an entry");
+    while let Some(Entry {
+        mark: plicity,
+        hint,
+        domain: ty,
+        ..
+    }) = cursor.entry()
+    {
         let position = positions.next(plicity);
         let arg = match written.next() {
             Some(arg) => check(context, arg, ty.clone())?,

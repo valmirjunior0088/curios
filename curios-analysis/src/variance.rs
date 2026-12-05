@@ -17,9 +17,9 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Bound, Func, FuncType, Global, InductType, Instance, Level, LevelHead, RecGroup,
-        Sort, Struct, StructType, Subterm, Telescope, Term, TupleType, UniverseParam, Universes,
-        Variance, Variant, lasting, universe_metas, universe_params,
+        Advance, Bound, Entry, Func, FuncType, Global, InductType, Instance, Level, LevelHead,
+        RecGroup, Sort, Struct, StructType, Subterm, Telescope, Term, TupleType, UniverseParam,
+        Universes, Variance, Variant, lasting, universe_metas, universe_params,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -121,7 +121,7 @@ impl Split {
             for (_, constructor) in declaration.constructors() {
                 let payload = constructor.open(&arguments);
                 let mut cursor = payload.cursor();
-                while let Some((_, type_)) = cursor.entry() {
+                while let Some(Entry { domain: type_, .. }) = cursor.entry() {
                     parts.push(type_);
                     cursor.advance_fresh(|hint| driver.fresh(hint.filter(|hint| !hint.is_empty())));
                 }
@@ -585,7 +585,7 @@ impl<D: Driver> Walk<'_, D> {
         terminal: impl FnOnce(&mut Self, B),
     ) {
         let mut cursor = telescope.cursor();
-        while let Some((_, type_)) = cursor.entry() {
+        while let Some(Entry { domain: type_, .. }) = cursor.entry() {
             self.walk(&type_);
             cursor.advance_fresh(|hint| self.driver.fresh(hint.filter(|hint| !hint.is_empty())));
         }

@@ -34,9 +34,9 @@ use {
     },
     curios_common::recurse,
     curios_core::{
-        Advance, Atom, Bound, Carrier, Cases, Free, FuncType, Global, InductDecl, InductType,
-        Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl, StructType,
-        Subterm, Telescope, Term, TupleType,
+        Advance, Atom, Bound, Carrier, Cases, Entry, Free, FuncType, Global, InductDecl,
+        InductType, Intrinsic, Match, Mention, Polarity, Quality, RecGroup, Sort, StructDecl,
+        StructType, Subterm, Telescope, Term, TupleType,
     },
     std::{
         collections::{BTreeMap, BTreeSet, HashMap, HashSet},
@@ -399,7 +399,10 @@ impl<D: Driver> Holding<'_, '_, D> {
             }
             Subterm::TupleType(TupleType { telescope }) => {
                 let mut cursor = telescope.cursor();
-                while let Some((_, component)) = cursor.entry() {
+                while let Some(Entry {
+                    domain: component, ..
+                }) = cursor.entry()
+                {
                     self.position(&component, params, relevant, held, entered)?;
                     cursor.advance_fresh(|hint| self.driver.fresh(hint));
                 }
@@ -555,7 +558,12 @@ pub fn labelled<D: Driver, B: Bound>(
 ) -> Vec<(MemberLabel, Term)> {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
-    while let Some((hint, type_)) = cursor.entry() {
+    while let Some(Entry {
+        hint,
+        domain: type_,
+        ..
+    }) = cursor.entry()
+    {
         let label = match hint.filter(|hint| !hint.is_empty()) {
             Some(hint) => MemberLabel::Written(hint.to_string()),
             None => MemberLabel::Place(cursor.args().len()),
@@ -885,7 +893,7 @@ fn along<B: Bound>(telescope: &Telescope<B>, arguments: &[Term]) -> Vec<Option<T
     let mut types = Vec::with_capacity(arguments.len());
     let mut cursor = telescope.cursor();
     for argument in arguments {
-        let type_ = cursor.entry().map(|(_, type_)| type_);
+        let type_ = cursor.entry().map(|entry| entry.domain);
         // Past the last entry there is nothing to step over: an argument the telescope does not take stands at no type, and typing refuses the count.
         if type_.is_some() {
             cursor.advance(argument.clone());
@@ -1037,7 +1045,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
         let flipped = polarity.flip();
         let mut cursor = telescope.cursor();
         // Each binder is fresh so what follows holds free occurrences rather than dangling indices and can be reduced; it is never assumed a type, since the walk reads structure, not sorts.
-        while let Some((_, domain)) = cursor.entry() {
+        while let Some(Entry { domain, .. }) = cursor.entry() {
             self.walk(&domain, flipped);
             cursor.advance_fresh(|hint| self.driver.fresh(hint));
         }
@@ -1048,7 +1056,7 @@ impl<'a, 'd, D: Driver> Walk<'a, 'd, D> {
     /// A field telescope — a tuple type, a struct's fields, a constructor's payload. Every component keeps the polarity it arrived with: a product is as positive as its factors.
     fn fields(&mut self, telescope: &Telescope<()>, polarity: Polarity) {
         let mut cursor = telescope.cursor();
-        while let Some((_, field)) = cursor.entry() {
+        while let Some(Entry { domain: field, .. }) = cursor.entry() {
             self.walk(&field, polarity);
             cursor.advance_fresh(|hint| self.driver.fresh(hint));
         }

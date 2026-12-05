@@ -49,7 +49,7 @@ pub fn open_opaque<B: Bound>(
     telescope: curios_core::Telescope<B>,
 ) -> Vec<curios_core::Term> {
     let mut cursor = telescope.cursor();
-    while let Some((_, type_)) = cursor.entry() {
+    while let Some(curios_core::Entry { domain: type_, .. }) = cursor.entry() {
         advance_assumed(reader, &mut cursor, &type_);
     }
     cursor.into_args()

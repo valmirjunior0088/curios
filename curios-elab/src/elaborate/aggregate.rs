@@ -6,8 +6,8 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Advance, Bound, Extent, Field, InductType, Level, Proj, Quality, Sort, StructType, Subterm,
-        Telescope, Term, Tuple, TupleType, Variant, instantiate_universes,
+        Advance, Bound, Entry, Extent, Field, InductType, Level, Proj, Quality, Sort, StructType,
+        Subterm, Telescope, Term, Tuple, TupleType, Variant, instantiate_universes,
         stamp_declaration_instance,
     },
     std::collections::BTreeSet,
@@ -36,7 +36,7 @@ pub fn elaborate_tuple_type(
     let mut open: Option<Quality> = None;
     context.with_frame(|context| {
         let mut cursor = tt.telescope.cursor();
-        while let Some((_, ty)) = cursor.entry() {
+        while let Some(Entry { domain: ty, .. }) = cursor.entry() {
             let (field, field_sort) = check_is_sort(context, &ty)?;
             let field_quality = context.universes().quality(field_sort.quality);
             if !field_quality.is_ground() {

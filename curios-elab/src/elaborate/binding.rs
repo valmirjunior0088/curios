@@ -13,9 +13,9 @@ use {
     },
     curios_common::{InfixOp, MethodForm, OperatorMethod, Plicity, Symbol, recurse},
     curios_core::{
-        Advance, ArgumentSite, Bang, Bound, CalleeId, Extent, Field, Free, Func, Global, HeadKey,
-        Infix, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, NumLit, Numeral, Probe,
-        Proj, Rec, RecGroup, Subterm, Telescope, Term, Transient, WitnessKey, WitnessOrigin,
+        Advance, ArgumentSite, Bang, Bound, CalleeId, Entry, Extent, Field, Free, Func, Global,
+        HeadKey, Infix, Instance, Intrinsic, Label, Let, MetavarId, Names, Nat, NumLit, Numeral,
+        Probe, Proj, Rec, RecGroup, Subterm, Telescope, Term, Transient, WitnessKey, WitnessOrigin,
         WitnessRole, method_labels,
     },
     curios_num::{Floating, Integer, Rounding},
@@ -595,15 +595,20 @@ impl InfixMethod {
 
         for operand in [left, right] {
             let plicity = cursor
-                .mark()
-                .expect("an operator concept declares its method over both operands");
+                .entry()
+                .expect("an operator concept declares its method over both operands")
+                .mark;
             positions.next(plicity);
             arguments.push((plicity, operand.clone()));
             cursor.advance(operand.clone());
         }
 
-        while let Some((_, domain)) = cursor.entry() {
-            let plicity = cursor.mark().expect("a mark stands at an entry");
+        while let Some(Entry {
+            mark: plicity,
+            domain,
+            ..
+        }) = cursor.entry()
+        {
             let position = positions.next(plicity);
             let filled = match plicity {
                 Plicity::Implicit => insert_implicit_argument(
@@ -1102,7 +1107,11 @@ fn declared_result_shape(
         remaining = after;
         let mut here = here.iter();
         let mut cursor = func_type.telescope.cursor();
-        while let Some((_, binder_type)) = cursor.entry() {
+        while let Some(Entry {
+            domain: binder_type,
+            ..
+        }) = cursor.entry()
+        {
             let explicit = matches!(plicities.get(cursor.args().len()), Some(Plicity::Explicit));
             // A settled argument is read in, so a result computed from it — `Fmt/print`'s from its format string — reduces to what the call answers; any other stands as a fresh binder.
             let read = match explicit.then(|| here.next()).flatten() {
@@ -1433,11 +1442,15 @@ pub fn elaborate_func_check(
         let mut expecting = ft.telescope.cursor();
 
         for (slot, fill) in slots.iter().zip(&fills) {
-            let (_, e_domain) = expecting.entry().expect("a mark stands at an entry");
+            let Entry {
+                domain: e_domain, ..
+            } = expecting.entry().expect("a mark stands at an entry");
             let name = match fill {
                 // A binder was written for this slot. Unify the *rebuilt* written annotation against the expected domain (`expect` reduces both sides; an omitted annotation is a hole `check` births and `expect` solves to the expected domain).
                 Fill::Written(_) => {
-                    let (_, w_domain) = written
+                    let Entry {
+                        domain: w_domain, ..
+                    } = written
                         .entry()
                         .expect("the alignment matched a written binder to this slot");
                     let w_domain = check_is_sort(context, &w_domain)?.0;
@@ -1488,7 +1501,7 @@ pub fn elaborate_func_infer(
     ) -> Result<(Term, Term), Error> {
         let mut cursor = telescope.cursor();
 
-        while let Some((hint, domain)) = cursor.entry() {
+        while let Some(Entry { hint, domain, .. }) = cursor.entry() {
             let domain = check_is_sort(context, &domain)?.0;
 
             // A domain nothing pins is refused here rather than left to fail obscurely downstream — but only a silent hole is: a written `?` domain is the author asking what the domain is, and it rides on to zonk's report (`MetavarOrigin` states the rule). A lambda being settled instead admits the hole as a named domain metavariable, per the function's contract above.

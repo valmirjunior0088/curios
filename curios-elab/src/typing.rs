@@ -20,8 +20,8 @@ use {
         records_case_equation, scrutinee_solution, solve_indices,
     },
     curios_core::{
-        Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Extent, Free, Func, FuncType, Global,
-        Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
+        Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
+        Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
         Subterm, Telescope, Term, Transient, Tuple, Universes, Visit,
     },
     std::{
@@ -168,7 +168,7 @@ fn proof_end(context: &mut Context, opened: &mut Opened, type_: &Term) -> Result
         type_ = match &*reduced {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(Entry { domain, .. }) = cursor.entry() {
                     opened.push(cursor.advance_fresh(|hint| context.fresh(hint)), domain);
                 }
                 cursor.body().expect("a cursor past every entry")
@@ -203,7 +203,7 @@ fn answered_by(
         type_ = match &*reduced {
             Subterm::FuncType(FuncType { telescope, .. }) => {
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
+                while let Some(Entry { domain, .. }) = cursor.entry() {
                     opened.push(cursor.advance_fresh(|hint| context.fresh(hint)), domain);
                 }
                 cursor.body().expect("a cursor past every entry")
@@ -353,7 +353,7 @@ pub fn stuck_on_metavar(context: &Context, reduced: &Term) -> bool {
 /// Whether every domain of `func` is written: a lambda whose type its annotations and body state, with nothing left for a term beside it to give.
 fn annotated(context: &mut Context, func: &Func) -> bool {
     let mut cursor = func.telescope.cursor();
-    while let Some((_, domain)) = cursor.entry() {
+    while let Some(Entry { domain, .. }) = cursor.entry() {
         if matches!(&*domain, Subterm::Metavar(metavar) if metavar.is_hole()) {
             return false;
         }
@@ -407,7 +407,7 @@ pub fn blocked_on_metavar(
             let mut walk = telescope.cursor();
             let mut domain_blocked = false;
             for _ in 0..arity {
-                let Some((_, domain)) = walk.entry() else {
+                let Some(Entry { domain, .. }) = walk.entry() else {
                     break;
                 };
                 let reduced_domain = reduce_with(context, &domain)?;
@@ -1489,7 +1489,7 @@ pub fn enter_induct_case(
 ) -> Result<(Vec<Term>, Term), Error> {
     let mut cursor = telescope.cursor();
     for (label, var) in labels.iter().zip(vars) {
-        let (_, type_) = cursor
+        let Entry { domain: type_, .. } = cursor
             .entry()
             .expect("a constructor's arity is checked where its match elaborates");
         context.assume(label, &type_);

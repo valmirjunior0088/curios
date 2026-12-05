@@ -253,7 +253,8 @@ impl<'s> Eraser<'s> {
         for (index, value) in values.iter().enumerate() {
             // Only a kept slot reads its domain, so an erased one steps past without opening it.
             if !mask[index] {
-                let (_, type_) = cursor.entry().expect("erase: arity checked by elaborate");
+                let curios_core::Entry { domain: type_, .. } =
+                    cursor.entry().expect("erase: arity checked by elaborate");
                 match self.kept_operand(context, value, &type_, None)? {
                     Outcome::Emitted(atom) => atoms.push(atom),
                     diverged => return Ok(Err(diverged)),

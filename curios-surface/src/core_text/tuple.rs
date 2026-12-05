@@ -22,7 +22,7 @@ pub fn tuple_type_written<D: Rendered>(
     let mut fields = Vec::with_capacity(telescope.len());
     let mut labels = Vec::with_capacity(telescope.len());
     let mut cursor = telescope.cursor();
-    while let Some((_, type_)) = cursor.entry() {
+    while let Some(curios_core::Entry { domain: type_, .. }) = cursor.entry() {
         let raw = cursor.label();
         let label = frame.label(raw);
         let core = frame.label_fields(raw);

@@ -41,8 +41,8 @@ use {
         Invert, another_case, relevance, scrutinee_solution, solve_indices, wholly_pinned,
     },
     curios_core::{
-        Atom, Bound, Exhaustion, Free, InductArm, InductType, Probe, ReduceError, Reducer, Subterm,
-        Telescope, Term, Variant, goal_at,
+        Atom, Bound, Entry, Exhaustion, Free, InductArm, InductType, Probe, ReduceError, Reducer,
+        Subterm, Telescope, Term, Variant, goal_at,
     },
 };
 
@@ -240,7 +240,7 @@ pub fn enter_arm(
 
     let mut cursor = signature.cursor();
     for binder in binders {
-        let (_, field) = cursor
+        let Entry { domain: field, .. } = cursor
             .entry()
             .expect("a signature as long as the arm's binders");
         certifier.assume(binder, &field);
@@ -398,7 +398,7 @@ fn open_payload<T, B: Bound>(
     let mut binders = Vec::new();
     let mut cursor = signature.cursor();
 
-    while let Some((_, field)) = cursor.entry() {
+    while let Some(Entry { domain: field, .. }) = cursor.entry() {
         binders.push(certifier.advance_assumed(&mut cursor, &field));
     }
 

@@ -137,7 +137,10 @@ impl<B: Bound> Telescope<B> {
     {
         let mut cursor = self.cursor();
 
-        while let Some((hint, ty)) = cursor.entry() {
+        while let Some(Entry {
+            hint, domain: ty, ..
+        }) = cursor.entry()
+        {
             let arg = visit(cursor.args().len(), hint, ty)?;
             cursor.advance(arg);
         }
@@ -546,19 +549,19 @@ impl<'a, B: Bound> Cursor<'a, B> {
         matches!(self.at, Telescope::Done(_))
     }
 
-    /// The binder hint and type of the entry at this position, the type opened at every argument so far; `None` once every entry is passed.
-    pub fn entry(&self) -> Option<(Option<&'a str>, Term)> {
+    /// The entry at this position, read whole off the one `Cons` that holds it; `None` once every entry is passed.
+    pub fn entry(&self) -> Option<Entry<'_, 'a, B>> {
         match self.at {
             Telescope::Done(_) => None,
-            Telescope::Cons(_, ty, rest, ..) => Some((rest.first_hint(), self.opened(ty))),
-        }
-    }
-
-    /// The mark of the entry at this position; `None` once every entry is passed.
-    pub fn mark(&self) -> Option<Plicity> {
-        match self.at {
-            Telescope::Done(_) => None,
-            Telescope::Cons(mark, ..) => Some(*mark),
+            Telescope::Cons(mark, ty, rest, ..) => Some(Entry {
+                mark: *mark,
+                hint: rest.first_hint(),
+                domain: self.opened(ty),
+                link: Link {
+                    link: rest,
+                    args: &self.args,
+                },
+            }),
         }
     }
 
@@ -612,10 +615,39 @@ impl<'a, B: Bound> Cursor<'a, B> {
         self.opened(self.at)
     }
 
-    /// `value` opened at every argument so far. Beneath `j` one-binder scopes the nearest binder is index 0, so the instantiation reads the arguments innermost first, off the list kept outermost first rather than off a copy of it, which would cost every argument at every entry read.
+    /// `value` opened at every argument so far.
     fn opened<T: Bound>(&self, value: &T) -> T {
-        let count = self.args.len();
-        value.instantiate_by(count, |delta| self.args[count - 1 - delta].clone())
+        opened_at(&self.args, value)
+    }
+}
+
+/// `value` opened at every one of `args`, a cursor's, kept outermost first. Beneath `j` one-binder scopes the nearest binder is index 0, so the instantiation reads the arguments innermost first, off the list as it is kept rather than off a copy of it, which would cost every argument at every entry read.
+fn opened_at<T: Bound>(args: &[Term], value: &T) -> T {
+    let count = args.len();
+    value.instantiate_by(count, |delta| args[count - 1 - delta].clone())
+}
+
+/// The entry at a [`Cursor`]'s position, read whole: every reader takes the parts it wants of the one answer, so none reads two and holds that the second is there.
+pub struct Entry<'c, 'a, B: Bound> {
+    pub mark: Plicity,
+    /// The hint of the entry's binder.
+    pub hint: Option<&'a str>,
+    /// The entry's type, opened at every argument so far.
+    pub domain: Term,
+    /// What follows the entry beneath its binder.
+    pub link: Link<'c, 'a, B>,
+}
+
+/// What follows an entry beneath its binder, as the entry's cursor holds it: opened where it is asked for, since opening it costs the remainder's whole size.
+pub struct Link<'c, 'a, B: Bound> {
+    link: &'a Scope<One, Telescope<B>>,
+    args: &'c [Term],
+}
+
+impl<B: Bound> Link<'_, '_, B> {
+    /// The link opened at every argument its cursor was given so far: what a reader takes where a later domain's shape depends on an earlier argument.
+    pub fn opened(&self) -> Scope<One, Telescope<B>> {
+        opened_at(self.args, self.link)
     }
 }
 /// A walk that can step past its current binder at a fresh variable: a [`Cursor`], or two cursors in [`Lockstep`]. What a checker's "mint the binder, assume it, step past it" encapsulates, so one helper serves both shapes.
@@ -689,7 +721,12 @@ impl<'a, B: Bound> Lockstep<'a, B> {
     /// Both entry types at this position, each opened at every shared argument so far, or both payloads once both telescopes are passed, or `Mismatch` when one ends first.
     pub fn step(&self) -> Step<'a, B> {
         match (self.left.entry(), self.right.entry()) {
-            (Some((hint, left)), Some((_, right))) => Step::Entries { hint, left, right },
+            (
+                Some(Entry {
+                    hint, domain: left, ..
+                }),
+                Some(Entry { domain: right, .. }),
+            ) => Step::Entries { hint, left, right },
             (None, None) => Step::Bodies(
                 self.left.body().expect("a cursor past every entry"),
                 self.right.body().expect("a cursor past every entry"),

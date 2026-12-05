@@ -1,6 +1,6 @@
 use {
     super::{
-        Atom, Bound, Free, Many, Polarity, Quality, Scope, Telescope, Term, UniverseContext,
+        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Telescope, Term, UniverseContext,
         UniverseError, Universes, Variance, instantiate_qualities, instantiate_universes,
     },
     crate::Sharing,
@@ -625,7 +625,10 @@ impl<'d> InductInstance<'d> {
 fn opened<B: Bound>(telescope: &Telescope<B>, from: u64) -> (Vec<(Plicity, Free, Term, bool)>, B) {
     let mut entries = Vec::new();
     let mut cursor = telescope.cursor();
-    while let (Some((hint, domain)), Some(mark)) = (cursor.entry(), cursor.mark()) {
+    while let Some(Entry {
+        mark, hint, domain, ..
+    }) = cursor.entry()
+    {
         let index = from + entries.len() as u64;
         let binder = match cursor.written() {
             Some(written) => Free::local_written(index, hint, written),

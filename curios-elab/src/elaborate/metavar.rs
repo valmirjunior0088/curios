@@ -8,8 +8,8 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        CalleeId, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine, Method, Subterm,
-        Term, Transient,
+        CalleeId, Entry, Free, Global, Mention, Metavar, MetavarOrigin, MetavarSpine, Method,
+        Subterm, Term, Transient,
     },
 };
 
@@ -193,9 +193,12 @@ pub fn insert_implicits_on_check(
     let output = context.with_frame(|context| -> Result<Term, Error> {
         let mut cursor = ift.telescope.cursor();
         let mut positions = SlotPositions::default();
-        while let Some((hint, domain)) = cursor.entry() {
-            match cursor.mark() {
-                Some(Plicity::Implicit) => {
+        while let Some(Entry {
+            mark, hint, domain, ..
+        }) = cursor.entry()
+        {
+            match mark {
+                Plicity::Implicit => {
                     let position = positions.next(Plicity::Implicit);
                     let arg = insert_implicit_argument(
                         context,
@@ -208,7 +211,7 @@ pub fn insert_implicits_on_check(
                     cursor.advance(arg.clone());
                     head_args.push((Plicity::Implicit, arg));
                 }
-                Some(Plicity::Witness) => {
+                Plicity::Witness => {
                     let position = positions.next(Plicity::Witness);
                     let arg = insert_witness_argument(
                         context,
@@ -222,14 +225,13 @@ pub fn insert_implicits_on_check(
                     cursor.advance(arg.clone());
                     head_args.push((Plicity::Witness, arg));
                 }
-                Some(Plicity::Explicit) => {
+                Plicity::Explicit => {
                     positions.next(Plicity::Explicit);
                     let label = context.advance_assumed(&mut cursor, &domain);
                     let var = Term::free_var(&label);
                     binders.push((label, domain));
                     head_args.push((Plicity::Explicit, var));
                 }
-                None => unreachable!("plicities parallel the telescope"),
             }
         }
         Ok(cursor.body().expect("a cursor past every entry"))

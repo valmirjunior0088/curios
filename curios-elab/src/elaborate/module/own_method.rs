@@ -4,7 +4,7 @@
 
 use {
     crate::{Context, declared},
-    curios_core::{Advance, Func, Global, Struct, Subterm, Term, Universes},
+    curios_core::{Advance, Entry, Func, Global, Struct, Subterm, Term, Universes},
 };
 
 /// `body`, the zonked body of the witness `name`, with every read of one of its own methods that does not itself mention `name` replaced by that method's term.
@@ -24,8 +24,12 @@ pub fn own_methods_read(context: &mut Context, name: Global, body: &Term) -> Ter
     let literal = match &**body {
         Subterm::Func(Func { telescope, .. }) => {
             let mut cursor = telescope.cursor();
-            while let Some((_, annotation)) = cursor.entry() {
-                let mark = cursor.mark().expect("a mark stands at an entry");
+            while let Some(Entry {
+                mark,
+                domain: annotation,
+                ..
+            }) = cursor.entry()
+            {
                 let binder = cursor.advance_fresh(|hint| context.fresh(hint));
                 binders.push((mark, binder, annotation));
             }

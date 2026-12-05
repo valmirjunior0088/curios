@@ -9,7 +9,7 @@ use {
     },
     curios_common::{Plicity, Symbol},
     curios_core::{
-        Advance, Apply, ArgumentSite, CalleeId, Cursor, Free, FuncType, Level, MetavarId, Method,
+        Advance, Apply, ArgumentSite, CalleeId, Entry, Free, FuncType, Level, MetavarId, Method,
         One, Probe, Scope, Sort, Subterm, Telescope, Term, Transient, WitnessOrigin, WitnessRole,
     },
     std::collections::BTreeSet,
@@ -31,8 +31,7 @@ pub fn elaborate_func_type_sized(
     let mut levels = Vec::new();
     let (output, output_sort) = context.with_frame(|context| {
         let mut cursor = ft.telescope.cursor();
-        while let Some((_, ty)) = cursor.entry() {
-            let mark = cursor.mark().expect("a mark stands at an entry");
+        while let Some(Entry { mark, domain: ty, .. }) = cursor.entry() {
             let (domain, domain_sort) = check_is_sort(context, &ty)?;
             levels.push(domain_sort.level);
             // A definition sugar's parameter is one written binder in its type and in its lambda, so a proof written under it here credits it as one written in the body does.
@@ -480,11 +479,17 @@ pub fn elaborate_apply(
     let original = ft.telescope.clone();
     let mut elaborated: Vec<Term> = Vec::with_capacity(marks.len());
     let mut cursor = original.cursor();
-    for (index, plicity) in marks.iter().enumerate() {
-        let (hint, ty) = cursor.entry().expect("a mark stands at an entry");
-        let position = positions.next(*plicity);
+    let mut index = 0;
+    while let Some(Entry {
+        mark: plicity,
+        hint,
+        domain: ty,
+        link,
+    }) = cursor.entry()
+    {
+        let position = positions.next(plicity);
         // A hidden argument written `_` holds its slot's place and says nothing, so the slot is filled as one left out is.
-        let fill = fills[index].unless_placeholder(*plicity, |member| {
+        let fill = fills[index].unless_placeholder(plicity, |member| {
             is_placeholder(context, &arguments[member].term)
         });
         let arg = match fill {
@@ -492,7 +497,7 @@ pub fn elaborate_apply(
                 let written = arguments[member].term.clone();
                 let blocked =
                     !context.parking_suppressed() && matches!(&*written, Subterm::Func(_)) && {
-                        let result_metavars = result_metavars_from(context, &opened_link(&cursor));
+                        let result_metavars = result_metavars_from(context, &link.opened());
                         blocked_on_metavar(
                             context,
                             &written,
@@ -508,7 +513,7 @@ pub fn elaborate_apply(
                         Plicity::Witness => None,
                         _ => hint.map(Symbol::new),
                     },
-                    plicity: *plicity,
+                    plicity,
                     position,
                 };
                 let expectation = Expectation::of(ty.clone(), site);
@@ -518,9 +523,9 @@ pub fn elaborate_apply(
                     check_as(context, &written, expectation).map_err(
                         |error| match function_typed(
                             &func_label,
-                            *plicity,
+                            plicity,
                             position,
-                            &opened_link(&cursor),
+                            &link.opened(),
                             &marks[index + 1..],
                         ) {
                             Some(hint) => error.pointing_at_function(hint),
@@ -530,7 +535,7 @@ pub fn elaborate_apply(
                 }
             }
             Fill::Witness => {
-                let served = served_slot(&ty, &opened_link(&cursor), &marks[index + 1..])
+                let served = served_slot(&ty, &link.opened(), &marks[index + 1..])
                     .and_then(|offset| fills[index + 1 + offset].member())
                     .map(|member| &arguments[member].term);
                 insert_witness_argument(
@@ -549,6 +554,7 @@ pub fn elaborate_apply(
         };
         cursor.advance(arg.clone());
         elaborated.push(arg);
+        index += 1;
     }
     let output = cursor.body().expect("a cursor past every entry");
 
@@ -574,14 +580,6 @@ pub fn elaborate_apply(
 /// Whether a written hidden member is the placeholder `_`: a silent hole nothing has birthed, which is what lowering writes for it. A birthed one is a term the compiler supplies — the monad a bind is built at, a parked argument's stand-in — and is an argument like any other; a written `?` is a goal.
 pub fn is_placeholder(context: &Context, term: &Term) -> bool {
     matches!(&**term, Subterm::Metavar(metavar) if metavar.is_hole() && context.metavar_entry(metavar.id).is_none())
-}
-
-/// The link at the cursor's entry, opened at every argument before it: what [`function_typed`] and `result_metavars_from` read, since a later domain's shape can depend on an earlier argument. It costs the remainder's size, so only the paths that read it — a failed check, a literal that might park — ask for it.
-fn opened_link(cursor: &Cursor<'_, Term>) -> Scope<One, Telescope<Term>> {
-    match cursor.rest() {
-        Telescope::Cons(_, _, link, ..) => link,
-        Telescope::Done(_) => unreachable!("an entry stands at the cursor"),
-    }
 }
 
 /// For a plain argument just checked, the next explicit parameter of function type, if any: the slot a lambda handed in here was likely meant for.

@@ -26,8 +26,9 @@ use {
     super::{ByValue, Certifier, Counted, Error, infer_type, unfold_rec},
     curios_common::recurse,
     curios_core::{
-        Advance, Bound, Field, Free, FuncType, Instance, Intrinsic, Level, Match, Produced, Proj,
-        Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType, instantiate_universes,
+        Advance, Bound, Entry, Field, Free, FuncType, Instance, Intrinsic, Level, Match, Produced,
+        Proj, Quality, Reducer, StructType, Subterm, Telescope, Term, TupleType,
+        instantiate_universes,
     },
 };
 
@@ -375,7 +376,7 @@ fn sort_of_binders<C: Opens, B: Bound>(
     let mut proofs = Vec::new();
     let mut cursor = telescope.cursor();
 
-    while let Some((_, domain)) = cursor.entry() {
+    while let Some(Entry { domain, .. }) = cursor.entry() {
         match establish(certifier, &domain)? {
             Sort::Type(level) => levels.push(level),
             Sort::Prop(level) => proofs.push(level),

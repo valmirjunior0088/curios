@@ -41,7 +41,7 @@ use {
     curios_analysis::{By, ClassAsked, ClassFound, Classes, foreign_congruence},
     curios_common::{Keyed, Plicity, recurse},
     curios_core::{
-        Advance, Apply, ArgumentSite, Atom, Bound, CalleeId, Carrier, Cases, Cost, Cursor,
+        Advance, Apply, ArgumentSite, Atom, Bound, CalleeId, Carrier, Cases, Cost, Cursor, Entry,
         Exhaustion, Extent, Families, Free, Func, FuncType, Global, InductInstance, InductType,
         Instance, Intrinsic, Level, Lockstep, Match, Mentions, Metavar, MetavarId, MetavarOrigin,
         Paired, Probe, Proj, Quality, Rec, ReduceError, Scope, Sort, Step, Struct, StructType,
@@ -1377,9 +1377,12 @@ impl Convert {
     ) {
         let mut cursor = telescope.as_ref().map(Telescope::cursor);
         for (a, b) in this.into_iter().zip(that) {
-            let entry = cursor.as_ref().and_then(Cursor::entry);
-            let by = match (entry, cursor.as_mut()) {
-                (Some((_, ty)), Some(cursor)) => {
+            let domain = cursor
+                .as_ref()
+                .and_then(Cursor::entry)
+                .map(|entry| entry.domain);
+            let by = match (domain, cursor.as_mut()) {
+                (Some(ty), Some(cursor)) => {
                     cursor.advance(a.clone());
                     By::Type(ty)
                 }
@@ -2317,7 +2320,8 @@ impl Convert {
         let mut domains = Vec::with_capacity(arity);
         let mut cursor = func_type.telescope.cursor();
         for plicity in plicities {
-            let (_, ty) = cursor.entry().expect("plicities parallel the telescope");
+            let Entry { domain: ty, .. } =
+                cursor.entry().expect("plicities parallel the telescope");
             let binder = cursor.advance_fresh(|hint| context.fresh(hint));
             domains.push((plicity, binder, ty));
         }
@@ -2669,8 +2673,7 @@ impl Convert {
             Subterm::FuncType(FuncType { telescope }) => {
                 let mut binders = Vec::with_capacity(telescope.len());
                 let mut cursor = telescope.cursor();
-                while let Some((_, domain)) = cursor.entry() {
-                    let mark = cursor.mark().expect("a mark stands at an entry");
+                while let Some(Entry { mark, domain, .. }) = cursor.entry() {
                     let binder = cursor.advance_fresh(|hint| context.fresh(hint));
                     binders.push((mark, binder, domain));
                 }
@@ -2702,8 +2705,12 @@ impl Convert {
         };
         let mut binders = Vec::with_capacity(telescope.len());
         let mut cursor = telescope.cursor();
-        while let Some((_, annotation)) = cursor.entry() {
-            let mark = cursor.mark().expect("a mark stands at an entry");
+        while let Some(Entry {
+            mark,
+            domain: annotation,
+            ..
+        }) = cursor.entry()
+        {
             let binder = cursor.advance_fresh(|hint| context.fresh(hint));
             binders.push((mark, binder, annotation));
         }

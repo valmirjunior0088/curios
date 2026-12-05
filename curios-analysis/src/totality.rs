@@ -56,7 +56,7 @@ use {
     },
     curios_num::Natural,
     std::{
-        collections::{BTreeSet, HashMap, hash_map::Entry},
+        collections::{BTreeSet, HashMap, hash_map},
         slice,
     },
 };
@@ -537,7 +537,7 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let mut cursor = telescope.cursor();
         let mut binders = Vec::new();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
             self.walk_term(&entry)?;
             binders.push(cursor.advance_fresh(|hint| self.driver.fresh(hint)));
         }
@@ -928,7 +928,12 @@ impl<D: Driver> Walk<'_, D> {
     ) -> Result<(), D::Error> {
         let mut remaining = arguments.iter();
         let mut cursor = telescope.cursor();
-        while let Some((hint, entry)) = cursor.entry() {
+        while let Some(curios_core::Entry {
+            hint,
+            domain: entry,
+            ..
+        }) = cursor.entry()
+        {
             self.walk_term(&entry)?;
             let argument = match remaining.next() {
                 Some(argument) => argument.clone(),
@@ -950,7 +955,7 @@ impl<D: Driver> Walk<'_, D> {
     /// A loop rather than a recursion, because a telescope is a list and this iterates it. Each binder is minted only after the entry before it has been walked, which is where the recursive walk minted it.
     fn walk_terms(&mut self, telescope: Telescope<Term>) -> Result<(), D::Error> {
         let mut cursor = telescope.cursor();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
             self.walk_term(&entry)?;
             cursor.advance_fresh(|hint| self.driver.fresh(hint));
         }
@@ -961,7 +966,7 @@ impl<D: Driver> Walk<'_, D> {
     /// [`Walk::walk_terms`] for a `TupleType`, which has no terminal to walk — a tuple type's payload is its fields.
     fn walk_units(&mut self, telescope: Telescope<()>) -> Result<(), D::Error> {
         let mut cursor = telescope.cursor();
-        while let Some((_, entry)) = cursor.entry() {
+        while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
             self.walk_term(&entry)?;
             cursor.advance_fresh(|hint| self.driver.fresh(hint));
         }
@@ -1340,7 +1345,9 @@ impl<D: Driver> Walk<'_, D> {
                     walked = self.walk_term(&tail.open(&refs));
                 }
                 for value in &remembered {
-                    if let Entry::Occupied(mut standing) = self.walked.entry(value.clone()) {
+                    if let hash_map::Entry::Occupied(mut standing) =
+                        self.walked.entry(value.clone())
+                    {
                         *standing.get_mut() -= 1;
                         if *standing.get() == 0 {
                             standing.remove();
@@ -1443,7 +1450,7 @@ pub fn yields_a_sort_where<D: Driver>(
         Subterm::Sort(_) => Ok(true),
         Subterm::TupleType(tuple) => {
             let mut cursor = tuple.telescope.cursor();
-            while let Some((_, entry)) = cursor.entry() {
+            while let Some(curios_core::Entry { domain: entry, .. }) = cursor.entry() {
                 if yields_a_sort_where(driver, &entry, undetermined)? {
                     return Ok(true);
                 }

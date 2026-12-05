@@ -408,11 +408,12 @@ fn a_telescope_keeps_each_members_mark() {
     );
 
     let mut cursor = marked.cursor();
-    assert_eq!(cursor.mark(), Some(Plicity::Implicit));
+    let mark = |cursor: &Cursor<'_, Term>| cursor.entry().map(|entry| entry.mark);
+    assert_eq!(mark(&cursor), Some(Plicity::Implicit));
     cursor.advance(Term::type_ground());
-    assert_eq!(cursor.mark(), Some(Plicity::Witness));
+    assert_eq!(mark(&cursor), Some(Plicity::Witness));
     cursor.advance(Term::type_ground());
-    assert_eq!(cursor.mark(), None);
+    assert_eq!(mark(&cursor), None);
 }
 
 /// A function type's identity is its telescope's, marks included: the same domains under another mark are another type, and another hash.
