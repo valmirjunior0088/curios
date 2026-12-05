@@ -35,10 +35,9 @@ pub use subterm::*;
 
 use {
     super::{
-        Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, LevelHead, Many,
-        MaskedLevels, Mention, One, Quality, QualityMetaId, Scope, Telescope, UniverseMetaId,
-        Universes, Var, Variance, Visit, capture_placed, stamp_declaration_instance,
-        universe_metas,
+        Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, Many, MaskedLevels,
+        Mention, One, Quality, QualityMetaId, Scope, Telescope, UniverseMetaId, Universes, Var,
+        Variance, Visit, capture_placed, stamp_declaration_instance, universe_metas,
     },
     curios_abi::ForeignFunction,
     curios_algebra::Rank,
@@ -1925,80 +1924,11 @@ impl<'a> Applied<'a> {
     }
 }
 
-/// A bijection between the identities two lowerings minted for one declaration, grown as a comparison meets them.
-///
-/// Every `Type` a lowering writes is a fresh universe metavariable and every elided annotation a fresh hole, numbered in lowering order across the whole unit — so the same declaration lowered after different neighbours carries different ids at the same positions, and equality by id would call it changed. What two lowerings of one declaration share is the *shape* of that numbering: the first pair met binds the two ids, every later pair must agree, and an id shared on one side and split on the other is a difference.
-#[derive(Default)]
-pub struct MetaRenaming {
-    universes: BTreeMap<UniverseMetaId, UniverseMetaId>,
-    universes_back: BTreeMap<UniverseMetaId, UniverseMetaId>,
-    metavars: BTreeMap<MetavarId, MetavarId>,
-    metavars_back: BTreeMap<MetavarId, MetavarId>,
-    qualities: BTreeMap<QualityMetaId, QualityMetaId>,
-    qualities_back: BTreeMap<QualityMetaId, QualityMetaId>,
-}
-
-impl MetaRenaming {
-    /// Bind `this` to `that` in both directions, or confirm the binding already made: `false` when either is already bound to something else.
-    fn bind<K: Ord + Copy>(
-        forward: &mut BTreeMap<K, K>,
-        back: &mut BTreeMap<K, K>,
-        this: K,
-        that: K,
-    ) -> bool {
-        match (forward.get(&this), back.get(&that)) {
-            (None, None) => {
-                forward.insert(this, that);
-                back.insert(that, this);
-                true
-            }
-            (Some(bound), Some(bound_back)) => *bound == that && *bound_back == this,
-            _ => false,
-        }
-    }
-
-    fn universe(&mut self, this: UniverseMetaId, that: UniverseMetaId) -> bool {
-        Self::bind(&mut self.universes, &mut self.universes_back, this, that)
-    }
-
-    fn metavar(&mut self, this: MetavarId, that: MetavarId) -> bool {
-        Self::bind(&mut self.metavars, &mut self.metavars_back, this, that)
-    }
-
-    /// Whether two qualities are equal under the renaming: two written `Sort`s pair their metavariables and bind them, and any other pair is compared exactly.
-    fn qualities_equal(&mut self, this: Quality, that: Quality) -> bool {
-        match (this, that) {
-            (Quality::Meta(this), Quality::Meta(that)) => {
-                Self::bind(&mut self.qualities, &mut self.qualities_back, this, that)
-            }
-            _ => this == that,
-        }
-    }
-
-    /// Whether two levels are equal under the renaming. A one-atom level pairs its atom unambiguously and binds it; any other shape is compared exactly, since the order of a map keyed by id says nothing about which atom stands where — and a lowering mints one metavariable per written `Type`, so a lowered level is one atom.
-    fn levels_equal(&mut self, this: &Level, that: &Level) -> bool {
-        let these = this.atoms().collect::<Vec<_>>();
-        let those = that.atoms().collect::<Vec<_>>();
-
-        match (these.as_slice(), those.as_slice()) {
-            (
-                [(LevelHead::Meta(this_meta), this_offset)],
-                [(LevelHead::Meta(that_meta), that_offset)],
-            ) => {
-                this.constant_part() == that.constant_part()
-                    && this_offset == that_offset
-                    && self.universe(*this_meta, *that_meta)
-            }
-            _ => this == that,
-        }
-    }
-}
-
 impl Term {
-    /// Structural equality with a metavariable, and a universe metavariable, identified by position rather than by id, under `renaming` — and with every binder under the name it was written with.
+    /// Structural equality reading each binder's name too: whether two terms are one as a unit stores them.
     ///
-    /// [`PartialEq`]'s masking walk with two cases decided ahead of the mask, and one read beside it. Two `Type`s are equal when their levels are under the renaming, and two metavariables when their origins agree, their ids bind, and their spines are pairwise equal. The read is each node's binder names, which `PartialEq` leaves out since a name moves no judgment: it moves what is stored, a term elaborated from this one carrying its binders' names and so does a dependent handed its signature. Every other payload compares exactly, extents excepted as in `PartialEq`. No pointer or hash shortcut: one allocation on both sides still carries ids the renaming has to see.
-    pub fn equal_modulo_metas(&self, other: &Term, renaming: &mut MetaRenaming) -> bool {
+    /// [`PartialEq`]'s masking walk with one read beside it, each node's binder names, which `PartialEq` leaves out since a name moves no judgment: it moves what is stored, a term elaborated from this one carrying its binders' names and so does a dependent handed its signature. Every other payload compares exactly, extents excepted as in `PartialEq`. A pair is settled first as `PartialEq` settles its roots, one allocation being one spelling and two hashes apart two structures, and two metavariables by their ids, origins and spines.
+    pub fn equal_as_spelled(&self, other: &Term) -> bool {
         let mut visit = Visit::masking_labels(|_, _| None, Term::prop());
         let mut mask = |subterm: &Subterm| {
             let masked = subterm.traverse(&mut visit);
@@ -2013,6 +1943,12 @@ impl Term {
         let mut entered: HashSet<(*const Node, *const Node)> = HashSet::new();
 
         while let Some((this, that)) = work.pop() {
+            if Rc::ptr_eq(&this.inner, &that.inner) {
+                continue;
+            }
+            if this.get_or_init_hash() != that.get_or_init_hash() {
+                return false;
+            }
             if held_twice(&this)
                 && held_twice(&that)
                 && !entered.insert((Rc::as_ptr(&this.inner), Rc::as_ptr(&that.inner)))
@@ -2020,41 +1956,23 @@ impl Term {
                 continue;
             }
 
-            match (this.look(), that.look()) {
-                (
-                    Subterm::Sort(Sort {
-                        quality: this_quality,
-                        level: this_level,
-                    }),
-                    Subterm::Sort(Sort {
-                        quality: that_quality,
-                        level: that_level,
-                    }),
-                ) => {
-                    if !renaming.qualities_equal(*this_quality, *that_quality)
-                        || !renaming.levels_equal(this_level, that_level)
-                    {
-                        return false;
-                    }
-                    continue;
+            if let (Subterm::Metavar(this_meta), Subterm::Metavar(that_meta)) =
+                (this.look(), that.look())
+            {
+                if this_meta.id != that_meta.id
+                    || this_meta.origin != that_meta.origin
+                    || this_meta.spine.len() != that_meta.spine.len()
+                {
+                    return false;
                 }
-                (Subterm::Metavar(this_meta), Subterm::Metavar(that_meta)) => {
-                    if this_meta.origin != that_meta.origin
-                        || this_meta.spine.len() != that_meta.spine.len()
-                        || !renaming.metavar(this_meta.id, that_meta.id)
-                    {
-                        return false;
-                    }
-                    work.extend(
-                        this_meta
-                            .spine
-                            .iter()
-                            .cloned()
-                            .zip(that_meta.spine.iter().cloned()),
-                    );
-                    continue;
-                }
-                _ => {}
+                work.extend(
+                    this_meta
+                        .spine
+                        .iter()
+                        .cloned()
+                        .zip(that_meta.spine.iter().cloned()),
+                );
+                continue;
             }
 
             let (this_masked, this_children, this_labels) = mask(this.look());

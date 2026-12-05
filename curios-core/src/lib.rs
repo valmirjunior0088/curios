@@ -185,12 +185,12 @@ pub use term::{
     ArchivedWrittenStruct, ArchivedWrittenTuple, Argument, Arm, Ascribed, Bang, Carrier, Cases,
     Elements, Ending, Field, FieldLabel, Foreign, FormerEta, Func, FuncType, GeneralizedLevels,
     Guard, HeadTag, InductArm, InductType, Infix, Instance, Inward, Keyed, Keys, Let, LetBinding,
-    LevelDifferences, Match, Matrix, MentionCache, Mentions, MentionsIter, MetaRenaming, Metavar,
-    MetavarId, MetavarOrigin, MetavarSpine, Method, Names, NumLit, Numeral, Paired, Pattern, Proj,
-    Ranked, Rec, RecGroup, RecMemberScopes, Row, ScalarCache, Scalars, Slot, Sort, SpineEntries,
-    Struct, StructEntry, StructType, Subterm, Term, Transient, Tuple, TupleType, Variant,
-    WantedPremise, WitnessOrigin, WitnessRole, WrittenAt, WrittenField, WrittenPlace, WrittenProj,
-    WrittenStruct, WrittenTuple, former_eta, goal_at, keys_paired, looks, paired,
+    LevelDifferences, Match, Matrix, MentionCache, Mentions, MentionsIter, Metavar, MetavarId,
+    MetavarOrigin, MetavarSpine, Method, Names, NumLit, Numeral, Paired, Pattern, Proj, Ranked,
+    Rec, RecGroup, RecMemberScopes, Row, ScalarCache, Scalars, Slot, Sort, SpineEntries, Struct,
+    StructEntry, StructType, Subterm, Term, Transient, Tuple, TupleType, Variant, WantedPremise,
+    WitnessOrigin, WitnessRole, WrittenAt, WrittenField, WrittenPlace, WrittenProj, WrittenStruct,
+    WrittenTuple, former_eta, goal_at, keys_paired, looks, paired,
 };
 
 mod walk;

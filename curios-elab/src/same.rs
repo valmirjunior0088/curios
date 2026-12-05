@@ -2,7 +2,7 @@
 //!
 //! A declaration kept over a baseline asked parts of the declarations around it, and stands where each is as it was. Of a declaration that was itself kept, every part is. Of one elaborated again, a part is where it came out equal — which is what lets an edit stop at the declarations that read what it changed: a body respelled to the same signature moves no declaration that read the signature alone, and a proof proved another way moves none that asked what it unfolds to, which is nothing whatever its body ([`curios_core::Definition::proof`]).
 //!
-//! **Equal as stored, so by spelling.** A binder's name moves no judgment, and a term's equality reads none; it is in what a unit stores all the same, the declaration's own and a dependent's that was handed its signature. So a part is compared under its binders' names ([`Term::equal_modulo_metas`], over terms that hold no metavariable), and a parameter renamed is a signature changed. A position is in no comparison: a declaration moved, or respaced, has moved no part.
+//! **Equal as stored, so by spelling.** A binder's name moves no judgment, and a term's equality reads none; it is in what a unit stores all the same, the declaration's own and a dependent's that was handed its signature. So a part is compared under its binders' names ([`Term::equal_as_spelled`]), and a parameter renamed is a signature changed. A position is in no comparison: a declaration moved, or respaced, has moved no part.
 //!
 //! **A group is compared whole.** Its members share one knot, each one's type and body scoped over all of them, so a member of a group that moved anywhere has moved.
 
@@ -14,8 +14,8 @@ use {
     curios_common::{Qualifier, digest},
     curios_core::{
         Bound, ConceptDecl, Definition, DefinitionKind, Definitions, Global, InductDecl, Item,
-        Made, MadeKind, MetaRenaming, Nominal, Place, Places, RecItem, Sharing, StructDecl,
-        Telescope, Term, UniverseContext,
+        Made, MadeKind, Nominal, Place, Places, RecItem, Sharing, StructDecl, Telescope, Term,
+        UniverseContext,
     },
 };
 
@@ -425,7 +425,7 @@ fn sealed(archived: Result<curios_archive::Serialized, String>) -> Result<String
 
 /// Whether two finished terms are one as a unit stores them: equal, each binder under the name it was written with.
 fn spelled_alike(this: &Term, that: &Term) -> bool {
-    this.equal_modulo_metas(that, &mut MetaRenaming::default())
+    this.equal_as_spelled(that)
 }
 
 /// Whether two groups are one as a unit stores them: one declared context, and each member's type and body spelled alike.
