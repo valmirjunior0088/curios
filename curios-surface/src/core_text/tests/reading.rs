@@ -9,10 +9,11 @@ use {
     curios_common::{Qualifier, Source},
     curios_core::{
         Arm, Atom, CalleeId, Cases, Definition, DefinitionKind, Definitions, Elements, Field, Free,
-        Global, Guard, HeadKey, Intrinsic, Item, Level, Match, Matrix, MetavarId, MetavarOrigin,
-        Nat, Nominal, Nominals, NumLit, Numeral, Pattern, Proj, Quality, QualityParam, RecItem,
-        Row, Slot, Sort, StructDecl, Subterm, Telescope, Term, UniverseContext, UniverseParam,
-        Universes, Var, WitnessId, WitnessKey, WitnessOrigin, WrittenAt,
+        Global, Guard, HeadKey, Intrinsic, Item, Level, Many, Match, Matrix, MetavarId,
+        MetavarOrigin, Nat, Nominal, Nominals, NumLit, Numeral, Pattern, Proj, Quality,
+        QualityParam, RecItem, Row, Scope, Slot, Sort, StructDecl, Subterm, Telescope, Term,
+        UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        WrittenAt,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Natural},
@@ -57,6 +58,13 @@ fn every_node_written_reads_back_as_itself() {
     let three = Term::intrinsic(Intrinsic::Nat(Nat::new(3usize)));
     let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
     let over = |binder: Free, term: Term| Term::func([(binder, nat_type())], term);
+    let under = |binders: &[Free], term: Term| {
+        Scope::close(
+            Many(binders.len()),
+            &binders.iter().collect::<Vec<_>>(),
+            term,
+        )
+    };
     let at = Universes {
         levels: vec![Level::param(UniverseParam(0))],
         qualities: vec![Quality::Type],
@@ -120,24 +128,27 @@ fn every_node_written_reads_back_as_itself() {
             arms: vec![
                 Arm {
                     alternatives: vec![
-                        Row {
-                            pattern: unsigned(3),
-                            guards: Vec::new(),
-                            body: Term::func(Vec::<(Free, Term)>::new(), one()),
-                        },
-                        Row {
-                            pattern: unsigned(0),
-                            guards: Vec::new(),
-                            body: Term::func(Vec::<(Free, Term)>::new(), one()),
-                        },
+                        Row::new(
+                            unsigned(3),
+                            Vec::new(),
+                            under(&[], one()),
+                            WrittenAt::default(),
+                        ),
+                        Row::new(
+                            unsigned(0),
+                            Vec::new(),
+                            under(&[], one()),
+                            WrittenAt::default(),
+                        ),
                     ],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Binder,
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("m")), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::Binder,
+                        Vec::new(),
+                        under(&[Free::local(1, Some("m"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
             ],
         }),
@@ -145,85 +156,93 @@ fn every_node_written_reads_back_as_itself() {
             head: one(),
             arms: vec![
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: unsigned(0),
-                        guards: Vec::new(),
-                        body: Term::func(Vec::<(Free, Term)>::new(), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        unsigned(0),
+                        Vec::new(),
+                        under(&[], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Binder,
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("m")), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::Binder,
+                        Vec::new(),
+                        under(&[Free::local(1, Some("m"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
             ],
         }),
-        // A row with guards, each the function over the binders written before it: a condition over the pattern's, and a bind whose pattern binds nothing more, the body over them all.
+        // A row with guards, each under the binders written before it: a condition over the pattern's, and a bind whose pattern binds nothing more, the body over them all.
         Term::matrix(Matrix {
             head: one(),
             arms: vec![
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Binder,
-                        guards: vec![
-                            Guard::Holds(over(Free::local(1, Some("m")), one())),
+                    alternatives: vec![Row::new(
+                        Pattern::Binder,
+                        vec![
+                            Guard::Holds(under(&[Free::local(1, Some("m"))], one())),
                             Guard::Binds {
                                 pattern: unsigned(0),
-                                value: over(Free::local(1, Some("m")), one()),
+                                value: under(&[Free::local(1, Some("m"))], one()),
                             },
                         ],
-                        body: over(Free::local(1, Some("m")), one()),
-                    }],
+                        under(&[Free::local(1, Some("m"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Binder,
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("m")), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::Binder,
+                        Vec::new(),
+                        under(&[Free::local(1, Some("m"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
             ],
         }),
-        // A wildcard binds nothing, so its row's function binds nothing for it; a binder with no name is a place all the same, and a successor's predecessor is one whatever its word.
+        // A wildcard binds nothing, so its row's scope binds nothing for it; a binder with no name is a place all the same, and a successor's predecessor is one whatever its word.
         Term::matrix(Matrix {
             head: one(),
             arms: vec![
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Succ {
+                    alternatives: vec![Row::new(
+                        Pattern::Succ {
                             predecessor: Slot::Binder,
                             step: Natural::from(2u32),
                         },
-                        guards: Vec::new(),
-                        body: over(Free::local(1, None), one()),
-                    }],
+                        Vec::new(),
+                        under(&[Free::local(1, None)], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Binder,
-                        guards: Vec::new(),
-                        body: over(Free::local(1, None), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::Binder,
+                        Vec::new(),
+                        under(&[Free::local(1, None)], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::List(Elements::Open {
+                    alternatives: vec![Row::new(
+                        Pattern::List(Elements::Open {
                             first: Box::new(Pattern::WILDCARD),
                             then: Vec::new(),
                             rest: Slot::Binder,
                         }),
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("rest")), one()),
-                    }],
+                        Vec::new(),
+                        under(&[Free::local(1, Some("rest"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::WILDCARD,
-                        guards: Vec::new(),
-                        body: Term::func(Vec::<(Free, Term)>::new(), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::WILDCARD,
+                        Vec::new(),
+                        under(&[], one()),
+                        WrittenAt::default(),
+                    )],
                 },
             ],
         }),
@@ -232,15 +251,16 @@ fn every_node_written_reads_back_as_itself() {
             head: one(),
             arms: vec![
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::List(Elements::Closed(Vec::new())),
-                        guards: Vec::new(),
-                        body: Term::func(Vec::<(Free, Term)>::new(), one()),
-                    }],
+                    alternatives: vec![Row::new(
+                        Pattern::List(Elements::Closed(Vec::new())),
+                        Vec::new(),
+                        under(&[], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::List(Elements::Closed(vec![
+                    alternatives: vec![Row::new(
+                        Pattern::List(Elements::Closed(vec![
                             Pattern::Binder,
                             Pattern::Variant {
                                 tag: Atom::from("none"),
@@ -248,37 +268,37 @@ fn every_node_written_reads_back_as_itself() {
                                 args: Vec::new(),
                             },
                         ])),
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("first")), one()),
-                    }],
+                        Vec::new(),
+                        under(&[Free::local(1, Some("first"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::List(Elements::Open {
+                    alternatives: vec![Row::new(
+                        Pattern::List(Elements::Open {
                             first: Box::new(Pattern::WILDCARD),
                             then: vec![Pattern::Binder],
                             rest: Slot::Binder,
                         }),
-                        guards: Vec::new(),
-                        body: Term::func(
-                            [
-                                (Free::local(1, Some("second")), nat_type()),
-                                (Free::local(2, Some("rest")), nat_type()),
-                            ],
+                        Vec::new(),
+                        under(
+                            &[Free::local(1, Some("second")), Free::local(2, Some("rest"))],
                             one(),
                         ),
-                    }],
+                        WrittenAt::default(),
+                    )],
                 },
                 Arm {
-                    alternatives: vec![Row {
-                        pattern: Pattern::Bytes(Elements::Open {
+                    alternatives: vec![Row::new(
+                        Pattern::Bytes(Elements::Open {
                             first: Box::new(Pattern::Binder),
                             then: vec![Pattern::WILDCARD],
                             rest: Slot::Wildcard,
                         }),
-                        guards: Vec::new(),
-                        body: over(Free::local(1, Some("byte")), one()),
-                    }],
+                        Vec::new(),
+                        under(&[Free::local(1, Some("byte"))], one()),
+                        WrittenAt::default(),
+                    )],
                 },
             ],
         }),

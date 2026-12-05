@@ -1,9 +1,11 @@
 //! A match as it is written: the form lowering hands elaboration before a pattern is compiled.
 //!
-//! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is an ordinary function over them, as a [`Bang`](crate::Bang)'s continuation is, and each guard a function over the binders written before it, so no walk of Core learns a binder from a pattern. A [`Pattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
+//! Nothing here judges, reduces or binds. A [`Matrix`] is plain data over terms — its scrutinee, its rows' guards and their bodies — and a row's binders are its body's own: the body is a scope over them, as an `induct` case's arm is over its payloads, and each guard a scope over the binders written before it, so no walk of Core learns a binder from a pattern. A binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's. A [`Pattern`] says where each of those binders stands, counted in the order the pattern writes them, and a bind guard's pattern after them.
 
 use {
-    crate::{Atom, FieldLabel, Mention, NumLit, Term, WrittenAt},
+    crate::{
+        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Subterm, Term, Var, Visit, WrittenAt,
+    },
     curios_common::Plicity,
     curios_num::Natural,
     std::{hash, iter},
@@ -18,13 +20,13 @@ pub struct Matrix {
 }
 
 impl Matrix {
-    /// The direct child terms: the scrutinee, and each row's guards and body.
+    /// The direct child terms, each scope's body closed over its binders: the scrutinee, and each row's guards and body. For the walks that read a body as it stands under its binders; one that counts them goes through `Bound`'s `traverse` or `reach` instead.
     pub fn subterms(&self) -> impl Iterator<Item = &Term> {
         iter::once(&self.head).chain(self.rows().flat_map(|row| {
             row.guards
                 .iter()
-                .map(Guard::term)
-                .chain(iter::once(&row.body))
+                .map(|guard| guard.scope().body())
+                .chain(iter::once(row.body.body()))
         }))
     }
 
@@ -33,10 +35,13 @@ impl Matrix {
         self.arms.iter().flat_map(|arm| &arm.alternatives)
     }
 
-    /// This matrix with every child term mapped, its patterns as they stand.
-    pub fn map_subterms(&self, f: &mut impl FnMut(&Term) -> Term) -> Matrix {
+    /// This matrix rebuilt by `visit`, each row's guards and body under their binders, its patterns as they stand.
+    pub(crate) fn traverse<F>(&self, visit: &mut Visit<F>) -> Matrix
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         Matrix {
-            head: f(&self.head),
+            head: visit.visit_subterm(&self.head),
             arms: self
                 .arms
                 .iter()
@@ -44,19 +49,18 @@ impl Matrix {
                     alternatives: arm
                         .alternatives
                         .iter()
-                        .map(|row| Row {
-                            pattern: row.pattern.clone(),
-                            guards: row
-                                .guards
-                                .iter()
-                                .map(|guard| guard.map_term(&mut *f))
-                                .collect(),
-                            body: f(&row.body),
-                        })
+                        .map(|row| row.traverse(visit))
                         .collect(),
                 })
                 .collect(),
         }
+    }
+
+    /// How far the matrix reaches past the binders above it: its scrutinee's reach, and each row's past its own binders.
+    pub(crate) fn reach(&self) -> usize {
+        self.rows()
+            .map(Row::reach)
+            .fold(self.head.reach(), usize::max)
     }
 }
 
@@ -67,36 +71,116 @@ pub struct Arm {
     pub alternatives: Vec<Row>,
 }
 
-/// One alternative of an [`Arm`]: its pattern, the arm's guards, and the arm's body as a function over the binders the pattern writes and then those its bind guards write, in the order they are written, placed where the pattern is written.
+/// One alternative of an [`Arm`]: its pattern, the arm's guards, and the arm's body under the binders the pattern writes and then those its bind guards write, in the order they are written, and where the pattern is written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Row {
-    pub pattern: Pattern,
-    /// The guards the arm writes after its patterns, in the order they are written: the row is taken where its pattern matches and each passes.
-    pub guards: Vec<Guard>,
-    pub body: Term,
+    pattern: Pattern,
+    guards: Vec<Guard>,
+    body: Scope<Many>,
+    at: WrittenAt,
 }
 
 impl Row {
+    /// The one construction door: each guard under the binders written before it and the body under all of them, asserted here rather than at every reader.
+    pub fn new(pattern: Pattern, guards: Vec<Guard>, body: Scope<Many>, at: WrittenAt) -> Self {
+        let mut written = pattern.binders();
+        for guard in &guards {
+            assert_eq!(
+                guard.scope().arity(),
+                written,
+                "a guard is under the binders written before it"
+            );
+            written += guard.binders();
+        }
+        assert_eq!(
+            body.arity(),
+            written,
+            "a row's body is under every binder it writes"
+        );
+
+        Self {
+            pattern,
+            guards,
+            body,
+            at,
+        }
+    }
+
+    pub fn pattern(&self) -> &Pattern {
+        &self.pattern
+    }
+
+    /// The guards the arm writes after its patterns, in the order they are written: the row is taken where its pattern matches and each passes.
+    pub fn guards(&self) -> &[Guard] {
+        &self.guards
+    }
+
+    /// The body, under every binder the row writes.
+    pub fn body(&self) -> &Scope<Many> {
+        &self.body
+    }
+
+    /// Where the pattern is written, which is where a row no value reaches is reported.
+    pub fn at(&self) -> WrittenAt {
+        self.at
+    }
+
     /// How many binders the row writes: its pattern's, then each bind guard's.
     pub fn binders(&self) -> usize {
-        self.pattern.binders() + self.guards.iter().map(Guard::binders).sum::<usize>()
+        self.body.arity()
+    }
+
+    /// This row with its body mapped under its binders, its pattern and guards as they stand.
+    pub fn map_body(&self, f: impl FnOnce(&Term) -> Term) -> Row {
+        Row {
+            body: self.body.map_body(f),
+            ..self.clone()
+        }
+    }
+
+    /// This row with each guard's scope and its body rebuilt by `visit`, entering each one's binders.
+    fn traverse<F>(&self, visit: &mut Visit<F>) -> Row
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
+        Row {
+            pattern: self.pattern.clone(),
+            guards: self
+                .guards
+                .iter()
+                .map(|guard| guard.traverse(visit))
+                .collect(),
+            body: visit.visit_scope(&self.body),
+            at: self.at,
+        }
+    }
+
+    /// The reach of the row past its own binders.
+    fn reach(&self) -> usize {
+        self.guards
+            .iter()
+            .map(|guard| guard.scope().reach())
+            .fold(self.body.reach(), usize::max)
     }
 }
 
-/// A guard an arm writes after its patterns, each a function over the binders written before it: the row's pattern's, then those of the bind guards before it.
+/// A guard an arm writes after its patterns, each under the binders written before it: the row's pattern's, then those of the bind guards before it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub enum Guard {
     /// A `Bool`, which passes where it is `true`.
-    Holds(Term),
+    Holds(Scope<Many>),
     /// A value matched against a pattern, which passes where it matches; the pattern's binders follow the ones written before it.
-    Binds { pattern: Pattern, value: Term },
+    Binds {
+        pattern: Pattern,
+        value: Scope<Many>,
+    },
 }
 
 impl Guard {
-    /// The term the guard tests: its condition, or the value its pattern matches.
-    pub fn term(&self) -> &Term {
+    /// What the guard tests, under the binders written before it: its condition, or the value its pattern matches.
+    pub fn scope(&self) -> &Scope<Many> {
         match self {
             Guard::Holds(condition) => condition,
             Guard::Binds { value, .. } => value,
@@ -111,13 +195,15 @@ impl Guard {
         }
     }
 
-    /// This guard with its term mapped, its pattern as it stands.
-    pub fn map_term(&self, f: &mut impl FnMut(&Term) -> Term) -> Guard {
+    fn traverse<F>(&self, visit: &mut Visit<F>) -> Guard
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         match self {
-            Guard::Holds(condition) => Guard::Holds(f(condition)),
+            Guard::Holds(condition) => Guard::Holds(visit.visit_scope(condition)),
             Guard::Binds { pattern, value } => Guard::Binds {
                 pattern: pattern.clone(),
-                value: f(value),
+                value: visit.visit_scope(value),
             },
         }
     }

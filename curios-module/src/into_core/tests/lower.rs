@@ -61,13 +61,13 @@ fn a_named_final_arm_lowers_as_a_row_binding_its_name() {
         panic!("expected a matrix at the top, got {term:?}");
     };
     let last = matrix.rows().last().expect("the match has rows");
-    assert!(matches!(last.pattern, curios_core::Pattern::Binder));
-    assert_eq!(last.pattern.binders(), 1);
+    assert!(matches!(last.pattern(), curios_core::Pattern::Binder));
+    assert_eq!(last.pattern().binders(), 1);
 }
 
 #[test]
 fn a_match_lowers_to_the_matrix_it_is_written_as() {
-    // A match is handed on as its arms, each a pattern and its body as a function over the names the pattern binds, in the order it writes them, a `_` binding none: elaboration compiles the patterns, where the scrutinee's type is known. A binder beside a concrete pattern is nothing lowering refuses. (Names need not resolve: lowering precedes name resolution.)
+    // A match is handed on as its arms, each a pattern and its body as a scope over the names the pattern binds, in the order it writes them, a `_` binding none: elaboration compiles the patterns, where the scrutinee's type is known. A binder beside a concrete pattern is nothing lowering refuses. (Names need not resolve: lowering precedes name resolution.)
     let term = run("match m | some(some(x)) => x | some(_) => 0 | none() => 1 end");
 
     let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
@@ -76,15 +76,12 @@ fn a_match_lowers_to_the_matrix_it_is_written_as() {
     assert_eq!(
         matrix
             .rows()
-            .map(|row| row.pattern.binders())
+            .map(|row| row.pattern().binders())
             .collect::<Vec<_>>(),
         [1, 0, 0],
     );
     for row in matrix.rows() {
-        let curios_core::Subterm::Func(body) = &*row.body else {
-            panic!("expected a row's body to be a function, got {:?}", row.body);
-        };
-        assert_eq!(body.telescope.len(), row.pattern.binders());
+        assert_eq!(row.body().arity(), row.pattern().binders());
     }
 }
 
@@ -147,11 +144,8 @@ fn an_arm_lowers_to_a_row_for_each_alternative() {
         .alternatives
         .iter()
         .map(|row| {
-            let curios_core::Subterm::Func(body) = &*row.body else {
-                panic!("expected a row's body to be a function, got {:?}", row.body);
-            };
-            assert_eq!(body.telescope.len(), row.pattern.binders());
-            body.telescope.len()
+            assert_eq!(row.body().arity(), row.pattern().binders());
+            row.body().arity()
         })
         .collect::<Vec<_>>();
     assert_eq!(binders, [1, 1]);
@@ -168,29 +162,22 @@ fn alternatives_that_bind_different_names_are_refused() {
 }
 
 #[test]
-fn a_guard_lowers_to_a_function_over_the_names_written_before_it() {
-    // Each guard is a function over the names the pattern and the guards before it bind, and the body one over all of them: a bind guard adds its pattern's names for what follows it.
+fn a_guard_lowers_to_a_scope_over_the_names_written_before_it() {
+    // Each guard is a scope over the names the pattern and the guards before it bind, and the body one over all of them: a bind guard adds its pattern's names for what follows it.
     let term = run("match m | some(x), x > 1, some(y) = f(x), y > x => y | _ => 0 end");
 
     let curios_core::Subterm::Transient(curios_core::Transient::Matrix(matrix)) = &*term else {
         panic!("expected a matrix at the top, got {term:?}");
     };
     let row = &matrix.arms[0].alternatives[0];
-    let telescope = |function: &curios_core::Term| {
-        let curios_core::Subterm::Func(function) = &**function else {
-            panic!("expected a function, got {function:?}");
-        };
-        function.telescope.len()
-    };
     assert_eq!(
-        row.guards
+        row.guards()
             .iter()
-            .map(|guard| telescope(guard.term()))
+            .map(|guard| guard.scope().arity())
             .collect::<Vec<_>>(),
         [1, 1, 2],
     );
-    assert!(matches!(row.guards[1], curios_core::Guard::Binds { .. }));
-    assert_eq!(telescope(&row.body), row.binders());
+    assert!(matches!(row.guards()[1], curios_core::Guard::Binds { .. }));
     assert_eq!(row.binders(), 2);
 }
 
@@ -209,12 +196,12 @@ fn a_match_with_no_head_lowers_to_a_matrix_over_the_unit_value() {
     assert!(
         matrix
             .rows()
-            .all(|row| matches!(row.pattern, curios_core::Pattern::Wildcard(_)))
+            .all(|row| matches!(row.pattern(), curios_core::Pattern::Wildcard(_)))
     );
     assert_eq!(
         matrix
             .rows()
-            .map(|row| row.guards.len())
+            .map(|row| row.guards().len())
             .collect::<Vec<_>>(),
         [1, 1, 0],
     );

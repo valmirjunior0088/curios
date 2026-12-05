@@ -6,9 +6,10 @@ use {
     curios_common::{Qualifier, Source},
     curios_core::{
         Arm, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey, Intrinsic,
-        Item, Let, Level, Match, Matrix, MetavarId, MetavarOrigin, Nat, Nominal, Nominals, Pattern,
-        Proj, Quality, QualityParam, Row, Sort, StructDecl, Subterm, Telescope, Term,
-        UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        Item, Let, Level, Many, Match, Matrix, MetavarId, MetavarOrigin, Nat, Nominal, Nominals,
+        Pattern, Proj, Quality, QualityParam, Row, Scope, Sort, StructDecl, Subterm, Telescope,
+        Term, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        WrittenAt,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -338,29 +339,31 @@ fn a_rows_places_are_its_functions_words_and_a_bare_underscore_is_a_wildcard() {
         head: numeral(1),
         arms: vec![
             Arm {
-                alternatives: vec![Row {
-                    pattern: Pattern::Binder,
-                    guards: Vec::new(),
-                    body: Term::func([(m, nat_type())], Term::free_var(&m)),
-                }],
+                alternatives: vec![Row::new(
+                    Pattern::Binder,
+                    Vec::new(),
+                    Scope::close(Many(1), &[&m], Term::free_var(&m)),
+                    WrittenAt::default(),
+                )],
             },
             Arm {
-                alternatives: vec![Row {
-                    pattern: Pattern::WILDCARD,
-                    guards: Vec::new(),
-                    body: Term::func(Vec::<(Free, Term)>::new(), numeral(0)),
-                }],
+                alternatives: vec![Row::new(
+                    Pattern::WILDCARD,
+                    Vec::new(),
+                    Scope::constant(Many(0), numeral(0)),
+                    WrittenAt::default(),
+                )],
             },
         ],
     });
 
     assert_eq!(
         written(&term),
-        "#{node = Matrix} match 1 | m => (m: #NatType) => m | _ => () => 0 end"
+        "#{node = Matrix} match 1 | m => (m) => m | _ => () => 0 end"
     );
     assert_eq!(read_back(&term), term);
     assert!(matches!(
-        refused("#{node = Matrix} match 1 | m => (n: #NatType) => n | _ => () => 0 end").0,
+        refused("#{node = Matrix} match 1 | m => (n) => n | _ => () => 0 end").0,
         Refusal::Malformed(what) if what.contains("places")
     ));
 }

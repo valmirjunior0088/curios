@@ -6,8 +6,8 @@ use {
     crate::ELIDED,
     curios_abi::{ForeignFunction, WireResults, WireReturn, WireSignature, WireType},
     curios_core::{
-        Arm, Guard, Matrix, NumLit, Numeral, Pattern, Row, Telescope, TupleType, UniverseMetaId,
-        UniverseParam,
+        Arm, Guard, Many, Matrix, NumLit, Numeral, Pattern, Row, Scope, Telescope, TupleType,
+        UniverseMetaId, UniverseParam, WrittenAt,
     },
     curios_module::SYNTAX,
     std::sync::Arc,
@@ -485,16 +485,11 @@ fn level_parameter_names_stay_alphabetic_past_the_sixth() {
 /// A row's guards print after its pattern, each under the names written before it, a bind as its pattern and its value; and a matrix over `()` whose rows all write the wildcard `_`, which is what a match with no head lowers to, prints as one, its rows' guards alone and its last row the default.
 #[test]
 fn a_rows_guards_print_after_its_pattern_and_a_match_over_the_unit_value_prints_with_no_head() {
-    let nat = || Term::intrinsic(Intrinsic::NatType);
     let numeral = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
-    let over = |binder: Free, term: Term| Term::func([(binder, nat())], term);
-    let nothing = |term: Term| Term::func(Vec::<(Free, Term)>::new(), term);
-    let row = |pattern: Pattern, guards: Vec<Guard>, body: Term| Arm {
-        alternatives: vec![Row {
-            pattern,
-            guards,
-            body,
-        }],
+    let over = |binder: Free, term: Term| Scope::close(Many(1), &[&binder], term);
+    let nothing = |term: Term| Scope::constant(Many(0), term);
+    let row = |pattern: Pattern, guards: Vec<Guard>, body: Scope<Many>| Arm {
+        alternatives: vec![Row::new(pattern, guards, body, WrittenAt::default())],
     };
     let x = Free::local(0, Some("x"));
     let flag = Term::intrinsic(Intrinsic::Bool(true));

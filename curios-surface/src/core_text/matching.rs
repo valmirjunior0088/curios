@@ -509,7 +509,7 @@ fn proving_scope<A: Arity>(scope: Scope<A>, labels: &[LabelRead<'_>]) -> Scope<A
 }
 
 /// `body` read under binders for `labels`, closed over them however many they are.
-fn many_read(
+pub fn many_read(
     labels: &[LabelRead<'_>],
     body: &crate::Term<CoreText>,
     reader: &mut Reader<'_>,

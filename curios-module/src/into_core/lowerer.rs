@@ -1768,24 +1768,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     let held = curios_core::Term::matrix(curios_core::Matrix {
                         head: curios_core::Term::var(curios_core::Var::free(binder)),
                         arms: vec![curios_core::Arm {
-                            alternatives: vec![curios_core::Row {
+                            alternatives: vec![curios_core::Row::new(
                                 pattern,
-                                guards: Vec::new(),
-                                body: curios_core::Term::func(
-                                    bound
-                                        .into_iter()
-                                        .map(|leaf| {
-                                            (
-                                                leaf,
-                                                curios_core::Term::hole(
-                                                    self.context.fresh_metavar(),
-                                                ),
-                                            )
-                                        })
-                                        .collect::<Vec<_>>(),
+                                Vec::new(),
+                                curios_core::Scope::close(
+                                    curios_core::Many(bound.len()),
+                                    &bound.iter().collect::<Vec<_>>(),
                                     body,
                                 ),
-                            }],
+                                curios_core::WrittenAt::default(),
+                            )],
                         }],
                     });
                     match span {

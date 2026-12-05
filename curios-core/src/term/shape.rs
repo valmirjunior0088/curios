@@ -141,7 +141,7 @@ pub enum Transient {
 }
 
 impl Transient {
-    /// The direct child terms, for the structural walks that must traverse a lowered (or display-folded) term. Transients are plain data over their children — none binds a variable of its own (`Bang`'s continuation is an ordinary `Func`, which carries the binder, and so is the body of a `Matrix`'s row) — so the walks need no scope handling here.
+    /// The direct child terms, for the structural walks that must traverse a lowered (or display-folded) term, a scope's body closed over its binders. Only a `Matrix`'s rows bind (`Bang`'s continuation is an ordinary `Func`, which carries its binder), so a walk that counts binders goes through `Bound`'s `traverse` or `reach` instead.
     pub fn subterms(&self) -> impl Iterator<Item = &Term> {
         let none: [Option<&Term>; 2] = [None, None];
         let (pair, terms, entries, matrix): (_, &[Term], &[(StructEntry, Term)], _) = match self {
@@ -176,13 +176,24 @@ impl Transient {
             .chain(matrix.into_iter().flat_map(Matrix::subterms))
     }
 
-    /// Rebuild this transient with every child term mapped, for the structural rewrites.
-    pub fn map_subterms(&self, f: &mut impl FnMut(&Term) -> Term) -> Transient {
+    /// How far this transient reaches past the binders above it: its children's reach, a row's past its own binders ([`Matrix::reach`]).
+    pub(crate) fn reach(&self) -> usize {
+        match self {
+            Transient::Matrix(matrix) => matrix.reach(),
+            _ => self.subterms().map(Term::reach).fold(0, usize::max),
+        }
+    }
+
+    /// Rebuild this transient by `visit`, a row's guards and body under their binders ([`Matrix::traverse`]).
+    pub(crate) fn traverse<F>(&self, visit: &mut Visit<F>) -> Transient
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         match self {
             Transient::Infix(Infix { op, left, right }) => Transient::Infix(Infix {
                 op: *op,
-                left: f(left),
-                right: f(right),
+                left: visit.visit_subterm(left),
+                right: visit.visit_subterm(right),
             }),
             Transient::NumLit(num_lit) => Transient::NumLit(num_lit.clone()),
             Transient::Derive => Transient::Derive,
@@ -192,20 +203,23 @@ impl Transient {
                 action,
                 continuation,
             }) => Transient::Bang(Bang {
-                action: f(action),
-                continuation: f(continuation),
+                action: visit.visit_subterm(action),
+                continuation: visit.visit_subterm(continuation),
             }),
             Transient::Ascribed(Ascribed { term, type_ }) => Transient::Ascribed(Ascribed {
-                term: f(term),
-                type_: f(type_),
+                term: visit.visit_subterm(term),
+                type_: visit.visit_subterm(type_),
             }),
-            Transient::Matrix(matrix) => Transient::Matrix(matrix.map_subterms(f)),
+            Transient::Matrix(matrix) => Transient::Matrix(matrix.traverse(visit)),
             Transient::Proj(WrittenProj { head, field }) => Transient::Proj(WrittenProj {
-                head: f(head),
+                head: visit.visit_subterm(head),
                 field: field.clone(),
             }),
             Transient::Tuple(WrittenTuple { fields, names }) => Transient::Tuple(WrittenTuple {
-                fields: fields.iter().map(&mut *f).collect(),
+                fields: fields
+                    .iter()
+                    .map(|term| visit.visit_subterm(term))
+                    .collect(),
                 names: names.clone(),
             }),
             Transient::Struct(WrittenStruct {
@@ -215,11 +229,14 @@ impl Transient {
                 entries,
             }) => Transient::Struct(WrittenStruct {
                 name: *name,
-                params: params.iter().map(&mut *f).collect(),
-                spread: spread.as_ref().map(&mut *f),
+                params: params
+                    .iter()
+                    .map(|term| visit.visit_subterm(term))
+                    .collect(),
+                spread: spread.as_ref().map(|term| visit.visit_subterm(term)),
                 entries: entries
                     .iter()
-                    .map(|(entry, value)| (entry.clone(), f(value)))
+                    .map(|(entry, value)| (entry.clone(), visit.visit_subterm(value)))
                     .collect(),
             }),
         }
@@ -354,7 +371,7 @@ pub enum WrittenField {
     Position(usize),
 }
 
-/// Where a word a term writes — a field's label, a constructor's tag — was written, where the lowering wrote it: what elaboration records what it resolves the word to under, for a place's answer, and nothing the term means. Ignored by identity as a term's extent is, so two terms apart only in where their words were written are one, and none a compiler built holds one.
+/// Where something a term writes — a field's label, a constructor's tag, a match row's pattern — was written, where the lowering wrote it: what elaboration records what it resolves a word to under, for a place's answer, or reports a row no value reaches at, and nothing the term means. Ignored by identity as a term's extent is, so two terms apart only in where their words were written are one, and none a compiler built holds one.
 #[derive(Debug, Clone, Copy, Default)]
 #[curios_archive::archived]
 pub struct WrittenAt(pub Option<Extent>);

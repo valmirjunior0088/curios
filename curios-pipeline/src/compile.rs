@@ -12,7 +12,7 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Anchors, Arm, Func, Global, Intrinsic, Let, Lint, Matrix, MetavarOrigin, Program, Rec, Row,
+        Anchors, Arm, Func, Global, Intrinsic, Let, Lint, Matrix, MetavarOrigin, Program, Rec,
         Subterm, Term, Transient,
     },
     curios_elab::{
@@ -631,12 +631,8 @@ fn executed(term: &Term, syntax: &SyntaxRegistry) -> Term {
                         alternatives: arm
                             .alternatives
                             .iter()
-                            .map(|row| Row {
-                                pattern: row.pattern.clone(),
-                                // A guard answers whether its arm is taken, never a tail.
-                                guards: row.guards.clone(),
-                                body: closing(&row.body, syntax),
-                            })
+                            // A guard answers whether its arm is taken, never a tail.
+                            .map(|row| row.map_body(|body| executed(body, syntax)))
                             .collect(),
                     })
                     .collect(),
@@ -656,10 +652,10 @@ fn executed(term: &Term, syntax: &SyntaxRegistry) -> Term {
     }
 }
 
-/// A `!`'s continuation or a match arm's body, each a function over the binders written before it, with the tails of what it answers executed.
+/// A `!`'s continuation, a function over the binder written before it, with the tails of what it answers executed.
 fn closing(function: &Term, syntax: &SyntaxRegistry) -> Term {
     let Subterm::Func(func) = &**function else {
-        panic!("a continuation and an arm's body are lowered as function literals");
+        panic!("a continuation is lowered as a function literal");
     };
     let rebuilt = Term::from(Subterm::Func(Func {
         telescope: func.telescope.map_terminal(|body| executed(body, syntax)),

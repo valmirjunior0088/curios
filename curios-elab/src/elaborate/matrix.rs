@@ -27,9 +27,9 @@ use {
     },
     curios_common::{Plicity, SyntaxRegistry, recurse},
     curios_core::{
-        Arm, Atom, Elements, Ending, Entry, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
-        IntrinsicHead, Keyed, Keys, Label, Matrix, Mention, Nat, NumLit, Numeral, Pattern, Row,
-        Slot, StructType, Subterm, Telescope, Term, TupleType, WrittenAt, WrittenPlace,
+        Arm, Atom, Elements, Ending, FieldLabel, Free, Global, Guard, InductArm, Intrinsic,
+        IntrinsicHead, Keyed, Keys, Label, Many, Matrix, Mention, Nat, NumLit, Numeral, Pattern,
+        Row, Scope, Slot, StructType, Subterm, Telescope, Term, TupleType, WrittenAt, WrittenPlace,
     },
     curios_num::{Integer, Natural},
     curios_surface::written_pattern,
@@ -777,9 +777,9 @@ impl<'m> Compiler<'m> {
         // A final row that takes nothing apart and has no guard states no case. A lone one is a binding, read where its one leaf stands, and so is one after rows none of which takes the scrutinee apart: there is one leaf, and the row is read there, after the guards of the rows before it.
         if rows > 1
             && let Some(&last) = self.rows.last()
-            && last.guards.is_empty()
-            && let Some(pattern) = Unfailing::of(&last.pattern)
-            && (0..rows).any(|row| refutations(&self.row(row).pattern) > 0)
+            && last.guards().is_empty()
+            && let Some(pattern) = Unfailing::of(last.pattern())
+            && (0..rows).any(|row| refutations(self.row(row).pattern()) > 0)
         {
             self.fallthrough = Some(Fallthrough {
                 row: rows - 1,
@@ -809,7 +809,7 @@ impl<'m> Compiler<'m> {
             Some(row) => Err(Error::MatrixDuplicateRow {
                 covered: self.covers[row].map(|by| self.written(by)),
             }
-            .at_opt(self.row(row).body.extent())),
+            .at_opt(self.row(row).at().0)),
             None => Ok(compiled),
         }
     }
@@ -831,9 +831,9 @@ impl<'m> Compiler<'m> {
     fn line(&self, row: usize) -> Line<'m> {
         Line {
             row,
-            cells: vec![Some((Shape::of(&self.row(row).pattern), 0))],
-            taken: vec![None; self.row(row).pattern.binders()],
-            guarded: !self.row(row).guards.is_empty(),
+            cells: vec![Some((Shape::of(self.row(row).pattern()), 0))],
+            taken: vec![None; self.row(row).pattern().binders()],
+            guarded: !self.row(row).guards().is_empty(),
             lets: Vec::new(),
             cases: Vec::new(),
         }
@@ -1040,7 +1040,7 @@ impl<'m> Compiler<'m> {
         for (written, line) in rows {
             match written {
                 Some((written, _)) => {
-                    let unfailing = self.row(line.row).guards.is_empty()
+                    let unfailing = self.row(line.row).guards().is_empty()
                         && line
                             .cells
                             .iter()
@@ -1142,7 +1142,7 @@ impl<'m> Compiler<'m> {
                 instead,
             }
         })
-        .at_opt(self.row(row).body.extent())
+        .at_opt(self.row(row).at().0)
     }
 
     /// The value at `place` as a pattern.
@@ -1229,7 +1229,7 @@ impl<'m> Compiler<'m> {
             curios_surface::Label::from(label.as_ref().and_then(Label::hint).unwrap_or("_")).into()
         });
 
-        written_pattern(&self.row(row).pattern, &mut names, convert::identity)
+        written_pattern(self.row(row).pattern(), &mut names, convert::identity)
             .printed(&self.syntax)
             .to_string()
     }
@@ -1243,7 +1243,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<(Term, Term), Error> {
         let line = lines.remove(0);
         for other in &lines {
-            let (first, later) = (&self.row(line.row).pattern, &self.row(other.row).pattern);
+            let (first, later) = (self.row(line.row).pattern(), self.row(other.row).pattern());
             // Each alternative of an arm is typed under its own cases, so the one a value both match takes would be decided by the order they are written in.
             if self.arm_of[line.row] == self.arm_of[other.row] {
                 let (case, general) = match (
@@ -1261,7 +1261,7 @@ impl<'m> Compiler<'m> {
                     second: self.written(general),
                     contained: case.is_some(),
                 }
-                .at_opt(self.row(case.unwrap_or(other.row)).body.extent()));
+                .at_opt(self.row(case.unwrap_or(other.row)).at().0));
             }
             // An arm written after one it is a case of is no second claim on the value: the first takes it, and the later one is reached by nothing here. Guards order no pattern, so two that meet are refused whether or not the first is guarded.
             if !instance(context, first, later) && !instance(context, later, first) {
@@ -1270,7 +1270,7 @@ impl<'m> Compiler<'m> {
                     first: self.written(line.row),
                     second: self.written(other.row),
                 }
-                .at_opt(self.row(other.row).body.extent()));
+                .at_opt(self.row(other.row).at().0));
             }
             // A guard orders no pattern: a guarded arm before one that is a case of it would hand the case on where its guards fail, where with no guard the case would be reached by nothing — so it is held to the order an arm with no guard is.
             if line.guarded && !instance(context, first, later) {
@@ -1278,7 +1278,7 @@ impl<'m> Compiler<'m> {
                     general: self.written(line.row),
                     case: self.written(other.row),
                 }
-                .at_opt(self.row(other.row).body.extent()));
+                .at_opt(self.row(other.row).at().0));
             }
             if !line.guarded {
                 self.covers[other.row].get_or_insert(line.row);
@@ -1330,7 +1330,9 @@ impl<'m> Compiler<'m> {
     /// Watch the row at `row` where it is its match's one arm, written as one alternative with no guard and taking something apart: the frames that stand at its leaf, above the match's own, are the cases it states, which the `unused-case` lint asks whether its body read ([`Context::watch_lone_arm`]). A match written nowhere, or a row whose binders the lowering did not write, is no written arm a lint can name.
     fn watch_lone(&self, context: &mut Context, row: usize) {
         let written = self.row(row);
-        if self.rows.len() != 1 || !written.guards.is_empty() || refutations(&written.pattern) == 0
+        if self.rows.len() != 1
+            || !written.guards().is_empty()
+            || refutations(written.pattern()) == 0
         {
             return;
         }
@@ -1360,7 +1362,7 @@ impl<'m> Compiler<'m> {
     ) -> Result<(Term, Term), Error> {
         let row = line.row;
         let stray = self.stray(&at, row);
-        if let [Guard::Holds(condition)] = self.row(row).guards.as_slice()
+        if let [Guard::Holds(condition)] = self.row(row).guards()
             && stray.is_none()
         {
             let condition = Self::opened_at(condition, &line);
@@ -1386,7 +1388,7 @@ impl<'m> Compiler<'m> {
 
         let (rest, type_) = self.failed(context, row, rest, at)?;
         // What a failure of the row's guards stands for: what a value then takes, in place where the row has one guard, and where it has more a call of it as a function of no argument, bound once.
-        let (failure, thunk) = match self.row(row).guards.len() {
+        let (failure, thunk) = match self.row(row).guards().len() {
             1 => (rest, None),
             _ => {
                 let bound = context.fresh(None);
@@ -1427,7 +1429,7 @@ impl<'m> Compiler<'m> {
             return recurse(|| self.leaf(context, rest, at));
         }
         let guarded = self.written(row);
-        let at_written = self.row(row).body.extent();
+        let at_written = self.row(row).at().0;
         let mode = at.mode();
 
         self.unreached(context, mode, |value| Unreached::Guarded {
@@ -1978,7 +1980,7 @@ impl<'m> Compiler<'m> {
                         })
                         | Number::Successor(_) => None,
                         Number::Literal(literal) => realize_truth(literal.written)
-                            .map_err(|error| error.at_opt(self.row(line.row).body.extent()))?,
+                            .map_err(|error| error.at_opt(self.row(line.row).at().0))?,
                     };
                     let Some(value) = realized else {
                         return Err(self.literal_refused(
@@ -2113,7 +2115,7 @@ impl<'m> Compiler<'m> {
             )) => true,
             _ => false,
         });
-        let place = |row: usize| self.row(row).body.extent();
+        let place = |row: usize| self.row(row).at().0;
 
         let scrutinee = Scrutinee::read(context, &columns[0].term)?;
         // A literal is realized at its column's type, so a `Bool`'s numerals are its two cases.
@@ -2558,8 +2560,8 @@ impl<'m> Compiler<'m> {
         failed: &Term,
     ) -> Term {
         let written = self.row(row);
-        let Some(guard) = written.guards.get(index) else {
-            return opened(&written.body, values);
+        let Some(guard) = written.guards().get(index) else {
+            return opened(written.body(), values);
         };
 
         match guard {
@@ -2589,24 +2591,24 @@ impl<'m> Compiler<'m> {
                     head: value,
                     arms: vec![
                         Arm {
-                            alternatives: vec![Row {
-                                pattern: pattern.clone(),
-                                guards: Vec::new(),
-                                body: Term::func(
-                                    names
-                                        .into_iter()
-                                        .map(|name| (name, Term::hole(context.mint_metavar())))
-                                        .collect::<Vec<_>>(),
+                            alternatives: vec![Row::new(
+                                pattern.clone(),
+                                Vec::new(),
+                                Scope::close(
+                                    Many(names.len()),
+                                    &names.iter().collect::<Vec<_>>(),
                                     passed,
                                 ),
-                            }],
+                                WrittenAt::default(),
+                            )],
                         },
                         Arm {
-                            alternatives: vec![Row {
-                                pattern: Pattern::WILDCARD,
-                                guards: Vec::new(),
-                                body: Term::func(Vec::<(Free, Term)>::new(), failed.clone()),
-                            }],
+                            alternatives: vec![Row::new(
+                                Pattern::WILDCARD,
+                                Vec::new(),
+                                Scope::constant(Many(0), failed.clone()),
+                                WrittenAt::default(),
+                            )],
                         },
                     ],
                 })
@@ -2614,8 +2616,8 @@ impl<'m> Compiler<'m> {
         }
     }
 
-    /// A guard of the row `line` is, a function over the binders its pattern writes, opened where the row stands: each binder in place of what it stands for there.
-    fn opened_at(guard: &Term, line: &Line<'m>) -> Term {
+    /// A guard of the row `line` is, under the binders its pattern writes, opened where the row stands: each binder in place of what it stands for there.
+    fn opened_at(guard: &Scope<Many>, line: &Line<'m>) -> Term {
         let values = line
             .taken
             .iter()
@@ -2888,7 +2890,7 @@ impl<'m> Compiler<'m> {
                 Key::Unsigned(value) => {
                     if scrutinee.is_bool() {
                         let realized = realize_truth(literal.written)
-                            .map_err(|error| error.at_opt(self.row(row).body.extent()))?;
+                            .map_err(|error| error.at_opt(self.row(row).at().0))?;
                         let Some(truth) = realized else {
                             let written = Number::Literal(literal).written();
                             return Err(
@@ -3034,12 +3036,9 @@ impl<'m> Compiler<'m> {
         })
     }
 
-    /// The body of the row at `row`, as the function over its binders it is.
-    fn body(&self, row: usize) -> &'m Telescope<Term> {
-        match &*self.row(row).body {
-            Subterm::Func(func) => &func.telescope,
-            _ => unreachable!("a row's body is a function over its binders"),
-        }
+    /// The body of the row at `row`, under its binders.
+    fn body(&self, row: usize) -> &'m Scope<Many> {
+        self.row(row).body()
     }
 
     /// A fresh local for the binder at `place` of the row `line` is, under the label the row wrote it with.
@@ -3083,35 +3082,17 @@ fn walk_awaited<R>(
     }
 }
 
-/// The labels of a row's binders, off its body's telescope.
+/// The labels of a row's binders, off its body's scope.
 fn labels(row: &Row) -> Vec<Option<Label>> {
-    let Subterm::Func(func) = &*row.body else {
-        unreachable!("a row's body is a function over its binders");
-    };
-
-    let mut labels = Vec::with_capacity(func.telescope.len());
-    let mut cursor = func.telescope.cursor();
-    while let Some(Entry { domain, .. }) = cursor.entry() {
-        labels.push(cursor.label().copied());
-        // A row's binder has no type written, so nothing after it reads what stands in its place here.
-        cursor.advance(domain);
-    }
-    assert_eq!(
-        labels.len(),
-        row.binders(),
-        "a row's body is a function over its binders"
-    );
-
-    labels
+    row.body()
+        .label_iter()
+        .map(Option::<&Label>::copied)
+        .collect()
 }
 
-/// `function`, a row's guard or body — a function over the binders written before it — opened at `values`.
-fn opened(function: &Term, values: &[Term]) -> Term {
-    let Subterm::Func(func) = &**function else {
-        unreachable!("a row's guards and body are functions over its binders");
-    };
-
-    func.telescope.open(&values.iter().collect::<Vec<_>>())
+/// `scope`, a row's guard or body under the binders written before it, opened at `values`.
+fn opened(scope: &Scope<Many>, values: &[Term]) -> Term {
+    scope.open(&values.iter().collect::<Vec<_>>())
 }
 
 /// Hold a struct pattern's head, written `head` and resolved to `structure`, to the structure the type of `column` is.

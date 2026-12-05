@@ -14,7 +14,7 @@ use {
         InductType, Infix, Instance, Intrinsic, Keyed, Keys, Level, Many, Match, Matrix, Metavar,
         MetavarId, MetavarOrigin, MetavarSpine, Nat, One, Pattern, Proj, Row, Scope, Struct,
         StructType, Subterm, Term, Totality, Transient, Tuple, Two, UniverseContext, Universes,
-        Variant,
+        Variant, WrittenAt,
     },
     curios_num::Natural,
     std::{collections::BTreeMap, slice, sync::Arc},
@@ -269,16 +269,18 @@ fn the_walk_reaches_every_child_position_but_the_three_it_documents() {
                 head: markers.visited(),
                 arms: vec![Arm {
                     alternatives: vec![
-                        Row {
-                            pattern: Pattern::Binder,
-                            guards: vec![Guard::Holds(markers.visited())],
-                            body: markers.visited(),
-                        },
-                        Row {
-                            pattern: Pattern::Binder,
-                            guards: Vec::new(),
-                            body: markers.visited(),
-                        },
+                        Row::new(
+                            Pattern::Binder,
+                            vec![Guard::Holds(Scope::constant(Many(1), markers.visited()))],
+                            Scope::constant(Many(1), markers.visited()),
+                            WrittenAt::default(),
+                        ),
+                        Row::new(
+                            Pattern::Binder,
+                            Vec::new(),
+                            Scope::constant(Many(1), markers.visited()),
+                            WrittenAt::default(),
+                        ),
                     ],
                 }],
             })

@@ -182,7 +182,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         Ok(curios_core::Arm { alternatives })
     }
 
-    /// One alternative as a row: its pattern, each guard lowered under the names written before it, and the body under all of them, each as the function over those binders — the body placed where the pattern is written, which is where a row no value reaches is reported. A bind guard's pattern binds its names after the ones before it, and is refused where it cannot fail ([`Error::BindCannotFail`]).
+    /// One alternative as a row: its pattern, each guard lowered under the names written before it, and the body under all of them, each as the scope over those binders — the row placed where the pattern is written, which is where a row no value reaches is reported. A bind guard's pattern binds its names after the ones before it, and is refused where it cannot fail ([`Error::BindCannotFail`]).
     fn row(
         &self,
         pattern: curios_core::Pattern,
@@ -197,52 +197,38 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             lowered.push(match guard {
                 Guard::Holds(condition) => curios_core::Guard::Holds(
                     self.lowerer
-                        .guard(|| self.function(&binders, condition, leaf))?,
+                        .guard(|| self.scope(&binders, condition, leaf))?,
                 ),
                 Guard::Binds { pattern, value } => {
                     if !takes_apart(&pattern.pattern) {
                         return Err(placed(Error::BindCannotFail, pattern.span.as_ref()));
                     }
-                    let value = self
-                        .lowerer
-                        .guard(|| self.function(&binders, value, leaf))?;
+                    let value = self.lowerer.guard(|| self.scope(&binders, value, leaf))?;
                     let pattern = self.whole(&pattern.pattern, &mut binders)?;
 
                     curios_core::Guard::Binds { pattern, value }
                 }
             });
         }
-        let function = self.function(&binders, body, leaf)?;
+        let body = self.scope(&binders, body, leaf)?;
+        let at = curios_core::WrittenAt(span.and_then(|span| self.context.extent(span)));
 
-        Ok(curios_core::Row {
-            pattern,
-            guards: lowered,
-            body: match span {
-                Some(span) => self.context.placed(span, function),
-                None => function,
-            },
-        })
+        Ok(curios_core::Row::new(pattern, lowered, body, at))
     }
 
-    /// `term` lowered under `binders` as the function over them. A pattern's binder has no type written: the scrutinee's gives it one where the pattern is compiled, and a bind guard's the value's.
-    fn function(
+    /// `term` lowered under `binders` as the scope over them.
+    fn scope(
         &self,
         binders: &[Binder],
         term: &Term,
         leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
-    ) -> Result<curios_core::Term, Error> {
+    ) -> Result<curios_core::Scope<curios_core::Many>, Error> {
         let body = self.bound(binders, || leaf(self, term))?;
+        let frees = binders.iter().map(|(_, binder)| binder).collect::<Vec<_>>();
 
-        Ok(curios_core::Term::func(
-            binders
-                .iter()
-                .map(|(_, binder)| {
-                    (
-                        *binder,
-                        curios_core::Term::hole(self.context.fresh_metavar()),
-                    )
-                })
-                .collect::<Vec<_>>(),
+        Ok(curios_core::Scope::close(
+            curios_core::Many(frees.len()),
+            &frees,
             body,
         ))
     }

@@ -563,7 +563,7 @@ fn written_matrix(matrix: curios_core::Matrix, frame: Frame) -> Option<Term> {
         .map(|curios_core::Arm { alternatives }| {
             let mut first = None;
             let alternatives = alternatives
-                .into_iter()
+                .iter()
                 .map(|row| {
                     let (pattern, guards, opened) = written_row(row, frame)?;
                     first.get_or_insert((guards, opened));
@@ -592,52 +592,37 @@ fn written_matrix(matrix: curios_core::Matrix, frame: Frame) -> Option<Term> {
 }
 
 /// A row as a program writes it: its pattern over the names its body binds, each guard over the names written before it, and the body under them all. Every binder is opened once, under one label, so a guard and the body read one name alike.
-fn written_row(
-    curios_core::Row {
-        pattern,
-        guards,
-        body,
-    }: curios_core::Row,
-    frame: Frame,
-) -> Option<(MatchPattern, Vec<Guard>, Term)> {
-    let curios_core::Subterm::Func(function) = &*body else {
-        return None;
-    };
-    let mut cursor = function.telescope.cursor();
-    let mut opened = Vec::with_capacity(function.telescope.len());
-    let mut names: Vec<Binder> = Vec::with_capacity(function.telescope.len());
-    while let Some(curios_core::Entry { hint, .. }) = cursor.entry() {
-        let label = frame.mint.cursor_label(&cursor);
-        // Asked before the cursor moves past the binder it asks about.
-        let named = hint.is_some() || cursor.binder_used();
-        names.push(
-            Label::from(match named {
-                true => frame.word(&label),
+fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Vec<Guard>, Term)> {
+    let scope = row.body();
+    let labels = frame.mint.scope_labels(scope);
+    let names = labels
+        .iter()
+        .enumerate()
+        .map(|(index, label)| {
+            let named = scope.hint(index).is_some() || scope.uses(index);
+            Binder::from(Label::from(match named {
+                true => frame.word(label),
                 false => "_".to_string(),
-            })
-            .into(),
-        );
-        cursor.advance(curios_core::Term::free_var(&label));
-        opened.push(curios_core::Term::free_var(&label));
-    }
-    let body = sub(cursor.body().expect("a cursor past every entry"), frame)?;
-
-    let at = |function: &curios_core::Term, place: usize| {
-        let curios_core::Subterm::Func(function) = &**function else {
-            return None;
-        };
+            }))
+        })
+        .collect::<Vec<_>>();
+    let opened = labels
+        .iter()
+        .map(curios_core::Term::free_var)
+        .collect::<Vec<_>>();
+    let at = |scope: &curios_core::Scope<curios_core::Many>, place: usize| {
         sub(
-            function
-                .telescope
-                .open(&opened[..place].iter().collect::<Vec<_>>()),
+            scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,
         )
     };
+    let body = at(scope, opened.len())?;
+
     let mut names = names.into_iter();
-    let mut place = pattern.binders();
-    let written = written_pattern(&pattern, &mut names, std::convert::identity);
-    let mut read = Vec::with_capacity(guards.len());
-    for guard in &guards {
+    let mut place = row.pattern().binders();
+    let written = written_pattern(row.pattern(), &mut names, std::convert::identity);
+    let mut read = Vec::with_capacity(row.guards().len());
+    for guard in row.guards() {
         read.push(match guard {
             curios_core::Guard::Holds(condition) => Guard::Holds(at(condition, place)?),
             curios_core::Guard::Binds { pattern, value } => {

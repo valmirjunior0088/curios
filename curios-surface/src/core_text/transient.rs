@@ -4,9 +4,9 @@
 
 use {
     super::{
-        Decoration, Fields, ReadError, Reader, Refusal, bracketed, call, core_read,
-        decoration_fields, numeral, term_global, tree, value, value_list, value_number, value_term,
-        value_word, word, word_value, written_literal_written, written_numeral,
+        Decoration, Fields, LabelRead, ReadError, Reader, Refusal, bracketed, call, core_read,
+        decoration_fields, many_read, numeral, term_global, tree, value, value_list, value_number,
+        value_term, value_word, word, word_value, written_literal_written, written_numeral,
         written_projection_written, written_tuple_written,
     },
     crate::{
@@ -15,8 +15,8 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Arm, Ascribed, Atom, Bang, Elements, FieldLabel, Func, Global, Infix, Matrix, Method,
-        NumLit, Pattern, Row, Slot, Subterm, Term, Transient, WrittenAt,
+        Arm, Ascribed, Atom, Bang, Elements, FieldLabel, Global, Infix, Many, Matrix, Method,
+        NumLit, Pattern, Row, Scope, Slot, Subterm, Term, Transient, WrittenAt,
     },
 };
 
@@ -122,7 +122,7 @@ fn transient_written_as_core<D: Rendered>(
     }
 }
 
-/// A match as it was written: its head, then each arm as its alternatives over the names their rows' bodies bind, and the guards and the body the first row's opening is — in Curios/Core, each row an arm of its own, its pattern over places and each guard and its body as the function over its binders it is, each over the domain Core holds for it, the field `arms` saying how many rows each arm holds where one holds more than one. A reader is shown a match over `()` whose rows write an unnamed `_`, every one but the last guarded, as the match with no head it was lowered from.
+/// A match as it was written: its head, then each arm as its alternatives over the names their rows' bodies bind, and the guards and the body the first row's opening is — in Curios/Core, each row an arm of its own, its pattern over places and each guard and its body as the function over the binders written before it, none with a type written, the field `arms` saying how many rows each arm holds where one holds more than one. A reader is shown a match over `()` whose rows write an unnamed `_`, every one but the last guarded, as the match with no head it was lowered from.
 fn matrix_written<D: Rendered>(
     Matrix { head, arms }: Matrix,
     frame: Frame<'_, D>,
@@ -130,56 +130,53 @@ fn matrix_written<D: Rendered>(
     let unheaded = matches!(&*head, Subterm::Tuple(tuple) if tuple.fields.is_empty());
     let arms = match frame.core_text() {
         true => arms
-            .into_iter()
-            .flat_map(|arm| arm.alternatives)
-            .map(
-                |Row {
-                     pattern,
-                     guards,
-                     body,
-                 }| {
-                    let guards = guards
-                        .into_iter()
-                        .map(|guard| match guard {
-                            curios_core::Guard::Holds(condition) => (None, sub(condition, frame)),
-                            curios_core::Guard::Binds { pattern, value } => {
-                                (Some(pattern), sub(value, frame))
-                            }
-                        })
-                        .collect::<Vec<_>>();
-                    let body = sub(body, frame);
-                    let places = &mut row_places(&body).into_iter();
+            .iter()
+            .flat_map(|arm| &arm.alternatives)
+            .map(|row| {
+                let guards = row
+                    .guards()
+                    .iter()
+                    .map(|guard| match guard {
+                        curios_core::Guard::Holds(condition) => {
+                            (None, scope_function(condition, frame))
+                        }
+                        curios_core::Guard::Binds { pattern, value } => {
+                            (Some(pattern), scope_function(value, frame))
+                        }
+                    })
+                    .collect::<Vec<_>>();
+                let body = scope_function(row.body(), frame);
+                let places = &mut row_places(&body).into_iter();
 
-                    MatrixArm {
-                        alternatives: vec![Alternative {
-                            pattern: written_pattern(&pattern, places, place),
-                            span: None,
-                        }],
-                        guards: guards
-                            .into_iter()
-                            .map(|(pattern, term)| match pattern {
-                                None => crate::Guard::Holds(term),
-                                Some(pattern) => crate::Guard::Binds {
-                                    pattern: Box::new(Alternative {
-                                        pattern: written_pattern(&pattern, places, place),
-                                        span: None,
-                                    }),
-                                    value: term,
-                                },
-                            })
-                            .collect(),
-                        body,
-                    }
-                },
-            )
+                MatrixArm {
+                    alternatives: vec![Alternative {
+                        pattern: written_pattern(row.pattern(), places, place),
+                        span: None,
+                    }],
+                    guards: guards
+                        .into_iter()
+                        .map(|(pattern, term)| match pattern {
+                            None => crate::Guard::Holds(term),
+                            Some(pattern) => crate::Guard::Binds {
+                                pattern: Box::new(Alternative {
+                                    pattern: written_pattern(pattern, places, place),
+                                    span: None,
+                                }),
+                                value: term,
+                            },
+                        })
+                        .collect(),
+                    body,
+                }
+            })
             .collect::<Vec<_>>(),
         false => arms
-            .into_iter()
+            .iter()
             .map(|arm| {
                 let mut first = None;
                 let alternatives = arm
                     .alternatives
-                    .into_iter()
+                    .iter()
                     .map(|row| {
                         let (pattern, guards, body) = row_read_back(row, frame);
                         first.get_or_insert((guards, body));
@@ -214,8 +211,44 @@ fn matrix_written<D: Rendered>(
     }))
 }
 
-/// A row as a reader is shown it: its pattern over the names its body binds, each guard over the names written before it, and the body under them all — every binder opened once, under one label, as `lambda_parameters` opens a lambda's, so a guard and the body read one name alike.
-/// The words a row's places are written by in Curios/Core: its function's as the function is written, each parameter's word without its decorator. A function written as no lambda, a node met again under sharing, states none, and the places are written nameless.
+/// The labels of a row's binders, as a reader is shown them: each binder's word where its label hints one or `scope` reads it, `_` otherwise, under the decorator Curios/Core writes it with.
+fn row_binders<D: Rendered>(
+    scope: &Scope<Many>,
+    labels: &[curios_core::Free],
+    frame: Frame<'_, D>,
+) -> Vec<crate::Binder<D>> {
+    labels
+        .iter()
+        .zip(scope.label_iter())
+        .enumerate()
+        .map(|(index, (label, written))| crate::Binder {
+            core: frame.label_fields(written),
+            label: crate::Label::from(match label.hint().is_some() || scope.uses(index) {
+                true => frame.spelling.label(label),
+                false => "_".to_string(),
+            }),
+        })
+        .collect()
+}
+
+/// A row's guard or body as Curios/Core writes it: the function over the binders written before it, each with no type written, since the scrutinee's gives one where the pattern is compiled.
+fn scope_function<D: Rendered>(scope: &Scope<Many>, frame: Frame<'_, D>) -> crate::Term<D> {
+    let labels = frame.labels(scope.label_iter());
+    let params = row_binders(scope, &labels, frame)
+        .into_iter()
+        .map(|binder| crate::FuncParam {
+            plicity: Plicity::Explicit,
+            pattern: crate::Pattern::Binder(binder),
+            annotation: None,
+        })
+        .collect();
+    let opened = labels.iter().map(Term::free_var).collect::<Vec<_>>();
+    let body = sub(scope.open(&opened.iter().collect::<Vec<_>>()), frame);
+
+    tree(crate::Subterm::Func(crate::Func { params, body }))
+}
+
+/// The words a row's places are written by in Curios/Core: its body's function's as the function is written, each parameter's word without its decorator.
 fn row_places<D: Rendered>(body: &crate::Term<D>) -> Vec<crate::Binder<D>> {
     match body.as_subterm() {
         crate::Subterm::Func(crate::Func { params, .. }) => params
@@ -242,50 +275,26 @@ fn place<D: Rendered>(binder: crate::Binder<D>) -> crate::Binder<D> {
     }
 }
 
+/// A row as a reader is shown it: its pattern over the names its body binds, each guard over the names written before it, and the body under them all — every binder opened once, under one label, as [`row_binders`] names them, so a guard and the body read one name alike.
 fn row_read_back<D: Rendered>(
-    Row {
-        pattern,
-        guards,
-        body,
-    }: Row,
+    row: &Row,
     frame: Frame<'_, D>,
 ) -> (crate::MatchPattern<D>, Vec<crate::Guard<D>>, crate::Term<D>) {
-    let Subterm::Func(Func { telescope }) = &*body else {
-        unreachable!("a row's body is a function over its binders");
-    };
-    let mut cursor = telescope.cursor();
-    let mut opened = Vec::with_capacity(telescope.len());
-    let mut names = Vec::with_capacity(telescope.len());
-    while cursor.entry().is_some() {
-        let label = frame.label(cursor.label());
-        let core = frame.label_fields(cursor.label());
-        // Asked before the cursor moves past the binder it asks about.
-        let named = label.hint().is_some() || cursor.binder_used();
-        names.push(crate::Binder {
-            core,
-            label: crate::Label::from(match named {
-                true => frame.spelling.label(&label),
-                false => "_".to_string(),
-            }),
-        });
-        cursor.advance(Term::free_var(&label));
-        opened.push(Term::free_var(&label));
-    }
-    let body = sub(cursor.body().expect("a cursor past every entry"), frame);
-
-    let at = |function: &Term, place: usize| {
-        let Subterm::Func(Func { telescope }) = &**function else {
-            unreachable!("a row's guards are functions over the binders before them");
-        };
+    let labels = frame.labels(row.body().label_iter());
+    let mut names = row_binders(row.body(), &labels, frame).into_iter();
+    let opened = labels.iter().map(Term::free_var).collect::<Vec<_>>();
+    let at = |scope: &Scope<Many>, place: usize| {
         sub(
-            telescope.open(&opened[..place].iter().collect::<Vec<_>>()),
+            scope.open(&opened[..place].iter().collect::<Vec<_>>()),
             frame,
         )
     };
-    let mut names = names.into_iter();
-    let mut place = pattern.binders();
-    let written = written_pattern(&pattern, &mut names, std::convert::identity);
-    let guards = guards
+    let body = at(row.body(), opened.len());
+
+    let mut place = row.pattern().binders();
+    let written = written_pattern(row.pattern(), &mut names, std::convert::identity);
+    let guards = row
+        .guards()
         .iter()
         .map(|guard| match guard {
             curios_core::Guard::Holds(condition) => crate::Guard::Holds(at(condition, place)),
@@ -389,13 +398,26 @@ pub fn node_transient_read(
                     let pattern = pattern_read(&alternative.pattern, operand, &mut places)?;
                     let mut over =
                         |term: &crate::Term<CoreText>, binders: usize, what: &'static str| {
-                            let read = core_read(term, reader)?;
-                            match &*read {
-                                Subterm::Func(Func { telescope }) if telescope.len() == binders => {
-                                    Ok(read)
-                                }
-                                _ => Err(refused(what)),
+                            let crate::Subterm::Func(crate::Func { params, body }) =
+                                term.as_subterm()
+                            else {
+                                return Err(refused(what));
+                            };
+                            let labels = params
+                                .iter()
+                                .map(|param| match param {
+                                    crate::FuncParam {
+                                        plicity: Plicity::Explicit,
+                                        pattern: crate::Pattern::Binder(binder),
+                                        annotation: None,
+                                    } => LabelRead::binder(binder),
+                                    _ => Err(refused(what)),
+                                })
+                                .collect::<Result<Vec<_>, ReadError>>()?;
+                            if labels.len() != binders {
+                                return Err(refused(what));
                             }
+                            many_read(&labels, body, reader)
                         };
                     let mut binders = pattern.binders();
                     let guards = arm
@@ -405,13 +427,13 @@ pub fn node_transient_read(
                             crate::Guard::Holds(condition) => Ok(curios_core::Guard::Holds(over(
                                 condition,
                                 binders,
-                                "a guard, the function over the binders written before it",
+                                "a guard, the function over the binders written before it, none with a type written",
                             )?)),
                             crate::Guard::Binds { pattern, value } => {
                                 let value = over(
                                     value,
                                     binders,
-                                    "a guard, the function over the binders written before it",
+                                    "a guard, the function over the binders written before it, none with a type written",
                                 )?;
                                 let pattern = pattern_read(&pattern.pattern, operand, &mut places)?;
                                 binders += pattern.binders();
@@ -423,7 +445,7 @@ pub fn node_transient_read(
                     let body = over(
                         &arm.body,
                         binders,
-                        "a row's body, the function over its pattern's and its guards' binders",
+                        "a row's body, the function over its pattern's and its guards' binders, none with a type written",
                     )?;
                     if function_words(&arm.body).is_some_and(|words| words != places) {
                         return Err(refused(
@@ -431,11 +453,7 @@ pub fn node_transient_read(
                         ));
                     }
 
-                    Ok(Row {
-                        pattern,
-                        guards,
-                        body,
-                    })
+                    Ok(Row::new(pattern, guards, body, WrittenAt::default()))
                 })
                 .collect::<Result<Vec<_>, ReadError>>()?;
             let counts = match fields.take("arms") {

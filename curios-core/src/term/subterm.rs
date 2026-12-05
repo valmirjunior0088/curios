@@ -539,9 +539,7 @@ impl Bound for Subterm {
             Subterm::Func(Func { telescope }) => Subterm::Func(Func {
                 telescope: telescope.traverse(visit),
             }),
-            Subterm::Transient(transient) => {
-                Subterm::Transient(transient.map_subterms(&mut |child| visit.visit_subterm(child)))
-            }
+            Subterm::Transient(transient) => Subterm::Transient(transient.traverse(visit)),
             Subterm::Apply(Apply { head, arguments }) => Subterm::Apply(Apply {
                 head: visit.visit_subterm(head),
                 arguments: arguments
@@ -730,10 +728,7 @@ impl Bound for Subterm {
     fn reach(&self) -> usize {
         match self {
             Subterm::Sort(_) => 0,
-            Subterm::Transient(transient) => transient
-                .subterms()
-                .map(|child| child.reach())
-                .fold(0, usize::max),
+            Subterm::Transient(transient) => transient.reach(),
             Subterm::Metavar(Metavar { spine, .. }) => spine.reach(),
             // A global binds nothing a scope could reach.
             Subterm::Instance(_) => 0,
