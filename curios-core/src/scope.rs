@@ -638,7 +638,7 @@ impl Label {
 
 /// A body abstracted over `A::arity()` binders, locally nameless: the body stores de Bruijn indices, while `labels` remembers a `Label` per binder it was closed over, for printing and for the hints later rebuilds re-mint from (`None` for a `constant` scope that never had binders written). Like a [`Term`]'s extent, `labels` is irrelevant to identity: `Eq`/`Hash` compare arity and body only, so scopes differing solely in binder labels are equal — term equality is α-equivalence. The one place binder *hints* are semantic rather than decoration — tuple-type fields, the target of `.label` resolution — reasserts them in its own node identity (see `TupleType` in `term.rs`). Built by `close` (which captures free occurrences of those identities) and eliminated by `open` (which substitutes terms for the indices); entering a `Scope` is the only place a [`Visit`]'s depth changes, so this type is the unit of binding for the whole crate.
 #[curios_archive::archived]
-pub struct Scope<A: Arity, B: Bound = Term> {
+pub struct Scope<A: Arity, B = Term> {
     arity: A,
     labels: Option<Vec<Label>>,
     body: Box<B>,
@@ -664,14 +664,6 @@ impl<A: Arity, B: Bound> Scope<A, B> {
             ),
             body: body.capture(binders.as_ref()).into(),
         }
-    }
-
-    pub fn arity(&self) -> usize {
-        self.arity.arity()
-    }
-
-    pub fn body(&self) -> &B {
-        &self.body
     }
 
     pub(crate) fn reach(&self) -> usize {
@@ -720,6 +712,16 @@ impl<A: Arity, B: Bound> Scope<A, B> {
     /// Whether this scope binds under the names `other` binds under: what tells two texts apart where the two scopes are one as terms, since a scope's equality reads no label.
     pub fn spelled_as<C: Bound>(&self, other: &Scope<A, C>) -> bool {
         self.labels == other.labels
+    }
+}
+
+impl<A: Arity, B> Scope<A, B> {
+    pub fn arity(&self) -> usize {
+        self.arity.arity()
+    }
+
+    pub fn body(&self) -> &B {
+        &self.body
     }
 
     /// What this scope remembers of the binder at position `index` (0 = first/outermost), for a printer reopening it.
@@ -783,7 +785,9 @@ impl<A: Arity, B: Bound> Scope<A, B> {
     pub fn label_iter(&self) -> impl Iterator<Item = Option<&Label>> {
         (0..self.arity()).map(move |index| self.label(index))
     }
+}
 
+impl<A: Arity, B: Bound> Scope<A, B> {
     /// Whether the binder at position `index` (0 = first/outermost label) is referenced anywhere in the body. A bound var refers to this binder iff its de Bruijn index equals `index` plus the number of binders entered since — which `Visit` tracks as `depth`.
     ///
     /// A read riding on a pruning visit: a subterm whose `reach` is within the depth it stands at holds no index that could be this binder's, the closed type a `let` states among them, and a node more than one owner holds is read once per depth. Rebuilding every occurrence to read it cost a shared body its tree.
@@ -820,7 +824,7 @@ impl<B: Bound> Scope<Many, B> {
     }
 }
 
-impl<A: Arity + fmt::Debug, B: Bound> fmt::Debug for Scope<A, B> {
+impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Scope")
             .field("arity", &self.arity)
@@ -861,7 +865,7 @@ impl<A: Arity + Eq + Hash + fmt::Debug, B: Bound> Bound for Scope<A, B> {
     }
 }
 
-impl<A: Arity + Clone, B: Bound> Clone for Scope<A, B> {
+impl<A: Arity + Clone, B: Clone> Clone for Scope<A, B> {
     fn clone(&self) -> Self {
         Self {
             arity: self.arity,
@@ -871,15 +875,15 @@ impl<A: Arity + Clone, B: Bound> Clone for Scope<A, B> {
     }
 }
 
-impl<A: Arity + PartialEq, B: Bound> PartialEq for Scope<A, B> {
+impl<A: Arity + PartialEq, B: PartialEq> PartialEq for Scope<A, B> {
     fn eq(&self, other: &Self) -> bool {
         self.arity == other.arity && self.body == other.body
     }
 }
 
-impl<A: Arity + Eq, B: Bound> Eq for Scope<A, B> {}
+impl<A: Arity + Eq, B: Eq> Eq for Scope<A, B> {}
 
-impl<A: Arity + Hash, B: Bound> Hash for Scope<A, B> {
+impl<A: Arity + Hash, B: Hash> Hash for Scope<A, B> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.arity.hash(state);
         self.body.hash(state);

@@ -15,12 +15,12 @@ use {
 ///
 /// **A telescope states its width.** Each `Cons` carries how many entries the telescope it heads holds ([`Width`]), stated as it is built out of the width of the telescope it holds, so [`Telescope::len`] reads it, and no telescope states a width its spine does not have: a `Cons` is built here alone ([`Telescope::cons`]), and a reader elsewhere passes over the count. It stands on the telescope and not on the formers that hold one, so every reader of a width reads it, and no sequence's length is stated beside the sequence.
 #[curios_archive::archived(recursive)]
-pub enum Telescope<B: Bound> {
+pub enum Telescope<B, T = Term> {
     Done(Box<B>),
     Cons(
         Plicity,
-        Term,
-        #[archived_omit_bounds] Scope<One, Telescope<B>>,
+        T,
+        #[archived_omit_bounds] Scope<One, Telescope<B, T>>,
         Width,
     ),
 }
@@ -31,16 +31,6 @@ pub enum Telescope<B: Bound> {
 pub struct Width(u32);
 
 impl<B: Bound> Telescope<B> {
-    pub fn done(body: B) -> Self {
-        Telescope::Done(body.into())
-    }
-
-    /// The entry `type_` under `mark` ahead of `rest`, counting one more entry than `rest` holds.
-    pub fn cons(mark: Plicity, type_: Term, rest: Scope<One, Telescope<B>>) -> Self {
-        let width = u32::try_from(rest.body.len() + 1).expect("telescope width exhausted");
-        Telescope::Cons(mark, type_, rest, Width(width))
-    }
-
     /// Build an all-plain telescope from `(binder, type)` entries in written order: [`Telescope::build_marked`] with every member explicit, which is what a tuple type, an index telescope and a function over written arguments alone are.
     pub fn build<I, T>(entries: I, body: B) -> Self
     where
@@ -144,18 +134,6 @@ impl<B: Bound> Telescope<B> {
         Ok((cursor.into_args(), body))
     }
 
-    /// How many entries it holds, as its head states ([`Width`]).
-    pub fn len(&self) -> usize {
-        match self {
-            Telescope::Done(_) => 0,
-            Telescope::Cons(.., Width(width)) => *width as usize,
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        matches!(self, Telescope::Done(_))
-    }
-
     /// This telescope with `f` applied to its final payload, every binder as it stands. The payload keeps its de Bruijn structure, so `f` must not disturb loose indices ([`Scope::map_body`]).
     pub fn map_terminal(&self, f: impl FnOnce(&B) -> B) -> Self {
         match self {
@@ -165,17 +143,6 @@ impl<B: Bound> Telescope<B> {
                 domain.clone(),
                 rest.map_body(|inner| inner.map_terminal(f)),
             ),
-        }
-    }
-
-    /// The final payload beneath every binder, without opening the telescope or substituting for any of its bound variables.
-    pub fn terminal(&self) -> &B {
-        let mut current = self;
-        loop {
-            match current {
-                Telescope::Done(body) => return body,
-                Telescope::Cons(_, _, rest, ..) => current = &rest.body,
-            }
         }
     }
 
@@ -217,6 +184,41 @@ impl<B: Bound> Telescope<B> {
                     },
                 )
             })
+    }
+}
+
+impl<B, T> Telescope<B, T> {
+    pub fn done(body: B) -> Self {
+        Telescope::Done(body.into())
+    }
+
+    /// The entry `type_` under `mark` ahead of `rest`, counting one more entry than `rest` holds.
+    pub fn cons(mark: Plicity, type_: T, rest: Scope<One, Telescope<B, T>>) -> Self {
+        let width = u32::try_from(rest.body.len() + 1).expect("telescope width exhausted");
+        Telescope::Cons(mark, type_, rest, Width(width))
+    }
+
+    /// How many entries it holds, as its head states ([`Width`]).
+    pub fn len(&self) -> usize {
+        match self {
+            Telescope::Done(_) => 0,
+            Telescope::Cons(.., Width(width)) => *width as usize,
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        matches!(self, Telescope::Done(_))
+    }
+
+    /// The final payload beneath every binder, without opening the telescope or substituting for any of its bound variables.
+    pub fn terminal(&self) -> &B {
+        let mut current = self;
+        loop {
+            match current {
+                Telescope::Done(body) => return body,
+                Telescope::Cons(_, _, rest, ..) => current = &rest.body,
+            }
+        }
     }
 
     /// The binder hint at each position (`""` when unnamed), walking the spine without opening — names are structural, no substitution needed. The labels a tuple type's fields compare by; a report naming a binder reads [`Telescope::hints`].
@@ -413,7 +415,9 @@ impl<B: Bound> Telescope<B> {
                 )
             })
     }
+}
 
+impl<B: Bound> Telescope<B> {
     pub fn open(&self, args: &[&Term]) -> B {
         assert!(
             self.len() == args.len(),
@@ -752,7 +756,7 @@ impl<B: Bound> Telescope<B> {
     }
 }
 
-impl<B: Bound> fmt::Debug for Telescope<B> {
+impl<B: fmt::Debug, T: fmt::Debug> fmt::Debug for Telescope<B, T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Telescope::Done(body) => f.debug_tuple("Done").field(body).finish(),
@@ -766,7 +770,7 @@ impl<B: Bound> fmt::Debug for Telescope<B> {
     }
 }
 
-impl<B: Bound> Clone for Telescope<B> {
+impl<B: Clone, T: Clone> Clone for Telescope<B, T> {
     fn clone(&self) -> Self {
         match self {
             Telescope::Done(body) => Telescope::Done(body.clone()),
@@ -777,7 +781,7 @@ impl<B: Bound> Clone for Telescope<B> {
     }
 }
 
-impl<B: Bound> PartialEq for Telescope<B> {
+impl<B: PartialEq, T: PartialEq> PartialEq for Telescope<B, T> {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Telescope::Done(a), Telescope::Done(b)) => a == b,
@@ -789,9 +793,9 @@ impl<B: Bound> PartialEq for Telescope<B> {
     }
 }
 
-impl<B: Bound> Eq for Telescope<B> {}
+impl<B: Eq, T: Eq> Eq for Telescope<B, T> {}
 
-impl<B: Bound> Hash for Telescope<B> {
+impl<B: Hash, T: Hash> Hash for Telescope<B, T> {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         match self {
             Telescope::Done(body) => {

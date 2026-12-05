@@ -22,6 +22,60 @@ use {
     },
 };
 
+/// What a spine reads of an entry to keep the facts a node derives from its children without reading them, beside what [`Bound`] answers of any value: [`Term`] is one, and any term the shapes hold a metavariable over is another.
+pub trait SpineEntry: Bound {
+    /// The entry standing for `binder` itself: what a spine born under it holds at its rank.
+    fn binder(binder: &Free) -> Self;
+
+    /// The newest binder occurring free in the entry, by its index, or `None` where no local does.
+    fn newest_local(&self) -> Option<u64>;
+
+    /// The entry's structural hash, the one its `Hash` writes: what a spine's own hash sums, placed at each rank.
+    fn hash_value(&self) -> u64;
+
+    /// Whether a level or quality is held anywhere in the entry, a variable's or a constant's.
+    fn has_universe_data(&self) -> bool;
+
+    /// Whether an occurrence's instance is held anywhere in the entry.
+    fn has_universes(&self) -> bool;
+
+    /// Whether a recursive group occurs in the entry.
+    fn has_group(&self) -> bool;
+
+    /// The entry's rank summary.
+    fn ranked(&self) -> &Ranked;
+}
+
+impl SpineEntry for Term {
+    fn binder(binder: &Free) -> Self {
+        Term::free_var(binder)
+    }
+
+    fn newest_local(&self) -> Option<u64> {
+        Term::newest_local(self)
+    }
+
+    fn hash_value(&self) -> u64 {
+        self.get_or_init_hash()
+    }
+
+    fn has_universe_data(&self) -> bool {
+        Term::has_universe_data(self)
+    }
+
+    fn has_universes(&self) -> bool {
+        Term::has_universes(self)
+    }
+
+    fn has_group(&self) -> bool {
+        Term::has_group(self)
+    }
+
+    fn ranked(&self) -> &Ranked {
+        Term::ranked(self)
+    }
+}
+
 /// The deepest reach and the newest local of a run of a spine's entries, kept on each subtree of the entries: what the spine's own reach and newest local are, read off the whole, and what a rewrite reads to pass over a run whole ([`MetavarSpine::rewritten`]).
 #[derive(Clone, Copy, Default)]
 struct Reaches {
@@ -29,8 +83,8 @@ struct Reaches {
     newest_local: Option<u64>,
 }
 
-impl Summary<Term> for Reaches {
-    fn of(entry: &Term) -> Self {
+impl<T: SpineEntry> Summary<T> for Reaches {
+    fn of(entry: &T) -> Self {
         Self {
             reach: entry.reach(),
             newest_local: entry.newest_local(),
@@ -59,9 +113,9 @@ struct Facts {
 
 impl Facts {
     /// `entry`'s share of the facts at `rank`: one side of [`Facts::add`] and [`Facts::remove`].
-    fn of(rank: i64, entry: &Term) -> Self {
+    fn of<T: SpineEntry>(rank: i64, entry: &T) -> Self {
         Self {
-            hash: placed_hash(rank, entry.get_or_init_hash()),
+            hash: placed_hash(rank, entry.hash_value()),
             metavar: usize::from(entry.has_metavar()),
             transient: usize::from(entry.has_transient()),
             universe_meta: usize::from(entry.has_universe_meta()),
@@ -118,7 +172,7 @@ impl Default for Held {
 }
 
 impl Held {
-    fn add(&mut self, entry: &Term) {
+    fn add<T: SpineEntry>(&mut self, entry: &T) {
         for name in &entry.mentions() {
             match self.counts.get(name).copied() {
                 Some(count) => self.counts.insert(*name, count + 1),
@@ -130,7 +184,7 @@ impl Held {
         }
     }
 
-    fn remove(&mut self, entry: &Term) {
+    fn remove<T: SpineEntry>(&mut self, entry: &T) {
         for name in &entry.mentions() {
             match self.counts.get(name).copied() {
                 Some(1) => {
@@ -145,9 +199,9 @@ impl Held {
 }
 
 /// A metavariable's spine. See the module documentation.
-#[derive(Clone, Default)]
-pub struct MetavarSpine {
-    entries: Ordered<Term, Reaches>,
+#[derive(Clone)]
+pub struct MetavarSpine<T = Term> {
+    entries: Ordered<T, Reaches>,
     facts: Facts,
     held: Held,
     /// The rank's summary of the entries, each placed at its rank: what a metavariable's node is ranked by beside its own identity.
@@ -156,39 +210,19 @@ pub struct MetavarSpine {
     identity: bool,
 }
 
-impl MetavarSpine {
-    /// The spine of no binder, which every reader takes as the identity.
-    pub fn new() -> Self {
+impl<T: SpineEntry> Default for MetavarSpine<T> {
+    fn default() -> Self {
         Self {
-            identity: true,
-            ..Self::default()
+            entries: Ordered::default(),
+            facts: Facts::default(),
+            held: Held::default(),
+            ranked: SpineRanked::default(),
+            identity: false,
         }
     }
+}
 
-    /// The identity over the binders `self` names, one more bound after them: what a scope keeps beside its locals, so a metavariable born under them takes it as it stands.
-    pub fn bound(&mut self, binder: &Free) {
-        let entry = Term::free_var(binder);
-        self.push(entry);
-    }
-
-    /// `entry` after every other. The identity stays one only where the entry is its own binder, which [`MetavarSpine::bound`] says.
-    fn push(&mut self, entry: Term) {
-        let rank = self.entries.len() as i64;
-        self.facts.add(Facts::of(rank, &entry));
-        self.held.add(&entry);
-        self.ranked.changed(rank, entry.ranked(), true);
-        self.entries.insert(rank, entry);
-    }
-
-    /// The spine over `binders`, each standing for itself: the identity a metavariable is born with, built again where a reader has only its binders.
-    pub fn identity_over<'a>(binders: impl IntoIterator<Item = &'a Free>) -> Self {
-        let mut spine = Self::new();
-        for binder in binders {
-            spine.bound(binder);
-        }
-        spine
-    }
-
+impl<T: SpineEntry> MetavarSpine<T> {
     pub fn len(&self) -> usize {
         self.entries.len()
     }
@@ -213,15 +247,46 @@ impl MetavarSpine {
     }
 
     /// The entries in binding order.
-    pub fn iter(&self) -> impl Iterator<Item = &Term> + Clone {
+    pub fn iter(&self) -> impl Iterator<Item = &T> + Clone {
         self.entries.iter().map(|(_, entry)| entry)
+    }
+
+    /// The spine of no binder, which every reader takes as the identity.
+    pub fn new() -> Self {
+        Self {
+            identity: true,
+            ..Self::default()
+        }
+    }
+
+    /// The identity over the binders `self` names, one more bound after them: what a scope keeps beside its locals, so a metavariable born under them takes it as it stands.
+    pub fn bound(&mut self, binder: &Free) {
+        self.push(T::binder(binder));
+    }
+
+    /// `entry` after every other. The identity stays one only where the entry is its own binder, which [`MetavarSpine::bound`] says.
+    fn push(&mut self, entry: T) {
+        let rank = self.entries.len() as i64;
+        self.facts.add(Facts::of(rank, &entry));
+        self.held.add(&entry);
+        self.ranked.changed(rank, entry.ranked(), true);
+        self.entries.insert(rank, entry);
+    }
+
+    /// The spine over `binders`, each standing for itself: the identity a metavariable is born with, built again where a reader has only its binders.
+    pub fn identity_over<'a>(binders: impl IntoIterator<Item = &'a Free>) -> Self {
+        let mut spine = Self::new();
+        for binder in binders {
+            spine.bound(binder);
+        }
+        spine
     }
 
     /// The spine with each entry replaced by what `visit` makes of it, or `None` where it makes nothing new of any: a walk keeps a spine it leaves alone, identity and all. A run of entries whose deepest reach and newest local `passes` holds is passed over unvisited, so a capture of the binders just opened reads the entries that hold them and not the whole scope the metavariable was born in.
     pub(crate) fn rewritten(
         &self,
         passes: impl Fn(usize, Option<u64>) -> bool,
-        mut visit: impl FnMut(&Term) -> Option<Term>,
+        mut visit: impl FnMut(&T) -> Option<T>,
     ) -> Option<Self> {
         let mut replaced = Vec::new();
         let entries = self.entries.rewritten_where(
@@ -311,9 +376,9 @@ impl MetavarSpine {
     }
 }
 
-impl From<Vec<Term>> for MetavarSpine {
+impl<T: SpineEntry> From<Vec<T>> for MetavarSpine<T> {
     /// A spine of `entries`, which nothing says is an identity unless it is empty.
-    fn from(entries: Vec<Term>) -> Self {
+    fn from(entries: Vec<T>) -> Self {
         let mut spine = Self::new();
         spine.identity = entries.is_empty();
         for entry in entries {
@@ -323,7 +388,7 @@ impl From<Vec<Term>> for MetavarSpine {
     }
 }
 
-impl PartialEq for MetavarSpine {
+impl<T: SpineEntry> PartialEq for MetavarSpine<T> {
     fn eq(&self, other: &Self) -> bool {
         self.len() == other.len()
             && self.facts.hash == other.facts.hash
@@ -331,16 +396,16 @@ impl PartialEq for MetavarSpine {
     }
 }
 
-impl Eq for MetavarSpine {}
+impl<T: SpineEntry> Eq for MetavarSpine<T> {}
 
-impl Hash for MetavarSpine {
+impl<T: SpineEntry> Hash for MetavarSpine<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         state.write_usize(self.len());
         state.write_u64(self.facts.hash);
     }
 }
 
-impl fmt::Debug for MetavarSpine {
+impl<T: SpineEntry> fmt::Debug for MetavarSpine<T> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.debug_list().entries(self.iter()).finish()
     }
@@ -351,14 +416,14 @@ pub struct SpineEntries;
 
 pub type AsSpineEntries = curios_archive::Via<SpineEntries>;
 
-impl curios_archive::Proxy<MetavarSpine> for SpineEntries {
-    type Archivable = (Vec<Term>, bool);
+impl<T: SpineEntry> curios_archive::Proxy<MetavarSpine<T>> for SpineEntries {
+    type Archivable = (Vec<T>, bool);
 
-    fn to_archivable(spine: &MetavarSpine) -> impl Borrow<(Vec<Term>, bool)> {
+    fn to_archivable(spine: &MetavarSpine<T>) -> impl Borrow<(Vec<T>, bool)> {
         (spine.iter().cloned().collect(), spine.identity)
     }
 
-    fn from_archivable((entries, identity): (Vec<Term>, bool)) -> Result<MetavarSpine, String> {
+    fn from_archivable((entries, identity): (Vec<T>, bool)) -> Result<MetavarSpine<T>, String> {
         let mut spine = MetavarSpine::from(entries);
         spine.identity = identity;
 

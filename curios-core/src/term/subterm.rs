@@ -7,8 +7,8 @@ use {
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
         Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
-        Quality, Rec, RecGroup, Sort, Struct, StructType, Term, Transient, Tuple, TupleType,
-        UniverseMetaId, Var, Variant, Visitor,
+        Quality, Rec, RecGroup, Sort, SpineEntry, Struct, StructType, Term, Transient, Tuple,
+        TupleType, UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
     curios_num::{Floating, Integer},
@@ -18,28 +18,28 @@ use {
 /// The actual node of the core term language — one variant per term former. [`Term`] wraps a `Subterm` in an `Rc` with cached hash/reach and an optional extent, and `Deref`s here, so pattern matches are written against `Subterm` while construction goes through `Term`'s smart constructors. The final variant groups the elaboration-transient constructors under [`Transient`]: born in `into_core`, consumed by `elaborate`, never seen by reduce/convert/zonk/erase.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Subterm {
+pub enum Subterm<T: SpineEntry = Term> {
     Sort(Sort),
-    Intrinsic(Intrinsic),
-    Foreign(Foreign),
-    FuncType(FuncType),
-    Func(Func),
-    Apply(Apply),
-    TupleType(TupleType),
-    Tuple(Tuple),
-    InductType(InductType),
-    Variant(Variant),
-    Match(Match),
-    StructType(StructType),
-    Struct(Struct),
-    Proj(Proj),
-    Let(Let),
-    Rec(Rec),
+    Intrinsic(Intrinsic<T>),
+    Foreign(Foreign<T>),
+    FuncType(FuncType<T>),
+    Func(Func<T>),
+    Apply(Apply<T>),
+    TupleType(TupleType<T>),
+    Tuple(Tuple<T>),
+    InductType(InductType<T>),
+    Variant(Variant<T>),
+    Match(Match<T>),
+    StructType(StructType<T>),
+    Struct(Struct<T>),
+    Proj(Proj<T>),
+    Let(Let<T>),
+    Rec(Rec<T>),
     Instance(Instance),
     Var(Var),
-    Metavar(Metavar),
+    Metavar(Metavar<T>),
     /// The elaboration-transient constructors, grouped so post-elaboration consumers dismiss the class with one arm.
-    Transient(Transient),
+    Transient(Transient<T>),
 }
 
 /// One step a call's path takes toward its root ([`Subterm::inward`]).

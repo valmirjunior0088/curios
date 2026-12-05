@@ -12,9 +12,9 @@ use {
 /// A match before its patterns are compiled: the scrutinee and the arms in the order they are written. A match with no head is a match over `()` whose rows write `_`. Consumed by `elaborate_matrix`, which compiles the patterns into the single-level [`Match`](crate::Match) forms every later stage reads; the node never survives elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Matrix {
-    pub head: Term,
-    pub arms: Vec<Arm>,
+pub struct Matrix<T = Term> {
+    pub head: T,
+    pub arms: Vec<Arm<T>>,
 }
 
 impl Matrix {
@@ -62,17 +62,17 @@ impl Matrix {
 /// One arm of a [`Matrix`]: a row for each alternative it writes, in the order it writes them. Each row's body is the arm's body lowered under that alternative's names, so each is typed apart, under its own cases, with the metavariables its own lowering minted.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Arm {
-    pub alternatives: Vec<Row>,
+pub struct Arm<T = Term> {
+    pub alternatives: Vec<Row<T>>,
 }
 
 /// One alternative of an [`Arm`]: its pattern, the arm's guards, and the arm's body under the binders the pattern writes and then those its bind guards write, in the order they are written, and where the pattern is written.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Row {
+pub struct Row<T = Term> {
     pattern: Pattern,
-    guards: Vec<Guard>,
-    body: Scope<Many>,
+    guards: Vec<Guard<T>>,
+    body: Scope<Many, T>,
     at: WrittenAt,
 }
 
@@ -160,13 +160,13 @@ impl Row {
 /// A guard an arm writes after its patterns, each under the binders written before it: the row's pattern's, then those of the bind guards before it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Guard {
+pub enum Guard<T = Term> {
     /// A `Bool`, which passes where it is `true`.
-    Holds(Scope<Many>),
+    Holds(Scope<Many, T>),
     /// A value matched against a pattern, which passes where it matches; the pattern's binders follow the ones written before it.
     Binds {
         pattern: Pattern,
-        value: Scope<Many>,
+        value: Scope<Many, T>,
     },
 }
 

@@ -5,8 +5,8 @@
 use {
     crate::{
         ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
-        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm, Subterm, Telescope,
-        Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
+        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm, SpineEntry, Subterm,
+        Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -23,10 +23,10 @@ use {
 /// An unresolved infix application `left <op> right`. Elaboration infers a shared operand type for the two sides and rebuilds the node as a concept method call (`a + b` ≙ `Add/add(a, b)`, `&&`/`||` included — see `elaborate_infix`); the node never survives elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Infix {
+pub struct Infix<T = Term> {
     pub op: InfixOp,
-    pub left: Term,
-    pub right: Term,
+    pub left: T,
+    pub right: T,
 }
 
 /// A polymorphic literal, resolved to a concrete carrier by `elaborate_num_lit` once the expected type is known (or defaulted by shape). Decimal literals are *not* `NumLit` — they parse straight to `Intrinsic::Flt`.
@@ -81,17 +81,17 @@ impl Numeral {
 /// A postfix `!` sequencing site, already hoisted by lowering: `action` is the sequenced description, `continuation` the rest of its region as an ordinary one-parameter function (domain a [`Transient::Hole`]). Consumed by `elaborate_bang`, which replaces it with the `/std/ops/Monad/bind` application — built at elaboration rather than by the lowerer, so the sequencing survives to the stage that can make type-directed decisions about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Bang {
-    pub action: Term,
-    pub continuation: Term,
+pub struct Bang<T = Term> {
+    pub action: T,
+    pub continuation: T,
 }
 
 /// A term stated at a type: `term` is to inhabit `type_`. Lowering writes one where the source states a type beside a term with no binder between them — a struct literal's applied head, `Box(@Nat) { value = 1 }`, whose head is an application of the type former like any other and takes the marks one does. Consumed by `elaborate_ascribed`, which elaborates the type, checks the term against it and leaves the term.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Ascribed {
-    pub term: Term,
-    pub type_: Term,
+pub struct Ascribed<T = Term> {
+    pub term: T,
+    pub type_: T,
 }
 
 /// A concept's method named by its path, `Show/show`: field `field` of the concept `concept`, read off the witness resolution finds. Consumed by `elaborate`, which writes it as the method's η-form at an instance of the concept's levels, `(@A, use w: Show(A), x) => w.show(x)` ([`method_spelling`](crate::method_spelling)), so a call of it is the projection off the witness the call fills: a method is its concept's field, and no definition stands between.
@@ -115,29 +115,29 @@ impl From<ConceptField> for Method {
 /// A lowering-born constructor consumed by elaboration: born in `into_core`, eliminated by `elaborate`, never legitimate in reduced, converted, zonked, or erased terms, and refused at the certifier boundary. Grouping the members under one `Subterm` variant lets every post-elaboration consumer dismiss the class wholesale — one refusal arm at the certifier, one `unreachable!` in each downstream stage — so a future transient extends lowering, elaboration, and display without touching them. `Metavar` is deliberately not a member: conversion parks on metavariables and zonk consumes them, so its lifecycle is elaboration-internal rather than pre-elaboration.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Transient {
+pub enum Transient<T = Term> {
     /// An unresolved infix operator application; consumed by `elaborate_infix`.
-    Infix(Infix),
+    Infix(Infix<T>),
     /// A polymorphic numeric literal; consumed by `elaborate_num_lit`.
     NumLit(NumLit),
     /// A postfix `!` sequencing site; consumed by `elaborate_bang`.
-    Bang(Bang),
+    Bang(Bang<T>),
     /// A term stated at a type; consumed by `elaborate_ascribed`.
-    Ascribed(Ascribed),
+    Ascribed(Ascribed<T>),
     /// A witness body the compiler writes — the body position of a derived `satisfy C(T) { .. }`; consumed by `elaborate_derive`, which reads the concept application it is checked against and expands it or refuses. Carries nothing: the expected type is the whole of its input.
     Derive,
     /// A match as it is written; consumed by `elaborate_matrix`, which compiles its patterns into the single-level [`Match`] forms.
-    Matrix(Matrix),
+    Matrix(Matrix<T>),
     /// A declaration named as it is written, before an instance of it is chosen; consumed by `elaborate`, which writes it as an [`Instance`] at the levels it chooses, none where the declaration is monomorphic.
     Name(Global),
     /// A concept's method named by its path; consumed by `elaborate` ([`Method`]).
     Method(Method),
     /// A projection by a label or a written place; consumed by `elaborate_proj`, which resolves it against the head's type into a [`Proj`] of a slot.
-    Proj(WrittenProj),
+    Proj(WrittenProj<T>),
     /// A tuple written with labels; consumed by `elaborate_tuple`, which checks them against the expected type's and rebuilds the [`Tuple`] without them.
-    Tuple(WrittenTuple),
+    Tuple(WrittenTuple<T>),
     /// A structure's literal as it is written; consumed by `elaborate_struct`, which meets its entries with the declared fields and rebuilds the [`Struct`] in full.
-    Struct(WrittenStruct),
+    Struct(WrittenStruct<T>),
     /// A hole `_`, or one lowering writes for what a program leaves out: an annotation, a lambda's domain, a match's goal. Consumed where its declaration's attempt opens, which mints its metavariable, one for each key.
     Hole(HoleKey),
     /// A goal `?`; consumed as [`Transient::Hole`] is, its metavariable one whose report says what elaboration found for it.
@@ -289,8 +289,8 @@ impl Transient {
 /// A function type is its telescope: each parameter a type under its mark, the payload the result. The marks are the telescope's own ([`Telescope`]), so they are part of the type's identity with nothing beside it to keep in step. Erasure is sort-driven (a proof or a type erases), so a function type carries no runtime-multiplicity marks of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct FuncType {
-    pub telescope: Telescope<Term>,
+pub struct FuncType<T = Term> {
+    pub telescope: Telescope<T, T>,
 }
 
 impl FuncType {
@@ -312,8 +312,8 @@ impl FuncType {
 /// Erasure ignores the marks; its keep/drop decisions come from the checked function type and sort information.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Func {
-    pub telescope: Telescope<Term>,
+pub struct Func<T = Term> {
+    pub telescope: Telescope<T, T>,
 }
 
 impl Func {
@@ -333,16 +333,16 @@ impl Func {
 /// One call-site argument: the term with its written `@`/`use` mark. One vector of these rather than two parallel ones, so a mark can never drift out of correspondence with its term — the pairing `Cases::Induct` arms state for their bodies, applied to the spine. Core must carry the marks (rather than `into_core` resolving them) because `into_core` is type-blind: only the elaborator, holding the head's function type, can decide which binder an `@`-argument fills.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Argument {
-    pub term: Term,
+pub struct Argument<T = Term> {
+    pub term: T,
     pub plicity: Plicity,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Apply {
-    pub head: Term,
-    pub arguments: Vec<Argument>,
+pub struct Apply<T = Term> {
+    pub head: T,
+    pub arguments: Vec<Argument<T>>,
 }
 
 impl Apply {
@@ -362,17 +362,17 @@ impl Apply {
 /// Unlike binder hints elsewhere, field labels are the target of `.label` resolution during elaboration, so they are part of the type's identity: `Eq`/`Hash` reassert them on top of the label-blind [`Telescope`] identity. Otherwise the reduction memo could hand elaboration a twin type whose labels differ, and a well-typed projection would fail to resolve.
 #[derive(Debug, Clone, Eq)]
 #[curios_archive::archived]
-pub struct TupleType {
-    pub telescope: Telescope<()>,
+pub struct TupleType<T = Term> {
+    pub telescope: Telescope<(), T>,
 }
 
-impl PartialEq for TupleType {
+impl<T: PartialEq> PartialEq for TupleType<T> {
     fn eq(&self, other: &Self) -> bool {
         self.telescope == other.telescope && self.telescope.labels() == other.telescope.labels()
     }
 }
 
-impl Hash for TupleType {
+impl<T: Hash> Hash for TupleType<T> {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.telescope.hash(state);
         self.telescope.labels().hash(state);
@@ -382,15 +382,15 @@ impl Hash for TupleType {
 /// A tuple: its fields, in the order of its type's telescope. A tuple written with labels is the [`WrittenTuple`] that elaboration rebuilds as this.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Tuple {
-    pub fields: Vec<Term>,
+pub struct Tuple<T = Term> {
+    pub fields: Vec<T>,
 }
 
 /// A tuple as it is written with labels (`(status = 0, …)`), one per field and `None` where a field is written bare: what elaboration checks against the expected tuple type's labels, in place, before it rebuilds the [`Tuple`] without them. One written with no label is a [`Tuple`] already.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct WrittenTuple {
-    pub fields: Vec<Term>,
+pub struct WrittenTuple<T = Term> {
+    pub fields: Vec<T>,
     pub names: Vec<Option<String>>,
 }
 
@@ -508,16 +508,16 @@ impl Field {
 /// A projection out of a tuple or a structure's value, of a slot ([`Field`]).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Proj {
-    pub head: Term,
+pub struct Proj<T = Term> {
+    pub head: T,
     pub field: Field,
 }
 
 /// A projection as it is written, by a label or a place ([`WrittenField`]): what elaboration resolves against the head's type and rebuilds as a [`Proj`] of a slot.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct WrittenProj {
-    pub head: Term,
+pub struct WrittenProj<T = Term> {
+    pub head: T,
     pub field: WrittenField,
 }
 
@@ -526,11 +526,11 @@ pub struct WrittenProj {
 /// `params` are uniform across constructors; `indices` are the per-case constrained binders — each constructor's registry terminal states its own index expressions. The split lives here, in the registry, and in the type-constructor function, which takes the two in separate calls where a family has both: a use site writes `Vec(Bytes)(3)`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct InductType {
+pub struct InductType<T = Term> {
     pub name: Global,
     pub universes: Universes,
-    pub params: Vec<Term>,
-    pub indices: Vec<Term>,
+    pub params: Vec<T>,
+    pub indices: Vec<T>,
 }
 
 /// A constructor application as an intrinsic normal form. Built inside the automatically-generated value-constructor function's body. Users never write one directly — they write `Result/success(value)` and the constructor function reduces to this.
@@ -538,21 +538,21 @@ pub struct InductType {
 /// `name` and `params` are recoverable from the term's inferred type; they are stored redundantly on purpose, so `convert` stays purely structural (no context lookups mid-comparison).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Variant {
+pub struct Variant<T = Term> {
     pub name: Global,
     pub universes: Universes,
-    pub params: Vec<Term>,
+    pub params: Vec<T>,
     pub tag: Atom,
-    pub payload: Vec<Term>,
+    pub payload: Vec<T>,
 }
 
 /// A struct type as an intrinsic normal form (cf. [`InductType`], no indices). Built inside the generated type-former's body; users write `Pair(A, B)` and the former reduces to this. Convertible iff same `name` and pointwise-convertible `params`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct StructType {
+pub struct StructType<T = Term> {
     pub name: Global,
     pub universes: Universes,
-    pub params: Vec<Term>,
+    pub params: Vec<T>,
 }
 
 /// How a structure literal's entry is written ([`WrittenStruct`]): a plain positional field with its optional written label, an `@` field under its mark with its optional label, or an explicit `use <term>` fill that pairs with the concept's next `use`-marked field position.
@@ -567,21 +567,21 @@ pub enum StructEntry {
 /// A struct value as an intrinsic normal form (cf. [`Variant`], no tag): every slot of the field telescope in order, a hidden one included, which is what elaboration rebuilds a literal as and what the compiler builds whole. `name`/`params` are recoverable from the inferred type but stored redundantly so `convert` stays purely structural. Elaborated, it is read as the literal written in full, each field under its slot's mark, so it is elaborated again unchanged.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Struct {
+pub struct Struct<T = Term> {
     pub name: Global,
     pub universes: Universes,
-    pub params: Vec<Term>,
-    pub fields: Vec<Term>,
+    pub params: Vec<T>,
+    pub fields: Vec<T>,
 }
 
 /// A structure's literal as it is written: its head, which states no levels, a `..base` spread that copies every field the entries leave unwritten, held apart so it stands first by construction, and its entries, each with the value it writes. Elaboration chooses the head's levels, checks plain entries positionally against the declared labels, pairs `use` entries with the concept's `use`-marked positions, leaves an unwritten hidden field to inference or resolution, and rebuilds the [`Struct`] in full.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct WrittenStruct {
+pub struct WrittenStruct<T = Term> {
     pub name: Global,
-    pub params: Vec<Term>,
-    pub spread: Option<Term>,
-    pub entries: Vec<(StructEntry, Term)>,
+    pub params: Vec<T>,
+    pub spread: Option<T>,
+    pub entries: Vec<(StructEntry, T)>,
 }
 
 /// The unified eliminator: every match form shares a scrutinee and a goal and differs only in its [`Cases`] payload.
@@ -589,10 +589,10 @@ pub struct WrittenStruct {
 /// The **goal** is what the arms inhabit: the expected type as it stood in the enclosing context, stated once there and inhabited by each arm under that case's specialization — the scrutinee standing for the case's value and each variable index for the case's target ([`goal_at`]). A hypothesis whose type mentions the scrutinee therefore follows it into each arm with no convoy. Elaboration takes the goal from the expected type in a checked position, and in an inferred one from a fresh metavariable the arms solve, so no match states a result beyond the goal's own spelling. A variable scrutinee is substituted for. Over an expression — written so, or reached by substitution, a `let` value into its tail or an argument into a body — the goal's syntactic occurrences of that expression stand for the case instead: the with-abstraction reading, a fixed operation on the spelling rather than a case equation the reducer may or may not meet, with an occurrence the spelling does not show left to the arm's case equation (see `documentation/design/theory/an-arm-is-checked-in-a-context-specialized-by-index-inversion.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Match {
-    pub head: Term,
-    pub goal: Term,
-    pub cases: Cases,
+pub struct Match<T = Term> {
+    pub head: T,
+    pub goal: T,
+    pub cases: Cases<T>,
 }
 
 /// What one case substitutes in a goal: each *variable* actual index for its target, and a variable scrutinee for the case's value. A repeated index variable takes its first target, exactly as an abstraction label binds it once; an expression index or scrutinee has nothing to substitute and is absent. It states the goal and nothing else: the locals an arm re-types are the ones its case's whole solution reaches, which both checkers compute with `curios_analysis::retyped` — this set is narrower, and holds even for a case whose index equations clash, where the solution is empty.
@@ -648,8 +648,8 @@ pub fn goal_at(
 /// One enumerated arm of a [`Cases::Induct`]: the arm body closed over its payload binders, plus a plicity vector paralleling those binders one mark per slot. `plicities.len()` equals `body.arity()`. Before elaboration the marks are the written constructor-pattern plicities; after elaboration they are the constructor's canonical payload plicities. Reduction, erasure and conversion open the body positionally and never read the marks; the certifier holds them to the payload's where it types the arm. Kept beside the body (rather than in a second map) and sealed at the crate boundary behind [`InductArm::new`], so the two can never drift apart.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct InductArm {
-    body: Scope<Many>,
+pub struct InductArm<T = Term> {
+    body: Scope<Many, T>,
     plicities: Vec<Plicity>,
 }
 
@@ -707,23 +707,23 @@ impl InductArm {
 /// The arm payload of a [`Match`] — the only part that differs between the elimination forms (the scrutinee and goal live on `Match` itself). Which variant a match carries decides both its reduction rule and how erasure lowers it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Cases {
+pub enum Cases<T = Term> {
     /// Dependent elimination of `Bool`: a false arm and a true arm.
-    Bool { false_case: Term, true_case: Term },
+    Bool { false_case: T, true_case: T },
     /// Sparse dispatch on a scalar's values: an arm for each of its [`Keys`], and the catch-all every other value takes.
-    Switch { keys: Keys, default: Term },
+    Switch { keys: Keys<T>, default: T },
     /// The intrinsic eliminator of a nominal inductive: one arm per constructor, each arm's arity equal to that constructor's payload arity. `default` is the optional catch-all arm (`| _ =>`, mirroring [`Cases::Switch`]'s): present iff the surface match ended in a bare `_`. It binds nothing and stands in for every constructor tag absent from `cases`; `None` means the arms structurally cover every constructor (a true elimination). The enumerated arms are checked at their own case target indices and the default at the scrutinee's actual ones, so a catch-all is legal on an indexed family too.
     Induct {
         /// The family the scrutinee is a value of, whose declaration states each arm's payload: what a reading with no types reads a constructor's proofs and the family's sort and indices off. The certifier holds it to the scrutinee's type.
         family: Global,
         /// The enumerated arms, in the owning inductive's *declaration order* — the same order `InductDecl::constructor_order` reports, which is what makes this a canonical form: two matches whose arms are written in different source order elaborate to the same sequence, so arm order never enters term identity. Elaboration establishes that by building the arms from `constructor_order` rather than from the written order (`elaborate_induct_match`). A subsequence is legal — an arm may be absent under a `default`, or where index inversion prunes it.
-        cases: Vec<(Atom, InductArm)>,
-        default: Option<Term>,
+        cases: Vec<(Atom, InductArm<T>)>,
+        default: Option<T>,
         /// The instance of the family the scrutinee stands at, where the match states it: what a match with one arm over a proposition fires on ([`Cases::sole_arm`]), its payload read off this instance's indices and never off what a binder is assumed at. It is part of the term, so a substitution that moves the scrutinee's type moves the match with it, and what is remembered of the one is not read of the other. The elaborator states it where that rule can speak, a proposition whose one constructor's payload its index targets pin, and nowhere else; a match that states none is reduced by its scrutinee's value alone.
-        stated: Option<Term>,
+        stated: Option<T>,
     },
     /// A case split on a native free-monoid intrinsic (`Nat`/`List`/`Bytes`): the `carrier` selects the intrinsic and carries both its parameters (`List`'s element type) and its two arms — an identity arm plus a cons arm binding the head generator (absent for `Nat`, whose unary generator carries no payload) and the tail.
-    FreeMonoid { carrier: Carrier },
+    FreeMonoid { carrier: Carrier<T> },
 }
 
 impl Cases {
@@ -772,10 +772,10 @@ impl Cases {
 /// **A natural's key is a [`Natural`], not the erased carrier's `u32`.** `Nat` is unbounded here and a key narrows at the erase boundary, which *refuses* one no branch table indexes rather than wrapping it — see [Nat and Int are an i31 until they outgrow it](../../../documentation/design/arithmetic/nat-and-int-are-an-i31-until-they-outgrow-it.md). A `u32` here would write `curios-anf`'s width into the representation a proof is stated over, three stages above the boundary that owns it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Keys {
-    Nat(Keyed<Natural>),
-    Int(Keyed<Integer>),
-    Byte(Keyed<u8>),
+pub enum Keys<T = Term> {
+    Nat(Keyed<Natural, T>),
+    Int(Keyed<Integer, T>),
+    Byte(Keyed<u8, T>),
 }
 
 impl Keys {
@@ -896,8 +896,8 @@ impl Keys {
 /// A sequence rather than a `BTreeMap`, for the reason [`Cases::Induct`]'s arms are one: this type is archived, and `Natural`'s archived form is its little-endian bytes, whose collation is not its numeric order.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Keyed<K> {
-    arms: Vec<(K, Term)>,
+pub struct Keyed<K, T = Term> {
+    arms: Vec<(K, T)>,
 }
 
 impl<K: Ord> Keyed<K> {
@@ -944,19 +944,19 @@ fn byte(key: u8) -> Term {
 /// The native free-monoid intrinsic a `Cases::FreeMonoid` eliminates, with its type parameters and its two arms: a case split, which peels one generator and binds what the peel leaves. `Nat` is the free monoid on one (payload-less) generator; `Bytes` carries none; `List` carries its element type. Each variant pairs an identity arm (`empty_case`) with a cons arm whose arity is fixed by the carrier — `Scope<One>` for `Nat` (the predecessor), `Scope<Two>` for `Bytes`/`List` (head, tail). A recursion over the carrier is a call on what the peel left, which totality grades.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub enum Carrier {
+pub enum Carrier<T = Term> {
     Nat {
-        empty_case: Term,
-        cons_case: Scope<One>,
+        empty_case: T,
+        cons_case: Scope<One, T>,
     },
     Bytes {
-        empty_case: Term,
-        cons_case: Scope<Two>,
+        empty_case: T,
+        cons_case: Scope<Two, T>,
     },
     List {
-        elem: Term,
-        empty_case: Term,
-        cons_case: Scope<Two>,
+        elem: T,
+        empty_case: T,
+        cons_case: Scope<Two, T>,
     },
 }
 
@@ -982,9 +982,9 @@ impl Carrier {
 /// The tail binds one binder per binding, held by [`Let::new`], the one construction door: every builder closes the tail over the binders it builds the bindings from and every rebuild keeps both counts, so a tail counted otherwise is a defect of whatever built it, stopped there rather than carried to a reader that opens the tail over one value per binding.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Let {
-    bindings: Vec<LetBinding>,
-    tail: Scope<Many>,
+pub struct Let<T = Term> {
+    bindings: Vec<LetBinding<T>>,
+    tail: Scope<Many, T>,
 }
 
 impl Let {
@@ -1017,9 +1017,9 @@ impl Let {
 /// A local binding is monomorphic. Universe polymorphism is a property of *declarations*, which are frozen into the prelude archive and re-instantiated by later programs; a local binding has no such use sites, and cumulativity admits the uses a local scheme would serve — for `let id : (@A : Type, A) -> A` applied to both `Prop` and `Type 0`, a single `A : Type 1` accepts both, and the level order is linear so a sup always exists.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct LetBinding {
-    type_: Term,
-    value: Term,
+pub struct LetBinding<T = Term> {
+    type_: T,
+    value: T,
 }
 
 impl LetBinding {
@@ -1043,9 +1043,9 @@ impl LetBinding {
 /// One member of a recursive group as the knot stores it. Both scopes are closed over the whole group, so any member may reference any other.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct RecMemberScopes {
-    pub type_: Scope<Many>,
-    pub body: Scope<Many>,
+pub struct RecMemberScopes<T = Term> {
+    pub type_: Scope<Many, T>,
+    pub body: Scope<Many, T>,
 }
 
 /// The shared knot of a mutually-recursive group. Every member type and body is scoped over the full group. `Rc` sharing is an implementation detail; equality and hashing remain structural through the scoped items.
@@ -1053,8 +1053,8 @@ pub struct RecMemberScopes {
 /// **A group binds no universe.** Its members' level and quality parameters are the enclosing declaration's, positionally, so an instance of that declaration substitutes them with every other level it binds and every reader of a member reads one thing. A group that bound its own would be a second reading of the same index — the one the certifier admitted Hurkens' paradox through, `xboard/src/formation/2026_11_02_a_group_met_as_a_bare_projection_is_checked_under_the_enclosing_declarations_constraints_and_read_under_the_readers.rs` — since a scope walk shadows what a positional reader substitutes. `check_group` therefore checks a member's terms as written, under the constraints the declaration holding the group assumed.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct RecGroup {
-    members: Rc<Vec<RecMemberScopes>>,
+pub struct RecGroup<T = Term> {
+    members: Rc<Vec<RecMemberScopes<T>>>,
 }
 
 impl RecGroup {
@@ -1229,9 +1229,9 @@ impl Bound for RecGroup {
 /// The tail binds one binder per member, held by [`Rec::new`] as [`Let::new`] holds a block's.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Rec {
-    group: RecGroup,
-    tail: Scope<Many>,
+pub struct Rec<T = Term> {
+    group: RecGroup<T>,
+    tail: Scope<Many, T>,
 }
 
 impl Rec {
@@ -1381,10 +1381,10 @@ impl fmt::Display for MetavarId {
 /// The spine is persistent and carries its own facts ([`MetavarSpine`]): every metavariable born under one scope shares the scope's identity spine, and a node holding one derives its hash and flags without reading it, which is what keeps minting a metavariable O(1) instead of O(|Γ|).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Metavar {
+pub struct Metavar<T: SpineEntry = Term> {
     pub id: MetavarId,
     #[archived_with(crate::AsSpineEntries)]
-    pub spine: MetavarSpine,
+    pub spine: MetavarSpine<T>,
     pub origin: MetavarOrigin,
 }
 
@@ -1446,12 +1446,12 @@ impl Sort {
 /// A term former rather than a [`Intrinsic`] variant, because it is the one construct here whose meaning is *not* fixed by the enum that holds it: every intrinsic has a signature this crate spells, while a foreign call reads its own off the ABI row it carries. Nothing about it is closed, so it does not belong in a closed set.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
-pub struct Foreign {
+pub struct Foreign<T = Term> {
     /// The row the call is made through.
     pub function: Arc<ForeignFunction>,
     /// The `foreign` declaration that states the row: what a report spells the call by, as it spells any name, where the row itself holds only the name it imports under.
     pub declared: Global,
-    pub arguments: Vec<Term>,
+    pub arguments: Vec<T>,
 }
 
 /// A reference to a declaration at the levels, and the qualities, this occurrence chose: none where the declaration is monomorphic, so every reference to a declaration an elaborated term holds is one.
