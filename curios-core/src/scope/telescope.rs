@@ -3,7 +3,7 @@
 use {
     crate::{
         Bound, Field, Free, Label, Mentions, MetavarId, One, Proj, Scope, Shaped, Subterm, Term,
-        Traverse, Visitor, capture_placed,
+        Traverse, Visitor,
     },
     curios_common::Plicity,
     std::{collections::HashMap, fmt, hash::Hash, iter},
@@ -30,12 +30,12 @@ pub enum Telescope<B, T = Term> {
 #[curios_archive::archived]
 pub struct Width(u32);
 
-impl<B: Bound> Telescope<B> {
+impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
     /// Build an all-plain telescope from `(binder, type)` entries in written order: [`Telescope::build_marked`] with every member explicit, which is what a tuple type, an index telescope and a function over written arguments alone are.
-    pub fn build<I, T>(entries: I, body: B) -> Self
+    pub fn build<I, E>(entries: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Free, T)>,
-        T: Into<Term>,
+        I: IntoIterator<Item = (Free, E)>,
+        E: Into<T>,
     {
         Self::build_marked(
             entries
@@ -48,15 +48,15 @@ impl<B: Bound> Telescope<B> {
     /// Build a telescope from `(mark, binder, type)` entries in written order — written order mirrors telescope order — closing each entry once over the binders before it and the payload over all of them.
     ///
     /// This is the telescope a right fold reaches by closing each entry's scope over everything after it, reached in one walk per entry. The fold closes everything after an entry at every entry, so it walks the tail once per binder: quadratic in a telescope's length, and cubic in the elaborator's, whose entry types carry metavariable spines as long as the binders before them.
-    pub fn build_marked<I, T>(entries: I, body: B) -> Self
+    pub fn build_marked<I, E>(entries: I, body: B) -> Self
     where
-        I: IntoIterator<Item = (Plicity, Free, T)>,
-        T: Into<Term>,
+        I: IntoIterator<Item = (Plicity, Free, E)>,
+        E: Into<T>,
     {
         let entries = entries
             .into_iter()
             .map(|(mark, binder, ty)| (mark, binder, ty.into()))
-            .collect::<Vec<(Plicity, Free, Term)>>();
+            .collect::<Vec<(Plicity, Free, T)>>();
         // Each entry closes over the binders before it, a prefix of one list, so a name's places in it are looked up once for all of them where a capture would search each prefix at each occurrence. Beneath `count` one-binder scopes the nearest binder is index 0, so a name stands for the last of its places before the entry, at that many binders from it.
         let mut places = HashMap::<Free, Vec<usize>>::new();
         for (place, (_, binder, _)) in entries.iter().enumerate() {
@@ -76,9 +76,9 @@ impl<B: Bound> Telescope<B> {
             oldest.push(before.min(binder.index()));
         }
         let closed =
-            |value: &Term, count: usize| capture_placed(value, count, oldest[count], place(count));
+            |value: &T, count: usize| T::captured(value, count, oldest[count], place(count));
 
-        let mut telescope = Telescope::done(capture_placed(
+        let mut telescope = Telescope::done(T::captured(
             &body,
             entries.len(),
             oldest[entries.len()],
@@ -106,7 +106,7 @@ impl<B: Bound> Telescope<B> {
     }
 
     /// A [`Cursor`] at this telescope's first entry: how every walk that opens a telescope entry by entry reads it.
-    pub fn cursor(&self) -> Cursor<'_, B> {
+    pub fn cursor(&self) -> Cursor<'_, B, T> {
         Cursor {
             at: self,
             args: Vec::new(),
@@ -116,9 +116,9 @@ impl<B: Bound> Telescope<B> {
     /// Each entry's type, opened at every argument before it, handed to `visit`, and then the payload opened at all of them.
     ///
     /// `visit` is handed the entry's position, its binder's hint and its type, and returns the argument that binder opens at: what a caller elaborated against the type — a dependent tuple, a telescope of arguments whose later types name earlier ones — or a fresh variable it minted from the hint to walk under the binder.
-    pub fn walk_producing<F, E>(&self, mut visit: F) -> Result<(Vec<Term>, B), E>
+    pub fn walk_producing<F, E>(&self, mut visit: F) -> Result<(Vec<T>, B), E>
     where
-        F: FnMut(usize, Option<&str>, Term) -> Result<Term, E>,
+        F: FnMut(usize, Option<&str>, T) -> Result<T, E>,
     {
         let mut cursor = self.cursor();
 
@@ -147,7 +147,7 @@ impl<B: Bound> Telescope<B> {
     }
 
     /// The type of the entry at `index` as written, beneath the binders of the entries before it, which it is not opened at: for a reader that instantiates or opens that entry alone. `None` past the last entry.
-    pub fn entry_type(&self, index: usize) -> Option<&Term> {
+    pub fn entry_type(&self, index: usize) -> Option<&T> {
         let mut at = self;
         for _ in 0..index {
             match at {
@@ -162,7 +162,7 @@ impl<B: Bound> Telescope<B> {
     }
 
     /// The entries alone, ending in nothing: what a reader of the binders takes, the payload beneath them left unread.
-    pub fn prefix(&self) -> Telescope<()> {
+    pub fn prefix(&self) -> Telescope<(), T> {
         let mut entries = Vec::new();
         let mut current = self;
         while let Telescope::Cons(mark, ty, rest, ..) = current {
@@ -417,8 +417,8 @@ impl<B, T> Telescope<B, T> {
     }
 }
 
-impl<B: Bound> Telescope<B> {
-    pub fn open(&self, args: &[&Term]) -> B {
+impl<T: Shaped, B: Bound<T>> Telescope<B, T> {
+    pub fn open(&self, args: &[&T]) -> B {
         assert!(
             self.len() == args.len(),
             "telescope arity mismatch in `open`: expected {}, got {}",
@@ -434,7 +434,7 @@ impl<B: Bound> Telescope<B> {
     }
 
     /// Open the leading binders at successive `params` — one binder per param — returning the residual telescope. Every caller's telescope leads with the type parameters (struct fields and inductive indices follow them), so a telescope that runs out early is an invariant violation.
-    pub fn open_params(self, params: &[Term]) -> Telescope<B> {
+    pub fn open_params(self, params: &[T]) -> Telescope<B, T> {
         let mut cursor = self.cursor();
         for param in params {
             assert!(
@@ -447,9 +447,9 @@ impl<B: Bound> Telescope<B> {
     }
 
     /// Open the telescope across `args`, invoking `f(arg, ty)` at each binder with its type opened at the args before it, and return the final `Done` body. The walk is infallible; the error type `E` belongs to the callback.
-    pub fn walk<F, E>(self, args: &[Term], mut f: F) -> Result<B, E>
+    pub fn walk<F, E>(self, args: &[T], mut f: F) -> Result<B, E>
     where
-        F: FnMut(usize, &Term, &Term) -> Result<(), E>,
+        F: FnMut(usize, &T, &T) -> Result<(), E>,
     {
         assert!(
             self.len() == args.len(),
@@ -468,16 +468,18 @@ impl<B: Bound> Telescope<B> {
     /// The type at `index`, with each preceding binder opened at `sub` of its position. The general form; a field telescope read from a value wants [`Telescope::field_type_from`] instead.
     ///
     /// Only the type read is opened, and `sub` is asked only of a binder it names, where it names it: the entries before it are stepped past unread, so reading one entry costs that entry and the walk to it, whatever the telescope holds before it.
-    pub fn nth<F>(&self, index: usize, mut sub: F) -> Option<Term>
+    pub fn nth<F>(&self, index: usize, mut sub: F) -> Option<T>
     where
-        F: FnMut(usize) -> Term,
+        F: FnMut(usize) -> T,
     {
         Some(
             self.entry_type(index)?
                 .instantiate_by(index, |delta| sub(index - 1 - delta)),
         )
     }
+}
 
+impl<B: Bound> Telescope<B> {
     /// The type of the slot `field` reads off `value`: every field before it is opened at its own projection off `value`, read as `field` reads its own — a tuple's slot, or the same structure's — so a field type that names an earlier field names *that value's* earlier field rather than a loose binder, and names it as a projection written there is elaborated. `None` for a slot past the telescope, and for a written form, which reads none yet.
     ///
     /// This is the one answer to "what type does this projection of `value` have", and every site that asks — inference, sorting, conversion, witness resolution, operator dispatch, and the method wrappers `into_core` generates — reaches it through here. Re-deriving it anywhere else is how two readings drift: a wrapper restating a field's written type in a scope binding no sibling is well-formed only while no concept has a dependent field telescope.
@@ -521,19 +523,19 @@ pub fn open_field(
 /// A position inside a [`Telescope`]: every entry before it opened at the argument its binder was given, and everything from it on left untouched until it is read.
 ///
 /// Opening a telescope a binder at a time rewrites everything after that binder at each step, which is quadratic in its length, and cubic in the elaborator's, whose entry types carry metavariable spines naming every binder before them. A cursor remembers the arguments instead and opens only what is read: an entry's type at every argument so far, in one walk of that entry, and the payload once, at the end. Every walk that opens a telescope entry by entry reads it through one, which is what keeps a telescope's cost its size rather than its size times its binders.
-pub struct Cursor<'a, B: Bound> {
-    at: &'a Telescope<B>,
+pub struct Cursor<'a, B: Bound<T>, T: Shaped = Term> {
+    at: &'a Telescope<B, T>,
     /// The arguments opened so far, outermost first.
-    args: Vec<Term>,
+    args: Vec<T>,
 }
 
-impl<'a, B: Bound> Cursor<'a, B> {
+impl<'a, T: Shaped, B: Bound<T>> Cursor<'a, B, T> {
     /// The arguments opened so far, outermost first.
-    pub fn args(&self) -> &[Term] {
+    pub fn args(&self) -> &[T] {
         &self.args
     }
 
-    pub fn into_args(self) -> Vec<Term> {
+    pub fn into_args(self) -> Vec<T> {
         self.args
     }
 
@@ -543,7 +545,7 @@ impl<'a, B: Bound> Cursor<'a, B> {
     }
 
     /// The entry at this position, read whole off the one `Cons` that holds it; `None` once every entry is passed.
-    pub fn entry(&self) -> Option<Entry<'_, 'a, B>> {
+    pub fn entry(&self) -> Option<Entry<'_, 'a, B, T>> {
         match self.at {
             Telescope::Done(_) => None,
             Telescope::Cons(mark, ty, rest, ..) => Some(Entry {
@@ -576,16 +578,8 @@ impl<'a, B: Bound> Cursor<'a, B> {
         self.label().is_some_and(Label::binds_proof)
     }
 
-    /// Whether anything after the entry at this position names its binder. Read off the unopened remainder, which opening earlier binders does not change.
-    pub fn binder_used(&self) -> bool {
-        match self.at {
-            Telescope::Cons(_, _, rest, ..) => rest.uses(0),
-            Telescope::Done(_) => false,
-        }
-    }
-
     /// Step past the entry at this position, opening its binder at `arg`. Stepping past the end is a caller's arity bug.
-    pub fn advance(&mut self, arg: Term) {
+    pub fn advance(&mut self, arg: T) {
         match self.at {
             Telescope::Cons(_, _, rest, ..) => {
                 self.at = &rest.body;
@@ -604,47 +598,57 @@ impl<'a, B: Bound> Cursor<'a, B> {
     }
 
     /// What remains from this position, as a telescope opened at every argument so far — for a caller that hands the rest on rather than reading it entry by entry. It costs the remainder's whole size, which is why reading through [`Cursor::entry`] is preferred.
-    pub fn rest(&self) -> Telescope<B> {
+    pub fn rest(&self) -> Telescope<B, T> {
         self.opened(self.at)
     }
 
     /// `value` opened at every argument so far.
-    fn opened<T: Bound>(&self, value: &T) -> T {
+    fn opened<V: Bound<T>>(&self, value: &V) -> V {
         opened_at(&self.args, value)
     }
 }
 
+impl<B: Bound> Cursor<'_, B> {
+    /// Whether anything after the entry at this position names its binder. Read off the unopened remainder, which opening earlier binders does not change.
+    pub fn binder_used(&self) -> bool {
+        match self.at {
+            Telescope::Cons(_, _, rest, ..) => rest.uses(0),
+            Telescope::Done(_) => false,
+        }
+    }
+}
+
 /// `value` opened at every one of `args`, a cursor's, kept outermost first. Beneath `j` one-binder scopes the nearest binder is index 0, so the instantiation reads the arguments innermost first, off the list as it is kept rather than off a copy of it, which would cost every argument at every entry read.
-fn opened_at<T: Bound>(args: &[Term], value: &T) -> T {
+fn opened_at<T: Shaped, V: Bound<T>>(args: &[T], value: &V) -> V {
     let count = args.len();
     value.instantiate_by(count, |delta| args[count - 1 - delta].clone())
 }
 
 /// The entry at a [`Cursor`]'s position, read whole: every reader takes the parts it wants of the one answer, so none reads two and holds that the second is there.
-pub struct Entry<'c, 'a, B: Bound> {
+pub struct Entry<'c, 'a, B: Bound<T>, T: Shaped = Term> {
     pub mark: Plicity,
     /// The hint of the entry's binder.
     pub hint: Option<&'a str>,
     /// The entry's type, opened at every argument so far.
-    pub domain: Term,
+    pub domain: T,
     /// What follows the entry beneath its binder.
-    pub link: Link<'c, 'a, B>,
+    pub link: Link<'c, 'a, B, T>,
 }
 
 /// What follows an entry beneath its binder, as the entry's cursor holds it: opened where it is asked for, since opening it costs the remainder's whole size.
-pub struct Link<'c, 'a, B: Bound> {
-    link: &'a Scope<One, Telescope<B>>,
-    args: &'c [Term],
+pub struct Link<'c, 'a, B: Bound<T>, T: Shaped = Term> {
+    link: &'a Scope<One, Telescope<B, T>>,
+    args: &'c [T],
 }
 
-impl<B: Bound> Link<'_, '_, B> {
+impl<T: Shaped, B: Bound<T>> Link<'_, '_, B, T> {
     /// The link opened at every argument its cursor was given so far: what a reader takes where a later domain's shape depends on an earlier argument.
-    pub fn opened(&self) -> Scope<One, Telescope<B>> {
+    pub fn opened(&self) -> Scope<One, Telescope<B, T>> {
         opened_at(self.args, self.link)
     }
 }
 /// A walk that can step past its current binder at a fresh variable: a [`Cursor`], or two cursors in [`Lockstep`]. What a checker's "mint the binder, assume it, step past it" encapsulates, so one helper serves both shapes.
-pub trait Advance {
+pub trait Advance<T: Shaped = Term> {
     /// The hint of the binder about to be stepped past, which a fresh binder is named after.
     fn hint(&self) -> Option<&str>;
 
@@ -652,24 +656,24 @@ pub trait Advance {
     fn label(&self) -> Option<&Label>;
 
     /// Step past the current binder, opening it at `arg`.
-    fn advance(&mut self, arg: Term);
+    fn advance(&mut self, arg: T);
 
     /// Step past the current binder at a fresh one `fresh` mints from its hint, and hand that binder back — so a binder is always named after the entry it stands for.
     fn advance_fresh(&mut self, fresh: impl FnOnce(Option<&str>) -> Free) -> Free {
         let binder = fresh(self.hint());
-        self.advance(Term::free_var(&binder));
+        self.advance(T::binder(&binder));
         binder
     }
 
     /// [`Advance::advance_fresh`] handing `fresh` the binder's label whole, so a binder opened from a written one is minted from its hint and its place together, and never from one without the other.
     fn advance_labelled(&mut self, fresh: impl FnOnce(Option<&Label>) -> Free) -> Free {
         let binder = fresh(self.label());
-        self.advance(Term::free_var(&binder));
+        self.advance(T::binder(&binder));
         binder
     }
 }
 
-impl<B: Bound> Advance for Cursor<'_, B> {
+impl<T: Shaped, B: Bound<T>> Advance<T> for Cursor<'_, B, T> {
     fn hint(&self) -> Option<&str> {
         match self.at {
             Telescope::Cons(_, _, rest, ..) => rest.first_hint(),
@@ -681,30 +685,30 @@ impl<B: Bound> Advance for Cursor<'_, B> {
         Cursor::label(self)
     }
 
-    fn advance(&mut self, arg: Term) {
+    fn advance(&mut self, arg: T) {
         Cursor::advance(self, arg);
     }
 }
 
 /// Two telescopes walked binder for binder at one shared argument per position, so both dependent tails speak of the same variable — how a comparison or a check lines a telescope up against another. The left one names the binders.
-pub struct Lockstep<'a, B: Bound> {
-    left: Cursor<'a, B>,
-    right: Cursor<'a, B>,
+pub struct Lockstep<'a, B: Bound<T>, T: Shaped = Term> {
+    left: Cursor<'a, B, T>,
+    right: Cursor<'a, B, T>,
 }
 
 /// Where a [`Lockstep`] stands: at a pair of entries, past both telescopes with their payloads, or at a length mismatch.
-pub enum Step<'a, B> {
+pub enum Step<'a, B, T = Term> {
     Entries {
         hint: Option<&'a str>,
-        left: Term,
-        right: Term,
+        left: T,
+        right: T,
     },
     Bodies(B, B),
     Mismatch,
 }
 
-impl<'a, B: Bound> Lockstep<'a, B> {
-    pub fn new(left: &'a Telescope<B>, right: &'a Telescope<B>) -> Self {
+impl<'a, T: Shaped, B: Bound<T>> Lockstep<'a, B, T> {
+    pub fn new(left: &'a Telescope<B, T>, right: &'a Telescope<B, T>) -> Self {
         Self {
             left: left.cursor(),
             right: right.cursor(),
@@ -712,7 +716,7 @@ impl<'a, B: Bound> Lockstep<'a, B> {
     }
 
     /// Both entry types at this position, each opened at every shared argument so far, or both payloads once both telescopes are passed, or `Mismatch` when one ends first.
-    pub fn step(&self) -> Step<'a, B> {
+    pub fn step(&self) -> Step<'a, B, T> {
         match (self.left.entry(), self.right.entry()) {
             (
                 Some(Entry {
@@ -734,7 +738,7 @@ impl<'a, B: Bound> Lockstep<'a, B> {
     }
 }
 
-impl<B: Bound> Advance for Lockstep<'_, B> {
+impl<T: Shaped, B: Bound<T>> Advance<T> for Lockstep<'_, B, T> {
     fn hint(&self) -> Option<&str> {
         Advance::hint(&self.left)
     }
@@ -743,7 +747,7 @@ impl<B: Bound> Advance for Lockstep<'_, B> {
         Advance::label(&self.left)
     }
 
-    fn advance(&mut self, arg: Term) {
+    fn advance(&mut self, arg: T) {
         self.left.advance(arg.clone());
         self.right.advance(arg);
     }

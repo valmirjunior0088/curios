@@ -694,7 +694,7 @@ pub struct Scope<A: Arity, B = Term> {
     body: Box<B>,
 }
 
-impl<A: Arity, B: Bound> Scope<A, B> {
+impl<A: Arity, B> Scope<A, B> {
     pub fn constant(arity: A, body: B) -> Self {
         Self {
             arity,
@@ -704,7 +704,7 @@ impl<A: Arity, B: Bound> Scope<A, B> {
     }
 
     /// Whether this scope binds under the names `other` binds under: what tells two texts apart where the two scopes are one as terms, since a scope's equality reads no label.
-    pub fn spelled_as<C: Bound>(&self, other: &Scope<A, C>) -> bool {
+    pub fn spelled_as<C>(&self, other: &Scope<A, C>) -> bool {
         self.labels == other.labels
     }
 }
@@ -855,11 +855,14 @@ impl<A: Arity, B: Bound> Scope<A, B> {
     }
 }
 
-impl<B: Bound> Scope<Many, B> {
+impl<B> Scope<Many, B> {
     /// Prepend `binders` to the front of this scope, outermost first: `binders[0]` becomes index 0 and every existing binder shifts up by their count.
     ///
     /// Done by one direct `capture` on the body — free occurrences of the binders bind to the new leading indices while every existing bound index shifts past them — rather than an open/close round-trip through names, which would have to reopen inner binders into free occurrences and could not tell them from genuine outer references. Taking the whole list at once is what lets a block of `k` bindings prepend in one walk rather than `k`.
-    pub fn prepend(&self, binders: &[&Free]) -> Self {
+    pub fn prepend<T: Shaped>(&self, binders: &[&Free]) -> Self
+    where
+        B: Bound<T>,
+    {
         let labels = self.labels.as_ref().map(|labels| {
             binders
                 .iter()
