@@ -2193,11 +2193,13 @@ fn into_core_unit_within(
     let (public, revised) = match settled {
         Some(baseline) => {
             let (public, revised) = interface::resolve_unit_over(
-                &root,
-                &modules,
+                interface::Sources {
+                    root: &root,
+                    modules: &modules,
+                    table: &mut table,
+                    reach,
+                },
                 &order,
-                &mut table,
-                reach,
                 Scoped::from(&predecessor_public, baseline.public.clone()),
                 baseline,
                 &touched,
@@ -2207,11 +2209,13 @@ fn into_core_unit_within(
         }
         None => (
             interface::resolve_unit(
-                &root,
+                interface::Sources {
+                    root: &root,
+                    modules: &modules,
+                    table: &mut table,
+                    reach,
+                },
                 &own,
-                &modules,
-                &mut table,
-                reach,
                 Scoped::over(&predecessor_public),
             )?,
             None,
@@ -2883,9 +2887,11 @@ fn into_core_unit_within(
                     .as_ref()
                     .map(|baseline| (baseline.unit(), &gone_names)),
             ),
-            &|extent| shared.anchoring.resolved(extent),
-            &|name| shared.anchoring.label(name),
-            &refused,
+            Placing {
+                placed: &|extent| shared.anchoring.resolved(extent),
+                named: &|name| shared.anchoring.label(name),
+                refused: &refused,
+            },
             reexports.as_ref(),
         )?;
     }
@@ -2930,12 +2936,14 @@ fn into_core_unit_within(
                         records: earlier.lowerings(),
                     },
                     now,
-                    &gone,
-                    &made_places,
-                    &renamed,
-                    exported,
+                    reachability::Edit {
+                        gone: &gone,
+                        made: &made_places,
+                        renamed: &renamed,
+                        exported,
+                        entry: entry_roots.clone(),
+                    },
                     &|name| audiences.exported_at(name),
-                    entry_roots.clone(),
                 ),
                 _ => Reachability::of(now, public.own(), &own, entry_roots.clone()),
             };

@@ -194,29 +194,35 @@ fn audit_dependencies(
     Ok(())
 }
 
+/// How an audit places a refusal and makes it ([`audit_public_exposures`]): `placed` gives the span an extent of one of the unit's declarations lies on, and `named` the span a definition's name was written at. `refused` makes the refusal of the item whose path it is handed, for the name one of its readers cannot see: it holds the tables that say how a reader standing at the item writes each, and which declaration keeps the name from the rest.
+pub struct Placing<'p> {
+    pub placed: &'p dyn Fn(&curios_core::Extent) -> Option<Span>,
+    pub named: &'p dyn Fn(&curios_core::Global) -> Option<Span>,
+    pub refused: &'p dyn Fn(&Qualifier, &Unseen) -> Error,
+}
+
 /// Audit every declared signature and every exposed representation against the audience of the item carrying it. This runs after lowering because registry telescopes contain the complete signatures and transparent aliases have become canonical free-variable references. Re-export entries retain their representation provenance through the fixed point, so no `pub use` can upgrade an opaque declaration.
 ///
 /// The declared type of every definition is audited here rather than during lowering: only the converged interface graph knows where a name ends up visible, so a signature naming an item re-exported out of a private child is accepted, while one naming something its own consumers cannot reach is not.
 ///
-/// A refusal is placed at the name of the item that exposes: the declaration's own, or, for a binding a module re-exports, the declaration it stands for where this unit wrote it. `placed` gives the span an extent of one of the unit's declarations lies on, and `named` the span a definition's name was written at. `refused` makes the refusal of the item whose path it is handed, for the name one of its readers cannot see: it holds the tables that say how a reader standing at the item writes each, and which declaration keeps the name from the rest.
+/// A refusal is placed at the name of the item that exposes: the declaration's own, or, for a binding a module re-exports, the declaration it stands for where this unit wrote it, as `placing` places and makes it ([`Placing`]).
 ///
 /// **The definitions audited are `definitions`, each by its name in the order the unit's items stand, and the re-exports every one the unit makes or only those `reexports` names.** Over a baseline, these are what an edit could have made fail: every other one passed where the baseline was lowered and reads nothing that moved, so the first refusal a whole audit would find is the first of these. A definition not written under its own name is audited through nothing, its signature taken of none.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the tables an audit reads, and what it audits of them"
-)]
 pub fn audit_public_exposures(
     public: &Scoped<'_, PublicInterface>,
     audiences: AudienceScope<'_>,
     definitions: &[(curios_core::Global, &Declared)],
     aliases: &Aliases,
     scope: NominalScope<'_>,
-    placed: &dyn Fn(&curios_core::Extent) -> Option<Span>,
-    named: &dyn Fn(&curios_core::Global) -> Option<Span>,
-    refused: &dyn Fn(&Qualifier, &Unseen) -> Error,
+    placing: Placing<'_>,
     reexports: Option<&BTreeSet<(Qualifier, String)>>,
 ) -> Result<(), Error> {
     curios_tracing::profile!("audit_public_exposures");
+    let Placing {
+        placed,
+        named,
+        refused,
+    } = placing;
     let at = |error: Error, place: Option<Span>| match place {
         Some(span) => error.at(span),
         None => error,

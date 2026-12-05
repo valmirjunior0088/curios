@@ -37,6 +37,15 @@ pub struct Items<'u> {
     pub records: &'u Records,
 }
 
+/// What one edit changed of what an item's liveness reads ([`Reachability::revised`]): `gone` holds the baseline's declarations the walk did not keep, with the names they declared, `made` the places of the items lowered now, `renamed` each kept witness named otherwise, `exported` every name whose exports may have changed, and `entry` what the entry's terms name now.
+pub struct Edit<'e> {
+    pub gone: &'e [Gone<'e>],
+    pub made: &'e [usize],
+    pub renamed: &'e [(curios_core::Global, curios_core::Global)],
+    pub exported: &'e BTreeSet<Qualifier>,
+    pub entry: BTreeSet<curios_core::Global>,
+}
+
 impl<'u> Items<'u> {
     /// What was taken of the item at `place` where it was lowered.
     pub fn facts(&self, place: usize) -> &'u LoweredItem {
@@ -214,23 +223,22 @@ impl Reachability {
         state
     }
 
-    /// These, of a baseline whose items were `then`, made what reaches each of `now`'s, a version of them: `gone` holds the baseline's declarations the walk did not keep, with the names they declared, `made` the places of the items lowered now, `renamed` each kept witness named otherwise, `exported` every name whose exports may have changed, and `entry` what the entry's terms name now. `None` where the modules open to a consumer may have moved, and every item is decided again ([`Reachability::of`]).
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "what the edit changed of each thing an item's liveness reads"
-    )]
+    /// These, of a baseline whose items were `then`, made what reaches each of `now`'s, a version of them, over what `edit` changed. `None` where the modules open to a consumer may have moved, and every item is decided again ([`Reachability::of`]).
     pub(super) fn revised(
         &self,
         then: Items<'_>,
         now: Items<'_>,
-        gone: &[Gone<'_>],
-        made: &[usize],
-        renamed: &[(curios_core::Global, curios_core::Global)],
-        exported: &BTreeSet<Qualifier>,
+        edit: Edit<'_>,
         audiences: &dyn Fn(&Qualifier) -> Vec<(Qualifier, String)>,
-        entry: BTreeSet<curios_core::Global>,
     ) -> Self {
         curios_tracing::profile!("reachability::revised");
+        let Edit {
+            gone,
+            made,
+            renamed,
+            exported,
+            entry,
+        } = edit;
         let mut state = self.clone();
         let mut candidates = Vec::<curios_core::Global>::new();
 

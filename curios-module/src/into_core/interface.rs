@@ -822,14 +822,17 @@ pub fn out_of_reach(
 ///
 /// **One resolution for every unit.** What differs is which items are seeded at which prefix: the entry's at the empty qualifier, a mounted unit's under each prefix it claims — with the synthetic compilation root seeded empty in that case, since absolute references resolve through it even though it has no source items of its own. Each prefix takes an explicit `seed` call, since `seed`'s own recursion follows only the `TopItem::Mod` items it is handed.
 pub fn resolve_unit<'a>(
-    root: &[Headed],
+    sources: Sources<'_, '_>,
     own: &[Mount],
-    modules: &HashMap<Qualifier, Rc<Loaded>>,
-    table: &mut Scoped<'_, ModuleInfo>,
-    reach: Reach<'_>,
     scope: Scoped<'a, PublicInterface>,
 ) -> Result<Scoped<'a, PublicInterface>, Error> {
     curios_tracing::profile!("resolve_unit");
+    let Sources {
+        root,
+        modules,
+        table,
+        reach,
+    } = sources;
     let mut public = scope;
     let mut pub_uses = Vec::new();
 
@@ -865,22 +868,21 @@ pub fn resolve_unit<'a>(
 /// [`resolve_unit`] over the export view of `baseline`, the unit an earlier text of the same sources lowered to, `public` holding it as the unit's own half: every module whose text `touched` holds is seeded again, with every module whose `use` declarations read a binding that moved and every one after them, until nothing more moved; every other module's view is the baseline's. `removed` holds every module discovery took away. Beside the view, the modules seeded again, the bindings that moved and the modules whose tables are not the baseline's.
 ///
 /// **A view seeded again is the one a whole resolution makes**, since a module's view is its own seed and what its `pub use` declarations select, and a module none of whose selections read a moved binding selects what it did.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the tables resolution reads, and the baseline with what discovery found moved"
-)]
 pub fn resolve_unit_over<'a>(
-    root: &[Headed],
-    modules: &HashMap<Qualifier, Rc<Loaded>>,
+    sources: Sources<'_, '_>,
     order: &HashMap<Qualifier, usize>,
-    table: &mut Scoped<'_, ModuleInfo>,
-    reach: Reach<'_>,
     mut public: Scoped<'a, PublicInterface>,
     baseline: &PreparedText,
     touched: &HashSet<Qualifier>,
     removed: &[Qualifier],
 ) -> Result<(Scoped<'a, PublicInterface>, Resolution), Error> {
     curios_tracing::profile!("resolve_unit_over");
+    let Sources {
+        root,
+        modules,
+        table,
+        reach,
+    } = sources;
     for module in removed {
         public.remove(module);
     }
@@ -945,6 +947,14 @@ pub fn resolve_unit_over<'a>(
             changed,
         },
     ))
+}
+
+/// What resolving a unit's export view reads ([`resolve_unit`], [`resolve_unit_over`]): the compilation root's items, the modules discovery loaded, the direct-interface view, which seeding adds constructor modules to, and what each prefix reaches.
+pub struct Sources<'s, 't> {
+    pub root: &'s [Headed],
+    pub modules: &'s HashMap<Qualifier, Rc<Loaded>>,
+    pub table: &'s mut Scoped<'t, ModuleInfo>,
+    pub reach: Reach<'s>,
 }
 
 /// What resolving a unit's export view over a baseline's found ([`resolve_unit_over`]): the modules it seeded again, and the bindings whose entries are not the baseline's ([`Consulted`]).
