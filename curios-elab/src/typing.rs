@@ -23,7 +23,7 @@ use {
     curios_core::{
         Advance, ArgumentSite, Atom, Bound, CalleeId, Enter, Entry, Extent, Free, Func, FuncType,
         Global, Metavar, MetavarId, MetavarOrigin, MetavarSpine, Names, Quality, ReduceError, Sort,
-        Subterm, Telescope, Term, Transient, Universes, Visit,
+        Subterm, Telescope, Term, Transient, Traverse, Universes, Visit,
     },
     std::{
         cell::RefCell,

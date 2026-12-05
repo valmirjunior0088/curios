@@ -18,8 +18,8 @@ use {
         Apply, Argument, Arity, Atom, Bound, CalleeId, Carrier, Cases, Entry, Field, FieldLabel,
         Free, Func, FuncType, Global, InductArm, InductType, Infix, Instance, Intrinsic, Let,
         LetBinding, Match, Mention, Method, Nat, Operand, Proj, Rec, Scope, Struct, StructType,
-        Subterm, Telescope, Term, Transient, TupleType, Two, Visit, WitnessOrigin, WrittenAt,
-        WrittenField, WrittenProj, method_labels,
+        Subterm, Telescope, Term, Transient, Traverse, TupleType, Two, Visit, WitnessOrigin,
+        WrittenAt, WrittenField, WrittenProj, method_labels,
     },
     curios_num::Binary,
     std::{

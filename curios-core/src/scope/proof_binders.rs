@@ -14,7 +14,7 @@ mod tests;
 use {
     crate::{
         Bound, Free, Func, FuncType, Let, LetBinding, Many, One, RecGroup, RecMemberScopes, Scope,
-        Subterm, Telescope, Term, TupleType, Visit,
+        Subterm, Telescope, Term, Traverse, TupleType, Visit,
     },
     curios_common::recurse,
     std::{

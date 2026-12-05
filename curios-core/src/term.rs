@@ -36,8 +36,9 @@ pub use subterm::*;
 use {
     super::{
         Atom, Bound, Enter, Extent, Families, Free, Global, Intrinsic, Level, Many, MaskedLevels,
-        Mention, One, Quality, QualityMetaId, Scope, Shaped, Telescope, UniverseMetaId, Universes,
-        Var, Variance, Visit, Visitor, capture_placed, stamp_declaration_instance, universe_metas,
+        Mention, One, Quality, QualityMetaId, Scope, Shaped, Telescope, Traverse, UniverseMetaId,
+        Universes, Var, Variance, Visit, Visitor, capture_placed, stamp_declaration_instance,
+        universe_metas,
     },
     curios_abi::ForeignFunction,
     curios_algebra::Rank,
@@ -2167,11 +2168,15 @@ impl Shaped for Term {
     }
 }
 
-impl Bound for Term {
-    fn traverse<V: Visitor>(&self, visit: &mut V) -> Self {
+impl<U: Shaped> Traverse<Term, U> for Term {
+    type Into = U;
+
+    fn traverse<V: Visitor<Term, U>>(&self, visit: &mut V) -> U {
         visit.term(self)
     }
+}
 
+impl Bound for Term {
     fn any_term<P: FnMut(&Term) -> bool>(&self, pred: &mut P) -> bool {
         pred(self)
     }

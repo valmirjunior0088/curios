@@ -7,7 +7,7 @@
 use {
     super::*,
     curios_common::{Qualifier, recurse},
-    curios_core::{Bound, Carrier, Cases, Global, Item, Match, Subterm, Term, Universes, Visit},
+    curios_core::{Carrier, Cases, Global, Item, Match, Subterm, Term, Traverse, Universes, Visit},
     curios_elab::DEFAULT_BUDGET,
     curios_module::RootSource,
     curios_surface::Entrypoint,

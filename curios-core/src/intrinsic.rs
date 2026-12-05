@@ -1217,7 +1217,7 @@ impl<T: Shaped> Intrinsic<T> {
         found
     }
 
-    pub fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Intrinsic<T> {
+    pub fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Intrinsic<U> {
         self.map(|term| visit.term(term))
     }
 }

@@ -4,7 +4,8 @@
 
 use {
     crate::{
-        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Shaped, Term, Visitor, WrittenAt,
+        Atom, Bound, FieldLabel, Many, Mention, NumLit, Scope, Shaped, Term, Traverse, Visitor,
+        WrittenAt,
     },
     curios_common::Plicity,
     curios_num::Natural,
@@ -36,7 +37,10 @@ impl<T: Shaped> Matrix<T> {
     }
 
     /// This matrix rebuilt by `visit`, each row's guards and body under their binders, its patterns as they stand.
-    pub(crate) fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Matrix<T> {
+    pub(crate) fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Matrix<U>
+    where
+        T: Traverse<T, U, Into = U>,
+    {
         Matrix {
             head: visit.term(&self.head),
             arms: self
@@ -142,7 +146,10 @@ impl<T: Shaped> Row<T> {
     }
 
     /// This row with each guard's scope and its body rebuilt by `visit`, entering each one's binders.
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Row<T> {
+    fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Row<U>
+    where
+        T: Traverse<T, U, Into = U>,
+    {
         Row {
             pattern: self.pattern.clone(),
             guards: self
@@ -194,7 +201,10 @@ impl<T: Shaped> Guard<T> {
         }
     }
 
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Guard<T> {
+    fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Guard<U>
+    where
+        T: Traverse<T, U, Into = U>,
+    {
         match self {
             Guard::Holds(condition) => Guard::Holds(visit.scope(condition)),
             Guard::Binds { pattern, value } => Guard::Binds {

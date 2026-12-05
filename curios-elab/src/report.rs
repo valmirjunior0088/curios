@@ -19,7 +19,7 @@ use {
     curios_analysis::blocker,
     curios_core::{
         Apply, ArgumentSite, Bound, Free, Global, Intrinsic, Metavar, MetavarOrigin, Method,
-        Quality, Sort, Subterm, Term, Totality, Transient, Visit,
+        Quality, Sort, Subterm, Term, Totality, Transient, Traverse, Visit,
     },
     std::{
         collections::{BTreeMap, HashSet, VecDeque},

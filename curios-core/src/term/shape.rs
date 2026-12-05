@@ -6,7 +6,7 @@ use {
     crate::{
         ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
         Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Shaped, SortForm, Subterm,
-        Telescope, Term, Two, UniverseRole, Universes, Visitor, WrittenSort,
+        Telescope, Term, Traverse, Two, UniverseRole, Universes, Visitor, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -234,7 +234,10 @@ impl<T: Shaped> Transient<T> {
     }
 
     /// Rebuild this transient by `visit`, a row's guards and body under their binders ([`Matrix::traverse`]).
-    pub(crate) fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Transient<T> {
+    pub(crate) fn traverse<U: Shaped, V: Visitor<T, U>>(&self, visit: &mut V) -> Transient<U>
+    where
+        T: Traverse<T, U, Into = U>,
+    {
         match self {
             Transient::Infix(Infix { op, left, right }) => Transient::Infix(Infix {
                 op: *op,
@@ -695,8 +698,8 @@ impl<T: Shaped> InductArm<T> {
         self.body.label_iter()
     }
 
-    /// Rebuild the arm with its whole body scope replaced, preserving the plicity vector (the traversal-side reconstruction helper).
-    pub fn with_body(&self, body: Scope<Many, T>) -> Self {
+    /// Rebuild the arm with its whole body scope replaced, preserving the plicity vector (the traversal-side reconstruction helper): the body may hold another term, as a walk into one rebuilds it.
+    pub fn with_body<U>(&self, body: Scope<Many, U>) -> InductArm<U> {
         InductArm {
             body,
             plicities: self.plicities.clone(),
@@ -840,14 +843,14 @@ impl<T: Shaped> Keys<T> {
     }
 
     /// The same keys over the arms `arm` rebuilds, each from its own.
-    pub fn map(&self, mut arm: impl FnMut(&T) -> T) -> Self {
+    pub fn map<U>(&self, mut arm: impl FnMut(&T) -> U) -> Keys<U> {
         let Ok(keys) = self.try_map(|body| Ok::<_, Infallible>(arm(body)));
 
         keys
     }
 
     /// The same keys over the arms `arm` rebuilds, each from its own, or the first refusal.
-    pub fn try_map<E>(&self, mut arm: impl FnMut(&T) -> Result<T, E>) -> Result<Self, E> {
+    pub fn try_map<U, E>(&self, mut arm: impl FnMut(&T) -> Result<U, E>) -> Result<Keys<U>, E> {
         Ok(match self {
             Keys::Nat(keyed) => Keys::Nat(keyed.try_map(|_, body| arm(body))?),
             Keys::Int(keyed) => Keys::Int(keyed.try_map(|_, body| arm(body))?),
@@ -919,8 +922,8 @@ impl<K: Clone, T: Shaped> Keyed<K, T> {
         &self.arms
     }
 
-    fn try_map<E>(&self, mut arm: impl FnMut(&K, &T) -> Result<T, E>) -> Result<Self, E> {
-        Ok(Self {
+    fn try_map<U, E>(&self, mut arm: impl FnMut(&K, &T) -> Result<U, E>) -> Result<Keyed<K, U>, E> {
+        Ok(Keyed {
             arms: self
                 .arms
                 .iter()
@@ -1176,16 +1179,15 @@ impl RecGroup {
     }
 }
 
-// A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
-impl<T: Shaped> Bound<T> for RecGroup<T> {
-    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
-        self.iter()
-            .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
-    }
+impl<T: Shaped, U: Shaped> Traverse<T, U> for RecGroup<T>
+where
+    T: Traverse<T, U, Into = U>,
+{
+    type Into = RecGroup<U>;
 
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> RecGroup<U> {
         // No universe scope is entered: a member's level and quality parameters are the enclosing declaration's, so a walk that substitutes the declaration's parameters substitutes a member's with them. Entering one here would shadow exactly what every positional reader of a member reads.
-        Self::from_scopes(
+        RecGroup::from_scopes(
             self.iter()
                 .map(|member| RecMemberScopes {
                     type_: visit.scope(&member.type_),
@@ -1193,6 +1195,14 @@ impl<T: Shaped> Bound<T> for RecGroup<T> {
                 })
                 .collect(),
         )
+    }
+}
+
+// A group instantiates and shifts as the `rec` it stands in does, so a walk that needs its members under the binders entered reads them off the group itself.
+impl<T: Shaped> Bound<T> for RecGroup<T> {
+    fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
+        self.iter()
+            .any(|member| member.type_.any_term(pred) || member.body.any_term(pred))
     }
 
     fn reach(&self) -> usize {

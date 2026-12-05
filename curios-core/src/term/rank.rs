@@ -15,7 +15,7 @@ mod tests;
 
 use {
     super::{Subterm, Term},
-    crate::{Bound, Free, Metavar, Visit},
+    crate::{Free, Metavar, Traverse, Visit},
     curios_algebra::Tie,
     curios_common::Sorted,
     std::{

@@ -7,7 +7,7 @@ use {
     crate::{
         Apply, Argument, Bound, Carrier, Cases, Foreign, Free, Func, FuncType, Global, InductType,
         Instance, Intrinsic, Let, LetBinding, Level, Match, Mention, Metavar, Method, Nat, Proj,
-        Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Transient, Tuple,
+        Quality, Rec, RecGroup, Shaped, Sort, Struct, StructType, Term, Transient, Traverse, Tuple,
         TupleType, UniverseMetaId, Var, Variant, Visitor,
     },
     curios_common::SyntaxRegistry,
@@ -509,8 +509,13 @@ impl<T: Shaped> Subterm<T> {
     }
 }
 
-impl<T: Shaped> Bound<T> for Subterm<T> {
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+impl<T: Shaped, U: Shaped> Traverse<T, U> for Subterm<T>
+where
+    T: Traverse<T, U, Into = U>,
+{
+    type Into = Subterm<U>;
+
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Subterm<U> {
         match self {
             Subterm::Sort(Sort { quality, level }) => Subterm::Sort(Sort {
                 quality: visit.quality(quality),
@@ -687,17 +692,16 @@ impl<T: Shaped> Bound<T> for Subterm<T> {
                 universes: visit.universes(universes),
             }),
             Subterm::Var(var) => visit.var(var).unwrap_or_else(|| Subterm::Var(var.clone())),
-            Subterm::Metavar(Metavar { id, spine, origin }) => {
-                let rewritten = visit.spine(spine);
-                Subterm::Metavar(Metavar {
-                    id: *id,
-                    spine: rewritten.unwrap_or_else(|| spine.clone()),
-                    origin: origin.clone(),
-                })
-            }
+            Subterm::Metavar(Metavar { id, spine, origin }) => Subterm::Metavar(Metavar {
+                id: *id,
+                spine: visit.spine(spine),
+                origin: origin.clone(),
+            }),
         }
     }
+}
 
+impl<T: Shaped> Bound<T> for Subterm<T> {
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.any_child_term(pred)
     }

@@ -17,8 +17,8 @@ use {
     crate::{Answered, Question},
     curios_common::{Blob, Digest, Facet, InKeyOrder, Persistent, Records, Sorted, candidate_name},
     curios_core::{
-        Applications, Bound, Extent, Free, Global, Lint, Obtains, Order, ParameterField, Sharing,
-        Subterm, Term, Totality, Trace, Var, Variance, Visit, WitnessKey, WrittenBinder,
+        Applications, Extent, Free, Global, Lint, Obtains, Order, ParameterField, Sharing, Subterm,
+        Term, Totality, Trace, Traverse, Var, Variance, Visit, WitnessKey, WrittenBinder,
     },
     std::{
         cell::OnceCell,

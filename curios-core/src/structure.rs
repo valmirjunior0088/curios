@@ -3,7 +3,7 @@ mod tests;
 
 use {
     super::{
-        Bound, Field, Polarity, Quality, Telescope, Term, UniverseContext, UniverseError,
+        Field, Polarity, Quality, Telescope, Term, Traverse, UniverseContext, UniverseError,
         Universes, Variance, Visitor, instantiate_qualities, instantiate_universes, open_field,
     },
     crate::Sharing,

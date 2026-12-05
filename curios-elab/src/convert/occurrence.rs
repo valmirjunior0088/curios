@@ -2,7 +2,7 @@
 
 use {
     crate::{Context, is_call, zonk_solved_term_metas},
-    curios_core::{Apply, Bound, Free, Metavar, Subterm, Term, Visit},
+    curios_core::{Apply, Free, Metavar, Subterm, Term, Traverse, Visit},
 };
 
 /// Replace every occurrence of a subject term in `t` — matched by the same term equality conversion uses, at any depth (binder names are entropy-fresh, so a free-named subject cannot be captured by an inner scope) — with its birth binder's name. Top-down: an outer match wins and is not descended into. Subjects are pairwise distinct by construction, so the match is unambiguous.

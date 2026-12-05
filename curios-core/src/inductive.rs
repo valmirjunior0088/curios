@@ -1,8 +1,8 @@
 use {
     super::{
         Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Shaped, Telescope, Term,
-        UniverseContext, UniverseError, Universes, Variance, Visitor, instantiate_qualities,
-        instantiate_universes,
+        Traverse, UniverseContext, UniverseError, Universes, Variance, Visitor,
+        instantiate_qualities, instantiate_universes,
     },
     crate::Sharing,
     curios_common::{Plicity, Qualifier},

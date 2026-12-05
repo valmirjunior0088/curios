@@ -1,6 +1,6 @@
 //! De Bruijn machinery for the `core` stage's terms.
 //!
-//! `Scope`, `Telescope`, `Var` and the `Bound` traversal trait hold any term that is [`Shaped`], walked by a [`Visitor`] of it; `core`'s `Term` is one, its visitor the `Visit` driver. `core` keeps its own `Subterm::traverse` (the big structural match, including its intrinsics) and plugs it into this machinery by implementing `Bound`.
+//! `Scope`, `Telescope`, `Var` and the `Traverse` and `Bound` traits hold any term that is [`Shaped`], walked by a [`Visitor`] of it, into the same term or into another; `core`'s `Term` is one, its visitor into itself the `Visit` driver. `core` keeps its own `Subterm::traverse` (the big structural match, including its intrinsics) and plugs it into this machinery by implementing `Traverse` and `Bound`.
 
 use {
     super::{
@@ -139,18 +139,18 @@ impl Var {
 
 // === Bound ===================================================================
 
-/// What a walk does at each place a shape holds something: a term, a variable, a metavariable's spine, a scope it enters and the labels it crosses, a level, a quality. Every shape's [`Bound::traverse`] is written once against it, so a shape walks the same way whichever walk it is handed.
+/// What a walk does at each place a shape holds something: a term, a variable, a metavariable's spine, a scope it enters and the labels it crosses, a level, a quality. Every shape's [`Traverse::traverse`] is written once against it, so a shape walks the same way whichever walk it is handed, and lands over `U`, the term the walk rebuilds each `T` it meets as.
 ///
-/// [`Visit`] is the one visitor, every walk the compiler makes over a term being one of its modes.
-pub trait Visitor<T: Shaped = Term> {
+/// [`Visit`] is the one visitor from a term into itself, every walk the compiler makes over a term being one of its modes.
+pub trait Visitor<T: Shaped = Term, U: Shaped = T> {
     /// A term a shape holds, as the walk rebuilds it.
-    fn term(&mut self, term: &T) -> T;
+    fn term(&mut self, term: &T) -> U;
 
     /// A variable a shape holds, at the depth the walk stands at: what replaces it, where something does. A walk that replaces variables where it meets them as terms answers nothing here.
-    fn var(&mut self, var: &Var) -> Option<Subterm<T>>;
+    fn var(&mut self, var: &Var) -> Option<Subterm<U>>;
 
-    /// A metavariable's spine, as the walk rebuilds its entries: `None` where it leaves every entry as it is.
-    fn spine(&mut self, spine: &MetavarSpine<T>) -> Option<MetavarSpine<T>>;
+    /// A metavariable's spine, as the walk rebuilds its entries.
+    fn spine(&mut self, spine: &MetavarSpine<T>) -> MetavarSpine<U>;
 
     /// Stand `amount` binders deeper, for a shape that walks a chain of binders a link at a time rather than a scope at once ([`Visitor::scope`]). Paired with [`Visitor::leave_scope`] in the reverse order the links were entered.
     fn enter_scope(&mut self, amount: usize);
@@ -188,7 +188,7 @@ pub trait Visitor<T: Shaped = Term> {
     }
 
     /// A scope, its labels crossed and its body walked under its binders.
-    fn scope<A: Arity, B: Bound<T>>(&mut self, scope: &Scope<A, B>) -> Scope<A, B>
+    fn scope<A: Arity, B: Traverse<T, U>>(&mut self, scope: &Scope<A, B>) -> Scope<A, B::Into>
     where
         Self: Sized,
     {
@@ -205,11 +205,19 @@ pub trait Visitor<T: Shaped = Term> {
     }
 }
 
-/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from `traverse` alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
-pub trait Bound<T: Shaped = Term>: Sized + Clone + Eq + Hash + fmt::Debug {
-    /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic the rest of the trait is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self;
+/// A value holding terms of `T`, rebuilt by a walk as the same value over `U`, its `Into`: the walk into the same term ([`Bound`]'s), and the walk that embeds a value into another term, are one text for each shape.
+pub trait Traverse<T: Shaped, U: Shaped = T> {
+    /// This value over `U`.
+    type Into;
 
+    /// Rebuild the value through `visit`: every term it holds through [`Visitor::term`], every scope through [`Visitor::scope`], every variable through [`Visitor::var`]. The single intrinsic [`Bound`] is defined from — implementations must route every place through the visitor so depth tracking, pruning, and the rewrite hook fire.
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Self::Into;
+}
+
+/// A syntactic category the de Bruijn machinery can operate on: anything that can rebuild itself under a variable-visiting [`Visit`] and report its `reach`. Implemented by `Term`/`Subterm` (the big structural match lives in `term.rs`), [`Telescope`], and `()` (a Σ-telescope's trailing payload); `shift`, `capture` and `instantiate` are derived from [`Traverse::traverse`] into the same term alone, and `mentions` is each carrier's own, read off its terms' memoized sets.
+pub trait Bound<T: Shaped = Term>:
+    Traverse<T, T, Into = Self> + Sized + Clone + Eq + Hash + fmt::Debug
+{
     /// Number of outer de Bruijn binders this term depends on: `1 + max escaping bound index`, or `0` if none. A term with `reach <= depth` contains no bound index `>= depth`, so `shift`/`instantiate` at that depth are the identity on it.
     fn reach(&self) -> usize;
 
@@ -302,12 +310,16 @@ pub trait Shaped: Bound<Self> {
     fn ends_in_sort(&self) -> bool;
 }
 
+impl<T: Shaped, U: Shaped> Traverse<T, U> for Vec<T> {
+    type Into = Vec<U>;
+
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Vec<U> {
+        self.iter().map(|target| visit.term(target)).collect()
+    }
+}
+
 /// A constructor's index targets, which is all its signature's terminal carries: the family and its parameters are fixed by the declaration, so nothing else in a terminal is information.
 impl<T: Shaped> Bound<T> for Vec<T> {
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
-        self.iter().map(|target| target.traverse(visit)).collect()
-    }
-
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.iter().any(pred)
     }
@@ -333,9 +345,13 @@ impl<T: Shaped> Bound<T> for Vec<T> {
     }
 }
 
-impl<T: Shaped> Bound<T> for () {
-    fn traverse<V: Visitor<T>>(&self, _: &mut V) -> Self {}
+impl<T: Shaped, U: Shaped> Traverse<T, U> for () {
+    type Into = ();
 
+    fn traverse<V: Visitor<T, U>>(&self, _: &mut V) {}
+}
+
+impl<T: Shaped> Bound<T> for () {
     fn any_term<P: FnMut(&T) -> bool>(&self, _: &mut P) -> bool {
         false
     }
@@ -867,12 +883,16 @@ impl<A: Arity + fmt::Debug, B: fmt::Debug> fmt::Debug for Scope<A, B> {
     }
 }
 
-/// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
-impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
-    fn traverse<V: Visitor<T>>(&self, visit: &mut V) -> Self {
+impl<T: Shaped, U: Shaped, A: Arity, B: Traverse<T, U>> Traverse<T, U> for Scope<A, B> {
+    type Into = Scope<A, B::Into>;
+
+    fn traverse<V: Visitor<T, U>>(&self, visit: &mut V) -> Scope<A, B::Into> {
         visit.scope(self)
     }
+}
 
+/// A body under binders is a value as its body is, read at the depth its binders add: what a family's case is, its payload under the family's parameters ([`InductParam`](crate::InductParam)).
+impl<T: Shaped, A: Arity + Eq + Hash + fmt::Debug, B: Bound<T>> Bound<T> for Scope<A, B> {
     fn any_term<P: FnMut(&T) -> bool>(&self, pred: &mut P) -> bool {
         self.body.any_term(pred)
     }
@@ -1002,7 +1022,7 @@ enum Qualities {
     Rewritten(QualityRewrite),
 }
 
-/// The traversal driver threaded through [`Bound::traverse`]: it owns the current binder depth (bumped and restored by [`Visitor::scope`] as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
+/// The traversal driver threaded through [`Traverse::traverse`]: it owns the current binder depth (bumped and restored by [`Visitor::scope`] as scopes are crossed), the variable callback, and what the traversal does beyond rewriting variables (`Mode`).
 pub struct Visit<F> {
     term_depth: usize,
     visit: F,
@@ -1552,23 +1572,26 @@ where
     /// The spine is ordinary term content: visiting it is what keeps the delayed substitution aligned through `close`/`open`. Spines are wide (one entry per birth binder) and overwhelmingly identity (bare variables a visit does not touch), so an untouched entry is kept as it stands and an entirely untouched spine is the spine itself, identity and all.
     ///
     /// A run of entries the visit would leave as they are is passed over by what the spine keeps of it, as a term is by its scalars (`Visit::passes_over`): a capture of the binders just opened reads the entries holding them. The metavariables born under one scope share its spine, so a spine already rewritten at this depth is not rewritten again (`Visit::spine_get`).
-    fn spine(&mut self, spine: &MetavarSpine) -> Option<MetavarSpine> {
-        if let Some(remembered) = self.spine_get(spine) {
-            return remembered;
-        }
-        let pass_over = self.pass_over();
-        let rewritten = spine.rewritten(
-            |reach, newest_local| pass_over.passes(reach, newest_local),
-            |entry| match &**entry {
-                Subterm::Var(var) => self.var(var).map(Term::from),
-                _ => {
-                    let rebuilt = self.term(entry);
-                    (rebuilt != *entry).then_some(rebuilt)
-                }
-            },
-        );
-        self.spine_put(spine, rewritten.clone());
-        rewritten
+    fn spine(&mut self, spine: &MetavarSpine) -> MetavarSpine {
+        let rewritten = match self.spine_get(spine) {
+            Some(remembered) => remembered,
+            None => {
+                let pass_over = self.pass_over();
+                let rewritten = spine.rewritten(
+                    |reach, newest_local| pass_over.passes(reach, newest_local),
+                    |entry| match &**entry {
+                        Subterm::Var(var) => self.var(var).map(Term::from),
+                        _ => {
+                            let rebuilt = self.term(entry);
+                            (rebuilt != *entry).then_some(rebuilt)
+                        }
+                    },
+                );
+                self.spine_put(spine, rewritten.clone());
+                rewritten
+            }
+        };
+        rewritten.unwrap_or_else(|| spine.clone())
     }
 
     fn enter_scope(&mut self, amount: usize) {

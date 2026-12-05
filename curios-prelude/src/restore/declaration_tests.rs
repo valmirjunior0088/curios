@@ -4,7 +4,7 @@ use {
     super::*,
     crate::test_support::*,
     curios_core::{
-        Bound, Cases, Enter, Global, Item, Match, Subterm, Telescope, Term, Visit, method_labels,
+        Cases, Enter, Global, Item, Match, Subterm, Telescope, Term, Traverse, Visit, method_labels,
     },
     curios_module::SYNTAX,
     curios_prelude_build::std_directory,

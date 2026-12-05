@@ -10,7 +10,9 @@ mod tests;
 use {
     super::Context,
     crate::{DefinedGroup, EveryPosition},
-    curios_core::{Apply, Bound, Enter, Func, Global, RecGroup, Subterm, Term, Universes, Visit},
+    curios_core::{
+        Apply, Enter, Func, Global, RecGroup, Subterm, Term, Traverse, Universes, Visit,
+    },
     std::{collections::HashSet, rc::Rc},
 };
 
