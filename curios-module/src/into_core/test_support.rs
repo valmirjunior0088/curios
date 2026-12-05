@@ -8,7 +8,8 @@ use {
     curios_core::test_support::*,
     curios_surface::Entrypoint,
     std::{
-        collections::{BTreeSet, HashSet},
+        cell::RefCell,
+        collections::{BTreeMap, BTreeSet, HashSet},
         fs,
         path::Path,
         ptr,
@@ -132,9 +133,39 @@ pub fn closed_group(src: &str) -> Option<Vec<String>> {
         })
 }
 
-pub fn written_type(id: usize) -> curios_core::Term {
-    curios_core::Term::type_at(curios_core::Level::meta(curios_core::UniverseMetaId(id)))
+/// A `Type` written in a top-level declaration's body or a type no parameter states, the `key`th sort of its declaration, as lowering writes it.
+pub fn written_type(key: usize) -> curios_core::Term {
+    curios_core::Term::lowered_sort(curios_core::LoweredSort {
+        key: curios_core::SortKey(key),
+        form: curios_core::SortForm::Type,
+        role: curios_core::UniverseRole::Flexible,
+        written: Some(curios_core::SortPlace::TopLevel),
+    })
 }
+
+/// Each sort lowering wrote in what `walk` walks with the visit it is handed, by key.
+pub fn sorts_in(
+    walk: impl FnOnce(&mut curios_core::Visit<Unchanged>),
+) -> Vec<curios_core::LoweredSort> {
+    let sorts = Rc::new(RefCell::new(BTreeMap::new()));
+    let noted = Rc::clone(&sorts);
+    let unchanged: Unchanged = |_, _| None;
+    let mut visit = curios_core::Visit::rewriting_shared(
+        unchanged,
+        Box::new(move |_, term: &curios_core::Term| {
+            if let curios_core::Subterm::Transient(curios_core::Transient::Sort(sort)) = &**term {
+                noted.borrow_mut().insert(sort.key, sort.clone());
+            }
+            None
+        }),
+    );
+    walk(&mut visit);
+
+    sorts.take().into_values().collect()
+}
+
+/// The variable hook of a visit that rewrites no variable.
+pub type Unchanged = fn(usize, &curios_core::Var) -> Option<curios_core::Subterm>;
 
 /// `src` lowered and elaborated as a program against `established`, its entry inferred.
 fn elaborate_program(

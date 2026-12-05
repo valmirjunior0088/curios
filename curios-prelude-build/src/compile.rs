@@ -11,8 +11,7 @@ use {
     },
     curios_document::Documentation,
     curios_elab::{
-        Context, DEFAULT_BUDGET, Established, Reading, elaborate_and_zonk_unit,
-        validate_lowered_universe_seeds, validate_universes,
+        Context, DEFAULT_BUDGET, Established, Reading, elaborate_and_zonk_unit, validate_universes,
     },
     curios_erase::{ErasedUnit, Erasures, erase_unit},
     curios_module::{PreparedText, RootSource, SYNTAX, UnitSource, document_unit, prepare_prelude},
@@ -88,18 +87,10 @@ pub fn compile(out: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Resolve and lower one prelude root against the roots already lowered, with every invariant the lowered form is trusted to satisfy asserted here.
+/// Resolve and lower one prelude root against the roots already lowered.
 fn lower(root: &str, modules: &RootSource, predecessors: &[&PreparedText]) -> PreparedText {
-    let prepared = prepare_prelude(modules, predecessors, &SYNTAX)
-        .unwrap_or_else(|error| panic!("/{root} failed to lower: {}", error.format()));
-    validate_lowered_universe_seeds(prepared.core(), prepared.minted()).unwrap_or_else(|error| {
-        panic!(
-            "lowered Text universe seeds of /{root} are invalid: {}",
-            error.faithful(&SYNTAX)
-        )
-    });
-
-    prepared
+    prepare_prelude(modules, predecessors, &SYNTAX)
+        .unwrap_or_else(|error| panic!("/{root} failed to lower: {}", error.format()))
 }
 
 /// One prelude root's documentation record, from the source it was read from and the unit it was checked as, over the roots before it and their records.

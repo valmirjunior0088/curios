@@ -1,7 +1,8 @@
 use {
     super::{
-        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Telescope, Term, UniverseContext,
-        UniverseError, Universes, Variance, instantiate_qualities, instantiate_universes,
+        Atom, Bound, Entry, Free, Many, Polarity, Quality, Scope, Subterm, Telescope, Term,
+        UniverseContext, UniverseError, Universes, Var, Variance, Visit, instantiate_qualities,
+        instantiate_universes,
     },
     crate::Sharing,
     curios_common::{Plicity, Qualifier},
@@ -449,13 +450,21 @@ impl InductDecl {
 
     /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
     pub fn shared(&self, sharing: &Sharing) -> Self {
-        let arity = sharing.share(&self.arity);
-        let result_sort = sharing.share(&self.result_sort);
+        self.traverse(&mut sharing.visit())
+    }
+
+    /// This declaration with every term it holds rebuilt by `visit`: its arity, its result sort, and each case's payload under the parameters it is held under.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
+        let arity = self.arity.traverse(visit);
+        let result_sort = self.result_sort.traverse(visit);
 
         self.clone()
             .with_arity(arity)
             .with_result_sort(result_sort)
-            .with_cases(|case| case.rewritten(|payload| sharing.share(payload)))
+            .with_cases(|case| case.rewritten(|payload| payload.traverse(visit)))
     }
 
     /// `tag`'s payload at the given type parameters: `success` at `[Nat, Bytes]` is `(Nat) -> []`.

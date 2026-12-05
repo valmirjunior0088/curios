@@ -12,8 +12,8 @@ use {
         About, Candidates, Kind, Location, Qualifier, Report, Said, Style, SyntaxRegistry, recurse,
     },
     curios_core::{
-        Anchors, Arm, Func, Global, Intrinsic, Let, Lint, Matrix, MetavarOrigin, Program, Rec,
-        Subterm, Term, Transient,
+        Anchors, Arm, Func, Global, Intrinsic, Let, Lint, Matrix, Program, Rec, Subterm, Term,
+        Transient,
     },
     curios_elab::{
         Context, Established, FinalizedProgram, Observed, ReaderWrites, Reading, Tail, Traces,
@@ -638,7 +638,7 @@ fn executed(term: &Term, syntax: &SyntaxRegistry) -> Term {
                     .collect(),
             })))
         }
-        Subterm::Metavar(metavar) if matches!(metavar.origin, MetavarOrigin::Goal) => term.clone(),
+        Subterm::Transient(Transient::Goal(_)) => term.clone(),
         _ => {
             let execute = Term::registered_method(syntax.program.execute);
 

@@ -1739,7 +1739,7 @@ fn elaborate_definitions_suffix<'s>(
     // The entry is checked as an item is — under its own stamp, undone when refused, withheld when it reaches a poisoned name — except that nothing depends on it, so its refusal poisons nothing. The type it states is part of it: an annotation naming a refused declaration makes the entry that declaration's dependent.
     let withheld = entry.is_some_and(|entry| poison.reaches_entry(entry));
     // Elaborated, drained of what it parked and reduced to the type it states, as one attempt: a refusal at any of the three undoes what the entry recorded, so the passes over the terms left recorded read nothing of a refused entry.
-    let attempted = |context: &mut Context| {
+    let attempted = |context: &mut Context, entry: Option<&Entrypoint>| {
         let elaborated = elaborate_entry(context, entry)?;
         context.drain_parked()?;
         let Some(Entrypoint { body, type_ }) = elaborated else {
@@ -1759,7 +1759,8 @@ fn elaborate_definitions_suffix<'s>(
         if withheld {
             break None;
         }
-        let elaborated = attempted(context);
+        let opened = entry.map(|entry| context.open_entry(entry));
+        let elaborated = attempted(context, opened.as_ref());
         // Every item has finished, so what the entry read and found missing was a declaration kept and not yet published: published, and the entry attempted again, as a declaration's attempt is.
         let needs = context.take_needs();
         if !needs.is_empty() {

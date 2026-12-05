@@ -297,6 +297,11 @@ fn elaborate_subterm(
         Subterm::Transient(Transient::Matrix(matrix)) => {
             return elaborate_matrix(context, matrix, term, mode);
         }
+        Subterm::Transient(Transient::Hole(_) | Transient::Goal(_) | Transient::Sort(_)) => {
+            unreachable!(
+                "a hole, a goal or a sort lowering keyed is minted where its attempt opens, before elaboration reads it"
+            )
+        }
         Subterm::Metavar(metavar) => return elaborate_metavar(context, metavar, term, mode),
         Subterm::InductType(ut) => elaborate_induct_type(context, ut, term.extent())?,
         Subterm::Variant(uc) => elaborate_variant(context, uc, term.extent())?,

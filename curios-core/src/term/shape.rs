@@ -5,8 +5,8 @@
 use {
     crate::{
         ArgumentSite, Atom, Bound, CalleeId, Extent, Free, Global, Intrinsic, Label, Level, Many,
-        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, Subterm, Telescope, Term, Two,
-        Universes, Var, Visit,
+        Matrix, Mentions, MetavarSpine, Nat, One, Quality, Scope, SortForm, Subterm, Telescope,
+        Term, Two, UniverseRole, Universes, Var, Visit, WrittenSort,
     },
     curios_abi::ForeignFunction,
     curios_common::{ConceptField, InfixOp, Mint, Plicity, Sign, Symbol},
@@ -78,7 +78,7 @@ impl Numeral {
     }
 }
 
-/// A postfix `!` sequencing site, already hoisted by lowering: `action` is the sequenced description, `continuation` the rest of its region as an ordinary one-parameter function (domain a lowering-minted hole). Consumed by `elaborate_bang`, which replaces it with the `/std/ops/Monad/bind` application — built at elaboration rather than by the lowerer, so the sequencing survives to the stage that can make type-directed decisions about it.
+/// A postfix `!` sequencing site, already hoisted by lowering: `action` is the sequenced description, `continuation` the rest of its region as an ordinary one-parameter function (domain a [`Transient::Hole`]). Consumed by `elaborate_bang`, which replaces it with the `/std/ops/Monad/bind` application — built at elaboration rather than by the lowerer, so the sequencing survives to the stage that can make type-directed decisions about it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[curios_archive::archived]
 pub struct Bang {
@@ -138,6 +138,52 @@ pub enum Transient {
     Tuple(WrittenTuple),
     /// A structure's literal as it is written; consumed by `elaborate_struct`, which meets its entries with the declared fields and rebuilds the [`Struct`] in full.
     Struct(WrittenStruct),
+    /// A hole `_`, or one lowering writes for what a program leaves out: an annotation, a lambda's domain, a match's goal. Consumed where its declaration's attempt opens, which mints its metavariable, one for each key.
+    Hole(HoleKey),
+    /// A goal `?`; consumed as [`Transient::Hole`] is, its metavariable one whose report says what elaboration found for it.
+    Goal(HoleKey),
+    /// A `Type`, `Prop` or `Sort` lowering wrote, or built for a declaration the compiler writes; consumed where its declaration's attempt opens, which mints its level, and a `Sort`'s quality, one for each key.
+    Sort(LoweredSort),
+}
+
+/// Which hole of its declaration a [`Transient::Hole`] or [`Transient::Goal`] is, counted from zero for each declaration: every node lowering shares for one hole holds one key, so it is one metavariable however often elaboration meets it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[curios_archive::archived]
+pub struct HoleKey(pub usize);
+
+/// Which sort of its declaration a [`Transient::Sort`] is, counted from zero for each declaration in the order lowering wrote them: every lowering of one written text holds one key, so it is one level however many times its text is lowered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[curios_archive::archived]
+pub struct SortKey(pub usize);
+
+/// A sort as lowering writes it, before elaboration mints what it stands at: which one it is, which of `Type`, `Prop` and `Sort` it is, how its level is finalized, and where it is written.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub struct LoweredSort {
+    pub key: SortKey,
+    pub form: SortForm,
+    pub role: UniverseRole,
+    /// Where it is written, none for one the lowering built.
+    pub written: Option<SortPlace>,
+}
+
+impl LoweredSort {
+    /// What a report says of where the sort was written, at `extent`, the place its node stands at: none for one the lowering built.
+    pub fn written_sort(&self, extent: Option<Extent>) -> Option<WrittenSort> {
+        self.written.map(|place| WrittenSort {
+            extent,
+            form: self.form,
+            local: place == SortPlace::Local,
+        })
+    }
+}
+
+/// Which definition a sort is written in: a top-level one, or one local to another ([`WrittenSort::local`]). Where in the text is its node's place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[curios_archive::archived]
+pub enum SortPlace {
+    TopLevel,
+    Local,
 }
 
 impl Transient {
@@ -151,7 +197,10 @@ impl Transient {
             Transient::NumLit(_)
             | Transient::Derive
             | Transient::Name(_)
-            | Transient::Method(_) => (none, &[], &[], None),
+            | Transient::Method(_)
+            | Transient::Hole(_)
+            | Transient::Goal(_)
+            | Transient::Sort(_) => (none, &[], &[], None),
             Transient::Bang(Bang {
                 action,
                 continuation,
@@ -199,6 +248,9 @@ impl Transient {
             Transient::Derive => Transient::Derive,
             Transient::Name(name) => Transient::Name(*name),
             Transient::Method(method) => Transient::Method(method.clone()),
+            Transient::Hole(key) => Transient::Hole(*key),
+            Transient::Goal(key) => Transient::Goal(*key),
+            Transient::Sort(sort) => Transient::Sort(sort.clone()),
             Transient::Bang(Bang {
                 action,
                 continuation,

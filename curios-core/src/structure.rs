@@ -3,8 +3,8 @@ mod tests;
 
 use {
     super::{
-        Field, Polarity, Quality, Telescope, Term, UniverseContext, UniverseError, Universes,
-        Variance, instantiate_qualities, instantiate_universes, open_field,
+        Bound, Field, Polarity, Quality, Subterm, Telescope, Term, UniverseContext, UniverseError,
+        Universes, Var, Variance, Visit, instantiate_qualities, instantiate_universes, open_field,
     },
     crate::Sharing,
     curios_common::Qualifier,
@@ -80,10 +80,18 @@ impl StructDecl {
 
     /// This declaration with every term hash-consed against `sharing`. See [`Definitions::shared`](crate::Definitions::shared).
     pub fn shared(&self, sharing: &Sharing) -> Self {
+        self.traverse(&mut sharing.visit())
+    }
+
+    /// This declaration with every term it holds rebuilt by `visit`: its arity, which its fields end, and its result sort.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         Self {
             universe_context: self.universe_context.clone(),
-            arity: sharing.share(&self.arity),
-            result_sort: sharing.share(&self.result_sort),
+            arity: self.arity.traverse(visit),
+            result_sort: self.result_sort.traverse(visit),
             module: self.module,
             rep_public: self.rep_public,
             polarities: self.polarities.clone(),

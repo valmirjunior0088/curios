@@ -2,7 +2,7 @@
 
 **Adopted.** Core's term and items hold what lowering writes for elaboration to read: forms of its own, states written inside Core's forms, metavariables and sorts it mints, a binder's written place and an item's island. So `curios-core`, a crate of the trusted base, defines them, every stage after elaboration answers for them, and the certifier judges terms some of whose fields it ignores. They leave Core: what lowering writes is a term of its own above `curios-core`, sharing Core's shapes, and Core is what elaboration hands on and nothing else. The user adopted it on 2026-12-02 for the trusted base it shrinks, and settled its direction, its reach and its design on 2026-12-05. [An independent certifier re-checks what the elaborator accepts](../../design/soundness/an-independent-certifier-re-checks-what-the-elaborator-accepts.md) states the tree until this replaces it.
 
-**Its next step is delivery**, stage 4 first.
+**Its next step is delivery**, stage 5 first.
 
 ## What is wrong today
 
@@ -10,7 +10,6 @@ Lines and figures are at `abe55fba0`; a code line is one neither blank, comment-
 
 - **Lowering's own forms.** `Subterm::Transient` (`curios-core/src/term/subterm.rs`) holds the forms lowering writes and elaboration consumes: a match as written (`Matrix`, with its rows, guards and patterns, `curios-core/src/term/matrix.rs`, 209 code lines), an infix, a numeric literal, a `!`, an ascription, a derived witness body, a name before its instance is chosen and a method named by its path; and three written states, a projection by a label or a written position, a tuple with its labels and a structure literal with its entries and its spread (`curios-core/src/term/shape.rs`). `Stage::Core` and `Stage::CoreElab` (`curios-pipeline/src/stage.rs`) name the two phases as two rungs of one type.
 - **Every stage after elaboration answers for them.** Zonk panics (`curios-elab/src/zonk.rs`), as erasure does twice (`curios-erase/src/eraser/typed.rs` and `eraser/walk.rs`); the certifier refuses them as `Error::NotCore` (`curios-cert/src/certifier/infer.rs` and `module.rs`); and four analyses of `curios-analysis/src/` answer as of a real node: `case_equation` answers no, positivity takes one as opaque, totality walks its subterms and variance its children. Totality's arm says its walk reads lowered terms; its callers, `curios-elab/src/elaborate/module.rs` and `curios-cert/src/recheck.rs`, hand it elaborated ones.
-- **Metavariables and sorts lowering mints.** Lowering mints a metavariable for each `_` and `?` (`MetavarOrigin::Hole`, `MetavarOrigin::Goal`), a universe level for each written `Type` or `Prop` and a quality for each written `Sort` (`curios-module/src/into_core/context.rs`). It hands their counts and seeds beside the module (`Mints`, `curios-core/src/names.rs`): elaboration's minting, done by lowering.
 - **A binder's written place and an item's island.** `Label::written` (`curios-core/src/scope.rs`) rides every Core binder, copied off the local's identity (`Mint`, `curios-core/src/names.rs`), and Curios/Core spells it `#{written = n}`. `Definition::island`, `Made::island`, `RecDefinition::island`, `InductDecl::module` and `StructDecl::module` are the state of the representation-privacy check elaboration stands at (`curios-elab/src/context/posture.rs`). Nothing after elaboration reads either.
 - **Curios/Core text spells lowering's forms and reads the program's sugar.** `curios-surface/src/core_text/transient.rs` (565 code lines) writes each transient under a decorator in the program's spelling, `#{node = Infix} (a + b)`, and reads it back, so a `.crsc` hands the certifier a node it can only refuse, and `wonder --stage core` prints them. The dialect (`curios-surface/src/dialect.rs`) gates one way only: the program's sugar stays in Curios/Core's tree and grammar, and its reader refuses the sugar by hand where it stands bare (`Refusal::ProgramForm`, twelve sites in eight files of `curios-surface/src/core_text/`). `curios-surface/README.md`'s dialect decision rejects that shape for a print's forms, "which every reader would refuse by hand".
 
@@ -31,7 +30,7 @@ Lowered  = handle over Core(Subterm<Lowered>) | Written(Written<Lowered>)
 
 Lowering writes the lowered term, elaboration reads it and builds Core, and Core enters it wherever elaboration elaborates Core. Every stage after elaboration loses its arms with nothing in their place. Each construct keeps one shape, shared by elaboration's input and its output. The certifier decision's Rejected paragraph turns down an IR where "every construct would have two representations" and "the translation into it would be trusted and unchecked", and this meets neither: elaboration builds the Core the certifier checks, as it does now. No type exists only to forbid a variant at a phase.
 
-`Mints` already keeps lowering's seeds "beside the module, never on it", since "carried on the `Definitions` every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach" (`curios-core/src/names.rs`). This states the same rule of the term and the items.
+`Minted` already keeps what lowering hands elaboration "beside the module, never on it", since "carried on the `Definitions` every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach" (`curios-core/src/names.rs`). This states the same rule of the term and the items.
 
 ## Decided
 
@@ -40,9 +39,8 @@ Lowering writes the lowered term, elaboration reads it and builds Core, and Core
   - A lowered term of its own with every shape written again: two representations of every construct.
   - The program's tree as elaboration's input. Its input side, about 15,600 code lines, would be written again, and Core would still be elaborated through a second path.
 - **What leaves Core:**
-  - The eight transients.
+  - The transients, a hole, a goal and a written sort among them, each under the key elaboration mints its metavariable, level or quality for where the declaration's attempt opens.
   - The written states. A projection names a slot and nothing else; a tuple holds its fields; a structure literal holds its name, levels, parameters and fields. Their written forms are lowered ones, and a literal's spread is held apart from its entries, so it stands first by construction.
-  - The holes, goals and written sorts. Elaboration mints them, one per written place, with their counts and seeds; every copy of one written `Type` still shares a level.
   - A binder's written place.
   - An item's island.
 - **Where the lowered term lives.** `curios-surface` sits above `curios-core`, below `curios-module` and `curios-elab`, and outside the trusted base, since `curios-cert` takes it for its tests alone, behind `test-support`. The lowered term goes there, with `Mints` and `Minted` beside it, and no crate is added.
@@ -71,7 +69,6 @@ None shares its kernel term's shapes with its elaborator's input. Curios can, be
 
 ## Stages
 
-4. **Elaboration mints the holes, goals and written sorts.** Lowering writes each as a transient with its place, and elaboration mints its metavariable, level or quality, one per written place, with the seeds `Mints` holds today. Check: `curios-module`'s and `curios-elab`'s suites pass, and no verdict moves.
 5. **Core's shapes and items are generic over the term they hold**, with `Scope`, `Telescope` and `Bound`, and `Term` a handle over `Subterm<Term>`. `Bound` states a walk over the terms a binding form holds, so what `Telescope` writes once per body today, `any_metavar` four times and `any_term` twice (`curios-core/src/scope/telescope.rs`), is one implementation each. Check: no behaviour moves, and `/std`'s images are byte for byte.
 6. **The lowered term.** `curios-surface` gains the lowered handle and its written forms, and `Mints` and `Minted` move beside them. Lowering writes `Definitions<Lowered>`, elaboration and derivation read it, re-validation and suggestions embed Core into it, reports and `wonder --stage core` print it, and `executed` rewrites it. `Transient` leaves `Subterm`, and with it every arm after elaboration and `NotCore`'s case for it. The written place leaves Core's labels and locals, and the island leaves Core's items. The comments of totality's arm and of the infix's arguments are corrected where they move.
 7. **Curios/Core text spells Core.** The lowered forms' spellings and `#{written = n}` go, the program's sugar leaves Curios/Core's tree and grammars, and `Refusal::ProgramForm` goes.

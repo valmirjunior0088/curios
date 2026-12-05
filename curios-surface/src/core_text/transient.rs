@@ -1,6 +1,6 @@
 //! The forms only elaboration builds, each in the surface spelling it was read from under the node it is.
 //!
-//! An operator is `#{node = Infix} (a + b)`, a numeral elaboration has not settled `#{node = NumLit} 3`, a `!` site the rest of its region called over the action's result, `#{node = Bang} (k)((action)!)`, an ascription `#{node = Ascribed, type_ = T} e`, the body a derived witness asks for `#{node = Derive} ?`, a name resolution has not settled `#{node = Name} /path`, a concept's method named by its path `#{node = Method} /Show/show`, and a match before its patterns are compiled `#{node = Matrix} match head | pattern => body … end`, each row's body the function over its pattern's binders it is and each place of the pattern written by the word that function gives its binder, a bare `_` a wildcard, which is no place, and `#{node = Binder} _` a nameless place, each row an arm of its own and `#{node = Matrix, arms = [2, 1]}` counting the rows of each arm where one holds more than one. The written states — a tuple's labels, a projection by a label or a place, a literal's entries — are spelled as the forms they are written of ([`super::tuple`], [`super::family`]). A program writes none of them in Curios/Core, which no elaborator reads; a witness writes one to see it refused. A reader is shown each as it was written, an operator with its operands parenthesized as a reader reads them, an ascription as the term and its type bracketed, and the derived body as `derive`.
+//! An operator is `#{node = Infix} (a + b)`, a numeral elaboration has not settled `#{node = NumLit} 3`, a `!` site the rest of its region called over the action's result, `#{node = Bang} (k)((action)!)`, an ascription `#{node = Ascribed, type_ = T} e`, the body a derived witness asks for `#{node = Derive} ?`, a hole and a goal lowering keys `#{node = Hole, key = 3} ?` and `#{node = Goal, key = 4} ?`, a written sort the role its level is minted under and where it was written, `#{node = Sort, key = 0, role = Generalizable, written = TopLevel} Type`, `written` left out where the lowering built it, a name resolution has not settled `#{node = Name} /path`, a concept's method named by its path `#{node = Method} /Show/show`, and a match before its patterns are compiled `#{node = Matrix} match head | pattern => body … end`, each row's body the function over its pattern's binders it is and each place of the pattern written by the word that function gives its binder, a bare `_` a wildcard, which is no place, and `#{node = Binder} _` a nameless place, each row an arm of its own and `#{node = Matrix, arms = [2, 1]}` counting the rows of each arm where one holds more than one. The written states — a tuple's labels, a projection by a label or a place, a literal's entries — are spelled as the forms they are written of ([`super::tuple`], [`super::family`]). A program writes none of them in Curios/Core, which no elaborator reads; a witness writes one to see it refused. A reader is shown each as it was written, an operator with its operands parenthesized as a reader reads them, an ascription as the term and its type bracketed, the derived body as `derive`, a hole as `_`, a goal as `?` and a sort as its word.
 
 use {
     super::{
@@ -15,8 +15,9 @@ use {
     },
     curios_common::Plicity,
     curios_core::{
-        Arm, Ascribed, Atom, Bang, Elements, FieldLabel, Global, Infix, Many, Matrix, Method,
-        NumLit, Pattern, Row, Scope, Slot, Subterm, Term, Transient, WrittenAt,
+        Arm, Ascribed, Atom, Bang, Elements, FieldLabel, Global, HoleKey, Infix, LoweredSort, Many,
+        Matrix, Method, NumLit, Pattern, Row, Scope, Slot, SortForm, SortKey, SortPlace, Subterm,
+        Term, Transient, UniverseRole, WrittenAt,
     },
 };
 
@@ -41,6 +42,9 @@ pub fn transient_written<D: Rendered>(transient: Transient, frame: Frame<'_, D>)
                 )));
             }
             Transient::Derive => return tree(crate::Subterm::Derive),
+            Transient::Hole(_) => return tree(crate::Subterm::Hole),
+            Transient::Goal(_) => return tree(crate::Subterm::Goal),
+            Transient::Sort(sort) => return tree(sort_word(sort.form)),
             transient => return transient_written_as_core(transient, frame, node),
         }
     }
@@ -92,6 +96,38 @@ fn transient_written_as_core<D: Rendered>(
             frame.decorated(fields, sub(term, frame))
         }
         Transient::Derive => frame.decorated(node("Derive"), tree(crate::Subterm::Goal)),
+        Transient::Hole(HoleKey(key)) => {
+            let mut fields = node("Hole");
+            fields.push(("key", value(numeral(key))));
+            frame.decorated(fields, tree(crate::Subterm::Goal))
+        }
+        Transient::Goal(HoleKey(key)) => {
+            let mut fields = node("Goal");
+            fields.push(("key", value(numeral(key))));
+            frame.decorated(fields, tree(crate::Subterm::Goal))
+        }
+        Transient::Sort(LoweredSort {
+            key: SortKey(key),
+            form,
+            role,
+            written,
+        }) => {
+            let mut fields = node("Sort");
+            fields.push(("key", value(numeral(key))));
+            let role = match role {
+                UniverseRole::Generalizable => "Generalizable",
+                UniverseRole::Flexible => "Flexible",
+            };
+            fields.push(("role", word_value(role)));
+            if let Some(place) = written {
+                let written = match place {
+                    SortPlace::Local => "Local",
+                    SortPlace::TopLevel => "TopLevel",
+                };
+                fields.push(("written", word_value(written)));
+            }
+            frame.decorated(fields, tree(sort_word(form)))
+        }
         Transient::Name(name) => frame.decorated(node("Name"), frame.global(&name)),
         Transient::Method(Method { concept, field }) => {
             let path = match concept.qualifier() {
@@ -374,6 +410,35 @@ pub fn node_transient_read(
             })
         }
         ("Derive", crate::Subterm::Goal) => Transient::Derive,
+        ("Hole", crate::Subterm::Goal) => Transient::Hole(HoleKey(key_read(fields, operand)?)),
+        ("Goal", crate::Subterm::Goal) => Transient::Goal(HoleKey(key_read(fields, operand)?)),
+        ("Hole" | "Goal", _) => return Err(refused("`?`, the place lowering left open")),
+        ("Sort", sort) => {
+            let form = match sort {
+                crate::Subterm::Type => SortForm::Type,
+                crate::Subterm::Prop => SortForm::Prop,
+                crate::Subterm::Sort => SortForm::Sort,
+                _ => return Err(refused("a sort's word, `Type`, `Prop` or `Sort`")),
+            };
+            let key = SortKey(key_read(fields, operand)?);
+            let role = match fields.take("role").map(value_word).transpose()? {
+                Some("Generalizable") => UniverseRole::Generalizable,
+                Some("Flexible") => UniverseRole::Flexible,
+                _ => return Err(refused("a sort's role, `Generalizable` or `Flexible`")),
+            };
+            let written = match fields.take("written").map(value_word).transpose()? {
+                None => None,
+                Some("Local") => Some(SortPlace::Local),
+                Some("TopLevel") => Some(SortPlace::TopLevel),
+                Some(_) => return Err(refused("where a sort was written, `Local` or `TopLevel`")),
+            };
+            Transient::Sort(LoweredSort {
+                key,
+                form,
+                role,
+                written,
+            })
+        }
         ("Derive", _) => return Err(refused("`?`, the body a derived witness asks for")),
         ("Name", _) => Transient::Name(
             term_global(operand).ok_or_else(|| refused("a name by its absolute path"))?,
@@ -642,4 +707,23 @@ fn unresolved(at: &crate::Term<CoreText>) -> ReadError {
         ),
         at.span(),
     )
+}
+
+/// The word a sort of `form` is written by.
+fn sort_word<D: Rendered>(form: SortForm) -> crate::Subterm<D> {
+    match form {
+        SortForm::Type => crate::Subterm::Type,
+        SortForm::Prop => crate::Subterm::Prop,
+        SortForm::Sort => crate::Subterm::Sort,
+    }
+}
+
+/// The key a hole, a goal or a sort lowering left open states, `#{key = n}`.
+fn key_read(fields: &mut Fields<'_>, operand: &crate::Term<CoreText>) -> Result<usize, ReadError> {
+    fields
+        .take("key")
+        .map(value_number)
+        .transpose()?
+        .and_then(|key| usize::try_from(key).ok())
+        .ok_or_else(|| ReadError::at(Refusal::Malformed("a key, `#{key = n}`"), operand.span()))
 }

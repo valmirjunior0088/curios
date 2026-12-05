@@ -251,6 +251,11 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
             curios_core::Quality::Prop => Subterm::Prop.into(),
             curios_core::Quality::Param(_) | curios_core::Quality::Meta(_) => Subterm::Sort.into(),
         },
+        curios_core::Subterm::Transient(curios_core::Transient::Sort(sort)) => match sort.form {
+            curios_core::SortForm::Type => Subterm::Type.into(),
+            curios_core::SortForm::Prop => Subterm::Prop.into(),
+            curios_core::SortForm::Sort => Subterm::Sort.into(),
+        },
         // An instance is the name it is of, since no source states the levels, and a written name is the name.
         curios_core::Subterm::Instance(curios_core::Instance { name, .. })
         | curios_core::Subterm::Transient(curios_core::Transient::Name(name)) => {
@@ -548,7 +553,9 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
             written_matrix(matrix, frame)?
         }
         // A goal is what a program writes for a term it leaves open, whatever elaboration knows of it.
-        curios_core::Subterm::Metavar(_) => Subterm::Goal.into(),
+        curios_core::Subterm::Metavar(_)
+        | curios_core::Subterm::Transient(curios_core::Transient::Goal(_)) => Subterm::Goal.into(),
+        curios_core::Subterm::Transient(curios_core::Transient::Hole(_)) => Subterm::Hole.into(),
     })
 }
 
@@ -1173,7 +1180,7 @@ pub fn states(spelling: &Spelling, proof: &curios_core::Term) -> bool {
         curios_core::Subterm::Metavar(curios_core::Metavar {
             origin: curios_core::MetavarOrigin::Hole | curios_core::MetavarOrigin::Implicit(_),
             ..
-        })
+        }) | curios_core::Subterm::Transient(curios_core::Transient::Hole(_))
     );
 
     spelling.states_proofs() && !left
@@ -1181,8 +1188,12 @@ pub fn states(spelling: &Spelling, proof: &curios_core::Term) -> bool {
 
 /// Whether `member`, standing at a hidden position under `mark`, is a place held for elaboration to fill. At a `use` position it is an open witness slot, which is what a witness resolution puts back where the reader stands was settled into before the term reached here, and what a goal still open is; at an `@` position it is a hole, which is what `@_` lowers to and what a proof elaboration fills again where the reader stands was settled into.
 fn restorable(mark: Plicity, member: &curios_core::Term) -> bool {
-    let curios_core::Subterm::Metavar(curios_core::Metavar { origin, .. }) = &**member else {
-        return false;
+    let origin = match &**member {
+        curios_core::Subterm::Metavar(curios_core::Metavar { origin, .. }) => origin,
+        curios_core::Subterm::Transient(curios_core::Transient::Hole(_)) => {
+            &curios_core::MetavarOrigin::Hole
+        }
+        _ => return false,
     };
     matches!(
         (mark, origin),

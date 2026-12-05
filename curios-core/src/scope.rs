@@ -852,7 +852,13 @@ impl Sharing {
     ///
     /// One `Sharing` must span every term canonicalized together: the duplication worth collapsing is overwhelmingly *between* definitions, so a table per term would collapse almost none of it.
     pub fn share<B: Bound>(&self, value: &B) -> B {
-        value.traverse(&mut Visit::sharing(|_, _| None, self.clone()))
+        value.traverse(&mut self.visit())
+    }
+
+    /// The visit [`Sharing::share`] walks a value with: what a holder of several values walks them all with ([`Item::traverse`](crate::Item::traverse)).
+    pub fn visit(&self) -> Visit<Unchanged> {
+        let unchanged: Unchanged = |_, _| None;
+        Visit::sharing(unchanged, self.clone())
     }
 
     /// Distinct nodes adopted so far — the census this pass is justified by.

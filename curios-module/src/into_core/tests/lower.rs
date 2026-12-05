@@ -3,18 +3,24 @@
 use crate::into_core::test_support::*;
 
 #[test]
-fn goal_lowers_to_marked_metavar() {
-    // A written `?` lowers to the same fresh metavariable a desugared hole does, but marked `MetavarOrigin::Goal` so zonk reports it.
-    assert_eq!(run("?"), curios_core::Term::goal(0));
+fn a_goal_lowers_to_a_goal_under_a_key_of_its_own() {
+    // A written `?` is keyed as a desugared hole is, and stays a goal, which elaboration opens to a metavariable zonk reports.
+    assert_eq!(
+        run("?"),
+        curios_core::Term::lowered_goal(curios_core::HoleKey(0))
+    );
 }
 
 #[test]
-fn distinct_goals_get_distinct_ids() {
-    // Two goals in one program draw distinct, monotonic ids from the shared counter.
+fn distinct_goals_get_distinct_keys() {
+    // Two goals in one declaration draw distinct keys, in the order they are written, from the counter its holes share.
     let term = run("(?, ?)");
     assert_eq!(
         term,
-        curios_core::Term::tuple([curios_core::Term::goal(0), curios_core::Term::goal(1)]),
+        curios_core::Term::tuple([
+            curios_core::Term::lowered_goal(curios_core::HoleKey(0)),
+            curios_core::Term::lowered_goal(curios_core::HoleKey(1)),
+        ]),
     );
 }
 
@@ -30,7 +36,7 @@ fn bang_lowers_to_the_bang_transient() {
         curios_core::Term::func(
             [(
                 curios_core::Free::local(1, None),
-                curios_core::Term::hole(0),
+                curios_core::Term::lowered_hole(curios_core::HoleKey(0)),
             )],
             curios_core::Term::var(curios_core::Var::free(curios_core::Free::local(1, None))),
         ),

@@ -1,47 +1,7 @@
 use {
     super::*,
-    curios_common::Qualifier,
-    curios_core::{
-        Definition, DefinitionKind, Definitions, Global, Intrinsic, Item, Level, Minted, Subterm,
-        Term, UniverseContext, UniverseMetaId, UniverseParam, test_support::*,
-    },
+    curios_core::{Intrinsic, Level, Term, UniverseParam},
 };
-
-fn nat() -> Term {
-    Subterm::Intrinsic(Intrinsic::NatType).into()
-}
-
-/// A lowered module holding `body` as its one definition's value.
-fn lowered_definitions(body: Term) -> Definitions {
-    declaring(
-        Definitions {
-            items: vec![Item::Let(Box::new(Definition {
-                name: Global::Authored(Qualifier::from(["held"])),
-                kind: DefinitionKind::Authored,
-                universe_context: UniverseContext::empty(),
-                island: Qualifier::empty(),
-                proof: false,
-                value_sort: None,
-                type_: nat(),
-                body,
-            }))]
-            .into(),
-        },
-        [],
-        [],
-        [],
-    )
-}
-
-#[test]
-fn lowered_module_validation_rejects_a_truncated_universe_seed_table() {
-    let definitions = lowered_definitions(Term::type_at(Level::meta(UniverseMetaId(0))));
-
-    assert!(matches!(
-        validate_lowered_universe_seeds(&definitions, &Minted::default()),
-        Err(Error::UniverseInvariant(message)) if message.contains("?u0")
-    ));
-}
 
 #[test]
 fn universes_are_validated_once_per_node() {

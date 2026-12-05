@@ -92,13 +92,13 @@ impl SortSite {
     }
 }
 
-/// The `Sort`s the declaration being lowered has written, and whether one may be written where its lowering stands.
+/// The sorts the declaration being lowered has written, and whether a `Sort` may be written where its lowering stands.
 #[derive(Default)]
 pub struct WrittenSorts {
-    /// Where each was written, by the id of its quality, from zero for each declaration.
-    seeds: RefCell<Vec<Option<curios_core::WrittenSort>>>,
-    /// The quality of each written `Sort`, by its span: one written `Sort` is one quality however many times its text is lowered.
-    allocations: RefCell<HashMap<Span, curios_core::QualityMetaId>>,
+    /// The key of the next sort, from zero for each declaration.
+    keys: Entropy<usize>,
+    /// Each written sort by its span: one written `Type`, `Prop` or `Sort` is one sort however many times its text is lowered.
+    allocations: RefCell<HashMap<Span, curios_core::LoweredSort>>,
     site: Cell<SortSite>,
 }
 
@@ -106,12 +106,12 @@ impl WrittenSorts {
     /// Begin a declaration with nothing written, every field named as [`Declaring::begin`] names its own.
     fn begin(&self) {
         let Self {
-            seeds,
+            keys,
             allocations,
             site,
         } = self;
 
-        seeds.borrow_mut().clear();
+        keys.reset();
         allocations.borrow_mut().clear();
         site.set(SortSite::default());
     }
@@ -634,17 +634,13 @@ pub struct UseResolved {
     binding: Option<Qualifier>,
 }
 
-/// What the declaration being lowered mints from and has written of universes and sorts: everything that begins afresh where a source declaration does ([`Context::begin_declaration`]). No term in scope carries a local, a metavariable or a universe metavariable — a stored unit is refused one — so nothing minted here can alias an identity already there, and what a declaration mints depends on nothing compiled or written before it.
+/// What the declaration being lowered mints from and has written: its binders, the keys of its holes and sorts, and its sites — everything that begins afresh where a source declaration does ([`Context::begin_declaration`]). No term in scope carries a local — a stored unit is refused one — so no binder minted here can alias an identity already there, and what a declaration mints depends on nothing compiled or written before it.
 pub struct Declaring {
-    // `Cell`-backed, as every counter here is, so it survives `Lowerer`'s immutable `&Context` borrow.
-    metavars: Entropy<usize>,
-    universes: Entropy<usize>,
+    // The key of the next hole or goal. `Cell`-backed, as every counter here is, so it survives `Lowerer`'s immutable `&Context` borrow.
+    holes: Entropy<usize>,
     // Every binder identity a lowered term closes over. Threaded (not a process-global atomic) for determinism: two runs over the same source must mint the same identities, or terms that should be equal would differ.
     binders: Entropy,
-    // The seed table of the declaration being lowered, from index zero, in step with `universes`.
-    universe_seeds: RefCell<Vec<curios_core::UniverseSeed>>,
-    universe_allocations: RefCell<HashMap<Span, curios_core::UniverseMetaId>>,
-    // The `Sort`s the declaration being lowered wrote — see `WrittenSorts`.
+    // The sorts the declaration being lowered wrote — see `WrittenSorts`.
     sorts: WrittenSorts,
     // Every name the declaration being lowered wrote that resolved to nothing, keyed by the binder identity it lowered to, with why: `curios-elab` reports the unbound binder, and this is what its report says. The declaration's, since a binder's identity is.
     unbound: RefCell<BTreeMap<curios_core::Free, curios_core::Unresolved>>,
@@ -678,11 +674,8 @@ impl Declaring {
     /// Begin afresh. Every field is named, so one added later does not compile until this says what beginning a declaration does to it.
     fn begin(&self) {
         let Self {
-            metavars,
-            universes,
+            holes,
             binders,
-            universe_seeds,
-            universe_allocations,
             sorts,
             unbound,
             unread,
@@ -696,11 +689,8 @@ impl Declaring {
             lints,
         } = self;
 
-        metavars.reset();
-        universes.reset();
+        holes.reset();
         binders.reset();
-        universe_seeds.borrow_mut().clear();
-        universe_allocations.borrow_mut().clear();
         sorts.begin();
         unbound.borrow_mut().clear();
         unread.borrow_mut().clear();
@@ -720,11 +710,8 @@ impl Shared {
     pub fn new() -> Self {
         Self {
             declaring: Declaring {
-                metavars: Entropy::new(),
-                universes: Entropy::new(),
+                holes: Entropy::new(),
                 binders: Entropy::new(),
-                universe_seeds: RefCell::default(),
-                universe_allocations: RefCell::default(),
                 sorts: WrittenSorts::default(),
                 unbound: RefCell::default(),
                 unread: RefCell::default(),
@@ -1110,9 +1097,6 @@ impl<'a> Context<'a> {
         curios_core::Mints {
             binders: self.shared.declaring.binders.count(),
             unbound: self.shared.declaring.unbound.borrow().clone(),
-            metavariables: self.shared.declaring.metavars.count(),
-            universes: self.shared.declaring.universe_seeds.borrow().clone(),
-            qualities: self.shared.declaring.sorts.seeds.borrow().clone(),
             unread: self.shared.declaring.unread.borrow().clone(),
             written: self.shared.declaring.written.borrow().clone(),
             untyped: self.shared.declaring.untyped.borrow().clone(),
@@ -1133,86 +1117,74 @@ impl<'a> Context<'a> {
             .declare(&Rc::new(self.mints()), names);
     }
 
-    /// Mint a metavariable id for a surface hole, unique within its declaration.
-    pub fn fresh_metavar(&self) -> usize {
-        self.shared.declaring.metavars.fresh()
+    /// A hole the declaration being lowered writes, under a key of its own.
+    pub fn hole(&self) -> curios_core::Term {
+        curios_core::Term::lowered_hole(curios_core::HoleKey(self.shared.declaring.holes.fresh()))
     }
 
-    pub fn fresh_universe(
+    /// A goal `?` the declaration being lowered writes, under a key of its own.
+    pub fn goal(&self) -> curios_core::Term {
+        curios_core::Term::lowered_goal(curios_core::HoleKey(self.shared.declaring.holes.fresh()))
+    }
+
+    /// The sort written at `span` as `form`: one for each written sort, shared by every lowering of its text under one role, and refused for a `Sort` where no caller states it ([`SortSite`]). A `Sort` whose text was lowered in a signature is taken wherever that text is lowered again, as a parameter's annotation is under the lambda its definition is.
+    pub fn sort(
         &self,
         span: Option<&Span>,
         form: curios_core::SortForm,
-    ) -> curios_core::Level {
+    ) -> Result<curios_core::Term, Error> {
+        let sorts = &self.shared.declaring.sorts;
         if let Some(span) = span
-            && let Some(id) = self
-                .shared
-                .declaring
-                .universe_allocations
-                .borrow()
-                .get(span)
+            && let Some(sort) = sorts.allocations.borrow().get(span)
         {
             assert_eq!(
-                self.shared.declaring.universe_seeds.borrow()[id.0].role,
+                sort.role,
                 self.universe_role(),
-                "one written Type was lowered under conflicting universe roles"
+                "one written sort was lowered under conflicting universe roles"
             );
-            return curios_core::Level::meta(*id);
-        }
-
-        let id = self.shared.declaring.universes.fresh();
-        let mut seeds = self.shared.declaring.universe_seeds.borrow_mut();
-        assert_eq!(id, seeds.len(), "universe seeds parallel their dense ids");
-        seeds.push(curios_core::UniverseSeed {
-            role: self.universe_role(),
-            written: span.map(|span| curios_core::WrittenSort {
-                extent: self.extent(span),
-                form,
-                local: self.shared.declaring.sorts.site.get() == SortSite::Local,
-            }),
-        });
-        let id = curios_core::UniverseMetaId(id);
-        if let Some(span) = span {
-            self.shared
-                .declaring
-                .universe_allocations
-                .borrow_mut()
-                .insert(span.clone(), id);
-        }
-        curios_core::Level::meta(id)
-    }
-
-    /// The quality of the `Sort` written at `span`: one for each written `Sort`, shared by every lowering of its text, and refused where no caller states it ([`SortSite`]). A `Sort` whose text was lowered in a signature is taken wherever that text is lowered again, as a parameter's annotation is under the lambda its definition is.
-    pub fn written_quality(&self, span: Option<&Span>) -> Result<curios_core::Quality, Error> {
-        if let Some(span) = span
-            && let Some(id) = self.shared.declaring.sorts.allocations.borrow().get(span)
-        {
-            return Ok(curios_core::Quality::Meta(*id));
+            return Ok(curios_core::Term::lowered_sort(sort.clone()));
         }
         // A `Sort` with no span is one the compiler built, in `/sys`: it stands in a signature by construction, and is lowered again, at no span to find it by, under the lambda its declaration is.
-        if span.is_some()
-            && let Some(site) = self.shared.declaring.sorts.site.get().refused()
+        if form == curios_core::SortForm::Sort
+            && span.is_some()
+            && let Some(site) = sorts.site.get().refused()
         {
             return Err(Error::SortOutsideSignature { site });
         }
 
-        let mut seeds = self.shared.declaring.sorts.seeds.borrow_mut();
-        let id = curios_core::QualityMetaId(seeds.len());
-        let local = self.shared.declaring.sorts.site.get() == SortSite::Local;
-        seeds.push(span.map(|span| curios_core::WrittenSort {
-            extent: self.extent(span),
-            form: curios_core::SortForm::Sort,
-            local,
-        }));
+        let sort = self.keyed_sort(span, form);
         if let Some(span) = span {
-            self.shared
-                .declaring
-                .sorts
+            sorts
                 .allocations
                 .borrow_mut()
-                .insert(span.clone(), id);
+                .insert(span.clone(), sort.clone());
         }
 
-        Ok(curios_core::Quality::Meta(id))
+        Ok(curios_core::Term::lowered_sort(sort))
+    }
+
+    /// A sort the lowering builds rather than reads, at no span: one of its own, which nothing refuses.
+    pub fn built_sort(&self, form: curios_core::SortForm) -> curios_core::Term {
+        curios_core::Term::lowered_sort(self.keyed_sort(None, form))
+    }
+
+    /// The next sort of the declaration being lowered, written at `span` as `form` under the role and in the site its lowering stands in.
+    fn keyed_sort(
+        &self,
+        span: Option<&Span>,
+        form: curios_core::SortForm,
+    ) -> curios_core::LoweredSort {
+        let sorts = &self.shared.declaring.sorts;
+
+        curios_core::LoweredSort {
+            key: curios_core::SortKey(sorts.keys.fresh()),
+            form,
+            role: self.universe_role(),
+            written: span.map(|_| match sorts.site.get() {
+                SortSite::Local => curios_core::SortPlace::Local,
+                _ => curios_core::SortPlace::TopLevel,
+            }),
+        }
     }
 
     /// Lower what `f` lowers with a written `Sort` standing in `site`.

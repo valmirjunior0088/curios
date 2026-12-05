@@ -76,6 +76,8 @@ mod reduction;
 
 mod metavariables;
 
+mod opening;
+
 mod parked;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -375,7 +377,7 @@ impl<'s> Context<'s> {
             && !self.underway.needs.attempts(name)
     }
 
-    /// Replace what one declaration's elaboration mints and solves with a state no other declaration wrote: its binder identities, its metavariables and their solutions, and its universe levels with the solver that settles them, each counting from what the declaration's own lowering minted ([`Minted`](curios_core::Minted)). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and the identities it mints are the ones it would mint elaborated alone. Every other declaration is read as it was published ([`Context::publish`]), which holds none of these.
+    /// Replace what one declaration's elaboration mints and solves with a state no other declaration wrote: its binder identities, counting from what the declaration's own lowering minted ([`Minted`](curios_core::Minted)), and its metavariables and their solutions and its universe levels with the solver that settles them, counting from zero ([`Context::open_items`]). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and the identities it mints are the ones it would mint elaborated alone. Every other declaration is read as it was published ([`Context::publish`]), which holds none of these.
     fn begin_state(&mut self) {
         let minted = Rc::clone(&self.underway.minted);
         // The items of one declaration were lowered in one space, so any name the attempt declares says which; an attempt that declares none is the entry's.

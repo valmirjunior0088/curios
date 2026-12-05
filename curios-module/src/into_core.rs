@@ -1850,7 +1850,7 @@ pub struct UnitSource<'a> {
     source: &'a RootSource,
     /// The prefixes this unit declared a dependency on, and so the only ones its names may resolve into — or `None` for every unit in scope.
     ///
-    /// `None` is not "nothing declared" but "the caller did not decide", which is every caller that has no manifest to read one out of: a fold whose order is the whole of its dependency information cannot narrow, so the default has to be every predecessor. A unit that *does* declare them names them here, and a predecessor it did not name is then in the fold — contributing its identities, its universe seeds and its erased operands — while being unspellable.
+    /// `None` is not "nothing declared" but "the caller did not decide", which is every caller that has no manifest to read one out of: a fold whose order is the whole of its dependency information cannot narrow, so the default has to be every predecessor. A unit that *does* declare them names them here, and a predecessor it did not name is then in the fold — contributing its identities and its erased operands — while being unspellable.
     visible: Option<Vec<Qualifier>>,
     /// What the unit is compiled for: what `source` was marked for ([`RootSource::tested`]), or the other kind, for a cabinet looking up the same source's other compile ([`UnitSource::other`]).
     compiled: Compiled,

@@ -411,9 +411,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         self.mint_candidates(labels, true, binds)
     }
 
-    /// Note that `binder` was stated at `type_`, lowered as written: a parameter whose stated type ends in a sort is a type parameter ([`curios_core::Term::ending_sort`]). Nothing for a binder no candidate holds, and for one binding anything but a parameter.
+    /// Note that `binder` was stated at `type_`, lowered as written: a parameter whose stated type ends in a sort is a type parameter ([`curios_core::Term::ends_in_sort`]). Nothing for a binder no candidate holds, and for one binding anything but a parameter.
     pub fn stated(&self, binder: curios_core::Free, type_: &curios_core::Term) {
-        if type_.ending_sort().is_none() {
+        if !type_.ends_in_sort() {
             return;
         }
         let mut candidates = self.candidates.borrow_mut();
@@ -561,10 +561,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     ) -> (LoweredParams, Vec<curios_core::Term>) {
         let hintless = || self.mint([String::new()]).remove(0).1;
         let yielded = function.diverges().then(|| {
-            let sort = curios_core::Term::type_at(
-                self.context
-                    .fresh_universe(None, curios_core::SortForm::Type),
-            );
+            let sort = self.context.built_sort(curios_core::SortForm::Type);
 
             (Plicity::Implicit, hintless(), sort)
         });
@@ -781,26 +778,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     pub fn subterm(&self, term: &Subterm, span: Option<&Span>) -> Result<curios_core::Term, Error> {
         Ok(match term {
-            Subterm::Type => curios_core::Term::type_at(
-                self.context
-                    .fresh_universe(span, curios_core::SortForm::Type),
-            ),
-            Subterm::Prop => curios_core::Term::prop_at(
-                self.context
-                    .fresh_universe(span, curios_core::SortForm::Prop),
-            ),
-            Subterm::Sort => curios_core::Term::sort_at(
-                self.context.written_quality(span)?,
-                self.context
-                    .fresh_universe(span, curios_core::SortForm::Sort),
-            ),
-            Subterm::Hole => curios_core::Term::hole(self.context.fresh_metavar()),
+            Subterm::Type => self.context.sort(span, curios_core::SortForm::Type)?,
+            Subterm::Prop => self.context.sort(span, curios_core::SortForm::Prop)?,
+            Subterm::Sort => self.context.sort(span, curios_core::SortForm::Sort)?,
+            Subterm::Hole => self.context.hole(),
             // A held place: `@_` and `use _` say nothing, and elaboration fills the slot as one left out is.
-            Subterm::Held => curios_core::Term::hole(self.context.fresh_metavar()),
-            // A written goal `?`: same fresh metavariable, but marked so zonk reports what elaboration determined for it instead of splicing.
+            Subterm::Held => self.context.hole(),
+            // A written goal `?`: a hole, but one zonk reports what elaboration determined for instead of splicing.
             Subterm::Goal => {
                 self.saw_goal.set(true);
-                curios_core::Term::goal(self.context.fresh_metavar())
+                self.context.goal()
             }
             Subterm::Derive => curios_core::Term::derive(),
             Subterm::Core(form) => match *form {},
@@ -1324,7 +1311,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     }
                     self.wrap_pattern_chains(&chains, annotation)?
                 }
-                None => curios_core::Term::hole(self.context.fresh_metavar()),
+                None => self.context.hole(),
             };
             // The mark applies to the outer function slot the parameter occupies, whatever the pattern shape: a compound pattern's fresh core binder still claims a slot of the written plicity.
             let leaves = &binders[seen..seen + pattern_names(pattern).len()];
@@ -1713,7 +1700,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 Some(span) => self.context.placed(&span, value),
                 None => value,
             };
-            let type_ = curios_core::Term::hole(self.context.fresh_metavar());
+            let type_ = self.context.hole();
             self.pattern_frames(&field.value, binders, type_, value, frames)?;
         }
         Ok(())
@@ -1750,7 +1737,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     span,
                 } => {
                     let body = flush(&mut bindings, body);
-                    let domain = curios_core::Term::hole(self.context.fresh_metavar());
+                    let domain = self.context.hole();
                     let continuation = curios_core::Term::func([(binder, domain)], body);
                     let bang = curios_core::Term::bang(action, continuation);
                     match span {
@@ -1792,7 +1779,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// A list literal's element-type slot: an implicit the literal cannot name, minted fresh and solved by elaboration, bidirectionally from the expected type when checking and from the elements otherwise. It is placed at the literal, which is the written term a report that nothing solved it is about.
     fn element_type(&self, span: Option<&Span>) -> curios_core::Term {
-        let hole = curios_core::Term::hole(self.context.fresh_metavar());
+        let hole = self.context.hole();
         match span {
             Some(span) => self.context.placed(span, hole),
             None => hole,

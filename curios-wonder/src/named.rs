@@ -22,7 +22,7 @@ use {
     curios_common::{Class, Code, Plicity, Qualifier, Report, Said, Source, Span, identity},
     curios_core::{
         Anchors, Binds, Certification, Declared, Definitions, Entrypoint, Free, Global, HeadKey,
-        Imports, Item, Lexicon, Places, Spellings, StructDecl, Subterm, Term, Totality, UnitPaths,
+        Imports, Item, Lexicon, Places, Spellings, StructDecl, Term, Totality, UnitPaths,
         Unresolved, WitnessKey, WrittenBinder,
     },
     curios_document::{Documentation, Kind, Member, ModuleDocumentation},
@@ -1897,12 +1897,9 @@ fn witnesses(saying: &Saying<'_>, found: &Found<'_>, name: &Global) -> Option<Ve
                 .definitions()
                 .into_iter()
                 .find(|definition| definition.name == *name)?;
-            let result = match &*definition.type_ {
-                Subterm::FuncType(func) => func.telescope.terminal(),
-                _ => &definition.type_,
-            };
-
-            matches!(&**result, Subterm::Sort(_))
+            definition
+                .type_
+                .ends_in_sort()
                 .then(|| HeadKey::of_whnf(&definition.body))
                 .flatten()
         })?),

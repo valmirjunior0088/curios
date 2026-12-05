@@ -1,6 +1,6 @@
 //! Algebraic universe levels and declaration-local schemes: the data a universe judgment is stated over. Solving it is `curios-elab`'s `universes`, and deciding whether a constraint set is satisfiable is `curios-analysis`'s, by one procedure both checkers call.
 //!
-//! Surface Curios has no level syntax. `curios-module` assigns a fresh [`UniverseMetaId`] and diagnostic [`UniverseSeed`] to every written `Type` and every written `Prop`; Core normalizes levels to finite maxima of a constant and checked-offset parameter/meta atoms. `Type u : Type (u + 1)` and `Prop u : Type (u + 1)`, and checking `Type u` or `Prop u` against `Type v`, or `Prop u` against `Prop v`, records `u ≤ v`.
+//! Surface Curios has no level syntax. `curios-module` writes each `Type`, `Prop` and `Sort` as a sort elaboration mints a fresh [`UniverseMetaId`] for, under the role and the place lowering states ([`LoweredSort`](crate::LoweredSort)); Core normalizes levels to finite maxima of a constant and checked-offset parameter/meta atoms. `Type u : Type (u + 1)` and `Prop u : Type (u + 1)`, and checking `Type u` or `Prop u` against `Type v`, or `Prop u` against `Prop v`, records `u ≤ v`.
 //!
 //! Reusable declarations bind surviving input levels in a [`UniverseContext`]. Flexible classifier levels take their principal least solution when one exists; genuinely non-principal choices remain residual constrained parameters. Every external occurrence instantiates the stored context freshly. Local schemes may temporarily refer to ambient metas and are capture-safely rewritten beneath the enclosing declaration's parameters; recursive members instead share one context and one internal instance.
 //!
@@ -375,19 +375,8 @@ pub enum UniverseRole {
     Flexible,
 }
 
-/// Lowering-time metadata for one densely numbered universe metavariable.
-///
-/// The role controls finalization, while where its `Type` was written survives the Text/Core boundary so a later constraint failure can still point at the written `Type` that introduced the level.
+/// Where a written `Type`, `Prop` or `Sort` stands and which of them it is: what elaboration keeps of the level or the sort it minted for one. The solver makes of it the origin of what that level or sort raises ([`UniverseConstraintOrigin::Written`]), and nothing else stored holds one.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived]
-pub struct UniverseSeed {
-    pub role: UniverseRole,
-    pub written: Option<WrittenSort>,
-}
-
-/// Where a written `Type`, `Prop` or `Sort` stands and which of them it is: what the lowering keeps of the level or the sort it minted for one, archived with the lowered module, which keeps its positions. The solver makes of it the origin of what that level or sort raises ([`UniverseConstraintOrigin::Written`]), and nothing else stored holds one.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-#[curios_archive::archived]
 pub struct WrittenSort {
     pub extent: Option<Extent>,
     pub form: SortForm,

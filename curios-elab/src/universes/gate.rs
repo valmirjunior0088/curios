@@ -6,15 +6,11 @@ mod tests;
 use {
     crate::{Error, universe_context_validate},
     curios_core::{
-        Bound, Definitions, Entrypoint, Global, InductDecl, Item, Minted, Place, Places,
-        StructDecl, Subterm, UniverseMetaId, Visit, rewrite_universe_levels, universe_metas,
+        Bound, Definitions, Entrypoint, Global, InductDecl, Item, Place, Places, StructDecl,
+        Subterm, Visit, rewrite_universe_levels,
     },
     curios_surface::FaithfulUniverse,
-    std::{
-        cell::RefCell,
-        collections::{BTreeMap, BTreeSet},
-        rc::Rc,
-    },
+    std::{cell::RefCell, collections::BTreeMap, rc::Rc},
 };
 
 fn validate_bound_universes<B: Bound>(
@@ -409,56 +405,6 @@ pub fn validate_entry_universes(
     if let Some(type_) = &entry.type_ {
         validate_bound_universes(type_, 0, "module body type")?;
         schemes.validate(type_, "module body type")?;
-    }
-    Ok(())
-}
-
-/// Validate the lowering-time universe allocator contract before replaying a prepared Text module. Every meta reachable from a lowered definition or registry entry must have a seed among those of the declaration it was lowered from, which the lowering fills from index zero for each.
-pub fn validate_lowered_universe_seeds(
-    definitions: &Definitions,
-    minted: &Minted,
-) -> Result<(), Error> {
-    let mut metas: BTreeMap<Global, BTreeSet<UniverseMetaId>> = BTreeMap::new();
-    macro_rules! collect {
-        ($name:expr, $value:expr) => {
-            metas
-                .entry($name)
-                .or_default()
-                .extend(universe_metas($value))
-        };
-    }
-
-    for item in &definitions.items {
-        for definition in item.definitions() {
-            collect!(definition.name, &definition.type_);
-            collect!(definition.name, &definition.body);
-            for constraint in &definition.universe_context.constraints {
-                let metas = metas.entry(definition.name).or_default();
-                metas.extend(constraint.lower.metas());
-                metas.extend(constraint.upper.metas());
-            }
-        }
-    }
-    for (name, declaration) in &definitions.induct_decls() {
-        collect!(*name, declaration.arity());
-        collect!(*name, declaration.result_sort());
-        for constructor in declaration.signatures() {
-            collect!(*name, constructor.payload());
-        }
-    }
-    for (name, declaration) in &definitions.struct_decls() {
-        collect!(*name, &declaration.arity);
-        collect!(*name, &declaration.result_sort);
-    }
-
-    for (name, metas) in metas {
-        let shown = name.faithful();
-        let seeded = minted.of(&name).universes.len();
-        if let Some(meta) = metas.into_iter().find(|meta| meta.0 >= seeded) {
-            return Err(Error::UniverseInvariant(format!(
-                "{shown}: lowered universe meta {meta} has no seed among its declaration's {seeded}"
-            )));
-        }
     }
     Ok(())
 }

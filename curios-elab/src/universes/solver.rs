@@ -22,7 +22,7 @@ use {
     curios_core::{
         Extent, Global, Level, LevelHead, Quality, QualityMetaId, Term, UniverseConstraint,
         UniverseConstraintOrigin, UniverseContext, UniverseError, UniverseMetaId, UniverseParam,
-        UniverseRole, UniverseSeed, Universes,
+        UniverseRole, Universes,
     },
     curios_surface::FaithfulUniverse,
     std::{
@@ -245,22 +245,6 @@ impl UniverseSolver {
             true => self.pin_instance(instance, determined),
             false => self.close_instance(minted, instance, determined),
         }
-    }
-
-    pub fn seed(&mut self, seeds: &[UniverseSeed]) {
-        assert!(
-            self.metas.is_empty(),
-            "universes may only seed a fresh elaboration context"
-        );
-        self.metas = seeds
-            .iter()
-            .map(|seed| UniverseMeta {
-                provenance: seed.role.into(),
-                origin: seed.written.clone().map(UniverseConstraintOrigin::Written),
-                solution: None,
-            })
-            .collect();
-        self.next_meta = seeds.len();
     }
 
     pub fn fresh(

@@ -1,6 +1,6 @@
 //! The order a unit's declarations elaborate in: each when it is asked for, after everything it reads.
 //!
-//! **The declaration is the unit of work.** A declaration is an item with every item the lowering generated from it — a type former with its constructors ([`Declarations`]). Its items share what one written declaration shares: the universe levels of its written types, which the lowering mints once and copies, and the registry entry the former rebuilds and a constructor is finalized against. So they are attempted together, in item order, in one state, and are published together.
+//! **The declaration is the unit of work.** A declaration is an item with every item the lowering generated from it — a type former with its constructors ([`Declarations`]). Its items share what one written declaration shares: the sorts of its written types, which the lowering keys once and copies and the attempt mints one level for, and the registry entry the former rebuilds and a constructor is finalized against. So they are attempted together, in item order, in one state, and are published together.
 //!
 //! **A declaration elaborates after what it reads, wherever each was written.** The walk asks for the declarations in the order they are written, which is the order the lowering hands them on in, and asking for one first asks for every declaration its items' lowered forms reach. What it turns out to read beyond that — the witness a goal resolves to, a registry entry no name it writes reaches — it meets while it elaborates: the read records the declaration it needed ([`Context::need`]), and an attempt that recorded one is void whatever it went on to conclude. A void attempt is undone as a refused item is, poisoning nothing; what it needed is elaborated; and the attempt is made again. No attempt is suspended to run another inside it, so one context serves them all.
 //!
@@ -1360,10 +1360,11 @@ impl<'a> Demand<'a> {
             // One attempt at every item, in one state. What it makes of each is held until it is known to stand: a void attempt refused nothing and poisoned nothing.
             let mark = ItemMark::begin(context);
             context.attempt(&names);
+            let opened =
+                context.open_items(items.iter().map(|position| &definitions.items[*position]));
             let mut poison = self.poison.clone();
             let mut outcomes = Vec::with_capacity(items.len());
-            for position in items.iter() {
-                let item = &definitions.items[*position];
+            for item in &opened {
                 if poison.reaches(definitions, item) {
                     poison.declare(item);
                     outcomes.push(Outcome::Withheld);

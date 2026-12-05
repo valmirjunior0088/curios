@@ -5,11 +5,10 @@ use {
     crate::*,
     curios_analysis::test_support::*,
     curios_core::{
-        Anchor, Anchored, Exhaustion, Extent, Intrinsic, MetavarId, MetavarOrigin, Minted, Mints,
-        Numeral, StructType, Subterm, Term, Universes,
+        Anchor, Anchored, Entrypoint, Exhaustion, Extent, HoleKey, Intrinsic, MetavarId,
+        MetavarOrigin, Numeral, StructType, Subterm, Term, Universes,
     },
     curios_num::{Floating, Integer, Natural},
-    std::rc::Rc,
 };
 
 #[test]
@@ -145,19 +144,17 @@ fn infer_on_an_unborn_hole_cannot_infer() {
 #[test]
 fn infer_on_an_unborn_goal_births_it_with_a_meta_type() {
     let mut context = context();
-    // Mirror `elaborate_definitions_suffix`: written ids live below the lowering's count, so the stand-in type metavariable minted here cannot collide with the goal's.
-    let seeded = Minted {
-        entry: Mints {
-            metavariables: 1,
-            ..Mints::default()
-        },
-        ..Minted::default()
-    };
-    context.seed(&Rc::new(seeded));
     context.attempt(&[]);
+    // The goal as lowering writes it, minted where the attempt opens, so the stand-in type metavariable minted after it cannot collide with it.
+    let goal = context
+        .open_entry(&Entrypoint {
+            body: Term::lowered_goal(HoleKey(0)),
+            type_: None,
+        })
+        .body;
 
     // A written goal in synthesis position does not die with `CannotInfer`: a fresh unmarked metavariable stands in as its type, and the goal is birthed under it so zonk can report it.
-    let (term, type_) = elaborate(&mut context, &Term::goal(0), Mode::Infer).unwrap();
+    let (term, type_) = elaborate(&mut context, &goal, Mode::Infer).unwrap();
 
     assert!(matches!(&*term, Subterm::Metavar(m) if m.id == MetavarId(0)));
     assert!(matches!(&*type_, Subterm::Metavar(m) if m.id == MetavarId(1)));

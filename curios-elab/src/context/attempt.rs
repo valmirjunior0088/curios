@@ -1,6 +1,6 @@
 //! What one attempt at a declaration solves.
 //!
-//! A declaration is elaborated in a state no other declaration wrote: its metavariables with their solutions, its universe levels with the solver that settles them, and what it noted of the goals it wrote, each counting from what the declaration's own lowering minted (`curios_core::Minted`). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and every other declaration is read as it was published, which holds none of these. The context elaborates in one [`Attempt`] at a time. An [`Attempted`] is one set aside, with the binder identities it minted beside it: the one a declaration wrote goals in is kept past the declaration, since the goals are known in it alone.
+//! A declaration is elaborated in a state no other declaration wrote: its metavariables with their solutions, its universe levels with the solver that settles them, and what it noted of the goals it wrote, each counting from zero, the first of them minted for what its lowering left open, and its binder identities counting from what the declaration's own lowering minted (`curios_core::Minted`). What a declaration elaborates to then follows nothing of the declarations elaborated before it — neither how many there were nor what they left solved — and every other declaration is read as it was published, which holds none of these. The context elaborates in one [`Attempt`] at a time. An [`Attempted`] is one set aside, with the binder identities it minted beside it: the one a declaration wrote goals in is kept past the declaration, since the goals are known in it alone.
 
 use {
     super::Solutions,
@@ -27,24 +27,11 @@ pub struct Attempt {
 }
 
 impl Default for Attempt {
-    /// An attempt that has minted nothing, above a lowering that minted nothing: what a context holds before its first declaration, and after one is set aside.
+    /// An attempt that has minted nothing: what a context holds before its first declaration, after one is set aside, and where an attempt begins, which then mints what its declaration's lowering left open ([`Context::open_items`](crate::Context::open_items)).
     fn default() -> Self {
-        Self::above(&Mints::default())
-    }
-}
-
-impl Attempt {
-    /// An attempt that has minted nothing, each of its counters above what `mints` says a lowering minted.
-    fn above(mints: &Mints) -> Self {
-        let mut solutions = Solutions::new();
-        solutions.seed_floor(mints.metavariables);
-        let mut universe_solver = UniverseSolver::new(0);
-        universe_solver.seed(&mints.universes);
-        universe_solver.seed_qualities(&mints.qualities);
-
         Self {
-            solutions,
-            universe_solver,
+            solutions: Solutions::new(),
+            universe_solver: UniverseSolver::new(0),
             goals: Goals::default(),
         }
     }
@@ -105,14 +92,14 @@ impl Attempted {
         (self.fresh_names, self.attempt)
     }
 
-    /// A state that has minted nothing, each of its counters above what `mints` says a lowering minted.
+    /// A state that has minted nothing, its binder identities above those `mints` says a lowering minted.
     pub(super) fn above(mints: &Mints) -> Self {
         let fresh_names = Entropy::new();
         fresh_names.seed(mints.binders);
 
         Self {
             fresh_names,
-            attempt: Attempt::above(mints),
+            attempt: Attempt::default(),
         }
     }
 }

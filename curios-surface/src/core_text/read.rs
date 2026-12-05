@@ -682,9 +682,8 @@ fn node_read(
         "Rec" => rec_read(operand, reader),
         "Infix" => infix_read(operand, reader),
         "Instance" => group_instance_read(operand, fields, reader),
-        "NumLit" | "Bang" | "Ascribed" | "Derive" | "Name" | "Method" | "Matrix" => {
-            node_transient_read(name, operand, fields, reader)
-        }
+        "NumLit" | "Bang" | "Ascribed" | "Derive" | "Name" | "Method" | "Matrix" | "Hole"
+        | "Goal" | "Sort" => node_transient_read(name, operand, fields, reader),
         _ => Err(ReadError::at(
             Refusal::UnknownNode(name.to_string()),
             value_span(node).or(operand.span()),

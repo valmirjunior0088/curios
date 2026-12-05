@@ -149,17 +149,17 @@ fn a_held_constraint_keeps_its_slot_through_a_rewrite_and_its_rollback() {
 }
 
 #[test]
-fn seeded_written_type_origin_survives_into_an_inconsistency_path() {
+fn a_written_type_origin_survives_into_an_inconsistency_path() {
     let written = WrittenSort {
         extent: None,
         form: SortForm::Type,
         local: false,
     };
     let mut solver = UniverseSolver::new(0);
-    solver.seed(&[UniverseSeed {
-        role: UniverseRole::Generalizable,
-        written: Some(written.clone()),
-    }]);
+    solver.fresh(
+        UniverseRole::Generalizable,
+        Some(UniverseConstraintOrigin::Written(written.clone())),
+    );
 
     solver
         .add_leq(

@@ -2,7 +2,7 @@
 //!
 //! A sort's quality is solved by unification where its level is solved by constraints: two sorts compared are one quality or a refusal, since no proposition stands where a type is wanted. A metavariable is solved to `Prop`, to `Type`, to a parameter or to another metavariable, and one nothing decides closes as `Type` where its item has drained what it parked.
 //!
-//! **A written `Sort` closes as a parameter.** The lowering gives each `Sort` a declaration writes a metavariable of its own ([`UniverseSolver::seed_qualities`]), and elaboration checks the declaration with it open: every reader of a sort answers for one not known as it does for one nothing has solved. Where the declaration's levels are finalized, each written quality still open becomes a parameter of the declaration, in the order they were written ([`UniverseSolver::generalize_qualities`]), two that the declaration identified being one. One the declaration solved to `Prop` or to `Type` is no caller's to state, and is refused with what decided it.
+//! **A written `Sort` closes as a parameter.** Each `Sort` a declaration writes is a metavariable of its own ([`UniverseSolver::written_quality`]), minted where the declaration's attempt opens, and elaboration checks the declaration with it open: every reader of a sort answers for one not known as it does for one nothing has solved. Where the declaration's levels are finalized, each written quality still open becomes a parameter of the declaration, in the order they were written ([`UniverseSolver::generalize_qualities`]), two that the declaration identified being one. One the declaration solved to `Prop` or to `Type` is no caller's to state, and is refused with what decided it.
 //!
 //! **A record over two open qualities has none.** A tuple type is a proposition where every field is one and a type where any is not, which over two qualities neither of which is known is neither. Its formation records the pair ([`UniverseSolver::note_quality_join`]) and goes on at `Type`; the pair is refused where the declaration closes with both of them its parameters.
 
@@ -36,21 +36,16 @@ pub struct DecidedSort {
 }
 
 impl UniverseSolver {
-    /// Seed the qualities of the `Sort`s a declaration writes, by where each stands: the first metavariables of a fresh solver, as the lowered terms number them.
-    pub fn seed_qualities(&mut self, written: &[Option<WrittenSort>]) {
-        assert!(
-            self.qualities.is_empty(),
-            "qualities may only seed a fresh elaboration context"
-        );
-        self.qualities = written
-            .iter()
-            .map(|sort| QualityMeta {
-                solution: None,
-                solved_at: None,
-                origin: sort.clone().map(UniverseConstraintOrigin::Written),
-                written: true,
-            })
-            .collect();
+    /// Mint the quality of a `Sort` the declaration writes, where it stands: one its elaboration closes as a parameter of the declaration where nothing of the declaration decides it.
+    pub fn written_quality(&mut self, written: Option<WrittenSort>) -> Quality {
+        let id = QualityMetaId(self.qualities.len());
+        self.qualities.push(QualityMeta {
+            solution: None,
+            solved_at: None,
+            origin: written.map(UniverseConstraintOrigin::Written),
+            written: true,
+        });
+        Quality::Meta(id)
     }
 
     /// Mint the quality of a sort left to inference: an unannotated binder's type's, a match's goal's where nothing expects a type, a parked term's, a sort a use of another declaration states.

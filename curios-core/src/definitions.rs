@@ -11,8 +11,8 @@ use {
         Applications, Arity, Atom, Bound, ConceptDecl, Cursor, Enter, Entry, Free, Func, FuncType,
         Global, GroupAt, InductDecl, InductParam, Items, LetAt, Level, Lexicon, Marks, Members,
         Mentions, Obtains, Place, Places, Polarity, Quality, ReadEntry, ReadTable, RecGroup, Scope,
-        Sharing, Sort, StructDecl, StructType, Subterm, Symbols, Telescope, Term, Transient,
-        UniverseContext, UniverseError, UniverseParam, Universes, Variance, WitnessId,
+        Sharing, StructDecl, StructType, Subterm, Symbols, Telescope, Term, Transient,
+        UniverseContext, UniverseError, UniverseParam, Universes, Var, Variance, Visit, WitnessId,
         foreign_produced, wire_term,
     },
     curios_abi::ForeignFunction,
@@ -689,23 +689,23 @@ pub enum Declared {
 }
 
 impl Term {
-    /// The sort this type, read as written and unfolding nothing, ends in past every function's telescope, where it ends in one: a type's type, or a type former's — `Endo(Nat)` ends in none, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter, and which sort it is says whether such a definition answers propositions or types.
-    pub fn ending_sort(&self) -> Option<&Sort> {
+    /// Whether this type, read as written and unfolding nothing, ends in a sort past every function's telescope, as lowering writes one or as elaboration minted its level: a type's type, or a type former's — `Endo(Nat)` ends in none, whatever it unfolds to. What makes a written definition a type ([`Declared::defined`]) and a written parameter a type parameter.
+    pub fn ends_in_sort(&self) -> bool {
         let mut result = self;
         while let Subterm::FuncType(FuncType { telescope }) = &**result {
             result = telescope.terminal();
         }
-        match &**result {
-            Subterm::Sort(sort) => Some(sort),
-            _ => None,
-        }
+        matches!(
+            &**result,
+            Subterm::Sort(_) | Subterm::Transient(Transient::Sort(_))
+        )
     }
 }
 
 impl Declared {
     /// A written definition stating `type_`, read as written and unfolding nothing — `Endo(Nat)` is a value's type, whatever it unfolds to: a type where it ends, past every function's telescope, in a sort; a function where it is a function's otherwise; and a value where it is neither.
     pub fn defined(type_: &Term) -> Declared {
-        match (type_.ending_sort().is_some(), &**type_) {
+        match (type_.ends_in_sort(), &**type_) {
             (true, _) => Declared::Type,
             (false, Subterm::FuncType(_)) => Declared::Function,
             (false, _) => Declared::Value,
@@ -829,14 +829,17 @@ impl Nominal {
         }
     }
 
-    /// The entry with every term hash-consed against `sharing` — see [`Definitions::shared`].
-    pub fn shared(&self, sharing: &Sharing) -> Self {
+    /// The entry with every term it holds rebuilt by `visit`: a family's, or its record's, since a concept holds no term of its own.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         match self {
-            Nominal::Inductive(declaration) => Nominal::Inductive(declaration.shared(sharing)),
-            Nominal::Struct(record) => Nominal::Struct(record.shared(sharing)),
+            Nominal::Inductive(declaration) => Nominal::Inductive(declaration.traverse(visit)),
+            Nominal::Struct(record) => Nominal::Struct(record.traverse(visit)),
             Nominal::Concept { concept, record } => Nominal::Concept {
                 concept: concept.clone(),
-                record: record.shared(sharing),
+                record: record.traverse(visit),
             },
         }
     }
@@ -1402,7 +1405,7 @@ impl Nominals {
         .held()
     }
 
-    /// This declaration, held to what one is: at least one entry, all of one kind and under one scheme. Each door that builds a declaration of entries it is handed ends here; [`Nominals::shared`] and an archive hand back the entries of a declaration that passed it.
+    /// This declaration, held to what one is: at least one entry, all of one kind and under one scheme. Each door that builds a declaration of entries it is handed ends here; [`Nominals::traverse`] and an archive hand back the entries of a declaration that passed it.
     fn held(self) -> Self {
         let Some((_, first)) = self.entries.first() else {
             panic!("a declaration declares a name");
@@ -1438,13 +1441,16 @@ impl Nominals {
         self.entries[0].1.universe_context()
     }
 
-    /// The declaration with every term hash-consed against `sharing` — see [`Definitions::shared`].
-    pub fn shared(&self, sharing: &Sharing) -> Self {
+    /// The declaration with every term its entries hold rebuilt by `visit`.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         Self {
             entries: self
                 .entries
                 .iter()
-                .map(|(name, entry)| (*name, Rc::new(entry.shared(sharing))))
+                .map(|(name, entry)| (*name, Rc::new(entry.traverse(visit))))
                 .collect(),
         }
     }
@@ -1467,6 +1473,14 @@ impl Nominals {
 impl Item {
     /// This item with every term hash-consed against `sharing` — see [`Definitions::shared`].
     pub fn shared(&self, sharing: &Sharing) -> Item {
+        self.traverse(&mut sharing.visit())
+    }
+
+    /// This item with every term it holds rebuilt by one `visit`, so what the visit keeps of a node spans the item: a definition's sort, type and body, a group's members under its binders, and each entry a nominal declaration carries.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Item
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
         match self {
             Item::Let(definition) => Item::Let(Box::new(Definition {
                 name: definition.name,
@@ -1477,9 +1491,9 @@ impl Item {
                 value_sort: definition
                     .value_sort
                     .as_ref()
-                    .map(|sort| sharing.share(sort)),
-                type_: sharing.share(&definition.type_),
-                body: sharing.share(&definition.body),
+                    .map(|sort| sort.traverse(visit)),
+                type_: definition.type_.traverse(visit),
+                body: definition.body.traverse(visit),
             })),
             Item::Rec(rec) => Item::Rec(RecItem {
                 definitions: rec
@@ -1492,11 +1506,11 @@ impl Item {
                         proof: member.proof,
                     })
                     .collect(),
-                // Mapped in place rather than opened and re-closed: the round trip rebuilds every node twice and drops every memoized derivation with it, and the rebuilt nodes would escape this very pass.
-                group: rec.group.map_members(|term| sharing.share(term)),
+                // Rebuilt in place rather than opened and re-closed: the round trip rebuilds every node twice and drops every memoized derivation with it, and the rebuilt nodes would escape this very pass.
+                group: rec.group.traverse(visit),
                 universe_context: rec.universe_context.clone(),
             }),
-            Item::Nominal(nominals) => Item::Nominal(nominals.shared(sharing)),
+            Item::Nominal(nominals) => Item::Nominal(nominals.traverse(visit)),
         }
     }
 
@@ -2016,6 +2030,17 @@ impl Term {
 }
 
 impl Entrypoint {
+    /// The entry with its body and stated type rebuilt by one `visit`, as [`Item::traverse`] rebuilds an item.
+    pub fn traverse<F>(&self, visit: &mut Visit<F>) -> Self
+    where
+        F: FnMut(usize, &Var) -> Option<Subterm>,
+    {
+        Self {
+            body: self.body.traverse(visit),
+            type_: self.type_.as_ref().map(|type_| type_.traverse(visit)),
+        }
+    }
+
     /// Every free local the entry's body or stated type mentions — what a walk judging the entry beside its module refuses, as [`free_locals_of`] is for the module.
     pub fn free_locals(&self) -> BTreeSet<Free> {
         let (body, type_) = (

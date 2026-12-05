@@ -729,12 +729,12 @@ impl Term {
         Self::from(Subterm::Transient(Transient::Method(Method::from(field))))
     }
 
-    /// A bare silent hole, as `into_core` mints one for a desugared omission (an omitted annotation, a match's goal, or a lambda domain): empty spine (which resolves as the identity — see [`Metavar::spine`]) and [`MetavarOrigin::Hole`], so its solution is spliced silently at zonk.
+    /// A bare silent hole, as a lowered [`Transient::Hole`] opens to where its attempt begins — a desugared omission, an omitted annotation, a match's goal or a lambda domain among them: empty spine (which resolves as the identity — see [`Metavar::spine`]) and [`MetavarOrigin::Hole`], so its solution is spliced silently at zonk.
     pub fn hole(id: impl Into<MetavarId>) -> Self {
         Self::metavar_birthed(id, MetavarOrigin::Hole, Vec::new())
     }
 
-    /// A bare written goal `?`, as `into_core` mints one: the same empty spine as [`Term::hole`] under [`MetavarOrigin::Goal`], which makes zonk *report* what elaboration determined for it — scope, type, and solution — instead of splicing silently.
+    /// A bare written goal `?`, as a lowered [`Transient::Goal`] opens to: the same empty spine as [`Term::hole`] under [`MetavarOrigin::Goal`], which makes zonk *report* what elaboration determined for it — scope, type, and solution — instead of splicing silently.
     pub fn goal(id: impl Into<MetavarId>) -> Self {
         Self::metavar_birthed(id, MetavarOrigin::Goal, Vec::new())
     }

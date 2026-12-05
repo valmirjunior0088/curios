@@ -10,10 +10,7 @@
 mod tests;
 
 use {
-    crate::{
-        Binds, Extent, Lint, UniverseSeed, Unread, Unresolved, WitnessId, WitnessKey,
-        WrittenBinder, WrittenSort,
-    },
+    crate::{Binds, Extent, Lint, Unread, Unresolved, WitnessId, WitnessKey, WrittenBinder},
     curios_common::{
         Blob, Digest, Filed, InKeyOrder, InfixOp, Plicity, Qualifier, Records, Sorted, Symbol, name,
     },
@@ -169,7 +166,7 @@ pub struct ArgumentSite {
     pub position: usize,
 }
 
-/// What the lowering of one source declaration minted in each space elaboration goes on minting in: counts within the declaration, which the elaborator's counters start above so nothing it mints is an identity a lowered term already holds, and a seed per universe level, which the solver starts from.
+/// What the lowering of one source declaration minted and found, within the declaration: the binder identities it minted, which the elaborator's counter starts above so nothing it mints is an identity a lowered term already holds, and the sites and facts elaboration reads beside it. Its holes and sorts it mints none of: each is a transient whose metavariable, level or quality elaboration mints ([`Transient::Hole`](crate::Transient::Hole), [`Transient::Sort`](crate::Transient::Sort)).
 #[derive(Debug, Clone, Default, PartialEq)]
 #[curios_archive::archived]
 pub struct Mints {
@@ -177,12 +174,6 @@ pub struct Mints {
     pub binders: u64,
     /// Why each of those names resolved to nothing, by the binder it lowered to: what elaboration reports where it meets the binder ([`Unresolved`]). Held here, with the counter the binder was minted from, because a binder's index means something within its declaration alone: a table of the unit's would have two declarations answer for one another's names. Empty for every declaration of a unit that compiles.
     pub unbound: BTreeMap<Free, Unresolved>,
-    /// Term metavariables, one per hole the lowering left for elaboration to solve.
-    pub metavariables: u64,
-    /// One seed per universe level the lowering minted, by its id: the role the solver reads the level's provenance off, and where it was written. Every copy of one written `Type` shares a level, so there are as many seeds as written types, not as occurrences.
-    pub universes: Vec<UniverseSeed>,
-    /// Where each `Sort` the declaration writes stands, by the id of the quality metavariable the lowering gave it: a quality its elaboration closes as a parameter of the declaration, where nothing of the declaration decides it. Every copy of one written `Sort` shares a quality, as a written `Type` shares a level.
-    pub qualities: Vec<Option<WrittenSort>>,
     /// Every written site of the declaration no written name reads, each by the definition it is written in ([`Unread`]): what elaboration decides the binder lints from where it files the declaration's record, beside what the proofs it wrote read. Held here, as `unbound` is, because a written binder's place means something within its declaration alone.
     pub unread: Vec<Unread>,
     /// Where each written binder of the declaration stands, read or not, and what it binds ([`Binds`]): what a place answers it is bound at, and answers it as. Held here, as `unread` is, because a written binder's place means something within its declaration alone.
@@ -239,9 +230,9 @@ pub struct Hiding {
 
 /// What one unit's lowering minted, declaration by declaration — the whole of what the lowering hands elaboration beside the module.
 ///
-/// **Within the declaration, never across declarations.** Every counter starts at zero for each source declaration, and the items one declaration lowers to — a type former with its constructors, a concept with its method wrappers — share its identities, a written type copied into several of them being one level. So what a declaration's lowered form holds depends on nothing written before it, and neither does what its elaboration mints above it: an edit to one declaration renumbers no other. No stored term carries a local, a metavariable or a universe metavariable (`validate_stored_identities`, `validate_universes`), so nothing another declaration or a predecessor minted can meet a declaration's walk.
+/// **Within the declaration, never across declarations.** Every counter starts at zero for each source declaration, and the items one declaration lowers to — a type former with its constructors, a concept with its method wrappers — share its identities and its keys, a written type copied into several of them being one sort. So what a declaration's lowered form holds depends on nothing written before it, and neither does what its elaboration mints above it: an edit to one declaration renumbers no other. No stored term carries a local, a metavariable or a universe metavariable (`validate_stored_identities`, `validate_universes`), so nothing another declaration or a predecessor minted can meet a declaration's walk.
 ///
-/// **Beside the module, never on it.** A seed is read once, where elaboration seeds its solver, and means nothing to any stage after it; carried on the [`Definitions`](crate::Definitions) every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach.
+/// **Beside the module, never on it.** What it holds is read where elaboration begins a declaration's attempt and where it reports and lints the declaration, and means nothing to any stage after it; carried on the [`Definitions`](crate::Definitions) every stage shares, it would be a field each later one had to prove empty, and one the certifier could reach.
 ///
 /// **By name, persistent**, so what a unit lowered over a baseline minted is the baseline's with the names of what it lowered again placed again; the names of one declaration share its entry.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -260,9 +251,6 @@ impl Minted {
         static NOTHING: Mints = Mints {
             binders: 0,
             unbound: BTreeMap::new(),
-            metavariables: 0,
-            universes: Vec::new(),
-            qualities: Vec::new(),
             unread: Vec::new(),
             written: Vec::new(),
             untyped: Vec::new(),

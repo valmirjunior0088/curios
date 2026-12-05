@@ -2,16 +2,13 @@
 
 use {
     crate::universes::solver::UniverseSolver,
-    curios_core::{Quality, QualityMetaId, QualityParam},
+    curios_core::{Quality, QualityParam},
 };
 
 /// The solver of a declaration that wrote `count` sorts, with the quality of each.
 fn writing(count: usize) -> (UniverseSolver, Vec<Quality>) {
     let mut solver = UniverseSolver::new(0);
-    solver.seed_qualities(&vec![None; count]);
-    let written = (0..count)
-        .map(|index| Quality::Meta(QualityMetaId(index)))
-        .collect();
+    let written = (0..count).map(|_| solver.written_quality(None)).collect();
 
     (solver, written)
 }

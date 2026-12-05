@@ -4,9 +4,9 @@
 
 use {
     super::{
-        Apply, Ascribed, Bang, Declared, Func, Global, Infix, Intrinsic, Level, Matrix, NumLit,
-        Numeral, StructEntry, StructType, Subterm, Term, Transient, Universes, WrittenStruct,
-        WrittenTuple,
+        Apply, Ascribed, Bang, Declared, Func, Global, HoleKey, Infix, Intrinsic, Level,
+        LoweredSort, Matrix, NumLit, Numeral, StructEntry, StructType, Subterm, Term, Transient,
+        Universes, WrittenStruct, WrittenTuple,
     },
     curios_common::{InfixOp, ProofSyntax, StringSyntax, SyntaxName},
     curios_num::Binary,
@@ -38,7 +38,7 @@ pub fn str_literal(string: &StringSyntax, proof: &ProofSyntax, bytes: &[u8]) -> 
 impl Term {
     /// Return the declaration a direct type-family alias's head names, as it is written.
     ///
-    /// The declared type must declare a type as written ([`Declared::defined`]): a literal [`Subterm::Sort`] past function-type telescopes alone. The body is then peeled through function literals and application spines, again structurally and without reduction or substitution. Computed heads, local heads, and aliased universe annotations are deliberately excluded.
+    /// The declared type must declare a type as written ([`Declared::defined`]): a sort past function-type telescopes alone, as lowering writes one or as elaboration minted its level. The body is then peeled through function literals and application spines, again structurally and without reduction or substitution. Computed heads, local heads, and aliased universe annotations are deliberately excluded.
     pub fn direct_type_alias_target(&self, declared_type: &Term) -> Option<Global> {
         fn application_head(term: &Term) -> Option<Global> {
             match &**term {
@@ -88,6 +88,21 @@ impl Term {
     /// The body of a derived witness ([`Transient::Derive`]) — elaboration-transient, consumed by `elaborate_derive` against the concept application it is checked at.
     pub fn derive() -> Self {
         Self::from(Subterm::Transient(Transient::Derive))
+    }
+
+    /// A hole lowering writes ([`Transient::Hole`]) — elaboration-transient, its metavariable minted where its declaration's attempt opens.
+    pub fn lowered_hole(key: HoleKey) -> Self {
+        Self::from(Subterm::Transient(Transient::Hole(key)))
+    }
+
+    /// A goal `?` lowering writes ([`Transient::Goal`]) — elaboration-transient, its metavariable minted where its declaration's attempt opens.
+    pub fn lowered_goal(key: HoleKey) -> Self {
+        Self::from(Subterm::Transient(Transient::Goal(key)))
+    }
+
+    /// A sort lowering writes ([`Transient::Sort`]) — elaboration-transient, its level and quality minted where its declaration's attempt opens.
+    pub fn lowered_sort(sort: LoweredSort) -> Self {
+        Self::from(Subterm::Transient(Transient::Sort(sort)))
     }
 
     /// A match as it is written ([`Transient::Matrix`]) — elaboration-transient, consumed by `elaborate_matrix`, which compiles its patterns.

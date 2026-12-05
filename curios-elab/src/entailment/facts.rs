@@ -2571,7 +2571,7 @@ fn open_until<T>(
     Ok(None)
 }
 
-/// `match head | true => true_case | false => false_case end`, its goal a hole as lowering mints one, so elaboration checks each arm against the expected type with `head` refined.
+/// `match head | true => true_case | false => false_case end`, its goal a hole, as a written `_` opens to, so elaboration checks each arm against the expected type with `head` refined.
 pub fn split(context: &mut Context, head: &Term, false_case: Term, true_case: Term) -> Term {
     let goal = Term::hole(context.mint_metavar());
     Term::bool_match(head.clone(), goal, false_case, true_case)

@@ -172,7 +172,10 @@ fn forms(term: &Term) -> Vec<&'static str> {
             Transient::NumLit(_)
             | Transient::Derive
             | Transient::Name(_)
-            | Transient::Method(_) => "a leaf",
+            | Transient::Method(_)
+            | Transient::Hole(_)
+            | Transient::Goal(_)
+            | Transient::Sort(_) => "a leaf",
         }],
         Subterm::Intrinsic(_) => vec!["an intrinsic"],
         Subterm::Foreign(_) => vec!["a foreign call"],

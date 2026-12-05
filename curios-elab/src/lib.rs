@@ -16,9 +16,7 @@
 
 mod universes;
 use universes::*;
-pub use universes::{
-    validate_entry_universes, validate_lowered_universe_seeds, validate_universes,
-};
+pub use universes::{validate_entry_universes, validate_universes};
 
 mod concept;
 pub use concept::{ArchivedWitness, Witness};
