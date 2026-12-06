@@ -18,6 +18,10 @@ let /lemma : (#{written = 0} P: Prop, #{proof = true} h: P) -> P =
         let #{proof = true} k: P2 = h2;
         k;
 test /held => 1;
+let /q : #{level = max(u, v + 1)} Type =
+    (#{universes = {levels = [0, max(u, v + 1)]}} /f)(
+        #{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = "show" } }} ?,
+        match n | m + 1 => m.0 | [first, ..rest] => first end);
 let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 /Wit/w(#NatAdd(n, 1), #IoSuspend(T, #List(#HandleType, []), #List(#LatchType, []), cancel, rest))
 : Prop

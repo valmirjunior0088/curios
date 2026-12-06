@@ -8,14 +8,6 @@
       "required": true,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
           "type": "block_string",
           "named": true
         },
@@ -25,10 +17,6 @@
         },
         {
           "type": "call",
-          "named": true
-        },
-        {
-          "type": "character",
           "named": true
         },
         {
@@ -44,14 +32,6 @@
           "named": true
         },
         {
-          "type": "goal",
-          "named": true
-        },
-        {
-          "type": "held",
-          "named": true
-        },
-        {
           "type": "intrinsic",
           "named": true
         },
@@ -61,10 +41,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -92,6 +68,10 @@
           "named": true
         },
         {
+          "type": "root",
+          "named": true
+        },
+        {
           "type": "sort",
           "named": true
         },
@@ -116,6 +96,14 @@
           "named": true
         },
         {
+          "type": "value_list",
+          "named": true
+        },
+        {
+          "type": "variant_value",
+          "named": true
+        },
+        {
           "type": "witness_name",
           "named": true
         }
@@ -135,366 +123,6 @@
           "named": true
         }
       ]
-    }
-  },
-  {
-    "type": "bang",
-    "named": true,
-    "fields": {
-      "action": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "binary",
-    "named": true,
-    "fields": {
-      "left": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      },
-      "operator": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "!=",
-            "named": false
-          },
-          {
-            "type": "%",
-            "named": false
-          },
-          {
-            "type": "&&",
-            "named": false
-          },
-          {
-            "type": "*",
-            "named": false
-          },
-          {
-            "type": "+",
-            "named": false
-          },
-          {
-            "type": "-",
-            "named": false
-          },
-          {
-            "type": "/",
-            "named": false
-          },
-          {
-            "type": "<",
-            "named": false
-          },
-          {
-            "type": "<=",
-            "named": false
-          },
-          {
-            "type": "==",
-            "named": false
-          },
-          {
-            "type": ">",
-            "named": false
-          },
-          {
-            "type": ">=",
-            "named": false
-          },
-          {
-            "type": "||",
-            "named": false
-          }
-        ]
-      },
-      "right": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
     }
   },
   {
@@ -536,14 +164,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -552,23 +172,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
-            "type": "goal",
-            "named": true
-          },
-          {
             "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -597,10 +205,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -650,18 +254,6 @@
         "required": false,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -670,19 +262,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -695,10 +279,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -730,10 +310,6 @@
             "named": true
           },
           {
-            "type": "string",
-            "named": true
-          },
-          {
             "type": "struct_literal",
             "named": true
           },
@@ -762,21 +338,6 @@
       "types": [
         {
           "type": "field_declaration",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "concept_item",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "concept_member",
           "named": true
         }
       ]
@@ -839,6 +400,32 @@
     }
   },
   {
+    "type": "constraint",
+    "named": true,
+    "fields": {
+      "lower": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "level",
+            "named": true
+          }
+        ]
+      },
+      "upper": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "level",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "constructor",
     "named": true,
     "fields": {
@@ -858,18 +445,6 @@
       "required": false,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
           "named": true
         },
@@ -878,19 +453,11 @@
           "named": true
         },
         {
-          "type": "character",
-          "named": true
-        },
-        {
           "type": "decorated",
           "named": true
         },
         {
           "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
           "named": true
         },
         {
@@ -903,10 +470,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -942,10 +505,6 @@
           "named": true
         },
         {
-          "type": "string",
-          "named": true
-        },
-        {
           "type": "struct_literal",
           "named": true
         },
@@ -977,75 +536,11 @@
       "required": true,
       "types": [
         {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
           "type": "decorator",
           "named": true
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "intrinsic_pattern",
-          "named": true
-        },
-        {
-          "type": "list_pattern",
-          "named": true
-        },
-        {
-          "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_pattern",
-          "named": true
-        },
-        {
-          "type": "parenthesized_match_pattern",
-          "named": true
-        },
-        {
-          "type": "parenthesized_pattern",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_match_pattern",
-          "named": true
-        },
-        {
-          "type": "struct_pattern",
-          "named": true
-        },
-        {
-          "type": "successor_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_match_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_pattern",
           "named": true
         }
       ]
@@ -1086,23 +581,11 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
           {
             "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
             "named": true
           },
           {
@@ -1119,10 +602,6 @@
           },
           {
             "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -1151,10 +630,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -1225,14 +700,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
             "type": "block_string",
             "named": true
           },
@@ -1242,10 +709,6 @@
           },
           {
             "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
             "named": true
           },
           {
@@ -1261,10 +724,6 @@
             "named": true
           },
           {
-            "type": "goal",
-            "named": true
-          },
-          {
             "type": "intrinsic",
             "named": true
           },
@@ -1277,7 +736,7 @@
             "named": true
           },
           {
-            "type": "list_literal",
+            "type": "level",
             "named": true
           },
           {
@@ -1333,6 +792,14 @@
             "named": true
           },
           {
+            "type": "value_list",
+            "named": true
+          },
+          {
+            "type": "variant_value",
+            "named": true
+          },
+          {
             "type": "witness_name",
             "named": true
           }
@@ -1364,18 +831,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -1384,19 +839,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -1409,10 +856,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -1441,10 +884,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -1474,18 +913,6 @@
         "required": false,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -1494,19 +921,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -1519,10 +938,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -1551,10 +966,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -1599,33 +1010,11 @@
           }
         ]
       },
-      "parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "function_type_parameters",
-            "named": true
-          }
-        ]
-      },
       "type": {
         "multiple": false,
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -1634,19 +1023,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -1659,10 +1040,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -1691,146 +1068,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "field_definition",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
-      "parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "sugar_parameters",
-            "named": true
-          }
-        ]
-      },
-      "value": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "lambda",
-            "named": true
-          },
-          {
-            "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -1894,18 +1131,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -1914,19 +1139,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -1939,10 +1156,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -1971,10 +1184,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2030,27 +1239,11 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
           {
             "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
             "named": true
           },
           {
@@ -2062,15 +1255,7 @@
             "named": true
           },
           {
-            "type": "goal",
-            "named": true
-          },
-          {
             "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -2099,10 +1284,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2152,18 +1333,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -2172,19 +1341,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -2197,10 +1358,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -2229,10 +1386,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2306,334 +1459,6 @@
     }
   },
   {
-    "type": "guard",
-    "named": true,
-    "fields": {
-      "test": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      },
-      "value": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "guarded_arm",
-    "named": true,
-    "fields": {
-      "body": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "lambda",
-            "named": true
-          },
-          {
-            "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      },
-      "guard": {
-        "multiple": true,
-        "required": true,
-        "types": [
-          {
-            "type": "guard",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
     "type": "index",
     "named": true,
     "fields": {
@@ -2656,18 +1481,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -2676,19 +1489,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -2701,10 +1506,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -2733,10 +1534,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2824,21 +1621,6 @@
     }
   },
   {
-    "type": "induct_item",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "induct_body",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "intrinsic_pattern",
     "named": true,
     "fields": {},
@@ -2866,18 +1648,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -2886,19 +1656,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -2911,10 +1673,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -2943,10 +1701,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -2992,47 +1746,19 @@
         "required": true,
         "types": [
           {
-            "type": "constructor_pattern",
-            "named": true
-          },
-          {
             "type": "decorator",
             "named": true
           },
           {
             "type": "identifier",
             "named": true
-          },
-          {
-            "type": "parenthesized_pattern",
-            "named": true
-          },
-          {
-            "type": "struct_pattern",
-            "named": true
-          },
-          {
-            "type": "tuple_pattern",
-            "named": true
           }
         ]
       },
       "type": {
         "multiple": false,
-        "required": false,
+        "required": true,
         "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
           {
             "type": "boolean",
             "named": true
@@ -3042,19 +1768,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3067,10 +1785,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3099,10 +1813,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3148,24 +1858,10 @@
     "type": "let_binding",
     "named": true,
     "fields": {
-      "parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "sugar_parameters",
-            "named": true
-          }
-        ]
-      },
       "pattern": {
         "multiple": true,
         "required": true,
         "types": [
-          {
-            "type": "constructor_pattern",
-            "named": true
-          },
           {
             "type": "decorator",
             "named": true
@@ -3173,37 +1869,13 @@
           {
             "type": "identifier",
             "named": true
-          },
-          {
-            "type": "parenthesized_pattern",
-            "named": true
-          },
-          {
-            "type": "struct_pattern",
-            "named": true
-          },
-          {
-            "type": "tuple_pattern",
-            "named": true
           }
         ]
       },
       "type": {
         "multiple": false,
-        "required": false,
+        "required": true,
         "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
           {
             "type": "boolean",
             "named": true
@@ -3213,19 +1885,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3238,10 +1902,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3270,10 +1930,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3303,18 +1959,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -3323,19 +1967,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3348,10 +1984,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3380,10 +2012,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3421,21 +2049,6 @@
     }
   },
   {
-    "type": "let_item",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "let_member",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "let_member",
     "named": true,
     "fields": {
@@ -3443,18 +2056,6 @@
         "multiple": false,
         "required": true,
         "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
           {
             "type": "boolean",
             "named": true
@@ -3464,19 +2065,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3489,10 +2082,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3521,10 +2110,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3567,32 +2152,10 @@
           }
         ]
       },
-      "parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "parameters",
-            "named": true
-          }
-        ]
-      },
       "type": {
         "multiple": false,
         "required": true,
         "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
           {
             "type": "boolean",
             "named": true
@@ -3602,19 +2165,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3627,10 +2182,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3659,10 +2210,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3708,18 +2255,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -3728,19 +2263,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -3753,10 +2280,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -3785,10 +2308,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -3826,43 +2345,15 @@
     }
   },
   {
-    "type": "list_literal",
+    "type": "level",
     "named": true,
     "fields": {},
     "children": {
       "multiple": true,
-      "required": false,
+      "required": true,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "call",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "decorated",
-          "named": true
-        },
-        {
-          "type": "function_type",
+          "type": "decorator",
           "named": true
         },
         {
@@ -3870,75 +2361,15 @@
           "named": true
         },
         {
-          "type": "intrinsic",
+          "type": "identifier",
           "named": true
         },
         {
-          "type": "lambda",
-          "named": true
-        },
-        {
-          "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
-          "named": true
-        },
-        {
-          "type": "match_term",
+          "type": "maximum",
           "named": true
         },
         {
           "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_literal",
-          "named": true
-        },
-        {
-          "type": "parenthesized",
-          "named": true
-        },
-        {
-          "type": "path",
-          "named": true
-        },
-        {
-          "type": "projection",
-          "named": true
-        },
-        {
-          "type": "sort",
-          "named": true
-        },
-        {
-          "type": "spread",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_literal",
-          "named": true
-        },
-        {
-          "type": "tuple",
-          "named": true
-        },
-        {
-          "type": "tuple_type",
-          "named": true
-        },
-        {
-          "type": "unit",
-          "named": true
-        },
-        {
-          "type": "witness_name",
           "named": true
         }
       ]
@@ -3968,63 +2399,11 @@
       "required": false,
       "types": [
         {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
           "type": "decorator",
           "named": true
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "intrinsic_pattern",
-          "named": true
-        },
-        {
-          "type": "list_pattern",
-          "named": true
-        },
-        {
-          "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_pattern",
-          "named": true
-        },
-        {
-          "type": "parenthesized_match_pattern",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_match_pattern",
-          "named": true
-        },
-        {
-          "type": "successor_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_match_pattern",
           "named": true
         }
       ]
@@ -4039,18 +2418,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -4059,19 +2426,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -4084,10 +2443,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -4119,10 +2474,6 @@
             "named": true
           },
           {
-            "type": "string",
-            "named": true
-          },
-          {
             "type": "struct_literal",
             "named": true
           },
@@ -4144,30 +2495,12 @@
           }
         ]
       },
-      "guard": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "guard",
-            "named": true
-          }
-        ]
-      },
       "pattern": {
         "multiple": true,
         "required": true,
         "types": [
           {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "character",
             "named": true
           },
           {
@@ -4203,105 +2536,11 @@
             "named": true
           },
           {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_match_pattern",
-            "named": true
-          },
-          {
             "type": "successor_pattern",
             "named": true
-          },
-          {
-            "type": "tuple_match_pattern",
-            "named": true
           }
         ]
       }
-    }
-  },
-  {
-    "type": "match_pattern_field",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
-          "type": "decorator",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "intrinsic_pattern",
-          "named": true
-        },
-        {
-          "type": "list_pattern",
-          "named": true
-        },
-        {
-          "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_pattern",
-          "named": true
-        },
-        {
-          "type": "parenthesized_match_pattern",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_match_pattern",
-          "named": true
-        },
-        {
-          "type": "successor_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_match_pattern",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -4310,20 +2549,8 @@
     "fields": {
       "scrutinee": {
         "multiple": false,
-        "required": false,
+        "required": true,
         "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
           {
             "type": "boolean",
             "named": true
@@ -4333,19 +2560,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -4358,10 +2577,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -4393,10 +2608,6 @@
             "named": true
           },
           {
-            "type": "string",
-            "named": true
-          },
-          {
             "type": "struct_literal",
             "named": true
           },
@@ -4424,69 +2635,7 @@
       "required": false,
       "types": [
         {
-          "type": "guarded_arm",
-          "named": true
-        },
-        {
           "type": "match_arm",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "mod_item",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "concept_item",
-          "named": true
-        },
-        {
-          "type": "foreign_item",
-          "named": true
-        },
-        {
-          "type": "induct_item",
-          "named": true
-        },
-        {
-          "type": "let_item",
-          "named": true
-        },
-        {
-          "type": "mod_item",
-          "named": true
-        },
-        {
-          "type": "satisfy_item",
-          "named": true
-        },
-        {
-          "type": "struct_item",
-          "named": true
-        },
-        {
-          "type": "test_item",
-          "named": true
-        },
-        {
-          "type": "use_item",
           "named": true
         }
       ]
@@ -4501,18 +2650,6 @@
       "required": false,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
           "named": true
         },
@@ -4521,19 +2658,11 @@
           "named": true
         },
         {
-          "type": "character",
-          "named": true
-        },
-        {
           "type": "decorated",
           "named": true
         },
         {
           "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
           "named": true
         },
         {
@@ -4546,10 +2675,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -4578,14 +2703,6 @@
         },
         {
           "type": "sort",
-          "named": true
-        },
-        {
-          "type": "spread",
-          "named": true
-        },
-        {
-          "type": "string",
           "named": true
         },
         {
@@ -4635,224 +2752,11 @@
       "required": false,
       "types": [
         {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
           "type": "decorator",
           "named": true
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "intrinsic_pattern",
-          "named": true
-        },
-        {
-          "type": "list_pattern",
-          "named": true
-        },
-        {
-          "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_pattern",
-          "named": true
-        },
-        {
-          "type": "parenthesized_match_pattern",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_match_pattern",
-          "named": true
-        },
-        {
-          "type": "successor_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_match_pattern",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "parameter",
-    "named": true,
-    "fields": {
-      "pattern": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "constructor_pattern",
-            "named": true
-          },
-          {
-            "type": "decorator",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "parenthesized_pattern",
-            "named": true
-          },
-          {
-            "type": "struct_pattern",
-            "named": true
-          },
-          {
-            "type": "tuple_pattern",
-            "named": true
-          }
-        ]
-      },
-      "type": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "lambda",
-            "named": true
-          },
-          {
-            "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "parameters",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "parameter",
           "named": true
         }
       ]
@@ -4867,18 +2771,6 @@
       "required": true,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
           "named": true
         },
@@ -4887,19 +2779,11 @@
           "named": true
         },
         {
-          "type": "character",
-          "named": true
-        },
-        {
           "type": "decorated",
           "named": true
         },
         {
           "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
           "named": true
         },
         {
@@ -4912,10 +2796,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -4944,10 +2824,6 @@
         },
         {
           "type": "sort",
-          "named": true
-        },
-        {
-          "type": "string",
           "named": true
         },
         {
@@ -4982,15 +2858,7 @@
       "required": true,
       "types": [
         {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "character",
           "named": true
         },
         {
@@ -5026,54 +2894,7 @@
           "named": true
         },
         {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_match_pattern",
-          "named": true
-        },
-        {
           "type": "successor_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_match_pattern",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "parenthesized_pattern",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
-          "type": "decorator",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "parenthesized_pattern",
-          "named": true
-        },
-        {
-          "type": "struct_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_pattern",
           "named": true
         }
       ]
@@ -5089,52 +2910,6 @@
       "types": [
         {
           "type": "identifier",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "pattern_field",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "constructor_pattern",
-          "named": true
-        },
-        {
-          "type": "decorator",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "parenthesized_pattern",
-          "named": true
-        },
-        {
-          "type": "struct_pattern",
-          "named": true
-        },
-        {
-          "type": "tuple_pattern",
           "named": true
         }
       ]
@@ -5163,18 +2938,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -5183,19 +2946,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -5208,10 +2963,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -5240,10 +2991,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -5289,14 +3036,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -5305,23 +3044,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
-            "type": "goal",
-            "named": true
-          },
-          {
             "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -5350,10 +3077,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -5386,67 +3109,6 @@
     "fields": {}
   },
   {
-    "type": "satisfy_item",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "satisfy_member",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "satisfy_member",
-    "named": true,
-    "fields": {
-      "arguments": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "arguments",
-            "named": true
-          }
-        ]
-      },
-      "concept": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "path",
-            "named": true
-          }
-        ]
-      },
-      "parameters": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "parameters",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "field_definition",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "sort",
     "named": true,
     "fields": {}
@@ -5473,134 +3135,7 @@
           "named": true
         },
         {
-          "type": "mod_item",
-          "named": true
-        },
-        {
-          "type": "satisfy_item",
-          "named": true
-        },
-        {
           "type": "test_item",
-          "named": true
-        },
-        {
-          "type": "use_item",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "spread",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
-          "type": "boolean",
-          "named": true
-        },
-        {
-          "type": "call",
-          "named": true
-        },
-        {
-          "type": "character",
-          "named": true
-        },
-        {
-          "type": "decorated",
-          "named": true
-        },
-        {
-          "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
-          "named": true
-        },
-        {
-          "type": "intrinsic",
-          "named": true
-        },
-        {
-          "type": "lambda",
-          "named": true
-        },
-        {
-          "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
-          "named": true
-        },
-        {
-          "type": "match_term",
-          "named": true
-        },
-        {
-          "type": "number",
-          "named": true
-        },
-        {
-          "type": "packed_literal",
-          "named": true
-        },
-        {
-          "type": "parenthesized",
-          "named": true
-        },
-        {
-          "type": "path",
-          "named": true
-        },
-        {
-          "type": "projection",
-          "named": true
-        },
-        {
-          "type": "sort",
-          "named": true
-        },
-        {
-          "type": "string",
-          "named": true
-        },
-        {
-          "type": "struct_literal",
-          "named": true
-        },
-        {
-          "type": "tuple",
-          "named": true
-        },
-        {
-          "type": "tuple_type",
-          "named": true
-        },
-        {
-          "type": "unit",
-          "named": true
-        },
-        {
-          "type": "witness_name",
           "named": true
         }
       ]
@@ -5630,18 +3165,6 @@
       "required": true,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
           "named": true
         },
@@ -5650,27 +3173,11 @@
           "named": true
         },
         {
-          "type": "character",
-          "named": true
-        },
-        {
           "type": "decorated",
           "named": true
         },
         {
-          "type": "field_definition",
-          "named": true
-        },
-        {
           "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
-          "named": true
-        },
-        {
-          "type": "held",
           "named": true
         },
         {
@@ -5683,10 +3190,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -5718,10 +3221,6 @@
           "named": true
         },
         {
-          "type": "string",
-          "named": true
-        },
-        {
           "type": "struct_literal",
           "named": true
         },
@@ -5739,21 +3238,6 @@
         },
         {
           "type": "witness_name",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "struct_item",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "struct_member",
           "named": true
         }
       ]
@@ -5789,37 +3273,7 @@
       "required": false,
       "types": [
         {
-          "type": "spread",
-          "named": true
-        },
-        {
           "type": "struct_entry",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "struct_match_pattern",
-    "named": true,
-    "fields": {
-      "type": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "path",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "match_pattern_field",
           "named": true
         }
       ]
@@ -5882,32 +3336,6 @@
     }
   },
   {
-    "type": "struct_pattern",
-    "named": true,
-    "fields": {
-      "type": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "path",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "pattern_field",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "successor_pattern",
     "named": true,
     "fields": {
@@ -5938,167 +3366,6 @@
     }
   },
   {
-    "type": "sugar_parameter",
-    "named": true,
-    "fields": {
-      "pattern": {
-        "multiple": true,
-        "required": true,
-        "types": [
-          {
-            "type": "constructor_pattern",
-            "named": true
-          },
-          {
-            "type": "decorator",
-            "named": true
-          },
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "parenthesized_pattern",
-            "named": true
-          },
-          {
-            "type": "struct_pattern",
-            "named": true
-          },
-          {
-            "type": "tuple_pattern",
-            "named": true
-          }
-        ]
-      },
-      "type": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
-            "type": "boolean",
-            "named": true
-          },
-          {
-            "type": "call",
-            "named": true
-          },
-          {
-            "type": "character",
-            "named": true
-          },
-          {
-            "type": "decorated",
-            "named": true
-          },
-          {
-            "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
-            "named": true
-          },
-          {
-            "type": "intrinsic",
-            "named": true
-          },
-          {
-            "type": "lambda",
-            "named": true
-          },
-          {
-            "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
-            "named": true
-          },
-          {
-            "type": "match_term",
-            "named": true
-          },
-          {
-            "type": "number",
-            "named": true
-          },
-          {
-            "type": "packed_literal",
-            "named": true
-          },
-          {
-            "type": "parenthesized",
-            "named": true
-          },
-          {
-            "type": "path",
-            "named": true
-          },
-          {
-            "type": "projection",
-            "named": true
-          },
-          {
-            "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
-            "named": true
-          },
-          {
-            "type": "struct_literal",
-            "named": true
-          },
-          {
-            "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
-            "named": true
-          },
-          {
-            "type": "unit",
-            "named": true
-          },
-          {
-            "type": "witness_name",
-            "named": true
-          }
-        ]
-      }
-    }
-  },
-  {
-    "type": "sugar_parameters",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "sugar_parameter",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "test_item",
     "named": true,
     "fields": {
@@ -6107,18 +3374,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -6127,19 +3382,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -6152,10 +3399,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -6184,10 +3427,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -6266,18 +3505,6 @@
       "required": true,
       "types": [
         {
-          "type": "bang",
-          "named": true
-        },
-        {
-          "type": "binary",
-          "named": true
-        },
-        {
-          "type": "block_string",
-          "named": true
-        },
-        {
           "type": "boolean",
           "named": true
         },
@@ -6286,23 +3513,11 @@
           "named": true
         },
         {
-          "type": "character",
-          "named": true
-        },
-        {
           "type": "decorated",
           "named": true
         },
         {
-          "type": "field_definition",
-          "named": true
-        },
-        {
           "type": "function_type",
-          "named": true
-        },
-        {
-          "type": "goal",
           "named": true
         },
         {
@@ -6315,10 +3530,6 @@
         },
         {
           "type": "let_term",
-          "named": true
-        },
-        {
-          "type": "list_literal",
           "named": true
         },
         {
@@ -6350,10 +3561,6 @@
           "named": true
         },
         {
-          "type": "string",
-          "named": true
-        },
-        {
           "type": "struct_literal",
           "named": true
         },
@@ -6371,36 +3578,6 @@
         },
         {
           "type": "witness_name",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "tuple_match_pattern",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "match_pattern_field",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "tuple_pattern",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "pattern_field",
           "named": true
         }
       ]
@@ -6444,18 +3621,6 @@
         "required": true,
         "types": [
           {
-            "type": "bang",
-            "named": true
-          },
-          {
-            "type": "binary",
-            "named": true
-          },
-          {
-            "type": "block_string",
-            "named": true
-          },
-          {
             "type": "boolean",
             "named": true
           },
@@ -6464,19 +3629,11 @@
             "named": true
           },
           {
-            "type": "character",
-            "named": true
-          },
-          {
             "type": "decorated",
             "named": true
           },
           {
             "type": "function_type",
-            "named": true
-          },
-          {
-            "type": "goal",
             "named": true
           },
           {
@@ -6489,10 +3646,6 @@
           },
           {
             "type": "let_term",
-            "named": true
-          },
-          {
-            "type": "list_literal",
             "named": true
           },
           {
@@ -6521,10 +3674,6 @@
           },
           {
             "type": "sort",
-            "named": true
-          },
-          {
-            "type": "string",
             "named": true
           },
           {
@@ -6572,7 +3721,126 @@
     "fields": {}
   },
   {
-    "type": "use_entry",
+    "type": "value_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "block_string",
+          "named": true
+        },
+        {
+          "type": "boolean",
+          "named": true
+        },
+        {
+          "type": "call",
+          "named": true
+        },
+        {
+          "type": "constraint",
+          "named": true
+        },
+        {
+          "type": "decorated",
+          "named": true
+        },
+        {
+          "type": "decorator_struct",
+          "named": true
+        },
+        {
+          "type": "function_type",
+          "named": true
+        },
+        {
+          "type": "intrinsic",
+          "named": true
+        },
+        {
+          "type": "lambda",
+          "named": true
+        },
+        {
+          "type": "let_term",
+          "named": true
+        },
+        {
+          "type": "level",
+          "named": true
+        },
+        {
+          "type": "match_term",
+          "named": true
+        },
+        {
+          "type": "number",
+          "named": true
+        },
+        {
+          "type": "packed_literal",
+          "named": true
+        },
+        {
+          "type": "parenthesized",
+          "named": true
+        },
+        {
+          "type": "path",
+          "named": true
+        },
+        {
+          "type": "projection",
+          "named": true
+        },
+        {
+          "type": "root",
+          "named": true
+        },
+        {
+          "type": "sort",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "struct_literal",
+          "named": true
+        },
+        {
+          "type": "tuple",
+          "named": true
+        },
+        {
+          "type": "tuple_type",
+          "named": true
+        },
+        {
+          "type": "unit",
+          "named": true
+        },
+        {
+          "type": "value_list",
+          "named": true
+        },
+        {
+          "type": "variant_value",
+          "named": true
+        },
+        {
+          "type": "witness_name",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "variant_value",
     "named": true,
     "fields": {
       "name": {
@@ -6585,60 +3853,17 @@
           }
         ]
       }
-    }
-  },
-  {
-    "type": "use_group",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "use_entry",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "use_item",
-    "named": true,
-    "fields": {
-      "path": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "path",
-            "named": true
-          }
-        ]
-      }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
-          "type": "use_glob",
-          "named": true
-        },
-        {
-          "type": "use_group",
+          "type": "decorator_field",
           "named": true
         }
       ]
     }
-  },
-  {
-    "type": "!",
-    "named": false
-  },
-  {
-    "type": "!=",
-    "named": false
   },
   {
     "type": "\"",
@@ -6653,14 +3878,6 @@
     "named": false
   },
   {
-    "type": "%",
-    "named": false
-  },
-  {
-    "type": "&&",
-    "named": false
-  },
-  {
     "type": "(",
     "named": false
   },
@@ -6669,19 +3886,11 @@
     "named": false
   },
   {
-    "type": "*",
-    "named": false
-  },
-  {
     "type": "+",
     "named": false
   },
   {
     "type": ",",
-    "named": false
-  },
-  {
-    "type": "-",
     "named": false
   },
   {
@@ -6701,10 +3910,6 @@
     "named": false
   },
   {
-    "type": "/{",
-    "named": false
-  },
-  {
     "type": "0x[",
     "named": false
   },
@@ -6717,10 +3922,6 @@
     "named": false
   },
   {
-    "type": "<",
-    "named": false
-  },
-  {
     "type": "<=",
     "named": false
   },
@@ -6729,19 +3930,7 @@
     "named": false
   },
   {
-    "type": "==",
-    "named": false
-  },
-  {
     "type": "=>",
-    "named": false
-  },
-  {
-    "type": ">",
-    "named": false
-  },
-  {
-    "type": ">=",
     "named": false
   },
   {
@@ -6771,10 +3960,6 @@
   {
     "type": "and",
     "named": false
-  },
-  {
-    "type": "character",
-    "named": true
   },
   {
     "type": "comment",
@@ -6834,8 +4019,8 @@
     "named": false
   },
   {
-    "type": "mod",
-    "named": false
+    "type": "maximum",
+    "named": true
   },
   {
     "type": "number",
@@ -6843,10 +4028,6 @@
   },
   {
     "type": "pub",
-    "named": false
-  },
-  {
-    "type": "satisfy",
     "named": false
   },
   {
@@ -6866,10 +4047,6 @@
     "named": false
   },
   {
-    "type": "use_glob",
-    "named": true
-  },
-  {
     "type": "witness_name",
     "named": true
   },
@@ -6879,10 +4056,6 @@
   },
   {
     "type": "|",
-    "named": false
-  },
-  {
-    "type": "||",
     "named": false
   },
   {

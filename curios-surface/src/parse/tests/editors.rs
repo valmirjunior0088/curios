@@ -1,4 +1,4 @@
-//! The editors' grammars and the syntax reference state the parser's words, and the editors' grammars paint in the class set: every statement of a word outside the parser — each tree-sitter grammar, each TextMate grammar, each Zed query and `documentation/language.md` — is held to [`Keyword`], so a word the language adds reaches each of them or fails here; and every scope a TextMate grammar writes and every capture a Zed query writes stands for one [`Class`], so a scope or a capture added reaches a class or fails here.
+//! The editors' grammars and the syntax reference state the parser's words, and the editors' grammars paint in the class set: every statement of a word outside the parser — each tree-sitter grammar, each TextMate grammar, each Zed query and `documentation/language.md` — is held to [`Keyword`], a program's to every word, so a word the language adds reaches each of them or fails here, and Curios/Core's to no other, which writes fewer; and every scope a TextMate grammar writes and every capture a Zed query writes stands for one [`Class`], so a scope or a capture added reaches a class or fails here.
 //!
 //! **`classes.json` is the TextMate grammars' table**, beside them in `editors/textmate/` and shipped with them: an object whose `classes` maps each class's name to the scopes the grammars write for it, and whose `unclassed` lists the scopes a grammar writes for a name it leaves to the server's semantic tokens. A page maps a token's scope to a class by it. The queries' captures are read by nothing but Zed's themes, so their classes are this test's own table ([`CAPTURES`]).
 
@@ -12,20 +12,20 @@ use {
     },
 };
 
-/// The tree-sitter grammars, each by its directory.
+/// The tree-sitter grammars, each by its directory: the program's, then Curios/Core's.
 const TREE_SITTER: [&str; 2] = [
     "editors/tree-sitter/curios",
     "editors/tree-sitter/curios-core",
 ];
 
-/// The TextMate grammar of a program, which states every word, and Curios/Core's, which includes it and states the words its own forms begin with.
+/// The TextMate grammar of a program, which states every word, and Curios/Core's, which includes the program's entries it keeps and states the words it writes.
 const TEXTMATE: &str = "editors/textmate/curios.tmLanguage.json";
 const TEXTMATE_CORE: &str = "editors/textmate/curios-core.tmLanguage.json";
 
 /// The TextMate grammars' table of classes.
 const TABLE: &str = "editors/textmate/classes.json";
 
-/// The Zed queries, Curios/Core's opening with the program's.
+/// The Zed queries, each beside its grammar in [`TREE_SITTER`]: Curios/Core's restates the program's captures of the nodes its grammar keeps.
 const QUERIES: [&str; 2] = [
     "editors/zed/languages/curios/highlights.scm",
     "editors/zed/languages/curios-core/highlights.scm",
@@ -196,6 +196,17 @@ fn rule_strings(grammar: &Value, rule: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// The words a tree-sitter grammar reads: its tokens shaped as an identifier, read off its `node-types.json`.
+fn tree_sitter_words(grammar: &str) -> BTreeSet<String> {
+    every_value(&json(&format!("{grammar}/src/node-types.json")))
+        .into_iter()
+        .filter(|value| value["named"] == false)
+        .filter_map(|value| value["type"].as_str())
+        .filter(|token| is_identifier(token))
+        .map(str::to_string)
+        .collect()
+}
+
 /// A query's text, its comment lines left out.
 fn query_code(query: &str) -> String {
     read(query)
@@ -216,19 +227,16 @@ fn backticked(text: &str) -> BTreeSet<String> {
 }
 
 #[test]
-fn a_tree_sitter_grammar_reads_every_word_and_no_other() {
-    for grammar in TREE_SITTER {
-        let types = json(&format!("{grammar}/src/node-types.json"));
-        let tokens = every_value(&types)
-            .into_iter()
-            .filter(|value| value["named"] == false)
-            .filter_map(|value| value["type"].as_str())
-            .filter(|token| is_identifier(token))
-            .map(str::to_string)
-            .collect::<BTreeSet<_>>();
+fn a_tree_sitter_grammar_reads_only_the_words_and_the_programs_reads_every_one() {
+    let [program, core] = TREE_SITTER;
+    assert_eq!(tree_sitter_words(program), words(|_| true), "{program}");
 
-        assert_eq!(tokens, words(|_| true), "{grammar}");
-    }
+    let read = tree_sitter_words(core);
+    assert!(
+        read.is_subset(&words(|_| true)),
+        "{core} reads {:?}, which are no words",
+        read.difference(&words(|_| true)).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -244,7 +252,7 @@ fn a_textmate_grammar_paints_only_the_words_and_the_programs_paints_every_one() 
     );
 }
 
-/// A query captures each word of the keyword class as a keyword, and leaves a boolean and a sort to the nodes its grammar reads them as.
+/// A query captures as a keyword each word of the keyword class its grammar reads, and leaves a boolean and a sort to the nodes its grammar reads them as.
 #[test]
 fn a_zed_query_captures_each_word_by_its_class() {
     for (query, grammar) in QUERIES.into_iter().zip(TREE_SITTER) {
@@ -269,7 +277,10 @@ fn a_zed_query_captures_each_word_by_its_class() {
             .unwrap_or_else(|| panic!("{query} captures a list as `@keyword`"));
         assert_eq!(
             backticked(&list.replace('"', "`")),
-            words_of(Class::Keyword),
+            words_of(Class::Keyword)
+                .intersection(&tree_sitter_words(grammar))
+                .cloned()
+                .collect(),
             "{query}"
         );
 

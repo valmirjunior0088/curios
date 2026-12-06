@@ -34,7 +34,7 @@ run = [
 
 [check]
 what = "Hold the grammar revisions the Zed extension pins to the grammars this tree holds: each publishes, at its revision, the directory on disk"
-# The directory on disk is read after the parsers there are generated. The extension's two other copies, Curios/Core's highlight query opening with the program's and the lint table restating the workspace's, are kept equal by hand.
+# The directory on disk is read after the parsers there are generated. The extension's two other copies, Curios/Core's highlight query restating the program's captures of the nodes its grammar keeps and the lint table restating the workspace's, are kept in step by hand.
 consumes = [".tree-sitter.build.curios.produces.parser", ".tree-sitter.build.curios-core.produces.parser"]
 run = [
     ["sh", "{.zed.scripts.pins}", "{.zed.curios-rev}", "{.zed.curios-path}", "{.zed.curios-core-rev}", "{.zed.curios-core-path}"],

@@ -43,7 +43,7 @@ A decorator above the node it decorates, and an intrinsic over its operands
                       (argument
                         (intrinsic))
                       (argument
-                        (list_literal)))))
+                        (value_list)))))
                 (argument
                   (call
                     (intrinsic)
@@ -51,7 +51,7 @@ A decorator above the node it decorates, and an intrinsic over its operands
                       (argument
                         (intrinsic))
                       (argument
-                        (list_literal)))))
+                        (value_list)))))
                 (argument
                   (path
                     (identifier)))
@@ -118,13 +118,12 @@ test /held => 1;
             (number))
           (decorator_field
             (identifier)
-            (list_literal
-              (binary
-                (binary
-                  (path
-                    (identifier))
+            (value_list
+              (constraint
+                (level
+                  (identifier)
                   (number))
-                (path
+                (level
                   (identifier))))))))
     (let_member
       (path
@@ -171,7 +170,7 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
       (decorator
         (decorator_field
           (identifier)
-          (decorated
+          (level
             (decorator
               (decorator_field
                 (identifier)
@@ -298,3 +297,144 @@ A byte's dispatch key, written as the value it is
           (match_arm
             (identifier)
             (number)))))))
+
+================================================================================
+A level by its parts, each a numeral or a head under its offset, and the `max` of several
+================================================================================
+
+(#{levels = [0, max(u, v + 1), #{id = 4} ? + 2], level = w} /f)(x)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (entry
+    (call
+      (parenthesized
+        (decorated
+          (decorator
+            (decorator_field
+              (identifier)
+              (value_list
+                (level
+                  (number))
+                (level
+                  (maximum)
+                  (identifier)
+                  (identifier)
+                  (number))
+                (level
+                  (decorator
+                    (decorator_field
+                      (identifier)
+                      (number)))
+                  (goal)
+                  (number))))
+            (decorator_field
+              (identifier)
+              (level
+                (identifier))))
+          (path
+            (identifier))))
+      (arguments
+        (argument
+          (path
+            (identifier)))))))
+
+================================================================================
+The values a field holds: a text, a list, and a variant holding fields
+================================================================================
+
+#{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = "show" } }, variances = [Invariant, Irrelevant]} ?
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (entry
+    (decorated
+      (decorator
+        (decorator_field
+          (identifier)
+          (number))
+        (decorator_field
+          (identifier)
+          (variant_value
+            (identifier)
+            (decorator_field
+              (identifier)
+              (variant_value
+                (identifier)
+                (decorator_field
+                  (identifier)
+                  (path
+                    (identifier)
+                    (identifier)
+                    (identifier)))
+                (decorator_field
+                  (identifier)
+                  (string))))))
+        (decorator_field
+          (identifier)
+          (value_list
+            (path
+              (identifier))
+            (path
+              (identifier)))))
+      (goal))))
+
+================================================================================
+A word that keys a level is a name anywhere else
+================================================================================
+
+(level: {levels: Nat}, max: Nat) => constraints(level.0, max)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (entry
+    (lambda
+      (lambda_parameters
+        (lambda_parameter
+          (identifier)
+          (tuple_type
+            (field_declaration
+              (identifier)
+              (path
+                (identifier)))))
+        (lambda_parameter
+          (identifier)
+          (path
+            (identifier))))
+      (call
+        (path
+          (identifier))
+        (arguments
+          (argument
+            (projection
+              (path
+                (identifier))
+              (field_identifier)))
+          (argument
+            (path
+              (identifier))))))))
+
+================================================================================
+An operator between two terms is a program's
+:error
+================================================================================
+
+/f(a + b)
+
+--------------------------------------------------------------------------------
+
+
+
+================================================================================
+A text where a term stands is a program's
+:error
+================================================================================
+
+/f((x: T) => "text")
+
+--------------------------------------------------------------------------------
+
+

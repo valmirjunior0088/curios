@@ -237,6 +237,161 @@
 #             ^ source.curios.core
 #              ^ source.curios.core constant.numeric.decimal.curios
 #               ^ source.curios.core punctuation.separator.curios
+>let /q : #{level = max(u, v + 1)} Type =
+#^^^ source.curios.core keyword.control.curios
+#   ^ source.curios.core
+#    ^ source.curios.core punctuation.separator.path.curios
+#     ^ source.curios.core entity.name.function.curios
+#      ^ source.curios.core
+#       ^ source.curios.core keyword.operator.assignment.curios
+#        ^ source.curios.core
+#         ^^ source.curios.core meta.decorator.curios punctuation.definition.decorator.begin.curios
+#           ^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                ^ source.curios.core meta.decorator.curios
+#                 ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                  ^ source.curios.core meta.decorator.curios
+#                   ^^^ source.curios.core meta.decorator.curios entity.name.function.curios
+#                      ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                       ^ source.curios.core meta.decorator.curios variable.other.curios
+#                        ^ source.curios.core meta.decorator.curios punctuation.separator.curios
+#                         ^ source.curios.core meta.decorator.curios
+#                          ^ source.curios.core meta.decorator.curios variable.other.curios
+#                           ^ source.curios.core meta.decorator.curios
+#                            ^ source.curios.core meta.decorator.curios keyword.operator.arithmetic.curios
+#                             ^ source.curios.core meta.decorator.curios
+#                              ^ source.curios.core meta.decorator.curios constant.numeric.decimal.curios
+#                               ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                ^ source.curios.core meta.decorator.curios punctuation.definition.decorator.end.curios
+#                                 ^ source.curios.core
+#                                  ^^^^ source.curios.core storage.type.sort.curios
+#                                      ^ source.curios.core
+#                                       ^ source.curios.core keyword.operator.assignment.curios
+>    (#{universes = {levels = [0, max(u, v + 1)]}} /f)(
+#^^^^ source.curios.core
+#    ^ source.curios.core punctuation.bracket.curios
+#     ^^ source.curios.core meta.decorator.curios punctuation.definition.decorator.begin.curios
+#       ^^^^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                ^ source.curios.core meta.decorator.curios
+#                 ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                  ^ source.curios.core meta.decorator.curios
+#                   ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                    ^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                          ^ source.curios.core meta.decorator.curios
+#                           ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                            ^ source.curios.core meta.decorator.curios
+#                             ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                              ^ source.curios.core meta.decorator.curios constant.numeric.decimal.curios
+#                               ^ source.curios.core meta.decorator.curios punctuation.separator.curios
+#                                ^ source.curios.core meta.decorator.curios
+#                                 ^^^ source.curios.core meta.decorator.curios entity.name.function.curios
+#                                    ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                     ^ source.curios.core meta.decorator.curios variable.other.curios
+#                                      ^ source.curios.core meta.decorator.curios punctuation.separator.curios
+#                                       ^ source.curios.core meta.decorator.curios
+#                                        ^ source.curios.core meta.decorator.curios variable.other.curios
+#                                         ^ source.curios.core meta.decorator.curios
+#                                          ^ source.curios.core meta.decorator.curios keyword.operator.arithmetic.curios
+#                                           ^ source.curios.core meta.decorator.curios
+#                                            ^ source.curios.core meta.decorator.curios constant.numeric.decimal.curios
+#                                             ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                              ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                               ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                                ^ source.curios.core meta.decorator.curios punctuation.definition.decorator.end.curios
+#                                                 ^ source.curios.core
+#                                                  ^ source.curios.core punctuation.separator.path.curios
+#                                                   ^ source.curios.core variable.other.curios
+#                                                    ^ source.curios.core punctuation.bracket.curios
+#                                                     ^ source.curios.core punctuation.bracket.curios
+>        #{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = "show" } }} ?,
+#^^^^^^^^ source.curios.core
+#        ^^ source.curios.core meta.decorator.curios punctuation.definition.decorator.begin.curios
+#          ^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#            ^ source.curios.core meta.decorator.curios
+#             ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#              ^ source.curios.core meta.decorator.curios
+#               ^ source.curios.core meta.decorator.curios constant.numeric.decimal.curios
+#                ^ source.curios.core meta.decorator.curios punctuation.separator.curios
+#                 ^ source.curios.core meta.decorator.curios
+#                  ^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                        ^ source.curios.core meta.decorator.curios
+#                         ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                          ^ source.curios.core meta.decorator.curios
+#                           ^^^^^^^ source.curios.core meta.decorator.curios entity.name.type.curios
+#                                  ^ source.curios.core meta.decorator.curios
+#                                   ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                    ^ source.curios.core meta.decorator.curios
+#                                     ^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                                         ^ source.curios.core meta.decorator.curios
+#                                          ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                                           ^ source.curios.core meta.decorator.curios
+#                                            ^^^^^^ source.curios.core meta.decorator.curios entity.name.type.curios
+#                                                  ^ source.curios.core meta.decorator.curios
+#                                                   ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                                    ^ source.curios.core meta.decorator.curios
+#                                                     ^^^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                                                            ^ source.curios.core meta.decorator.curios
+#                                                             ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                                                              ^ source.curios.core meta.decorator.curios
+#                                                               ^ source.curios.core meta.decorator.curios punctuation.separator.path.curios
+#                                                                ^^^ source.curios.core meta.decorator.curios entity.name.namespace.curios
+#                                                                   ^ source.curios.core meta.decorator.curios punctuation.separator.path.curios
+#                                                                    ^^^^ source.curios.core meta.decorator.curios entity.name.namespace.curios
+#                                                                        ^ source.curios.core meta.decorator.curios punctuation.separator.path.curios
+#                                                                         ^^^^ source.curios.core meta.decorator.curios entity.name.type.curios
+#                                                                             ^ source.curios.core meta.decorator.curios punctuation.separator.curios
+#                                                                              ^ source.curios.core meta.decorator.curios
+#                                                                               ^^^^^ source.curios.core meta.decorator.curios entity.other.attribute-name.curios
+#                                                                                    ^ source.curios.core meta.decorator.curios
+#                                                                                     ^ source.curios.core meta.decorator.curios keyword.operator.assignment.curios
+#                                                                                      ^ source.curios.core meta.decorator.curios
+#                                                                                       ^ source.curios.core meta.decorator.curios string.quoted.double.curios
+#                                                                                        ^^^^ source.curios.core meta.decorator.curios string.quoted.double.curios
+#                                                                                            ^ source.curios.core meta.decorator.curios string.quoted.double.curios
+#                                                                                             ^ source.curios.core meta.decorator.curios
+#                                                                                              ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                                                                               ^ source.curios.core meta.decorator.curios
+#                                                                                                ^ source.curios.core meta.decorator.curios punctuation.bracket.curios
+#                                                                                                 ^ source.curios.core meta.decorator.curios punctuation.definition.decorator.end.curios
+#                                                                                                  ^ source.curios.core
+#                                                                                                   ^ source.curios.core keyword.operator.goal.curios
+#                                                                                                    ^ source.curios.core punctuation.separator.curios
+>        match n | m + 1 => m.0 | [first, ..rest] => first end);
+#^^^^^^^^ source.curios.core
+#        ^^^^^ source.curios.core keyword.control.curios
+#             ^ source.curios.core
+#              ^ source.curios.core variable.other.curios
+#               ^ source.curios.core
+#                ^ source.curios.core punctuation.separator.curios
+#                 ^ source.curios.core
+#                  ^ source.curios.core variable.other.curios
+#                   ^ source.curios.core
+#                    ^ source.curios.core keyword.operator.arithmetic.curios
+#                     ^ source.curios.core
+#                      ^ source.curios.core constant.numeric.decimal.curios
+#                       ^ source.curios.core
+#                        ^^ source.curios.core keyword.operator.arrow.curios
+#                          ^ source.curios.core
+#                           ^ source.curios.core variable.other.curios
+#                            ^ source.curios.core punctuation.accessor.curios
+#                             ^ source.curios.core variable.other.property.curios
+#                              ^ source.curios.core
+#                               ^ source.curios.core punctuation.separator.curios
+#                                ^ source.curios.core
+#                                 ^ source.curios.core punctuation.bracket.curios
+#                                  ^^^^^ source.curios.core variable.other.curios
+#                                       ^ source.curios.core punctuation.separator.curios
+#                                        ^ source.curios.core
+#                                         ^^ source.curios.core keyword.operator.spread.curios
+#                                           ^^^^ source.curios.core variable.other.curios
+#                                               ^ source.curios.core punctuation.bracket.curios
+#                                                ^ source.curios.core
+#                                                 ^^ source.curios.core keyword.operator.arrow.curios
+#                                                   ^ source.curios.core
+#                                                    ^^^^^ source.curios.core variable.other.curios
+#                                                         ^ source.curios.core
+#                                                          ^^^ source.curios.core keyword.control.curios
+#                                                             ^ source.curios.core punctuation.bracket.curios
+#                                                              ^ source.curios.core punctuation.separator.curios
 >let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
 #^^^ source.curios.core keyword.control.curios
 #   ^ source.curios.core

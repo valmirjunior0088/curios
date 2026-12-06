@@ -19,7 +19,37 @@
       "include": "#intrinsic"
     },
     {
-      "include": "source.curios"
+      "include": "source.curios#block_string"
+    },
+    {
+      "include": "source.curios#string"
+    },
+    {
+      "include": "source.curios#number"
+    },
+    {
+      "include": "#binding"
+    },
+    {
+      "include": "#keyword"
+    },
+    {
+      "include": "source.curios#literal-word"
+    },
+    {
+      "include": "source.curios#packed"
+    },
+    {
+      "include": "source.curios#path"
+    },
+    {
+      "include": "#projection"
+    },
+    {
+      "include": "#operator"
+    },
+    {
+      "include": "source.curios#punctuation"
     }
   ],
   "repository": {
@@ -129,7 +159,7 @@
     "fields": {
       "patterns": [
         {
-          "match": "([\\p{L}\\p{N}_]+)\\s*(=)(?!=)",
+          "match": "([\\p{L}\\p{N}_]+)\\s*(=)(?!>)",
           "captures": {
             "1": {
               "name": "entity.other.attribute-name.curios"
@@ -167,6 +197,88 @@
       "comment": "`#` and a Core variant's name.",
       "name": "support.function.builtin.curios",
       "match": "#[\\p{L}\\p{N}_]+"
+    },
+    "binding": {
+      "comment": "A local `let`'s binder, painted as the program's grammar paints it.",
+      "match": "\\b(let)\\s+([\\p{L}\\p{N}_]+)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.curios"
+        },
+        "2": {
+          "name": "entity.name.function.curios"
+        }
+      }
+    },
+    "keyword": {
+      "comment": "The words Curios/Core writes: no `mod` and no `satisfy`, a module being a path's prefix and a witness a definition named by its identity.",
+      "patterns": [
+        {
+          "name": "keyword.control.curios",
+          "match": "(?<![\\w/])(let|match|end)(?![\\w/])"
+        },
+        {
+          "name": "keyword.other.curios",
+          "match": "(?<![\\w/])(use|pub|induct|struct|foreign)(?![\\w/])"
+        },
+        {
+          "name": "keyword.other.curios",
+          "match": "(?<![\\w/])(concept)(?=\\s)"
+        },
+        {
+          "match": "(?<![\\w/.])(and)(?=\\s+(?:[\\p{L}\\p{N}_]+\\s*[(:]|\\())",
+          "captures": {
+            "1": {
+              "name": "keyword.control.curios"
+            }
+          }
+        }
+      ]
+    },
+    "projection": {
+      "comment": "A field by its slot: a label is a program's.",
+      "match": "(\\.)([0-9]+)",
+      "captures": {
+        "1": {
+          "name": "punctuation.accessor.curios"
+        },
+        "2": {
+          "name": "variable.other.property.curios"
+        }
+      }
+    },
+    "operator": {
+      "comment": "`+` stands in a successor's pattern and a level's offset, and `<=` between a constraint's two levels: no operator stands between two terms.",
+      "patterns": [
+        {
+          "name": "keyword.operator.arrow.curios",
+          "match": "->|=>"
+        },
+        {
+          "name": "keyword.operator.comparison.curios",
+          "match": "<="
+        },
+        {
+          "name": "keyword.operator.arithmetic.curios",
+          "match": "(?<=\\s)\\+(?=\\s)"
+        },
+        {
+          "name": "keyword.operator.spread.curios",
+          "match": "\\.\\."
+        },
+        {
+          "name": "keyword.operator.goal.curios",
+          "match": "\\?"
+        },
+        {
+          "name": "storage.modifier.implicit.curios",
+          "match": "@"
+        },
+        {
+          "name": "keyword.operator.assignment.curios",
+          "match": "=|:"
+        }
+      ]
     }
   }
 }
