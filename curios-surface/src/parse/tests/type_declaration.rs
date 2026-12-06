@@ -207,7 +207,7 @@ fn function_field_sugar_in_types() {
         panic!("expected a tuple type");
     };
     assert_eq!(fields.len(), 2);
-    assert_eq!(fields[0].label.as_deref(), Some("len"));
+    assert_eq!(fields[0].label().map(|label| label.as_str()), Some("len"));
     let params = fields[0].func_params.as_ref().unwrap();
     assert_eq!(params.len(), 1);
     assert_eq!(params[0].label().map(|label| label.as_str()), Some("s"));
@@ -300,7 +300,7 @@ fn positional_fields_that_start_like_the_sugar_backtrack() {
     let Subterm::TupleType(TupleType { fields }) = term.as_subterm() else {
         panic!("expected a tuple type");
     };
-    assert_eq!(fields[0].label, None);
+    assert_eq!(fields[0].binder, None);
     assert_eq!(fields[0].func_params, None);
     assert!(matches!(fields[0].type_.as_subterm(), Subterm::Apply(_)));
 

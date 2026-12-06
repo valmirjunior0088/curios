@@ -55,6 +55,24 @@ let /m/witness~/std/ops/Add(Nat)#1 : (use w: /C()) -> #BoolType = /m/witness~3;
     );
 }
 
+/// `_` under a decorator stands where a field or a concept's edge has no label and its binder states something, and formats as it was written: the tree holds the wildcard, and the printer writes what the tree holds.
+#[test]
+fn a_wildcard_under_a_decorator_is_written_back() {
+    let written = "\
+struct /Pair(A: Type): pub Type {
+    fst: A,
+    #{proof = true} _: A,
+}
+
+concept /Shown(A: Type): pub Type {
+    use #{proof = true} _: /Eq(A),
+    show: A,
+}
+";
+
+    assert_eq!(core_formatted(written), written);
+}
+
 /// A decorator states the fields of the operand it is written before, a primary with its call chain: under a call the head is parenthesized, and a larger term under the decorator, so neither reads back as another node's fields.
 #[test]
 fn a_decorators_operand_keeps_the_parentheses_that_bound_it() {

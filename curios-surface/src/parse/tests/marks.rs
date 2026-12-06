@@ -135,8 +135,11 @@ fn a_structures_field_and_its_entry_are_written_under_their_mark() {
         fields.iter().map(|field| field.plicity).collect::<Vec<_>>(),
         [Plicity::Explicit, Plicity::Implicit, Plicity::Implicit]
     );
-    assert!(fields[1].param.label.is_some());
-    assert_eq!(fields[2].param.label.as_deref(), Some("pos"));
+    assert!(fields[1].param.label().is_some());
+    assert_eq!(
+        fields[2].param.label().map(|label| label.as_str()),
+        Some("pos")
+    );
 
     for source in [
         "At { n = 1, @ok = p }",

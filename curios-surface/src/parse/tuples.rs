@@ -5,12 +5,12 @@ use {
         parse_bytes_literal, parse_char_lit, parse_decorated_label, parse_func_pattern_param,
         parse_func_type_param, parse_held, parse_leave, parse_list_literal, parse_literal,
         parse_mark, parse_name, parse_number, parse_string_literal, parse_word_raw,
-        parse_written_word, refuse_dangling_dot, sugar,
+        parse_written_word, refuse_dangling_dot, slot_of, sugar,
     },
     crate::{
-        Binder, Dialect, FuncParam, FuncTypeParam, Label, StructLit, StructLitEntry, Subterm, Term,
-        Tuple, TupleField, TupleType, TupleTypeParam, parse_body, parse_identifier_raw, parse_term,
-        parse_whitespace, reserved_keyword,
+        Binder, Dialect, FuncParam, FuncTypeParam, Label, Slot, StructLit, StructLitEntry, Subterm,
+        Term, Tuple, TupleField, TupleType, TupleTypeParam, parse_body, parse_identifier_raw,
+        parse_term, parse_whitespace, reserved_keyword,
     },
     curios_common::{Plicity, is_reserved},
     curios_parse::{
@@ -73,8 +73,7 @@ pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
         .and(commit(parse_term::<D>))
         .map(
             |((leave, binder, params), output): (SugaredField<D>, Term<D>)| TupleTypeParam {
-                core: binder.core,
-                label: Some(binder.label),
+                binder: Some(Slot::Binder(binder)),
                 func_params: Some(D::sugar(leave, params)),
                 type_: output,
             },
@@ -84,15 +83,13 @@ pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
             .and(commit(parse_term::<D>))
             .map(|(binder, type_): (Binder<D>, Term<D>)| TupleTypeParam {
                 // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else: `_` alone is refused above.
-                label: (binder.label.as_str() != "_").then_some(binder.label),
-                core: binder.core,
+                binder: Some(slot_of(binder.core, binder.label)),
                 func_params: None,
                 type_,
             }))
         .or(refuse_numbered_field_label)
         .or(parse_term::<D>.map(|type_| TupleTypeParam {
-            core: D::Fields::default(),
-            label: None,
+            binder: None,
             func_params: None,
             type_,
         }))

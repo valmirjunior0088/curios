@@ -7,8 +7,8 @@ use {
     curios_core::{
         Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
         Intrinsic, Item, Let, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals, Proj,
-        Quality, QualityParam, Sort, StructDecl, Subterm, Telescope, Term, UniverseContext,
-        UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
+        Quality, QualityParam, Sort, StructDecl, Subterm, Telescope, Term, TupleType,
+        UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -323,6 +323,34 @@ fn an_unnamed_binder_that_states_its_label_is_written_as_a_wildcard() {
     };
     assert_eq!(telescope.proofs(), [false, true]);
     assert_eq!(telescope.labels(), ["x", ""]);
+}
+
+/// A field written as its type alone that states something of its label is written whole as `_`, as an unnamed parameter is, and the tree holds it as the wildcard it is: a tuple type's unnamed field that binds a proof.
+#[test]
+fn an_unnamed_field_that_states_its_label_is_written_as_a_wildcard() {
+    let (x, unnamed) = (Free::local(0, Some("x")), Free::local(1, None));
+    let Subterm::TupleType(TupleType { telescope }) =
+        Term::unwrap_or_clone(Term::tuple_type([(x, nat_type()), (unnamed, Term::prop())]))
+    else {
+        unreachable!("a tuple type was built");
+    };
+    let term = Term::from(Subterm::TupleType(TupleType {
+        telescope: telescope.with_proofs(&[false, true]),
+    }));
+
+    let text = "{x: #NatType, #{proof = true} _: Prop}";
+    let read = whole_round_trip(&term, text);
+    let Subterm::TupleType(TupleType { telescope }) = Term::unwrap_or_clone(read) else {
+        panic!("a tuple type reads back as one");
+    };
+    assert_eq!(telescope.proofs(), [false, true]);
+
+    let parsed = parse_whole_term::<CoreText>(&Source::inline(text)).unwrap();
+    let crate::Subterm::TupleType(crate::TupleType { fields }) = parsed.as_subterm() else {
+        panic!("a tuple type is parsed as one");
+    };
+    assert!(matches!(fields[0].binder, Some(crate::Slot::Binder(_))));
+    assert!(matches!(fields[1].binder, Some(crate::Slot::Wildcard(_))));
 }
 
 /// A decorator states only fields its node holds, each once, and a node only a form of its shape fills.

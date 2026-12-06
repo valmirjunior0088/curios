@@ -987,7 +987,11 @@ fn stated(item: &TopItem) -> Vec<Stated<'_>> {
             .map(|member| {
                 let fields = member.fields.iter().map(|field| {
                     StatedMember::of(
-                        field.param.label.as_deref().unwrap_or_default().to_string(),
+                        field
+                            .param
+                            .label()
+                            .map(|label| label.to_string())
+                            .unwrap_or_default(),
                         None,
                         &field.doc,
                     )
@@ -1019,11 +1023,10 @@ fn stated(item: &TopItem) -> Vec<Stated<'_>> {
                     StatedMember::of(
                         // A superclass edge has no name, and a page lists it by what it writes alone.
                         field
-                            .label
-                            .as_ref()
+                            .label()
                             .map(|label| label.to_string())
                             .unwrap_or_default(),
-                        field.label.as_ref().and_then(|label| label.span()),
+                        field.label().and_then(|label| label.span()),
                         &field.doc,
                     )
                 });

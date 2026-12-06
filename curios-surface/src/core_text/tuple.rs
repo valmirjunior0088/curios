@@ -8,7 +8,7 @@ use {
         proving_telescope, telescope_read, term_global, term_number, tree, value, value_variant,
         word,
     },
-    crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, sub},
+    crate::{CoreText, Frame, Rendered, TupleField, TupleTypeParam, member_binder, sub},
     curios_common::Plicity,
     curios_core::{Build, Field, Proj, Subterm, Telescope, Term, Tuple, TupleType},
 };
@@ -31,9 +31,9 @@ pub fn tuple_type_written<D: Rendered>(
             None => false,
         };
         let type_ = sub(type_, frame);
+        let word = named.then(|| crate::Label::from(frame.spelling.label(&label)));
         fields.push(TupleTypeParam {
-            core,
-            label: named.then(|| crate::Label::from(frame.spelling.label(&label))),
+            binder: member_binder(Plicity::Explicit, core, word),
             func_params: None,
             type_,
         });
@@ -95,7 +95,7 @@ pub fn tuple_type_read(
             if let Some(never) = &field.func_params {
                 match *never {}
             }
-            let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
+            let label = LabelRead::member(field.binder.as_ref(), field.type_.span())?;
 
             Ok((Plicity::Explicit, label, &field.type_))
         })

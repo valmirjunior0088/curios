@@ -9,7 +9,7 @@ use {
         parse_type, parse_word_raw, parse_written_word, raised, sugar,
     },
     crate::{
-        CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
+        Binder, CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
         InductIndex, Label, Module, Name, Program, Slot, StructField, Term, TopCase, TopConcept,
         TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
         UseGroup, WitnessField, WordAt, one_of, parse_body, parse_declared_label, parse_doc,
@@ -813,7 +813,7 @@ fn parse_struct_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Stru
                     }
                     // A hidden field is written under its name, which `_` is not: a field's label is what a projection reads it by.
                     Plicity::Explicit | Plicity::Implicit => parse_field_member
-                        .flat_map(move |param| match (plicity, &param.label) {
+                        .flat_map(move |param| match (plicity, param.label()) {
                             (Plicity::Implicit, None) => {
                                 commit(fail_from(&start, HIDDEN_FIELD_IS_NAMED)).boxed()
                             }
@@ -936,8 +936,7 @@ pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
             |((core, label), (func_params, type_)): ((D::Fields, Label), _)| ConceptField {
                 doc: None,
                 plicity: Plicity::Explicit,
-                core,
-                label: Some(label),
+                binder: Some(Slot::Binder(Binder { core, label })),
                 func_params,
                 type_,
             },
@@ -948,16 +947,12 @@ pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
             Plicity::Witness => raised(parse_named_premise(start))
-                .map(|(binder, type_)| {
-                    let (core, label) = binder.map(Slot::into_parts).unwrap_or_default();
-                    ConceptField {
-                        doc: None,
-                        plicity: Plicity::Witness,
-                        core,
-                        label,
-                        func_params: None,
-                        type_,
-                    }
+                .map(|(binder, type_)| ConceptField {
+                    doc: None,
+                    plicity: Plicity::Witness,
+                    binder,
+                    func_params: None,
+                    type_,
                 })
                 .boxed(),
             Plicity::Implicit => commit(fail_from(&start, CONCEPT_FIELD_TAKES_NO_IMPLICIT)).boxed(),

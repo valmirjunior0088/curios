@@ -25,13 +25,13 @@ fn parse_concept_item() {
 
     // The `use` field is a superclass edge — a type and no label (lowering mints an internal one for the record's telescope).
     assert!(concept.fields[0].is_super());
-    assert_eq!(concept.fields[0].label, None);
+    assert_eq!(concept.fields[0].binder, None);
     assert_eq!(concept.fields[0].func_params, None);
 
     // The sugar field keeps its written parameter list; the annotation slot holds the output type, and only `desugared_type` builds the Π-type.
     assert!(!concept.fields[1].is_super());
     assert_eq!(
-        concept.fields[1].label.as_ref().map(|label| label.as_str()),
+        concept.fields[1].label().map(|label| label.as_str()),
         Some("cmp")
     );
     let params = concept.fields[1].func_params.as_ref().unwrap();
@@ -47,7 +47,7 @@ fn parse_concept_item() {
 
     // The plain field keeps its written type.
     assert_eq!(
-        concept.fields[2].label.as_ref().map(|label| label.as_str()),
+        concept.fields[2].label().map(|label| label.as_str()),
         Some("top")
     );
     assert_eq!(concept.fields[2].func_params, None);

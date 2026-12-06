@@ -247,7 +247,7 @@ impl Head {
                         fields: concept
                             .fields
                             .iter()
-                            .filter_map(|field| field.label.clone())
+                            .filter_map(|field| field.label().cloned())
                             .collect(),
                     })
                     .collect(),

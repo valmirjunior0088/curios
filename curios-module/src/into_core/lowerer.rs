@@ -824,7 +824,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 let binders = self.mint_placed(
                     tt.fields
                         .iter()
-                        .map(|field| telescope_label(Plicity::Explicit, field.label.as_ref())),
+                        .map(|field| telescope_label(Plicity::Explicit, field.label())),
                     curios_core::Binds::TupleField,
                 );
                 let mut prefixes = self.prefixes(&binders);

@@ -1096,9 +1096,9 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A Σ-type / struct field: positional, `label : type`, or the signature sugar `label(params) -> type` re-sugared from the retained parameter list.
     fn field(self, param: TupleTypeParam<D>) -> Printer {
-        match (param.label, param.func_params.map(D::into_sugared)) {
-            (Some(label), Some(params)) => flat([
-                D::bound(self, param.core, pure(label.to_string())),
+        match (param.binder, param.func_params.map(D::into_sugared)) {
+            (Some(slot), Some(params)) => flat([
+                self.slot(slot),
                 listed(
                     "(",
                     params
@@ -1110,20 +1110,7 @@ impl<D: Layout> TreePrinter<D> {
                 pure(" -> "),
                 self.term(param.type_),
             ]),
-            (Some(label), None) => flat([
-                D::bound(self, param.core, pure(label.to_string())),
-                pure(": "),
-                self.term(param.type_),
-            ]),
-            // What Curios/Core's decorator states of an unlabelled field's binder stands before a word, which `_` is there and nowhere else, as the parser reads it.
-            (None, _) => match param.core == D::Fields::default() {
-                true => self.term(param.type_),
-                false => flat([
-                    D::bound(self, param.core, pure("_")),
-                    pure(": "),
-                    self.term(param.type_),
-                ]),
-            },
+            (binder, _) => self.member(binder, param.type_),
         }
     }
 
@@ -1807,16 +1794,15 @@ impl<D: Layout> TreePrinter<D> {
     fn concept_field_written(self, field: ConceptField<D>) -> Printer {
         let edge = field.is_super();
         let ConceptField {
-            core,
-            label,
+            binder,
             func_params,
             type_,
             ..
         } = field;
-        let Some(label) = label else {
+        let Some(slot) = binder else {
             return flat([lead(&[Keyword::Use]), self.term(type_)]);
         };
-        let word = D::bound(self, core, pure(label.to_string()));
+        let word = self.slot(slot);
         // A superclass edge is a `use` member: the mark and its type, and no label but the word Curios/Core reads it by.
         if edge {
             return flat([lead(&[Keyword::Use]), word, pure(": "), self.term(type_)]);

@@ -354,9 +354,9 @@ fn tree(term: curios_core::Term, frame: Frame) -> Option<Term> {
                 labels.push((label, type_.clone()));
                 // An unnameable label nothing references is left out, so the field reads the way source wrote it.
                 let named = hint.is_some() || cursor.binder_used();
+                let word = named.then(|| Label::from(frame.word(&label)));
                 fields.push(TupleTypeParam {
-                    core: (),
-                    label: named.then(|| Label::from(frame.word(&label))),
+                    binder: member_binder(Plicity::Explicit, (), word),
                     func_params: None,
                     type_: sub(type_, frame)?,
                 });

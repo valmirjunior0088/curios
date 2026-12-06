@@ -263,8 +263,7 @@ impl<D: Rendered> RecordWritten<D> {
                 .map(|field| crate::ConceptField {
                     doc: None,
                     plicity: field.plicity,
-                    core: field.param.core,
-                    label: field.param.label,
+                    binder: field.param.binder,
                     func_params: None,
                     type_: field.param.type_,
                 })
@@ -301,8 +300,7 @@ pub fn record_declared<D: Rendered>(record: &StructDecl, frame: Frame<'_, D>) ->
                 doc: None,
                 plicity: field.mark,
                 param: crate::TupleTypeParam {
-                    core: field.core(frame),
-                    label,
+                    binder: member_binder(Plicity::Explicit, field.core(frame), label),
                     func_params: None,
                     type_: sub(field.type_.clone(), frame),
                 },
@@ -489,8 +487,7 @@ pub fn record_entry_read(
             if let Some(never) = &field.param.func_params {
                 match *never {}
             }
-            let word = field.param.label.as_deref();
-            let label = LabelRead::of(&field.param.core, word, field.param.type_.span())?;
+            let label = LabelRead::member(field.param.binder.as_ref(), field.param.type_.span())?;
 
             Ok((field.plicity, label, &field.param.type_))
         })
@@ -517,7 +514,7 @@ pub fn concept_entry_read(
             if let Some(never) = &field.func_params {
                 match *never {}
             }
-            let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
+            let label = LabelRead::member(field.binder.as_ref(), field.type_.span())?;
 
             Ok((field.plicity, label, &field.type_))
         })

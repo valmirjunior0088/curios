@@ -133,23 +133,28 @@ pub fn member_binder<D: Dialect>(
     worded.then(|| Slot::of(core, label))
 }
 
-/// One Σ-type / struct-declaration field as written: an optional label and the field type. Shared by tuple types and `struct` declarations (the `TopStruct` fields reuse this grammar).
+/// One Σ-type / struct-declaration field as written: what stands in its label's place and the field type. Shared by tuple types and `struct` declarations (the `TopStruct` fields reuse this grammar).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TupleTypeParam<D: Dialect = Program> {
-    /// What the decorator before the label states of the label Core keeps for the field's binder: Curios/Core's, and nothing in a program. Written only before a label.
-    pub core: D::Fields,
-    /// The written label, carrying the span of the word alone, or `None` for a positional field. Spanned because a `struct` declaration reuses this grammar and its duplicate-field refusal points at the label that arrived second, as every other duplicate refusal in this stage does.
-    pub label: Option<Label>,
+    /// What stands before the field's `:`, or `None` for a positional field: its label, carrying the span of the word alone, under what Curios/Core's decorator states of the label Core keeps for the field's binder, and nothing in a program. Spanned because a `struct` declaration reuses this grammar and its duplicate-field refusal points at the label that arrived second, as every other duplicate refusal in this stage does. `_` stands there in Curios/Core alone, where a field no label names has a binder its decorator states something of: a field has a name of its own, so a program's grammar refuses it.
+    pub binder: Option<Slot<D>>,
     /// `Some` for the signature sugar `label(params) -> type_` — the written parameter list, kept verbatim so the printer round-trips it. `into_core` undoes the sugar, lowering the field as `label : (params) -> type_` (see `TupleTypeParam::desugared_type`). Always paired with a label.
     pub func_params: Option<D::Sugar<Vec<FuncTypeParam<D>>>>,
     pub type_: Term<D>,
+}
+
+impl<D: Dialect> TupleTypeParam<D> {
+    /// The field's label, where it is written under one.
+    pub fn label(&self) -> Option<&Label> {
+        self.binder.as_ref().and_then(Slot::label)
+    }
 }
 
 impl TupleTypeParam {
     /// The field's type with the signature sugar undone: the written type when the field is plain, the Π-type `(params) -> type_` when it was written `label(params) -> type_`.
     pub fn desugared_type(&self) -> Term {
         match &self.func_params {
-            Some(params) => signature_type(self.label.as_ref(), params, &self.type_),
+            Some(params) => signature_type(self.label(), params, &self.type_),
             None => self.type_.clone(),
         }
     }
@@ -371,14 +376,6 @@ impl<D: Dialect> Slot<D> {
         match self {
             Slot::Binder(binder) => Some(&binder.label),
             Slot::Wildcard(_) => None,
-        }
-    }
-
-    /// What Curios/Core's decorator states of the label Core keeps for the binder this slot stands at, and the name it binds, or none where it is `_`.
-    pub fn into_parts(self) -> (D::Fields, Option<Label>) {
-        match self {
-            Slot::Binder(binder) => (binder.core, Some(binder.label)),
-            Slot::Wildcard(blank) => (blank.core, None),
         }
     }
 }

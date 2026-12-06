@@ -312,7 +312,7 @@ pub(super) fn lower_declaration(
                 // A repeated label is refused at the one that arrived second, as a repeated declaration is. Nothing else catches it: a structure's fields are not module declarations, so they never reach `insert_binding`'s check, and the telescope below would keep both — a literal would set them both and every `.label` read the first, silently. The tuple-type twin of this is `curios_elab`'s `DuplicateTupleLabel`, which a `struct` never reaches because its fields never elaborate as one.
                 let mut declared = BTreeSet::new();
                 for field in &s.fields {
-                    if let Some(label) = &field.param.label
+                    if let Some(label) = field.param.label()
                         && !declared.insert(label.as_str())
                     {
                         return Err(duplicate_field(label));
@@ -323,7 +323,7 @@ pub(super) fn lower_declaration(
                 let field_binders = lower.mint_placed(
                     s.fields
                         .iter()
-                        .map(|field| telescope_label(field.plicity, field.param.label.as_ref())),
+                        .map(|field| telescope_label(field.plicity, field.param.label())),
                     curios_core::Binds::Field,
                 );
                 let field_scope = [&param_binders[..], &field_binders].concat();
@@ -371,7 +371,7 @@ pub(super) fn lower_declaration(
                         .fields
                         .iter()
                         .filter_map(|field| {
-                            let label = field.param.label.as_ref()?;
+                            let label = field.param.label()?;
                             Some((label.to_string(), label.span().cloned()))
                         })
                         .collect(),
@@ -415,7 +415,7 @@ pub(super) fn lower_declaration(
                     concept
                         .fields
                         .iter()
-                        .map(|field| telescope_label(field.plicity, field.label.as_ref())),
+                        .map(|field| telescope_label(field.plicity, field.label())),
                     curios_core::Binds::Method,
                 );
                 let field_scope = [&param_binders[..], &field_binders].concat();
@@ -471,7 +471,7 @@ pub(super) fn lower_declaration(
                 let methods = concept
                     .fields
                     .iter()
-                    .filter_map(|field| field.label.as_ref())
+                    .filter_map(|field| field.label())
                     .map(|label| {
                         (
                             curios_core::Global::Authored(
