@@ -81,7 +81,7 @@ class Made {
  * Run a compiled program. `config` carries:
  * - `compiled`: what `compile` returned — `program`, the module bytes, and `foreigns`, the program's own `foreign` rows as `{ name, params, results }`, `never: true` in place of `results` for a row that does not return;
  * - `bridge`: the bridge module's bytes, from `bridge_bytes`;
- * - `status`, `event`, `stdio`, `deadlock`: the wire code tables, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
+ * - `status`, `stdio`, `deadlock`: the wire code table, the numbers the standard streams are and the report of a program suspended on nothing, from the configuration curios-browser renders;
  * - `rows`: from that configuration too — the name the standard library declares each of the host's rows under, beside the host method that answers it;
  * - `args`: optional, the program's arguments, each a `Uint8Array`, its name first, which a page passes and the playground does not;
  * - `hooks`: optional `{ onStdout?, onStderr?, foreign? }` — `onStdout`/`onStderr` are streaming callbacks, each handed every write to its stream as a `Uint8Array` it owns, which the run then keeps no copy of; `foreign` implements `foreign` declarations, keyed by fully qualified name (e.g. `{ "/frobnicate": fn }`), each held to its row as `checked` states, and answers a row before the host does — at once, or later by a promise, the call suspending while it is pending and the signal the hook was handed aborted where the call is cancelled.
@@ -120,7 +120,6 @@ export async function run(config) {
 
   const emptyBytes = () => encodeBytes(new Uint8Array(0));
 
-  const { event } = config;
   // The status codes arrive as decimal strings, which JSON carries exactly, and cross as `BigInt`s, a code being a `Nat`.
   const status = Object.fromEntries(
     Object.entries(config.status).map(([name, code]) => [name, BigInt(code)]),
@@ -230,16 +229,24 @@ export async function run(config) {
 
       return new Made({ ready: () => true });
     },
-    // A byte for each handle, ready or not, in the list's order.
+    // The positions of the ready handles, in the list's order: a list of `Nat`, each a `BigInt`.
     handle_ready: (on) => {
       const count = bridge.list_len(on);
-      const reports = new Uint8Array(count);
+      const places = [];
 
       for (let i = 0; i < count; i += 1) {
-        reports[i] = ready(handled(bridge.list_get(on, i))) ? event.READY : 0;
+        if (ready(handled(bridge.list_get(on, i)))) {
+          places.push(BigInt(i));
+        }
       }
 
-      return encodeBytes(reports);
+      const positions = bridge.longs_new(places.length);
+
+      places.forEach((place, i) => {
+        bridge.longs_set(positions, i, place);
+      });
+
+      return positions;
     },
     // Closing a standard stream leaves it naming nothing; closing a watch, a deadline or a reply to come forgets it, aborting the hook's signal for the last; closing anything else does nothing, as closing an unknown handle does on every host.
     handle_close: (handle) => {

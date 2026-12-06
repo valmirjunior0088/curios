@@ -5,7 +5,7 @@ pub use /sys/Handle/{stdin, stdout, stderr}
 pub mod Interest
 pub use Interest/{let Interest}
 
-use /std/{Bool, Byte, Bytes, Nat, List, Option, Result, Io, Try}
+use /std/{Bool, Bytes, Nat, List, Option, Result, Io, Try, Vec}
 use /std/Io/{Error}
 use /std/File/{Mode}
 use /std/internal/{Status, Waiting, suspend_on, until}
@@ -38,26 +38,32 @@ satisfy Io/Close(Handle) {
     close(h) => handle_close(h),
 }
 
-let flagged(report: Byte, flag: Byte) -> Bool =>
-    Byte/to_nat(report && flag) > 0;
-
 --- A handle ready once the handle is ready to read where the first flag asks, to write where the second does, or has failed or hung up. Closing it leaves the handle it watches as it is.
 foreign handle_watch(Handle, Bool, Bool) -> Handle;
 
---- A byte for each handle, in the list's order: `event/ready` where it is ready now.
-foreign handle_ready(List(Handle)) -> Bytes;
+--- The positions in the list of the handles that are ready now, the first handle's zero.
+foreign handle_ready(List(Handle)) -> List(Nat);
 
---- Whether each report says ready, in their order.
-let each_ready(reports: Bytes) -> List(Bool) =>
-    match reports
-    | 0x[] => []
-    | 0x[r, ..rest] => [flagged(r, /sys/event/ready), ..each_ready(rest)]
+-- Whether each of the `left` positions from `at` on is among `ready`, which ascends: a position below `at` is one already read, and one past the last marks nothing, so a reply marks the handles it names whatever else it holds.
+let marked(left: Nat, at: Nat, ready: List(Nat)) -> Vec(Bool, left) =>
+    match left
+    | 0 => Vec/nil()
+    | k + 1 =>
+        let rest = List/drop_while(ready, (p) => p < at);
+        match rest
+        | [p, ..more], p == at => Vec/cons(true, marked(k, at + 1, more))
+        | _ => Vec/cons(false, marked(k, at + 1, rest))
+        end
     end;
 
---- Whether each handle of `on` is ready now, in its order, without waiting: a watch as its handle is, a deadline once the monotonic clock has reached it, and any other handle at once.
-pub let ready_now(on: List(Handle)) -> Io(List(Bool)) =>
-    let reports = handle_ready(on)!;
-    Io/pure(each_ready(reports));
+--- Whether each handle of `on` is ready now, in its order and one for each, without waiting: a watch as its handle is, a deadline once the monotonic clock has reached it, and any other handle at once. The count is `on`'s own, read off no reply: the host answers the positions of the ready handles, which are sorted so that any order of them reads one way. A list of no handles is answered without the host.
+pub let ready_now(on: List(Handle)) -> Io(Vec(Bool, List/length(on))) =>
+    match on
+    | [] => Io/pure(Vec/nil())
+    | _ =>
+        let positions = handle_ready(on)!;
+        Io/pure(marked(List/length(on), 0, List/sort(positions)))
+    end;
 
 --- A successful read's bytes as the chunk they are, or the end of the stream where there are none: a read of a positive count that answers nothing is the end, as a zero-byte `read(2)` is.
 let answered(b: Bytes) -> Io/Chunk =>

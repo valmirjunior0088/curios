@@ -26,7 +26,7 @@ use test_support::*;
 mod tests;
 
 use {
-    curios_abi::{CodeCarrier, Failure, StdioCodes, code_sets},
+    curios_abi::{Failure, StdioCodes, code_sets},
     curios_common::{RootKind, SyntaxRegistry},
     curios_module::{RootSource, SYNTAX},
     curios_num::{Natural, Rounding},
@@ -989,14 +989,10 @@ fn code_modules() -> Vec<SysModule> {
         .into_iter()
         .filter(|set| !set.codes.is_empty())
         .map(|set| {
-            let minted = set.codes.iter().map(|code| match set.carrier {
-                CodeCarrier::Nat => pub_let(code.guest, nat(), nat_lit(code.value)),
-                CodeCarrier::Byte => pub_let(
-                    code.guest,
-                    byte(),
-                    byte_lit(u8::try_from(code.value).expect("a code read as a byte fits one")),
-                ),
-            });
+            let minted = set
+                .codes
+                .iter()
+                .map(|code| pub_let(code.guest, nat(), nat_lit(code.value)));
             let failures = (set.name == "status").then(|| {
                 pub_let(
                     "failures",

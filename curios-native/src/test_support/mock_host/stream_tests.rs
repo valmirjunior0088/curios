@@ -2,7 +2,7 @@
 
 use {
     super::{test_support::*, *},
-    curios_abi::{EventCodes, HostOps},
+    curios_abi::HostOps,
 };
 
 #[test]
@@ -393,7 +393,7 @@ fn a_watch_is_ready_for_what_it_asks() {
         host.handle_watch(child, true, true),
         host.handle_watch(stream, true, true),
     ];
-    assert_eq!(*host.handle_ready(watches), [0, EventCodes::READY]);
+    assert_eq!(host.handle_ready(watches), [1]);
 }
 
 /// A standard stream the program closed names nothing, as a closed handle does: a read, a write and a flush answer `NotFound`, a watch of it is ready so a waiter wakes into the call that says why, and the streams left open answer as before.
@@ -411,7 +411,7 @@ fn a_closed_standard_stream_names_nothing() {
     );
     assert_eq!(host.handle_flush(Handle::Stdout), Err(Failure::NotFound));
     let watch = host.handle_watch(Handle::Stdin, true, false);
-    assert_eq!(&*host.handle_ready(vec![watch]), [EventCodes::READY]);
+    assert_eq!(host.handle_ready(vec![watch]), [0]);
 
     assert_eq!(
         host.handle_write(Handle::Stderr, Box::from(*b"kept")),

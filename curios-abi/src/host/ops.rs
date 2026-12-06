@@ -74,8 +74,8 @@ macro_rules! for_each_host_op {
             /// A handle that is ready once `h` is ready to read where `readable` asks, to write where `writable` asks, or has failed or hung up: what a description suspends on to wait for a stream. A watch of a handle that names nothing a wait can watch — closed, say — is ready at once, so its waiter wakes into the call that says why. Closing the watch leaves `h` as it is.
             HandleWatch: fn handle_watch(h: Handle, readable: bool, writable: bool) -> Handle { module: internal/Handle }
 
-            /// Whether each handle of `on` is ready now, without waiting: one byte for each, in the list's order, [`EventCodes::READY`](crate::EventCodes::READY) or nothing. A watch is ready as its handle is, a deadline once the monotonic clock has reached it, and any other handle at once, since nothing would hold a wait on it.
-            HandleReady: fn handle_ready(on: Vec<Handle>) -> Box<[u8]> { module: internal/Handle }
+            /// The positions in `on` of the handles that are ready now, without waiting: each once, in ascending order, the first handle's zero, and none for a handle that is not ready, so the reply states no count for a reader to hold it to. A watch is ready as its handle is, a deadline once the monotonic clock has reached it, and any other handle at once, since nothing would hold a wait on it.
+            HandleReady: fn handle_ready(on: Vec<Handle>) -> Vec<u64> { module: internal/Handle }
 
             /// Close `h`, discarding what the host still holds of its writes, so a close never waits on the wire. Closing an unknown handle is a no-op. A standard stream closes too: the process lets go of it, so the reader of an output reads its end, and the writer of an input meets a broken pipe, once nothing else holds the stream — a child that inherited it holds it until it ends — while its descriptor is kept by the null device, so nothing opened later is read or written through that number, and a child started afterwards inherits the null device. The standard handle then names nothing, as any closed handle does.
             HandleClose: fn handle_close(h: Handle) -> () { module: internal/Handle }

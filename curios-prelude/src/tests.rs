@@ -146,7 +146,6 @@ const SYS_READERS: &[(&str, &[&str])] = &[
     ("Box", &["Box"]),
     ("Io", &["Io", "internal"]),
     ("Handle", &["internal"]),
-    ("event", &["internal"]),
     ("status", &["internal"]),
     ("errno", &["internal"]),
     ("open_mode", &["internal"]),

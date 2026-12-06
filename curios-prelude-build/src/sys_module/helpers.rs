@@ -36,10 +36,6 @@ pub fn nat() -> Term {
     intrinsic(Intrinsic::NatType)
 }
 
-pub fn byte() -> Term {
-    intrinsic(Intrinsic::ByteType)
-}
-
 pub fn bytes() -> Term {
     intrinsic(Intrinsic::BytesType)
 }
@@ -49,12 +45,7 @@ pub fn bytes_lit(contents: Vec<u8>) -> Term {
     intrinsic(Intrinsic::Bytes(Binary::from_bytes(contents)))
 }
 
-// A `Byte` literal value term, for a wire code that is a byte on both sides.
-pub fn byte_lit(n: u8) -> Term {
-    intrinsic(Intrinsic::Byte(n))
-}
-
-// A `Nat` literal value term, built exactly as the parser builds one: `0` is bare `Zero`, anything else is `Succ(n, Zero)`. Used to bake host-owned wire codes (`status`, `event`, `open_mode`, `file_kind`, `stdio_mode`, `serial_parity`, `serial_flow` and `serial_op`) into the `/sys` code modules.
+// A `Nat` literal value term, built exactly as the parser builds one: `0` is bare `Zero`, anything else is `Succ(n, Zero)`. Used to bake host-owned wire codes (`status`, `open_mode`, `file_kind`, `stdio_mode`, `serial_parity`, `serial_flow` and `serial_op`) into the `/sys` code modules.
 pub fn nat_lit(n: u64) -> Term {
     match n {
         0 => intrinsic(Intrinsic::Nat(curios_core::Nat::Zero)),

@@ -7,7 +7,6 @@ use {
         GUEST_HEAP, blocking, guest_store, handle_ref, shared_engine,
         test_support::start_test_engine,
     },
-    curios_abi::EventCodes,
     std::sync::mpsc,
     wasmtime::{AsContextMut, RootScope},
 };
@@ -368,8 +367,8 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
 
         // A handshake yet to start asks to write, which its socket takes at once; a plain socket's watch waits for what its peer sends. A handle that is no wait is ready.
         let before = match tls {
-            true => EventCodes::READY,
-            false => 0,
+            true => vec![0, 1, 2, 3, 4],
+            false => vec![0, 4],
         };
         let listed = vec![
             client.clone(),
@@ -379,8 +378,8 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
             client.clone(),
         ];
         assert_eq!(
-            *in_time(&host, move |host| host.handle_ready(listed)),
-            [EventCodes::READY, before, before, before, EventCodes::READY],
+            in_time(&host, move |host| host.handle_ready(listed)),
+            before,
             "over TLS: {tls}"
         );
 
@@ -410,10 +409,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     };
 
     let listed = vec![token.clone(), token.clone()];
-    assert_eq!(
-        *in_time(&host, move |host| host.handle_ready(listed)),
-        [0, 0]
-    );
+    assert!(in_time(&host, move |host| host.handle_ready(listed)).is_empty());
 
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];
@@ -457,15 +453,12 @@ fn a_watch_keeps_the_handle_it_watches() {
     let (listener, client, server) = loopback_pair(&host);
     let watch = host.handle_watch(client, true, false);
 
-    assert_eq!(*host.handle_ready(vec![watch.clone()]), [0]);
+    assert!(host.handle_ready(vec![watch.clone()]).is_empty());
     assert_eq!(host.handle_write(server.clone(), Box::from(*b"x")), Ok(()));
     let now = host.clock_mono().unwrap();
     let deadline = host.clock_deadline(now.secs + 5, now.nanos);
     host.wait(vec![watch.clone(), deadline]).unwrap();
-    assert_eq!(
-        &*host.handle_ready(vec![watch.clone()]),
-        [EventCodes::READY]
-    );
+    assert_eq!(host.handle_ready(vec![watch.clone()]), [0]);
 
     for handle in [watch, server, listener] {
         host.handle_close(handle);

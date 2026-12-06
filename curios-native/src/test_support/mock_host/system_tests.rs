@@ -3,7 +3,7 @@
 use {
     super::{test_support::*, *},
     crate::*,
-    curios_abi::{EventCodes, HostOps},
+    curios_abi::HostOps,
     std::{
         num::NonZeroU32,
         sync::{Arc, mpsc},
@@ -129,10 +129,7 @@ fn a_scripted_reply_comes_on_its_second_look() {
         .later(Box::pin(async move { Box::new(reply.await) as Settled }))
         .expect_err("the first look finds it pending");
 
-    assert_eq!(
-        &*host.handle_ready(vec![token.clone()]),
-        [EventCodes::READY]
-    );
+    assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
     let settled = host.settled(token.clone()).unwrap().expect("it has come");
     assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
     assert!(host.settled(token).is_err());
@@ -245,15 +242,15 @@ fn a_wait_sleeps_to_its_soonest_deadline_and_one_nothing_can_end_is_refused() {
 
     let watch = host.handle_watch(conn, true, false);
     let (soon, late) = (host.clock_deadline(1, 0), host.clock_deadline(2, 0));
-    assert_eq!(*host.handle_ready(vec![soon.clone(), late.clone()]), [0, 0]);
+    assert!(
+        host.handle_ready(vec![soon.clone(), late.clone()])
+            .is_empty()
+    );
     assert!(
         host.wait(vec![watch.clone(), late.clone(), soon.clone()])
             .is_ok()
     );
-    assert_eq!(
-        &*host.handle_ready(vec![soon, late]),
-        [EventCodes::READY, 0]
-    );
+    assert_eq!(host.handle_ready(vec![late.clone(), soon, late]), [1]);
     assert!(host.wait(vec![watch]).is_err());
 }
 
@@ -302,7 +299,7 @@ fn a_reading_and_a_deadline_share_one_timeline() {
 
     assert_eq!(host.clock_mono().unwrap().secs, 5);
     let passed = host.clock_deadline(3, 0);
-    assert_eq!(&*host.handle_ready(vec![passed]), [EventCodes::READY]);
+    assert_eq!(host.handle_ready(vec![passed]), [0]);
 
     let ahead = host.clock_deadline(9, 0);
     assert!(host.wait(vec![ahead]).is_ok());
@@ -338,8 +335,8 @@ fn a_wait_ends_on_a_watch_listed_twice_and_beside_its_target() {
             conn,
         ];
         assert_eq!(
-            *in_time(&host, move |host| host.handle_ready(listed)),
-            [EventCodes::READY, 0, 0, 0, EventCodes::READY],
+            in_time(&host, move |host| host.handle_ready(listed)),
+            [0, 4],
             "over TLS: {tls}"
         );
 
@@ -366,10 +363,7 @@ fn a_wait_ends_on_a_reply_to_come_listed_twice() {
     };
 
     let listed = vec![token.clone(), token.clone()];
-    assert_eq!(
-        *in_time(&host, move |host| host.handle_ready(listed)),
-        [0, 0]
-    );
+    assert!(in_time(&host, move |host| host.handle_ready(listed)).is_empty());
 
     signal.send(()).unwrap();
     let listed = vec![token.clone(), token.clone()];

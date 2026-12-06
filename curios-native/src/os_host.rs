@@ -5,9 +5,9 @@ use {
         serial_speed,
     },
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, EventCodes, Failure, FileKind, FileStat,
-        Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled,
-        StdioMode, Termination, TtySize,
+        Answer, ChildExit, ChildHandles, ClockReading, Failure, FileKind, FileStat, Handle,
+        HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity, Settled, StdioMode,
+        Termination, TtySize,
     },
     rustix::{
         event::{
@@ -715,20 +715,20 @@ impl OsHost {
         })
     }
 
-    /// The waits `on` holds out for at `now`, beside a report for each handle that is ready already: a deadline the clock has reached, a watch of a handle no poll can watch, a reply that has come, and every handle that is none of these, which nothing would hold. A reply still to come is waited on through `wake`, the pipe its waker writes. Each handle is looked at under its own lock, and a watch's target under its own once the watch's is let go of.
+    /// The waits `on` holds out for at `now`, beside whether each handle is ready already, in the list's order: a deadline the clock has reached, a watch of a handle no poll can watch, a reply that has come, and every handle that is none of these, which nothing would hold. A reply still to come is waited on through `wake`, the pipe its waker writes. Each handle is looked at under its own lock, and a watch's target under its own once the watch's is let go of.
     fn waits(
         &self,
         on: &[Handle],
         now: std::time::Instant,
         wake: Option<&WakePipe>,
-    ) -> (Waits, Vec<u8>) {
+    ) -> (Waits, Vec<bool>) {
         let mut waits = Waits {
             polled: Vec::new(),
             places: Vec::new(),
             deadline: None,
             stranded: false,
         };
-        let mut reports = vec![EventCodes::READY; on.len()];
+        let mut ready = vec![true; on.len()];
         let mut later = false;
 
         for (place, handle) in on.iter().enumerate() {
@@ -744,7 +744,7 @@ impl OsHost {
                     }
                     _ => return None,
                 }
-                reports[place] = 0;
+                ready[place] = false;
 
                 None
             });
@@ -754,7 +754,7 @@ impl OsHost {
             {
                 waits.polled.push(polled);
                 waits.places.push(place);
-                reports[place] = 0;
+                ready[place] = false;
             }
         }
 
@@ -769,7 +769,7 @@ impl OsHost {
             (false, _) => {}
         }
 
-        (waits, reports)
+        (waits, ready)
     }
 
     /// Whether the standard stream at `place` is a FIFO, read the first time a wait or a gated read or write asks and kept: its descriptor is the process's, what it was when the process began.
@@ -1339,20 +1339,23 @@ impl HostOps for OsHost {
         mint(OsResource::Watch { target: h, asked })
     }
 
-    fn handle_ready(&self, on: Vec<Handle>) -> Box<[u8]> {
+    fn handle_ready(&self, on: Vec<Handle>) -> Vec<u64> {
         let wake = self.looked();
         settle_woken(&on);
-        let (waits, mut reports) = self.waits(&on, std::time::Instant::now(), wake);
+        let (waits, mut ready) = self.waits(&on, std::time::Instant::now(), wake);
 
         // A poll the system refuses says nothing of any watch, so each reports ready, and its waiter wakes into the call that says why.
         let fired = waits
             .poll(Some(std::time::Instant::now()))
             .unwrap_or_else(|_| waits.places.clone());
         for place in fired {
-            reports[place] = EventCodes::READY;
+            ready[place] = true;
         }
 
-        reports.into_boxed_slice()
+        (0..)
+            .zip(ready)
+            .filter_map(|(place, ready)| ready.then_some(place))
+            .collect()
     }
 
     fn wait(&self, on: Vec<Handle>) -> Result<(), Refusal> {
@@ -1360,8 +1363,8 @@ impl HostOps for OsHost {
         loop {
             let wake = self.looked();
             settle_woken(&on);
-            let (waits, reports) = self.waits(&on, std::time::Instant::now(), wake);
-            if reports.contains(&EventCodes::READY) {
+            let (waits, ready) = self.waits(&on, std::time::Instant::now(), wake);
+            if ready.contains(&true) {
                 return Ok(());
             }
             if waits.stranded {

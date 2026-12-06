@@ -1,10 +1,7 @@
 //! Streams and their readiness: pipes, FIFOs, the null device and the standard streams, a read and a write within what was asked, and a reply to come.
 
 use {
-    super::test_support::*,
-    super::*,
-    crate::*,
-    curios_abi::{ErrnoCodes, EventCodes},
+    super::test_support::*, super::*, crate::*, curios_abi::ErrnoCodes,
     curios_common::test_support::*,
 };
 
@@ -110,15 +107,12 @@ fn a_reply_to_come_wakes_the_wait_once_it_has_come() {
     let token = host
         .later(Box::pin(async move { Box::new(work.await) as Settled }))
         .expect_err("the work waits for its signal");
-    assert_eq!(*host.handle_ready(vec![token.clone()]), [0]);
+    assert!(host.handle_ready(vec![token.clone()]).is_empty());
     assert!(host.settled(token.clone()).unwrap().is_none());
 
     signal.send(()).unwrap();
     host.wait(vec![token.clone()]).unwrap();
-    assert_eq!(
-        &*host.handle_ready(vec![token.clone()]),
-        [EventCodes::READY]
-    );
+    assert_eq!(host.handle_ready(vec![token.clone()]), [0]);
 
     let settled = host.settled(token.clone()).unwrap().expect("it has come");
     assert_eq!(*settled.downcast::<u64>().unwrap(), 7);
@@ -258,9 +252,9 @@ fn a_write_takes_the_whole_of_its_message() {
     host.handle_close(file);
 }
 
-/// A look answers a byte for each handle, in their order: a deadline at the clock's origin is ready and one an hour on is not, and a handle that is neither a watch nor a deadline, which nothing would hold, is ready at once.
+/// A look answers the position of each ready handle, in their order: a deadline at the clock's origin is ready and one an hour on, listed first, is not, and a handle that is neither a watch nor a deadline, which nothing would hold, is ready at once.
 #[test]
-fn a_look_answers_each_handle_in_its_order() {
+fn a_look_answers_the_position_of_each_ready_handle_in_order() {
     let host = OsHost::with_args(vec![]);
     let now = host.clock_mono().unwrap();
     let (passed, later) = (
@@ -269,8 +263,8 @@ fn a_look_answers_each_handle_in_its_order() {
     );
 
     assert_eq!(
-        *host.handle_ready(vec![later.clone(), passed.clone(), Handle::Stderr]),
-        [0, EventCodes::READY, EventCodes::READY]
+        host.handle_ready(vec![later.clone(), passed.clone(), Handle::Stderr]),
+        [1, 2]
     );
 
     host.handle_close(passed);
@@ -367,7 +361,7 @@ fn a_closed_standard_input_names_nothing() {
 
     assert_eq!(host.handle_read(Handle::Stdin, 8), Err(Failure::NotFound));
     let watch = host.handle_watch(Handle::Stdin, true, false);
-    assert_eq!(&*host.handle_ready(vec![watch]), [EventCodes::READY]);
+    assert_eq!(host.handle_ready(vec![watch]), [0]);
 }
 
 /// A closed handle is the same reference with nothing behind it: every row that would reach its resource answers `NotFound`, a watch of it is ready at once, so its waiter learns why, and closing it again is nothing.

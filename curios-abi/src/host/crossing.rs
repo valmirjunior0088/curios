@@ -98,6 +98,7 @@ pub enum WireValue {
     Bytes(Box<[u8]>),
     /// A handle, or null where the reply carries none.
     Handle(Option<Handle>),
+    NatList(Vec<u64>),
     BytesList(Vec<Box<[u8]>>),
 }
 
@@ -248,6 +249,22 @@ impl WirePayload for Handle {
 
     fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
         write(WireValue::Handle(None))
+    }
+}
+
+impl WirePayload for Vec<u64> {
+    type Label = &'static str;
+
+    fn slots() -> PayloadSlots<&'static str> {
+        PayloadSlots::Value(Self::WIRE, identity)
+    }
+
+    fn encode<E>(self, write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::NatList(self))
+    }
+
+    fn pad<E>(write: &mut impl FnMut(WireValue) -> Result<(), E>) -> Result<(), E> {
+        write(WireValue::NatList(Vec::new()))
     }
 }
 

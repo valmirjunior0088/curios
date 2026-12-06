@@ -2,7 +2,7 @@
 
 use {
     super::*,
-    curios_abi::{EventCodes, HostOps},
+    curios_abi::HostOps,
     std::{
         sync::{Arc, mpsc},
         thread,
@@ -36,7 +36,7 @@ pub fn watched(host: &MockHost, handle: &Handle, readable: bool, writable: bool)
     let ready = host.handle_ready(vec![watch.clone()]);
     host.handle_close(watch);
 
-    *ready == [EventCodes::READY]
+    ready == [0]
 }
 
 /// Spawn `program` with its standard output piped and the rest inherited.

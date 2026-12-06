@@ -22,12 +22,12 @@ pub use Reader/{let Reader}
 --- What a body does with the scope `scope` runs it in: spawning children into it and joining them, deferring releases to it, and how it ended as each release is told.
 pub mod Scope
 
-use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec}
+use /std/{Bytes, Nat, Int, Bool, List, Option, Box, Program, Try, Vec, prove}
 use /std/ops/{Monad}
 use /std/Io/Scope/{Ended}
 use /std/internal/{Handle, Waiting, suspend_on, wait_tripped}
 use /std/time/{Duration, Instant}
-use /std/Bool/{Holds}
+use /std/Bool/{False, Holds}
 
 satisfy Monad(Io) {
     pure = pure,
@@ -237,23 +237,33 @@ let any_tripped(latches: List(Latch)) -> Io(Bool) =>
         match tripped | true => pure(true) | false => any_tripped(more) end
     end;
 
--- Whether any of the first `n` of `flags` holds, and the flags after them.
-let split(flags: List(Bool), n: Nat) -> {Bool, List(Bool)} =>
+-- Whether any of the first `n` of `flags` holds, and the flags after them, which with those `n` are all of `flags`: there are `n` at least, so none is made up for a handle past the last.
+let split(
+    flags: List(Bool),
+    n: Nat,
+    @covers: Holds(n <= List/length(flags)),
+) -> {any: Bool, rest: List(Bool), left: Holds(List/length(rest) + n == List/length(flags))} =>
     match n
-    | 0 => (false, flags)
+    | 0 => (any = false, rest = flags, left = prove())
     | m + 1 =>
         match flags
-        | [] => (false, [])
+        | [] => match prove(@False) end
         | [f, ..more] =>
-            let (any, rest) = split(more, m);
-            (f || any, rest)
+            let s = split(more, m);
+            (any = f || s.any, rest = s.rest, left = prove())
         end
     end;
 
--- The handles the waiting branches of `branches` wait on, in their order.
+-- The handles the waiting branches of `branches` wait on, in their order: written out branch by branch, so their count is the sum of each branch's.
 let handles(branches: List(Branch)) -> List(Handle) =>
-    List/concat_map(branches, (b: Branch) =>
-        match b | waiting(on, _, _, _) => on | fresh(_) => [] end);
+    match branches
+    | [] => []
+    | [b, ..more] =>
+        match b
+        | waiting(on, _, _, _) => [..on, ..handles(more)]
+        | fresh(_) => handles(more)
+        end
+    end;
 
 -- The latches the waiting branches of `branches` wait on, in their order.
 let latches(branches: List(Branch)) -> List(Latch) =>
@@ -276,11 +286,12 @@ let cancel_all(branches: List(Branch)) -> Io({}) =>
 let kept(stepped: Option(Branch), after: List(Branch)) -> List(Branch) =>
     match stepped | some(b) => [b, ..after] | none() => after end;
 
--- One pass over `branches`, `flags` saying which of their handles are ready, in their order: a fresh branch is started, a waiting one whose handle is ready or whose latch is tripped advanced, and any other kept as it waits. A pass advances nothing more once `settled` holds. Answers the branches after the pass, and whether any moved.
+-- One pass over `branches`, `flags` saying which of their handles are ready, in their order and a flag for each at least: a fresh branch is started, a waiting one whose handle is ready or whose latch is tripped advanced, and any other kept as it waits. A pass advances nothing more once `settled` holds. Answers the branches after the pass, and whether any moved.
 let pass(
     branches: List(Branch),
     flags: List(Bool),
     settled: Io(Bool),
+    @covers: Holds(List/length(handles(branches)) <= List/length(flags)),
 ) -> Io({List(Branch), Bool}) =>
     match branches
     | [] => pure(([], false))
@@ -295,15 +306,15 @@ let pass(
                 let (after, _) = pass(more, flags, settled)!;
                 pure((kept(stepped, after), true))
             | waiting(on, tripped, _, rest) =>
-                let (ready, later) = split(flags, List/length(on));
+                let ready = split(flags, List/length(on));
                 let woken = any_tripped(tripped)!;
-                match ready || woken
+                match ready.any || woken
                 | true =>
                     let stepped = step(rest)!;
-                    let (after, _) = pass(more, later, settled)!;
+                    let (after, _) = pass(more, ready.rest, settled)!;
                     pure((kept(stepped, after), true))
                 | false =>
-                    let (after, moved) = pass(more, later, settled)!;
+                    let (after, moved) = pass(more, ready.rest, settled)!;
                     pure(([b, ..after], moved))
                 end
             end
@@ -321,9 +332,8 @@ let drive(held: List(Branch), intake: Io(List(Branch)), settled: Io(Bool)) -> Io
         match branches
         | [] => pure(())
         | _ =>
-            let on = handles(branches);
-            let flags = match on | [] => pure([]) | _ => Handle/ready_now(on) end!;
-            let (next, moved) = pass(branches, flags, settled)!;
+            let flags = Handle/ready_now(handles(branches))!;
+            let (next, moved) = pass(branches, flags.list, settled)!;
             let ended = settled!;
             match ended
             | true => cancel_all(next)

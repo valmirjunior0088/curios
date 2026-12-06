@@ -81,6 +81,19 @@ fn an_absence_crosses_as_not_found() {
     );
 }
 
+/// A list of naturals is one value, as long as the list is: an empty one crosses as the list it is.
+#[test]
+fn a_list_of_naturals_crosses_as_one_value() {
+    assert_eq!(
+        crossed(vec![0u64, 4]),
+        (vec![WireValue::NatList(vec![0, 4])], Encoded::Reply)
+    );
+    assert_eq!(
+        crossed(Vec::<u64>::new()),
+        (vec![WireValue::NatList(vec![])], Encoded::Reply)
+    );
+}
+
 /// The pair `(code, signal)` has one field that applies, and the other crosses as zero: the code as the byte it is, and a failure's padding a byte too.
 #[test]
 fn a_child_exit_fills_the_field_that_applies() {

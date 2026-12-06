@@ -1,5 +1,5 @@
 -- Waiting in `Io`: what a wait holds of the branch beside it, what a scope tells its releases, and what a fulfilment, a push, a selection, a notification and a cancellation wake.
-use /std/{Bool, Box, Io, Nat, Option, Test, Channel}
+use /std/{Bool, Box, Int, Io, List, Nat, Option, Test, Channel}
 use /std/Io/{Future, Latch}
 use /std/time/{Duration}
 
@@ -28,6 +28,20 @@ test a_yield_at_the_top_of_a_program_goes_on =>
 test a_sleep_holds_only_its_own_branch =>
     let n = Io/select([Io/bind(Io/sleep(Duration/of_secs(3600)), (()) => Io/pure(1)), Io/pure(2)])!;
     Test/assert("the branch that does not sleep wins", n == 2);
+
+-- Three sleeps side by side, the longest first and the shortest between the others, and among them a branch that waits on no handle: each wakes as its own deadline comes, read by its handle's place among those the driver waits on, so they wake in their deadlines' order.
+test a_branch_wakes_by_the_place_of_its_own_handle =>
+    let woken = Box/new(@List(Nat), [])!;
+    let last = Future/new(@{})!;
+    let slept(tag: Nat, millis: Int) -> Io({}) =>
+        let () = Io/sleep(Duration/of_millis(millis))!;
+        Box/update(woken, (tags) => [..tags, tag]);
+    let longest() -> Io({}) =>
+        let () = slept(3, 30)!;
+        Future/fill(last, ());
+    let _ = Io/all([longest(), Future/wait(last), slept(1, 10), slept(2, 20)])!;
+    let order = Box/get(woken)!;
+    Test/equal(order, [1, 2, 3]);
 
 test a_wait_on_a_future_goes_on_once_the_branch_beside_it_fills_it =>
     let f = Future/new(@{})!;

@@ -1,4 +1,4 @@
-//! The numeric wire codes for `/sys/Handle`'s status, readiness-event, open-mode, file-kind, stdio-wiring, serial-parity, serial-flow, serial-op, and stdio-handle tags, each a type of constants named by the tag it holds, and the errnos of [`ErrnoCodes`] named rather than passed through from an operating system. Each set is mirrored by a guest-side `/sys` module named by its tag; the host vocabulary's `Failure` and closed-code types cite these constants for the codes they cross as, and both ends cite [`StdioCodes`] for the well-known handle tokens.
+//! The numeric wire codes for `/sys/Handle`'s status, open-mode, file-kind, stdio-wiring, serial-parity, serial-flow, serial-op, and stdio-handle tags, each a type of constants named by the tag it holds, and the errnos of [`ErrnoCodes`] named rather than passed through from an operating system. Each set is mirrored by a guest-side `/sys` module named by its tag; the host vocabulary's `Failure` and closed-code types cite these constants for the codes they cross as, and both ends cite [`StdioCodes`] for the well-known handle tokens.
 //!
 //! **The codes are one table, and every mirror of them is read off it.** A row is a code's constant, its value, the name the guest reads it by where the guest reads it at all, and, for a status that names a failure, the [`Failure`] it is the code of. The constants below, [`Failure::code`], the `/sys` modules the compiler mints ([`code_sets`]) and the browser's tables are each a projection of those rows, so a code cannot be given one value on one side of the wire and another on the other, a new status cannot go unnamed in the guest, and a failure cannot be left without a code.
 
@@ -12,18 +12,10 @@ pub struct Code {
     pub value: u64,
 }
 
-/// What the guest reads a set's codes as: a `Nat`, or the `Byte` a set of flags rides.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CodeCarrier {
-    Nat,
-    Byte,
-}
-
-/// One set of codes as the guest reads it: the `/sys` module that mirrors it, named as its module is here, and the codes that module holds. A constant the guest has no name for — a bound, a token minted elsewhere — is not among them.
+/// One set of codes as the guest reads it, each a `Nat`: the `/sys` module that mirrors it, named as its module is here, and the codes that module holds. A constant the guest has no name for — a bound, a token minted elsewhere — is not among them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CodeSet {
     pub name: &'static str,
-    pub carrier: CodeCarrier,
     pub codes: Vec<Code>,
 }
 
@@ -31,7 +23,7 @@ pub struct CodeSet {
 macro_rules! code_sets {
     ($(
         $(#[doc = $set_doc:literal])*
-        $set:ident as $codes:ident: $ty:ty as $carrier:ident {
+        $set:ident as $codes:ident: $ty:ty {
             $(
                 $(#[doc = $doc:literal])*
                 $name:ident = $value:expr $(=> $guest:ident)? $(, $failure:ident)?;
@@ -52,7 +44,6 @@ macro_rules! code_sets {
             vec![$(
                 CodeSet {
                     name: stringify!($set),
-                    carrier: CodeCarrier::$carrier,
                     codes: vec![$($(
                         Code {
                             constant: stringify!($name),
@@ -81,7 +72,7 @@ macro_rules! code_sets {
 
 code_sets! {
     /// Status codes of failable IO ops, mirrored by the guest's `/sys/status` and decoded into `/std/Io/Error`. `Other` has no fixed code here: it lowers its carried errno offset by `OTHER_BASE`, keeping the errno lane disjoint from the named codes.
-    status as StatusCodes: u64 as Nat {
+    status as StatusCodes: u64 {
         /// The op succeeded — the reply's payload fields are meaningful only under this code.
         OK = 0 => ok;
         /// A `handle_read` reached the end of the stream and returned no bytes. Terminal but not a fault — the guest's stream consumers stop on it rather than erroring.
@@ -114,14 +105,8 @@ code_sets! {
         ERRNO_MAX = i32::MAX as u64;
     }
 
-    /// What `handle_ready` reports of one handle, a byte mirrored by `/sys/event`.
-    event as EventCodes: u8 as Byte {
-        /// The handle is ready now: a watch whose handle is ready for what it asks, a deadline the monotonic clock has reached, or any other handle.
-        READY = 0b001 => ready;
-    }
-
     /// `file_open` modes, mirrored by `/sys/open_mode` and the guest's `/std/File/Mode`.
-    open_mode as OpenModeCodes: u64 as Nat {
+    open_mode as OpenModeCodes: u64 {
         /// Open an existing file read-only.
         READ = 0 => read;
         /// Open for writing: created if absent, truncated if present.
@@ -137,7 +122,7 @@ code_sets! {
     }
 
     /// What `file_stat` found at a path, mirrored by `/sys/file_kind` and the guest's `/std/fs/Kind`. `file_stat` follows symbolic links, so `SYMLINK` is reported only where the link's target is missing.
-    file_kind as FileKindCodes: u64 as Nat {
+    file_kind as FileKindCodes: u64 {
         /// A regular file.
         FILE = 0 => file;
         /// A directory.
@@ -149,7 +134,7 @@ code_sets! {
     }
 
     /// How `proc_spawn` wires each of a child's standard streams, mirrored by `/sys/stdio_mode` and the guest's `/std/Proc/Stdio`: the shape Lean's `Stdio`, Haskell's `StdStream`, Rust's `Stdio` and Zig's `StdIo` share.
-    stdio_mode as StdioModeCodes: u64 as Nat {
+    stdio_mode as StdioModeCodes: u64 {
         /// The child shares the parent's stream.
         INHERIT = 0 => inherit;
         /// The stream is a pipe the parent holds the other end of, as a handle.
@@ -159,7 +144,7 @@ code_sets! {
     }
 
     /// The parity `serial_open` frames a character with, mirrored by `/sys/serial_parity` and the guest's `/std/Serial/Parity`. Mark and space parity are deliberately absent: the one modern design that pruned by usage, Web Serial, ships exactly these three.
-    serial_parity as SerialParityCodes: u64 as Nat {
+    serial_parity as SerialParityCodes: u64 {
         /// No parity bit.
         NONE = 0 => none;
         /// A parity bit making the count of one bits even.
@@ -169,7 +154,7 @@ code_sets! {
     }
 
     /// How `serial_open` paces the wire, mirrored by `/sys/serial_flow` and the guest's `/std/Serial/Flow`. Software (XON/XOFF) flow control is deliberately absent, as it is from Web Serial.
-    serial_flow as SerialFlowCodes: u64 as Nat {
+    serial_flow as SerialFlowCodes: u64 {
         /// No flow control.
         NONE = 0 => none;
         /// Hardware flow control over RTS and CTS.
@@ -177,7 +162,7 @@ code_sets! {
     }
 
     /// What `serial_control` does to a port, mirrored by `/sys/serial_op`. The two output lines a program drives to reset a board or enter its bootloader, and the one buffer it drops afterwards.
-    serial_op as SerialOpCodes: u64 as Nat {
+    serial_op as SerialOpCodes: u64 {
         /// Set the Data Terminal Ready line to the given level.
         DTR = 0 => dtr;
         /// Set the Request To Send line to the given level.
@@ -187,7 +172,7 @@ code_sets! {
     }
 
     /// The constants the standard streams are in `/sys/Handle`, which a program holds and hands its host as the small numbers they are. A program may close one, and it then names nothing, as any closed handle does.
-    stdio as StdioCodes: u32 as Nat {
+    stdio as StdioCodes: u32 {
         /// Standard input — the token whose wire encoding is the single zero byte `[0]`.
         STDIN = 0;
         /// Standard output.
@@ -197,7 +182,7 @@ code_sets! {
     }
 
     /// The errnos named here rather than passed through from an operating system, each the value both release targets give it: what a host with no operating system of its own — the mock host, the browser — answers in one's place, and what the standard library raises for an argument it refuses before the call. `/sys/errno` mirrors the one the standard library raises, so that failure is one status whichever side names it.
-    errno as ErrnoCodes: u32 as Nat {
+    errno as ErrnoCodes: u32 {
         /// A stream used in a direction it is not open for: reading `stdout` or `stderr`, writing `stdin`, or using a file against its open mode.
         EBADF = 9;
         /// An argument no host could act on: a serial frame outside the row's ranges, or an environment entry with no name.

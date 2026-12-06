@@ -105,12 +105,16 @@ fn results_cross_in_the_order_they_are_written() {
     );
 }
 
-/// The guest-facing shape is the one the reply's type states: `handle_close` answers the unit value, `rand_bytes` its bytes bare, `handle_read` a record of its two labelled results.
+/// The guest-facing shape is the one the reply's type states: `handle_close` answers the unit value, `rand_bytes` its bytes bare, `handle_ready` its positions bare, `handle_read` a record of its two labelled results.
 #[test]
 fn the_guest_shape_is_the_one_the_reply_states() {
     let shape = |op: HostOp| answers(op).shape();
 
     assert_eq!(shape(HostOp::HandleClose), ResultShape::Unit);
+    assert_eq!(
+        shape(HostOp::HandleReady),
+        ResultShape::Single(WireType::List(WireLeaf::Nat))
+    );
     assert_eq!(
         shape(HostOp::RandBytes),
         ResultShape::Single(WireType::Bytes)

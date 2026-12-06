@@ -232,6 +232,7 @@ fn written(
 
             Ok(())
         }
+        WireValue::NatList(list) => list.lower(caller, slot),
         WireValue::BytesList(list) => list.lower(caller, slot),
     }
 }

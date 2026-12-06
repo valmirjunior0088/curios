@@ -1,9 +1,9 @@
 use {
     crate::{Direction, lookup_address, names_a_variable, serial_frame, serial_speed},
     curios_abi::{
-        Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, ErrnoCodes, EventCodes, Failure,
-        FileKind, FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp,
-        SerialParity, Settled, StdioMode, Termination, TtySize,
+        Answer, ChildExit, ChildHandles, ClockReading, ClosedCode, ErrnoCodes, Failure, FileKind,
+        FileStat, Handle, HostOps, Later, Mode, Refusal, SerialFlow, SerialOp, SerialParity,
+        Settled, StdioMode, Termination, TtySize,
     },
     std::{
         collections::{BTreeSet, HashMap, VecDeque},
@@ -1115,12 +1115,10 @@ impl HostOps for MockHost {
         })
     }
 
-    fn handle_ready(&self, on: Vec<Handle>) -> Box<[u8]> {
-        on.iter()
-            .map(|handle| match self.ready(handle) {
-                true => EventCodes::READY,
-                false => 0,
-            })
+    fn handle_ready(&self, on: Vec<Handle>) -> Vec<u64> {
+        (0..)
+            .zip(&on)
+            .filter_map(|(place, handle)| self.ready(handle).then_some(place))
             .collect()
     }
 
