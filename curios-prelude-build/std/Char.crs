@@ -238,20 +238,23 @@ pub let is_cased(c: Char) -> Bool =>
 pub let is_case_ignorable(c: Char) -> Bool =>
     unicode/held(/sys/unicode/case_ignorable, c);
 
--- Both codes are scalar values by reduction, since a remainder sits below its divisor.
---- The lowercase hexadecimal digit for `nibble` modulo sixteen.
-pub let hex_digit(nibble: Nat) -> Char =>
-    match nibble % 0x10 < 10
-    | true => Char { code = nibble % 0x10 + '0' }
-    | false => Char { code = nibble % 0x10 - 10 + 'a' }
+-- Both codes are scalar values under the bound, which the nibble's own guard narrows.
+--- The lowercase hexadecimal digit of `nibble`, a number below sixteen.
+pub let hex_digit(nibble: Nat, @ok: Holds(nibble < 0x10)) -> Char =>
+    match nibble < 10
+    | true => Char { code = nibble + '0', @valid = Valid/below_surrogates(nibble + '0', prove()) }
+    | false =>
+        Char {
+            code = nibble - 10 + 'a',
+            @valid = Valid/below_surrogates(nibble - 10 + 'a', prove()) }
     end;
 
---- The value of a hexadecimal digit in either case, or `none`.
-pub let of_hex_digit(c: Char) -> Option(Nat) =>
+--- The value of a hexadecimal digit in either case, beside the proof that it is below sixteen, or `none`.
+pub let of_hex_digit(c: Char) -> Option({value: Nat, below: Holds(value < 0x10)}) =>
     match
-    | is_ascii_digit(c) => Option/some(c.code - '0')
-    | Nat/in_range(c.code, 'a', 'f') => Option/some(c.code - 'a' + 10)
-    | Nat/in_range(c.code, 'A', 'F') => Option/some(c.code - 'A' + 10)
+    | is_ascii_digit(c) => Option/some((value = c.code - '0', below = prove()))
+    | Nat/in_range(c.code, 'a', 'f') => Option/some((value = c.code - 'a' + 10, below = prove()))
+    | Nat/in_range(c.code, 'A', 'F') => Option/some((value = c.code - 'A' + 10, below = prove()))
     | _ => Option/none()
     end;
 
@@ -265,7 +268,7 @@ pub let of_ascii(byte: Byte) -> Option(Char) =>
 --- The byte a character below 128 encodes, or `none`.
 pub let to_ascii(c: Char) -> Option(Byte) =>
     match c.code < 0x80
-    | true => Option/some(Nat/to_byte(c.code % 0x80))
+    | true => Option/some(Nat/to_byte(c.code))
     | false => Option/none()
     end;
 

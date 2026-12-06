@@ -210,7 +210,7 @@ pub let hex_value(s: Str) -> Option(Nat) =>
             (c, acc) =>
                 let a = acc!;
                 let digit = Char/of_hex_digit(c)!;
-                Option/some(a * 16 + digit))
+                Option/some(a * 16 + digit.value))
     end;
 
 --- `of_hex_str` in the direction `r`.

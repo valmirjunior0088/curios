@@ -78,7 +78,7 @@ let is_unescaped(c: Char) -> Bool =>
 let hex_digit() -> Parse(Str, Nat) =>
     let c = Parse/str/char()!;
     match Char/of_hex_digit(c)
-    | some(v) => Parse/pure(v)
+    | some(digit) => Parse/pure(digit.value)
     | none() => Parse/fail("invalid hex digit")
     end;
 

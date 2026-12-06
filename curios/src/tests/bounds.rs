@@ -508,7 +508,7 @@ const ROWS: &[Row] = &[
         "b: Nat, d: Nat, p: Holds(d <= b), q: Holds(b != d)",
         "Holds(b - (d + 1) + 1 <= b - d)",
     ),
-    // A truncated subtraction of a remainder, under a guard on it: `Char/hex_digit`'s shape.
+    // A truncated subtraction of a remainder, under a guard on it: a hexadecimal digit's letter, read off a byte.
     body(
         "n: Nat",
         "Nat",

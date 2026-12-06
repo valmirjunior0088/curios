@@ -38,7 +38,7 @@ let hex_of_str(s: Str) -> Option(Nat) =>
             s,
             Option/some(0),
             (c, acc) =>
-                Option/bind(acc, (n) => Option/map(Char/of_hex_digit(c), (d) => n * 16 + d)))
+                Option/bind(acc, (n) => Option/map(Char/of_hex_digit(c), (d) => n * 16 + d.value)))
     end;
 
 let numeric_reference(digits: Str) -> Option(Str) =>

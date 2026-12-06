@@ -6,6 +6,9 @@ let dec_digit(c: Char) -> Option(Nat) =>
     | false => Option/none()
     end;
 
+let hex_digit(c: Char) -> Option(Nat) =>
+    Option/map(Char/of_hex_digit(c), (digit) => digit.value);
+
 let oct_digit(c: Char) -> Option(Nat) =>
     match Nat/in_range(c.code, '0', '7')
     | true => Option/some(c.code - '0')
@@ -81,7 +84,7 @@ let prefixed() -> Parse(Str, Nat) =>
     let _ = Parse/str/expect('0')!;
     let marker = Parse/str/char()!;
     match marker
-    | 'x' => magnitude(16, Char/of_hex_digit)
+    | 'x' => magnitude(16, hex_digit)
     | 'o' => magnitude(8, oct_digit)
     | 'b' => magnitude(2, bin_digit)
     | _ => Parse/fail("expected digit")

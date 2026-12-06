@@ -1,9 +1,17 @@
 use /std/{Nat, Int, Flt, Bool, Char, Str, List, Map, Option, Toml, Fmt}
 use /std/time/{rfc3339, iso8601}
 use /std/Toml/scan/{is_bare_char}
+use /std/Bool/{Holds}
 
 let bare_ok(s: Str) -> Bool =>
     Bool/not(Str/is_empty(s)) && Str/fold(s, true, (c, ok) => ok && is_bare_char(c));
+
+-- The code `n`, below 128, as the escape `\u00XX`: its two digits are its quotient and remainder by sixteen.
+let short_escape(n: Nat, @_: Holds(n < 0x80)) -> Str =>
+    Str/flatten([
+        "\\u00",
+        Str/of_char(Char/hex_digit(n / 0x10)),
+        Str/of_char(Char/hex_digit(n % 0x10))]);
 
 --- What a character is written as inside a basic string, when it is not written as itself: the quote, the backslash, the control characters and DEL, which TOML escapes.
 let escaped(c: Char) -> Option(Str) =>
@@ -17,14 +25,10 @@ let escaped(c: Char) -> Option(Str) =>
     | '\u{C}' => Option/some("\\f")
     | '\r' => Option/some("\\r")
     | _ =>
-        match n < ' ' || n == '\u{7F}'
-        | true =>
-            Option/some(
-                Str/flatten([
-                    "\\u00",
-                    Str/of_char(Char/hex_digit(n / 0x10)),
-                    Str/of_char(Char/hex_digit(n % 0x10))]))
-        | false => Option/none()
+        match
+        | n < ' ' => Option/some(short_escape(n))
+        | n == '\u{7F}' => Option/some(short_escape(n))
+        | _ => Option/none()
         end
     end;
 

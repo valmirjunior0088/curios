@@ -6,9 +6,9 @@ let hex_digit() -> Parse(Str, Nat) =>
     | none() => Parse/fail("unterminated escape")
     | some(c) =>
         match Char/of_hex_digit(c)
-        | some(v) =>
+        | some(digit) =>
             let _ = Parse/str/char()!;
-            Parse/pure(v)
+            Parse/pure(digit.value)
         | none() => Parse/fail("invalid hex digit in escape")
         end
     end;

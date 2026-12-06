@@ -55,11 +55,40 @@ test the_case_predicates_are_the_database_s =>
         Test/assert("U+0558 is a letter", Char/is_alpha('\u{558}')),
         Test/assert("1 is no letter", Bool/not(Char/is_alpha('1')))]);
 
--- A nibble's digit at both ends of each run, and a value past fifteen read modulo sixteen.
-test hex_digit_spells_a_nibble_modulo_sixteen =>
+-- A nibble's digit at both ends of each run.
+test hex_digit_spells_a_nibble =>
     Test/equal(
-        Str/flatten(List/map([0, 9, 10, 15, 16, 0xFF], (n) => Str/of_char(Char/hex_digit(n)))),
-        "09af0f");
+        Str/flatten(
+            List/map(
+                [Char/hex_digit(0), Char/hex_digit(9), Char/hex_digit(10), Char/hex_digit(15)],
+                Str/of_char)),
+        "09af");
+
+-- A digit in either case reads as its value, and a character past each run as none.
+test of_hex_digit_reads_a_digit_in_either_case =>
+    Test/equal(
+        List/map(
+            ['0', '9', 'a', 'f', 'A', 'F', 'g', 'G', '/', ':'],
+            (c) => Option/map(Char/of_hex_digit(c), (digit) => digit.value)),
+        [
+            Option/some(0),
+            Option/some(9),
+            Option/some(10),
+            Option/some(15),
+            Option/some(10),
+            Option/some(15),
+            Option/none(),
+            Option/none(),
+            Option/none(),
+            Option/none()]);
+
+-- A character below 128 is its byte, and one past it has none.
+test to_ascii_answers_the_byte_of_a_character_below_128 =>
+    Test/all([
+        Test/equal(Char/to_ascii('a'), Option/some(0x61)),
+        Test/equal(Char/to_ascii('\u{7F}'), Option/some(0x7F)),
+        Test/equal(Char/to_ascii('\u{80}'), Option/none()),
+        Test/equal(Char/to_ascii('é'), Option/none())]);
 
 -- A combining mark's class orders it among the marks beside it, and a starter's is `0`.
 test combining_class_is_the_database_s =>

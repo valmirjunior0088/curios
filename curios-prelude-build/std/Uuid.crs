@@ -118,8 +118,7 @@ let of_digits(digits: List(Char)) -> Option(Bytes) =>
         let h = Char/of_hex_digit(high)!;
         let l = Char/of_hex_digit(low)!;
         let after = of_digits(rest)!;
-        -- Two digits below sixteen make a byte, which the remainder only states.
-        Option/some(0x[Nat/to_byte((h * 16 + l) % 256), ..after])
+        Option/some(0x[Nat/to_byte(h.value * 16 + l.value), ..after])
     | _ => Option/none()
     end;
 

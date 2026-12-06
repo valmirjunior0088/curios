@@ -277,7 +277,7 @@ pub let segments(u: Url) -> List(Str) =>
     List/filter(Str/split(u.path, "/"), (s) => Bool/not(Str/is_empty(s)));
 
 --- The hexadecimal digit of the nibble `n`, uppercase as a percent-encoding is written.
-let hex_digit(n: Nat) -> Str =>
+let hex_digit(n: Nat, @ok: Holds(n < 16)) -> Str =>
     Str/of_char(Char/to_ascii_upper(Char/hex_digit(n)));
 
 let unreserved(n: Nat) -> Bool =>
@@ -305,13 +305,9 @@ let percent(c: Char) -> Option(Str) =>
 pub let encode(component: Str) -> Str =>
     Str/escape(component, percent);
 
--- The digit travels with the evidence that it is below sixteen, because the caller combines two of them into a byte and reduction cannot see a bound a guard established: `Char/of_hex_digit` refuses what is no hex digit, and the comparison below proves the bound its answer meets. Masking the digit instead would state a width this encoding does not have — a hex digit is four bits because of what it is, not because of where it is stored.
-let hex_value(byte: Byte) -> Option({v: Nat, ok: Holds(v < 16)}) =>
-    let digit = Option/bind(Char/of_ascii(byte), Char/of_hex_digit)!;
-    match Bool/holds(digit < 16)
-    | some(ok) => Option/some((v = digit, ok = ok))
-    | none() => Option/none()
-    end;
+-- The digit `byte` spells, with the evidence that it is below sixteen as `Char/of_hex_digit` answers it: the caller combines two of them into a byte.
+let hex_value(byte: Byte) -> Option({value: Nat, below: Holds(value < 16)}) =>
+    Option/bind(Char/of_ascii(byte), Char/of_hex_digit);
 
 let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     match rest
@@ -319,7 +315,8 @@ let decode_at(rest: Bytes, acc: Bytes) -> Option(Bytes) =>
     | 0x['+', ..after] => decode_at(after, 0x[..acc, ' '])
     | 0x['%', high, low, ..onward] =>
         match (hex_value(high), hex_value(low))
-        | (some(hi), some(lo)) => decode_at(onward, 0x[..acc, Nat/to_byte(hi.v * 16 + lo.v)])
+        | (some(hi), some(lo)) =>
+            decode_at(onward, 0x[..acc, Nat/to_byte(hi.value * 16 + lo.value)])
         | (some(_), none()) | (none(), _) => Option/none()
         end
     | 0x['%', .._] => Option/none()
