@@ -280,6 +280,16 @@ test a_float_lexeme_rounds_once_to_the_nearest_binary64 =>
             "ffffffffffff0f00", "9a9999999999b93f", "c4a5b52e2aee4543", "ffffff1f5fa00242",
             "010000000000f03f", "415929d19c1b0080", "000000a2941a3d42"]);
 
+-- An exponent is read whole, however many digits spell it: a fraction of 2501 places under `e2501` and a whole of 2501 digits under `e-2500` are each exactly one, and an exponent past binary64 at either end answers its infinity or its zero.
+test a_float_exponent_is_read_whole =>
+    Test/equal(
+        [
+            fbits(Str/flatten(["f = 0.", run_of("0", 2500), "1e2501"])),
+            fbits(Str/flatten(["f = 1", run_of("0", 2500), "e-2500"])),
+            fbits(Str/flatten(["f = 1e1", run_of("0", 40)])),
+            fbits(Str/flatten(["f = -1e-1", run_of("0", 40)]))],
+        ["000000000000f03f", "000000000000f03f", "000000000000f07f", "0000000000000080"]);
+
 -- The encoder on a map built by hand rather than decoded, which is the one path no test above reaches: a key is a string, so every table has a spelling, and a key that is no bare key is quoted.
 test encode_spells_a_map_built_by_hand =>
     Test/equal(Toml/encode(Map/insert(Map/empty(), "a key", Toml/int(+1))), "\"a key\" = 1\n");

@@ -188,7 +188,7 @@ let exp_digits() -> Parse(Str, Nat) =>
                 end
             | Nat/in_range(n, '0', '9') =>
                 let _ = Parse/str/char()!;
-                go(Nat/min(acc * 10 + (n - '0'), 2000), true, false)
+                go(acc * 10 + (n - '0'), true, false)
             | _ => exp_stop(acc, seen, pend)
             end
         end;

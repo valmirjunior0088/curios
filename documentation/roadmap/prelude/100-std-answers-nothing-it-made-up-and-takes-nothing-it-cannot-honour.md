@@ -71,7 +71,6 @@ Each decided by the user on 2026-12-06.
 - **The program's name leaves `proc_args`' list**, rather than `Cli/main` alone reading the name under what the row states.
 - **The screen's code stands, and its decision is restated to it.** [A screen is a description at its size, and a layout shares an axis among panes](../../../curios-prelude-build/README.md#a-screen-is-a-description-at-its-size-and-a-layout-shares-an-axis-among-panes) describes a `View(w, h)` indexed by its size and rejects implicit padding; the code, since `1721abaac`, joins views at any size, pads the smaller, and holds a size in `View/Sized` alone, whose one door is `fit`.
 - **Each argument a signature could refuse takes a type of its own**, `tcp/Port`, `Html/Name`, the sealed `Url`, `DataBits` and `StopBits`, rather than a proof beside a plain value restated at every signature and record that holds one.
-- **The TOML exponent cap stays an entry** of [this area's findings](000-findings.md): a wrong answer that waits on nothing here.
 
 ## Stages
 
