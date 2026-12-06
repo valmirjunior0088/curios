@@ -8,8 +8,8 @@ use {
         numeral, stated_proofs, tree, value, value_fields, value_global, value_term,
     },
     crate::{
-        Binder, CoreIntrinsic, CoreText, DecoratorField, Elements, Frame, Label, MatchPattern,
-        MatrixArm, NatLiteral, Radix, Rendered, label_terms, numeral_pattern, sub,
+        Blank, CoreIntrinsic, CoreText, DecoratorField, Elements, Frame, Label, MatchPattern,
+        MatrixArm, NatLiteral, Radix, Rendered, Slot, label_terms, numeral_pattern, sub,
     },
     curios_common::Plicity,
     curios_core::{
@@ -46,16 +46,12 @@ pub fn match_written<D: Rendered>(
             .arms()
             .iter()
             .map(|(key, body)| arm(byte_pattern(*key), body.clone(), frame))
-            .chain(iter::once_with(|| {
-                arm(binder(Vec::new(), "_"), default, frame)
-            }))
+            .chain(iter::once_with(|| arm(wildcard(), default, frame)))
             .collect(),
         Cases::Switch { keys, default } => keys
             .numerals()
             .map(|(key, body)| arm(numeral_pattern(key), body.clone(), frame))
-            .chain(iter::once_with(|| {
-                arm(binder(Vec::new(), "_"), default, frame)
-            }))
+            .chain(iter::once_with(|| arm(wildcard(), default, frame)))
             .collect(),
         Cases::Induct {
             family,
@@ -73,7 +69,7 @@ pub fn match_written<D: Rendered>(
                 .chain(
                     default
                         .into_iter()
-                        .map(|default| arm(binder(Vec::new(), "_"), default, frame)),
+                        .map(|default| arm(wildcard(), default, frame)),
                 )
                 .collect()
         }
@@ -92,7 +88,7 @@ pub fn match_written<D: Rendered>(
                     ),
                     arm(
                         MatchPattern::Successor {
-                            pred_label: decorated(predecessor_core, &predecessor, frame),
+                            predecessor: decorated(predecessor_core, &predecessor, frame),
                             step: NatLiteral(Natural::one(), Radix::Dec(0)),
                         },
                         step,
@@ -156,24 +152,18 @@ pub fn match_written<D: Rendered>(
     frame.decorated(fields, elimination)
 }
 
-/// A binder pattern by its word, under what the decorator states of its label.
-fn binder<D: Rendered>(core: Vec<DecoratorField<D>>, word: &str) -> MatchPattern<D> {
-    MatchPattern::Binder(Binder {
-        core,
-        label: Label::from(word),
-    })
+/// A default arm's `_`, under no decorator: a default binds nothing in Core, so nothing is stated of its label.
+fn wildcard<D: Rendered>() -> MatchPattern<D> {
+    MatchPattern::Wildcard(Blank::default())
 }
 
-/// The binder a render opened at `local`, by its word, under what the decorator states of its label.
+/// The binder a render opened at `local`, by its word or `_` where it has none, under what the decorator states of its label.
 fn decorated<D: Rendered>(
     core: Vec<DecoratorField<D>>,
     local: &Free,
     frame: Frame<'_, D>,
-) -> Binder<D> {
-    Binder {
-        core,
-        label: Label::from(frame.spelling.word(local)),
-    }
+) -> Slot<D> {
+    Slot::of(core, frame.spelling.word(local).map(Label::from))
 }
 
 /// What a whole write states of each binder of a scope of `N` binders beside its word, in order.
@@ -214,10 +204,7 @@ fn constructor_arm<D: Rendered>(
                 .unwrap_or(Plicity::Explicit);
             (
                 mark,
-                binder(
-                    cores.next().unwrap_or_default(),
-                    &frame.spelling.word(label),
-                ),
+                decorated(cores.next().unwrap_or_default(), label, frame).into(),
             )
         })
         .collect();
@@ -280,11 +267,11 @@ pub fn match_read(
         },
         [
             MatchPattern::Numeral(zero),
-            MatchPattern::Successor { pred_label, step },
+            MatchPattern::Successor { predecessor, step },
         ] if matches!(&zero.value, curios_core::Numeral::Natural(zero) if zero.is_zero())
             && step.0 == Natural::one() =>
         {
-            let labels = [LabelRead::binder(pred_label)?];
+            let labels = [LabelRead::slot(predecessor)?];
             Cases::FreeMonoid {
                 carrier: Carrier::Nat {
                     empty_case: core_read(&arms[0].body, reader)?,
@@ -299,12 +286,10 @@ pub fn match_read(
         [
             MatchPattern::List(Elements::Closed(empty)),
             MatchPattern::List(cons),
-        ] if empty.is_empty() && cons.as_cons().is_some() => {
-            let (head_label, tail_label) = cons.as_cons().expect("the arm is a cons, as read");
-            let labels = [
-                LabelRead::binder(head_label)?,
-                LabelRead::binder(tail_label)?,
-            ];
+        ] if let Some((head, tail)) = cons.as_cons()
+            && empty.is_empty() =>
+        {
+            let labels = [LabelRead::slot(&head)?, LabelRead::slot(tail)?];
             let elem = carrier.take().ok_or_else(|| {
                 refused("a list split's element, `#{cases = {carrier = {elem = T}}}`")
             })?;
@@ -319,12 +304,10 @@ pub fn match_read(
         [
             MatchPattern::Bytes(Elements::Closed(empty)),
             MatchPattern::Bytes(cons),
-        ] if empty.is_empty() && cons.as_cons().is_some() => {
-            let (head_label, tail_label) = cons.as_cons().expect("the arm is a cons, as read");
-            let labels = [
-                LabelRead::binder(head_label)?,
-                LabelRead::binder(tail_label)?,
-            ];
+        ] if let Some((head, tail)) = cons.as_cons()
+            && empty.is_empty() =>
+        {
+            let labels = [LabelRead::slot(&head)?, LabelRead::slot(tail)?];
             Cases::FreeMonoid {
                 carrier: Carrier::Bytes {
                     empty_case: core_read(&arms[0].body, reader)?,
@@ -332,8 +315,8 @@ pub fn match_read(
                 },
             }
         }
-        [.., MatchPattern::Binder(default)]
-            if is_bare_wildcard(default)
+        [.., MatchPattern::Wildcard(default)]
+            if default.core.is_empty()
                 && patterns[..patterns.len() - 1].iter().all(|pattern| {
                     matches!(pattern, MatchPattern::Numeral(_) | MatchPattern::Form(_))
                 })
@@ -391,19 +374,22 @@ pub fn match_read(
                         let mut labels = Vec::with_capacity(args.len());
                         let mut marks = Vec::with_capacity(args.len());
                         for (mark, arg) in args {
-                            let MatchPattern::Binder(binder) = arg else {
-                                return Err(refused(
-                                    "a constructor's arm over its payload's binders",
-                                ));
-                            };
-                            labels.push(LabelRead::binder(binder)?);
+                            labels.push(match arg {
+                                MatchPattern::Binder(binder) => LabelRead::binder(binder)?,
+                                MatchPattern::Wildcard(blank) => LabelRead::blank(blank)?,
+                                _ => {
+                                    return Err(refused(
+                                        "a constructor's arm over its payload's binders",
+                                    ));
+                                }
+                            });
                             marks.push(*mark);
                         }
                         let body = many_read(&labels, &arm.body, reader)?;
                         cases.push((Atom::from(tag.as_str()), InductArm::new(body, marks)));
                     }
-                    MatchPattern::Binder(binder)
-                        if is_bare_wildcard(binder) && index + 1 == arms.len() =>
+                    MatchPattern::Wildcard(blank)
+                        if blank.core.is_empty() && index + 1 == arms.len() =>
                     {
                         default = Some(core_read(&arm.body, reader)?);
                     }
@@ -482,11 +468,6 @@ fn keyed_read<K: Ord>(
     }
 
     Ok(Keyed::new(read).expect("a dispatch's keys are read ascending"))
-}
-
-/// Whether `binder` is a default arm's `_` under no decorator: a default binds nothing in Core, so nothing is stated of its label.
-fn is_bare_wildcard(binder: &Binder<CoreText>) -> bool {
-    binder.as_str() == "_" && binder.core.is_empty()
 }
 
 /// `body` read under binders for `labels`, with the locals they were opened at.

@@ -383,7 +383,7 @@ pub fn family_entry_read(
         .indices
         .iter()
         .map(|(core, label, type_)| {
-            let label = LabelRead::of(core, label.as_deref().unwrap_or("_"), type_.span())?;
+            let label = LabelRead::of(core, label.as_deref(), type_.span())?;
             Ok((Plicity::Explicit, label, type_))
         })
         .collect::<Result<Vec<TelescopeEntry<'_>>, ReadError>>()?;
@@ -440,11 +440,7 @@ fn case_read(
         .payload
         .iter()
         .map(|param| {
-            let label = LabelRead::of(
-                &param.core,
-                param.label.as_deref().unwrap_or("_"),
-                param.type_.span(),
-            )?;
+            let label = LabelRead::of(&param.core, param.label.as_deref(), param.type_.span())?;
             Ok((param.plicity, label, &param.type_))
         })
         .collect::<Result<Vec<TelescopeEntry<'_>>, ReadError>>()?;
@@ -494,11 +490,7 @@ pub fn record_entry_read(
                 field.param.type_.span(),
             )),
             None => {
-                let word = field
-                    .param
-                    .label
-                    .as_ref()
-                    .map_or("_", |label| label.as_str());
+                let word = field.param.label.as_deref();
                 let label = LabelRead::of(&field.param.core, word, field.param.type_.span())?;
                 Ok((field.plicity, label, &field.param.type_))
             }
@@ -528,8 +520,7 @@ pub fn concept_entry_read(
                 field.type_.span(),
             )),
             None => {
-                let word = field.label.as_ref().map_or("_", |label| label.as_str());
-                let label = LabelRead::of(&field.core, word, field.type_.span())?;
+                let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
                 Ok((field.plicity, label, &field.type_))
             }
         })

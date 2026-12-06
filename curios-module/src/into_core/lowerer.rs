@@ -9,7 +9,7 @@ use {
     curios_core::Build,
     curios_num::Binary,
     curios_surface::{
-        Apply, BytesSegment, Field, FuncParam, FuncTypeParam, Hiding, Intrinsic, Label, Let,
+        Apply, Blank, BytesSegment, Field, FuncParam, FuncTypeParam, Hiding, Intrinsic, Label, Let,
         LetBinding, LetGroup, LetSignature, ListEntry, Literal, Name, NumLit, Pattern,
         PatternField, ProofLiteral, StructLit, StructLitEntry, Subterm, Term, TupleField,
         TuplePattern, func_sugar_params, func_sugar_type_params,
@@ -24,15 +24,15 @@ use {
 /// A lowered function's binders: `(plicity, core binder, domain)` per slot, paralleling the surface parameter list.
 type LoweredParams = Vec<(Plicity, curios_core::Free, curios_core::Term)>;
 
-/// A source binder brought into lexical scope: what it was written as, and the identity every reference to it lowers to.
+/// A source binder brought into lexical scope: the name it was written as, none where nothing names it, and the identity every reference to it lowers to.
 ///
 /// Minted once, where the binder is introduced, and reused everywhere that binder is in scope — a progressively-extended parameter list re-enters the same identities rather than re-minting them, or an earlier domain and the body would disagree about which binder a name meant.
-pub type Binder = (String, curios_core::Free);
+pub type Binder = (Option<String>, curios_core::Free);
 
-/// The binders in lexical scope, innermost last, beside the places each written name stands at among them: a name resolves to its innermost binder by one lookup, where a search would read every binder above it — a parameter list reads each annotation under all the parameters before it.
+/// The named binders in lexical scope, innermost last, beside the places each written name stands at among them: a name resolves to its innermost binder by one lookup, where a search would read every binder above it — a parameter list reads each annotation under all the parameters before it.
 #[derive(Default)]
 struct LexicalScope {
-    binders: Vec<Binder>,
+    binders: Vec<(String, curios_core::Free)>,
     places: HashMap<String, Vec<usize>>,
 }
 
@@ -41,13 +41,17 @@ impl LexicalScope {
         self.binders.len()
     }
 
+    /// Enter `binders`, each that a name names: one nothing names holds its position, and no reference reaches it.
     fn extend(&mut self, binders: impl IntoIterator<Item = Binder>) {
-        for binder in binders {
+        for (name, free) in binders {
+            let Some(name) = name else {
+                continue;
+            };
             self.places
-                .entry(binder.0.clone())
+                .entry(name.clone())
                 .or_default()
                 .push(self.binders.len());
-            self.binders.push(binder);
+            self.binders.push((name, free));
         }
     }
 
@@ -98,12 +102,9 @@ impl Prefixes<'_, '_> {
             count >= self.entered,
             "a prefix is at least as long as the last"
         );
-        self.scope.borrow_mut().extend(
-            self.binders[self.entered..count]
-                .iter()
-                .filter(|(name, _)| bindable(name))
-                .cloned(),
-        );
+        self.scope
+            .borrow_mut()
+            .extend(self.binders[self.entered..count].iter().cloned());
         self.entered = count;
         body()
     }
@@ -179,7 +180,8 @@ pub struct Lowerer<'a, 'b> {
 
 /// One written binder: its spelling, its identities, its span, and whether an unread site may be recorded of it.
 struct Candidate {
-    name: String,
+    /// What names it, none for a written `_`.
+    name: Option<String>,
     /// One for each time its text is lowered: an arm's body is lowered once for each of the arm's alternatives, and the binder is read where any lowering of it is.
     ids: Vec<curios_core::Free>,
     span: Span,
@@ -248,11 +250,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let binders = func_sugar_params(params)
             .iter()
             .map(|param| {
-                let leaves = pattern_names(&param.pattern).len();
+                let leaves = pattern_labels(&param.pattern).len();
                 let binder = match &param.pattern {
-                    Pattern::Binder(_) => signature.leaves[seen].clone(),
+                    Pattern::Binder(_) | Pattern::Wildcard(_) => signature.leaves[seen].clone(),
                     Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
-                        (String::new(), self.context.fresh_binder(None))
+                        (None, self.context.fresh_binder(None))
                     }
                 };
                 seen += leaves;
@@ -320,13 +322,13 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let unread = |place: &usize| !candidates[*place].ids.iter().any(|id| used.contains(id));
         let binders = (0..candidates.len())
             .filter(|place| candidates[*place].linted && unread(place))
-            .map(|place| match bindable(&candidates[place].name) {
-                true => curios_core::Unread::Binder {
-                    name: candidates[place].name.clone(),
+            .map(|place| match &candidates[place].name {
+                Some(name) => curios_core::Unread::Binder {
+                    name: name.clone(),
                     at: self.context.extent(&candidates[place].span),
                     binder: binder(&place),
                 },
-                false => curios_core::Unread::Wildcard {
+                None => curios_core::Unread::Wildcard {
                     at: self.context.extent(&candidates[place].span),
                     binder: binder(&place),
                 },
@@ -384,7 +386,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                     binder: Pattern::Binder(label),
                     ..
                 },
-            ] if bindable(label.as_str()) => Some(label.to_string()),
+            ] => Some(label.to_string()),
             _ => None,
         };
         lets.push(LetCandidate { name, span, places });
@@ -392,21 +394,21 @@ impl<'a, 'b> Lowerer<'a, 'b> {
 
     /// Mint one binder identity per name no source writes, in order — a `foreign` row's operands and what a diverging call yields. Nothing is brought into scope: the caller decides where each binder is visible, and the identity it holds is the one every such region re-enters.
     ///
-    /// An unwritten (`_` or empty) name still gets an identity — it occupies a binder position — but no reference can reach it. A binder minted here is placed nowhere and never linted; a written one is minted by [`Self::mint_placed`] or [`Self::mint_written`].
-    pub fn mint(&self, names: impl IntoIterator<Item = String>) -> Vec<Binder> {
+    /// A binder nothing names still gets an identity — it occupies a binder position — but no reference can reach it. A binder minted here is placed nowhere and never linted; a written one is minted by [`Self::mint_placed`] or [`Self::mint_written`].
+    pub fn mint(&self, names: impl IntoIterator<Item = Option<String>>) -> Vec<Binder> {
         names
             .into_iter()
             .map(|name| {
-                let id = self.context.fresh_binder(bindable(&name).then_some(&name));
+                let id = self.context.fresh_binder(name.as_deref());
                 (name, id)
             })
             .collect()
     }
 
-    /// [`Self::mint`] for written binders a lint reads, each binding what `binds` says: one that carries a span becomes a candidate, whatever its name begins with, and `_` among them, whose place a proof the elaborator writes credits as it credits a named binder's.
+    /// [`Self::mint`] for written binders a lint reads, each binding what `binds` says: one that carries a span becomes a candidate, whatever its name begins with, and a written `_` among them, whose place a proof the elaborator writes credits as it credits a named binder's.
     fn mint_written(
         &self,
-        labels: impl IntoIterator<Item = (String, Option<Span>)>,
+        labels: impl IntoIterator<Item = (Option<String>, Option<Span>)>,
         binds: curios_core::Binds,
     ) -> Vec<Binder> {
         self.mint_candidates(labels, true, binds)
@@ -442,7 +444,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// [`Self::mint_written`] for a telescope's binders, which no lint reads ([`Candidate::linted`]), each binding what `binds` says: each is kept where it stands, so it is answered where it is bound and read, as a written binder is.
     pub fn mint_placed(
         &self,
-        labels: impl IntoIterator<Item = (String, Option<Span>)>,
+        labels: impl IntoIterator<Item = (Option<String>, Option<Span>)>,
         binds: curios_core::Binds,
     ) -> Vec<Binder> {
         self.mint_candidates(labels, false, binds)
@@ -451,16 +453,15 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// Mint `labels` as written binders binding what `binds` says, each that carries a span a candidate `linted` says whether a lint reads.
     fn mint_candidates(
         &self,
-        labels: impl IntoIterator<Item = (String, Option<Span>)>,
+        labels: impl IntoIterator<Item = (Option<String>, Option<Span>)>,
         linted: bool,
         binds: curios_core::Binds,
     ) -> Vec<Binder> {
         labels
             .into_iter()
             .map(|(name, span)| {
-                let hint = bindable(&name).then_some(name.as_str());
-                let candidate = span.filter(|_| bindable(&name) || name == "_");
-                let Some(span) = candidate else {
+                let hint = name.as_deref();
+                let Some(span) = span else {
                     let id = self.context.fresh_binder(hint);
                     return (name, id);
                 };
@@ -500,7 +501,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 .by_ref()
                 .take(pattern_labels(&param.pattern).len())
                 .collect::<Vec<_>>();
-            if let (Pattern::Binder(_), None, [(_, binder)]) =
+            if let (Pattern::Binder(_) | Pattern::Wildcard(_), None, [(_, binder)]) =
                 (&param.pattern, &param.annotation, own.as_slice())
                 && param.plicity != Plicity::Witness
             {
@@ -522,7 +523,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let mark = {
             let mut scope = self.scope.borrow_mut();
             let mark = scope.len();
-            scope.extend(binders.iter().filter(|(name, _)| bindable(name)).cloned());
+            scope.extend(binders.iter().cloned());
             mark
         };
 
@@ -542,7 +543,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         let (telescope, operands) = self.foreign_telescope(function);
         let produced =
             curios_core::foreign_produced(function, &operands, &self.context.syntax(), |label| {
-                self.mint([label.to_string()]).remove(0).1
+                self.mint([Some(label.to_string())]).remove(0).1
             });
         let type_ = curios_core::Term::func_type_marked(telescope, produced);
 
@@ -560,7 +561,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         &self,
         function: &ForeignFunction,
     ) -> (LoweredParams, Vec<curios_core::Term>) {
-        let hintless = || self.mint([String::new()]).remove(0).1;
+        let hintless = || self.mint([None]).remove(0).1;
         let yielded = function.diverges().then(|| {
             let sort = self.context.built_sort(curios_core::SortForm::Type);
 
@@ -992,12 +993,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         false => self.term(term),
                     })?;
                     frames.extend(lowered.frames);
-                    self.scope.borrow_mut().extend(
-                        lowered
-                            .binders
-                            .into_iter()
-                            .filter(|(name, _)| bindable(name)),
-                    );
+                    self.scope.borrow_mut().extend(lowered.binders);
                 }
                 let Subterm::Let(inner) = tail.as_subterm() else {
                     break;
@@ -1035,8 +1031,11 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 .by_ref()
                 .take(pattern_labels(&member.binder).len())
                 .collect::<Vec<_>>();
-            if let (Pattern::Binder(_), LetSignature::Name { type_: None, .. }, [(_, binder)]) =
-                (&member.binder, &member.signature, own.as_slice())
+            if let (
+                Pattern::Binder(_) | Pattern::Wildcard(_),
+                LetSignature::Name { type_: None, .. },
+                [(_, binder)],
+            ) = (&member.binder, &member.signature, own.as_slice())
             {
                 self.unstated(*binder);
             }
@@ -1089,8 +1088,12 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             None => error,
         };
         for (member, frames) in group.members.iter().zip(&contexts) {
-            let Pattern::Binder(label) = &member.binder else {
-                return Err(located(Error::RecursivePatternBinding, member));
+            let label = match &member.binder {
+                Pattern::Binder(binder) => binder.label.to_string(),
+                Pattern::Wildcard(_) => "_".to_string(),
+                Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
+                    return Err(located(Error::RecursivePatternBinding, member));
+                }
             };
             // A local function read as a lambda states its type only in part, so a mention of itself leaves its type nothing to come from, as a value's does.
             if matches!(
@@ -1099,7 +1102,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             ) {
                 return Err(located(
                     Error::RecursiveBindingNeedsType {
-                        label: label.to_string(),
+                        label: label.clone(),
                     },
                     member,
                 ));
@@ -1108,12 +1111,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 .iter()
                 .any(|frame| matches!(frame, RegionFrame::Bang { .. }))
             {
-                return Err(located(
-                    Error::RecursiveBangBinding {
-                        label: label.to_string(),
-                    },
-                    member,
-                ));
+                return Err(located(Error::RecursiveBangBinding { label }, member));
             }
         }
         let members = binders
@@ -1292,7 +1290,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         body: curios_core::Term,
     ) -> Result<(LoweredParams, curios_core::Term), Error> {
         let mut lowered = Vec::with_capacity(params.len());
-        // The binders already minted for the leaves, consumed in the same pre-order `pattern_names` produced them, plus the field-`let` chains that put the compound patterns in scope — both advance with the walk.
+        // The binders already minted for the leaves, consumed in the same pre-order `pattern_labels` produced them, plus the field-`let` chains that put the compound patterns in scope — both advance with the walk.
         let mut seen = 0;
         let mut chains: Vec<(Compound, curios_core::Free, &[Binder])> = Vec::new();
         let mut shapes: Vec<(Compound, curios_core::Free)> = Vec::new();
@@ -1307,7 +1305,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             let domain = match annotation {
                 Some(annotation) => {
                     let annotation = prefixes.under(seen, || self.input_type(annotation))?;
-                    if let Pattern::Binder(_) = pattern {
+                    if let Pattern::Binder(_) | Pattern::Wildcard(_) = pattern {
                         self.stated(binders[seen].1, &annotation);
                     }
                     self.wrap_pattern_chains(&chains, annotation)?
@@ -1315,7 +1313,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                 None => self.context.hole(),
             };
             // The mark applies to the outer function slot the parameter occupies, whatever the pattern shape: a compound pattern's fresh core binder still claims a slot of the written plicity.
-            let leaves = &binders[seen..seen + pattern_names(pattern).len()];
+            let leaves = &binders[seen..seen + pattern_labels(pattern).len()];
             match Compound::of(pattern) {
                 None => lowered.push((*plicity, leaves[0].1, domain)),
                 Some(compound) => {
@@ -1368,9 +1366,9 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             })
     }
 
-    /// The place a `_` written at `name` takes among the declaration's written binders, as a candidate no binder stands for: what a match pattern's `_` holds ([`curios_core::WrittenPlace`]). `None` for one written nowhere.
-    pub fn wildcard_place(&self, name: &Label) -> Option<u32> {
-        let span = name.span()?.clone();
+    /// The place a `_` written as `blank` takes among the declaration's written binders, as a candidate no binder stands for: what a match pattern's `_` holds ([`curios_core::WrittenPlace`]). `None` for one written nowhere.
+    pub fn wildcard_place(&self, blank: &Blank) -> Option<u32> {
+        let span = blank.span.clone()?;
         let mut candidates = self.candidates.borrow_mut();
         let place = match candidates
             .iter()
@@ -1379,7 +1377,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Some(place) => place,
             None => {
                 candidates.push(Candidate {
-                    name: name.to_string(),
+                    name: None,
                     ids: Vec::new(),
                     span,
                     linted: true,
@@ -1393,10 +1391,10 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         Some(u32::try_from(place).expect("a declaration's binders fit a u32"))
     }
 
-    /// One pattern-leaf binder: its written spelling and the identity it lowers to. `_` gets an identity nothing can name, so repeated wildcards never collide.
+    /// One pattern-leaf binder: its written spelling and the identity it lowers to.
     pub fn pattern_binder(&self, name: &Label) -> Binder {
         self.mint_written(
-            [(name.to_string(), name.span().cloned())],
+            [(Some(name.to_string()), name.span().cloned())],
             curios_core::Binds::Local,
         )
         .remove(0)
@@ -1544,7 +1542,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         })
     }
 
-    /// What holds `binder` to the shape the compound `pattern` writes. A struct pattern is held to the structure its head names by an arm that takes it apart, binding each of its leaves as an arm's — the next of `leaves`, in the pre-order [`pattern_names`] lists them — so its fields meet the structure's by their marks where the structure is known, as a literal's entries do. A tuple pattern is held to a tuple of as many fields, each field a `_` the projections after it read, and takes none of `leaves`.
+    /// What holds `binder` to the shape the compound `pattern` writes. A struct pattern is held to the structure its head names by an arm that takes it apart, binding each of its leaves as an arm's — the next of `leaves`, in the pre-order [`pattern_labels`] lists them — so its fields meet the structure's by their marks where the structure is known, as a literal's entries do. A tuple pattern is held to a tuple of as many fields, each field a `_` the projections after it read, and takes none of `leaves`.
     fn held_frame<'i>(
         &self,
         compound: Compound<'_>,
@@ -1592,7 +1590,8 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     ) -> Result<curios_core::Pattern, Error> {
         recurse(|| {
             Ok(match pattern {
-                Pattern::Binder(_) => {
+                // A `_` holds the leaf it stands at, which nothing reads.
+                Pattern::Binder(_) | Pattern::Wildcard(_) => {
                     let (_, leaf) = leaves.next().expect("one mint per written leaf");
                     bound.push(*leaf);
                     curios_core::Pattern::Binder
@@ -1973,24 +1972,19 @@ impl Drop for Lowerer<'_, '_> {
     }
 }
 
-/// Whether a written binder name can be referred to. `_` and the empty label occupy a binder position but name nothing.
-fn bindable(name: &str) -> bool {
-    !(name.is_empty() || name == "_")
-}
-
-/// The word a telescope's member binds, with where it is written, as [`Lowerer::mint_placed`] takes it: none for an unnamed member, and none for a `use` member, which resolution reaches whether or not a later member names it.
-pub fn telescope_label(plicity: Plicity, label: Option<&Label>) -> (String, Option<Span>) {
+/// The word a telescope's member binds, with where it is written, as [`Lowerer::mint_placed`] takes it: no word for an unnamed member, and no place for one nothing names and for a `use` member, which resolution reaches whether or not a later member names it.
+pub fn telescope_label(plicity: Plicity, label: Option<&Label>) -> (Option<String>, Option<Span>) {
     match (plicity, label) {
         (Plicity::Explicit | Plicity::Implicit, Some(label)) => {
-            (label.to_string(), label.span().cloned())
+            (Some(label.to_string()), label.span().cloned())
         }
-        (Plicity::Witness, Some(label)) => (label.to_string(), None),
-        (_, None) => (String::new(), None),
+        (Plicity::Witness, Some(label)) => (Some(label.to_string()), None),
+        (_, None) => (None, None),
     }
 }
 
-/// The binder names a parameter list introduces, each with where it was written — every leaf binder in each parameter's pattern, flattened, all in scope across the body. These shadow like-named module bindings; the wildcard `_` rides along but is ignored by [`Lowerer::bound`].
-fn param_labels(params: &[FuncParam]) -> Vec<(String, Option<Span>)> {
+/// The binder names a parameter list introduces, each with where it was written — every leaf binder in each parameter's pattern, flattened, all in scope across the body. These shadow like-named module bindings; a `_` rides along with no name, and [`Lowerer::bound`] brings nothing into scope for it.
+fn param_labels(params: &[FuncParam]) -> Vec<(Option<String>, Option<Span>)> {
     params
         .iter()
         .flat_map(|param| {
@@ -2004,10 +1998,11 @@ fn param_labels(params: &[FuncParam]) -> Vec<(String, Option<Span>)> {
         .collect()
 }
 
-/// Every `Pattern::Binder` leaf in `pattern` with its span, recursing through nested tuple/struct fields in field order.
-fn pattern_labels(pattern: &Pattern) -> Vec<(String, Option<Span>)> {
+/// Every leaf in `pattern`, a binder by its name and `_` by none, with its span, recursing through nested tuple/struct fields in field order.
+fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
     match pattern {
-        Pattern::Binder(name) => vec![(name.to_string(), name.span().cloned())],
+        Pattern::Binder(name) => vec![(Some(name.to_string()), name.span().cloned())],
+        Pattern::Wildcard(blank) => vec![(None, blank.span.clone())],
         Pattern::Tuple(TuplePattern { fields, .. }) => fields
             .iter()
             .flat_map(|field| pattern_labels(&field.value))
@@ -2037,10 +2032,10 @@ enum Compound<'p> {
 }
 
 impl<'p> Compound<'p> {
-    /// What `pattern` takes apart: `None` for a binder, which takes nothing apart.
+    /// What `pattern` takes apart: `None` for a binder or `_`, which takes nothing apart.
     fn of(pattern: &'p Pattern) -> Option<Self> {
         match pattern {
-            Pattern::Binder(_) => None,
+            Pattern::Binder(_) | Pattern::Wildcard(_) => None,
             Pattern::Tuple(tuple) => Some(Self::Tuple { pattern, tuple }),
             Pattern::Struct { head, .. } => Some(Self::Held {
                 pattern,
@@ -2067,7 +2062,7 @@ fn pattern_span(pattern: &Pattern) -> Option<Span> {
 /// Whether `pattern` holds a constructor anywhere, which reads the value it takes apart.
 fn holds_constructor(pattern: &Pattern) -> bool {
     match pattern {
-        Pattern::Binder(_) => false,
+        Pattern::Binder(_) | Pattern::Wildcard(_) => false,
         Pattern::Tuple(TuplePattern { fields, .. }) => {
             fields.iter().any(|field| holds_constructor(&field.value))
         }
@@ -2075,25 +2070,6 @@ fn holds_constructor(pattern: &Pattern) -> bool {
             .iter()
             .any(|(_, field)| holds_constructor(&field.value)),
         Pattern::Variant { .. } => true,
-    }
-}
-
-/// Every `Pattern::Binder` leaf name in `pattern`, recursing through nested tuple/struct fields in field order.
-fn pattern_names(pattern: &Pattern) -> Vec<String> {
-    match pattern {
-        Pattern::Binder(name) => vec![name.to_string()],
-        Pattern::Tuple(TuplePattern { fields, .. }) => fields
-            .iter()
-            .flat_map(|field| pattern_names(&field.value))
-            .collect(),
-        Pattern::Struct { fields, .. } => fields
-            .iter()
-            .flat_map(|(_, field)| pattern_names(&field.value))
-            .collect(),
-        Pattern::Variant { args, .. } => args
-            .iter()
-            .flat_map(|(_, arg)| pattern_names(arg))
-            .collect(),
     }
 }
 

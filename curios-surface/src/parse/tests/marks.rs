@@ -62,9 +62,14 @@ fn a_definitions_member_is_a_premise_or_has_a_binder() {
     assert!(
         matches!(&params[0], FuncSugarParam::Bound { implicit: false, binder: Pattern::Binder(name), .. } if name.as_str() == "n")
     );
-    assert!(
-        matches!(&params[1], FuncSugarParam::Bound { implicit: true, binder: Pattern::Binder(name), .. } if name.as_str() == "_")
-    );
+    assert!(matches!(
+        &params[1],
+        FuncSugarParam::Bound {
+            implicit: true,
+            binder: Pattern::Wildcard(_),
+            ..
+        }
+    ));
     assert!(matches!(&params[2], FuncSugarParam::Premise(_)));
 }
 
@@ -90,7 +95,7 @@ fn a_binding_member_is_a_binder_under_its_mark() {
         panic!("expected a lambda");
     };
     assert_eq!(func.params[1].plicity, Plicity::Witness);
-    assert!(matches!(&func.params[1].pattern, Pattern::Binder(name) if name.as_str() == "_"));
+    assert!(matches!(&func.params[1].pattern, Pattern::Wildcard(_)));
     assert_eq!(func.params[1].annotation, None);
 }
 

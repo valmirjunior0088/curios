@@ -13,7 +13,7 @@ use {
         Alternative, CoreText, Frame, MatchPattern, MatrixArm, ProofLiteral, Rendered, sub,
         written_pattern,
     },
-    curios_common::Plicity,
+    curios_common::{Plicity, Span},
     curios_core::{
         Arm, Ascribed, Atom, Bang, Build, Elements, FieldLabel, Global, HoleKey, Infix,
         LoweredSort, Many, Matrix, Method, NumLit, Pattern, Row, Scope, Slot, SortForm, SortKey,
@@ -252,17 +252,17 @@ fn row_binders<D: Rendered>(
     scope: &Scope<Many>,
     labels: &[curios_core::Free],
     frame: Frame<'_, D>,
-) -> Vec<crate::Binder<D>> {
+) -> Vec<crate::Slot<D>> {
     labels
         .iter()
         .zip(scope.label_iter())
         .enumerate()
-        .map(|(index, (label, written))| crate::Binder {
-            core: frame.label_fields(written),
-            label: crate::Label::from(match label.hint().is_some() || scope.uses(index) {
-                true => frame.spelling.label(label),
-                false => "_".to_string(),
-            }),
+        .map(|(index, (label, written))| {
+            let named = label.hint().is_some() || scope.uses(index);
+            crate::Slot::of(
+                frame.label_fields(written),
+                named.then(|| crate::Label::from(frame.spelling.label(label))),
+            )
         })
         .collect()
 }
@@ -274,7 +274,7 @@ fn scope_function<D: Rendered>(scope: &Scope<Many>, frame: Frame<'_, D>) -> crat
         .into_iter()
         .map(|binder| crate::FuncParam {
             plicity: Plicity::Explicit,
-            pattern: crate::Pattern::Binder(binder),
+            pattern: binder.into(),
             annotation: None,
         })
         .collect();
@@ -284,30 +284,31 @@ fn scope_function<D: Rendered>(scope: &Scope<Many>, frame: Frame<'_, D>) -> crat
     tree(crate::Subterm::Func(crate::Func { params, body }))
 }
 
-/// The words a row's places are written by in Curios/Core: its body's function's as the function is written, each parameter's word without its decorator.
-fn row_places<D: Rendered>(body: &crate::Term<D>) -> Vec<crate::Binder<D>> {
+/// The words a row's places are written by in Curios/Core: its body's function's as the function is written, each parameter's word without its decorator, and `_` where it has none.
+fn row_places<D: Rendered>(body: &crate::Term<D>) -> Vec<crate::Slot<D>> {
     match body.as_subterm() {
         crate::Subterm::Func(crate::Func { params, .. }) => params
             .iter()
             .map(|param| match &param.pattern {
-                crate::Pattern::Binder(binder) => binder.label.clone().into(),
-                crate::Pattern::Tuple(_)
+                crate::Pattern::Binder(binder) => crate::Slot::Binder(binder.label.clone().into()),
+                crate::Pattern::Wildcard(_)
+                | crate::Pattern::Tuple(_)
                 | crate::Pattern::Struct { .. }
-                | crate::Pattern::Variant { .. } => "_".into(),
+                | crate::Pattern::Variant { .. } => crate::Slot::Wildcard(crate::Blank::default()),
             })
             .collect(),
         _ => Vec::new(),
     }
 }
 
-/// A pattern's own binder as Curios/Core writes its place: by its word, and a nameless one under `#{node = Binder}`, since a bare `_` there is a wildcard.
-fn place<D: Rendered>(binder: crate::Binder<D>) -> crate::Binder<D> {
-    match binder.label.as_str() {
-        "_" => crate::Binder {
+/// A pattern's own binder as Curios/Core writes its place: by its word, and a nameless one as `_` under `#{node = Binder}`, since a bare `_` there is a wildcard.
+fn place<D: Rendered>(slot: crate::Slot<D>) -> crate::Slot<D> {
+    match slot {
+        crate::Slot::Binder(binder) => crate::Slot::Binder(binder),
+        crate::Slot::Wildcard(blank) => crate::Slot::Wildcard(crate::Blank {
             core: decoration_fields(vec![("node", word_value("Binder"))]),
-            label: binder.label,
-        },
-        _ => binder,
+            span: blank.span,
+        }),
     }
 }
 
@@ -476,6 +477,11 @@ pub fn node_transient_read(
                                         pattern: crate::Pattern::Binder(binder),
                                         annotation: None,
                                     } => LabelRead::binder(binder),
+                                    crate::FuncParam {
+                                        plicity: Plicity::Explicit,
+                                        pattern: crate::Pattern::Wildcard(blank),
+                                        annotation: None,
+                                    } => LabelRead::blank(blank),
                                     _ => Err(refused(what)),
                                 })
                                 .collect::<Result<Vec<_>, ReadError>>()?;
@@ -559,17 +565,15 @@ pub fn node_transient_read(
 fn pattern_read(
     pattern: &MatchPattern<CoreText>,
     at: &crate::Term<CoreText>,
-    places: &mut Vec<String>,
+    places: &mut Vec<Option<String>>,
 ) -> Result<Pattern, ReadError> {
+    let own = |slot| match slot {
+        Slot::Binder => Pattern::Binder,
+        Slot::Wildcard => Pattern::WILDCARD,
+    };
     Ok(match pattern {
-        MatchPattern::Binder(binder) => match own_place_read(binder, at)? {
-            Some(word) => {
-                places.push(word);
-
-                Pattern::Binder
-            }
-            None => Pattern::WILDCARD,
-        },
+        MatchPattern::Binder(binder) => own(binder_place(binder, at, places)?),
+        MatchPattern::Wildcard(blank) => own(blank_place(blank, at, places)?),
         MatchPattern::Variant { tag, args } => Pattern::Variant {
             tag: Atom::from(tag.as_str()),
             at: WrittenAt::default(),
@@ -604,8 +608,8 @@ fn pattern_read(
                 at.span(),
             ));
         }
-        MatchPattern::Successor { pred_label, step } => Pattern::Succ {
-            predecessor: slot_read(pred_label, at, places)?,
+        MatchPattern::Successor { predecessor, step } => Pattern::Succ {
+            predecessor: slot_read(predecessor, at, places)?,
             step: step.0.clone(),
         },
         MatchPattern::List(elements) => Pattern::List(elements_read(elements, at, places)?),
@@ -617,7 +621,7 @@ fn pattern_read(
 fn elements_read(
     elements: &crate::Elements<CoreText>,
     at: &crate::Term<CoreText>,
-    places: &mut Vec<String>,
+    places: &mut Vec<Option<String>>,
 ) -> Result<Elements, ReadError> {
     Ok(match elements {
         crate::Elements::Closed(elements) => Elements::Closed(
@@ -639,59 +643,75 @@ fn elements_read(
     })
 }
 
-/// A pattern's own binder, or a successor's predecessor or an open run's rest, where a bare `_` is a wildcard and no place: a word is a place, and `#{node = Binder} _` a nameless one. A decorator states nothing else of a place, whose label is the row's function's.
-fn own_place_read(
+/// A pattern's own binder, or a successor's predecessor or an open run's rest, written as a word: a place, whose word `places` gathers. A decorator states nothing of a place, whose label is the row's function's.
+fn binder_place(
     binder: &crate::Binder<CoreText>,
     at: &crate::Term<CoreText>,
-) -> Result<Option<String>, ReadError> {
-    if binder.core.is_empty() {
-        return Ok((binder.label.as_str() != "_").then(|| binder.label.to_string()));
+    places: &mut Vec<Option<String>>,
+) -> Result<Slot, ReadError> {
+    if !binder.core.is_empty() {
+        return Err(misplaced(binder.label.span(), at));
     }
-    let mut fields = Fields::of(&binder.core, binder.label.span())?;
+    places.push(Some(binder.label.to_string()));
+
+    Ok(Slot::Binder)
+}
+
+/// A pattern's own binder, or a successor's predecessor or an open run's rest, written as `_`: a wildcard, which is no place, where it is bare, and a nameless place under `#{node = Binder}`.
+fn blank_place(
+    blank: &crate::Blank<CoreText>,
+    at: &crate::Term<CoreText>,
+    places: &mut Vec<Option<String>>,
+) -> Result<Slot, ReadError> {
+    if blank.core.is_empty() {
+        return Ok(Slot::Wildcard);
+    }
+    let mut fields = Fields::of(&blank.core, blank.span.as_ref())?;
     let node = fields.take("node").map(value_word).transpose()?;
     fields.finish()?;
 
     match node {
-        Some("Binder") if binder.label.as_str() == "_" => Ok(Some(binder.label.to_string())),
-        _ => Err(misplaced(binder, at)),
+        Some("Binder") => {
+            places.push(None);
+
+            Ok(Slot::Binder)
+        }
+        _ => Err(misplaced(blank.span.as_ref(), at)),
     }
 }
 
 /// A successor's predecessor or an open run's rest, read as a pattern's own binder is: a place whose word `places` gathers, or a wildcard.
 fn slot_read(
-    binder: &crate::Binder<CoreText>,
+    slot: &crate::Slot<CoreText>,
     at: &crate::Term<CoreText>,
-    places: &mut Vec<String>,
+    places: &mut Vec<Option<String>>,
 ) -> Result<Slot, ReadError> {
-    Ok(match own_place_read(binder, at)? {
-        Some(word) => {
-            places.push(word);
-
-            Slot::Binder
-        }
-        None => Slot::Wildcard,
-    })
+    match slot {
+        crate::Slot::Binder(binder) => binder_place(binder, at, places),
+        crate::Slot::Wildcard(blank) => blank_place(blank, at, places),
+    }
 }
 
 /// The refusal of a decorator before a place, which states nothing the pattern holds: a place's label is the row's function's.
-fn misplaced(binder: &crate::Binder<CoreText>, at: &crate::Term<CoreText>) -> ReadError {
+fn misplaced(span: Option<&Span>, at: &crate::Term<CoreText>) -> ReadError {
     ReadError::at(
         Refusal::Malformed("a row's place, whose label the row's body states"),
-        binder.label.span().or(at.span()),
+        span.or(at.span()),
     )
 }
 
-/// The words a row's function, as written, gives its binders: `None` where it is written as no lambda, as a node met again under sharing is.
-fn function_words(body: &crate::Term<CoreText>) -> Option<Vec<String>> {
+/// The words a row's function, as written, gives its binders, none where it writes `_`: `None` where it is written as no lambda, as a node met again under sharing is.
+fn function_words(body: &crate::Term<CoreText>) -> Option<Vec<Option<String>>> {
     match body.as_subterm() {
         crate::Subterm::Func(crate::Func { params, .. }) => Some(
             params
                 .iter()
                 .map(|param| match &param.pattern {
-                    crate::Pattern::Binder(binder) => binder.label.to_string(),
-                    crate::Pattern::Tuple(_)
+                    crate::Pattern::Binder(binder) => Some(binder.label.to_string()),
+                    crate::Pattern::Wildcard(_)
+                    | crate::Pattern::Tuple(_)
                     | crate::Pattern::Struct { .. }
-                    | crate::Pattern::Variant { .. } => "_".to_string(),
+                    | crate::Pattern::Variant { .. } => None,
                 })
                 .collect(),
         ),

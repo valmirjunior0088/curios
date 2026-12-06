@@ -1,16 +1,16 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, parse_caller_sort,
-        parse_decorated_binder, parse_func, parse_func_pattern_param, parse_func_type,
-        parse_intrinsic, parse_keyword, parse_keyword_at, parse_let_binder, parse_literal,
-        parse_mark, parse_match, parse_name, parse_numbered_binder, parse_parens, parse_pattern,
-        parse_premise, parse_prop, parse_qualified_name, parse_struct_lit, parse_terminator,
-        parse_tuple, parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refused,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, parse_caller_sort, parse_func,
+        parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
+        parse_keyword_at, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
+        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
+        parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
+        parse_written_word_raw, refused, slot_of,
     },
     crate::{
-        Apply, Argument, Binder, Dialect, Field, FuncSugarParam, Infix, Label, Let, LetBinding,
-        LetGroup, LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple, WordAt, bound,
+        Apply, Argument, Dialect, Field, FuncSugarParam, Infix, Label, Let, LetBinding, LetGroup,
+        LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple, WordAt, bound,
         parse_identifier_raw, parse_whitespace,
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
@@ -49,7 +49,7 @@ fn parse_let_group<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, LetGrou
                 .and(commit(D::parse_fields.and(parse_binding)))
                 .map(|(word, (core, (label, signature)))| LetBinding {
                     word: WordAt::at(word),
-                    binder: Pattern::Binder(Binder { core, label }),
+                    binder: slot_of(core, label).into(),
                     signature,
                 })
         }))
@@ -226,8 +226,8 @@ fn stated<'a, D: Grammar>(placed: Placed) -> impl Parser<'a, LetSignature<D>> {
 fn parse_let_member<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, (Pattern<D>, LetSignature<D>)> {
-    parse_decorated_binder::<D>
-        .map(Pattern::Binder)
+    parse_slot::<D>
+        .map(Pattern::from)
         .and(parse_func_let_signature(false).or(parse_local_lambda_signature))
         .or(parse_let_binder::<D>.and(parse_optional_name_signature))
         .parse(state)
@@ -359,7 +359,7 @@ fn parse_term_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
 }
 
 pub fn parse_goal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    // `?` is not an identifier character, so a plain literal suffices — no token-aware matching needed. (`_` remains the match wildcard binder.) A written `?` is a *goal* — reported at zonk — never a silent `Subterm::Hole`, which only desugars mint.
+    // `?` is not an identifier character, so a plain literal suffices — no token-aware matching needed. (`_` remains the match wildcard.) A written `?` is a *goal* — reported at zonk — never a silent `Subterm::Hole`, which only desugars mint.
     parse_literal("?")
         .map(|()| Subterm::Goal.into())
         .parse(state)

@@ -143,8 +143,7 @@ pub fn tuple_type_read(
                 field.type_.span(),
             )),
             None => {
-                let word = field.label.as_ref().map_or("_", |label| label.as_str());
-                let label = LabelRead::of(&field.core, word, field.type_.span())?;
+                let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
                 Ok((Plicity::Explicit, label, &field.type_))
             }
         })

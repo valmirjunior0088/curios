@@ -406,16 +406,13 @@ impl Spelling {
             .unwrap_or_else(|| path.to_string())
     }
 
-    /// `name` as a binder is written where it binds: its spelling, or `_` for a hintless binder nothing reads, to which the rename gave no word.
-    pub(crate) fn word(&self, name: &Free) -> String {
+    /// The word `name` is written by where it binds: its spelling, and none for a hintless binder nothing reads, to which the rename gave no word, which is written `_`.
+    pub(crate) fn word(&self, name: &Free) -> Option<String> {
         let renamed = self
             .pretty
             .as_ref()
             .is_some_and(|rename| rename.get(name).is_some());
-        match name.hint().is_none() && !renamed {
-            true => "_".to_string(),
-            false => self.label(name),
-        }
+        (name.hint().is_some() || renamed).then(|| self.label(name))
     }
 
     /// This spelling with every binder of `term` under a word of its own (axis (a)), where it was handed no rename: what a render with no reader writes binders by, so a binder minted with no hint is written as a word and never as the index it was minted under.

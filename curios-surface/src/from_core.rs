@@ -14,12 +14,12 @@ use {
         intrinsic_global,
     },
     crate::{
-        Alternative, Apply, Argument, Binder, BytesSegment, Dialect, Elements, Field, Func,
+        Alternative, Apply, Argument, Blank, BytesSegment, Dialect, Elements, Field, Func,
         FuncParam, FuncType, FuncTypeParam, Guard, HeadlessMatch, Infix, Label, Let, LetBinding,
         LetGroup, LetSignature, ListEntry, Literal, Match, MatchPattern, MatchPatternField,
-        MatrixArm, Name, NatLiteral, NumLit, Pattern, Program, Proj, ProofLiteral, Radix, StrLit,
-        StructLit, StructLitEntry, Subterm, Term, Tuple, TupleField, TupleType, TupleTypeParam,
-        WordAt,
+        MatrixArm, Name, NatLiteral, NumLit, Pattern, Program, Proj, ProofLiteral, Radix, Slot,
+        StrLit, StructLit, StructLitEntry, Subterm, Term, Tuple, TupleField, TupleType,
+        TupleTypeParam, WordAt,
     },
     curios_common::{InfixOp, Plicity, Qualifier, recurse},
     curios_core::{Bound, Build},
@@ -605,13 +605,12 @@ fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Ve
     let names = labels
         .iter()
         .enumerate()
-        .map(|(index, label)| {
-            let named = scope.hint(index).is_some() || scope.uses(index);
-            Binder::from(Label::from(match named {
-                true => frame.word(label),
-                false => "_".to_string(),
-            }))
-        })
+        .map(
+            |(index, label)| match scope.hint(index).is_some() || scope.uses(index) {
+                true => Slot::Binder(Label::from(frame.word(label)).into()),
+                false => Slot::Wildcard(Blank::default()),
+            },
+        )
         .collect::<Vec<_>>();
     let opened = labels
         .iter()
@@ -650,15 +649,15 @@ fn written_row(row: &curios_core::Row, frame: Frame) -> Option<(MatchPattern, Ve
     Some((written, read, body))
 }
 
-/// A row's pattern as a program writes it, each binder under the next of `names`, a pattern's own binder and a successor's or a sequence's slot — where a bare `_` is a wildcard — as `own` writes it, and a wildcard as `_`: what a report names an arm by.
+/// A row's pattern as a program writes it, each binder under the next of `names`, `_` where nothing names it, a pattern's own binder and a successor's or a sequence's slot as `own` writes it, and a wildcard as `_`: what a report names an arm by.
 pub fn written_pattern<D: Dialect>(
     pattern: &curios_core::Pattern,
-    names: &mut dyn Iterator<Item = Binder<D>>,
-    own: fn(Binder<D>) -> Binder<D>,
+    names: &mut dyn Iterator<Item = Slot<D>>,
+    own: fn(Slot<D>) -> Slot<D>,
 ) -> MatchPattern<D> {
     match pattern {
-        curios_core::Pattern::Binder => MatchPattern::Binder(own(next_name(names))),
-        curios_core::Pattern::Wildcard(_) => MatchPattern::Binder("_".into()),
+        curios_core::Pattern::Binder => own(next_name(names)).into(),
+        curios_core::Pattern::Wildcard(_) => MatchPattern::Wildcard(Blank::default()),
         curios_core::Pattern::Variant { tag, args, .. } => MatchPattern::Variant {
             tag: tag.as_string().into(),
             args: args
@@ -683,7 +682,7 @@ pub fn written_pattern<D: Dialect>(
         },
         curios_core::Pattern::Bool(value) => MatchPattern::Bool(*value),
         curios_core::Pattern::Succ { predecessor, step } => MatchPattern::Successor {
-            pred_label: written_slot(*predecessor, names, own),
+            predecessor: written_slot(*predecessor, names, own),
             step: NatLiteral(step.clone(), Radix::Dec(0)),
         },
         curios_core::Pattern::Literal(curios_core::NumLit::Number(value)) => {
@@ -708,8 +707,8 @@ pub fn written_pattern<D: Dialect>(
 /// A run's elements as [`written_pattern`] writes each, then its rest where it is open, in the order its binders are counted.
 fn written_elements<D: Dialect>(
     elements: &curios_core::Elements,
-    names: &mut dyn Iterator<Item = Binder<D>>,
-    own: fn(Binder<D>) -> Binder<D>,
+    names: &mut dyn Iterator<Item = Slot<D>>,
+    own: fn(Slot<D>) -> Slot<D>,
 ) -> Elements<D> {
     match elements {
         curios_core::Elements::Closed(elements) => Elements::Closed(
@@ -734,24 +733,26 @@ fn written_elements<D: Dialect>(
 /// A successor's predecessor or an open run's rest, as `own` writes the next of `names` where it is a binder, and `_` where it is a wildcard.
 fn written_slot<D: Dialect>(
     slot: curios_core::Slot,
-    names: &mut dyn Iterator<Item = Binder<D>>,
-    own: fn(Binder<D>) -> Binder<D>,
-) -> Binder<D> {
+    names: &mut dyn Iterator<Item = Slot<D>>,
+    own: fn(Slot<D>) -> Slot<D>,
+) -> Slot<D> {
     match slot {
         curios_core::Slot::Binder => own(next_name(names)),
-        curios_core::Slot::Wildcard => "_".into(),
+        curios_core::Slot::Wildcard => Slot::Wildcard(Blank::default()),
     }
 }
 
 /// The next of a row's names, or `_` past the last: a row's body binds one name for each binder its pattern writes.
-fn next_name<D: Dialect>(names: &mut dyn Iterator<Item = Binder<D>>) -> Binder<D> {
-    names.next().unwrap_or_else(|| "_".into())
+fn next_name<D: Dialect>(names: &mut dyn Iterator<Item = Slot<D>>) -> Slot<D> {
+    names
+        .next()
+        .unwrap_or_else(|| Slot::Wildcard(Blank::default()))
 }
 
 fn written_fields<D: Dialect>(
     fields: &[(Option<curios_core::FieldLabel>, curios_core::Pattern)],
-    names: &mut dyn Iterator<Item = Binder<D>>,
-    own: fn(Binder<D>) -> Binder<D>,
+    names: &mut dyn Iterator<Item = Slot<D>>,
+    own: fn(Slot<D>) -> Slot<D>,
 ) -> Vec<MatchPatternField<D>> {
     fields
         .iter()
@@ -763,8 +764,8 @@ fn written_fields<D: Dialect>(
 fn written_pattern_field<D: Dialect>(
     label: Option<&curios_core::FieldLabel>,
     field: &curios_core::Pattern,
-    names: &mut dyn Iterator<Item = Binder<D>>,
-    own: fn(Binder<D>) -> Binder<D>,
+    names: &mut dyn Iterator<Item = Slot<D>>,
+    own: fn(Slot<D>) -> Slot<D>,
 ) -> MatchPatternField<D> {
     MatchPatternField {
         label: label.map(|label| Label::from(label.as_str())),
@@ -895,13 +896,10 @@ fn lambda_parameters(
 
     params[slot] = Some(FuncParam {
         plicity,
-        pattern: Pattern::Binder(
-            Label::from(match named {
-                true => word,
-                false => "_".to_string(),
-            })
-            .into(),
-        ),
+        pattern: match named {
+            true => Pattern::Binder(Label::from(word).into()),
+            false => Pattern::Wildcard(Blank::default()),
+        },
         annotation,
     });
     Some(body)
@@ -1356,11 +1354,11 @@ fn string_literal(
     ))
 }
 
-/// The word a binder a scope opened is written as: its name, or `_` where the compiler minted it with none and `body` never refers to it.
-fn binder(label: &curios_core::Free, body: &curios_core::Term, frame: Frame) -> Binder {
+/// What a binder a scope opened is written as: its name, or `_` where the compiler minted it with none and `body` never refers to it.
+fn binder(label: &curios_core::Free, body: &curios_core::Term, frame: Frame) -> Slot {
     match label.hint().is_some() || body.mentions_free(label) {
-        true => Label::from(frame.word(label)).into(),
-        false => "_".into(),
+        true => Slot::Binder(Label::from(frame.word(label)).into()),
+        false => Slot::Wildcard(Blank::default()),
     }
 }
 
@@ -1400,7 +1398,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
                 ));
             }
             arms.push(MatrixArm::of(
-                MatchPattern::Binder("_".into()),
+                MatchPattern::Wildcard(Blank::default()),
                 sub(default, frame)?,
             ));
 
@@ -1420,7 +1418,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
 
                         (
                             mark.unwrap_or(Plicity::Explicit),
-                            MatchPattern::Binder(binder(label, &body, frame)),
+                            binder(label, &body, frame).into(),
                         )
                     })
                     .collect();
@@ -1435,7 +1433,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
             // The fallthrough a match may end in, standing for every constructor it does not name.
             if let Some(default) = default {
                 arms.push(MatrixArm::of(
-                    MatchPattern::Binder("_".into()),
+                    MatchPattern::Wildcard(Blank::default()),
                     sub(default, frame)?,
                 ));
             }
@@ -1454,7 +1452,7 @@ fn written_match(elimination: curios_core::Match, frame: Frame) -> Option<Term> 
                 };
                 let body = cons_case.open(&[opened]);
                 let succ = MatchPattern::Successor {
-                    pred_label: binder(predecessor, &body, frame),
+                    predecessor: binder(predecessor, &body, frame),
                     step: NatLiteral(Natural::one(), Radix::Dec(0)),
                 };
 

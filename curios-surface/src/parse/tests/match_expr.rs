@@ -332,9 +332,9 @@ fn a_struct_match_pattern_keeps_its_qualified_head() {
     );
 }
 
-/// A run's rest is a binder and stands last, after an element, so a pattern in its place and a rest before an element each fail where they are written: the run commits at its bracket, and its rest at its `..`.
+/// A run's rest is a binder or `_` and stands last, after an element, so a pattern in its place and a rest before an element each fail where they are written: the run commits at its bracket, and its rest at its `..`.
 #[test]
-fn a_rest_that_is_no_binder_or_leads_its_run_fails_where_it_is_written() {
+fn a_rest_that_is_a_pattern_or_leads_its_run_fails_where_it_is_written() {
     for (source, place) in [
         ("match v | [head, ..some(t)] => 0 | _ => 1 end", "1:24"),
         ("match v | [a, ..[]] => 0 | _ => 1 end", "1:17"),
@@ -369,6 +369,62 @@ fn every_run_parses() {
             panic!("{source}\n{}", error.format());
         }
     }
+}
+
+/// `_` is the wildcard wherever a pattern binds, and never a binder: an arm's whole pattern, a payload, a successor's predecessor, a run's element and its rest, a lambda's parameter, a component of one, and a `let`'s pattern.
+#[test]
+fn an_underscore_is_the_wildcard_wherever_a_pattern_binds() {
+    let term = "match v | some(_) => 0 | _ + 1 => 1 | [_, .._] => 2 | _ => 3 end"
+        .parse::<Term>()
+        .unwrap();
+    let Subterm::Match(matched) = &*term else {
+        panic!("a match");
+    };
+    let patterns = matched
+        .arms
+        .iter()
+        .map(|arm| &arm.alternatives[0].pattern)
+        .collect::<Vec<_>>();
+    assert!(
+        matches!(
+            patterns.as_slice(),
+            [
+                MatchPattern::Variant { args, .. },
+                MatchPattern::Successor {
+                    predecessor: Slot::Wildcard(_),
+                    ..
+                },
+                MatchPattern::List(Elements::Open {
+                    first,
+                    then,
+                    rest: Slot::Wildcard(_),
+                }),
+                MatchPattern::Wildcard(_),
+            ] if matches!(args.as_slice(), [(_, MatchPattern::Wildcard(_))])
+                && matches!(**first, MatchPattern::Wildcard(_))
+                && then.is_empty()
+        ),
+        "{patterns:?}"
+    );
+
+    let term = "(_, (a, _)) => a".parse::<Term>().unwrap();
+    let Subterm::Func(func) = &*term else {
+        panic!("a lambda");
+    };
+    assert!(matches!(func.params[0].pattern, Pattern::Wildcard(_)));
+    let Pattern::Tuple(TuplePattern { fields, .. }) = &func.params[1].pattern else {
+        panic!("a tuple pattern");
+    };
+    assert!(matches!(fields[1].value, Pattern::Wildcard(_)));
+
+    let term = "let _ = 1; 0".parse::<Term>().unwrap();
+    let Subterm::Let(let_) = &*term else {
+        panic!("a `let`");
+    };
+    assert!(matches!(
+        let_.groups[0].members[0].binder,
+        Pattern::Wildcard(_)
+    ));
 }
 
 /// A scrutinee that is a structure literal holds terms in its braces, so one beginning with a qualified call is no pattern that went wrong: the probe for a `match` written with braces keeps a pattern's refusal to itself.

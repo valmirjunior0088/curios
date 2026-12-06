@@ -124,6 +124,7 @@ pub fn function_read(
         .map(|param| {
             let label = match &param.pattern {
                 Pattern::Binder(binder) => LabelRead::binder(binder)?,
+                Pattern::Wildcard(blank) => LabelRead::blank(blank)?,
                 Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
                     return Err(ReadError::at(
                         Refusal::ProgramForm("a parameter's pattern"),
@@ -147,12 +148,11 @@ pub fn function_read(
     Ok(Term::from(Subterm::Func(Func { telescope })))
 }
 
-/// A parameter written as a function type's is, as the telescope entry it reads as: its mark, its binder's label by its word or `_`, and its type.
+/// A parameter written as a function type's is, as the telescope entry it reads as: its mark, its binder's label by its word where it has one, and its type.
 pub fn parameter_entry(
     param: &crate::FuncTypeParam<CoreText>,
 ) -> Result<TelescopeEntry<'_>, ReadError> {
-    let word = param.label.as_deref().unwrap_or("_");
-    let label = LabelRead::of(&param.core, word, param.type_.span())?;
+    let label = LabelRead::of(&param.core, param.label.as_deref(), param.type_.span())?;
 
     Ok((param.plicity, label, &param.type_))
 }

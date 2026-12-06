@@ -8,8 +8,8 @@ use {
         parse_written_word, refused, require_space, unbindable,
     },
     crate::{
-        Binder, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
-        MatchPatternField, NatLiteral, Pattern, PatternField, Subterm, Term, TuplePattern,
+        Binder, Blank, Dialect, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
+        MatchPatternField, NatLiteral, Pattern, PatternField, Slot, Subterm, Term, TuplePattern,
         parse_term, parse_whitespace,
     },
     curios_common::{Keyword, Plicity, Standing, recurse},
@@ -68,12 +68,7 @@ pub fn parse_func_type<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Ter
     .parse(state)
 }
 
-// A binder name: a plain identifier (`_` to ignore). `let`, lambda, function-definition-sugar and field-sugar parameters accept a full `Pattern` instead (see `parse_pattern`); match arms accept a full `MatchPattern` instead (see `parse_match_pattern`).
-pub fn parse_binder<'a>(state: ParserState<'a>) -> Parsed<'a, Label> {
-    parse_binder_label.parse(state)
-}
-
-// A field's label, under the decorator Curios/Core may write before it as before a binder: [`parse_label`], not [`parse_binder`], since a projection reads the label whatever a later field makes of the word — `.Type` reads a field a later field's `Type` never could.
+// A field's label, under the decorator Curios/Core may write before it as before a binder: [`parse_label`], not [`parse_binder_label`], since a projection reads the label whatever a later field makes of the word — `.Type` reads a field a later field's `Type` never could.
 pub fn parse_decorated_label<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Binder<D>> {
     D::parse_fields
         .and(parse_label)
@@ -81,12 +76,23 @@ pub fn parse_decorated_label<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'
         .parse(state)
 }
 
-// A binder of a pattern: its word, under the decorator Curios/Core may write before it stating the rest of the label Core keeps for the binder (see [`Binder`]); a program's grammar reads no decorator. A decorator no word follows fails back, so whatever else may stand where the binder does is still read.
-pub fn parse_decorated_binder<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Binder<D>> {
+// Where a pattern binds the part it reaches: a binder's word, or `_`, which binds nothing, under the decorator Curios/Core may write before either stating the rest of the label Core keeps for the binder its position takes (see [`Binder`]); a program's grammar reads no decorator. `let`, lambda, function-definition-sugar and field-sugar parameters read a full `Pattern` around it (see `parse_pattern`), and match arms a full `MatchPattern` (see `parse_match_pattern`). A decorator no word follows fails back, so whatever else may stand where the binder does is still read.
+pub fn parse_slot<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Slot<D>> {
     D::parse_fields
-        .and(parse_binder)
-        .map(|(core, label)| Binder { core, label })
+        .and(parse_binder_label)
+        .map(|(core, label)| slot_of(core, label))
         .parse(state)
+}
+
+/// What a word read where a pattern binds stands for, under the decorator before it: `_`, which binds nothing, or the binder it names.
+pub fn slot_of<D: Dialect>(core: D::Fields, label: Label) -> Slot<D> {
+    match label.as_str() {
+        "_" => Slot::Wildcard(Blank {
+            core,
+            span: label.span().cloned(),
+        }),
+        _ => Slot::Binder(Binder { core, label }),
+    }
 }
 
 // The committing prefix of a labeled pattern field: `label =`. It fails recoverably, so a positional field that merely starts with an identifier backtracks cleanly — mirrors `parse_tuple_field_prefix`, with no definition-sugar form (a pattern field is never itself a function).
@@ -216,7 +222,7 @@ fn parse_pattern_inner<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pat
             .and_keep(parse_pattern::<D>)
             .and_drop(parse_literal(")")))
         .or(parse_ctor_pattern::<D>)
-        .or(parse_decorated_binder::<D>.map(Pattern::Binder))
+        .or(parse_slot::<D>.map(Pattern::from))
         .parse(state)
 }
 
@@ -380,14 +386,14 @@ pub fn parse_bool_match_pattern<'a, D: Grammar>(
 pub fn parse_nat_succ_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_decorated_binder::<D>
+    parse_slot::<D>
         .and_drop(preceded_by_space)
         .and_drop(take_exact("+"))
         .and_drop(require_space)
         .and(parse_step)
         .map(
-            |(pred_label, step): (Binder<D>, NatLiteral)| MatchPattern::Successor {
-                pred_label,
+            |(predecessor, step): (Slot<D>, NatLiteral)| MatchPattern::Successor {
+                predecessor,
                 step,
             },
         )
@@ -411,7 +417,7 @@ fn is_step_char(char: char) -> bool {
 
 // A label and a `+` that make no successor pattern, refused by what failed rather than read as the binder `p` with `+…` left over for the arm grammar to report as the token it did not expect: a side of the `+` without its blank, which reads `p+1` as the binder `p` and the literal `+1`, a step of none, which is the binder `p` itself, or a step that is no numeral. Tried after the spaced successor form, and before the binder the label would otherwise become; the `+` is consumed so the refusal is past the choice point, the caret underlining the spacing from the label's end or the step itself.
 fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, MatchPattern<D>> {
-    parse_decorated_binder::<D>
+    parse_slot::<D>
         .and_drop(look_ahead(take_while(is_blank).and(take_exact("+"))))
         .and_keep(mark)
         .flat_map(|start| {
@@ -522,7 +528,7 @@ fn parse_run_entries<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Eleme
         .and(
             parse_literal(",")
                 .and_drop(parse_literal(".."))
-                .and_keep(commit(parse_decorated_binder::<D>))
+                .and_keep(commit(parse_slot::<D>))
                 .map(Some)
                 .or(pure(None)),
         )
@@ -577,7 +583,7 @@ fn parse_match_pattern_inner<'a, D: Grammar>(
             .and_keep(parse_match_pattern::<D>)
             .and_drop(parse_literal(")")))
         .or(refuse_misread_successor::<D>)
-        .or(parse_decorated_binder::<D>.map(MatchPattern::Binder))
+        .or(parse_slot::<D>.map(MatchPattern::from))
         .parse(state)
 }
 
@@ -671,7 +677,7 @@ pub fn parse_unreadable_binder<'a, T: 'a, D: Grammar>(
 pub fn parse_func_pattern_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncParam<D>>> {
-    parse_bound_member(parse_pattern::<D>, || Pattern::Binder("_".into()))
+    parse_bound_member(parse_pattern::<D>, || Pattern::Wildcard(Blank::default()))
         .map(|read| {
             read.map(|(plicity, pattern, annotation)| FuncParam {
                 plicity,

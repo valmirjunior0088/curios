@@ -242,8 +242,10 @@ pub struct Tuple<D: Dialect = Program> {
 /// A binder pattern at `let`, lambda-parameter, or function-definition-sugar parameter position: a plain name, a tuple/struct destructuring that desugars — at lowering, in `into_core` — into a fresh synthetic binder plus a chain of ordinary projection `let`s, exactly what a person would hand-write, or a constructor, which holds its value to the one case as a match's lone arm does. Irrefutable by coverage rather than by grammar: a constructor whose value's type has another case is refused as a match missing that arm is.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern<D: Dialect = Program> {
-    /// A name, or `_`, which holds the position and binds nothing. A member with no binder at all — a `use` premise — is not a pattern: the site that admits one holds it apart ([`FuncSugarParam::Premise`]).
+    /// A name. A member with no binder at all — a `use` premise — is not a pattern: the site that admits one holds it apart ([`FuncSugarParam::Premise`]).
     Binder(Binder<D>),
+    /// `_`, which holds the position and binds nothing.
+    Wildcard(Blank<D>),
     Tuple(TuplePattern<D>),
     /// A structure's fields under the name the structure is written by, kept as written for the lowering to resolve: the pattern is held to the structure its binder is. Each field stands under the mark it is written under, a hidden one under `@`, as a literal's entry does.
     Struct {
@@ -306,6 +308,64 @@ impl<D: Dialect> From<String> for Binder<D> {
     /// The word alone, under no decorator.
     fn from(word: String) -> Self {
         Label::from(word).into()
+    }
+}
+
+/// `_` as written where a pattern binds, under what Curios/Core's decorator states of the label Core keeps for the binder its position takes, as a [`Binder`]'s does: it holds the position and binds nothing. Where it is written is a location, as a [`Term`]'s span is, and no part of what the pattern is.
+#[derive(Debug, Clone)]
+pub struct Blank<D: Dialect = Program> {
+    pub core: D::Fields,
+    pub span: Option<Span>,
+}
+
+impl<D: Dialect> Default for Blank<D> {
+    /// `_` written nowhere, under no decorator: one the compiler built.
+    fn default() -> Self {
+        Self {
+            core: D::Fields::default(),
+            span: None,
+        }
+    }
+}
+
+impl<D: Dialect> PartialEq for Blank<D> {
+    fn eq(&self, other: &Self) -> bool {
+        self.core == other.core
+    }
+}
+
+/// What stands where a pattern binds the part it reaches and takes nothing apart, a successor's predecessor and an open run's rest: a binder, or `_`, which binds nothing.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Slot<D: Dialect = Program> {
+    Binder(Binder<D>),
+    Wildcard(Blank<D>),
+}
+
+impl<D: Dialect> Slot<D> {
+    /// The binder `label` names, under `core`, or `_` where nothing names it.
+    pub fn of(core: D::Fields, label: Option<Label>) -> Self {
+        match label {
+            Some(label) => Slot::Binder(Binder { core, label }),
+            None => Slot::Wildcard(Blank { core, span: None }),
+        }
+    }
+}
+
+impl<D: Dialect> From<Slot<D>> for Pattern<D> {
+    fn from(slot: Slot<D>) -> Self {
+        match slot {
+            Slot::Binder(binder) => Pattern::Binder(binder),
+            Slot::Wildcard(blank) => Pattern::Wildcard(blank),
+        }
+    }
+}
+
+impl<D: Dialect> From<Slot<D>> for MatchPattern<D> {
+    fn from(slot: Slot<D>) -> Self {
+        match slot {
+            Slot::Binder(binder) => MatchPattern::Binder(binder),
+            Slot::Wildcard(blank) => MatchPattern::Wildcard(blank),
+        }
     }
 }
 
@@ -403,7 +463,10 @@ impl<D: Dialect> HeadlessMatch<D> {
         let unnamed = |arm: &MatrixArm<D>| {
             matches!(
                 arm.alternatives.as_slice(),
-                [Alternative { pattern: MatchPattern::Binder(name), .. }] if name.as_str() == "_"
+                [Alternative {
+                    pattern: MatchPattern::Wildcard(_),
+                    ..
+                }]
             )
         };
         let (default, guarded) = arms.split_last()?;
@@ -453,8 +516,10 @@ impl<D: Dialect> PartialEq for Alternative<D> {
 /// A match-arm pattern: genuinely refutable, unlike [`Pattern`] (which is always irrefutable — see its own doc comment). Distinct from `Pattern` on purpose, even though `Tuple`/`Struct` mirror its field grammar exactly: a `let`/lambda/function-sugar binder site never dispatches on shape, but a match arm's whole point is dispatching on shape, so the two must never be conflated.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MatchPattern<D: Dialect = Program> {
-    /// A plain name (or `_`) — never splits a column by itself: where another row takes the column apart, a row that writes one is under every case of it (see `curios-elab`'s matrix compiler).
+    /// A plain name — never splits a column by itself: where another row takes the column apart, a row that writes one is under every case of it (see `curios-elab`'s matrix compiler).
     Binder(Binder<D>),
+    /// `_`, which splits no column and binds nothing, as a [`MatchPattern::Binder`] splits none.
+    Wildcard(Blank<D>),
     /// An inductive constructor tag applied to sub-patterns — positional (constructors have no field labels in this language). Each argument retains its plicity mark (`@`/`use`): a payload slot the constructor declared implicit must be matched with `@`. The marks lower to the Core arm untouched; core elaboration checks them against the constructor's canonical payload plicities.
     Variant {
         tag: Label,
@@ -479,9 +544,9 @@ pub enum MatchPattern<D: Dialect = Program> {
     Numeral(NumLit),
     /// A pattern only the dialect writes: Curios/Core's key of a byte's dispatch, `#Byte(65)`, written as the value it is.
     Form(D::PatternForm),
-    /// The `pred + step` leaf, `step` successors over `pred_label`: one at least, and kept with the radix it was written in so it prints back as written. `pred_label` is a binder, never a pattern: one there would spell again what a literal spells, `0 + 1` the `1`.
+    /// The `pred + step` leaf, `step` successors over `predecessor`: one at least, and kept with the radix it was written in so it prints back as written. `predecessor` is a slot, never a pattern: one there would spell again what a literal spells, `0 + 1` the `1`.
     Successor {
-        pred_label: Binder<D>,
+        predecessor: Slot<D>,
         step: NatLiteral,
     },
     /// A run over a list: `[]`, `[a, b]` or `[a, b, ..rest]`.
@@ -491,11 +556,14 @@ pub enum MatchPattern<D: Dialect = Program> {
 }
 
 impl<D: Dialect> MatchPattern<D> {
-    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder never splits, a tuple/struct explodes into projections). The matrix compiler (`into_core::match_compile`) reads a final `_` after arms that each dispatch as their default.
+    /// Whether this leaf is a genuine single-dispatch shape (`Variant`/`Bool`/`Char`/`Numeral`/`Successor`/`List`/`Bytes`), as opposed to `Binder`/`Wildcard`/`Tuple`/`Struct`, which never produce a core `Match` node at all (a binder or `_` never splits, a tuple/struct explodes into projections). The matrix compiler (`into_core::match_compile`) reads a final `_` after arms that each dispatch as their default.
     pub fn is_dispatchable(&self) -> bool {
         !matches!(
             self,
-            MatchPattern::Binder(_) | MatchPattern::Tuple(_) | MatchPattern::Struct { .. }
+            MatchPattern::Binder(_)
+                | MatchPattern::Wildcard(_)
+                | MatchPattern::Tuple(_)
+                | MatchPattern::Struct { .. }
         )
     }
 }
@@ -509,7 +577,7 @@ pub enum Elements<D: Dialect = Program> {
     Open {
         first: Box<MatchPattern<D>>,
         then: Vec<MatchPattern<D>>,
-        rest: Binder<D>,
+        rest: Slot<D>,
     },
 }
 
@@ -524,20 +592,21 @@ impl<D: Dialect> Elements<D> {
         first.into_iter().chain(then)
     }
 
-    /// `[head, ..tail]`, a binder for each: the run a case split's cons arm is written as.
-    pub fn cons(head: Binder<D>, tail: Binder<D>) -> Self {
+    /// `[head, ..tail]`, a slot for each: the run a case split's cons arm is written as.
+    pub fn cons(head: Slot<D>, tail: Slot<D>) -> Self {
         Elements::Open {
-            first: Box::new(MatchPattern::Binder(head)),
+            first: Box::new(head.into()),
             then: Vec::new(),
             rest: tail,
         }
     }
 
-    /// The binders of a run written as [`Elements::cons`] writes one, and nothing for any other.
-    pub fn as_cons(&self) -> Option<(&Binder<D>, &Binder<D>)> {
+    /// The slots of a run written as [`Elements::cons`] writes one, and nothing for any other.
+    pub fn as_cons(&self) -> Option<(Slot<D>, &Slot<D>)> {
         match self {
             Elements::Open { first, then, rest } if then.is_empty() => match &**first {
-                MatchPattern::Binder(head) => Some((head, rest)),
+                MatchPattern::Binder(head) => Some((Slot::Binder(head.clone()), rest)),
+                MatchPattern::Wildcard(head) => Some((Slot::Wildcard(head.clone()), rest)),
                 _ => None,
             },
             _ => None,
@@ -608,7 +677,7 @@ pub enum LetSignature<D: Dialect = Program> {
     },
 }
 
-/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it. A compound pattern has no single name to give the binder and a premise has none at all, so each lowers anonymously (`None`) — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
+/// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it. `_` names nothing, a compound pattern has no single name to give the binder and a premise has none at all, so each lowers anonymously (`None`) — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
 pub fn func_sugar_type_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<FuncTypeParam<D>> {
     params
         .iter()
@@ -621,7 +690,11 @@ pub fn func_sugar_type_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<F
                     ..
                 } => Some(binder.label.clone()),
                 FuncSugarParam::Bound {
-                    binder: Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. },
+                    binder:
+                        Pattern::Wildcard(_)
+                        | Pattern::Tuple(_)
+                        | Pattern::Struct { .. }
+                        | Pattern::Variant { .. },
                     ..
                 }
                 | FuncSugarParam::Premise(_) => None,
@@ -648,7 +721,7 @@ pub fn func_sugar_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<FuncPa
             plicity: param.plicity(),
             pattern: match param {
                 FuncSugarParam::Bound { binder, .. } => binder.clone(),
-                FuncSugarParam::Premise(_) => Pattern::Binder("_".into()),
+                FuncSugarParam::Premise(_) => Pattern::Wildcard(Blank::default()),
             },
             annotation: Some(param.type_().clone()),
         })
@@ -682,7 +755,8 @@ impl<D: Dialect> LetSignature<D> {
                         core: D::Fields::default(),
                         label: match &param.pattern {
                             Pattern::Binder(binder) => Some(binder.label.clone()),
-                            Pattern::Tuple(_)
+                            Pattern::Wildcard(_)
+                            | Pattern::Tuple(_)
                             | Pattern::Struct { .. }
                             | Pattern::Variant { .. } => None,
                         },

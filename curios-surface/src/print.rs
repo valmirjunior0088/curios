@@ -12,13 +12,13 @@ mod list_layout_tests;
 
 use {
     super::{
-        Alternative, Apply, Argument, Binder, BytesSegment, CasePayloadParam, CharLit,
+        Alternative, Apply, Argument, Binder, Blank, BytesSegment, CasePayloadParam, CharLit,
         ConceptField, CoreEntry, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals,
         CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
         Func, FuncParam, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard, HeadlessArm,
         HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label, Let, LetSignature,
         ListEntry, Literal, Match, MatchPattern, MatchPatternField, Name, NatLiteral, NumLit,
-        Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, StrLit,
+        Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
         StructField, StructLit, StructLitEntry, Subterm, Term, TopCase, TopConcept, TopForeign,
         TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Tuple,
         TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, WitnessField, blank_written,
@@ -342,6 +342,19 @@ impl<D: Layout> TreePrinter<D> {
         D::bound(self, binder.core, pure(binder.label))
     }
 
+    /// `_`, under what Curios/Core's decorator states of the label Core keeps for the binder its position takes.
+    fn blank(self, blank: Blank<D>) -> Printer {
+        D::bound(self, blank.core, pure("_"))
+    }
+
+    /// A binder or `_`, where a pattern binds the part it reaches.
+    fn slot(self, slot: Slot<D>) -> Printer {
+        match slot {
+            Slot::Binder(binder) => self.binder(binder),
+            Slot::Wildcard(blank) => self.blank(blank),
+        }
+    }
+
     fn pattern_field(self, field: PatternField<D>) -> Printer {
         match field.label {
             Some(label) => flat([pure(label), pure(" = "), self.pattern(field.value)]),
@@ -353,6 +366,7 @@ impl<D: Layout> TreePrinter<D> {
     fn pattern(self, pattern: Pattern<D>) -> Printer {
         match pattern {
             Pattern::Binder(binder) => self.binder(binder),
+            Pattern::Wildcard(blank) => self.blank(blank),
             Pattern::Tuple(TuplePattern { fields, .. }) => {
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
@@ -463,6 +477,7 @@ impl<D: Layout> TreePrinter<D> {
     fn match_pattern(self, pattern: MatchPattern<D>) -> Printer {
         match pattern {
             MatchPattern::Binder(binder) => self.binder(binder),
+            MatchPattern::Wildcard(blank) => self.blank(blank),
             MatchPattern::Variant { tag, args } => flat([
                 pure(tag),
                 listed(
@@ -512,10 +527,10 @@ impl<D: Layout> TreePrinter<D> {
             MatchPattern::Numeral(numeral) => pure(spelled_numeral(&numeral)),
             MatchPattern::Form(form) => D::pattern_form(self, form),
             MatchPattern::Successor {
-                pred_label,
+                predecessor,
                 step: NatLiteral(step, radix),
             } => flat([
-                self.binder(pred_label),
+                self.slot(predecessor),
                 pure(" + "),
                 pure(format_radix(&step, radix)),
             ]),
@@ -534,7 +549,7 @@ impl<D: Layout> TreePrinter<D> {
             Elements::Open { first, then, rest } => iter::once(*first)
                 .chain(then)
                 .map(|element| self.match_pattern(element))
-                .chain(iter::once(flat([pure(".."), self.binder(rest)])))
+                .chain(iter::once(flat([pure(".."), self.slot(rest)])))
                 .collect(),
         };
 
@@ -546,6 +561,7 @@ impl<D: Layout> TreePrinter<D> {
 fn packs<D: Dialect>(pattern: &MatchPattern<D>) -> bool {
     match pattern {
         MatchPattern::Binder(_)
+        | MatchPattern::Wildcard(_)
         | MatchPattern::Bool(_)
         | MatchPattern::Char(_)
         | MatchPattern::Numeral(_)

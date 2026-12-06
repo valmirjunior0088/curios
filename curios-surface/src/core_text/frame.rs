@@ -2,9 +2,10 @@
 
 use {
     crate::{
-        Binder, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
+        Blank, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
         FuncParam, FuncTypeParam, Literal, Minting, Name, Occurrence, Pattern, ProofLiteral, Radix,
-        Rendered, Shown, Spelling, StrLit, StructLit, StructLitEntry, TupleField, core_written,
+        Rendered, Shown, Slot, Spelling, StrLit, StructLit, StructLitEntry, TupleField,
+        core_written,
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
     curios_core::{
@@ -454,7 +455,7 @@ pub fn lambda_parameters<D: Rendered>(
     let slot = params.len();
     params.push(FuncParam {
         plicity,
-        pattern: Pattern::Binder(crate::Label::from(String::new()).into()),
+        pattern: Pattern::Wildcard(Blank::default()),
         annotation,
     });
     cursor.advance(Term::free_var(&label));
@@ -465,13 +466,7 @@ pub fn lambda_parameters<D: Rendered>(
         false => named,
     };
 
-    params[slot].pattern = Pattern::Binder(Binder {
-        core,
-        label: crate::Label::from(match named {
-            true => spelled,
-            false => "_".to_string(),
-        }),
-    });
+    params[slot].pattern = Slot::of(core, named.then(|| crate::Label::from(spelled))).into();
     output
 }
 

@@ -1,11 +1,11 @@
 use {
-    super::{Binder, Lowerer, RegionFrame, bindable},
+    super::{Binder, Lowerer, RegionFrame},
     crate::Error,
     curios_common::{Said, Span},
     curios_core::Build,
     curios_surface::{
-        Alternative, Elements, Guard, HeadlessArm, HeadlessMatch, Label, Match, MatchPattern,
-        MatchPatternField, MatrixArm, Subterm, Term,
+        Alternative, Elements, Guard, HeadlessArm, HeadlessMatch, Match, MatchPattern,
+        MatchPatternField, MatrixArm, Slot, Subterm, Term,
     },
     std::collections::BTreeSet,
 };
@@ -158,8 +158,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                 let pattern = self.whole(&alternative.pattern, &mut binders)?;
                 let written = binders
                     .iter()
-                    .map(|(name, _)| name.clone())
-                    .filter(|name| bindable(name))
+                    .filter_map(|(name, _)| name.clone())
                     .collect::<BTreeSet<_>>();
                 let first = names.get_or_insert_with(|| written.clone());
                 if let Some(name) = first.symmetric_difference(&written).next() {
@@ -241,9 +240,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
         binders: &mut Vec<Binder>,
     ) -> Result<curios_core::Pattern, Error> {
         match pattern {
-            MatchPattern::Binder(name) if !bindable(name.as_str()) => {
-                Ok(curios_core::Pattern::WILDCARD)
-            }
+            MatchPattern::Wildcard(_) => Ok(curios_core::Pattern::WILDCARD),
             _ => self.pattern(pattern, binders),
         }
     }
@@ -256,9 +253,9 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     ) -> Result<curios_core::Pattern, Error> {
         Ok(match pattern {
             // A `_` inside a pattern takes its place among the declaration's written binders: a payload or a component it leaves is one a lint may ask the class of.
-            MatchPattern::Binder(name) if !bindable(name.as_str()) => {
-                curios_core::Pattern::Wildcard(curios_core::WrittenPlace(self.wildcard_place(name)))
-            }
+            MatchPattern::Wildcard(blank) => curios_core::Pattern::Wildcard(
+                curios_core::WrittenPlace(self.wildcard_place(blank)),
+            ),
             MatchPattern::Binder(name) => {
                 binders.push(self.pattern_binder(name));
 
@@ -298,8 +295,8 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                 curios_core::Pattern::Literal(curios_core::NumLit::Number(numeral.value.clone()))
             }
             MatchPattern::Form(form) => match *form {},
-            MatchPattern::Successor { pred_label, step } => curios_core::Pattern::Succ {
-                predecessor: self.slot(pred_label, binders),
+            MatchPattern::Successor { predecessor, step } => curios_core::Pattern::Succ {
+                predecessor: self.slot(predecessor, binders),
                 step: step.0.clone(),
             },
             MatchPattern::List(elements) => {
@@ -338,14 +335,14 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     }
 
     /// A successor's predecessor or an open run's rest, its name minted onto `binders` where it writes one: a `_` binds nothing.
-    fn slot(&self, name: &Label, binders: &mut Vec<Binder>) -> curios_core::Slot {
-        match bindable(name.as_str()) {
-            true => {
+    fn slot(&self, slot: &Slot, binders: &mut Vec<Binder>) -> curios_core::Slot {
+        match slot {
+            Slot::Binder(name) => {
                 binders.push(self.pattern_binder(name));
 
                 curios_core::Slot::Binder
             }
-            false => curios_core::Slot::Wildcard,
+            Slot::Wildcard(_) => curios_core::Slot::Wildcard,
         }
     }
 
@@ -391,7 +388,7 @@ fn default_binder(arms: &[MatrixArm]) -> Option<(&str, Option<&Span>)> {
                 pattern: MatchPattern::Binder(name),
                 span,
             },
-        ] if name.as_str() != "_" => Some((name.as_str(), name.span().or(span.as_ref()))),
+        ] => Some((name.as_str(), name.span().or(span.as_ref()))),
         _ => None,
     }
 }
@@ -410,7 +407,7 @@ fn lone_binder(arms: &[MatrixArm]) -> Option<(&str, Option<&Span>)> {
                 pattern: MatchPattern::Binder(name),
                 span,
             },
-        ] if name.as_str() != "_" => Some((name.as_str(), name.span().or(span.as_ref()))),
+        ] => Some((name.as_str(), name.span().or(span.as_ref()))),
         _ => None,
     }
 }
@@ -423,10 +420,10 @@ fn placed(error: Error, span: Option<&Span>) -> Error {
     }
 }
 
-/// Whether `pattern` takes some part of a value apart, and so can fail: a binder takes nothing apart, and a tuple or a structure takes apart what one of its fields does.
+/// Whether `pattern` takes some part of a value apart, and so can fail: a binder or `_` takes nothing apart, and a tuple or a structure takes apart what one of its fields does.
 fn takes_apart(pattern: &MatchPattern) -> bool {
     match pattern {
-        MatchPattern::Binder(_) => false,
+        MatchPattern::Binder(_) | MatchPattern::Wildcard(_) => false,
         MatchPattern::Tuple(fields) => fields.iter().any(|field| takes_apart(&field.value)),
         MatchPattern::Struct { fields, .. } => {
             fields.iter().any(|(_, field)| takes_apart(&field.value))

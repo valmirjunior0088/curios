@@ -1226,7 +1226,8 @@ impl<'m> Compiler<'m> {
     /// The pattern of the row at `row` as it is written.
     fn written(&self, row: usize) -> String {
         let mut names = self.labels[row].iter().map(|label| {
-            curios_surface::Label::from(label.as_ref().and_then(Label::hint).unwrap_or("_")).into()
+            let word = label.as_ref().and_then(Label::hint);
+            curios_surface::Slot::of((), word.map(curios_surface::Label::from))
         });
 
         written_pattern(self.row(row).pattern(), &mut names, convert::identity)

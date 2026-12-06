@@ -14,8 +14,8 @@ use {
         record_read, sort_read, tuple_read, tuple_type_read, variant_read,
     },
     crate::{
-        Apply, Binder, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
-        Literal, NumLit, ProofLiteral, StructLit, StructLitEntry, Subterm, Term, TupleField,
+        Apply, Binder, Blank, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
+        Literal, NumLit, ProofLiteral, Slot, StructLit, StructLitEntry, Subterm, Term, TupleField,
         TupleType,
     },
     curios_abi::ForeignFunction,
@@ -216,7 +216,7 @@ impl<'s> Reader<'s> {
         free
     }
 
-    /// `read` with a binder in scope for each of `labels`, in order, each opened at a local of its own under its word and at the place its decorator states, which `read` is handed to close over: `_` binds nothing a later word reads.
+    /// `read` with a binder in scope for each of `labels`, in order, each opened at a local of its own under its word and at the place its decorator states, which `read` is handed to close over: one written `_` binds nothing a later word reads.
     pub fn binding<R>(
         &mut self,
         labels: &[LabelRead<'_>],
@@ -226,9 +226,8 @@ impl<'s> Reader<'s> {
         let frees = labels
             .iter()
             .map(|label| {
-                let word = Some(label.word).filter(|word| *word != "_");
-                let free = self.minted_at(word, label.written);
-                if let Some(word) = word {
+                let free = self.minted_at(label.word, label.written);
+                if let Some(word) = label.word {
                     self.bound.push((word.to_string(), free));
                 }
                 free
@@ -257,16 +256,16 @@ impl<'s> Reader<'s> {
 /// A binder's label as the text writes it, each field by the name Core's label gives it: its word, the hint, and what the decorator before the word states of the rest — where the binder sits among its declaration's written binders, and whether it binds a proof.
 #[derive(Debug, Clone, Copy)]
 pub struct LabelRead<'t> {
-    pub word: &'t str,
+    pub word: Option<&'t str>,
     pub written: Option<u32>,
     pub proof: bool,
 }
 
 impl<'t> LabelRead<'t> {
-    /// `word` under the decorator whose fields are `fields`.
+    /// `word`, or none where `_` is written, under the decorator whose fields are `fields`.
     pub fn of(
         fields: &'t [DecoratorField],
-        word: &'t str,
+        word: Option<&'t str>,
         span: Option<&'t Span>,
     ) -> Result<Self, ReadError> {
         let mut fields = Fields::of(fields, span)?;
@@ -293,7 +292,24 @@ impl<'t> LabelRead<'t> {
 
     /// A pattern's binder, its word under its decorator.
     pub fn binder(binder: &'t Binder<CoreText>) -> Result<Self, ReadError> {
-        Self::of(&binder.core, binder.label.as_str(), binder.label.span())
+        Self::of(
+            &binder.core,
+            Some(binder.label.as_str()),
+            binder.label.span(),
+        )
+    }
+
+    /// A pattern's `_`, no word under its decorator.
+    pub fn blank(blank: &'t Blank<CoreText>) -> Result<Self, ReadError> {
+        Self::of(&blank.core, None, blank.span.as_ref())
+    }
+
+    /// A binder or `_`, where a pattern binds the part it reaches.
+    pub fn slot(slot: &'t Slot<CoreText>) -> Result<Self, ReadError> {
+        match slot {
+            Slot::Binder(binder) => Self::binder(binder),
+            Slot::Wildcard(blank) => Self::blank(blank),
+        }
     }
 }
 
