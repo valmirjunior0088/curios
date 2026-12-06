@@ -40,7 +40,7 @@ use {
         is_blank, kept, look_ahead, many0, mark, not_ahead, pure, run_parser, spanned, tagging,
         take_eof, take_exact, take_keyword, take_n, take_while, trivia,
     },
-    std::{iter, sync::Arc},
+    std::{fmt, iter, sync::Arc},
 };
 
 /// What the grammar reads in one dialect and not the other ([`Dialect`]): the productions of the forms only Curios/Core writes. A program has none, so where Curios/Core reads one the program's grammar fails without consuming, and what stands there is refused as a token it did not expect.
@@ -95,6 +95,39 @@ impl Grammar for Program {
 
     fn declaring<'a, T: 'a>((): (), rest: impl Parser<'a, T>) -> impl Parser<'a, (((), Label), T)> {
         declared(rest).map(|(label, rest)| (((), label), rest))
+    }
+}
+
+/// The leave a program's sugar is read under, consuming nothing: granted where the dialect holds sugar, and in Curios/Core, which holds none, a failure, so a production that begins with it is none there and the token it would have read is refused as one the grammar did not expect.
+fn parse_leave<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, D::Leave> {
+    match D::leave() {
+        Some(leave) => pure(leave).parse(state),
+        None => fail("Curios/Core writes no program's sugar").parse(state),
+    }
+}
+
+/// `parser`'s form as a program's sugar, read under [`parse_leave`].
+fn sugar<'a, D: Dialect, T: Clone + fmt::Debug + PartialEq>(
+    parser: impl Parser<'a, T>,
+) -> impl Parser<'a, D::Sugar<T>> {
+    move |state: ParserState<'a>| {
+        parse_leave::<D>
+            .and(parser)
+            .map(|(leave, form)| D::sugar(leave, form))
+            .parse(state)
+    }
+}
+
+/// What `parser` reads, which a program may leave out and Curios/Core always writes ([`Dialect::Stated`]).
+fn omissible<'a, D: Dialect, T: Clone + fmt::Debug + PartialEq>(
+    parser: impl Parser<'a, T>,
+) -> impl Parser<'a, D::Stated<T>> {
+    move |state: ParserState<'a>| match D::leave() {
+        Some(leave) => parser
+            .map(D::stated)
+            .or(pure(D::omitted(leave)))
+            .parse(state),
+        None => parser.map(D::stated).parse(state),
     }
 }
 

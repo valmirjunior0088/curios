@@ -15,17 +15,19 @@ mod dialect;
 use dialect::*;
 pub use dialect::{
     CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
-    CoreValue, Decorated, DecoratorField, Dialect, Program, Rendered, Unwritable, WrittenIn,
+    CoreValue, Decorated, DecoratorField, Dialect, LevelPart, Operand, Program, Rendered,
+    Unwritable, WrittenIn,
 };
 
 mod term;
 use term::*;
 pub use term::{
     Alternative, Apply, Argument, Binder, Blank, CharLit, Elements, Field, FltLit, Func, FuncParam,
-    FuncSugarParam, FuncType, FuncTypeParam, Guard, HeadlessArm, HeadlessMatch, Infix, Let,
-    LetBinding, LetGroup, LetSignature, Match, MatchPattern, MatchPatternField, MatrixArm, NumLit,
-    Pattern, PatternField, Proj, ProofLiteral, Slot, StrLit, StructLit, StructLitEntry, Subterm,
-    Term, Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, WordAt, Written,
+    FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, Guard, HeadlessArm, HeadlessMatch,
+    Infix, LambdaSignature, Let, LetBinding, LetGroup, LetSignature, Match, MatchPattern,
+    MatchPatternField, MatrixArm, Nested, NumLit, Pattern, PatternField, Proj, ProofLiteral, Slot,
+    StrLit, StructLit, StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, Tuple,
+    TupleField, TuplePattern, TupleType, TupleTypeParam, VariantPattern, WordAt, Written,
     func_sugar_params, func_sugar_type_params,
 };
 

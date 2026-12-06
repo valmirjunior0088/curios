@@ -4,18 +4,19 @@
 
 use {
     super::{
-        Grammar, one_of, parse_and_head, parse_atomic_term, parse_concept_member, parse_file_head,
-        parse_foreign_member, parse_held, parse_identifier_raw, parse_keyword, parse_label,
-        parse_let_member, parse_literal, parse_name, parse_sort, parse_struct_member, parse_term,
-        parse_terminator, parse_test_member, parse_top_induct_body, with_span,
+        Grammar, one_of, parse_and_head, parse_atomic_term, parse_block_str, parse_concept_member,
+        parse_file_head, parse_foreign_member, parse_identifier_raw, parse_keyword, parse_label,
+        parse_let_member, parse_line_str, parse_literal, parse_name, parse_sort,
+        parse_struct_member, parse_term, parse_terminator, parse_test_member,
+        parse_top_induct_body, with_span,
     },
     crate::{
         CoreEntry, CoreFile, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals, CoreText,
-        CoreValue, Decorated, DecoratorField, Label, MatchPattern, Subterm, Term, TopConcept,
-        TopInduct, TopLet, TopStruct, parse_whitespace,
+        CoreValue, Decorated, DecoratorField, Label, LevelPart, MatchPattern, Operand, Subterm,
+        Term, TopConcept, TopInduct, TopLet, TopStruct, parameter_index, parse_whitespace,
     },
     curios_common::{Keyword, Qualifier, Source, Span, is_identifier_char},
-    curios_core::{Global, HeadKey, WitnessId},
+    curios_core::{Global, HeadKey, LevelHead, UniverseMetaId, UniverseParam, WitnessId},
     curios_parse::{
         Parsed, Parser, ParserError, ParserState, Ran, commit, fail, look_ahead, many0, mark,
         not_ahead, placed, pure, run_parser, sep_by0_trailing, sep_by1_trailing, spanned, tagging,
@@ -36,7 +37,7 @@ impl Grammar for CoreText {
             parse_witness_name
                 .map(CoreForm::Witness)
                 .or(parse_intrinsic.map(CoreForm::Intrinsic))
-                .map(|form| Subterm::Core(form).into()),
+                .map(|form| Subterm::Form(form).into()),
         )
         .parse(state)
     }
@@ -47,7 +48,11 @@ impl Grammar for CoreText {
             parse_decorator
                 .and(commit(parse_sort))
                 .map(|(fields, term)| {
-                    Subterm::Core(CoreForm::Decorated(Decorated { fields, term })).into()
+                    Subterm::Form(CoreForm::Decorated(Decorated {
+                        fields,
+                        operand: Operand::Term(term),
+                    }))
+                    .into()
                 }),
         )
         .or(parse_sort)
@@ -85,16 +90,29 @@ impl Grammar for CoreText {
     }
 }
 
-/// `#{field = value, …} operand`, committed once `#{` is read: no other form begins with `#{`. The operand is an applied atom, so a decorator states the fields of one node and a second decorator on it is written in parentheses; it is `_` where the node is a variable no binder in the text binds.
+/// `#{field = value, …} operand`, committed once `#{` is read: no other form begins with `#{`. The operand is an applied atom, so a decorator states the fields of one node and a second decorator on it is written in parentheses; it is `_` where the node is a variable no binder in the text binds or one a `share` named, and `?` where it is a metavariable.
 fn parse_decorated<'a>(state: ParserState<'a>) -> Parsed<'a, Term<CoreText>> {
     with_span(
         parse_decorator
-            .and(commit(parse_held.or(parse_atomic_term)))
-            .map(|(fields, term)| {
-                Subterm::Core(CoreForm::Decorated(Decorated { fields, term })).into()
+            .and(commit(parse_operand))
+            .map(|(fields, operand)| {
+                Subterm::Form(CoreForm::Decorated(Decorated { fields, operand })).into()
             }),
     )
     .parse(state)
+}
+
+/// What a decorator attaches to: `_`, a `_` that begins no longer name; `?`; or an applied atom.
+fn parse_operand<'a>(state: ParserState<'a>) -> Parsed<'a, Operand> {
+    parse_identifier_raw
+        .flat_map(|word: &str| match word {
+            "_" => pure(Operand::Placeholder).boxed(),
+            _ => fail("a placeholder is `_`").boxed(),
+        })
+        .and_drop(parse_whitespace)
+        .or(parse_literal("?").map(|()| Operand::Metavar))
+        .or(parse_atomic_term.map(Operand::Term))
+        .parse(state)
 }
 
 /// `#{field = value, …}`, committed once `#{` is read: what a decorator states, before an operand, a declaration or a case.
@@ -114,12 +132,107 @@ fn parse_fields_until<'a>(close: &'static str) -> impl Parser<'a, Vec<DecoratorF
     }
 }
 
-/// One field a decorator states, `label = value`, as a structure's literal states one: the `=` is guarded against `==` and `=>`, as a labelled field's is.
+/// One field a decorator states, `label = value`, as a structure's literal states one: the `=` is guarded against `==` and `=>`, as a labelled field's is. A field that holds levels reads them by their own grammar, which no term shares: `level` one, `levels` a list of them, and `constraints` a list of inequalities between two.
 fn parse_decorator_field<'a>(state: ParserState<'a>) -> Parsed<'a, DecoratorField> {
     parse_label
         .and_drop(field_equals)
-        .and(commit(parse_value))
-        .map(|(label, value)| DecoratorField { label, value })
+        .flat_map(|label: Label| {
+            let value = match label.as_str() {
+                "level" => parse_level.boxed(),
+                "levels" => parse_value_list(|| parse_level).boxed(),
+                "constraints" => parse_value_list(|| parse_constraint).boxed(),
+                _ => parse_value.boxed(),
+            };
+            commit(value).map(move |value| DecoratorField {
+                label: label.clone(),
+                value,
+            })
+        })
+        .parse(state)
+}
+
+/// `[value, …]`, each read by `each`.
+fn parse_value_list<'a, P: Parser<'a, CoreValue>>(
+    each: impl Fn() -> P + Copy + 'a,
+) -> impl Parser<'a, CoreValue> {
+    move |state: ParserState<'a>| {
+        parse_literal("[")
+            .and_keep(commit(
+                sep_by0_trailing(each, || parse_literal(",")).and_drop(parse_literal("]")),
+            ))
+            .map(CoreValue::List)
+            .parse(state)
+    }
+}
+
+/// A level: its one part, or the `max` of several, `max(u, v + 1)`.
+fn parse_level<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
+    parse_level_parts.map(CoreValue::Level).parse(state)
+}
+
+/// The parts of a level, as [`parse_level`] reads them.
+fn parse_level_parts<'a>(state: ParserState<'a>) -> Parsed<'a, Vec<LevelPart>> {
+    take_exact("max")
+        .and_drop(parse_literal("("))
+        .and_keep(commit(
+            sep_by1_trailing(|| parse_level_part, || parse_literal(","))
+                .and_drop(parse_literal(")")),
+        ))
+        .or(parse_level_part.map(|part| vec![part]))
+        .parse(state)
+}
+
+/// `lower <= upper`, a constraint between two levels.
+fn parse_constraint<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
+    parse_level_parts
+        .and_drop(parse_literal("<="))
+        .and(commit(parse_level_parts))
+        .map(|(lower, upper)| CoreValue::Constraint { lower, upper })
+        .parse(state)
+}
+
+/// One part of a level: a constant, its numeral; or a head, a parameter's letter or an unsolved level `#{id = n} ?`, under its offset `+ n` where it has one.
+fn parse_level_part<'a>(state: ParserState<'a>) -> Parsed<'a, LevelPart> {
+    placed(
+        parse_digits::<u32>
+            .map(|offset| (None, offset))
+            .or(parse_level_head
+                .and_drop(parse_whitespace)
+                .and(
+                    parse_literal("+")
+                        .and_keep(commit(parse_digits::<u32>))
+                        .or(pure(0)),
+                )
+                .map(|(head, offset)| (Some(head), offset))),
+    )
+    .map(|(span, (head, offset))| LevelPart {
+        head,
+        offset,
+        span: Some(span),
+    })
+    .and_drop(parse_whitespace)
+    .parse(state)
+}
+
+/// A level's head: a parameter by its letter, `u`, or an unsolved level by its identity, `#{id = 4} ?`.
+fn parse_level_head<'a>(state: ParserState<'a>) -> Parsed<'a, LevelHead> {
+    parse_identifier_raw
+        .flat_map(|word: &str| match parameter_index(word) {
+            Some(index) => pure(LevelHead::Param(UniverseParam(index))).boxed(),
+            None => fail("a level parameter is a letter, `u` to `z`, numbered past `z`").boxed(),
+        })
+        .or(take_exact("#{")
+            .and_drop(parse_whitespace)
+            .and_drop(take_exact("id"))
+            .and_drop(parse_whitespace)
+            .and_drop(field_equals)
+            .and_keep(commit(
+                parse_digits::<usize>
+                    .and_drop(parse_whitespace)
+                    .and_drop(parse_literal("}"))
+                    .and_drop(take_exact("?")),
+            ))
+            .map(|id| LevelHead::Meta(UniverseMetaId(id))))
         .parse(state)
 }
 
@@ -132,7 +245,7 @@ fn field_equals<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
         .parse(state)
 }
 
-/// What a field holds and an intrinsic takes: a struct value, where a `{` opens fields or closes at once; a list; the root module, a `/` that begins no path; or a term.
+/// What a field holds and an intrinsic takes: a struct value, where a `{` opens fields or closes at once; a list; the root module, a `/` that begins no path; a text; a variant holding fields; or a term.
 fn parse_value<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
     parse_struct_value
         .map(CoreValue::Fields)
@@ -146,7 +259,20 @@ fn parse_value<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
             .and_drop(not_ahead_identifier)
             .and_drop(parse_whitespace)
             .map(|()| CoreValue::Root))
+        // The block form is tried first, since its opener begins with the one-line form's.
+        .or(parse_block_str.or(parse_line_str).map(CoreValue::Text))
+        .or(parse_variant_value)
         .or(parse_term.map(CoreValue::Term))
+        .parse(state)
+}
+
+/// `Word { label = value, … }`, a variant holding fields, told from a structure's literal by the labelled field after its brace, which no literal of Curios/Core writes, and committed there.
+fn parse_variant_value<'a>(state: ParserState<'a>) -> Parsed<'a, CoreValue> {
+    parse_label
+        .and_drop(parse_literal("{"))
+        .and_drop(look_ahead(parse_label.and_drop(field_equals)))
+        .and(commit(parse_fields_until("}")))
+        .map(|(name, fields)| CoreValue::Variant { name, fields })
         .parse(state)
 }
 
@@ -247,7 +373,7 @@ fn parse_witness_module<'a>(state: ParserState<'a>) -> Parsed<'a, Qualifier> {
 /// What follows a witness's `witness~`, under `module`.
 fn parse_witness_identity<'a>(module: Qualifier) -> impl Parser<'a, WitnessId> {
     move |state: ParserState<'a>| {
-        parse_witness_place
+        parse_digits::<u32>
             .map(move |place| WitnessId::Unspelled { module, place })
             .or(parse_absolute_path
                 .and(
@@ -256,7 +382,7 @@ fn parse_witness_identity<'a>(module: Qualifier) -> impl Parser<'a, WitnessId> {
                         .and_keep(sep_by1_trailing(parse_head_key, || parse_literal(",")))
                         .and_drop(take_exact(")")),
                 )
-                .and(take_exact("#").and_keep(parse_witness_place).or(pure(0)))
+                .and(take_exact("#").and_keep(parse_digits::<u32>).or(pure(0)))
                 .map(move |((concept, heads), place)| WitnessId::Spelled {
                     concept,
                     key: heads.into(),
@@ -267,12 +393,12 @@ fn parse_witness_identity<'a>(module: Qualifier) -> impl Parser<'a, WitnessId> {
     }
 }
 
-/// A witness's place among its module's witnesses: a run of digits.
-fn parse_witness_place<'a>(state: ParserState<'a>) -> Parsed<'a, u32> {
+/// A run of digits naming a number of `N`: a witness's place among its module's witnesses, a level's offset or an unsolved level's identity.
+fn parse_digits<'a, N: FromStr + Clone + 'a>(state: ParserState<'a>) -> Parsed<'a, N> {
     take_while(|character: char| character.is_ascii_digit())
-        .flat_map(|digits: &str| match digits.parse::<u32>() {
-            Ok(place) => pure(place).boxed(),
-            Err(_) => fail("a witness's place is a numeral").boxed(),
+        .flat_map(|digits: &str| match digits.parse::<N>() {
+            Ok(number) => pure(number).boxed(),
+            Err(_) => fail("a numeral").boxed(),
         })
         .parse(state)
 }

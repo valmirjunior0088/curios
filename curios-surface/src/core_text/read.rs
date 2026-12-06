@@ -4,19 +4,18 @@
 //!
 //! **A word an enclosing binder binds is its variable.** A binder is opened at a free local of its own, minted with its word as its hint, and closed over once its scope is read; a word no binder binds is a free local, one for each word, since a local's number means something only in the declaration that minted it.
 //!
-//! **What Curios/Core refuses is a form whose meaning needs typing or resolution**: an operator through a concept, `!`, a match with no head, a held place or a hole, a string, a name only resolution could place. Each is refused by name, where it stands, unless a decorator states the node it is — an elaboration-only form written to be refused by a checker.
+//! **Curios/Core's tree holds none of a program's sugar**: an operator, `!`, a match with no head, a held place, a hole, a string, a list literal is no value of it ([`crate::Dialect::Sugar`]), so its grammar refuses each where it would stand and a reader meets none. `_` and `?` are Curios/Core's under a decorator alone, which states the node each stands for.
 
 use {
     super::{
         bound_read, family_read, foreign_read, free_read, function_read, function_type_read,
-        group_instance_read, infix_read, instance_read, intrinsic_read, let_read, literal_read,
-        match_read, metavar_read, node_transient_read, packed_read, projection_read, rec_read,
-        record_read, sort_read, tuple_read, tuple_type_read, variant_read,
+        group_instance_read, instance_read, intrinsic_read, let_read, literal_read, match_read,
+        metavar_read, packed_read, projection_read, rec_read, record_read, sort_read, tuple_read,
+        tuple_type_read, variant_read,
     },
     crate::{
         Apply, Binder, Blank, CoreForm, CoreText, CoreValue, Decorated, DecoratorField, FormScope,
-        Literal, NumLit, ProofLiteral, Slot, StructLit, StructLitEntry, Subterm, Term, TupleField,
-        TupleType,
+        Literal, NumLit, Operand, Slot, Subterm, Term, TupleType,
     },
     curios_abi::ForeignFunction,
     curios_common::{Plicity, Qualifier, Span, recurse},
@@ -38,8 +37,6 @@ pub struct ReadError {
 /// What a reader refuses.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
-    /// A form a program writes and Curios/Core does not: its meaning is the elaborator's to decide.
-    ProgramForm(&'static str),
     /// A field the decorator states that the node it attaches to does not hold.
     UnknownField(String),
     /// A field the decorator states twice.
@@ -69,10 +66,6 @@ pub enum Refusal {
 impl fmt::Display for ReadError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match &self.refusal {
-            Refusal::ProgramForm(form) => write!(
-                formatter,
-                "{form} is a program's, and Curios/Core writes the node it elaborates to"
-            ),
             Refusal::UnknownField(field) => {
                 write!(
                     formatter,
@@ -367,6 +360,13 @@ impl<'t> Fields<'t> {
         Some(&field.value)
     }
 
+    /// The value of the field `label`, taken, or the refusal of a variant that states no such field.
+    pub fn required(&mut self, label: &str) -> Result<&'t CoreValue, ReadError> {
+        let span = self.span;
+        self.take(label)
+            .ok_or_else(|| ReadError::at(Refusal::Malformed("a variant's every field"), span))
+    }
+
     /// The refusal of the first field no reader took.
     pub fn finish(self) -> Result<(), ReadError> {
         match self.fields.into_iter().find(|(_, taken)| !taken) {
@@ -384,11 +384,15 @@ pub fn malformed(expected: &'static str, value: &CoreValue) -> ReadError {
     ReadError::at(Refusal::Malformed(expected), value_span(value))
 }
 
-/// Where a value is written, where it is a term.
+/// Where a value is written, where it is a term or a variant over fields.
 pub fn value_span(value: &CoreValue) -> Option<&Span> {
     match value {
         CoreValue::Term(term) => term.span(),
-        CoreValue::Fields(_) | CoreValue::List(_) | CoreValue::Root => None,
+        CoreValue::Variant { name, .. } => name.span(),
+        CoreValue::Level(parts) | CoreValue::Constraint { lower: parts, .. } => {
+            parts.first().and_then(|part| part.span.as_ref())
+        }
+        CoreValue::Fields(_) | CoreValue::List(_) | CoreValue::Root | CoreValue::Text(_) => None,
     }
 }
 
@@ -432,6 +436,20 @@ pub fn term_word(term: &Term<CoreText>) -> Option<&str> {
     match term.as_subterm() {
         Subterm::Name(name) if !name.is_abs() && name.is_single() => Some(name.head()),
         _ => None,
+    }
+}
+
+/// A variant of Core's a field holds, by its word and the fields it states, each by its label: `Domain`, `Implicit { callee = …, position = 0 }`.
+pub fn value_record(value: &CoreValue) -> Result<(&str, Fields<'_>), ReadError> {
+    match value {
+        CoreValue::Variant { name, fields } => {
+            Ok((name.as_str(), Fields::of(fields, name.span())?))
+        }
+        CoreValue::Term(term) => match term_word(term) {
+            Some(word) => Ok((word, Fields::of(&[], term.span())?)),
+            None => Err(malformed("a variant", value)),
+        },
+        _ => Err(malformed("a variant", value)),
     }
 }
 
@@ -490,20 +508,10 @@ pub fn value_bool(value: &CoreValue) -> Result<bool, ReadError> {
 }
 
 /// The text a field holds, `"…"`.
-pub fn value_string(value: &CoreValue) -> Result<String, ReadError> {
+pub fn value_text(value: &CoreValue) -> Result<String, ReadError> {
     match value {
-        CoreValue::Term(term) => {
-            term_string(term).ok_or_else(|| malformed("a string, `\"…\"`", value))
-        }
-        _ => Err(malformed("a string, `\"…\"`", value)),
-    }
-}
-
-/// The text `term` is, where it is a string.
-pub fn term_string(term: &Term<CoreText>) -> Option<String> {
-    match term.as_subterm() {
-        Subterm::ProofLiteral(ProofLiteral::Str(text)) => Some(text.value.clone()),
-        _ => None,
+        CoreValue::Text(text) => Ok(text.value.clone()),
+        _ => Err(malformed("a text, `\"…\"`", value)),
     }
 }
 
@@ -521,7 +529,7 @@ pub fn value_global(value: &CoreValue) -> Result<Global, ReadError> {
 pub fn term_global(term: &Term<CoreText>) -> Option<Global> {
     match term.as_subterm() {
         Subterm::Name(name) if name.is_abs() => Some(Global::Authored(*name.qualifier())),
-        Subterm::Core(CoreForm::Witness(id)) => Some(Global::Witness(*id)),
+        Subterm::Form(CoreForm::Witness(id)) => Some(Global::Witness(*id)),
         _ => None,
     }
 }
@@ -544,19 +552,21 @@ pub fn core_read(
     reader: &mut Reader<'_>,
 ) -> Result<curios_core::Term, ReadError> {
     recurse(|| match term.as_subterm() {
-        Subterm::Core(CoreForm::Decorated(Decorated {
-            fields,
-            term: operand,
-        })) => {
-            let mut fields = Fields::of(fields, term.span())?;
+        Subterm::Form(CoreForm::Decorated(Decorated { fields, operand })) => {
+            let span = term.span();
+            let mut fields = Fields::of(fields, span)?;
             if let Some(key) = fields.take("shared") {
                 fields.finish()?;
-                return shared_read(key, operand, reader);
+                return shared_read(key, operand, reader, span);
             }
             let share = fields.take("share");
-            let read = match fields.take("node") {
-                Some(node) => node_read(node, operand, &mut fields, reader)?,
-                None => form_read(operand, &mut fields, reader)?,
+            let read = match operand {
+                Operand::Term(operand) => match fields.take("node") {
+                    Some(node) => node_read(node, operand, &mut fields, reader)?,
+                    None => form_read(operand, &mut fields, reader)?,
+                },
+                Operand::Placeholder => bound_read(&mut fields, span)?,
+                Operand::Metavar => metavar_read(&mut fields, reader, span)?,
             };
             fields.finish()?;
             if let Some(key) = share {
@@ -571,13 +581,14 @@ pub fn core_read(
 /// The node `#{shared = key} _` stands for: the one the text named `key` before it.
 fn shared_read(
     key: &CoreValue,
-    operand: &Term<CoreText>,
+    operand: &Operand,
     reader: &Reader<'_>,
+    span: Option<&Span>,
 ) -> Result<curios_core::Term, ReadError> {
-    if !matches!(operand.as_subterm(), Subterm::Held) {
+    if !matches!(operand, Operand::Placeholder) {
         return Err(ReadError::at(
             Refusal::Malformed("a shared node, `#{shared = k} _`, and no field beside its key"),
-            operand.span(),
+            span,
         ));
     }
     reader
@@ -609,7 +620,6 @@ fn form_read(
     reader: &mut Reader<'_>,
 ) -> Result<curios_core::Term, ReadError> {
     let span = term.span();
-    let refused = |form: &'static str| Err(ReadError::at(Refusal::ProgramForm(form), span));
     match term.as_subterm() {
         Subterm::Type => sort_read(Quality::Type, fields),
         Subterm::Prop => sort_read(Quality::Prop, fields),
@@ -625,18 +635,16 @@ fn form_read(
             Refusal::RelativeName(name.qualifier().join()),
             span,
         )),
-        Subterm::Held => bound_read(fields, span),
-        Subterm::Goal => metavar_read(fields, reader, span),
-        Subterm::Core(CoreForm::Witness(id)) => instance_read(Global::Witness(*id), fields),
-        Subterm::Core(CoreForm::Intrinsic(intrinsic)) => intrinsic_read(intrinsic, reader, span),
-        Subterm::Core(CoreForm::Decorated(_)) => Err(ReadError::at(
+        Subterm::Form(CoreForm::Witness(id)) => instance_read(Global::Witness(*id), fields),
+        Subterm::Form(CoreForm::Intrinsic(intrinsic)) => intrinsic_read(intrinsic, reader, span),
+        Subterm::Form(CoreForm::Decorated(_)) => Err(ReadError::at(
             Refusal::Malformed("one decorator over a node: a node's fields are stated together"),
             span,
         )),
         Subterm::Literal(Literal::Bool(value)) => {
             Ok(curios_core::Term::intrinsic(Intrinsic::Bool(*value)))
         }
-        Subterm::Literal(Literal::Bytes(segments)) => packed_read(segments, span),
+        Subterm::Literal(Literal::Bytes(segments)) => packed_read(segments),
         Subterm::NumLit(NumLit {
             value: curios_core::Numeral::Natural(natural),
             ..
@@ -670,19 +678,20 @@ fn form_read(
         Subterm::Literal(Literal::Flt(flt)) => {
             Ok(curios_core::Term::intrinsic(Intrinsic::Flt(flt.value)))
         }
-        Subterm::Literal(Literal::List(_)) => refused("a list literal"),
-        Subterm::Infix(_) => refused("an operator"),
-        Subterm::Bang(_) => refused("a `!`"),
-        Subterm::HeadlessMatch(_) => refused("a match with no head"),
-        Subterm::Hole => refused("a hole"),
-        Subterm::Derive => refused("a derived body"),
-        Subterm::ProofLiteral(ProofLiteral::Str(_)) => refused("a string"),
-        Subterm::ProofLiteral(ProofLiteral::Char(_)) => refused("a character"),
-        Subterm::Intrinsic(_) => refused("an intrinsic node a program plants"),
+        Subterm::Literal(Literal::List(never))
+        | Subterm::Intrinsic(never)
+        | Subterm::HeadlessMatch(never)
+        | Subterm::Bang(never)
+        | Subterm::Hole(never)
+        | Subterm::Held(never)
+        | Subterm::Goal(never)
+        | Subterm::Derive(never)
+        | Subterm::ProofLiteral(never)
+        | Subterm::Infix(never) => match *never {},
     }
 }
 
-/// The node `node` names, filled by `operand`'s form: a nominal node by the call of its declaration's definition, a local group by its `let`, and an elaboration-only form by the spelling it was read from.
+/// The node `node` names, filled by `operand`'s form: a nominal node by the call of its declaration's definition, and a local group by its `let`.
 fn node_read(
     node: &CoreValue,
     operand: &Term<CoreText>,
@@ -696,84 +705,10 @@ fn node_read(
         "StructType" => record_read(operand, fields, reader),
         "Foreign" => foreign_read(operand, reader),
         "Rec" => rec_read(operand, reader),
-        "Infix" => infix_read(operand, reader),
         "Instance" => group_instance_read(operand, fields, reader),
-        "NumLit" | "Bang" | "Ascribed" | "Derive" | "Name" | "Method" | "Matrix" | "Hole"
-        | "Goal" | "Sort" => node_transient_read(name, operand, fields, reader),
         _ => Err(ReadError::at(
             Refusal::UnknownNode(name.to_string()),
             value_span(node).or(operand.span()),
         )),
     }
-}
-
-/// The fields of a variant written as a structure's literal is, `Implicit { func = …, binder = None }`, each taken by its label; one no reader takes is refused.
-pub struct LiteralFields<'t> {
-    entries: Vec<(&'t str, &'t Term<CoreText>, bool)>,
-    span: Option<&'t Span>,
-}
-
-impl<'t> LiteralFields<'t> {
-    /// The term the field `label` holds, taken, or the refusal of its absence.
-    pub fn term(&mut self, label: &str) -> Result<&'t Term<CoreText>, ReadError> {
-        let span = self.span;
-        let (_, term, taken) = self
-            .entries
-            .iter_mut()
-            .find(|(written, _, _)| *written == label)
-            .ok_or_else(|| ReadError::at(Refusal::Malformed("a variant's every field"), span))?;
-        *taken = true;
-
-        Ok(term)
-    }
-
-    /// The refusal of the first field no reader took.
-    pub fn finish(self) -> Result<(), ReadError> {
-        match self.entries.into_iter().find(|(_, _, taken)| !taken) {
-            Some((label, term, _)) => Err(ReadError::at(
-                Refusal::UnknownField(label.to_string()),
-                term.span().or(self.span),
-            )),
-            None => Ok(()),
-        }
-    }
-}
-
-/// The variant a literal of fields is written under, where its head is a single word: `Implicit` in `Implicit { … }`.
-pub fn literal_variant(literal: &StructLit<CoreText>) -> Option<&str> {
-    (!literal.head.is_abs() && literal.head.is_single()).then(|| literal.head.head())
-}
-
-/// The fields `literal` writes, each by its label: a variant's fields are each written, and named.
-pub fn literal_fields(literal: &StructLit<CoreText>) -> Result<LiteralFields<'_>, ReadError> {
-    let span = literal.head.span();
-    if literal.spread.is_some() {
-        return Err(ReadError::at(
-            Refusal::Malformed("a variant's field, `label = value`"),
-            span,
-        ));
-    }
-    let entries = literal
-        .entries
-        .iter()
-        .map(|entry| match entry {
-            StructLitEntry::Field(TupleField {
-                label: Some(label),
-                func_params: None,
-                value,
-            }) => Ok((label.as_str(), value, false)),
-            _ => Err(ReadError::at(
-                Refusal::Malformed("a variant's field, `label = value`"),
-                span,
-            )),
-        })
-        .collect::<Result<_, _>>()?;
-    if literal.params.is_some() {
-        return Err(ReadError::at(
-            Refusal::Malformed("a variant's fields, its name taking no arguments"),
-            span,
-        ));
-    }
-
-    Ok(LiteralFields { entries, span })
 }

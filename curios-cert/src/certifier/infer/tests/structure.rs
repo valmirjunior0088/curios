@@ -55,11 +55,6 @@ fn a_list_or_box_of_proofs_is_not_a_proposition() {
 fn elaboration_only_syntax_is_refused() {
     let mut certifier = certifier();
 
-    // A derived witness body that elaboration never wrote is the same class of residue as a metavariable: the transient is refused wholesale, so no derivation can smuggle an unchecked body past the certifier.
-    assert!(matches!(
-        infer(&mut certifier, &term("#{node = Derive} ?")),
-        Err(Error::NotCore(_)),
-    ));
     assert!(matches!(
         infer(&mut certifier, &term("#{id = 0, origin = Hole} ?")),
         Err(Error::NotCore(_)),

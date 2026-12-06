@@ -62,19 +62,19 @@ fn a_character_literal_is_a_dispatch_pattern() {
     };
     assert!(
         matches!(
-            match_.arms[0].alternatives[0].pattern,
+            match_.arms[0].first.pattern,
             MatchPattern::Char(CharLit { value: 'a', .. })
         ),
         "{:?}",
-        match_.arms[0].alternatives[0].pattern
+        match_.arms[0].first.pattern
     );
     assert!(
         matches!(
-            match_.arms[1].alternatives[0].pattern,
+            match_.arms[1].first.pattern,
             MatchPattern::Char(CharLit { value: '\n', .. })
         ),
         "{:?}",
-        match_.arms[1].alternatives[0].pattern
+        match_.arms[1].first.pattern
     );
     assert_eq!(term.printed(&SYNTAX).to_string(), source);
 }

@@ -683,7 +683,9 @@ fn reader_intrinsic<D: Rendered>(
     });
     match form {
         IntrinsicForm::Handle(token) => verbatim(leave, format!("Handle({token})")),
-        form => written_intrinsic(form, &frame).expect("a reader writes every form but a handle"),
+        form => {
+            written_intrinsic(leave, form, &frame).expect("a reader writes every form but a handle")
+        }
     }
 }
 
@@ -1402,17 +1404,14 @@ fn flt_read(value: &CoreValue) -> Result<Floating, ReadError> {
 }
 
 /// A packed literal, `0x[0x01, 0x02]`: its bytes, each a numeral.
-pub fn packed_read(
-    segments: &[BytesSegment<CoreText>],
-    span: Option<&Span>,
-) -> Result<Term, ReadError> {
+pub fn packed_read(segments: &[BytesSegment<CoreText>]) -> Result<Term, ReadError> {
     let bytes = segments
         .iter()
         .map(|segment| match segment {
             BytesSegment::Atom(atom) => unsigned(&CoreValue::Term(atom.clone()))
                 .and_then(|byte| u8::try_from(&byte).ok())
                 .ok_or_else(|| malformed("a byte", &CoreValue::Term(atom.clone()))),
-            BytesSegment::Spread(_) => Err(ReadError::at(Refusal::ProgramForm("a spread"), span)),
+            BytesSegment::Spread(never) => match *never {},
         })
         .collect::<Result<Vec<_>, _>>()?;
 

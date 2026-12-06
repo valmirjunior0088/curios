@@ -1,5 +1,5 @@
 use {
-    super::{Grammar, parse_keyword, parse_literal},
+    super::{Grammar, parse_keyword, parse_literal, sugar},
     crate::{
         BytesSegment, CharLit, FltLit, ListEntry, Literal, NatLiteral, NumLit, ProofLiteral, Radix,
         StrLit, Subterm, Term, Written, parse_term, parse_whitespace,
@@ -137,11 +137,13 @@ fn not_ahead_digit<'a>(state: ParserState<'a>) -> Parsed<'a, ()> {
 
 // A character literal is a monomorphic, proof-certified `/std/Char` value.
 pub fn parse_char_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_quoted_char
-        .and_drop(parse_whitespace)
-        .map(|character| Subterm::ProofLiteral(ProofLiteral::Char(character)))
-        .map(Into::into)
-        .parse(state)
+    sugar::<D, _>(
+        parse_quoted_char
+            .and_drop(parse_whitespace)
+            .map(ProofLiteral::Char),
+    )
+    .map(|literal| Subterm::ProofLiteral(literal).into())
+    .parse(state)
 }
 
 pub fn parse_usize_raw<'a>(state: ParserState<'a>) -> Parsed<'a, usize> {
@@ -417,9 +419,8 @@ pub fn parse_char_value<'a>(state: ParserState<'a>) -> Parsed<'a, char> {
 }
 
 pub fn parse_string_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_line_str
-        .map(|literal| Subterm::ProofLiteral(ProofLiteral::Str(literal)))
-        .map(Into::into)
+    sugar::<D, _>(parse_line_str.map(ProofLiteral::Str))
+        .map(|literal| Subterm::ProofLiteral(literal).into())
         .parse(state)
 }
 
@@ -478,9 +479,8 @@ fn parse_block_piece<'a>(state: ParserState<'a>) -> Parsed<'a, BlockPiece<'a>> {
 ///
 /// Refusals are the delimiters': an opener followed by anything but a newline, and a closer that is not alone on its line, each named from where it stands.
 pub fn parse_block_string_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_block_str
-        .map(|literal| Subterm::ProofLiteral(ProofLiteral::Str(literal)))
-        .map(Into::into)
+    sugar::<D, _>(parse_block_str.map(ProofLiteral::Str))
+        .map(|literal| Subterm::ProofLiteral(literal).into())
         .parse(state)
 }
 
@@ -637,8 +637,7 @@ fn common_prefix<'s>(a: &'s str, b: &str) -> &'s str {
 
 // One entry of a `Bytes` literal, mirroring `parse_list_entry`: a `..` spread contributing a whole packed value, or a plain term contributing a single atom. A constant atom has no spelling of its own — `0x48` is an ordinary numeral term realized at `Byte` by elaboration, and lowering folds adjacent constants into a packed run rather than a chain of appends (see `into_core`'s `lower_bytes_literal`).
 fn parse_bytes_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, BytesSegment<D>> {
-    parse_literal("..")
-        .and_keep(parse_term::<D>)
+    sugar::<D, _>(parse_literal("..").and_keep(parse_term::<D>))
         .map(BytesSegment::Spread)
         .or(parse_term::<D>.map(BytesSegment::Atom))
         .parse(state)
@@ -667,12 +666,13 @@ pub fn parse_list_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Li
 
 // An `List` literal `[e0, ..rest, e1, …]` (empty `[]`) — the native contiguous-sequence sibling of the packed binary literals. Builds a `Literal::List` directly (the element type is an implicit the literal cannot name; core elaboration infers it); spreads splice in place, any position and count.
 pub fn parse_list_literal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    parse_literal("[")
-        .and_keep(sep_by0_trailing(parse_list_entry, || parse_literal(",")))
-        .and_drop(parse_literal("]"))
-        .map(|entries| Subterm::Literal(Literal::List(entries)))
-        .map(Into::into)
-        .parse(state)
+    sugar::<D, _>(
+        parse_literal("[")
+            .and_keep(sep_by0_trailing(parse_list_entry, || parse_literal(",")))
+            .and_drop(parse_literal("]")),
+    )
+    .map(|entries| Subterm::Literal(Literal::List(entries)).into())
+    .parse(state)
 }
 
 pub fn parse_bool_intrinsic<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {

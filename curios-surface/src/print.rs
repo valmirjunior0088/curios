@@ -15,16 +15,20 @@ use {
         Alternative, Apply, Argument, Binder, Blank, BytesSegment, CasePayloadParam, CharLit,
         ConceptField, CoreEntry, CoreForm, CoreHead, CoreIntrinsic, CoreItem, CoreNominals,
         CoreText, CoreValue, Decorated, DecoratorField, Dialect, Doc, Elements, Field, FltLit,
-        Func, FuncParam, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard, HeadlessArm,
-        HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label, Let, LetSignature,
-        ListEntry, Literal, Match, MatchPattern, MatchPatternField, Name, NatLiteral, NumLit,
-        Pattern, PatternField, Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit,
-        StructField, StructLit, StructLitEntry, Subterm, Term, TopCase, TopConcept, TopForeign,
-        TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness, Tuple,
-        TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, WitnessField, blank_written,
-        intrinsic_form, intrinsic_path,
+        Func, FuncParam, FuncSignature, FuncSugarParam, FuncType, FuncTypeParam, GroupItem, Guard,
+        HeadlessArm, HeadlessMatch, InductIndex, Infix, Intrinsic, IntrinsicForm, Label,
+        LambdaSignature, Let, LetSignature, ListEntry, Literal, Match, MatchPattern,
+        MatchPatternField, Name, NatLiteral, Nested, NumLit, Operand, Pattern, PatternField,
+        Program, Proj, ProofLiteral, Radix, Shown, ShownForm, Slot, StrLit, StructField, StructLit,
+        StructLitEntry, StructMatchPattern, StructPattern, Subterm, Term, TopCase, TopConcept,
+        TopForeign, TopInduct, TopItem, TopLet, TopMod, TopStruct, TopTest, TopUse, TopWitness,
+        Tuple, TupleField, TuplePattern, TupleType, TupleTypeParam, UseGroup, VariantPattern,
+        WitnessField, blank_written, intrinsic_form, intrinsic_path,
     },
-    crate::{ELIDED, Entrypoint, FlatMatch, Module, Writer, op_precedence, written_intrinsic},
+    crate::{
+        ELIDED, Entrypoint, FlatMatch, Module, Writer, level_parts_text, op_precedence,
+        written_intrinsic,
+    },
     curios_abi::{NEVER, ResultShape, WireResults, WireReturn, WireSignature, WireType},
     curios_common::{Keyword, Plicity, SyntaxRegistry, recurse},
     curios_num::Natural,
@@ -146,13 +150,13 @@ fn filled(open: &'static str, items: Vec<Printer>, close: &'static str) -> Print
 /// Whether a term prints as one indivisible piece — a name, a numeral, a character, a one-line string, a projection off one, or a form its dialect says is one — so that a run of them has no break of its own.
 fn is_atom<D: Layout>(term: &Term<D>) -> bool {
     match term.as_subterm() {
-        Subterm::Name(_)
-        | Subterm::NumLit(_)
-        | Subterm::ProofLiteral(ProofLiteral::Char(_))
-        | Subterm::Literal(Literal::Flt(_)) => true,
-        Subterm::ProofLiteral(ProofLiteral::Str(literal)) => !literal.block,
+        Subterm::Name(_) | Subterm::NumLit(_) | Subterm::Literal(Literal::Flt(_)) => true,
+        Subterm::ProofLiteral(literal) => match D::sugared(literal) {
+            ProofLiteral::Char(_) => true,
+            ProofLiteral::Str(literal) => !literal.block,
+        },
         Subterm::Proj(Proj { head, .. }) => is_atom(head),
-        Subterm::Core(form) => D::form_is_atom(form),
+        Subterm::Form(form) => D::form_is_atom(form),
         _ => false,
     }
 }
@@ -160,11 +164,13 @@ fn is_atom<D: Layout>(term: &Term<D>) -> bool {
 /// Whether a term carries a break of its own that a call can hand its layout to — a list, a packed literal or a tuple of two or more fields, which break inside the brackets, a lambda, whose body rides its arrow and breaks below it, or a block string, whose opener rides the line and whose lines hang below it: see [`TreePrinter::riding_call`].
 fn carries_its_own_break<D: Layout>(term: &Term<D>) -> bool {
     match term.as_subterm() {
-        Subterm::Literal(Literal::List(entries)) => !entries.is_empty(),
+        Subterm::Literal(Literal::List(entries)) => !D::sugared(entries).is_empty(),
         Subterm::Literal(Literal::Bytes(segments)) => !segments.is_empty(),
         Subterm::Tuple(Tuple { fields }) => fields.len() >= 2,
         Subterm::Func(_) => true,
-        Subterm::ProofLiteral(ProofLiteral::Str(literal)) => literal.block,
+        Subterm::ProofLiteral(literal) => {
+            matches!(D::sugared(literal), ProofLiteral::Str(literal) if literal.block)
+        }
         _ => false,
     }
 }
@@ -367,7 +373,8 @@ impl<D: Layout> TreePrinter<D> {
         match pattern {
             Pattern::Binder(binder) => self.binder(binder),
             Pattern::Wildcard(blank) => self.blank(blank),
-            Pattern::Tuple(TuplePattern { fields, .. }) => {
+            Pattern::Tuple(tuple) => {
+                let TuplePattern { fields, .. } = D::into_sugared(tuple);
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
                     // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
@@ -383,32 +390,38 @@ impl<D: Layout> TreePrinter<D> {
                     )
                 }
             }
-            Pattern::Struct { head, fields } => flat([
-                pure(head.join()),
-                pure(" "),
-                listed_block(
-                    "{",
-                    fields
-                        .into_iter()
-                        .map(|(plicity, field)| {
-                            flat([print_plicity(plicity), self.pattern_field(field)])
-                        })
-                        .collect(),
-                    "}",
-                ),
-            ]),
-            Pattern::Variant { tag, args } => flat([
-                pure(tag),
-                listed(
-                    "(",
-                    args.into_iter()
-                        .map(|(plicity, pattern)| {
-                            flat([print_plicity(plicity), self.pattern(pattern)])
-                        })
-                        .collect(),
-                    ")",
-                ),
-            ]),
+            Pattern::Struct(structure) => {
+                let StructPattern { head, fields } = D::into_sugared(structure);
+                flat([
+                    pure(head.join()),
+                    pure(" "),
+                    listed_block(
+                        "{",
+                        fields
+                            .into_iter()
+                            .map(|(plicity, field)| {
+                                flat([print_plicity(plicity), self.pattern_field(field)])
+                            })
+                            .collect(),
+                        "}",
+                    ),
+                ])
+            }
+            Pattern::Variant(variant) => {
+                let VariantPattern { tag, args } = D::into_sugared(variant);
+                flat([
+                    pure(tag),
+                    listed(
+                        "(",
+                        args.into_iter()
+                            .map(|(plicity, pattern)| {
+                                flat([print_plicity(plicity), self.pattern(pattern)])
+                            })
+                            .collect(),
+                        ")",
+                    ),
+                ])
+            }
         }
     }
 
@@ -420,9 +433,13 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     /// An arm's alternatives: on one line where they fit, and otherwise from the arm's line with each continuation at the arm's column, after its bar. Short atoms pack as many to a line as fit, as a list's simple entries do, and an alternative that takes something apart stands on a line of its own. Each marks where its pattern ends, for the reason a term is marked — see `term_followed`: a literal leaf may be spelled another way than it was written.
-    fn alternatives(self, alternatives: Vec<Alternative<D>>) -> Printer {
-        let items = alternatives
-            .into_iter()
+    fn alternatives(
+        self,
+        first: Alternative<D>,
+        others: impl IntoIterator<Item = Alternative<D>>,
+    ) -> Printer {
+        let items = iter::once(first)
+            .chain(others)
             .enumerate()
             .map(|(index, alternative)| {
                 let written = match alternative.span {
@@ -445,7 +462,7 @@ impl<D: Layout> TreePrinter<D> {
     }
 
     /// An arm's guards after what the arm writes before them: on the arm's line where its head fits there, and otherwise each on a line of its own at the arm's column, led by its comma, as an alternative after the first is led by its bar.
-    fn guards(self, guards: Vec<Guard<D>>) -> Printer {
+    fn guards(self, guards: impl IntoIterator<Item = Guard<D>>) -> Printer {
         flat(
             guards
                 .into_iter()
@@ -466,7 +483,7 @@ impl<D: Layout> TreePrinter<D> {
         match guard {
             Guard::Holds(condition) => self.operand(condition, 0),
             Guard::Binds { pattern, value } => flat([
-                self.alternatives(vec![*pattern]),
+                self.alternatives(*pattern, []),
                 pure(" = "),
                 self.operand(value, 0),
             ]),
@@ -484,13 +501,14 @@ impl<D: Layout> TreePrinter<D> {
                     "(",
                     args.into_iter()
                         .map(|(plicity, pattern)| {
-                            flat([print_plicity(plicity), self.match_pattern(pattern)])
+                            flat([print_plicity(plicity), self.nested(pattern)])
                         })
                         .collect(),
                     ")",
                 ),
             ]),
             MatchPattern::Tuple(fields) => {
+                let fields = D::into_sugared(fields);
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
                     // A tuple pattern of one field takes its comma, labeled or not: `(x)` is a grouped pattern.
@@ -506,24 +524,27 @@ impl<D: Layout> TreePrinter<D> {
                     )
                 }
             }
-            MatchPattern::Struct { head, fields } => flat([
-                pure(head.join()),
-                pure(" "),
-                listed_block(
-                    "{",
-                    fields
-                        .into_iter()
-                        .map(|(plicity, field)| {
-                            flat([print_plicity(plicity), self.match_pattern_field(field)])
-                        })
-                        .collect(),
-                    "}",
-                ),
-            ]),
+            MatchPattern::Struct(structure) => {
+                let StructMatchPattern { head, fields } = D::into_sugared(structure);
+                flat([
+                    pure(head.join()),
+                    pure(" "),
+                    listed_block(
+                        "{",
+                        fields
+                            .into_iter()
+                            .map(|(plicity, field)| {
+                                flat([print_plicity(plicity), self.match_pattern_field(field)])
+                            })
+                            .collect(),
+                        "}",
+                    ),
+                ])
+            }
             MatchPattern::Bool(false) => keyword(Keyword::False),
             MatchPattern::Bool(true) => keyword(Keyword::True),
-            MatchPattern::Char(character) => print_char_literal(character),
-            MatchPattern::Str(literal) => print_string_literal(&literal),
+            MatchPattern::Char(character) => print_char_literal(D::into_sugared(character)),
+            MatchPattern::Str(literal) => print_string_literal(D::sugared(&literal)),
             MatchPattern::Numeral(numeral) => pure(spelled_numeral(&numeral)),
             MatchPattern::Form(form) => D::pattern_form(self, form),
             MatchPattern::Successor {
@@ -544,16 +565,24 @@ impl<D: Layout> TreePrinter<D> {
         let entries = match elements {
             Elements::Closed(elements) => elements
                 .into_iter()
-                .map(|element| self.match_pattern(element))
+                .map(|element| self.nested(element))
                 .collect(),
-            Elements::Open { first, then, rest } => iter::once(*first)
+            Elements::Open { first, then, rest } => iter::once(first)
                 .chain(then)
-                .map(|element| self.match_pattern(element))
+                .map(|element| self.nested(element))
                 .chain(iter::once(flat([pure(".."), self.slot(rest)])))
                 .collect(),
         };
 
         listed(open, entries, "]")
+    }
+
+    /// What stands where a pattern nests in another: a slot, or the pattern a program nests there.
+    fn nested(self, nested: Nested<D>) -> Printer {
+        match nested {
+            Nested::Slot(slot) => self.slot(slot),
+            Nested::Pattern(pattern) => self.match_pattern(*D::into_sugared(pattern)),
+        }
     }
 }
 
@@ -566,7 +595,7 @@ fn packs<D: Dialect>(pattern: &MatchPattern<D>) -> bool {
         | MatchPattern::Char(_)
         | MatchPattern::Numeral(_)
         | MatchPattern::Form(_) => true,
-        MatchPattern::Str(literal) => !literal.block,
+        MatchPattern::Str(literal) => !D::sugared(literal).block,
         MatchPattern::Variant { args, .. } => args.is_empty(),
         MatchPattern::List(elements) | MatchPattern::Bytes(elements) => {
             matches!(elements, Elements::Closed(elements) if elements.is_empty())
@@ -835,7 +864,9 @@ impl<D: Layout> TreePrinter<D> {
                     ListEntry::Elem(term) => {
                         let compact = is_atom(&term)
                             || match term.as_subterm() {
-                                Subterm::Literal(Literal::List(entries)) => entries.is_empty(),
+                                Subterm::Literal(Literal::List(entries)) => {
+                                    D::sugared(entries).is_empty()
+                                }
                                 Subterm::Literal(Literal::Bytes(segments)) => segments.is_empty(),
                                 Subterm::Tuple(Tuple { fields }) => fields.is_empty(),
                                 _ => false,
@@ -1018,7 +1049,10 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A tuple-literal / struct-literal field: positional, `label = value`, or the definition sugar `label(params) => value` re-sugared from the retained parameter list.
     fn tuple_field(self, field: TupleField<D>) -> Printer {
-        match (field.label, field.func_params) {
+        match (
+            field.label.map(D::into_sugared),
+            field.func_params.map(D::into_sugared),
+        ) {
             (Some(label), Some(params)) => flat([
                 pure(label),
                 listed(
@@ -1040,8 +1074,12 @@ impl<D: Layout> TreePrinter<D> {
     fn struct_entry(self, entry: StructLitEntry<D>) -> Printer {
         match entry {
             StructLitEntry::Field(field) => self.tuple_field(field),
-            StructLitEntry::Implicit(field) => flat([pure("@"), self.tuple_field(field)]),
-            StructLitEntry::Use(term) => flat([lead(&[Keyword::Use]), self.term(term)]),
+            StructLitEntry::Implicit(field) => {
+                flat([pure("@"), self.tuple_field(D::into_sugared(field))])
+            }
+            StructLitEntry::Use(term) => {
+                flat([lead(&[Keyword::Use]), self.term(D::into_sugared(term))])
+            }
         }
     }
 
@@ -1052,7 +1090,7 @@ impl<D: Layout> TreePrinter<D> {
             pattern,
             annotation,
         } = param;
-        let bound = match annotation {
+        let bound = match D::into_statement(annotation) {
             Some(ty) => flat([self.pattern(pattern), pure(": "), self.term(ty)]),
             None => self.pattern(pattern),
         };
@@ -1067,7 +1105,7 @@ impl<D: Layout> TreePrinter<D> {
 
     /// A Σ-type / struct field: positional, `label : type`, or the signature sugar `label(params) -> type` re-sugared from the retained parameter list.
     fn field(self, param: TupleTypeParam<D>) -> Printer {
-        match (param.label, param.func_params) {
+        match (param.label, param.func_params.map(D::into_sugared)) {
             (Some(label), Some(params)) => flat([
                 D::bound(self, param.core, pure(label.to_string())),
                 listed(
@@ -1100,22 +1138,24 @@ impl<D: Layout> TreePrinter<D> {
                     .into_iter()
                     .map(|segment| match segment {
                         BytesSegment::Atom(operand) => ListEntry::Elem(operand),
-                        BytesSegment::Spread(operand) => ListEntry::Spread(operand),
+                        BytesSegment::Spread(operand) => {
+                            ListEntry::Spread(D::into_sugared(operand))
+                        }
                     })
                     .collect();
                 self.wrapped_list("0x[", entries)
             }
-            Literal::List(entries) => self.wrapped_list("[", entries),
+            Literal::List(entries) => self.wrapped_list("[", D::into_sugared(entries)),
         }
     }
 
     /// An intrinsic as core's one table writes it ([`intrinsic_form`]), through the translation a report's term is written by. A `/sys` declaration is the only place a text-stage intrinsic node exists, and a handle the host minted is one no source spells, shown by its token.
-    fn intrinsic(self, intrinsic: Intrinsic<D>) -> Printer {
+    fn intrinsic(self, leave: D::Leave, intrinsic: Intrinsic<D>) -> Printer {
         // A `/sys` declaration's body is the operation over its own parameters, the proof among them: it reads by the operator or the bare call a program writes.
         match intrinsic_form(intrinsic, true, |_| false) {
             IntrinsicForm::Handle(token) => pure(format!("Handle({token})")),
             form => self.term(
-                written_intrinsic(form, &Quoted { sys: self.sys })
+                written_intrinsic(leave, form, &Quoted { sys: self.sys })
                     .expect("a quoted form is written whole"),
             ),
         }
@@ -1154,7 +1194,7 @@ impl<D: Layout> TreePrinter<D> {
     /// The parentheses the grammar demands and the tree does not record. An infix operand parenthesizes when its own operator binds looser than its position requires — the exact mirror of `op_precedence`'s climb, with the right operand one level up for left-associativity — and any whole-term form (a binding, a lambda, an arrow) parenthesizes unconditionally, since the operand grammar cannot produce it bare. A `match` does not, headed or not: `end` closes it, so it is an atom and prints bare in every position.
     fn operand(self, term: Term<D>, min_prec: u8) -> Printer {
         let parenthesized = match term.as_subterm() {
-            Subterm::Infix(infix) => op_precedence(infix.op) < min_prec,
+            Subterm::Infix(infix) => op_precedence(D::sugared(infix).op) < min_prec,
             Subterm::Let(_) | Subterm::FuncType(_) | Subterm::Func(_) => true,
             _ => false,
         };
@@ -1189,7 +1229,7 @@ impl<D: Layout> TreePrinter<D> {
             | Subterm::Match(_)
             | Subterm::HeadlessMatch(_) => self.term_followed(term, suffix),
             // A decorator takes the call chain after its operand, so under a suffix a decorated head is parenthesized: `(#{…} f)(x)` states the head's fields, where `#{…} f(x)` states the call's.
-            Subterm::Core(form) if !D::takes_suffix(form) => flat([
+            Subterm::Form(form) if !D::takes_suffix(form) => flat([
                 pure("("),
                 self.term(term),
                 indent(ends()),
@@ -1208,18 +1248,22 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Prop => keyword(Keyword::Prop),
             Subterm::Sort => keyword(Keyword::Sort),
             Subterm::Literal(literal) => self.literal(literal),
-            Subterm::Intrinsic(intrinsic) => self.intrinsic(intrinsic),
+            Subterm::Intrinsic(intrinsic) => {
+                self.intrinsic(D::leave_of(&intrinsic), D::into_sugared(intrinsic))
+            }
             Subterm::Name(name) => match written {
                 Some(written) => named_at(name.join(), written),
                 None => named(name.join()),
             },
             // Both spell `?`: the written/desugared distinction matters to zonk's reporting, not to how the term reads.
-            Subterm::Hole | Subterm::Goal => pure("?"),
-            Subterm::Held => pure("_"),
+            Subterm::Hole(_) | Subterm::Goal(_) => pure("?"),
+            Subterm::Held(_) => pure("_"),
             // Never parsed: the witness lowering mints it, and a `satisfy` prints its `;` from the declaration, not from here.
-            Subterm::Derive => pure("derive"),
-            Subterm::ProofLiteral(ProofLiteral::Char(character)) => print_char_literal(character),
-            Subterm::ProofLiteral(ProofLiteral::Str(literal)) => print_string_literal(&literal),
+            Subterm::Derive(_) => pure("derive"),
+            Subterm::ProofLiteral(literal) => match D::into_sugared(literal) {
+                ProofLiteral::Char(character) => print_char_literal(character),
+                ProofLiteral::Str(literal) => print_string_literal(&literal),
+            },
             // A function type's parameters break as a `let`'s, its `-> output` measured with them ([`TreePrinter::signature`]).
             Subterm::FuncType(FuncType { params, output }) => {
                 let items = params
@@ -1251,7 +1295,7 @@ impl<D: Layout> TreePrinter<D> {
                 fields.into_iter().map(|field| self.field(field)).collect(),
                 "}",
             ),
-            Subterm::Core(form) => return D::form(self, form, suffix),
+            Subterm::Form(form) => return D::form(self, form, suffix),
             Subterm::Tuple(Tuple { fields }) => {
                 if fields.len() == 1 {
                     let field = fields.into_iter().next().unwrap();
@@ -1277,7 +1321,7 @@ impl<D: Layout> TreePrinter<D> {
             Subterm::Proj(Proj { head, field }) => {
                 let field = match field {
                     Field::Index(index) => format!(".{index}"),
-                    Field::Label(label) => format!(".{label}"),
+                    Field::Label(label) => format!(".{}", D::sugared(&label)),
                 };
                 return self.suffix_head(head, flat([pure(field), suffix]));
             }
@@ -1303,7 +1347,7 @@ impl<D: Layout> TreePrinter<D> {
                 listed_block(
                     "{",
                     spread
-                        .map(|base| flat([pure(".."), self.term(base)]))
+                        .map(|base| flat([pure(".."), self.term(D::into_sugared(base))]))
                         .into_iter()
                         .chain(entries.into_iter().map(|entry| self.struct_entry(entry)))
                         .collect(),
@@ -1337,8 +1381,13 @@ impl<D: Layout> TreePrinter<D> {
                                         separator(),
                                         group(flat([
                                             pure("| "),
-                                            self.alternatives(arm.alternatives),
-                                            self.guards(arm.guards),
+                                            self.alternatives(
+                                                arm.first,
+                                                arm.others.into_iter().map(D::into_sugared),
+                                            ),
+                                            self.guards(
+                                                arm.guards.into_iter().map(D::into_sugared),
+                                            ),
                                         ])),
                                         self.attached_body(" =>", arm.body),
                                     ])
@@ -1352,7 +1401,8 @@ impl<D: Layout> TreePrinter<D> {
                 );
             }
             // A match with no head lays its arms out as a headed one does, its first guard where a headed arm's patterns stand.
-            Subterm::HeadlessMatch(HeadlessMatch { arms, default }) => {
+            Subterm::HeadlessMatch(headless) => {
+                let HeadlessMatch { arms, default } = D::into_sugared(headless);
                 let forced = arms.len() + 1 > self.flat_match.arms()
                     || std::iter::once(&default)
                         .chain(arms.iter().map(|arm| &arm.body))
@@ -1377,7 +1427,7 @@ impl<D: Layout> TreePrinter<D> {
                                         group(flat([
                                             pure("| "),
                                             self.guard(first),
-                                            self.guards(guards.collect()),
+                                            self.guards(guards),
                                         ])),
                                         self.attached_body(" =>", body),
                                     ])
@@ -1419,9 +1469,12 @@ impl<D: Layout> TreePrinter<D> {
                 // A block written as the tail of another reads as its statements continuing, which lowers to the same nesting.
                 flat(statements.into_iter().chain([self.body(tail)]))
             }
-            Subterm::Bang(term) => return self.suffix_head(term, flat([pure("!"), suffix])),
+            Subterm::Bang(term) => {
+                return self.suffix_head(D::into_sugared(term), flat([pure("!"), suffix]));
+            }
             // An overflowing operator chain breaks with the operator leading the continuation line.
-            Subterm::Infix(Infix { op, left, right }) => {
+            Subterm::Infix(infix) => {
+                let Infix { op, left, right } = D::into_sugared(infix);
                 let precedence = op_precedence(op);
                 group(flat([
                     self.operand(left, precedence),
@@ -1448,26 +1501,28 @@ impl<D: Layout> TreePrinter<D> {
         };
         match signature {
             LetSignature::Name { type_, body } => flat([
-                match type_ {
+                match D::into_statement(type_) {
                     Some(type_) => flat([pure(": "), self.term(type_)]),
                     None => pure(""),
                 },
                 bound(body, false),
             ]),
             // The parameter list and the `-> output` share **one** group, so what is measured is the whole signature rather than the parameters alone. Measured apart, parameters that fit on their own stay flat and leave the return type to break — which puts the `{` of a tuple type at the end of a long line and its `}` alone with the `=`. Together, the parameters break first and the return type, now starting a fresh line, fits beside the arrow. Should it still not fit, its own group breaks then, which is the right order of concessions.
-            LetSignature::Func {
-                params,
-                output,
-                body,
-            } => {
+            LetSignature::Func(function) => {
+                let FuncSignature {
+                    params,
+                    output,
+                    body,
+                } = D::into_sugared(function);
                 let signature = self.signature(params, output);
                 flat([signature, bound(body, true)])
             }
-            LetSignature::Lambda {
-                params,
-                output,
-                body,
-            } => {
+            LetSignature::Lambda(lambda) => {
+                let LambdaSignature {
+                    params,
+                    output,
+                    body,
+                } = D::into_sugared(lambda);
                 let signature = self.lambda_signature(params, output);
                 flat([signature, bound(body, true)])
             }
@@ -1771,7 +1826,7 @@ impl<D: Layout> TreePrinter<D> {
         if edge {
             return flat([lead(&[Keyword::Use]), word, pure(": "), self.term(type_)]);
         }
-        match func_params {
+        match func_params.map(D::into_sugared) {
             // A method's parameters break as a `let`'s, its `-> type` measured with them ([`TreePrinter::signature`]).
             Some(params) => {
                 let items = params
@@ -1853,7 +1908,7 @@ trait CoreWritten: Layout + Dialect<Head = CoreHead<Self>, Fields = Vec<Decorato
     fn decorators_above(options: Self::Options) -> bool;
 }
 
-/// Whether `term` is what a decorator takes bare: a held place, or an applied atom — a primary with its call chain — which every form is but a binding, a lambda, an arrow, an operator, a decorated term and the text stage's intrinsic node, each parenthesized under it.
+/// Whether `term` is what a decorator takes bare: an applied atom — a primary with its call chain — which every form is but a binding, a lambda, an arrow, an operator, a decorated term and the text stage's intrinsic node, each parenthesized under it.
 fn decorates_bare<D: CoreWritten>(term: &Term<D>) -> bool {
     match term.as_subterm() {
         Subterm::Let(_)
@@ -1861,7 +1916,7 @@ fn decorates_bare<D: CoreWritten>(term: &Term<D>) -> bool {
         | Subterm::FuncType(_)
         | Subterm::Infix(_)
         | Subterm::Intrinsic(_) => false,
-        Subterm::Core(form) => D::form_is_atom(form),
+        Subterm::Form(form) => D::form_is_atom(form),
         _ => true,
     }
 }
@@ -1870,8 +1925,11 @@ fn decorates_bare<D: CoreWritten>(term: &Term<D>) -> bool {
 fn sort_written_bare<D: CoreWritten>(sort: &Term<D>) -> bool {
     let bare = |term: &Term<D>| matches!(term.as_subterm(), Subterm::Type | Subterm::Prop);
     let decorated = match sort.as_subterm() {
-        Subterm::Core(form) => match D::as_core(form) {
-            Some(CoreForm::Decorated(Decorated { term, .. })) => bare(term),
+        Subterm::Form(form) => match D::as_core(form) {
+            Some(CoreForm::Decorated(Decorated {
+                operand: Operand::Term(term),
+                ..
+            })) => bare(term),
             _ => false,
         },
         _ => false,
@@ -2043,10 +2101,14 @@ impl<D: CoreWritten> TreePrinter<D> {
     /// A form of Curios/Core: an operand under its decorator, parenthesized where it is larger than an applied atom, a witness by its identity, an intrinsic node by its variant over its operands.
     fn core_form(self, form: CoreForm<D>) -> Printer {
         match form {
-            CoreForm::Decorated(Decorated { fields, term }) => {
-                let operand = match decorates_bare(&term) {
-                    true => self.term(term),
-                    false => flat([pure("("), self.term(term), indent(ends()), pure(")")]),
+            CoreForm::Decorated(Decorated { fields, operand }) => {
+                let operand = match operand {
+                    Operand::Placeholder => pure("_"),
+                    Operand::Metavar => pure("?"),
+                    Operand::Term(term) => match decorates_bare(&term) {
+                        true => self.term(term),
+                        false => flat([pure("("), self.term(term), indent(ends()), pure(")")]),
+                    },
                 };
                 self.decorated(fields, operand)
             }
@@ -2111,7 +2173,7 @@ impl<D: CoreWritten> TreePrinter<D> {
         )
     }
 
-    /// What a decorator's field holds and an intrinsic takes: a term, fields between braces, a list of values, or the root module.
+    /// What a decorator's field holds and an intrinsic takes: a term, fields between braces, a list of values, the root module, a text, a variant holding fields, a level, or a constraint between two.
     fn value(self, value: CoreValue<D>) -> Printer {
         match value {
             CoreValue::Term(term) => self.term(term),
@@ -2122,6 +2184,23 @@ impl<D: CoreWritten> TreePrinter<D> {
                 "]",
             ),
             CoreValue::Root => pure("/"),
+            CoreValue::Text(text) => print_string_literal(&text),
+            CoreValue::Variant { name, fields } => listed_block(
+                format!("{name} {{"),
+                fields
+                    .into_iter()
+                    .map(|DecoratorField { label, value }| {
+                        flat([pure(label.to_string()), pure(" = "), self.value(value)])
+                    })
+                    .collect(),
+                "}",
+            ),
+            CoreValue::Level(parts) => pure(level_parts_text(&parts)),
+            CoreValue::Constraint { lower, upper } => pure(format!(
+                "{} <= {}",
+                level_parts_text(&lower),
+                level_parts_text(&upper)
+            )),
         }
     }
 
@@ -2616,10 +2695,10 @@ pub fn print_let_head(item: &TopLet, sys: &'static str) -> Printer {
             type_: Some(type_), ..
         } => flat([pure(": "), printer.term(type_.clone())]),
         LetSignature::Name { type_: None, .. } => pure(""),
-        LetSignature::Func { params, output, .. } => {
+        LetSignature::Func(FuncSignature { params, output, .. }) => {
             printer.signature(params.clone(), output.clone())
         }
-        LetSignature::Lambda { params, output, .. } => {
+        LetSignature::Lambda(LambdaSignature { params, output, .. }) => {
             printer.lambda_signature(params.clone(), output.clone())
         }
     };

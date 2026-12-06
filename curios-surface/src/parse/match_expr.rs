@@ -1,7 +1,7 @@
 use {
     super::{
         Grammar, members, parse_func_pattern_param, parse_infix_expr, parse_keyword, parse_literal,
-        parse_match_pattern, with_span,
+        parse_match_pattern, sugar, with_span,
     },
     crate::{
         Alternative, Func, Guard, HeadlessArm, HeadlessMatch, Match, MatrixArm, Subterm, Term,
@@ -43,22 +43,11 @@ fn parse_alternative<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Alter
         .parse(state)
 }
 
-// An alternative after the first: a term has no bare `|`, so past a pattern a bar can be nothing but another alternative, and what follows it must be one.
-fn parse_later_alternative<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Alternative<D>> {
-    parse_literal("|")
-        .and_keep(commit(parse_alternative::<D>))
-        .parse(state)
-}
-
-// The alternatives of an arm: one pattern, then another after each `|`, up to what follows them.
-fn parse_alternatives<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Vec<Alternative<D>>> {
-    parse_alternative::<D>
-        .and(many0(parse_later_alternative::<D>))
-        .map(|(first, mut rest)| {
-            rest.insert(0, first);
-            rest
-        })
-        .parse(state)
+// An alternative after the first, a program's sugar: a term has no bare `|`, so past a pattern a bar can be nothing but another alternative, and what follows it must be one. Curios/Core writes none, so a bar there begins the next arm.
+fn parse_later_alternative<'a, D: Grammar>(
+    state: ParserState<'a>,
+) -> Parsed<'a, D::Sugar<Alternative<D>>> {
+    sugar::<D, _>(parse_literal("|").and_keep(commit(parse_alternative::<D>))).parse(state)
 }
 
 // A match-arm: `| pattern | … , guard … => body`, where each `pattern` may nest across constructors, tuples, and structs (see `MatchPattern`, `parse_match_pattern`). A bare binder arm is legal alone (equivalent to a `let`), a binder may stand beside a concrete pattern in any column, and a final bare `_` is the row that cannot fail. Arms have no priority order, so two may match one value only where the first is a case of the other, and the alternatives of one arm match no value in common (`curios-elab`'s matrix compiler). A comma past the alternatives can open nothing but a guard.
@@ -67,13 +56,15 @@ pub fn parse_induct_match_branch<'a, D: Grammar>(
 ) -> Parsed<'a, MatrixArm<D>> {
     parse_literal("|")
         .and_keep(commit(
-            parse_alternatives::<D>
-                .and(parse_later_guards::<D>)
+            parse_alternative::<D>
+                .and(many0(parse_later_alternative::<D>))
+                .and(many0(|| sugar::<D, _>(parse_later_guard::<D>)))
                 .and_drop(parse_literal("=>"))
                 .and(parse_body::<D>),
         ))
-        .map(|((alternatives, guards), body)| MatrixArm {
-            alternatives,
+        .map(|(((first, others), guards), body)| MatrixArm {
+            first,
+            others,
             guards,
             body,
         })
@@ -117,9 +108,11 @@ fn parse_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
         .parse(state)
 }
 
-// The guards after an arm's first, or after its patterns: each opened by a comma, past which a guard must follow.
-fn parse_later_guards<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Vec<Guard<D>>> {
-    many0(|| parse_literal(",").and_keep(commit(parse_guard::<D>))).parse(state)
+// A guard after an arm's first, or after its patterns: opened by a comma, past which a guard must follow.
+fn parse_later_guard<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Guard<D>> {
+    parse_literal(",")
+        .and_keep(commit(parse_guard::<D>))
+        .parse(state)
 }
 
 // An arm of a match with no head, `| guard, … => body`. Its first guard is read uncommitted, so the default's `| _ =>` — no term, and a pattern that meets no `=` — leaves the arms for `parse_headless_default`; past it the arm is a guarded arm and nothing else.
@@ -127,7 +120,7 @@ fn parse_headless_arm<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Head
     parse_literal("|")
         .and_keep(parse_guard::<D>)
         .and(commit(
-            parse_later_guards::<D>
+            many0(parse_later_guard::<D>)
                 .and_drop(parse_literal("=>"))
                 .and(parse_body::<D>),
         ))
@@ -168,13 +161,16 @@ fn parse_headless_default<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, 
         .parse(state)
 }
 
-// A match with no head, past its keyword: guarded arms, then the default, then `end`.
+// A match with no head, past its keyword, a program's sugar: guarded arms, then the default, then `end`.
 fn parse_headless_match<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    many0(parse_headless_arm::<D>)
-        .and(parse_headless_default::<D>)
-        .and_drop(parse_keyword(Keyword::End))
-        .map(|(arms, default)| Subterm::HeadlessMatch(HeadlessMatch { arms, default }).into())
-        .parse(state)
+    sugar::<D, _>(
+        many0(parse_headless_arm::<D>)
+            .and(parse_headless_default::<D>)
+            .and_drop(parse_keyword(Keyword::End))
+            .map(|(arms, default)| HeadlessMatch { arms, default }),
+    )
+    .map(|headless| Subterm::HeadlessMatch(headless).into())
+    .parse(state)
 }
 
 // A headed match, past its keyword: the head, the arms, then `end`.

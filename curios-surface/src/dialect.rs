@@ -14,8 +14,9 @@
 mod tests;
 
 use {
-    crate::{Label, Term, TopConcept, TopForeign, TopInduct, TopLet, TopStruct, TopTest},
-    curios_core::{Global, WitnessId},
+    crate::{Label, StrLit, Term, TopConcept, TopForeign, TopInduct, TopLet, TopStruct, TopTest},
+    curios_common::Span,
+    curios_core::{Global, LevelHead, WitnessId},
     std::{fmt, path::Path},
 };
 
@@ -66,9 +67,42 @@ pub trait Dialect: Clone + fmt::Debug + PartialEq + 'static {
     type Head: Clone + fmt::Debug + PartialEq;
     /// What a decorator states: before a case, a declaration's word, a group's `and`, or a binder's word. None where nothing is written.
     type Fields: Clone + fmt::Debug + PartialEq + Default;
+    /// A form only a program writes, around what it holds: that in a program and in a shown tree, and no value in Curios/Core, which spells Core and nothing a program leaves to lowering.
+    type Sugar<T: Clone + fmt::Debug + PartialEq>: Clone + fmt::Debug + PartialEq;
+    /// What a program may leave out and Curios/Core writes: optional in a program and in a shown tree, and always there in Curios/Core.
+    type Stated<T: Clone + fmt::Debug + PartialEq>: Clone + fmt::Debug + PartialEq;
+    /// What a tree is built under to hold what Curios/Core does not write — a program's sugar, and in a shown tree what no grammar reads back: no value in Curios/Core, so no parse and no walk puts either in its tree.
+    type Leave: Copy;
 
     /// Whether a `let` chain stands wherever a term does: in Curios/Core, which spells the blocks Core holds wherever they stand, and not in a program, which reads one only as a body, the parser's and the printer's rule alike.
     const CHAINS_ANYWHERE: bool;
+
+    /// The leave this dialect grants, where it grants one.
+    fn leave() -> Option<Self::Leave>;
+
+    /// `form`, as this dialect holds a program's sugar.
+    fn sugar<T: Clone + fmt::Debug + PartialEq>(leave: Self::Leave, form: T) -> Self::Sugar<T>;
+
+    /// What `sugar` holds.
+    fn sugared<T: Clone + fmt::Debug + PartialEq>(sugar: &Self::Sugar<T>) -> &T;
+
+    /// What `sugar` holds, taken out of it.
+    fn into_sugared<T: Clone + fmt::Debug + PartialEq>(sugar: Self::Sugar<T>) -> T;
+
+    /// The leave `sugar` was built under, which a dialect that holds it grants.
+    fn leave_of<T: Clone + fmt::Debug + PartialEq>(sugar: &Self::Sugar<T>) -> Self::Leave;
+
+    /// `value`, stated.
+    fn stated<T: Clone + fmt::Debug + PartialEq>(value: T) -> Self::Stated<T>;
+
+    /// Nothing, where a program leaves the value out.
+    fn omitted<T: Clone + fmt::Debug + PartialEq>(leave: Self::Leave) -> Self::Stated<T>;
+
+    /// What `stated` states, where it states anything.
+    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Self::Stated<T>) -> Option<&T>;
+
+    /// What `stated` states, taken out of it, where it states anything.
+    fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Self::Stated<T>) -> Option<T>;
 }
 
 /// The language a person writes: a `.crs` file, a program or a module.
@@ -88,7 +122,44 @@ impl Dialect for Program {
     type PatternForm = Unwritable;
     type Head = ();
     type Fields = ();
+    type Sugar<T: Clone + fmt::Debug + PartialEq> = T;
+    type Stated<T: Clone + fmt::Debug + PartialEq> = Option<T>;
+    type Leave = ();
     const CHAINS_ANYWHERE: bool = false;
+
+    fn leave() -> Option<()> {
+        Some(())
+    }
+
+    fn sugar<T: Clone + fmt::Debug + PartialEq>((): (), form: T) -> T {
+        form
+    }
+
+    fn sugared<T: Clone + fmt::Debug + PartialEq>(sugar: &T) -> &T {
+        sugar
+    }
+
+    fn into_sugared<T: Clone + fmt::Debug + PartialEq>(sugar: T) -> T {
+        sugar
+    }
+
+    fn leave_of<T: Clone + fmt::Debug + PartialEq>(_: &T) {}
+
+    fn stated<T: Clone + fmt::Debug + PartialEq>(value: T) -> Option<T> {
+        Some(value)
+    }
+
+    fn omitted<T: Clone + fmt::Debug + PartialEq>((): ()) -> Option<T> {
+        None
+    }
+
+    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Option<T>) -> Option<&T> {
+        stated.as_ref()
+    }
+
+    fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Option<T>) -> Option<T> {
+        stated
+    }
 }
 
 impl Dialect for CoreText {
@@ -96,7 +167,46 @@ impl Dialect for CoreText {
     type PatternForm = CoreIntrinsic;
     type Head = CoreHead;
     type Fields = Vec<DecoratorField>;
+    type Sugar<T: Clone + fmt::Debug + PartialEq> = Unwritable;
+    type Stated<T: Clone + fmt::Debug + PartialEq> = T;
+    type Leave = Unwritable;
     const CHAINS_ANYWHERE: bool = true;
+
+    fn leave() -> Option<Unwritable> {
+        None
+    }
+
+    fn sugar<T: Clone + fmt::Debug + PartialEq>(leave: Unwritable, _: T) -> Unwritable {
+        match leave {}
+    }
+
+    fn sugared<T: Clone + fmt::Debug + PartialEq>(sugar: &Unwritable) -> &T {
+        match *sugar {}
+    }
+
+    fn into_sugared<T: Clone + fmt::Debug + PartialEq>(sugar: Unwritable) -> T {
+        match sugar {}
+    }
+
+    fn leave_of<T: Clone + fmt::Debug + PartialEq>(sugar: &Unwritable) -> Unwritable {
+        *sugar
+    }
+
+    fn stated<T: Clone + fmt::Debug + PartialEq>(value: T) -> T {
+        value
+    }
+
+    fn omitted<T: Clone + fmt::Debug + PartialEq>(leave: Unwritable) -> T {
+        match leave {}
+    }
+
+    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &T) -> Option<&T> {
+        Some(stated)
+    }
+
+    fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: T) -> Option<T> {
+        Some(stated)
+    }
 }
 
 /// What a print shows and no grammar reads back: Curios/Core's forms, and the ones only a bounded print or a reader's spelling writes. No parser makes a tree of it, so none is read as Curios/Core.
@@ -108,10 +218,47 @@ impl Dialect for Shown {
     type PatternForm = CoreIntrinsic<Shown>;
     type Head = CoreHead<Shown>;
     type Fields = Vec<DecoratorField<Shown>>;
+    type Sugar<T: Clone + fmt::Debug + PartialEq> = T;
+    type Stated<T: Clone + fmt::Debug + PartialEq> = Option<T>;
+    type Leave = ();
     const CHAINS_ANYWHERE: bool = true;
+
+    fn leave() -> Option<()> {
+        Some(())
+    }
+
+    fn sugar<T: Clone + fmt::Debug + PartialEq>((): (), form: T) -> T {
+        form
+    }
+
+    fn sugared<T: Clone + fmt::Debug + PartialEq>(sugar: &T) -> &T {
+        sugar
+    }
+
+    fn into_sugared<T: Clone + fmt::Debug + PartialEq>(sugar: T) -> T {
+        sugar
+    }
+
+    fn leave_of<T: Clone + fmt::Debug + PartialEq>(_: &T) {}
+
+    fn stated<T: Clone + fmt::Debug + PartialEq>(value: T) -> Option<T> {
+        Some(value)
+    }
+
+    fn omitted<T: Clone + fmt::Debug + PartialEq>((): ()) -> Option<T> {
+        None
+    }
+
+    fn statement<T: Clone + fmt::Debug + PartialEq>(stated: &Option<T>) -> Option<&T> {
+        stated.as_ref()
+    }
+
+    fn into_statement<T: Clone + fmt::Debug + PartialEq>(stated: Option<T>) -> Option<T> {
+        stated
+    }
 }
 
-/// A dialect a render of Core builds a tree of: Curios/Core's own, which a reader reads back, or a shown one. Both hold Curios/Core's forms; what no grammar reads is built only under a leave, which a shown tree's render holds and Curios/Core's has no value of, so no walk writes one into a tree a reader reads.
+/// A dialect a render of Core builds a tree of: Curios/Core's own, which a reader reads back, or a shown one. Both hold Curios/Core's forms; what no grammar reads is built only under the dialect's leave ([`Dialect::Leave`]), which a shown tree's render holds and Curios/Core's has no value of, so no walk writes one into a tree a reader reads.
 pub trait Rendered:
     Dialect<
         Head = CoreHead<Self>,
@@ -119,12 +266,6 @@ pub trait Rendered:
         PatternForm = CoreIntrinsic<Self>,
     >
 {
-    /// What a render holds to write what no grammar reads back.
-    type Leave: Copy;
-
-    /// The leave a render of this dialect holds, where the dialect grants one.
-    fn leave() -> Option<Self::Leave>;
-
     /// A form of Curios/Core, as this dialect holds one.
     fn core(form: CoreForm<Self>) -> Self::Form;
 
@@ -145,12 +286,6 @@ pub trait Rendered:
 }
 
 impl Rendered for CoreText {
-    type Leave = Unwritable;
-
-    fn leave() -> Option<Unwritable> {
-        None
-    }
-
     fn core(form: CoreForm) -> CoreForm {
         form
     }
@@ -177,12 +312,6 @@ impl Rendered for CoreText {
 }
 
 impl Rendered for Shown {
-    type Leave = ();
-
-    fn leave() -> Option<()> {
-        Some(())
-    }
-
     fn core(form: CoreForm<Shown>) -> ShownForm {
         ShownForm::Core(form)
     }
@@ -247,11 +376,21 @@ pub struct CoreIntrinsic<D: Dialect = CoreText> {
     pub operands: Option<Vec<CoreValue<D>>>,
 }
 
-/// `#{field = value, …} operand`: what a Core node holds beside what its surface spelling says — a level, a definition's proof mark, a match's stated type, a node other than the one the spelling suggests. It attaches to the operand an infix operator takes, a primary with its call chain, so `#{…} f(x)` states fields of the call and `(#{…} f)(x)` of its head, and a larger term is parenthesized.
+/// `#{field = value, …} operand`: what a Core node holds beside what its surface spelling says — a level, a definition's proof mark, a match's stated type, a node other than the one the spelling suggests. It attaches to an applied primary, so `#{…} f(x)` states fields of the call and `(#{…} f)(x)` of its head, and a larger term is parenthesized.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decorated<D: Dialect = CoreText> {
     pub fields: Vec<DecoratorField<D>>,
-    pub term: Term<D>,
+    pub operand: Operand<D>,
+}
+
+/// What a decorator attaches to: a term, or a node its fields state whole, which stands nowhere but under a decorator.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Operand<D: Dialect = CoreText> {
+    Term(Term<D>),
+    /// `_`: a variable no binder in the text binds, by its index, or a node a `share` before it named.
+    Placeholder,
+    /// `?`: a metavariable, by its id, its origin and its spine.
+    Metavar,
 }
 
 /// One field a decorator states: the name of the Core field, and its value.
@@ -272,6 +411,34 @@ pub enum CoreValue<D: Dialect = CoreText> {
     List(Vec<CoreValue<D>>),
     /// `/`, the root module.
     Root,
+    /// `"…"`: a text, as Core holds a binder's or a field's name, or a host's function.
+    Text(StrLit),
+    /// `Implicit { callee = …, position = 0 }`: a variant of Core's that holds fields, each by its label, one Core holds as optional absent where it holds none.
+    Variant {
+        name: Label,
+        fields: Vec<DecoratorField<D>>,
+    },
+    /// A level, `u + 1` or `max(u, v + 1)`: one part, or the `max` of several. Core holds a level apart from its terms, so a field that holds levels — `level`, `levels` — reads one by a grammar of its own.
+    Level(Vec<LevelPart>),
+    /// A constraint between two levels, `u + 1 <= v`, which a field that holds constraints — `constraints` — reads by the levels' grammar.
+    Constraint {
+        lower: Vec<LevelPart>,
+        upper: Vec<LevelPart>,
+    },
+}
+
+/// One part of a level: a parameter by its letter or an unsolved level, `#{id = 4} ?`, under its offset, `u + 1`; with no head, a constant, the offset alone. Where it is written is no part of it, as a term's span is not.
+#[derive(Debug, Clone)]
+pub struct LevelPart {
+    pub head: Option<LevelHead>,
+    pub offset: u32,
+    pub span: Option<Span>,
+}
+
+impl PartialEq for LevelPart {
+    fn eq(&self, other: &Self) -> bool {
+        (self.head, self.offset) == (other.head, other.offset)
+    }
 }
 
 /// What Curios/Core writes in a declaration's head: the decorator before it, and the name it declares, which is absolute.

@@ -8,22 +8,15 @@ use {
     },
     curios_common::{Qualifier, Source},
     curios_core::{
-        Arm, Atom, Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Elements,
-        Field, Free, Global, Guard, HeadKey, Intrinsic, Item, Level, Many, Match, Matrix,
-        MetavarId, MetavarOrigin, Nat, Nominal, Nominals, NumLit, Numeral, Pattern, Proj, Quality,
-        QualityParam, RecItem, Row, Scope, Slot, Sort, StructDecl, Subterm, Telescope, Term,
+        Build, CalleeId, Cases, Definition, DefinitionKind, Definitions, Field, Free, Global,
+        HeadKey, Intrinsic, Item, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals,
+        Proj, Quality, QualityParam, RecItem, Sort, StructDecl, Subterm, Telescope, Term,
         UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
-        WrittenAt,
     },
     curios_module::SYNTAX,
-    curios_num::{Floating, Natural},
+    curios_num::Floating,
     std::rc::Rc,
 };
-
-/// The pattern of the unsigned numeral `value`.
-fn unsigned(value: usize) -> Pattern {
-    Pattern::Literal(NumLit::Number(Numeral::Natural(value.into())))
-}
 
 /// The module `definitions`' Curios/Core reads back as.
 fn module_read_back(definitions: &Definitions) -> Definitions {
@@ -58,13 +51,6 @@ fn every_node_written_reads_back_as_itself() {
     let three = Term::intrinsic(Intrinsic::Nat(Nat::new(3usize)));
     let one = || Term::intrinsic(Intrinsic::Nat(Nat::new(1usize)));
     let over = |binder: Free, term: Term| Term::func([(binder, nat_type())], term);
-    let under = |binders: &[Free], term: Term| {
-        Scope::close(
-            Many(binders.len()),
-            &binders.iter().collect::<Vec<_>>(),
-            term,
-        )
-    };
     let at = Universes {
         levels: vec![Level::param(UniverseParam(0))],
         qualities: vec![Quality::Type],
@@ -121,187 +107,6 @@ fn every_node_written_reads_back_as_itself() {
             Term::induct_type(global(&["Sign"]), Vec::<Term>::new(), [Term::free_var(&n)]),
         ),
         Term::instance(witness, Universes::default()),
-        Term::method(show, "show"),
-        // A match as it is written, an arm of two alternatives beside one of one, which states the rows each arm holds; and one of arms of one row each, which states none.
-        Term::matrix(Matrix {
-            head: one(),
-            arms: vec![
-                Arm {
-                    alternatives: vec![
-                        Row::new(
-                            unsigned(3),
-                            Vec::new(),
-                            under(&[], one()),
-                            WrittenAt::default(),
-                        ),
-                        Row::new(
-                            unsigned(0),
-                            Vec::new(),
-                            under(&[], one()),
-                            WrittenAt::default(),
-                        ),
-                    ],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Binder,
-                        Vec::new(),
-                        under(&[Free::local(1, Some("m"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-            ],
-        }),
-        Term::matrix(Matrix {
-            head: one(),
-            arms: vec![
-                Arm {
-                    alternatives: vec![Row::new(
-                        unsigned(0),
-                        Vec::new(),
-                        under(&[], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Binder,
-                        Vec::new(),
-                        under(&[Free::local(1, Some("m"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-            ],
-        }),
-        // A row with guards, each under the binders written before it: a condition over the pattern's, and a bind whose pattern binds nothing more, the body over them all.
-        Term::matrix(Matrix {
-            head: one(),
-            arms: vec![
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Binder,
-                        vec![
-                            Guard::Holds(under(&[Free::local(1, Some("m"))], one())),
-                            Guard::Binds {
-                                pattern: unsigned(0),
-                                value: under(&[Free::local(1, Some("m"))], one()),
-                            },
-                        ],
-                        under(&[Free::local(1, Some("m"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Binder,
-                        Vec::new(),
-                        under(&[Free::local(1, Some("m"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-            ],
-        }),
-        // A wildcard binds nothing, so its row's scope binds nothing for it; a binder with no name is a place all the same, and a successor's predecessor is one whatever its word.
-        Term::matrix(Matrix {
-            head: one(),
-            arms: vec![
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Succ {
-                            predecessor: Slot::Binder,
-                            step: Natural::from(2u32),
-                        },
-                        Vec::new(),
-                        under(&[Free::local(1, None)], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Binder,
-                        Vec::new(),
-                        under(&[Free::local(1, None)], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::List(Elements::Open {
-                            first: Box::new(Pattern::WILDCARD),
-                            then: Vec::new(),
-                            rest: Slot::Binder,
-                        }),
-                        Vec::new(),
-                        under(&[Free::local(1, Some("rest"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::WILDCARD,
-                        Vec::new(),
-                        under(&[], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-            ],
-        }),
-        // A run's elements are patterns of their own: a closed run ends where they do, an open one's rest follows them, and a packed run is a run under `0x[`.
-        Term::matrix(Matrix {
-            head: one(),
-            arms: vec![
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::List(Elements::Closed(Vec::new())),
-                        Vec::new(),
-                        under(&[], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::List(Elements::Closed(vec![
-                            Pattern::Binder,
-                            Pattern::Variant {
-                                tag: Atom::from("none"),
-                                at: WrittenAt::default(),
-                                args: Vec::new(),
-                            },
-                        ])),
-                        Vec::new(),
-                        under(&[Free::local(1, Some("first"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::List(Elements::Open {
-                            first: Box::new(Pattern::WILDCARD),
-                            then: vec![Pattern::Binder],
-                            rest: Slot::Binder,
-                        }),
-                        Vec::new(),
-                        under(
-                            &[Free::local(1, Some("second")), Free::local(2, Some("rest"))],
-                            one(),
-                        ),
-                        WrittenAt::default(),
-                    )],
-                },
-                Arm {
-                    alternatives: vec![Row::new(
-                        Pattern::Bytes(Elements::Open {
-                            first: Box::new(Pattern::Binder),
-                            then: vec![Pattern::WILDCARD],
-                            rest: Slot::Wildcard,
-                        }),
-                        Vec::new(),
-                        under(&[Free::local(1, Some("byte"))], one()),
-                        WrittenAt::default(),
-                    )],
-                },
-            ],
-        }),
         Term::metavar_birthed(
             MetavarId(3),
             MetavarOrigin::Witness(WitnessOrigin {
@@ -453,23 +258,6 @@ fn a_node_met_again_is_written_once_and_read_back_as_that_node() {
         small.spelled(&sharing).to_string(),
         small.spelled(&whole).to_string()
     );
-}
-
-/// A form whose meaning needs typing or resolution is a program's, refused by name where it stands, and so is a place only a program holds.
-#[test]
-fn a_form_only_a_program_writes_is_refused_by_name_where_it_stands() {
-    for (text, form, at) in [
-        ("f(a + b)", "an operator", 2),
-        ("f(match | _ => a end)", "a match with no head", 2),
-        ("f(\"text\")", "a string", 2),
-        ("f(?)", "a goal `?`", 2),
-    ] {
-        assert_eq!(
-            refused(text),
-            (Refusal::ProgramForm(form), Some(at)),
-            "{text}"
-        );
-    }
 }
 
 /// A family's match names the family it takes apart, `#{cases = {family = /F}}`, which a reading with no types reads its arms' payloads off: one naming none is refused where it stands, and so is a split of a boolean naming one, since it takes no family apart.

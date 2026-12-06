@@ -1,4 +1,4 @@
-//! What Curios/Core writes beside a program's grammar, and that a program's grammar reads none of it: the decorator and what it attaches to, the values it states, a witness by its identity, an intrinsic node, a witness binder's word, and the file a `.crsc` is.
+//! What Curios/Core writes beside a program's grammar, that a program's grammar reads none of it, and that Curios/Core's reads none of a program's sugar: the decorator and what it attaches to, the values it states, a witness by its identity, an intrinsic node, a witness binder's word, and the file a `.crsc` is.
 
 use {
     crate::*,
@@ -20,7 +20,10 @@ fn core_name(label: &str) -> Term<CoreText> {
 /// What a decorator states and the term it states it of, where `term` is one.
 fn decorated(term: &Term<CoreText>) -> (Vec<(String, CoreValue)>, &Term<CoreText>) {
     match term.as_subterm() {
-        Subterm::Core(CoreForm::Decorated(Decorated { fields, term })) => (
+        Subterm::Form(CoreForm::Decorated(Decorated {
+            fields,
+            operand: Operand::Term(term),
+        })) => (
             fields
                 .iter()
                 .map(|field| (field.label.to_string(), field.value.clone()))
@@ -49,16 +52,18 @@ fn a_decorator_attaches_to_the_call_and_a_parenthesized_one_to_its_head() {
     }
 }
 
-/// An operator's operands may each be decorated, and a decorator binds tighter than any operator: it reaches no further than the operand it precedes.
+/// Curios/Core's grammar reads none of a program's sugar — an operator, a match with no head, a text, a goal `?` — and refuses each where it stands, at the token it does not expect.
 #[test]
-fn a_decorated_operand_stands_on_either_side_of_an_operator() {
-    let sum = core("#{a = x} p + #{b = y} q");
-    match sum.as_subterm() {
-        Subterm::Infix(Infix { left, right, .. }) => {
-            assert_eq!(decorated(left).1, &core_name("p"));
-            assert_eq!(decorated(right).1, &core_name("q"));
-        }
-        other => panic!("expected an operator, got {other:?}"),
+fn core_text_reads_no_form_only_a_program_writes() {
+    let refused_at = |error: ParserError| error.report().span().map(|span| span.start);
+    for (source, at) in [
+        ("f(a + b)", 4),
+        ("f(match | _ => a end)", 2),
+        ("f(\"text\")", 2),
+        ("f(?)", 2),
+    ] {
+        let error = parse_whole_term::<CoreText>(&Source::inline(source)).expect_err(source);
+        assert_eq!(refused_at(error), Some(at), "{source:?}");
     }
 }
 
@@ -81,11 +86,17 @@ fn a_decorator_states_several_fields_of_a_match() {
 #[test]
 fn a_decorator_takes_an_operand_and_nothing_larger() {
     let read = |source: &str| parse_whole_term::<CoreText>(&Source::inline(source));
-    assert!(read("#{a = x} (y) => y").is_err());
-    assert!(read("#{a = x} ((y) => y)").is_ok());
+    assert!(read("#{a = x} (y: T) => y").is_err());
+    assert!(read("#{a = x} ((y: T) => y)").is_ok());
     assert!(read("#{a = x}").is_err());
     let bound = core("#{binding = Bound(2)} _");
-    assert!(matches!(decorated(&bound).1.as_subterm(), Subterm::Held));
+    assert!(matches!(
+        bound.as_subterm(),
+        Subterm::Form(CoreForm::Decorated(Decorated {
+            operand: Operand::Placeholder,
+            ..
+        }))
+    ));
 }
 
 /// A field holds a struct value, a list, the root module, or a term — `{}` being a struct value that states nothing.
@@ -118,9 +129,9 @@ fn a_decorator_states_struct_list_and_root_values() {
 #[test]
 fn a_witness_is_named_by_its_identity() {
     let spelled = |source: &str| match core(source).as_subterm() {
-        Subterm::Core(CoreForm::Witness(id)) => *id,
+        Subterm::Form(CoreForm::Witness(id)) => *id,
         Subterm::Apply(apply) => match apply.head.as_subterm() {
-            Subterm::Core(CoreForm::Witness(id)) => *id,
+            Subterm::Form(CoreForm::Witness(id)) => *id,
             other => panic!("expected a witness, got {other:?}"),
         },
         other => panic!("expected a witness, got {other:?}"),
@@ -169,7 +180,7 @@ fn a_witness_is_named_by_its_identity() {
 #[test]
 fn an_intrinsic_reads_its_variant_and_operands() {
     let intrinsic = |term: &Term<CoreText>| match term.as_subterm() {
-        Subterm::Core(CoreForm::Intrinsic(intrinsic)) => intrinsic.clone(),
+        Subterm::Form(CoreForm::Intrinsic(intrinsic)) => intrinsic.clone(),
         other => panic!("expected an intrinsic, got {other:?}"),
     };
 
@@ -194,7 +205,7 @@ fn a_witness_binder_takes_its_word_in_core_text_alone() {
         }
         other => panic!("expected a function type, got {other:?}"),
     }
-    match core("(use d, x) => d").as_subterm() {
+    match core("(use d: Show(A), x: A) => d").as_subterm() {
         Subterm::Func(Func { params, .. }) => {
             assert_eq!(params[0].pattern, Pattern::Binder("d".into()))
         }
@@ -202,6 +213,20 @@ fn a_witness_binder_takes_its_word_in_core_text_alone() {
     }
     assert!("(use d: Show(A)) -> P(d)".parse::<Term>().is_err());
     assert!("(use d, x) => d".parse::<Term>().is_err());
+}
+
+/// A binder states its type under each mark, which a program's may leave to the elaborator: one written with none is refused for that, and not as a term where a binder stands.
+#[test]
+fn a_binder_states_its_type() {
+    for source in ["(x) => x", "(@x) => x", "(use x) => x", "(x: T, y) => x"] {
+        let report = parse_whole_term::<CoreText>(&Source::inline(source))
+            .expect_err(source)
+            .format();
+        assert!(
+            report.contains("a binder states its type in Curios/Core"),
+            "{source:?} reported {report}"
+        );
+    }
 }
 
 /// A program's grammar reads none of Curios/Core's forms — a decorator, a declaration's absolute name, a witness by its identity, an intrinsic node — and refuses each where it stands, at the token it does not expect; `%` between two operands is the remainder still.
@@ -232,7 +257,7 @@ fn a_program_reads_no_form_of_core_text() {
 /// A file's items: a group of definitions joined by `and`, each under its decorator, a later one by its name alone and the `;` owed after the last; a group of nominal declarations of one kind, each under its word; a test and a foreign row; then the entry and the type it states.
 #[test]
 fn a_file_reads_its_items_and_its_entry() {
-    let file = "#{totality = partial}\nlet /std/Nat/double(n: Nat) -> Nat => n\n#{proof = true}\nand /Read : Type = Nat;\ninduct /Box: #{level = u} Type\n| box()\nend\nand induct /Crate: Type\n| crate()\nend\nstruct /Pair: (/T) { x: Nat }\ntest /t => x;\nforeign /host_echo(Bytes) -> Bytes;\nmain\n: Nat\n"
+    let file = "#{totality = partial}\nlet /std/Nat/double : (n: Nat) -> Nat = (n: Nat) => n\n#{proof = true}\nand /Read : Type = Nat;\ninduct /Box: #{level = u} Type\n| box()\nend\nand induct /Crate: Type\n| crate()\nend\nstruct /Pair: (/T) { x: Nat }\ntest /t => x;\nforeign /host_echo(Bytes) -> Bytes;\nmain\n: Nat\n"
         .parse::<CoreFile>()
         .unwrap();
     let kinds = file

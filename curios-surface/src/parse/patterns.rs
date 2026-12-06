@@ -1,22 +1,23 @@
 use {
     super::{
-        BINDER_FOLLOWS_IMPLICIT, Grammar, PARAMETER_IS_A_PATTERN, PATTERN_TAKES_NO_USE, Read,
-        begins_a_name, digit_led, member_ends, members, parse_binder_label, parse_block_str,
-        parse_declared_member, parse_keyword, parse_label, parse_line_str, parse_literal,
-        parse_mark, parse_name, parse_named_premise, parse_nat_digits, parse_number, parse_place,
-        parse_qualified_name, parse_quoted_char, parse_result_type, parse_word_raw,
-        parse_written_word, refused, require_space, unbindable,
+        BINDER_FOLLOWS_IMPLICIT, BINDER_STATES_ITS_TYPE, Grammar, PARAMETER_IS_A_PATTERN,
+        PATTERN_TAKES_NO_USE, Read, begins_a_name, digit_led, member_ends, members, omissible,
+        parse_binder_label, parse_block_str, parse_declared_member, parse_keyword, parse_label,
+        parse_leave, parse_line_str, parse_literal, parse_mark, parse_name, parse_named_premise,
+        parse_nat_digits, parse_number, parse_place, parse_qualified_name, parse_quoted_char,
+        parse_result_type, parse_word_raw, parse_written_word, refused, require_space, sugar,
+        unbindable,
     },
     crate::{
         Binder, Blank, Dialect, Elements, FuncParam, FuncType, FuncTypeParam, Label, MatchPattern,
-        MatchPatternField, NatLiteral, Pattern, PatternField, Slot, Subterm, Term, TuplePattern,
-        parse_term, parse_whitespace,
+        MatchPatternField, NatLiteral, Nested, Pattern, PatternField, Slot, StructMatchPattern,
+        StructPattern, Subterm, Term, TuplePattern, VariantPattern, parse_term, parse_whitespace,
     },
     curios_common::{Keyword, Plicity, Standing, recurse},
     curios_parse::{
-        Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0, mark,
-        memoize, not_ahead, placed, preceded_by_space, pure, refusal, sep_by0_trailing, take_exact,
-        take_n, take_while, uncommit,
+        Mark, Parsed, Parser, ParserState, commit, fail, fail_from, is_blank, look_ahead, many0,
+        mark, memoize, not_ahead, placed, preceded_by_space, pure, refusal, sep_by0_trailing,
+        take_exact, take_n, take_while, uncommit,
     },
     std::iter,
 };
@@ -124,14 +125,14 @@ fn parse_first_pattern_comma<'a>(labeled: bool) -> impl Parser<'a, ()> {
 
 // A tuple pattern `(p1, p2, …)` / `(label = p, …)`, or `()` of no fields — the literal mirror of `parse_tuple` and `parse_empty_tuple`, with `Term` replaced by `Pattern`. A bare `(p)` with no comma is not a one-element tuple pattern (the language has no such thing, exactly like tuple literals) — it falls through to the parenthesized-pattern case in `parse_pattern` below — and a labeled field alone is refused for its comma, as a literal's is ([`parse_first_pattern_comma`]).
 pub fn parse_tuple_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Pattern<D>> {
-    placed(tuple_pattern_fields::<D>)
-        .map(|(span, fields)| {
-            Pattern::Tuple(TuplePattern {
-                fields,
-                span: Some(span),
-            })
-        })
-        .parse(state)
+    sugar::<D, _>(
+        placed(tuple_pattern_fields::<D>).map(|(span, fields)| TuplePattern {
+            fields,
+            span: Some(span),
+        }),
+    )
+    .map(Pattern::Tuple)
+    .parse(state)
 }
 
 // What [`parse_tuple_pattern`] reads between and including its parentheses.
@@ -195,11 +196,14 @@ fn struct_pattern<'a, D: Grammar>(committed: bool) -> impl Parser<'a, Pattern<D>
     };
 
     move |state: ParserState<'a>| {
-        parse_name
-            .and_drop(parse_literal("{"))
-            .and(rest)
-            .map(|(head, fields)| Pattern::Struct { head, fields })
-            .parse(state)
+        sugar::<D, _>(
+            parse_name
+                .and_drop(parse_literal("{"))
+                .and(rest)
+                .map(|(head, fields)| StructPattern { head, fields }),
+        )
+        .map(Pattern::Struct)
+        .parse(state)
     }
 }
 
@@ -239,12 +243,15 @@ fn parse_ctor_pattern<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Patt
             .parse(state)
     };
 
-    parse_written_word
-        .and_drop(parse_literal("("))
-        .and(sep_by0_trailing(argument, || parse_literal(",")))
-        .and_drop(parse_literal(")"))
-        .map(|(tag, args)| Pattern::Variant { tag, args })
-        .parse(state)
+    sugar::<D, _>(
+        parse_written_word
+            .and_drop(parse_literal("("))
+            .and(sep_by0_trailing(argument, || parse_literal(",")))
+            .and_drop(parse_literal(")"))
+            .map(|(tag, args)| VariantPattern { tag, args }),
+    )
+    .map(Pattern::Variant)
+    .parse(state)
 }
 
 // A match-arm field: `label = pattern` or a bare positional pattern — the `MatchPattern` counterpart of `parse_pattern_field`.
@@ -265,17 +272,19 @@ pub fn parse_match_pattern_field<'a, D: Grammar>(
 pub fn parse_tuple_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_literal("(")
-        .and_keep(parse_match_pattern_field::<D>)
-        .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
-        .and(sep_by0_trailing(parse_match_pattern_field::<D>, || {
-            parse_literal(",")
-        }))
-        .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
-        .or(parse_literal("(").map(|_| Vec::new()))
-        .and_drop(parse_literal(")"))
-        .map(MatchPattern::Tuple)
-        .parse(state)
+    sugar::<D, _>(
+        parse_literal("(")
+            .and_keep(parse_match_pattern_field::<D>)
+            .flat_map(|first| parse_first_pattern_comma(first.label.is_some()).map(move |()| first))
+            .and(sep_by0_trailing(parse_match_pattern_field::<D>, || {
+                parse_literal(",")
+            }))
+            .map(|(first, rest)| iter::once(first).chain(rest).collect::<Vec<_>>())
+            .or(parse_literal("(").map(|_| Vec::new()))
+            .and_drop(parse_literal(")")),
+    )
+    .map(MatchPattern::Tuple)
+    .parse(state)
 }
 
 // A struct match pattern `Name { p1, p2, … }` / `Name { label = p, @hidden = p, … }` — the `MatchPattern` counterpart of `parse_struct_pattern`, mirroring struct literals rather than the positional constructor-call shape (structs have field labels; inductive constructors don't — see `MatchPattern`).
@@ -294,26 +303,35 @@ pub fn parse_struct_match_pattern<'a, D: Grammar>(
             })
     };
 
-    parse_name
-        .and_drop(parse_literal("{"))
-        .and(sep_by0_trailing(field, || parse_literal(",")))
-        .and_drop(parse_literal("}"))
-        .map(|(head, fields)| MatchPattern::Struct { head, fields })
-        .parse(state)
+    sugar::<D, _>(
+        parse_name
+            .and_drop(parse_literal("{"))
+            .and(sep_by0_trailing(field, || parse_literal(",")))
+            .and_drop(parse_literal("}"))
+            .map(|(head, fields)| StructMatchPattern { head, fields }),
+    )
+    .map(MatchPattern::Struct)
+    .parse(state)
 }
 
 // A constructor match pattern `tag(p, …)` — `nil()` for the nullary case. The `(` immediately after the tag is the commit point, distinguishing it from a bare name. Each argument is itself a full `MatchPattern`, so a constructor's payload can nest arbitrarily (`some(some(x))`, `pair(some(x), y)`, …). Each argument retains its plicity: a payload slot the constructor declared `@` must be matched `@name`. `use` is refused where it stands — a payload is plain or `@`, and no pattern or term begins with the word, so nothing else could be meant.
-pub fn parse_ctor_arg<'a, D: Grammar>(
-    state: ParserState<'a>,
-) -> Parsed<'a, (Plicity, MatchPattern<D>)> {
+pub fn parse_ctor_arg<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, (Plicity, Nested<D>)> {
     mark()
         .and(parse_mark)
         .flat_map(|(start, plicity)| match plicity {
             Plicity::Witness => commit(fail_from(&start, PATTERN_TAKES_NO_USE)).boxed(),
-            Plicity::Explicit | Plicity::Implicit => parse_match_pattern::<D>
+            Plicity::Explicit | Plicity::Implicit => parse_nested::<D>
                 .map(move |pattern| (plicity, pattern))
                 .boxed(),
         })
+        .parse(state)
+}
+
+// What stands where a pattern nests in another, a payload or a run's element: in a program any pattern, a binder or `_` held as the slot it is, and in Curios/Core a slot alone, which is all Core holds there.
+fn parse_nested<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Nested<D>> {
+    sugar::<D, _>(parse_match_pattern::<D>.map(Box::new))
+        .map(Nested::of)
+        .or(parse_slot::<D>.map(Nested::Slot))
         .parse(state)
 }
 
@@ -324,12 +342,7 @@ pub fn parse_ctor_match_pattern<'a, D: Grammar>(
         .and_drop(parse_literal("("))
         .and(sep_by0_trailing(parse_ctor_arg::<D>, || parse_literal(",")))
         .and_drop(parse_literal(")"))
-        .map(
-            |(tag, args): (Label, Vec<(Plicity, MatchPattern<D>)>)| MatchPattern::Variant {
-                tag,
-                args,
-            },
-        )
+        .map(|(tag, args): (Label, Vec<(Plicity, Nested<D>)>)| MatchPattern::Variant { tag, args })
         .parse(state)
 }
 
@@ -461,8 +474,7 @@ fn refuse_misread_successor<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
 pub fn parse_char_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_quoted_char
-        .and_drop(parse_whitespace)
+    sugar::<D, _>(parse_quoted_char.and_drop(parse_whitespace))
         .map(MatchPattern::Char)
         .parse(state)
 }
@@ -471,8 +483,7 @@ pub fn parse_char_match_pattern<'a, D: Grammar>(
 pub fn parse_str_match_pattern<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, MatchPattern<D>> {
-    parse_block_str
-        .or(parse_line_str)
+    sugar::<D, _>(parse_block_str.or(parse_line_str))
         .map(MatchPattern::Str)
         .parse(state)
 }
@@ -521,10 +532,8 @@ fn parse_run<'a, D: Grammar>(open: &'static str) -> impl Parser<'a, Elements<D>>
 
 // A nonempty run's entries: its elements, then its rest where it is open, and one trailing comma.
 fn parse_run_entries<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Elements<D>> {
-    parse_match_pattern::<D>
-        .and(many0(|| {
-            parse_literal(",").and_keep(parse_match_pattern::<D>)
-        }))
+    parse_nested::<D>
+        .and(many0(|| parse_literal(",").and_keep(parse_nested::<D>)))
         .and(
             parse_literal(",")
                 .and_drop(parse_literal(".."))
@@ -534,11 +543,7 @@ fn parse_run_entries<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Eleme
         )
         .and_drop(parse_literal(",").or(pure(())))
         .map(|((first, then), rest)| match rest {
-            Some(rest) => Elements::Open {
-                first: Box::new(first),
-                then,
-                rest,
-            },
+            Some(rest) => Elements::Open { first, then, rest },
             None => Elements::Closed(iter::once(first).chain(then).collect()),
         })
         .parse(state)
@@ -587,55 +592,72 @@ fn parse_match_pattern_inner<'a, D: Grammar>(
         .parse(state)
 }
 
-// The optional `: type` after a binder.
-fn parse_annotation<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Option<Term<D>>> {
-    parse_literal(":")
-        .and_keep(parse_term::<D>)
-        .map(Some)
-        .or(pure(None))
-        .parse(state)
+// The `: type` after a binder, which a program may leave out.
+fn parse_annotation<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, D::Stated<Term<D>>> {
+    omissible::<D, _>(parse_literal(":").and_keep(parse_term::<D>)).parse(state)
+}
+
+// A binder under `plicity` with its annotation, where its list's separator follows. One written with none is read and reported where the dialect states each: a program's is read by the first form, its annotation left out.
+fn parse_typed_binder<'a, B: 'a, D: Grammar>(
+    bound: impl Parser<'a, B> + Copy + 'a,
+    start: Mark,
+    plicity: Plicity,
+) -> impl Parser<'a, Read<(Plicity, B, D::Stated<Term<D>>)>> {
+    move |state: ParserState<'a>| {
+        let stated = start.clone();
+        bound
+            .and(parse_annotation::<D>)
+            .and_drop(member_ends)
+            .map(move |(binder, annotation)| Ok((plicity, binder, annotation)))
+            .or(bound
+                .and_drop(member_ends)
+                .flat_map(move |_| refused(&stated, BINDER_STATES_ITS_TYPE)))
+            .parse(state)
+    }
 }
 
 // What a member is where the site binds, under each mark: `use _`, the member's place; after `@`, a binder with an optional annotation, a type in its place being read and reported; and with no mark the binder as `bound` reads it, a term no binder reads, a word that begins with a digit among them, being read and reported. A report is held, and raised only where the list is seen to be parameters, so the list is still read as a call's or a parenthesized term's where it is one. Shared by a lambda's parameters and the definition sugar's, which differ only in what a binder is.
 fn parse_bound_member<'a, B: 'a, D: Grammar>(
     bound: impl Parser<'a, B> + Copy + 'a,
     wildcard: fn() -> B,
-) -> impl Parser<'a, Read<(Plicity, B, Option<Term<D>>)>> {
+) -> impl Parser<'a, Read<(Plicity, B, D::Stated<Term<D>>)>> {
     move |state: ParserState<'a>| {
         mark()
             .and(parse_mark)
             .flat_map(move |(start, plicity)| match plicity {
                 // A witness binder Curios/Core writes is the variable its body reads it by, over its domain.
-                Plicity::Witness if D::NAMES_WITNESSES => bound
-                    .and(parse_annotation)
-                    .and_drop(member_ends)
-                    .map(|(binder, annotation)| Ok((Plicity::Witness, binder, annotation)))
+                Plicity::Witness if D::NAMES_WITNESSES => {
+                    parse_typed_binder::<_, D>(bound, start, Plicity::Witness).boxed()
+                }
+                Plicity::Witness => parse_leave::<D>
+                    .and(parse_place::<D>(start))
+                    .map(move |(leave, read)| {
+                        read.map(|()| (Plicity::Witness, wildcard(), D::omitted(leave)))
+                    })
                     .boxed(),
-                Plicity::Witness => parse_place::<D>(start)
-                    .map(move |read| read.map(|()| (Plicity::Witness, wildcard(), None)))
-                    .boxed(),
-                Plicity::Implicit => bound
-                    .and(parse_annotation)
-                    .and_drop(member_ends)
-                    .map(|(binder, annotation)| Ok((Plicity::Implicit, binder, annotation)))
-                    .or(parse_unreadable_binder::<_, D>.and_drop(member_ends))
-                    .or(parse_term::<D>.flat_map(move |_| refused(&start, BINDER_FOLLOWS_IMPLICIT)))
-                    .boxed(),
+                Plicity::Implicit => {
+                    parse_typed_binder::<_, D>(bound, start.clone(), Plicity::Implicit)
+                        .or(parse_unreadable_binder::<_, D>.and_drop(member_ends))
+                        .or(parse_term::<D>
+                            .flat_map(move |_| refused(&start, BINDER_FOLLOWS_IMPLICIT)))
+                        .boxed()
+                }
                 // A binder its list's separator follows; a word that begins with a digit, likewise; any other term the separator follows, read only to be reported; and last the binder alone, so a list that cannot go on past it says so where it stops.
-                Plicity::Explicit => bound
-                    .and(parse_annotation)
-                    .and_drop(member_ends)
-                    .map(|(binder, annotation)| Ok((Plicity::Explicit, binder, annotation)))
-                    .or(parse_numbered_binder::<_, D>.and_drop(member_ends))
-                    .or(parse_unreadable_binder::<_, D>.and_drop(member_ends))
-                    // Uncommitted: a refusal the term's own forms commit to — a call's list that does not close — is no refusal of the list it stands in, which a tuple's or a call's reading may still take.
-                    .or(uncommit(parse_term::<D>)
-                        .and_drop(member_ends)
-                        .flat_map(move |_| refused(&start, PARAMETER_IS_A_PATTERN)))
-                    .or(bound
-                        .and(parse_annotation)
-                        .map(|(binder, annotation)| Ok((Plicity::Explicit, binder, annotation))))
-                    .boxed(),
+                Plicity::Explicit => {
+                    parse_typed_binder::<_, D>(bound, start.clone(), Plicity::Explicit)
+                        .or(parse_numbered_binder::<_, D>.and_drop(member_ends))
+                        .or(parse_unreadable_binder::<_, D>.and_drop(member_ends))
+                        // Uncommitted: a refusal the term's own forms commit to — a call's list that does not close — is no refusal of the list it stands in, which a tuple's or a call's reading may still take.
+                        .or(uncommit(parse_term::<D>)
+                            .and_drop(member_ends)
+                            .flat_map(move |_| refused(&start, PARAMETER_IS_A_PATTERN)))
+                        .or(bound
+                            .and(parse_annotation::<D>)
+                            .map(|(binder, annotation)| {
+                                Ok((Plicity::Explicit, binder, annotation))
+                            }))
+                        .boxed()
+                }
             })
             .parse(state)
     }
@@ -677,7 +699,7 @@ pub fn parse_unreadable_binder<'a, T: 'a, D: Grammar>(
 pub fn parse_func_pattern_param<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, Read<FuncParam<D>>> {
-    parse_bound_member(parse_pattern::<D>, || Pattern::Wildcard(Blank::default()))
+    parse_bound_member::<_, D>(parse_pattern::<D>, || Pattern::Wildcard(Blank::default()))
         .map(|read| {
             read.map(|(plicity, pattern, annotation)| FuncParam {
                 plicity,

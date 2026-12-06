@@ -8,7 +8,7 @@ use {
     super::{
         Fields, ReadError, Reader, Refusal, concept_entry_read, core_read, family_entry_read,
         malformed, record_entry_read, universe_context_read, value_bool, value_global, value_list,
-        value_module, value_string, value_term, value_variant, value_word,
+        value_module, value_term, value_text, value_variant, value_word,
     },
     crate::{
         CoreFile, CoreHead, CoreItem, CoreNominals, CoreText, CoreValue, FormScope, LetSignature,
@@ -115,7 +115,7 @@ fn row_read(row: &TopForeign<CoreText>) -> Result<ForeignFunction, ReadError> {
         .iter()
         .find(|field| field.label.as_str() == "name")
     {
-        Some(field) => value_string(&field.value)?,
+        Some(field) => value_text(&field.value)?,
         None => row
             .core
             .name
@@ -366,15 +366,9 @@ fn member_read(
         .take("value_sort")
         .map(|value| core_read(&value_term(value)?, reader))
         .transpose()?;
-    let LetSignature::Name {
-        type_: Some(type_),
-        body,
-    } = &member.signature
-    else {
-        return Err(ReadError::at(
-            Refusal::ProgramForm("a definition's sugar"),
-            span,
-        ));
+    let (type_, body) = match &member.signature {
+        LetSignature::Name { type_, body } => (type_, body),
+        LetSignature::Func(never) | LetSignature::Lambda(never) => match *never {},
     };
     let definition = Definition {
         name,

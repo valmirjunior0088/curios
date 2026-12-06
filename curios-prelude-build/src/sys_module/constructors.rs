@@ -6,8 +6,8 @@ use {
     super::{Projection, intrinsic, name, projection},
     curios_common::{Plicity, SyntaxRegistry},
     curios_surface::{
-        Doc, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name, Pattern, Term,
-        TopItem, TopLet, TopMod, TopUse, UseGroup, WordAt,
+        Doc, FuncSignature, FuncSugarParam, GroupItem, Intrinsic, LetSignature, Module, Name,
+        Pattern, Term, TopItem, TopLet, TopMod, TopUse, UseGroup, WordAt,
     },
 };
 
@@ -46,7 +46,7 @@ impl Decl {
                 type_: Some(output),
                 body,
             },
-            Kind::Function(parameters) => LetSignature::Func {
+            Kind::Function(parameters) => LetSignature::Func(FuncSignature {
                 params: parameters
                     .into_iter()
                     .map(|parameter| match parameter.plicity {
@@ -60,7 +60,7 @@ impl Decl {
                     .collect(),
                 output,
                 body,
-            },
+            }),
         }
     }
 

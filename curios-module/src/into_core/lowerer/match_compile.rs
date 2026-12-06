@@ -5,7 +5,7 @@ use {
     curios_core::Build,
     curios_surface::{
         Alternative, Elements, Guard, HeadlessArm, HeadlessMatch, Match, MatchPattern,
-        MatchPatternField, MatrixArm, Slot, Subterm, Term,
+        MatchPatternField, MatrixArm, Slot, StructMatchPattern, Subterm, Term,
     },
     std::collections::BTreeSet,
 };
@@ -101,7 +101,7 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
 
         let arms = arms
             .iter()
-            .map(|arm| self.arm(&arm.alternatives, &arm.guards, &arm.body, leaf))
+            .map(|arm| self.arm(arm, leaf))
             .collect::<Result<Vec<_>, Error>>()?;
 
         Ok(curios_core::Term::matrix(curios_core::Matrix {
@@ -145,14 +145,12 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
     /// One arm: a row for each alternative, each its pattern and the guards and body lowered again under that pattern's names, so that each is typed apart with metavariables of its own. Every alternative binds the names the first does, since the guards and the body read each name of the arm in each of them, and a name an alternative lacks would read whatever else it names there ([`Error::MatchAlternativeNames`]).
     fn arm(
         &self,
-        alternatives: &[Alternative],
-        guards: &[Guard],
-        body: &Term,
+        arm: &MatrixArm,
         leaf: fn(&Self, &Term) -> Result<curios_core::Term, Error>,
     ) -> Result<curios_core::Arm, Error> {
         let mut names = None;
-        let alternatives = alternatives
-            .iter()
+        let alternatives = arm
+            .alternatives()
             .map(|alternative| {
                 let mut binders = Vec::new();
                 let pattern = self.whole(&alternative.pattern, &mut binders)?;
@@ -171,8 +169,8 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                 self.row(
                     pattern,
                     binders,
-                    guards,
-                    body,
+                    &arm.guards,
+                    &arm.body,
                     alternative.span.as_ref(),
                     leaf,
                 )
@@ -266,26 +264,28 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
                 at: self.written_at(tag),
                 args: args
                     .iter()
-                    .map(|(plicity, arg)| Ok((*plicity, self.pattern(arg, binders)?)))
+                    .map(|(plicity, arg)| Ok((*plicity, self.pattern(&arg.pattern(), binders)?)))
                     .collect::<Result<_, Error>>()?,
             },
             MatchPattern::Tuple(fields) => {
                 curios_core::Pattern::Tuple(self.fields(fields, binders)?)
             }
-            MatchPattern::Struct { head, fields } => curios_core::Pattern::Struct {
-                head: head.join(),
-                structure: match self.resolve_nominal(head)? {
-                    Ok(structure) => curios_core::Mention::Declaration(structure),
-                    Err(unbound) => curios_core::Mention::Local(unbound),
-                },
-                fields: fields
-                    .iter()
-                    .map(|(plicity, field)| {
-                        let (label, pattern) = self.field(field, binders)?;
-                        Ok((*plicity, label, pattern))
-                    })
-                    .collect::<Result<_, Error>>()?,
-            },
+            MatchPattern::Struct(StructMatchPattern { head, fields }) => {
+                curios_core::Pattern::Struct {
+                    head: head.join(),
+                    structure: match self.resolve_nominal(head)? {
+                        Ok(structure) => curios_core::Mention::Declaration(structure),
+                        Err(unbound) => curios_core::Mention::Local(unbound),
+                    },
+                    fields: fields
+                        .iter()
+                        .map(|(plicity, field)| {
+                            let (label, pattern) = self.field(field, binders)?;
+                            Ok((*plicity, label, pattern))
+                        })
+                        .collect::<Result<_, Error>>()?,
+                }
+            }
             MatchPattern::Bool(value) => curios_core::Pattern::Bool(*value),
             MatchPattern::Char(character) => {
                 curios_core::Pattern::Literal(curios_core::NumLit::Character(character.value))
@@ -318,14 +318,14 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
             Elements::Closed(elements) => curios_core::Elements::Closed(
                 elements
                     .iter()
-                    .map(|element| self.pattern(element, binders))
+                    .map(|element| self.pattern(&element.pattern(), binders))
                     .collect::<Result<_, Error>>()?,
             ),
             Elements::Open { first, then, rest } => {
-                let first = Box::new(self.pattern(first, binders)?);
+                let first = Box::new(self.pattern(&first.pattern(), binders)?);
                 let then = then
                     .iter()
-                    .map(|element| self.pattern(element, binders))
+                    .map(|element| self.pattern(&element.pattern(), binders))
                     .collect::<Result<_, Error>>()?;
                 let rest = self.slot(rest, binders);
 
@@ -374,23 +374,14 @@ impl<'l, 'a, 'b> MatchCompiler<'l, 'a, 'b> {
 /// The name a headed match's final arm binds where it is the default its arms leave: one binder, no guard, after arms that each dispatch — a constructor tag or any of the hardcoded-carrier leaves ([`MatchPattern::is_dispatchable`]), in each of their alternatives — with where it is written. None for a `_`, which binds nothing, for a lone binder with no arm before it, which is the whole match's binding, and for one after tuple or struct arms, which project exhaustively and leave nothing.
 fn default_binder(arms: &[MatrixArm]) -> Option<(&str, Option<&Span>)> {
     let dispatches = |arm: &MatrixArm| {
-        arm.alternatives
-            .iter()
+        arm.alternatives()
             .all(|alternative| alternative.pattern.is_dispatchable())
     };
     let (last, init) = arms.split_last()?;
-    if init.is_empty() || !init.iter().all(dispatches) || !last.guards.is_empty() {
+    if init.is_empty() || !init.iter().all(dispatches) {
         return None;
     }
-    match last.alternatives.as_slice() {
-        [
-            Alternative {
-                pattern: MatchPattern::Binder(name),
-                span,
-            },
-        ] => Some((name.as_str(), name.span().or(span.as_ref()))),
-        _ => None,
-    }
+    lone(last)
 }
 
 /// The name a headed match's one arm binds where that arm is a lone binder with no guard, with where it is written: the whole match's binding, which takes nothing apart. None for a `_`, which binds nothing.
@@ -398,16 +389,24 @@ fn lone_binder(arms: &[MatrixArm]) -> Option<(&str, Option<&Span>)> {
     let [arm] = arms else {
         return None;
     };
-    if !arm.guards.is_empty() {
-        return None;
-    }
-    match arm.alternatives.as_slice() {
-        [
-            Alternative {
-                pattern: MatchPattern::Binder(name),
-                span,
-            },
-        ] => Some((name.as_str(), name.span().or(span.as_ref()))),
+    lone(arm)
+}
+
+/// The name `arm` binds where it is one binder with no guard, with where it is written.
+fn lone(arm: &MatrixArm) -> Option<(&str, Option<&Span>)> {
+    match arm {
+        MatrixArm {
+            first:
+                Alternative {
+                    pattern: MatchPattern::Binder(name),
+                    span,
+                },
+            others,
+            guards,
+            ..
+        } if others.is_empty() && guards.is_empty() => {
+            Some((name.as_str(), name.span().or(span.as_ref())))
+        }
         _ => None,
     }
 }
@@ -425,7 +424,7 @@ fn takes_apart(pattern: &MatchPattern) -> bool {
     match pattern {
         MatchPattern::Binder(_) | MatchPattern::Wildcard(_) => false,
         MatchPattern::Tuple(fields) => fields.iter().any(|field| takes_apart(&field.value)),
-        MatchPattern::Struct { fields, .. } => {
+        MatchPattern::Struct(StructMatchPattern { fields, .. }) => {
             fields.iter().any(|(_, field)| takes_apart(&field.value))
         }
         MatchPattern::Variant { .. }

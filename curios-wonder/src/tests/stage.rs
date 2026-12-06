@@ -99,7 +99,7 @@ fn a_library_is_reprinted_at_each_rung_a_unit_has() {
     }
 }
 
-/// A library's `core` rung is its lowering, made over the units before it: the library is lowered and compiled nowhere, and what is printed is the lowering, its marks of what nothing has checked yet among it.
+/// A library's `core` rung is its lowering, made over the units before it: the library is lowered and compiled nowhere, and what is printed is the lowering, what only lowering writes in the program's spelling.
 #[test]
 fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
     const LIBRARY: &str = "use /std/{Nat}\npub let answer: Nat = 40 + 2;\n";
@@ -126,7 +126,7 @@ fn a_librarys_core_rung_lowers_it_and_compiles_nothing() {
 
     assert!(compiled.is_empty(), "{compiled:?}");
     assert!(printed.contains("answer"), "{printed}");
-    assert!(printed.contains("#{node = Infix}"), "{printed}");
+    assert!(printed.contains("40 + 2"), "{printed}");
 }
 
 /// A program of two declarations, `twice` holding a lambda and `other` beside it.

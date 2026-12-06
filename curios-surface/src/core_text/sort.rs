@@ -2,21 +2,18 @@
 //!
 //! **`Type` and `Prop` build their sort at level 0, and `Sort` the first sort a declaration leaves to its caller.** A sort at another level is `#{level = u + 1} Type`, one at another quality `#{quality = Param(1)} Sort`, and an unsolved quality `#{quality = Meta(3)} Sort`.
 //!
-//! **A level is a term.** A constant is its numeral, a parameter its letter — `u` to `z`, then `u1` to `z1` — an offset `u + 1`, several `max(u, v + 1)`, and an unsolved level `#{id = 4} ?`. An instance's universes are `{levels = […], qualities = […]}`, each part left out where it holds nothing, and a scheme `{parameter_count = 2, quality_count = 1, constraints = [u <= v + 1]}`, each constraint its inequality.
+//! **A level is a value of its own**, as Core holds one apart from its terms, read where a field holds levels by a grammar of its own: a constant is its numeral, a parameter its letter — `u` to `z`, then `u1` to `z1` — an offset `u + 1`, several `max(u, v + 1)`, and an unsolved level `#{id = 4} ?`. An instance's universes are `{levels = […], qualities = […]}`, each part left out where it holds nothing, and a scheme `{parameter_count = 2, quality_count = 1, constraints = [u <= v + 1]}`, each constraint its inequality.
 
 use {
     super::{
-        Decoration, Fields, ReadError, Refusal, bracketed, called, decorated, malformed, nested,
-        numeral, term_number, term_word, tree, value, value_fields, value_list, value_number,
-        value_term, value_variant, verbatim, word,
+        Decoration, Fields, ReadError, Refusal, bracketed, called, malformed, nested, numeral,
+        term_number, tree, value, value_fields, value_list, value_number, value_variant, verbatim,
+        word,
     },
-    crate::{
-        Apply, CoreForm, CoreText, CoreValue, Decorated, Frame, Infix, Rendered, Spelling, Subterm,
-    },
-    curios_common::{InfixOp, Plicity},
+    crate::{CoreValue, Frame, LevelPart, Rendered, Spelling, Subterm},
     curios_core::{
         Build, Level, LevelHead, Quality, QualityMetaId, QualityParam, Sort, Term,
-        UniverseConstraint, UniverseContext, UniverseMetaId, UniverseParam, Universes,
+        UniverseConstraint, UniverseContext, Universes,
     },
 };
 
@@ -46,7 +43,7 @@ pub fn sort_written<D: Rendered>(
     // A diagnostic leaves an unsolved level out: it names nothing a reader can act on.
     let erased = frame.spelling.erases_universes() && level.metas().next().is_some();
     if !level.is_zero() && !erased {
-        fields.push(("level", value(level_written(&level))));
+        fields.push(("level", level_written(&level)));
     }
 
     frame.decorated(fields, quality_word(word))
@@ -134,51 +131,50 @@ fn quality_written<D: Rendered>(quality: &Quality) -> crate::Term<D> {
     }
 }
 
-/// `level` as the term it is: a constant, a parameter by its letter and an unsolved level as `#{id = 4} ?`, each under its offset, and their `max` where there are several.
-pub fn level_written<D: Rendered>(level: &Level) -> crate::Term<D> {
-    let mut parts = Vec::new();
-    if level.constant != 0 || level.atoms.is_empty() {
-        parts.push(numeral(level.constant));
-    }
-    for (head, offset) in &level.atoms {
-        let atom = match head {
-            LevelHead::Param(param) => word(parameter_letter(param.0)),
-            LevelHead::Meta(meta) => {
-                decorated(vec![("id", value(numeral(meta.0)))], tree(Subterm::Goal))
-            }
-        };
-        parts.push(match offset {
-            0 => atom,
-            offset => tree(Subterm::Infix(Infix {
-                op: InfixOp::Add,
-                left: atom,
-                right: numeral(*offset),
-            })),
-        });
-    }
+/// `level` as the value it is: a constant, a parameter by its letter and an unsolved level as `#{id = 4} ?`, each under its offset, and their `max` where there are several.
+pub fn level_written<D: Rendered>(level: &Level) -> CoreValue<D> {
+    CoreValue::Level(level_parts(level))
+}
 
-    match parts.len() {
-        1 => parts.remove(0),
-        _ => called(word("max"), parts),
-    }
+/// The parts of `level`: its constant where it is other than 0 or the level has no atom, then each atom under its offset.
+fn level_parts(level: &Level) -> Vec<LevelPart> {
+    let constant = (level.constant != 0 || level.atoms.is_empty()).then_some(LevelPart {
+        head: None,
+        offset: level.constant,
+        span: None,
+    });
+
+    constant
+        .into_iter()
+        .chain(level.atoms.iter().map(|(head, offset)| LevelPart {
+            head: Some(*head),
+            offset: *offset,
+            span: None,
+        }))
+        .collect()
 }
 
 /// [`level_written`] as text, which a level's own print is.
 pub fn level_text(level: &Level) -> String {
-    let mut parts = Vec::new();
-    if level.constant != 0 || level.atoms.is_empty() {
-        parts.push(level.constant.to_string());
-    }
-    for (head, offset) in &level.atoms {
-        let atom = match head {
-            LevelHead::Param(param) => parameter_letter(param.0),
-            LevelHead::Meta(meta) => format!("#{{id = {}}} ?", meta.0),
-        };
-        parts.push(match offset {
-            0 => atom,
-            offset => format!("{atom} + {offset}"),
-        });
-    }
+    level_parts_text(&level_parts(level))
+}
+
+/// A level's parts as Curios/Core writes them: one alone, and several as their `max`.
+pub fn level_parts_text(parts: &[LevelPart]) -> String {
+    let parts = parts
+        .iter()
+        .map(|part| {
+            let atom = match part.head {
+                None => return part.offset.to_string(),
+                Some(LevelHead::Param(param)) => parameter_letter(param.0),
+                Some(LevelHead::Meta(meta)) => format!("#{{id = {}}} ?", meta.0),
+            };
+            match part.offset {
+                0 => atom,
+                offset => format!("{atom} + {offset}"),
+            }
+        })
+        .collect::<Vec<_>>();
 
     match parts.as_slice() {
         [single] => single.clone(),
@@ -208,13 +204,7 @@ pub fn universes_written<D: Rendered>(
     if !universes.levels.is_empty() {
         fields.push((
             "levels",
-            bracketed(
-                universes
-                    .levels
-                    .iter()
-                    .map(|level| value(level_written(level)))
-                    .collect(),
-            ),
+            bracketed(universes.levels.iter().map(level_written).collect()),
         ));
     }
     if !universes.qualities.is_empty() {
@@ -249,12 +239,9 @@ pub fn universe_context_written<D: Rendered>(context: &UniverseContext) -> Optio
                 context
                     .constraints
                     .iter()
-                    .map(|constraint| {
-                        value(tree(Subterm::Infix(Infix {
-                            op: InfixOp::Le,
-                            left: level_written(&constraint.lower),
-                            right: level_written(&constraint.upper),
-                        })))
+                    .map(|constraint| CoreValue::Constraint {
+                        lower: level_parts(&constraint.lower),
+                        upper: level_parts(&constraint.upper),
                     })
                     .collect(),
             ),
@@ -271,7 +258,7 @@ pub fn sort_read(quality: Quality, fields: &mut Fields<'_>) -> Result<Term, Read
         None => quality,
     };
     let level = match fields.take("level") {
-        Some(value) => level_read(&value_term(value)?)?,
+        Some(value) => level_read(value)?,
         None => Level::zero(),
     };
 
@@ -307,37 +294,27 @@ pub fn quality_read(value: &CoreValue) -> Result<Quality, ReadError> {
     }
 }
 
-/// A level as the term it is: a constant, a parameter by its letter, an unsolved level `#{id = n} ?`, each under an offset, `u + 1`, and several as their `max`, which names each head and the constant at most once, as the printer writes one.
-pub fn level_read(term: &crate::Term<CoreText>) -> Result<Level, ReadError> {
-    let malformed = || {
-        ReadError::at(
-            Refusal::Malformed(
-                "a level: a numeral, a parameter's letter, `#{id = n} ?`, an offset or a `max`",
-            ),
-            term.span(),
-        )
-    };
-    let parts = match term.as_subterm() {
-        Subterm::Apply(Apply { head, arguments }) if term_word(head) == Some("max") => arguments
-            .iter()
-            .map(|argument| match argument.plicity {
-                Plicity::Explicit => Ok(&argument.term),
-                _ => Err(malformed()),
-            })
-            .collect::<Result<Vec<_>, _>>()?,
-        _ => vec![term],
-    };
+/// A level, whose `max` names each head and the constant at most once, as the printer writes one.
+pub fn level_read(value: &CoreValue) -> Result<Level, ReadError> {
+    match value {
+        CoreValue::Level(parts) => parts_read(parts),
+        _ => Err(malformed("a level", value)),
+    }
+}
+
+/// The level `parts` are the `max` of, refusing a head or the constant named twice where the repeat stands.
+fn parts_read(parts: &[LevelPart]) -> Result<Level, ReadError> {
     let mut level = Level::zero();
     let mut constant = false;
     for part in parts {
-        let repeated = match level_part(part).ok_or_else(malformed)? {
-            LevelPart::Constant(value) => {
-                level.constant = value;
+        let repeated = match part.head {
+            None => {
+                level.constant = part.offset;
                 let repeated = constant;
                 constant = true;
                 repeated.then(|| "a constant".to_string())
             }
-            LevelPart::Atom(head, offset) => level.atoms.insert(head, offset).map(|_| match head {
+            Some(head) => level.atoms.insert(head, part.offset).map(|_| match head {
                 LevelHead::Param(param) => format!("`{}`", parameter_letter(param.0)),
                 LevelHead::Meta(meta) => format!("`#{{id = {}}} ?`", meta.0),
             }),
@@ -345,7 +322,7 @@ pub fn level_read(term: &crate::Term<CoreText>) -> Result<Level, ReadError> {
         if let Some(repeated) = repeated {
             return Err(ReadError::at(
                 Refusal::RepeatedLevelPart(repeated),
-                part.span(),
+                part.span.as_ref(),
             ));
         }
     }
@@ -353,55 +330,8 @@ pub fn level_read(term: &crate::Term<CoreText>) -> Result<Level, ReadError> {
     Ok(level)
 }
 
-/// One part of a level.
-enum LevelPart {
-    Constant(u32),
-    Atom(LevelHead, u32),
-}
-
-/// One part of a level as it is written: a numeral, or an atom under its offset.
-fn level_part(term: &crate::Term<CoreText>) -> Option<LevelPart> {
-    if let Some(constant) = term_number(term) {
-        return u32::try_from(constant).ok().map(LevelPart::Constant);
-    }
-    let (atom, offset) = match term.as_subterm() {
-        Subterm::Infix(Infix {
-            op: InfixOp::Add,
-            left,
-            right,
-        }) => (left, u32::try_from(term_number(right)?).ok()?),
-        _ => (term, 0),
-    };
-
-    Some(LevelPart::Atom(level_head(atom)?, offset))
-}
-
-/// The head of a level's atom: a parameter by its letter, `u` to `z` and then numbered, or an unsolved level, `#{id = n} ?`.
-fn level_head(term: &crate::Term<CoreText>) -> Option<LevelHead> {
-    if let Some(word) = term_word(term) {
-        return parameter_index(word).map(|index| LevelHead::Param(UniverseParam(index)));
-    }
-    let Subterm::Core(CoreForm::Decorated(Decorated { fields, term: goal })) = term.as_subterm()
-    else {
-        return None;
-    };
-    let ([field], Subterm::Goal) = (fields.as_slice(), goal.as_subterm()) else {
-        return None;
-    };
-    if field.label.as_str() != "id" {
-        return None;
-    }
-    let CoreValue::Term(id) = &field.value else {
-        return None;
-    };
-
-    Some(LevelHead::Meta(UniverseMetaId(
-        usize::try_from(term_number(id)?).ok()?,
-    )))
-}
-
 /// The parameter `word` is the letter of: `u` to `z`, then the same letters numbered from 1, as [`parameter_letter`] writes them.
-fn parameter_index(word: &str) -> Option<usize> {
+pub fn parameter_index(word: &str) -> Option<usize> {
     const LETTERS: usize = (b'z' - b'u' + 1) as usize;
     let mut characters = word.chars();
     let letter = characters.next()?;
@@ -424,7 +354,7 @@ pub fn universes_read(value: &CoreValue) -> Result<Universes, ReadError> {
     let levels = match fields.take("levels") {
         Some(levels) => value_list(levels)?
             .iter()
-            .map(|level| level_read(&value_term(level)?))
+            .map(level_read)
             .collect::<Result<_, _>>()?,
         None => Vec::new(),
     };
@@ -453,19 +383,12 @@ pub fn universe_context_read(value: &CoreValue) -> Result<UniverseContext, ReadE
     let constraints = match fields.take("constraints") {
         Some(constraints) => value_list(constraints)?
             .iter()
-            .map(|constraint| {
-                let term = value_term(constraint)?;
-                match term.as_subterm() {
-                    Subterm::Infix(Infix {
-                        op: InfixOp::Le,
-                        left,
-                        right,
-                    }) => Ok(UniverseConstraint {
-                        lower: level_read(left)?,
-                        upper: level_read(right)?,
-                    }),
-                    _ => Err(malformed("a constraint, `lower <= upper`", constraint)),
-                }
+            .map(|constraint| match constraint {
+                CoreValue::Constraint { lower, upper } => Ok(UniverseConstraint {
+                    lower: parts_read(lower)?,
+                    upper: parts_read(upper)?,
+                }),
+                _ => Err(malformed("a constraint, `lower <= upper`", constraint)),
             })
             .collect::<Result<_, _>>()?,
         None => Vec::new(),

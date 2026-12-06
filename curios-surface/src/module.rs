@@ -212,7 +212,7 @@ pub struct ConceptField<D: Dialect = Program> {
     /// The method's name, carrying the span of the word alone, as [`TopCase::label`] does and for the same reasons — a field is reached as a path segment (`Show/show`). A superclass edge has none in a program, which reaches it by resolution, and the word a later field reads it by in Curios/Core, where a binder is a variable.
     pub label: Option<Label>,
     /// `Some` for the signature sugar `label(params) -> type_` — the written parameter list, kept verbatim so the printer round-trips it. `into_core` undoes the sugar, lowering the field as `label : (params) -> type_` (see `ConceptField::desugared_type`). Never set on a superclass edge.
-    pub func_params: Option<Vec<FuncTypeParam<D>>>,
+    pub func_params: Option<D::Sugar<Vec<FuncTypeParam<D>>>>,
     pub type_: Term<D>,
 }
 
@@ -221,9 +221,11 @@ impl<D: Dialect> ConceptField<D> {
     pub fn is_super(&self) -> bool {
         self.plicity == Plicity::Witness
     }
+}
 
+impl ConceptField {
     /// The field's type with the signature sugar undone: the written type when the field is plain, the Π-type `(params) -> type_` when it was written `label(params) -> type_`.
-    pub fn desugared_type(&self) -> Term<D> {
+    pub fn desugared_type(&self) -> Term {
         match &self.func_params {
             Some(params) => signature_type(self.label.as_ref(), params, &self.type_),
             None => self.type_.clone(),

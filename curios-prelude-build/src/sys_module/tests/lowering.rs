@@ -3,7 +3,7 @@
 use {
     super::*,
     curios_module::SYNTAX,
-    curios_surface::{Intrinsic, LetSignature, Subterm, Term, TopItem},
+    curios_surface::{FuncSignature, Intrinsic, LetSignature, Subterm, Term, TopItem},
 };
 
 // `sys` is the trusted intrinsic substrate, reachable only from the standard library. A user entrypoint that names it — through a `use` or a bare term reference — is rejected at resolution; the `/std` wrappers are the door.
@@ -205,7 +205,7 @@ fn the_sys_io_roster_offers_no_eliminator() {
     let mut all = Vec::new();
     lets(&sys.items, &mut all);
     for (label, signature) in all {
-        let LetSignature::Func { params, output, .. } = signature else {
+        let LetSignature::Func(FuncSignature { params, output, .. }) = signature else {
             continue;
         };
 

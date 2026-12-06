@@ -12,12 +12,9 @@ fn the_stages_show_the_transient_and_its_expansion() {
         "#;
 
     let lowered = core(source);
-    assert!(
-        unlaid(&lowered).contains(&unlaid("#{node = Derive} ?")),
-        "{lowered}"
-    );
+    assert!(unlaid(&lowered).contains("=derive;"), "{lowered}");
     let elaborated = core_elab(source);
-    assert!(!elaborated.contains("node = Derive"), "{elaborated}");
+    assert!(!unlaid(&elaborated).contains("=derive;"), "{elaborated}");
     assert!(elaborated.contains("Spell/call"), "{elaborated}");
 }
 
@@ -214,13 +211,7 @@ fn a_derived_witness_lowers_to_the_derive_transient() {
         "#;
 
     let lowered = core(source);
-    assert_eq!(
-        unlaid(&lowered)
-            .matches(&unlaid("#{node = Derive} ?"))
-            .count(),
-        2,
-        "{lowered}"
-    );
+    assert_eq!(unlaid(&lowered).matches("derive;").count(), 2, "{lowered}");
 }
 
 // `Show` is deliberately underivable — the human-facing display is written by hand — so a standard concept refuses exactly as a user's own does, and a telescope changes nothing: the body is checked under it and refused there.

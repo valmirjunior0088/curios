@@ -15,23 +15,6 @@ fn method() -> Global {
     Global::Authored(Qualifier::from(["C", "bot"]))
 }
 
-/// A method named by its path is the node lowering writes before elaboration settles it on a dictionary, so the certifier meets it as elaboration-only: no constant stands at the method's type for it to be typed by.
-#[test]
-fn a_method_named_by_its_path_is_refused_as_elaboration_only() {
-    let verdicts = core_text_refusals(&fill!(
-        "${PROPOSITIONS}\n${BOTTOMED}\n#{node = Method}\n/C/bot",
-        PROPOSITIONS,
-        BOTTOMED
-    ));
-
-    assert!(
-        verdicts
-            .iter()
-            .any(|verdict| verdict.name.is_none() && matches!(verdict.error, Error::NotCore(_))),
-        "{verdicts:?}"
-    );
-}
-
 /// A method is its concept's field, and no definition: named as a declaration, its path names nothing the certifier holds.
 #[test]
 fn a_method_named_as_a_declaration_names_nothing() {

@@ -1,22 +1,18 @@
 //! A nominal family, a constructor's value, a record type, and a record literal.
 //!
-//! **A call of a former's definition builds that call**, so a family applied as a node of its own is the same call under `#{node = InductType}`, its parameters and then its indices each a call, marked as its declaration marks them; a record type is `#{node = StructType}` over its former's call. **A constructor's value is the call of its constructor's definition**, named under its family, under `#{node = Variant}`, its family's parameters under `@` ahead of its payload. **A record literal is the former's call and its fields between braces**, every field in declaration order, its parameters written where it has any; one as it was written states the entries it was written with, its spread's first, `#{entries = [Spread, Field(Some(a)), Use]}`. A certified string is the literal it stands for where the spelling names the declaration that certifies one.
+//! **A call of a former's definition builds that call**, so a family applied as a node of its own is the same call under `#{node = InductType}`, its parameters and then its indices each a call, marked as its declaration marks them; a record type is `#{node = StructType}` over its former's call. **A constructor's value is the call of its constructor's definition**, named under its family, under `#{node = Variant}`, its family's parameters under `@` ahead of its payload. **A record literal is the former's call and its fields between braces**, every field in declaration order, its parameters written where it has any. A certified string is the literal it stands for where the spelling names the declaration that certifies one.
 
 use {
     super::{
-        Decoration, Fields, ReadError, Reader, Refusal, bracketed, call, called, core_read,
-        malformed, term_global, term_word, tree, universe_suffix, universes_read,
-        universes_written, value, value_list, value_variant, verbatim, word, word_value,
+        Decoration, Fields, ReadError, Reader, Refusal, call, called, core_read, term_global, tree,
+        universe_suffix, universes_read, universes_written, verbatim, word, word_value,
     },
     crate::{
         CoreText, Frame, Rendered, StructLit, StructLitEntry, TupleField, argument, name_of,
         nominal_arguments, string_literal, sub,
     },
     curios_common::Plicity,
-    curios_core::{
-        Atom, FieldLabel, Global, InductType, Struct, StructEntry, StructType, Term, Transient,
-        Universes, Variant, WrittenStruct,
-    },
+    curios_core::{Atom, Global, InductType, Struct, StructType, Term, Universes, Variant},
 };
 
 /// The fields a nominal node's decorator sets: the node it is, and the instance it stands at where it states one.
@@ -171,46 +167,15 @@ pub fn literal_written<D: Rendered>(
         return literal;
     }
 
-    literal_spelled(&name, &universes, params, fields, None, frame)
+    literal_spelled(&name, &universes, params, fields, frame)
 }
 
-/// A record literal as it was written: its spread's base and then each entry's value between braces, under the entries it was written with, as Core names them, the spread first.
-pub fn written_literal_written<D: Rendered>(
-    WrittenStruct {
-        name,
-        params,
-        spread,
-        entries,
-    }: WrittenStruct,
-    frame: Frame<'_, D>,
-) -> crate::Term<D> {
-    let (marks, fields) = spread
-        .map(|base| (word("Spread"), base))
-        .into_iter()
-        .chain(
-            entries
-                .into_iter()
-                .map(|(entry, value)| (entry_written(&entry), value)),
-        )
-        .unzip();
-
-    literal_spelled(
-        &name,
-        &Universes::default(),
-        params,
-        fields,
-        Some(marks),
-        frame,
-    )
-}
-
-/// A record literal over `fields`, under `entries` where it states the ones it was written with.
+/// A record literal over `fields`.
 fn literal_spelled<D: Rendered>(
     name: &Global,
     universes: &Universes,
     params: Vec<Term>,
     fields: Vec<Term>,
-    entries: Option<Vec<crate::Term<D>>>,
     frame: Frame<'_, D>,
 ) -> crate::Term<D> {
     let marks = frame.spelling.nominal_marks(name, params.len());
@@ -251,27 +216,8 @@ fn literal_spelled<D: Rendered>(
     if let Some(universes) = universes_written(universes, frame) {
         decoration.push(("universes", universes));
     }
-    if let Some(entries) = entries {
-        decoration.push((
-            "entries",
-            bracketed(entries.into_iter().map(value).collect()),
-        ));
-    }
 
     frame.decorated(decoration, literal)
-}
-
-/// How a written literal wrote one of its entries, as Core names it.
-fn entry_written<D: Rendered>(entry: &StructEntry) -> crate::Term<D> {
-    let label = |label: &Option<FieldLabel>| match label {
-        Some(label) => called(word("Some"), vec![word(label.as_str())]),
-        None => word("None"),
-    };
-    match entry {
-        StructEntry::Field(written) => called(word("Field"), vec![label(written)]),
-        StructEntry::Implicit(written) => called(word("Implicit"), vec![label(written)]),
-        StructEntry::Use => word("Use"),
-    }
 }
 
 /// The instance a nominal node stands at: none, or what `universes` states.
@@ -395,7 +341,7 @@ pub fn record_read(
     })))
 }
 
-/// A record literal: its former's call where it states parameters, and every field between braces in declaration order, unlabelled; where it states the entries it was written with, the written literal, its spread's base first, which states no levels.
+/// A record literal: its former's call where it states parameters, and every field between braces in declaration order, unlabelled.
 pub fn literal_read(
     crate::StructLit {
         head,
@@ -410,8 +356,8 @@ pub fn literal_read(
     if !head.is_abs() {
         return Err(refused("a literal's absolute name"));
     }
-    if spread.is_some() {
-        return Err(refused("a literal's field, unlabelled and in its place"));
+    if let Some(never) = spread {
+        match *never {}
     }
     let name = Global::Authored(*head.qualifier());
     let params = match params {
@@ -421,90 +367,34 @@ pub fn literal_read(
             .collect::<Result<_, _>>()?,
         None => Vec::new(),
     };
-    let values: Vec<Term> = entries
+    let values = entries
         .iter()
         .map(|entry| match entry {
-            StructLitEntry::Field(TupleField {
-                label: None,
-                func_params: None,
-                value,
-            }) => core_read(value, reader),
-            _ => Err(refused("a literal's field, unlabelled and in its place")),
+            StructLitEntry::Field(field) => field_read(field, reader),
+            StructLitEntry::Implicit(never) | StructLitEntry::Use(never) => match *never {},
         })
         .collect::<Result<_, _>>()?;
-    let Some(written) = fields.take("entries") else {
-        let universes = nominal_universes(fields)?;
+    let universes = nominal_universes(fields)?;
 
-        return Ok(Term::from(curios_core::Subterm::Struct(Struct {
-            name,
-            universes,
-            params,
-            fields: values,
-        })));
-    };
-    let marks = value_list(written)?
-        .iter()
-        .map(entry_read)
-        .collect::<Result<Vec<_>, _>>()?;
-    if marks.len() != values.len() {
-        return Err(refused("a literal's entries, one for each field it writes"));
+    Ok(Term::from(curios_core::Subterm::Struct(Struct {
+        name,
+        universes,
+        params,
+        fields: values,
+    })))
+}
+
+/// A field of a literal or a tuple, which Curios/Core writes unlabelled and in its place: what it holds.
+pub fn field_read(
+    field: &TupleField<CoreText>,
+    reader: &mut Reader<'_>,
+) -> Result<Term, ReadError> {
+    if let Some(never) = &field.label {
+        match *never {}
     }
-    let mut written = marks.into_iter().zip(values).peekable();
-    // A spread stands first and once, as the program's grammar takes it.
-    let spread = written
-        .next_if(|(mark, _)| matches!(mark, EntryRead::Spread))
-        .map(|(_, base)| base);
-    let entries = written
-        .map(|(mark, value)| match mark {
-            EntryRead::Entry(entry) => Ok((entry, value)),
-            EntryRead::Spread => Err(refused(
-                "a literal's spread, its first entry and its only one",
-            )),
-        })
-        .collect::<Result<_, _>>()?;
+    if let Some(never) = &field.func_params {
+        match *never {}
+    }
 
-    Ok(Term::from(curios_core::Subterm::Transient(
-        Transient::Struct(WrittenStruct {
-            name,
-            params,
-            spread,
-            entries,
-        }),
-    )))
-}
-
-/// One entry a written literal states: its spread, or an entry as Core names it.
-enum EntryRead {
-    Spread,
-    Entry(StructEntry),
-}
-
-/// How a written literal wrote one of its entries, as Core names it.
-fn entry_read(value: &crate::CoreValue) -> Result<EntryRead, ReadError> {
-    let label = |held: &[&crate::Term<CoreText>]| match held {
-        [written] if term_word(written) == Some("None") => Ok(None),
-        [written] => match written.as_subterm() {
-            crate::Subterm::Apply(crate::Apply { head, arguments })
-                if term_word(head) == Some("Some") =>
-            {
-                match arguments.as_slice() {
-                    [label] => term_word(&label.term)
-                        .map(|label| Some(label.to_string()))
-                        .ok_or_else(|| malformed("an entry's label", value)),
-                    _ => Err(malformed("an entry's label", value)),
-                }
-            }
-            _ => Err(malformed("`None` or `Some(label)`", value)),
-        },
-        _ => Err(malformed("an entry's label", value)),
-    };
-    let entry = match value_variant(value)? {
-        ("Field", held) => StructEntry::Field(label(&held)?.map(FieldLabel::from)),
-        ("Implicit", held) => StructEntry::Implicit(label(&held)?.map(FieldLabel::from)),
-        ("Use", held) if held.is_empty() => StructEntry::Use,
-        ("Spread", held) if held.is_empty() => return Ok(EntryRead::Spread),
-        _ => return Err(malformed("a literal's entry, as Core names it", value)),
-    };
-
-    Ok(EntryRead::Entry(entry))
+    core_read(&field.value, reader)
 }

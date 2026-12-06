@@ -10,8 +10,8 @@ use {
     curios_common::{Plicity, Span},
     curios_core::Build,
     curios_surface::{
-        LetSignature, StructLit, StructLitEntry, Subterm, Term, TopItem, TupleField, WordAt,
-        func_sugar_type_params,
+        FuncSignature, LetSignature, StructLit, StructLitEntry, Subterm, Term, TopItem, TupleField,
+        WordAt, func_sugar_type_params,
     },
     std::{collections::BTreeSet, sync::Arc},
 };
@@ -544,7 +544,7 @@ pub(super) fn lower_declaration(
                         })
                         .into(),
                         None => {
-                            let derive: Term = Subterm::Derive.into();
+                            let derive: Term = Subterm::Derive(()).into();
                             match witness
                                 .args
                                 .iter()
@@ -566,11 +566,11 @@ pub(super) fn lower_declaration(
                             body,
                         }
                     } else {
-                        LetSignature::Func {
+                        LetSignature::Func(FuncSignature {
                             params: witness.params.clone(),
                             output: concept_app,
                             body,
-                        }
+                        })
                     };
 
                     let lower = Lowerer::new(context, Some(name));

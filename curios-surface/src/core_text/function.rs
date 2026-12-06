@@ -125,20 +125,11 @@ pub fn function_read(
             let label = match &param.pattern {
                 Pattern::Binder(binder) => LabelRead::binder(binder)?,
                 Pattern::Wildcard(blank) => LabelRead::blank(blank)?,
-                Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
-                    return Err(ReadError::at(
-                        Refusal::ProgramForm("a parameter's pattern"),
-                        body.span(),
-                    ));
+                Pattern::Tuple(never) | Pattern::Struct(never) | Pattern::Variant(never) => {
+                    match *never {}
                 }
             };
-            let domain = param.annotation.as_ref().ok_or_else(|| {
-                ReadError::at(
-                    Refusal::Malformed("a parameter over its domain, `x: T`"),
-                    body.span(),
-                )
-            })?;
-            Ok((param.plicity, label, domain))
+            Ok((param.plicity, label, &param.annotation))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let (read, body) = telescope_read(&entries, reader, &mut |reader, _| core_read(body, reader))?;

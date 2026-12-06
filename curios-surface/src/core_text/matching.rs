@@ -9,7 +9,7 @@ use {
     },
     crate::{
         Blank, CoreIntrinsic, CoreText, DecoratorField, Elements, Frame, Label, MatchPattern,
-        MatrixArm, NatLiteral, Radix, Rendered, Slot, label_terms, numeral_pattern, sub,
+        MatrixArm, NatLiteral, Nested, Radix, Rendered, Slot, label_terms, numeral_pattern, sub,
     },
     curios_common::Plicity,
     curios_core::{
@@ -204,7 +204,7 @@ fn constructor_arm<D: Rendered>(
                 .unwrap_or(Plicity::Explicit);
             (
                 mark,
-                decorated(cores.next().unwrap_or_default(), label, frame).into(),
+                Nested::Slot(decorated(cores.next().unwrap_or_default(), label, frame)),
             )
         })
         .collect();
@@ -228,10 +228,6 @@ pub fn match_read(
 ) -> Result<Term, ReadError> {
     let span = head.span();
     let refused = |what: &'static str| ReadError::at(Refusal::Malformed(what), span);
-    // An elimination's arms are its cases; a guard stands only in a match before its patterns are compiled, `#{node = Matrix}`.
-    if arms.iter().any(|arm| !arm.guards.is_empty()) {
-        return Err(refused("an elimination's arm, which writes no guard"));
-    }
     let head_read = core_read(head, reader)?;
     let goal = match fields.take("goal") {
         Some(value) => core_read(&value_term(value)?, reader)?,
@@ -253,13 +249,11 @@ pub fn match_read(
         }
         held.finish()?;
     }
+    // An arm of Curios/Core writes one pattern and no guard: its others and its guards are a program's.
     let patterns = arms
         .iter()
-        .map(|arm| match arm.alternatives.as_slice() {
-            [alternative] => Ok(&alternative.pattern),
-            _ => Err(refused("an arm of one pattern")),
-        })
-        .collect::<Result<Vec<_>, ReadError>>()?;
+        .map(|arm| &arm.first.pattern)
+        .collect::<Vec<_>>();
     let cases = match patterns.as_slice() {
         [MatchPattern::Bool(false), MatchPattern::Bool(true)] => Cases::Bool {
             false_case: core_read(&arms[0].body, reader)?,
@@ -289,7 +283,7 @@ pub fn match_read(
         ] if let Some((head, tail)) = cons.as_cons()
             && empty.is_empty() =>
         {
-            let labels = [LabelRead::slot(&head)?, LabelRead::slot(tail)?];
+            let labels = [LabelRead::slot(head)?, LabelRead::slot(tail)?];
             let elem = carrier.take().ok_or_else(|| {
                 refused("a list split's element, `#{cases = {carrier = {elem = T}}}`")
             })?;
@@ -307,7 +301,7 @@ pub fn match_read(
         ] if let Some((head, tail)) = cons.as_cons()
             && empty.is_empty() =>
         {
-            let labels = [LabelRead::slot(&head)?, LabelRead::slot(tail)?];
+            let labels = [LabelRead::slot(head)?, LabelRead::slot(tail)?];
             Cases::FreeMonoid {
                 carrier: Carrier::Bytes {
                     empty_case: core_read(&arms[0].body, reader)?,
@@ -375,13 +369,8 @@ pub fn match_read(
                         let mut marks = Vec::with_capacity(args.len());
                         for (mark, arg) in args {
                             labels.push(match arg {
-                                MatchPattern::Binder(binder) => LabelRead::binder(binder)?,
-                                MatchPattern::Wildcard(blank) => LabelRead::blank(blank)?,
-                                _ => {
-                                    return Err(refused(
-                                        "a constructor's arm over its payload's binders",
-                                    ));
-                                }
+                                Nested::Slot(slot) => LabelRead::slot(slot)?,
+                                Nested::Pattern(never) => match *never {},
                             });
                             marks.push(*mark);
                         }

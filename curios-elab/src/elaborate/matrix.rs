@@ -35,7 +35,6 @@ use {
     curios_surface::written_pattern,
     std::{
         collections::{BTreeMap, BTreeSet},
-        convert,
         rc::Rc,
         sync::OnceLock,
     },
@@ -1230,7 +1229,7 @@ impl<'m> Compiler<'m> {
             curios_surface::Slot::of((), word.map(curios_surface::Label::from))
         });
 
-        written_pattern(self.row(row).pattern(), &mut names, convert::identity)
+        written_pattern((), self.row(row).pattern(), &mut names)
             .printed(&self.syntax)
             .to_string()
     }

@@ -30,7 +30,7 @@ fn an_arm_writes_guards_after_its_patterns() {
         pattern.pattern,
         MatchPattern::Variant {
             tag: "some".into(),
-            args: vec![(Plicity::Explicit, MatchPattern::Binder("m".into()))],
+            args: vec![(Plicity::Explicit, Nested::Slot(Slot::Binder("m".into())))],
         }
     );
     assert_eq!(value.printed(&SYNTAX).to_string(), "f(n)");

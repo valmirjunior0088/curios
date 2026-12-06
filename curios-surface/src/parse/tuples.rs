@@ -3,13 +3,13 @@ use {
         FIELD_HAS_A_NAME, Grammar, TUPLE_FIELD_TAKES_NO_MARK, begins_a_name, digit_led, members,
         parse_apply_argument, parse_block_string_literal, parse_bool_intrinsic,
         parse_bytes_literal, parse_char_lit, parse_decorated_label, parse_func_pattern_param,
-        parse_func_type_param, parse_held, parse_list_literal, parse_literal, parse_mark,
-        parse_name, parse_number, parse_string_literal, parse_word_raw, parse_written_word,
-        refuse_dangling_dot,
+        parse_func_type_param, parse_held, parse_leave, parse_list_literal, parse_literal,
+        parse_mark, parse_name, parse_number, parse_string_literal, parse_word_raw,
+        parse_written_word, refuse_dangling_dot, sugar,
     },
     crate::{
-        Binder, FuncParam, FuncTypeParam, Label, StructLit, StructLitEntry, Subterm, Term, Tuple,
-        TupleField, TupleType, TupleTypeParam, parse_body, parse_identifier_raw, parse_term,
+        Binder, Dialect, FuncParam, FuncTypeParam, Label, StructLit, StructLitEntry, Subterm, Term,
+        Tuple, TupleField, TupleType, TupleTypeParam, parse_body, parse_identifier_raw, parse_term,
         parse_whitespace, reserved_keyword,
     },
     curios_common::{Plicity, is_reserved},
@@ -49,31 +49,33 @@ pub fn parse_tuple_type_field<'a, D: Grammar>(
     parse_field_member.or(refuse_field_mark).parse(state)
 }
 
-/// A field's label under its decorator, and the parameters its signature sugar writes.
-type SugaredField<D> = (Binder<D>, Vec<FuncTypeParam<D>>);
+/// The leave a field's signature sugar is read under, its label under its decorator, and the parameters the sugar writes.
+type SugaredField<D> = (<D as Dialect>::Leave, Binder<D>, Vec<FuncTypeParam<D>>);
 
 // A Σ-type / struct-declaration field, past whatever mark its site takes: an optional label and the field type, or the signature sugar `label(params) -> type` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar. Shared by tuple types and `struct` decls. The sugared catch spans through `->`, so a positional field that merely starts with an application (`f(x)`) backtracks cleanly.
 pub fn parse_field_member<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TupleTypeParam<D>> {
     refuse_underscore_field_label
-        .or(parse_decorated_label::<D>.and(
-            parse_literal("(")
-                .and_keep(sep_by0_trailing(parse_func_type_param, || {
-                    parse_literal(",")
-                }))
-                .and_drop(parse_literal(")")),
+        .or(parse_leave::<D>.and(
+            parse_decorated_label::<D>.and(
+                parse_literal("(")
+                    .and_keep(sep_by0_trailing(parse_func_type_param, || {
+                        parse_literal(",")
+                    }))
+                    .and_drop(parse_literal(")")),
+            ),
         ))
         .and_drop(parse_literal("->"))
         // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
-        .flat_map(|(labelled, params)| {
-            members(params).map(move |params| (labelled.clone(), params))
+        .flat_map(|(leave, (labelled, params))| {
+            members(params).map(move |params| (leave, labelled, params))
         })
         // A field's type position commits once its introducer is read: past a `->` or a `:` nothing else may stand here, and the unlabeled alternative below would otherwise read the label alone as the whole type and leave the enclosing `}` to complain at the introducer.
         .and(commit(parse_term::<D>))
         .map(
-            |((binder, params), output): (SugaredField<D>, Term<D>)| TupleTypeParam {
+            |((leave, binder, params), output): (SugaredField<D>, Term<D>)| TupleTypeParam {
                 core: binder.core,
                 label: Some(binder.label),
-                func_params: Some(params),
+                func_params: Some(D::sugar(leave, params)),
                 type_: output,
             },
         )
@@ -228,16 +230,17 @@ fn field_value<'a, D: Grammar>(function: bool) -> impl Parser<'a, Term<D>> {
     }
 }
 
-// A tuple-literal / struct-literal field: `label = value`, the definition sugar `label(params) => value` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar — or a positional value.
+// A tuple-literal / struct-literal field: `label = value`, the definition sugar `label(params) => value` — kept as written in the AST node (`func_params`); `into_core` undoes the sugar — or a positional value. A label is a program's sugar, Core holding each field in its place.
 pub fn parse_tuple_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, TupleField<D>> {
-    parse_tuple_field_prefix
+    parse_leave::<D>
+        .and(parse_tuple_field_prefix)
         // Past a guarded `=` the value must follow: no positional field can hold one at its top level, so the field owns the diagnosis rather than falling back to the positional reading and leaving the enclosing `}` or `)` to complain at the label.
-        .flat_map(|prefix| {
-            commit(field_value(prefix.1.is_some())).map(move |value| (prefix.clone(), value))
+        .flat_map(|(leave, prefix)| {
+            commit(field_value(prefix.1.is_some())).map(move |value| (leave, prefix, value))
         })
-        .map(|((label, func_params), value)| TupleField {
-            label: Some(label),
-            func_params,
+        .map(|(leave, (label, func_params), value)| TupleField {
+            label: Some(D::sugar(leave, label)),
+            func_params: func_params.map(|params| D::sugar(leave, params)),
             value,
         })
         .or(parse_term::<D>.map(|value| TupleField {
@@ -272,19 +275,20 @@ pub fn parse_tuple<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>
 pub fn parse_struct_entry<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, StructLitEntry<D>> {
     parse_mark
         .flat_map(|plicity| match plicity {
-            Plicity::Witness => parse_held
-                .or(parse_term::<D>)
+            Plicity::Witness => sugar::<D, _>(parse_held.or(parse_term::<D>))
                 .map(StructLitEntry::Use)
                 .boxed(),
-            Plicity::Implicit => parse_held
-                .map(|value| TupleField {
-                    label: None,
-                    func_params: None,
-                    value,
-                })
-                .or(parse_tuple_field)
-                .map(StructLitEntry::Implicit)
-                .boxed(),
+            Plicity::Implicit => sugar::<D, _>(
+                parse_held
+                    .map(|value| TupleField {
+                        label: None,
+                        func_params: None,
+                        value,
+                    })
+                    .or(parse_tuple_field),
+            )
+            .map(StructLitEntry::Implicit)
+            .boxed(),
             Plicity::Explicit => parse_tuple_field.map(StructLitEntry::Field).boxed(),
         })
         .parse(state)
@@ -312,8 +316,7 @@ pub fn parse_struct_lit<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Te
         .and_drop(parse_literal("{"))
         // A `..base` spread is written first, before the entries and a comma apart from them: no term begins with `..` — a leading-dot float has a single dot — so a `..` anywhere else begins no entry.
         .and(commit(
-            parse_literal("..")
-                .and_keep(parse_term::<D>)
+            sugar::<D, _>(parse_literal("..").and_keep(parse_term::<D>))
                 .map(Some)
                 .and(
                     parse_literal(",")

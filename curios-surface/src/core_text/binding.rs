@@ -22,7 +22,7 @@ fn binding<D: Rendered>(
         word: WordAt::default(),
         binder: Slot::of(core, word.map(Label::from)).into(),
         signature: LetSignature::Name {
-            type_: Some(type_),
+            type_: D::stated(type_),
             body,
         },
     }
@@ -153,7 +153,7 @@ fn block_read<'t>(
         let tail = statements_read(rest, tail, reader)?;
         return Ok(block(std::mem::take(read), tail));
     };
-    let (label, type_, value) = member_parts(member, tail)?;
+    let (label, type_, value) = member_parts(member)?;
     let type_ = core_read(type_, reader)?;
     let value = core_read(value, reader)?;
     reader.binding(&[label], |reader, frees| {
@@ -172,7 +172,7 @@ fn group_read(
     let parts = group
         .members
         .iter()
-        .map(|member| member_parts(member, tail))
+        .map(member_parts)
         .collect::<Result<Vec<_>, _>>()?;
     let labels = parts.iter().map(|(label, _, _)| *label).collect::<Vec<_>>();
     reader.binding(&labels, |reader, frees| {
@@ -198,7 +198,6 @@ fn group_read(
 /// A member's label, type and value, as Curios/Core writes one: `let x: T = v`.
 fn member_parts<'t>(
     member: &'t LetBinding<CoreText>,
-    tail: &crate::Term<CoreText>,
 ) -> Result<
     (
         LabelRead<'t>,
@@ -207,23 +206,14 @@ fn member_parts<'t>(
     ),
     ReadError,
 > {
-    let refused = |form: &'static str| ReadError::at(Refusal::ProgramForm(form), tail.span());
     let label = match &member.binder {
         Pattern::Binder(binder) => LabelRead::binder(binder)?,
         Pattern::Wildcard(blank) => LabelRead::blank(blank)?,
-        Pattern::Tuple(_) | Pattern::Struct { .. } | Pattern::Variant { .. } => {
-            return Err(refused("a `let`'s pattern"));
-        }
+        Pattern::Tuple(never) | Pattern::Struct(never) | Pattern::Variant(never) => match *never {},
     };
     match &member.signature {
-        LetSignature::Name {
-            type_: Some(type_),
-            body,
-        } => Ok((label, type_, body)),
-        LetSignature::Name { type_: None, .. } => Err(refused("a `let` that states no type")),
-        LetSignature::Func { .. } | LetSignature::Lambda { .. } => {
-            Err(refused("a `let`'s definition sugar"))
-        }
+        LetSignature::Name { type_, body } => Ok((label, type_, body)),
+        LetSignature::Func(never) | LetSignature::Lambda(never) => match *never {},
     }
 }
 

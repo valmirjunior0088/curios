@@ -73,6 +73,10 @@ pub const PARAMETER_IS_A_PATTERN: &[&str] = &[
     "write a name, `_`, or a pattern such as `(a, b)`",
 ];
 
+/// What refuses a binder written with no type where the dialect states each one: Curios/Core's, which leaves no domain to an elaborator.
+pub const BINDER_STATES_ITS_TYPE: &[&str] =
+    &["a binder states its type in Curios/Core", "write `x: T`"];
+
 /// What refuses a type after `@` where the site binds.
 pub const BINDER_FOLLOWS_IMPLICIT: &[&str] = &[
     "after `@` a binder is read here, not a type",

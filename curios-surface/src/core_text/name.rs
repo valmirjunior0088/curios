@@ -5,18 +5,19 @@
 use {
     super::{
         Decoration, Fields, READ_MINTED, ReadError, Reader, Refusal, bracketed, called, core_read,
-        literal_fields, literal_of, literal_variant, malformed, string, term_global, term_number,
-        term_string, term_word, universe_suffix, universes_read, universes_written, value,
-        value_list, value_number, value_term, value_variant, verbatim, word, word_value,
+        decorated_operand, malformed, record, term_global, term_number, term_word, text_value,
+        universe_suffix, universes_read, universes_written, value, value_global, value_list,
+        value_number, value_record, value_term, value_text, value_variant, value_word, verbatim,
+        word, word_value,
     },
-    crate::{Apply, CoreText, CoreValue, Frame, Minting, Rendered, sub},
+    crate::{Apply, CoreText, CoreValue, Frame, Minting, Operand, Rendered, sub},
     curios_common::{InfixOp, Plicity, Span, Symbol},
     curios_core::{
         ArgumentSite, Binding, Build, CalleeId, Free, Global, Instance, Mention, Metavar,
         MetavarId, MetavarOrigin, Subterm, Term, Universes, Var, WantedPremise, WitnessOrigin,
         WitnessRole,
     },
-    std::rc::Rc,
+    std::{iter, rc::Rc},
 };
 
 /// A global at an instance: its name, under a decorator stating the instance where it states one.
@@ -51,13 +52,17 @@ fn instance_spelled<D: Rendered>(
 /// A variable: a free one by the word its binder is printed under, a bound one by its index.
 pub fn var_written<D: Rendered>(var: Var, frame: Frame<'_, D>) -> crate::Term<D> {
     match var.binding() {
-        Binding::Bound(index) => frame.decorated(
-            vec![(
-                "binding",
-                value(called(word("Bound"), vec![super::numeral(*index)])),
-            )],
-            super::tree(crate::Subterm::Held),
-        ),
+        // A reader is shown the `_` a program holds a place with, which writes no decorator.
+        Binding::Bound(index) => match frame.reader() {
+            Some(leave) => super::tree(crate::Subterm::Held(D::sugar(leave, ()))),
+            None => decorated_operand(
+                vec![(
+                    "binding",
+                    value(called(word("Bound"), vec![super::numeral(*index)])),
+                )],
+                Operand::Placeholder,
+            ),
+        },
         // What the group being written binds is its member at the group's own instance.
         Binding::Free(free) if frame.spelling.group_member(free).is_some() => {
             let member = frame
@@ -80,17 +85,17 @@ pub fn var_written<D: Rendered>(var: Var, frame: Frame<'_, D>) -> crate::Term<D>
     }
 }
 
-/// A metavariable as `?` under what states it, or bare where the spelling writes none.
+/// A metavariable as `?` under what states it, or as a reader is shown it: by its id, or as the bare `?` a program writes where the spelling anonymizes it.
 pub fn metavar_written<D: Rendered>(metavar: Metavar, frame: Frame<'_, D>) -> crate::Term<D> {
-    if frame.spelling.anonymizes_metavariables() {
-        return super::tree(crate::Subterm::Goal);
-    }
     if let Some(leave) = frame.reader() {
-        return reader_metavar(metavar, frame, leave);
+        return match frame.spelling.anonymizes_metavariables() {
+            true => super::tree(crate::Subterm::Goal(D::sugar(leave, ()))),
+            false => reader_metavar(metavar, frame, leave),
+        };
     }
     let mut fields = Vec::<Decoration<D>>::from([("id", value(super::numeral(metavar.id.0)))]);
     if metavar.origin != MetavarOrigin::Goal {
-        fields.push(("origin", value(origin_written(&metavar.origin, frame))));
+        fields.push(("origin", origin_written(&metavar.origin, frame)));
     }
     if !metavar.spine.is_empty() {
         fields.push((
@@ -105,7 +110,7 @@ pub fn metavar_written<D: Rendered>(metavar: Metavar, frame: Frame<'_, D>) -> cr
         ));
     }
 
-    frame.decorated(fields, super::tree(crate::Subterm::Goal))
+    decorated_operand(fields, Operand::Metavar)
 }
 
 /// A metavariable as a reader is shown it: its id, and its spine after it where an entry is other than a variable, the case worth seeing.
@@ -128,40 +133,48 @@ fn reader_metavar<D: Rendered>(
             .collect(),
     };
 
-    super::tree(crate::Subterm::Core(D::metavar(
+    super::tree(crate::Subterm::Form(D::metavar(
         leave,
         metavar.id.to_string(),
         spine,
     )))
 }
 
-/// Why a metavariable was made, as Core names it.
-fn origin_written<D: Rendered>(origin: &MetavarOrigin, frame: Frame<'_, D>) -> crate::Term<D> {
+/// Why a metavariable was made, as Core names it: a word, or a variant over the fields it states, each optional one stated where Core holds it.
+fn origin_written<D: Rendered>(origin: &MetavarOrigin, frame: Frame<'_, D>) -> CoreValue<D> {
     match origin {
-        MetavarOrigin::Hole => word("Hole"),
-        MetavarOrigin::Goal => word("Goal"),
-        MetavarOrigin::Domain(binder) => called(word("Domain"), vec![optional(binder)]),
-        MetavarOrigin::Implicit(site) => literal_of(
-            "Implicit",
-            vec![
-                ("callee", callee_written(&site.callee, frame)),
-                ("parameter", optional_symbol(site.parameter)),
-                ("plicity", word(plicity_word(site.plicity))),
-                ("position", super::numeral(site.position)),
-            ],
+        MetavarOrigin::Hole => word_value("Hole"),
+        MetavarOrigin::Goal => word_value("Goal"),
+        MetavarOrigin::Domain(binder) => record(
+            "Domain",
+            binder
+                .iter()
+                .map(|binder| ("binder", text_value(binder.as_str())))
+                .collect(),
         ),
-        MetavarOrigin::Witness(witness) => literal_of(
+        MetavarOrigin::Implicit(site) => record(
+            "Implicit",
+            iter::once(("callee", callee_written(&site.callee, frame)))
+                .chain(
+                    site.parameter
+                        .map(|parameter| ("parameter", text_value(parameter.as_str()))),
+                )
+                .chain([
+                    ("plicity", word_value(plicity_word(site.plicity))),
+                    ("position", value(super::numeral(site.position))),
+                ])
+                .collect(),
+        ),
+        MetavarOrigin::Witness(witness) => record(
             "Witness",
-            vec![
-                ("func", callee_written(&witness.func, frame)),
-                (
-                    "role",
-                    match &witness.role {
-                        Some(role) => called(word("Some"), vec![role_written(role, frame)]),
-                        None => word("None"),
-                    },
-                ),
-            ],
+            iter::once(("func", callee_written(&witness.func, frame)))
+                .chain(
+                    witness
+                        .role
+                        .as_ref()
+                        .map(|role| ("role", role_written(role, frame))),
+                )
+                .collect(),
         ),
     }
 }
@@ -176,87 +189,76 @@ fn plicity_word(plicity: Plicity) -> &'static str {
 }
 
 /// What a witness slot is to its callee, as Core names it.
-fn role_written<D: Rendered>(role: &WitnessRole, frame: Frame<'_, D>) -> crate::Term<D> {
+fn role_written<D: Rendered>(role: &WitnessRole, frame: Frame<'_, D>) -> CoreValue<D> {
     match role {
-        WitnessRole::Premise(position) => called(word("Premise"), vec![super::numeral(*position)]),
+        WitnessRole::Premise(position) => {
+            value(called(word("Premise"), vec![super::numeral(*position)]))
+        }
         WitnessRole::Argument(position) => {
-            called(word("Argument"), vec![super::numeral(*position)])
+            value(called(word("Argument"), vec![super::numeral(*position)]))
         }
-        WitnessRole::Superclass(concept) => called(word("Superclass"), vec![frame.global(concept)]),
-        WitnessRole::Implementation(field) => {
-            called(word("Implementation"), vec![string(field.as_str())])
+        WitnessRole::Superclass(concept) => {
+            value(called(word("Superclass"), vec![frame.global(concept)]))
         }
+        WitnessRole::Implementation(field) => record(
+            "Implementation",
+            vec![("field", text_value(field.as_str()))],
+        ),
         WitnessRole::Payload {
             label,
             ordinal,
             premise,
-        } => literal_of(
+        } => record(
             "Payload",
-            vec![
-                ("label", optional_symbol(*label)),
-                ("ordinal", super::numeral(*ordinal)),
-                (
-                    "premise",
-                    match premise {
-                        Some(premise) => called(
-                            word("Some"),
-                            vec![literal_of(
-                                "WantedPremise",
-                                vec![
-                                    ("concept", frame.global(&premise.concept)),
-                                    ("variable", sub(premise.variable.clone(), frame)),
-                                ],
-                            )],
+            label
+                .map(|label| ("label", text_value(label.as_str())))
+                .into_iter()
+                .chain([("ordinal", value(super::numeral(*ordinal)))])
+                .chain(premise.as_ref().map(|premise| {
+                    (
+                        "premise",
+                        record(
+                            "WantedPremise",
+                            vec![
+                                ("concept", value(frame.global(&premise.concept))),
+                                ("variable", value(sub(premise.variable.clone(), frame))),
+                            ],
                         ),
-                        None => word("None"),
-                    },
-                ),
-            ],
+                    )
+                }))
+                .collect(),
         ),
     }
-}
-
-/// An optional name as Core holds it, as [`optional`] holds a text.
-fn optional_symbol<D: Rendered>(name: Option<Symbol>) -> crate::Term<D> {
-    optional(&name.map(|name| name.as_str().to_string()))
 }
 
 /// The callee an implicit or a witness slot belongs to, as Core names it.
-fn callee_written<D: Rendered>(callee: &CalleeId, frame: Frame<'_, D>) -> crate::Term<D> {
+fn callee_written<D: Rendered>(callee: &CalleeId, frame: Frame<'_, D>) -> CoreValue<D> {
     let named = |variant: &str, name: crate::Term<D>| called(word(variant), vec![name]);
     match callee {
         CalleeId::Function(Mention::Declaration(name)) => {
-            named("Function", named("Declaration", frame.global(name)))
+            value(named("Function", named("Declaration", frame.global(name))))
         }
         CalleeId::Function(Mention::Local(local)) => {
-            named("Function", named("Local", frame.variable(local)))
+            value(named("Function", named("Local", frame.variable(local))))
         }
-        CalleeId::Constructor { owner, tag } => literal_of(
+        CalleeId::Constructor { owner, tag } => record(
             "Constructor",
             vec![
-                ("owner", frame.global(owner)),
-                ("tag", string(tag.as_str())),
+                ("owner", value(frame.global(owner))),
+                ("tag", text_value(tag.as_str())),
             ],
         ),
-        CalleeId::Method { concept, field } => literal_of(
+        CalleeId::Method { concept, field } => record(
             "Method",
             vec![
-                ("concept", frame.global(concept)),
-                ("field", string(field.as_str())),
+                ("concept", value(frame.global(concept))),
+                ("field", text_value(field.as_str())),
             ],
         ),
-        CalleeId::Witness(name) => named("Witness", frame.global(name)),
-        CalleeId::Operator(op) => named("Operator", word(format!("{op:?}"))),
-        CalleeId::Anonymous => word("Anonymous"),
-        CalleeId::Structure(name) => named("Structure", frame.global(name)),
-    }
-}
-
-/// An optional text as Core holds it: `None`, or the text under `Some`.
-fn optional<D: Rendered>(text: &Option<String>) -> crate::Term<D> {
-    match text {
-        Some(text) => called(word("Some"), vec![string(text.as_str())]),
-        None => word("None"),
+        CalleeId::Witness(name) => value(named("Witness", frame.global(name))),
+        CalleeId::Operator(op) => value(named("Operator", word(format!("{op:?}")))),
+        CalleeId::Anonymous => word_value("Anonymous"),
+        CalleeId::Structure(name) => value(named("Structure", frame.global(name))),
     }
 }
 
@@ -306,7 +308,7 @@ pub fn free_read(value: &CoreValue, word: &str) -> Result<Term, ReadError> {
 pub fn bound_read(fields: &mut Fields<'_>, span: Option<&Span>) -> Result<Term, ReadError> {
     let Some(value) = fields.take("binding") else {
         return Err(ReadError::at(
-            Refusal::ProgramForm("a held place `_`"),
+            Refusal::Malformed("a bound index, `#{binding = Bound(n)} _`, or a shared node"),
             span,
         ));
     };
@@ -329,7 +331,10 @@ pub fn metavar_read(
     span: Option<&Span>,
 ) -> Result<Term, ReadError> {
     let Some(id) = fields.take("id") else {
-        return Err(ReadError::at(Refusal::ProgramForm("a goal `?`"), span));
+        return Err(ReadError::at(
+            Refusal::Malformed("a metavariable's id, `#{id = n} ?`"),
+            span,
+        ));
     };
     let id = value_number(id).and_then(|value| {
         usize::try_from(value).map_err(|_| malformed("a metavariable's id", id))
@@ -353,193 +358,154 @@ pub fn metavar_read(
     })))
 }
 
-/// Why a metavariable was made, as Core names it: a word, a call over what the variant holds, or a variant holding fields as a structure's literal is written.
+/// Why a metavariable was made, as Core names it ([`origin_written`]).
 fn origin_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<MetavarOrigin, ReadError> {
-    let term = value_term(value)?;
-    if let crate::Subterm::StructLit(literal) = term.as_subterm() {
-        let mut fields = literal_fields(literal)?;
-        let origin = match literal_variant(literal).unwrap_or_default() {
-            "Implicit" => MetavarOrigin::Implicit(ArgumentSite {
-                callee: callee_read(fields.term("callee")?, reader)?,
-                parameter: optional_read(fields.term("parameter")?)?.map(|name| Symbol::new(&name)),
-                plicity: plicity_read(fields.term("plicity")?)?,
-                position: number_read(fields.term("position")?, "a slot's position")?,
-            }),
-            "Witness" => MetavarOrigin::Witness(WitnessOrigin {
-                func: callee_read(fields.term("func")?, reader)?,
-                role: some_read(fields.term("role")?, |role| role_read(role, reader))?,
-            }),
-            _ => return Err(malformed("a metavariable's origin", value)),
-        };
-        fields.finish()?;
-        return Ok(origin);
-    }
-    match value_variant(value)? {
-        ("Hole", held) if held.is_empty() => Ok(MetavarOrigin::Hole),
-        ("Goal", held) if held.is_empty() => Ok(MetavarOrigin::Goal),
-        ("Domain", held) => match held.as_slice() {
-            [binder] => Ok(MetavarOrigin::Domain(optional_read(binder)?)),
-            _ => Err(malformed("`Domain(…)`", value)),
-        },
-        _ => Err(malformed("a metavariable's origin", value)),
-    }
+    let (name, mut fields) = value_record(value)?;
+    let origin = match name {
+        "Hole" => MetavarOrigin::Hole,
+        "Goal" => MetavarOrigin::Goal,
+        "Domain" => MetavarOrigin::Domain(fields.take("binder").map(value_text).transpose()?),
+        "Implicit" => MetavarOrigin::Implicit(ArgumentSite {
+            callee: callee_read(fields.required("callee")?, reader)?,
+            parameter: fields
+                .take("parameter")
+                .map(value_text)
+                .transpose()?
+                .map(|name| Symbol::new(&name)),
+            plicity: plicity_read(fields.required("plicity")?)?,
+            position: count_read(fields.required("position")?, "a slot's position")?,
+        }),
+        "Witness" => MetavarOrigin::Witness(WitnessOrigin {
+            func: callee_read(fields.required("func")?, reader)?,
+            role: fields
+                .take("role")
+                .map(|role| role_read(role, reader))
+                .transpose()?,
+        }),
+        _ => return Err(malformed("a metavariable's origin", value)),
+    };
+    fields.finish()?;
+
+    Ok(origin)
 }
 
 /// A slot's mark, as Core names it ([`plicity_word`]).
-fn plicity_read(term: &crate::Term<CoreText>) -> Result<Plicity, ReadError> {
-    match term_word(term) {
-        Some("Explicit") => Ok(Plicity::Explicit),
-        Some("Implicit") => Ok(Plicity::Implicit),
-        Some("Witness") => Ok(Plicity::Witness),
-        _ => Err(ReadError::at(
-            Refusal::Malformed("`Explicit`, `Implicit` or `Witness`"),
-            term.span(),
-        )),
+fn plicity_read(value: &CoreValue) -> Result<Plicity, ReadError> {
+    match value_word(value)? {
+        "Explicit" => Ok(Plicity::Explicit),
+        "Implicit" => Ok(Plicity::Implicit),
+        "Witness" => Ok(Plicity::Witness),
+        _ => Err(malformed("`Explicit`, `Implicit` or `Witness`", value)),
     }
 }
 
 /// A count Core writes as a numeral, `what` naming it in a refusal.
-fn number_read(term: &crate::Term<CoreText>, what: &'static str) -> Result<usize, ReadError> {
-    term_number(term)
-        .and_then(|number| usize::try_from(number).ok())
-        .ok_or_else(|| ReadError::at(Refusal::Malformed(what), term.span()))
+fn count_read(value: &CoreValue, what: &'static str) -> Result<usize, ReadError> {
+    let CoreValue::Term(term) = value else {
+        return Err(malformed(what, value));
+    };
+    term_count(term).ok_or_else(|| malformed(what, value))
 }
 
-/// `None`, or what `read` reads under `Some`.
-fn some_read<T>(
-    term: &crate::Term<CoreText>,
-    read: impl FnOnce(&crate::Term<CoreText>) -> Result<T, ReadError>,
-) -> Result<Option<T>, ReadError> {
-    if term_word(term) == Some("None") {
-        return Ok(None);
-    }
-    match term.as_subterm() {
-        crate::Subterm::Apply(Apply { head, arguments }) if term_word(head) == Some("Some") => {
-            match arguments.as_slice() {
-                [held] => read(&held.term).map(Some),
-                _ => Err(ReadError::at(Refusal::Malformed("`Some(…)`"), term.span())),
-            }
-        }
-        _ => Err(ReadError::at(
-            Refusal::Malformed("`None` or `Some(…)`"),
-            term.span(),
-        )),
-    }
+/// The count `term` is, where it is a numeral a `usize` holds.
+fn term_count(term: &crate::Term<CoreText>) -> Option<usize> {
+    term_number(term).and_then(|number| usize::try_from(number).ok())
 }
 
 /// What a witness slot is to its callee, as Core names it ([`role_written`]).
-fn role_read(
-    term: &crate::Term<CoreText>,
-    reader: &mut Reader<'_>,
-) -> Result<WitnessRole, ReadError> {
-    let refused = || ReadError::at(Refusal::Malformed("a witness slot's role"), term.span());
-    if let crate::Subterm::StructLit(literal) = term.as_subterm() {
-        if literal_variant(literal) != Some("Payload") {
-            return Err(refused());
-        }
-        let mut fields = literal_fields(literal)?;
-        let role = WitnessRole::Payload {
-            label: optional_read(fields.term("label")?)?.map(|label| Symbol::new(&label)),
-            ordinal: number_read(fields.term("ordinal")?, "a payload's ordinal")?,
-            premise: some_read(fields.term("premise")?, |premise| {
-                let crate::Subterm::StructLit(literal) = premise.as_subterm() else {
-                    return Err(refused());
-                };
-                let mut fields = literal_fields(literal)?;
-                let premise = WantedPremise {
-                    concept: term_global(fields.term("concept")?).ok_or_else(refused)?,
-                    variable: core_read(fields.term("variable")?, reader)?,
-                };
-                fields.finish()?;
-                Ok(Rc::new(premise))
-            })?,
+fn role_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<WitnessRole, ReadError> {
+    let refused = || malformed("a witness slot's role", value);
+    if let CoreValue::Variant { .. } = value {
+        let (name, mut fields) = value_record(value)?;
+        let role = match name {
+            "Implementation" => {
+                WitnessRole::Implementation(Symbol::new(&value_text(fields.required("field")?)?))
+            }
+            "Payload" => WitnessRole::Payload {
+                label: fields
+                    .take("label")
+                    .map(value_text)
+                    .transpose()?
+                    .map(|label| Symbol::new(&label)),
+                ordinal: count_read(fields.required("ordinal")?, "a payload's ordinal")?,
+                premise: fields
+                    .take("premise")
+                    .map(|premise| premise_read(premise, reader))
+                    .transpose()?,
+            },
+            _ => return Err(refused()),
         };
         fields.finish()?;
         return Ok(role);
     }
-    let crate::Subterm::Apply(Apply { head, arguments }) = term.as_subterm() else {
-        return Err(refused());
-    };
-    let [argument] = arguments.as_slice() else {
-        return Err(refused());
-    };
-    let held = &argument.term;
-    match term_word(head) {
-        Some("Premise") => Ok(WitnessRole::Premise(number_read(
-            held,
-            "a premise's position",
-        )?)),
-        Some("Argument") => Ok(WitnessRole::Argument(number_read(
-            held,
-            "a premise's position",
-        )?)),
-        Some("Superclass") => Ok(WitnessRole::Superclass(
-            term_global(held).ok_or_else(refused)?,
-        )),
-        Some("Implementation") => Ok(WitnessRole::Implementation(Symbol::new(
-            &term_string(held).ok_or_else(refused)?,
-        ))),
+    match value_variant(value)? {
+        ("Premise", held) => match held.as_slice() {
+            [position] => Ok(WitnessRole::Premise(
+                term_count(position).ok_or_else(refused)?,
+            )),
+            _ => Err(refused()),
+        },
+        ("Argument", held) => match held.as_slice() {
+            [position] => Ok(WitnessRole::Argument(
+                term_count(position).ok_or_else(refused)?,
+            )),
+            _ => Err(refused()),
+        },
+        ("Superclass", held) => match held.as_slice() {
+            [concept] => Ok(WitnessRole::Superclass(
+                term_global(concept).ok_or_else(refused)?,
+            )),
+            _ => Err(refused()),
+        },
         _ => Err(refused()),
     }
 }
 
-/// An optional text as Core holds it: `None`, or the text under `Some`.
-fn optional_read(term: &crate::Term<CoreText>) -> Result<Option<String>, ReadError> {
-    let refused = || ReadError::at(Refusal::Malformed("`None` or `Some(\"…\")`"), term.span());
-    if term_word(term) == Some("None") {
-        return Ok(None);
-    }
-    match term.as_subterm() {
-        crate::Subterm::Apply(Apply { head, arguments }) if term_word(head) == Some("Some") => {
-            match arguments.as_slice() {
-                [text] => term_string(&text.term).map(Some).ok_or_else(refused),
-                _ => Err(refused()),
-            }
-        }
-        _ => Err(refused()),
-    }
-}
-
-/// The callee an implicit or a witness slot belongs to, as Core names it.
-fn callee_read(
-    term: &crate::Term<CoreText>,
+/// The premise a payload's witness is wanted at, `WantedPremise { concept = /C, variable = x }`.
+fn premise_read(
+    value: &CoreValue,
     reader: &mut Reader<'_>,
-) -> Result<CalleeId, ReadError> {
-    let refused = || {
-        ReadError::at(
-            Refusal::Malformed("a callee, as Core names one"),
-            term.span(),
-        )
-    };
-    if term_word(term) == Some("Anonymous") {
-        return Ok(CalleeId::Anonymous);
+) -> Result<Rc<WantedPremise>, ReadError> {
+    let (name, mut fields) = value_record(value)?;
+    if name != "WantedPremise" {
+        return Err(malformed(
+            "a wanted premise, `WantedPremise { concept = …, variable = … }`",
+            value,
+        ));
     }
-    if let crate::Subterm::StructLit(literal) = term.as_subterm() {
-        let mut fields = literal_fields(literal)?;
-        let callee = match literal_variant(literal).unwrap_or_default() {
+    let premise = WantedPremise {
+        concept: value_global(fields.required("concept")?)?,
+        variable: core_read(&value_term(fields.required("variable")?)?, reader)?,
+    };
+    fields.finish()?;
+
+    Ok(Rc::new(premise))
+}
+
+/// The callee an implicit or a witness slot belongs to, as Core names it ([`callee_written`]).
+fn callee_read(value: &CoreValue, reader: &mut Reader<'_>) -> Result<CalleeId, ReadError> {
+    let refused = || malformed("a callee, as Core names one", value);
+    if let CoreValue::Variant { .. } = value {
+        let (name, mut fields) = value_record(value)?;
+        let callee = match name {
             "Constructor" => CalleeId::Constructor {
-                owner: term_global(fields.term("owner")?).ok_or_else(refused)?,
-                tag: term_string(fields.term("tag")?).ok_or_else(refused)?,
+                owner: value_global(fields.required("owner")?)?,
+                tag: value_text(fields.required("tag")?)?,
             },
             "Method" => CalleeId::Method {
-                concept: term_global(fields.term("concept")?).ok_or_else(refused)?,
-                field: term_string(fields.term("field")?).ok_or_else(refused)?,
+                concept: value_global(fields.required("concept")?)?,
+                field: value_text(fields.required("field")?)?,
             },
             _ => return Err(refused()),
         };
         fields.finish()?;
         return Ok(callee);
     }
-    let crate::Subterm::Apply(Apply { head, arguments }) = term.as_subterm() else {
-        return Err(refused());
-    };
-    let [argument] = arguments.as_slice() else {
-        return Err(refused());
-    };
-    let held = &argument.term;
-    match term_word(head).ok_or_else(refused)? {
-        "Function" => {
-            let crate::Subterm::Apply(Apply { head, arguments }) = held.as_subterm() else {
+    let (name, held) = value_variant(value)?;
+    match (name, held.as_slice()) {
+        ("Anonymous", []) => Ok(CalleeId::Anonymous),
+        ("Function", [named]) => {
+            let crate::Subterm::Apply(Apply { head, arguments }) = named.as_subterm() else {
                 return Err(refused());
             };
             let [named] = arguments.as_slice() else {
@@ -555,9 +521,9 @@ fn callee_read(
                 _ => Err(refused()),
             }
         }
-        "Witness" => Ok(CalleeId::Witness(term_global(held).ok_or_else(refused)?)),
-        "Structure" => Ok(CalleeId::Structure(term_global(held).ok_or_else(refused)?)),
-        "Operator" => {
+        ("Witness", [held]) => Ok(CalleeId::Witness(term_global(held).ok_or_else(refused)?)),
+        ("Structure", [held]) => Ok(CalleeId::Structure(term_global(held).ok_or_else(refused)?)),
+        ("Operator", [held]) => {
             let word = term_word(held).ok_or_else(refused)?;
             InfixOp::ALL
                 .iter()

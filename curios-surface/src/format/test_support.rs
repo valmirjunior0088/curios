@@ -148,7 +148,7 @@ and /g: #NatType =
 
 #{module = /, universe_context = {parameter_count = 1, constraints = [u + 1 <= w]}}
 let /p: #{level = u} Type =
-    (#{node = Name} /f)(#{node = NumLit} 2);
+    (#{universes = {levels = [u]}} /f)(2);
 
 test /held =>
     1;
@@ -160,6 +160,6 @@ let /m/witness~/std/ops/Add(Nat)#1: (use w: /C()) -> #BoolType =
     #NatAdd(n, 1),
     #IoSuspend(T, #List(#HandleType, []), #List(#LatchType, []), cancel, rest),
     (#BoolType)(x),
-    #{a = (x) => x} (y + 1))
+    #{a = (x: T) => x} ((y: T) => y))
 : Prop
 ";

@@ -6,7 +6,7 @@ use {
     super::*,
     curios_common::Plicity,
     curios_module::SYNTAX,
-    curios_surface::{FuncSugarParam, LetSignature, Name, Pattern, Subterm},
+    curios_surface::{FuncSignature, FuncSugarParam, LetSignature, Name, Pattern, Subterm},
 };
 
 /// The parameters `declaration` states, a function's.
@@ -30,7 +30,7 @@ fn a_declaration_is_a_constant_or_a_function_by_what_states_it() {
         "a constant lowered to {constant:?}"
     );
     assert!(
-        matches!(&function, LetSignature::Func { params, .. } if params.is_empty()),
+        matches!(&function, LetSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
         "a function of no parameters lowered to {function:?}"
     );
 }
@@ -46,7 +46,7 @@ fn an_operation_of_no_parameters_is_a_function_and_a_value_row_a_constant() {
         .signature;
 
     assert!(
-        matches!(&performed, LetSignature::Func { params, .. } if params.is_empty()),
+        matches!(&performed, LetSignature::Func(FuncSignature { params, .. }) if params.is_empty()),
         "an operation of no parameters lowered to {performed:?}"
     );
     assert!(
@@ -67,7 +67,7 @@ fn a_telescope_lowers_to_the_function_sugar_carrying_every_plicity_mark() {
         name("a"),
     );
 
-    let LetSignature::Func { params, .. } = declaration.into_let().signature else {
+    let LetSignature::Func(FuncSignature { params, .. }) = declaration.into_let().signature else {
         panic!("a telescope lowered to a constant");
     };
 

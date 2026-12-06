@@ -231,7 +231,7 @@ fn implicit_marks_on_let_shorthand_and_inductive_params() {
             let [
                 TopLet {
                     doc: None,
-                    signature: LetSignature::Func { params, .. },
+                    signature: LetSignature::Func(FuncSignature { params, .. }),
                     ..
                 },
             ] = items.as_slice()
@@ -287,7 +287,7 @@ fn at_on_a_binder_type_is_a_parse_error() {
 #[test]
 fn parse_goal() {
     // A written `?` is a goal — reported at zonk — never a silent `Subterm::Hole`, which only desugars mint.
-    assert_eq!("?".parse::<Term>().unwrap(), Subterm::Goal.into());
+    assert_eq!("?".parse::<Term>().unwrap(), Subterm::Goal(()).into());
 }
 
 #[test]
@@ -299,7 +299,7 @@ fn goal_as_argument() {
             assert_eq!(
                 apply.arguments[0],
                 Argument {
-                    term: Subterm::Goal.into(),
+                    term: Subterm::Goal(()).into(),
                     plicity: Plicity::Explicit,
                 }
             );
@@ -361,7 +361,7 @@ fn a_binder_spans_its_word_alone() {
     // Consecutive statements are the groups of one `Let`, so the second is the next group rather than a nested node.
     let LetBinding {
         binder: Pattern::Binder(f),
-        signature: LetSignature::Func { params, .. },
+        signature: LetSignature::Func(FuncSignature { params, .. }),
         ..
     } = &outer.groups[1].members[0]
     else {

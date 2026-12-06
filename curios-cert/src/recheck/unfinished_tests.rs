@@ -1,4 +1,4 @@
-//! A module elaboration did not finish, refused by the walk itself where it is unfinished: a metavariable, a node only elaboration builds, an unsolved level or a bound variable no scope binds, in every place a module holds a term the walk reads. The walk's own refusal is the one each place is held to, since soundness rests on it and on nothing ahead of it. A definition's stated value sort is no such place: the walk states the sort itself and reads the statement for nothing ([`identity_tests`](super::identity_tests)).
+//! A module elaboration did not finish, refused by the walk itself where it is unfinished: a metavariable, an unsolved level or a bound variable no scope binds, in every place a module holds a term the walk reads. The walk's own refusal is the one each place is held to, since soundness rests on it and on nothing ahead of it. A definition's stated value sort is no such place: the walk states the sort itself and reads the statement for nothing ([`identity_tests`](super::identity_tests)).
 
 use {
     super::test_support::*,
@@ -92,15 +92,6 @@ fn a_metavariable_is_refused_in_every_place_a_module_holds_a_term() {
     assert!(missed.is_empty(), "{}", missed.join("\n"));
 }
 
-/// A node only elaboration builds, a derived witness's body asked for, is elaboration's in whatever place it survives.
-#[test]
-fn an_elaboration_only_node_is_refused_in_every_place_a_module_holds_a_term() {
-    let missed = unrefused("#{node = Derive} ?", |error| {
-        matches!(error, Error::NotCore(_))
-    });
-    assert!(missed.is_empty(), "{}", missed.join("\n"));
-}
-
 /// A level elaboration left unsolved is elaboration's, in whatever place the sort holding it survives.
 #[test]
 fn an_unsolved_level_is_refused_in_every_place_a_module_holds_a_term() {
@@ -140,7 +131,6 @@ fn an_unfinished_type_the_closing_term_is_put_at_is_refused() {
     let not_closed = |error: &Error| matches!(error, Error::NotClosed { .. });
     for (residue, refuses) in [
         ("#{id = 0} ?", &not_core as &dyn Fn(&Error) -> bool),
-        ("#{node = Derive} ?", &not_core),
         ("#{level = #{id = 0} ?} Type", &not_core),
         ("#{binding = Bound(0)} _", &not_closed),
     ] {

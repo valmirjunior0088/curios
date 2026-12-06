@@ -12,7 +12,8 @@ pub enum ListEntry<D: Dialect = Program> {
 pub enum BytesSegment<D: Dialect = Program> {
     /// A single atom given by a term, a `Byte`: the free monoid's generator, where [`BytesSegment::Spread`] carries a whole element. A constant atom is an ordinary numeral term, which `Byte` realizes, and lowering folds adjacent constant atoms into one packed run, so the AST needs no constant-run variant of its own.
     Atom(Term<D>),
-    Spread(Term<D>),
+    /// A program's sugar: Curios/Core writes a packed sequence as the bytes it holds.
+    Spread(D::Sugar<Term<D>>),
 }
 
 /// A literal as the parser writes it down: the two truth values, a decimal, and the packed and list literals with their segments and spreads as written, so each prints back as it was spelled. Lowering folds a packed literal's constant atoms into runs and splices its spreads; a numeral is a [`NumLit`](super::NumLit), whose carrier elaboration chooses.
@@ -21,7 +22,8 @@ pub enum Literal<D: Dialect = Program> {
     Bool(bool),
     Flt(FltLit),
     Bytes(Vec<BytesSegment<D>>),
-    List(Vec<ListEntry<D>>),
+    /// A program's sugar: Core holds a list as the intrinsic node that builds it.
+    List(D::Sugar<Vec<ListEntry<D>>>),
 }
 
 /// One of core's intrinsics over surface operands: a type former, an operation, or a literal no source spells. The same enum the rest of the pipeline holds, at this stage's term — so no variant is restated here, and lowering one is lowering its operands.
@@ -33,7 +35,7 @@ pub type Intrinsic<D = Program> = curios_core::Intrinsic<Term<D>>;
 impl<D: Dialect> IntrinsicOperand for Term<D> {
     fn as_intrinsic(&self) -> Option<&Intrinsic<D>> {
         match self.as_subterm() {
-            Subterm::Intrinsic(node) => Some(node),
+            Subterm::Intrinsic(node) => Some(D::sugared(node)),
             _ => None,
         }
     }

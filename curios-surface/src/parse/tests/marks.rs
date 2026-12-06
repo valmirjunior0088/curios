@@ -55,7 +55,7 @@ fn a_definitions_member_is_a_premise_or_has_a_binder() {
     else {
         panic!("expected a let");
     };
-    let LetSignature::Func { params, .. } = &item[0].signature else {
+    let LetSignature::Func(FuncSignature { params, .. }) = &item[0].signature else {
         panic!("expected function sugar");
     };
 
@@ -170,7 +170,7 @@ fn a_structures_pattern_writes_a_hidden_field_under_its_mark() {
     else {
         panic!("expected a let");
     };
-    let Pattern::Struct { fields, .. } = &let_.groups[0].members[0].binder else {
+    let Pattern::Struct(StructPattern { fields, .. }) = &let_.groups[0].members[0].binder else {
         panic!("expected a struct pattern");
     };
     assert_eq!(
@@ -362,7 +362,7 @@ fn a_declarations_member_written_alone_is_reported_where_it_stands() {
 /// Under a mark `_` holds a hidden member's place, as a call's argument and as a literal's entry, and it is read as that held place and as no name; written plain, or anywhere else a term is read, it is no term.
 #[test]
 fn a_held_place_is_written_under_a_mark_alone() {
-    let held = |term: &Term| matches!(term.as_subterm(), Subterm::Held);
+    let held = |term: &Term| matches!(term.as_subterm(), Subterm::Held(()));
 
     let call = "f(@_, use _, x)".parse::<Term>().expect("a call parses");
     let Subterm::Apply(apply) = call.as_subterm() else {

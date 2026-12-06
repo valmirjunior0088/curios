@@ -1,17 +1,17 @@
 use {
     super::{
-        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, parse_caller_sort, parse_func,
-        parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
-        parse_keyword_at, parse_let_binder, parse_literal, parse_mark, parse_match, parse_name,
-        parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
+        DEFINITION_NAMES_ITS_MEMBERS, Grammar, Read, members, omissible, parse_caller_sort,
+        parse_func, parse_func_pattern_param, parse_func_type, parse_intrinsic, parse_keyword,
+        parse_keyword_at, parse_leave, parse_let_binder, parse_literal, parse_mark, parse_match,
+        parse_name, parse_numbered_binder, parse_parens, parse_pattern, parse_premise, parse_prop,
         parse_qualified_name, parse_slot, parse_struct_lit, parse_terminator, parse_tuple,
         parse_tuple_type, parse_type, parse_unreadable_binder, parse_usize_raw,
-        parse_written_word_raw, refused, slot_of,
+        parse_written_word_raw, refused, slot_of, sugar,
     },
     crate::{
-        Apply, Argument, Dialect, Field, FuncSugarParam, Infix, Label, Let, LetBinding, LetGroup,
-        LetSignature, Name, Pattern, Proj, Subterm, Term, Tuple, WordAt, bound,
-        parse_identifier_raw, parse_whitespace,
+        Apply, Argument, Dialect, Field, FuncSignature, FuncSugarParam, Infix, Label,
+        LambdaSignature, Let, LetBinding, LetGroup, LetSignature, Name, Pattern, Proj, Subterm,
+        Term, Tuple, WordAt, bound, parse_identifier_raw, parse_whitespace,
     },
     curios_common::{InfixOp, Keyword, Plicity, Span, Standing, is_identifier_char, recurse},
     curios_parse::{
@@ -98,23 +98,26 @@ pub fn parse_func_let_signature<'a, D: Grammar>(
     owns_body: bool,
 ) -> impl Parser<'a, LetSignature<D>> {
     move |state: ParserState<'a>| {
-        parse_literal("(")
-            .and_keep(sep_by0_trailing(parse_func_sugar_param, || {
-                parse_literal(",")
-            }))
-            .and_drop(parse_literal(")"))
-            .and_drop(parse_literal("->").map_err(DEFINITION_STATES_ITS_RESULT))
-            // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
-            .flat_map(members)
-            .and(parse_result_type::<D>)
-            .and_drop(parse_literal("=>"))
-            .and(body(owns_body))
-            .map(|((params, output), body)| LetSignature::Func {
-                params,
-                output,
-                body,
-            })
-            .parse(state)
+        sugar::<D, _>(
+            parse_literal("(")
+                .and_keep(sep_by0_trailing(parse_func_sugar_param, || {
+                    parse_literal(",")
+                }))
+                .and_drop(parse_literal(")"))
+                .and_drop(parse_literal("->").map_err(DEFINITION_STATES_ITS_RESULT))
+                // Past the arrow this is the definition sugar, so a member it refuses is its own to report.
+                .flat_map(members)
+                .and(parse_result_type::<D>)
+                .and_drop(parse_literal("=>"))
+                .and(body(owns_body))
+                .map(|((params, output), body)| FuncSignature {
+                    params,
+                    output,
+                    body,
+                }),
+        )
+        .map(LetSignature::Func)
+        .parse(state)
     }
 }
 
@@ -122,26 +125,29 @@ pub fn parse_func_let_signature<'a, D: Grammar>(
 fn parse_local_lambda_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
-    parse_literal("(")
-        .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
-            parse_literal(",")
-        }))
-        .and_drop(parse_literal(")"))
-        .flat_map(members)
-        .and(
-            parse_literal("->")
-                .and_keep(parse_result_type::<D>)
-                .map(Some)
-                .or(pure(None)),
-        )
-        .and_drop(parse_literal("=>"))
-        .and(parse_body::<D>)
-        .map(|((params, output), body)| LetSignature::Lambda {
-            params,
-            output,
-            body,
-        })
-        .parse(state)
+    sugar::<D, _>(
+        parse_literal("(")
+            .and_keep(sep_by0_trailing(parse_func_pattern_param, || {
+                parse_literal(",")
+            }))
+            .and_drop(parse_literal(")"))
+            .flat_map(members)
+            .and(
+                parse_literal("->")
+                    .and_keep(parse_result_type::<D>)
+                    .map(Some)
+                    .or(pure(None)),
+            )
+            .and_drop(parse_literal("=>"))
+            .and(parse_body::<D>)
+            .map(|((params, output), body)| LambdaSignature {
+                params,
+                output,
+                body,
+            }),
+    )
+    .map(LetSignature::Lambda)
+    .parse(state)
 }
 
 /// Where a `let` that states its type stands, which decides what its value is read as: at the top level, a body, and after `and` in a local group, a term, as every local value is.
@@ -164,7 +170,7 @@ fn parse_required_name_signature<'a, D: Grammar>(
                 Placed::Member => commit(parse_term::<D>).boxed(),
             })
             .map(|(type_, body)| LetSignature::Name {
-                type_: Some(type_),
+                type_: D::stated(type_),
                 body,
             })
             .parse(state)
@@ -186,10 +192,7 @@ fn body<'a, D: Grammar>(owned: bool) -> impl Parser<'a, Term<D>> {
 pub fn parse_optional_name_signature<'a, D: Grammar>(
     state: ParserState<'a>,
 ) -> Parsed<'a, LetSignature<D>> {
-    parse_literal(":")
-        .and_keep(parse_term::<D>)
-        .map(Some)
-        .or(pure(None))
+    omissible::<D, _>(parse_literal(":").and_keep(parse_term::<D>))
         .and_drop(parse_literal("="))
         .and(parse_term::<D>)
         .map(|(type_, body)| LetSignature::Name { type_, body })
@@ -245,27 +248,27 @@ pub fn parse_let<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
 }
 
 // A glued `.index`/`.label` projection, consuming no whitespace — usable both as an ordinary term suffix (via the whitespace-eating [`parse_proj_suffix`]) and inside the tight `Bytes`-literal spread operand.
-pub fn parse_proj_suffix_raw<'a>(state: ParserState<'a>) -> Parsed<'a, Field> {
+pub fn parse_proj_suffix_raw<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, Field<D>> {
     take_exact(".")
         .and_keep(
             parse_usize_raw
                 .map(Field::Index)
-                .or(parse_written_word_raw.map(Field::Label))
+                .or(sugar::<D, _>(parse_written_word_raw).map(Field::Label))
                 .map_err("expected: a field index or label after `.`"),
         )
         .parse(state)
 }
 
-pub fn parse_proj_suffix<'a>(state: ParserState<'a>) -> Parsed<'a, Field> {
+pub fn parse_proj_suffix<'a, D: Dialect>(state: ParserState<'a>) -> Parsed<'a, Field<D>> {
     parse_proj_suffix_raw
         .and_drop(parse_whitespace)
         .parse(state)
 }
 
 pub enum Suffix<D: Dialect> {
-    Proj(Field),
+    Proj(Field<D>),
     Apply(Vec<Argument<D>>),
-    Bang,
+    Bang(D::Leave),
 }
 
 // A call-site argument under its mark: `use <term>` fills a witness slot, `@<term>` an implicit slot, a plain term an explicit slot. Neither mark can begin a plain-argument term. Under a mark `_` holds the slot's place; a plain slot is always written.
@@ -285,13 +288,16 @@ pub fn parse_apply_argument<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a
 
 // A held place: a `_` that begins no longer name, read where a mark has opened a hidden member's place.
 pub fn parse_held<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
-    spanned(parse_identifier_raw.flat_map(|word: &str| match word {
-        "_" => pure(()).boxed(),
-        _ => fail("a held place is `_`").boxed(),
-    }))
-    .map(|(span, ())| Term::from(Subterm::Held).with_span(span))
-    .and_drop(parse_whitespace)
-    .parse(state)
+    parse_leave::<D>
+        .and(spanned(parse_identifier_raw.flat_map(
+            |word: &str| match word {
+                "_" => pure(()).boxed(),
+                _ => fail("a held place is `_`").boxed(),
+            },
+        )))
+        .map(|(leave, (span, ()))| Term::from(Subterm::Held(D::sugar(leave, ()))).with_span(span))
+        .and_drop(parse_whitespace)
+        .parse(state)
 }
 
 pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix<D>> {
@@ -304,10 +310,11 @@ pub fn parse_suffix<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Suffix
             .and_drop(commit(parse_literal(")")))
             .map(Suffix::Apply))
         // A postfix `!` — but not the `!=` operator, whose `!` would otherwise be eaten here as a bang, stranding the `=`.
-        .or(take_exact("!")
+        .or(parse_leave::<D>
+            .and_drop(take_exact("!"))
             .and_drop(not_ahead("="))
             .and_drop(parse_whitespace)
-            .map(|()| Suffix::Bang))
+            .map(Suffix::Bang))
         .parse(state)
 }
 
@@ -322,7 +329,7 @@ pub fn apply_suffixes<D: Dialect>(head: Term<D>, suffixes: Vec<(Span, Suffix<D>)
             let node: Term<D> = match suffix {
                 Suffix::Proj(field) => Subterm::Proj(Proj { head, field }).into(),
                 Suffix::Apply(arguments) => Subterm::Apply(Apply { head, arguments }).into(),
-                Suffix::Bang => Subterm::Bang(head).into(),
+                Suffix::Bang(leave) => Subterm::Bang(D::sugar(leave, head)).into(),
             };
             match span {
                 Some(span) => node.with_span(span),
@@ -360,8 +367,9 @@ fn parse_term_name<'a>(state: ParserState<'a>) -> Parsed<'a, Name> {
 
 pub fn parse_goal<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> {
     // `?` is not an identifier character, so a plain literal suffices — no token-aware matching needed. (`_` remains the match wildcard.) A written `?` is a *goal* — reported at zonk — never a silent `Subterm::Hole`, which only desugars mint.
-    parse_literal("?")
-        .map(|()| Subterm::Goal.into())
+    parse_leave::<D>
+        .and_drop(parse_literal("?"))
+        .map(|leave| Subterm::Goal(D::sugar(leave, ())).into())
         .parse(state)
 }
 
@@ -464,7 +472,7 @@ fn parse_operand<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a, Term<D>> 
 pub fn parse_infix_rest<'a, D: Grammar>(left: Term<D>, min_prec: u8) -> impl Parser<'a, Term<D>> {
     move |state: ParserState<'a>| // One `many0` loop per precedence level, folded by move. Recursing once per operator and deep-cloning the accumulated left spine at every link would cost an N-operator chain N native frame nests and O(N²) cloned nodes — the per-element-recursion class the flat `let` block in `parse_let` avoids. Native depth is bounded by the precedence table's height (each `parse_infix_expr(precedence + 1)` descends one level), never by chain length, and the left operand is cloned zero times.
     many0(move || {
-        parse_infix_op.flat_map(move |op| {
+        parse_leave::<D>.and(parse_infix_op).flat_map(move |(leave, op)| {
             let precedence = op_precedence(op);
 
             if precedence < min_prec {
@@ -473,19 +481,19 @@ pub fn parse_infix_rest<'a, D: Grammar>(left: Term<D>, min_prec: u8) -> impl Par
             }
 
             parse_infix_expr(precedence + 1)
-                .map(move |right| (op, right))
+                .map(move |right| (leave, op, right))
                 .boxed()
         })
     })
     .and_drop(refuse_asymmetric_operator)
     // Each operation folded here is spanned from its left operand's start to its right operand's end, as `apply_suffixes` spans a chain's nodes: an operation that is another's operand, `10 / x` in `10 / x > 1`, otherwise carries no span of its own, and an error at it — its operator's bound — is reported at the declaration it stands in.
     .map(move |pairs| {
-        pairs.into_iter().fold(left, |left, (op, right)| {
+        pairs.into_iter().fold(left, |left, (leave, op, right)| {
             let span = left
                 .span()
                 .zip(right.span())
                 .map(|(start, end)| Span::new(start.source.clone(), start.start, end.end));
-            let node: Term<D> = Subterm::Infix(Infix { op, left, right }).into();
+            let node: Term<D> = Subterm::Infix(D::sugar(leave, Infix { op, left, right })).into();
             match span {
                 Some(span) => node.with_span(span),
                 None => node,

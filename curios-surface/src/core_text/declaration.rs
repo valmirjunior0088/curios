@@ -484,16 +484,14 @@ pub fn record_entry_read(
     let members = record
         .fields
         .iter()
-        .map(|field| match &field.param.func_params {
-            Some(_) => Err(ReadError::at(
-                Refusal::ProgramForm("a field's signature sugar"),
-                field.param.type_.span(),
-            )),
-            None => {
-                let word = field.param.label.as_deref();
-                let label = LabelRead::of(&field.param.core, word, field.param.type_.span())?;
-                Ok((field.plicity, label, &field.param.type_))
+        .map(|field| {
+            if let Some(never) = &field.param.func_params {
+                match *never {}
             }
+            let word = field.param.label.as_deref();
+            let label = LabelRead::of(&field.param.core, word, field.param.type_.span())?;
+
+            Ok((field.plicity, label, &field.param.type_))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -514,15 +512,13 @@ pub fn concept_entry_read(
     let members = concept
         .fields
         .iter()
-        .map(|field| match &field.func_params {
-            Some(_) => Err(ReadError::at(
-                Refusal::ProgramForm("a method's signature sugar"),
-                field.type_.span(),
-            )),
-            None => {
-                let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
-                Ok((field.plicity, label, &field.type_))
+        .map(|field| {
+            if let Some(never) = &field.func_params {
+                match *never {}
             }
+            let label = LabelRead::of(&field.core, field.label.as_deref(), field.type_.span())?;
+
+            Ok((field.plicity, label, &field.type_))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut record = entry_with_fields(&concept.params, &concept.result_sort, &members, reader)?;

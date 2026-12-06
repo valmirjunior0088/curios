@@ -24,7 +24,7 @@ fn inductive_match_nullary_and_unary() {
                 MatrixArm::of(
                     MatchPattern::Variant {
                         tag: "bool_".into(),
-                        args: vec![(Plicity::Explicit, MatchPattern::Binder("b".into()))],
+                        args: vec![(Plicity::Explicit, Nested::Slot(Slot::Binder("b".into())))],
                     },
                     Subterm::Name(Name::from(["b".to_string()])).into()
                 ),
@@ -44,8 +44,8 @@ fn inductive_match_multi_binder() {
                 MatchPattern::Variant {
                     tag: "lit".into(),
                     args: vec![
-                        (Plicity::Explicit, MatchPattern::Binder("a".into())),
-                        (Plicity::Explicit, MatchPattern::Binder("b".into())),
+                        (Plicity::Explicit, Nested::Slot(Slot::Binder("a".into()))),
+                        (Plicity::Explicit, Nested::Slot(Slot::Binder("b".into()))),
                     ],
                 },
                 Subterm::Name(Name::from(["a".to_string()])).into()
@@ -317,7 +317,7 @@ fn a_string_literal_is_a_pattern_printed_as_written() {
         panic!("a match");
     };
     assert_eq!(
-        matched.arms[0].alternatives[0].pattern,
+        matched.arms[0].first.pattern,
         MatchPattern::Str(StrLit::block("two\nlines"))
     );
 }
@@ -383,7 +383,7 @@ fn an_underscore_is_the_wildcard_wherever_a_pattern_binds() {
     let patterns = matched
         .arms
         .iter()
-        .map(|arm| &arm.alternatives[0].pattern)
+        .map(|arm| &arm.first.pattern)
         .collect::<Vec<_>>();
     assert!(
         matches!(
@@ -400,8 +400,8 @@ fn an_underscore_is_the_wildcard_wherever_a_pattern_binds() {
                     rest: Slot::Wildcard(_),
                 }),
                 MatchPattern::Wildcard(_),
-            ] if matches!(args.as_slice(), [(_, MatchPattern::Wildcard(_))])
-                && matches!(**first, MatchPattern::Wildcard(_))
+            ] if matches!(args.as_slice(), [(_, Nested::Slot(Slot::Wildcard(_)))])
+                && matches!(first, Nested::Slot(Slot::Wildcard(_)))
                 && then.is_empty()
         ),
         "{patterns:?}"
@@ -450,7 +450,7 @@ fn a_dispatch_case_keeps_a_numeral_wider_than_the_erased_carrier() {
         panic!("expected arms");
     };
     assert_eq!(
-        first.alternatives[0].pattern,
+        first.first.pattern,
         MatchPattern::Numeral(NumLit {
             value: Numeral::Natural(
                 Natural::parse_bytes(b"4294967296", 10).expect("a decimal numeral")
@@ -469,10 +469,10 @@ fn a_match_binder_spans_its_word_alone() {
     let Subterm::Match(matched) = &*term else {
         panic!("a match");
     };
-    let MatchPattern::Variant { args, .. } = &matched.arms[0].alternatives[0].pattern else {
+    let MatchPattern::Variant { args, .. } = &matched.arms[0].first.pattern else {
         panic!("a constructor pattern");
     };
-    let MatchPattern::Binder(x) = &args[0].1 else {
+    let Nested::Slot(Slot::Binder(x)) = &args[0].1 else {
         panic!("a binder argument");
     };
     assert_eq!(crate::parse::test_support::spelled(x), "x");
@@ -516,8 +516,7 @@ fn an_arm_writes_each_alternative_after_a_bar() {
         panic!("expected a match, got {}", term.printed(&SYNTAX));
     };
     let patterns = matched.arms[0]
-        .alternatives
-        .iter()
+        .alternatives()
         .map(|alternative| alternative.pattern.clone())
         .collect::<Vec<_>>();
 
@@ -527,7 +526,7 @@ fn an_arm_writes_each_alternative_after_a_bar() {
             MatchPattern::Char('a'.into()),
             MatchPattern::Variant {
                 tag: "some".into(),
-                args: vec![(Plicity::Explicit, MatchPattern::Binder("x".into()))],
+                args: vec![(Plicity::Explicit, Nested::Slot(Slot::Binder("x".into())))],
             },
             MatchPattern::Tuple(vec![
                 MatchPatternField {
@@ -541,7 +540,7 @@ fn an_arm_writes_each_alternative_after_a_bar() {
             ]),
         ]
     );
-    assert_eq!(matched.arms[1].alternatives.len(), 1);
+    assert!(matched.arms[1].others.is_empty());
 }
 
 #[test]

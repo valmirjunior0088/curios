@@ -9,7 +9,7 @@ use {
     curios_core::Numeral,
     curios_num::Floating,
     curios_parse::ParserError,
-    std::{mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},
+    std::{borrow::Cow, iter, mem, ops::Deref, rc::Rc, str::FromStr, sync::Arc},
 };
 
 /// The unit of the surface syntax tree: a [`Subterm`] plus an optional source span. The span is deliberately excluded from `PartialEq` — tests build spanless expected trees and compare structure — and is readable only crate-internally; `Deref<Target = Subterm>` lets consumers match on the structure directly.
@@ -61,10 +61,10 @@ impl<D: Dialect> Drop for Term<D> {
                 | Subterm::Prop
                 | Subterm::Sort
                 | Subterm::Name(_)
-                | Subterm::Hole
-                | Subterm::Held
-                | Subterm::Goal
-                | Subterm::Derive
+                | Subterm::Hole(_)
+                | Subterm::Held(_)
+                | Subterm::Goal(_)
+                | Subterm::Derive(_)
                 | Subterm::ProofLiteral(_)
                 | Subterm::NumLit(_)
         ) {
@@ -131,13 +131,13 @@ pub struct TupleTypeParam<D: Dialect = Program> {
     /// The written label, carrying the span of the word alone, or `None` for a positional field. Spanned because a `struct` declaration reuses this grammar and its duplicate-field refusal points at the label that arrived second, as every other duplicate refusal in this stage does.
     pub label: Option<Label>,
     /// `Some` for the signature sugar `label(params) -> type_` — the written parameter list, kept verbatim so the printer round-trips it. `into_core` undoes the sugar, lowering the field as `label : (params) -> type_` (see `TupleTypeParam::desugared_type`). Always paired with a label.
-    pub func_params: Option<Vec<FuncTypeParam<D>>>,
+    pub func_params: Option<D::Sugar<Vec<FuncTypeParam<D>>>>,
     pub type_: Term<D>,
 }
 
-impl<D: Dialect> TupleTypeParam<D> {
+impl TupleTypeParam {
     /// The field's type with the signature sugar undone: the written type when the field is plain, the Π-type `(params) -> type_` when it was written `label(params) -> type_`.
-    pub fn desugared_type(&self) -> Term<D> {
+    pub fn desugared_type(&self) -> Term {
         match &self.func_params {
             Some(params) => signature_type(self.label.as_ref(), params, &self.type_),
             None => self.type_.clone(),
@@ -179,8 +179,8 @@ pub struct FuncType<D: Dialect = Program> {
 pub struct FuncParam<D: Dialect = Program> {
     pub plicity: Plicity,
     pub pattern: Pattern<D>,
-    /// `None` is the surface `(x) => …` form, sugar for `(x : _) => …`; it lowers to a hole, solved by `curios_elab::elaborate` against the expected function type when the lambda is checked, or synthesized from the annotation when inferred.
-    pub annotation: Option<Term<D>>,
+    /// Left out, the surface `(x) => …` form, sugar for `(x : _) => …`; it lowers to a hole, solved by `curios_elab::elaborate` against the expected function type when the lambda is checked, or synthesized from the annotation when inferred. Curios/Core states every domain.
+    pub annotation: D::Stated<Term<D>>,
 }
 
 /// A lambda `(x, @A, use _, (a, b) : P) => body`. Each parameter retains its plicity mark (see [`FuncParam`]); domain annotations are optional and parameters may be compound patterns — the field doc details how each lowers. A compound (tuple/struct) pattern desugars at lowering into a fresh core binder plus a projection-`let` chain — see [`Pattern`].
@@ -210,18 +210,18 @@ pub struct TupleType<D: Dialect = Program> {
     pub fields: Vec<TupleTypeParam<D>>,
 }
 
-/// One tuple-literal / struct-literal field as written: an optional name annotation (`(status = 0, handle = h)`) and the field value. Names are checked positionally against the expected tuple type's labels at elaboration and never survive past it.
+/// One tuple-literal / struct-literal field as written: an optional name annotation (`(status = 0, handle = h)`) and the field value. Names are checked positionally against the expected tuple type's labels at elaboration and never survive past it, so Curios/Core writes none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TupleField<D: Dialect = Program> {
-    pub label: Option<Label>,
+    pub label: Option<D::Sugar<Label>>,
     /// `Some` for the definition sugar `label(params) => value` — the written parameter list, each a lambda's parameter, kept verbatim so the printer round-trips it. `into_core` undoes the sugar, lowering the field as `label = (params) => value` (see `TupleField::desugared_value`). Always paired with a label.
-    pub func_params: Option<Vec<FuncParam<D>>>,
+    pub func_params: Option<D::Sugar<Vec<FuncParam<D>>>>,
     pub value: Term<D>,
 }
 
-impl<D: Dialect> TupleField<D> {
+impl TupleField {
     /// The field's value with the definition sugar undone: the written value when the field is plain, the lambda `(params) => value` when it was written `label(params) => value`.
-    pub fn desugared_value(&self) -> Term<D> {
+    pub fn desugared_value(&self) -> Term {
         match &self.func_params {
             Some(params) => Subterm::Func(Func {
                 params: params.clone(),
@@ -239,24 +239,30 @@ pub struct Tuple<D: Dialect = Program> {
     pub fields: Vec<TupleField<D>>,
 }
 
-/// A binder pattern at `let`, lambda-parameter, or function-definition-sugar parameter position: a plain name, a tuple/struct destructuring that desugars — at lowering, in `into_core` — into a fresh synthetic binder plus a chain of ordinary projection `let`s, exactly what a person would hand-write, or a constructor, which holds its value to the one case as a match's lone arm does. Irrefutable by coverage rather than by grammar: a constructor whose value's type has another case is refused as a match missing that arm is.
+/// A binder pattern at `let`, lambda-parameter, or function-definition-sugar parameter position: a plain name, a tuple/struct destructuring that desugars — at lowering, in `into_core` — into a fresh synthetic binder plus a chain of ordinary projection `let`s, exactly what a person would hand-write, or a constructor, which holds its value to the one case as a match's lone arm does. Irrefutable by coverage rather than by grammar: a constructor whose value's type has another case is refused as a match missing that arm is. Core binds a variable alone, so every pattern but a binder is a program's sugar.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern<D: Dialect = Program> {
     /// A name. A member with no binder at all — a `use` premise — is not a pattern: the site that admits one holds it apart ([`FuncSugarParam::Premise`]).
     Binder(Binder<D>),
     /// `_`, which holds the position and binds nothing.
     Wildcard(Blank<D>),
-    Tuple(TuplePattern<D>),
-    /// A structure's fields under the name the structure is written by, kept as written for the lowering to resolve: the pattern is held to the structure its binder is. Each field stands under the mark it is written under, a hidden one under `@`, as a literal's entry does.
-    Struct {
-        head: Name,
-        fields: Vec<(Plicity, PatternField<D>)>,
-    },
-    /// A constructor over a pattern for each payload it writes, each under the mark it is written under ([`MatchPattern::Variant`]): the value is held to the one case, its payloads bound and an index the case solves refining what follows.
-    Variant {
-        tag: Label,
-        args: Vec<(Plicity, Pattern<D>)>,
-    },
+    Tuple(D::Sugar<TuplePattern<D>>),
+    Struct(D::Sugar<StructPattern<D>>),
+    Variant(D::Sugar<VariantPattern<D>>),
+}
+
+/// A structure's fields under the name the structure is written by, kept as written for the lowering to resolve: the pattern is held to the structure its binder is. Each field stands under the mark it is written under, a hidden one under `@`, as a literal's entry does.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructPattern<D: Dialect = Program> {
+    pub head: Name,
+    pub fields: Vec<(Plicity, PatternField<D>)>,
+}
+
+/// A constructor over a pattern for each payload it writes, each under the mark it is written under ([`MatchPattern::Variant`]): the value is held to the one case, its payloads bound and an index the case solves refining what follows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariantPattern<D: Dialect = Program> {
+    pub tag: Label,
+    pub args: Vec<(Plicity, Pattern<D>)>,
 }
 
 /// A tuple pattern's fields, and where its parentheses are written: what a refusal of its shape points at, since `()` has no leaf to point at. A location, as a [`Term`]'s span is, and no part of what the pattern is.
@@ -376,26 +382,26 @@ pub struct PatternField<D: Dialect = Program> {
     pub value: Pattern<D>,
 }
 
-/// A projection names its field either positionally (`p.0`) or by the tuple type's label (`p.status`). Labels are resolved to positions during core elaboration; they never survive past it.
+/// A projection names its field either positionally (`p.0`) or by the tuple type's label (`p.status`). Labels are resolved to positions during core elaboration; they never survive past it, so a label is a program's sugar.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Field {
+pub enum Field<D: Dialect = Program> {
     Index(usize),
-    Label(Label),
+    Label(D::Sugar<Label>),
 }
 
 /// A projection `head.field` out of a tuple/struct value — positional (`p.0`) or by label (`p.status`), see [`Field`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Proj<D: Dialect = Program> {
     pub head: Term<D>,
-    pub field: Field,
+    pub field: Field<D>,
 }
 
-/// One struct-literal entry: a plain field (the tuple-literal field grammar — `fst = a` or positional), an `@` field written under its mark in the same grammar (`@ok = proof`, `@proof`, or `@_` to hold its place), or a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration).
+/// One struct-literal entry: a plain field (the tuple-literal field grammar — `fst = a` or positional), an `@` field written under its mark in the same grammar (`@ok = proof`, `@proof`, or `@_` to hold its place), or a `use <term>` fill for a concept's next `use`-marked field position (mirroring call-site witness arguments; only meaningful when the head is a concept, enforced at core elaboration). Core holds every field in its place, so a marked entry is a program's sugar.
 #[derive(Debug, Clone, PartialEq)]
 pub enum StructLitEntry<D: Dialect = Program> {
     Field(TupleField<D>),
-    Implicit(TupleField<D>),
-    Use(Term<D>),
+    Implicit(D::Sugar<TupleField<D>>),
+    Use(D::Sugar<Term<D>>),
 }
 
 /// A struct literal: a head naming the struct type (`Pair`, possibly applied — `Pair(Nat, Bytes)` / `Pair(Nat, ?)` — to pin the parameters) followed by a brace of entries. `params` is the head's argument list where one was written — `None` for the bare-name head, and the empty list for `Box()`, the application with nothing written; holes appear as `?` terms. An applied head is an application of the type former, so its arguments take the marks a call's do: `Box(@Nat) { … }`. Plain entries are validated positionally against the declared non-`use` labels at core elaboration; a concept's `use`-marked fields are filled by `use <term>` entries or, when omitted, by witness resolution.
@@ -404,7 +410,7 @@ pub struct StructLit<D: Dialect = Program> {
     pub head: Name,
     pub params: Option<Vec<Argument<D>>>,
     /// A `..base` spread, which copies every field the entries leave unwritten from `base`: written first and once, so the tree holds it ahead of the entries and holds no other.
-    pub spread: Option<Term<D>>,
+    pub spread: Option<D::Sugar<Term<D>>>,
     pub entries: Vec<StructLitEntry<D>>,
 }
 
@@ -416,13 +422,14 @@ pub struct Match<D: Dialect = Program> {
     pub arms: Vec<MatrixArm<D>>,
 }
 
-/// One arm of a [`Match`]: `| pattern | … , guard … => body`, its alternatives in the order they are written, the guards after them and the one body they share. Compiled by `curios-elab`'s matrix compiler into the single-level core match/projection forms — exactly what a person would get from hand-nesting matches (see its doc comment). A flat, unnested arm (`tag(x, y) => body`, i.e. every argument a plain [`MatchPattern::Binder`]) comes to one core arm binding the written names.
+/// One arm of a [`Match`]: `| pattern | … , guard … => body`, its alternatives in the order they are written, the guards after them and the one body they share. Compiled by `curios-elab`'s matrix compiler into the single-level core match/projection forms — exactly what a person would get from hand-nesting matches (see its doc comment). A flat, unnested arm (`tag(x, y) => body`, i.e. every argument a plain [`MatchPattern::Binder`]) comes to one core arm binding the written names. A case of Core's is one pattern and no guard, so an alternative past the first and a guard are a program's sugar.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatrixArm<D: Dialect = Program> {
-    /// At least one.
-    pub alternatives: Vec<Alternative<D>>,
+    pub first: Alternative<D>,
+    /// The alternatives after the first, in the order they are written.
+    pub others: Vec<D::Sugar<Alternative<D>>>,
     /// The guards after the alternatives, each read under every alternative.
-    pub guards: Vec<Guard<D>>,
+    pub guards: Vec<D::Sugar<Guard<D>>>,
     pub body: Term<D>,
 }
 
@@ -430,13 +437,24 @@ impl<D: Dialect> MatrixArm<D> {
     /// The arm of one pattern, written nowhere: an arm the compiler built.
     pub fn of(pattern: MatchPattern<D>, body: Term<D>) -> Self {
         Self {
-            alternatives: vec![Alternative {
+            first: Alternative {
                 pattern,
                 span: None,
-            }],
+            },
+            others: Vec::new(),
             guards: Vec::new(),
             body,
         }
+    }
+
+    /// Every alternative, in the order they are written.
+    pub fn alternatives(&self) -> impl Iterator<Item = &Alternative<D>> {
+        iter::once(&self.first).chain(self.others.iter().map(D::sugared))
+    }
+
+    /// Every guard, in the order they are written.
+    pub fn guards(&self) -> impl Iterator<Item = &Guard<D>> {
+        self.guards.iter().map(D::sugared)
     }
 }
 
@@ -461,13 +479,7 @@ impl<D: Dialect> HeadlessMatch<D> {
     /// The match with no head a match over `()` with `arms` was lowered from: every arm one `_` that names nothing, every one guarded but the last, which has no guard. `None` where the arms are no such match's.
     pub fn of_arms(arms: &[MatrixArm<D>]) -> Option<Self> {
         let unnamed = |arm: &MatrixArm<D>| {
-            matches!(
-                arm.alternatives.as_slice(),
-                [Alternative {
-                    pattern: MatchPattern::Wildcard(_),
-                    ..
-                }]
-            )
+            arm.others.is_empty() && matches!(&arm.first.pattern, MatchPattern::Wildcard(_))
         };
         let (default, guarded) = arms.split_last()?;
         if !unnamed(default)
@@ -483,7 +495,7 @@ impl<D: Dialect> HeadlessMatch<D> {
             arms: guarded
                 .iter()
                 .map(|arm| HeadlessArm {
-                    guards: arm.guards.clone(),
+                    guards: arm.guards().cloned().collect(),
                     body: arm.body.clone(),
                 })
                 .collect(),
@@ -523,21 +535,17 @@ pub enum MatchPattern<D: Dialect = Program> {
     /// An inductive constructor tag applied to sub-patterns — positional (constructors have no field labels in this language). Each argument retains its plicity mark (`@`/`use`): a payload slot the constructor declared implicit must be matched with `@`. The marks lower to the Core arm untouched; core elaboration checks them against the constructor's canonical payload plicities.
     Variant {
         tag: Label,
-        args: Vec<(Plicity, MatchPattern<D>)>,
+        args: Vec<(Plicity, Nested<D>)>,
     },
     /// A tuple pattern — field grammar mirrors [`PatternField`] exactly.
-    Tuple(Vec<MatchPatternField<D>>),
-    /// A struct pattern — the same labeled/positional grammar as struct literals and the irrefutable [`Pattern::Struct`], each field under the mark it is written under, not the positional constructor-call shape (structs have field labels; inductive constructors don't).
-    Struct {
-        head: Name,
-        fields: Vec<(Plicity, MatchPatternField<D>)>,
-    },
+    Tuple(D::Sugar<Vec<MatchPatternField<D>>>),
+    Struct(D::Sugar<StructMatchPattern<D>>),
     /// A `Bool` literal leaf: `true` or `false`.
     Bool(bool),
     /// A character literal leaf — a dispatch case spelled by its scalar value, at a `Char`, a `Nat` or a `Byte`, printed back as written.
-    Char(CharLit),
+    Char(D::Sugar<CharLit>),
     /// A string literal leaf — a `Str` taken apart by its bytes — printed back in the spelling it was written in.
-    Str(StrLit),
+    Str(D::Sugar<StrLit>),
     /// A numeral leaf, the numeral a term writes with its sign and its radix, printed back as written: realized at its column's type as the term is at its expected one, a signed numeral naming an `Int` (`curios-elab`'s matrix compiler).
     ///
     /// Carries the numeral whole, as every stage down to the lowering that builds a branch table does: a key is as unbounded as the value it is compared with, and one no table indexes is decided by equality there (`curios-anf`'s `lower_switch`).
@@ -563,8 +571,41 @@ impl<D: Dialect> MatchPattern<D> {
             MatchPattern::Binder(_)
                 | MatchPattern::Wildcard(_)
                 | MatchPattern::Tuple(_)
-                | MatchPattern::Struct { .. }
+                | MatchPattern::Struct(_)
         )
+    }
+}
+
+/// A struct pattern — the same labeled/positional grammar as struct literals and the irrefutable [`StructPattern`], each field under the mark it is written under, not the positional constructor-call shape (structs have field labels; inductive constructors don't).
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructMatchPattern<D: Dialect = Program> {
+    pub head: Name,
+    pub fields: Vec<(Plicity, MatchPatternField<D>)>,
+}
+
+/// What stands where a pattern nests in another, a constructor's payload or an element of a run: a binder or `_`, which is all Core holds there, or in a program any pattern. The parser reads a binder and `_` as [`Nested::Slot`] in both, so a program's tree holds each nesting one way.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Nested<D: Dialect = Program> {
+    Slot(Slot<D>),
+    Pattern(D::Sugar<Box<MatchPattern<D>>>),
+}
+
+impl<D: Dialect> Nested<D> {
+    /// `pattern` where it nests: the binder or `_` it is, or the program's nesting of any other.
+    pub fn of(pattern: D::Sugar<Box<MatchPattern<D>>>) -> Self {
+        match &**D::sugared(&pattern) {
+            MatchPattern::Binder(binder) => Nested::Slot(Slot::Binder(binder.clone())),
+            MatchPattern::Wildcard(blank) => Nested::Slot(Slot::Wildcard(blank.clone())),
+            _ => Nested::Pattern(pattern),
+        }
+    }
+
+    /// The pattern that stands here, a binder or `_` as the pattern it is.
+    pub fn pattern(&self) -> Cow<'_, MatchPattern<D>> {
+        match self {
+            Nested::Slot(slot) => Cow::Owned(slot.clone().into()),
+            Nested::Pattern(pattern) => Cow::Borrowed(&**D::sugared(pattern)),
+        }
     }
 }
 
@@ -572,21 +613,21 @@ impl<D: Dialect> MatchPattern<D> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Elements<D: Dialect = Program> {
     /// `[]` or `[a, b]`: a sequence of exactly these elements.
-    Closed(Vec<MatchPattern<D>>),
+    Closed(Vec<Nested<D>>),
     /// `[a, b, ..rest]`: a sequence these elements begin, and what follows them, which its rest binds.
     Open {
-        first: Box<MatchPattern<D>>,
-        then: Vec<MatchPattern<D>>,
+        first: Nested<D>,
+        then: Vec<Nested<D>>,
         rest: Slot<D>,
     },
 }
 
 impl<D: Dialect> Elements<D> {
     /// Every element, in the order the run writes them.
-    pub fn elements(&self) -> impl Iterator<Item = &MatchPattern<D>> {
+    pub fn elements(&self) -> impl Iterator<Item = &Nested<D>> {
         let (first, then) = match self {
             Elements::Closed(elements) => (None, elements.as_slice()),
-            Elements::Open { first, then, .. } => (Some(&**first), then.as_slice()),
+            Elements::Open { first, then, .. } => (Some(first), then.as_slice()),
         };
 
         first.into_iter().chain(then)
@@ -595,20 +636,20 @@ impl<D: Dialect> Elements<D> {
     /// `[head, ..tail]`, a slot for each: the run a case split's cons arm is written as.
     pub fn cons(head: Slot<D>, tail: Slot<D>) -> Self {
         Elements::Open {
-            first: Box::new(head.into()),
+            first: Nested::Slot(head),
             then: Vec::new(),
             rest: tail,
         }
     }
 
     /// The slots of a run written as [`Elements::cons`] writes one, and nothing for any other.
-    pub fn as_cons(&self) -> Option<(Slot<D>, &Slot<D>)> {
+    pub fn as_cons(&self) -> Option<(&Slot<D>, &Slot<D>)> {
         match self {
-            Elements::Open { first, then, rest } if then.is_empty() => match &**first {
-                MatchPattern::Binder(head) => Some((Slot::Binder(head.clone()), rest)),
-                MatchPattern::Wildcard(head) => Some((Slot::Wildcard(head.clone()), rest)),
-                _ => None,
-            },
+            Elements::Open {
+                first: Nested::Slot(head),
+                then,
+                rest,
+            } if then.is_empty() => Some((head, rest)),
             _ => None,
         }
     }
@@ -660,30 +701,39 @@ impl<D: Dialect> FuncSugarParam<D> {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LetSignature<D: Dialect = Program> {
     Name {
-        /// `None` only for a local `let x = body` (the parser forbids omitting the type for top-level `let` and for every member after `and`). It lowers to a hole so the core elaborator infers the body's type.
-        type_: Option<Term<D>>,
+        /// Left out only for a local `let x = body` (the parser forbids omitting the type for top-level `let` and for every member after `and`). It lowers to a hole so the core elaborator infers the body's type. Curios/Core states every type.
+        type_: D::Stated<Term<D>>,
         body: Term<D>,
     },
-    Func {
-        params: Vec<FuncSugarParam<D>>,
-        output: Term<D>,
-        body: Term<D>,
-    },
+    /// The function-definition sugar, a program's.
+    Func(D::Sugar<FuncSignature<D>>),
     /// A local function read as a lambda reads, `let increment(n) => n + 1`: each parameter's type and the result optional, as a lambda's are. One that states every type is a [`LetSignature::Func`], so this one states its type only in part and binds its lambda as a local value does.
-    Lambda {
-        params: Vec<FuncParam<D>>,
-        output: Option<Term<D>>,
-        body: Term<D>,
-    },
+    Lambda(D::Sugar<LambdaSignature<D>>),
+}
+
+/// The function-definition sugar `f(x : T, …) -> R => body`, kept verbatim: its parameters, its result and its body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FuncSignature<D: Dialect = Program> {
+    pub params: Vec<FuncSugarParam<D>>,
+    pub output: Term<D>,
+    pub body: Term<D>,
+}
+
+/// A local function read as a lambda reads ([`LetSignature::Lambda`]): its parameters, its result where one is written, and its body.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LambdaSignature<D: Dialect = Program> {
+    pub params: Vec<FuncParam<D>>,
+    pub output: Option<Term<D>>,
+    pub body: Term<D>,
 }
 
 /// The function-definition sugar's telescope as the parameters of the Π-type it declares. A plain-name parameter names its Π-binder, so a later domain or the output may depend on it. `_` names nothing, a compound pattern has no single name to give the binder and a premise has none at all, so each lowers anonymously (`None`) — already a fully legal Π-binder shape (e.g. an unlabeled `(T) -> R` parameter). Shared by a `let`'s signature and a `test`'s, which is the same sugar with its output fixed.
-pub fn func_sugar_type_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<FuncTypeParam<D>> {
+pub fn func_sugar_type_params(params: &[FuncSugarParam]) -> Vec<FuncTypeParam> {
     params
         .iter()
         .map(|param| FuncTypeParam {
             plicity: param.plicity(),
-            core: D::Fields::default(),
+            core: (),
             label: match param {
                 FuncSugarParam::Bound {
                     binder: Pattern::Binder(binder),
@@ -705,7 +755,7 @@ pub fn func_sugar_type_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<F
 }
 
 /// The function-definition sugar's body as the lambda binding every parameter. Each binder copies its plicity: the generated function value carries the same marks its signature does, so a written `@`/`use` in the sugar is checked against the slot it claims rather than silently dropped.
-pub fn func_sugar_lambda<D: Dialect>(params: &[FuncSugarParam<D>], body: &Term<D>) -> Term<D> {
+pub fn func_sugar_lambda(params: &[FuncSugarParam], body: &Term) -> Term {
     Subterm::Func(Func {
         params: func_sugar_params(params),
         body: body.clone(),
@@ -714,7 +764,7 @@ pub fn func_sugar_lambda<D: Dialect>(params: &[FuncSugarParam<D>], body: &Term<D
 }
 
 /// The function-definition sugar's telescope as the parameters of the lambda its body is, each annotated with its written type. A premise takes the wildcard, which holds its slot and binds nothing.
-pub fn func_sugar_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<FuncParam<D>> {
+pub fn func_sugar_params(params: &[FuncSugarParam]) -> Vec<FuncParam> {
     params
         .iter()
         .map(|param| FuncParam {
@@ -728,31 +778,34 @@ pub fn func_sugar_params<D: Dialect>(params: &[FuncSugarParam<D>]) -> Vec<FuncPa
         .collect()
 }
 
-impl<D: Dialect> LetSignature<D> {
-    pub fn type_(&self) -> Term<D> {
+impl LetSignature {
+    /// The type the signature declares, its sugar undone.
+    pub fn type_(&self) -> Term {
         match self {
             LetSignature::Name {
                 type_: Some(type_), ..
             } => type_.clone(),
             // An omitted (local-only) annotation lowers to a hole, so the core elaborator infers the body's type; identical to writing `: _`.
-            LetSignature::Name { type_: None, .. } => Subterm::Hole.into(),
-            LetSignature::Func { params, output, .. } => Subterm::FuncType(FuncType {
-                params: func_sugar_type_params(params),
-                output: output.clone(),
-            })
-            .into(),
+            LetSignature::Name { type_: None, .. } => Subterm::Hole(()).into(),
+            LetSignature::Func(FuncSignature { params, output, .. }) => {
+                Subterm::FuncType(FuncType {
+                    params: func_sugar_type_params(params),
+                    output: output.clone(),
+                })
+                .into()
+            }
             // With no result, the type is the lambda's to infer, as `let f = (n) => …` leaves it; with one, a parameter with no type is a hole in the Π-type it states.
-            LetSignature::Lambda { output: None, .. } => Subterm::Hole.into(),
-            LetSignature::Lambda {
+            LetSignature::Lambda(LambdaSignature { output: None, .. }) => Subterm::Hole(()).into(),
+            LetSignature::Lambda(LambdaSignature {
                 params,
                 output: Some(output),
                 ..
-            } => Subterm::FuncType(FuncType {
+            }) => Subterm::FuncType(FuncType {
                 params: params
                     .iter()
                     .map(|param| FuncTypeParam {
                         plicity: param.plicity,
-                        core: D::Fields::default(),
+                        core: (),
                         label: match &param.pattern {
                             Pattern::Binder(binder) => Some(binder.label.clone()),
                             Pattern::Wildcard(_)
@@ -763,7 +816,7 @@ impl<D: Dialect> LetSignature<D> {
                         type_: param
                             .annotation
                             .clone()
-                            .unwrap_or_else(|| Subterm::Hole.into()),
+                            .unwrap_or_else(|| Subterm::Hole(()).into()),
                     })
                     .collect(),
                 output: output.clone(),
@@ -772,11 +825,14 @@ impl<D: Dialect> LetSignature<D> {
         }
     }
 
-    pub fn body(&self) -> Term<D> {
+    /// The body the signature binds, its sugar undone.
+    pub fn body(&self) -> Term {
         match self {
             LetSignature::Name { body, .. } => body.clone(),
-            LetSignature::Func { params, body, .. } => func_sugar_lambda(params, body),
-            LetSignature::Lambda { params, body, .. } => Subterm::Func(Func {
+            LetSignature::Func(FuncSignature { params, body, .. }) => {
+                func_sugar_lambda(params, body)
+            }
+            LetSignature::Lambda(LambdaSignature { params, body, .. }) => Subterm::Func(Func {
                 params: params.clone(),
                 body: body.clone(),
             })
@@ -832,8 +888,8 @@ pub enum Subterm<D: Dialect = Program> {
     Sort,
     /// A literal as written (see [`Literal`]).
     Literal(Literal<D>),
-    /// One of core's intrinsics over surface operands (see [`Intrinsic`]). Never parsed — the `/sys` roster plants it — and lowered by lowering its operands.
-    Intrinsic(Intrinsic<D>),
+    /// One of core's intrinsics over surface operands (see [`Intrinsic`]). Never parsed — the `/sys` roster plants it — and lowered by lowering its operands. Curios/Core writes an intrinsic node as a form of its own, so this is a program's.
+    Intrinsic(D::Sugar<Intrinsic<D>>),
     FuncType(FuncType<D>),
     Func(Func<D>),
     Apply(Apply<D>),
@@ -842,28 +898,28 @@ pub enum Subterm<D: Dialect = Program> {
     Proj(Proj<D>),
     StructLit(StructLit<D>),
     Match(Match<D>),
-    /// A match with no head (see [`HeadlessMatch`]).
-    HeadlessMatch(HeadlessMatch<D>),
+    /// A match with no head (see [`HeadlessMatch`]), a program's sugar.
+    HeadlessMatch(D::Sugar<HeadlessMatch<D>>),
     Let(Let<D>),
     /// A postfix bang `e!`: extracts the result of monadic action `e` inline. The operand is the action whose result is bound. The `into_core` pass hoists each bang to the top of its enclosing region (a value body, re-rooted at lambda bodies, match arms, and recursive-group members) and sequences it through `/std/ops/Monad/bind`, whose `use` binder resolves the `Monad` witness from the action's type. Exists only between parsing and `into_core`, which eliminates it before core elaboration; a bang in a type is rejected.
-    Bang(Term<D>),
+    Bang(D::Sugar<Term<D>>),
     Name(Name),
     /// A silent inference hole: a placeholder elaborated to a fresh metavariable whose solution zonk splices in without comment. Desugar-only — the parser mints [`Subterm::Goal`] for a written `?`; `Hole` stands in where a desugar omits a term (an unannotated local `let`'s type). Carries no payload — its span rides on the wrapping [`Term`].
-    Hole,
-    /// A held place, `_` after a mark: a hidden argument, `@_` or `use _`, or a literal's hidden entry, left to the elaborator as one left out is. Only the argument and literal-entry grammars produce it, so a `_` read anywhere else is no term. Carries no payload — its span rides on the wrapping [`Term`].
-    Held,
-    /// A written goal `?`: elaborated to a metavariable like [`Subterm::Hole`], but marked so zonk *reports* what elaboration determined for it (scope, type, and solution, if any) instead of splicing silently — writing `?` always fails compilation with that report. Minted only by the parser; carries no payload — its span rides on the wrapping [`Term`].
-    Goal,
+    Hole(D::Sugar<()>),
+    /// A held place, `_` after a mark: a hidden argument, `@_` or `use _`, or a literal's hidden entry, left to the elaborator as one left out is. Only the argument and literal-entry grammars produce it, so a `_` read anywhere else is no term. Carries no payload — its span rides on the wrapping [`Term`]. Curios/Core's `_` stands under its decorator alone ([`Operand::Placeholder`](crate::Operand::Placeholder)), so this is a program's.
+    Held(D::Sugar<()>),
+    /// A written goal `?`: elaborated to a metavariable like [`Subterm::Hole`], but marked so zonk *reports* what elaboration determined for it (scope, type, and solution, if any) instead of splicing silently — writing `?` always fails compilation with that report. Minted only by the parser; carries no payload — its span rides on the wrapping [`Term`]. Curios/Core's `?` stands under its decorator alone ([`Operand::Metavar`](crate::Operand::Metavar)), so this is a program's.
+    Goal(D::Sugar<()>),
     /// The body of a derived witness, `satisfy C(T) { .. }`: lowered to the `Derive` elaboration transient, which the concept's derivation expands or refuses. Desugar-only — minted by the witness lowering, never parsed — so that the declaration's telescope wraps it exactly as it wraps a written body. Carries no payload; its span rides on the wrapping [`Term`].
-    Derive,
-    /// A literal whose value is synthesized from the registry rather than lowered to a core intrinsic (see [`ProofLiteral`]). The lowerer runs a meta-emitter on it instead of `intrinsic()`.
-    ProofLiteral(ProofLiteral),
-    /// An infix operator application `left <op> right` (see [`Infix`]).
-    Infix(Infix<D>),
+    Derive(D::Sugar<()>),
+    /// A literal whose value is synthesized from the registry rather than lowered to a core intrinsic (see [`ProofLiteral`]). The lowerer runs a meta-emitter on it instead of `intrinsic()`, so it is a program's sugar.
+    ProofLiteral(D::Sugar<ProofLiteral>),
+    /// An infix operator application `left <op> right` (see [`Infix`]), a program's sugar.
+    Infix(D::Sugar<Infix<D>>),
     /// A polymorphic numeric literal (see [`NumLit`]).
     NumLit(NumLit),
-    /// A form one dialect writes and the other does not: Curios/Core's [`CoreForm`](crate::CoreForm), and in a program none.
-    Core(D::Form),
+    /// A form one dialect writes and the other does not: Curios/Core's [`CoreForm`](crate::CoreForm), which a shown tree writes among its own, and in a program none.
+    Form(D::Form),
 }
 
 /// The literals the lowerer desugars to a proof-carrying construction: a character becomes a proof-carrying `/std/Char`, and a string becomes a proof-carrying `/std/Str`. Held as a dedicated [`Subterm`] variant (not an `Intrinsic`) because the result is a core term, never a core intrinsic.

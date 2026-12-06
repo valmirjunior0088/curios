@@ -12,7 +12,7 @@
 //!
 //! **A binder is written by its hint, renamed where it would capture or has none, and a whole write states the rest of its label before the word.** The decorator before a binder's word states the label Core keeps for it field by field, as one before a node states the node's, `#{written = 1, proof = true} h`: where the binder sits among its declaration's written binders, and that it binds a proof. The reader opens the binder's local at that place and states the mark on the node it builds; a binder that states something and is otherwise written as its type alone is written `_`, which reads back as no hint. A term's position, which Core's equality does not read, is left out: two terms printed alike are one term to every judgment.
 //!
-//! **Each node kind's form and template live in a module of their own, its reader beside its writer.** A sort and the levels it is at, an intrinsic, a function, a tuple, a nominal family or record, a match, a binding, a name, the forms only elaboration builds, and a nominal declaration's form. A reader builds what its form builds and sets what the decorator states, refusing a field its node does not hold; [`to_core`] reads a file's items, making the items a form implies where a reader puts them. A writer builds the tree its form is, Curios/Core's own or a shown one ([`Rendered`]), which the program's printer lays out as it lays out a program.
+//! **Each node kind's form and template live in a module of their own, its reader beside its writer.** A sort and the levels it is at, an intrinsic, a function, a tuple, a nominal family or record, a match, a binding, a name, a nominal declaration's form, and the forms only lowering writes, which a shown tree alone holds, in a program's spelling. A reader builds what its form builds and sets what the decorator states, refusing a field its node does not hold; [`to_core`] reads a file's items, making the items a form implies where a reader puts them. A writer builds the tree its form is, Curios/Core's own or a shown one ([`Rendered`]), which the program's printer lays out as it lays out a program.
 
 #[cfg(test)]
 mod tests;
@@ -49,7 +49,9 @@ use name::*;
 
 mod sort;
 use sort::*;
-pub use sort::{level_spelled, reader_level, universe_context_written};
+pub use sort::{
+    level_parts_text, level_spelled, parameter_index, reader_level, universe_context_written,
+};
 
 mod transient;
 use transient::*;

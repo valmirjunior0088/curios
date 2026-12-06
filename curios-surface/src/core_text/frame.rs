@@ -3,9 +3,8 @@
 use {
     crate::{
         Blank, CoreForm, CoreValue, Decorated, DecoratorField, ELIDED_LITERAL_CHARACTERS,
-        FuncParam, FuncTypeParam, Literal, Minting, Name, Occurrence, Pattern, ProofLiteral, Radix,
-        Rendered, Shown, Slot, Spelling, StrLit, StructLit, StructLitEntry, TupleField,
-        core_written,
+        FuncParam, FuncTypeParam, Literal, Minting, Name, Occurrence, Operand, Pattern,
+        ProofLiteral, Radix, Rendered, Shown, Slot, Spelling, StrLit, core_written,
     },
     curios_common::{Plicity, Qualifier, is_identifier_char, recurse},
     curios_core::{
@@ -110,29 +109,28 @@ pub fn sub<D: Rendered>(term: Term, frame: Frame<'_, D>) -> crate::Term<D> {
         && !frame.spelling.writes_whole()
         && frame.mint.elides(&term)
     {
-        return tree(crate::Subterm::Core(D::elided(leave)));
+        return tree(crate::Subterm::Form(D::elided(leave)));
     }
 
     match frame.mint.occurrence(&term, frame.spelling) {
         Occurrence::Written => recurse(|| core_written(term, frame)),
         Occurrence::Named(key) => named(key, recurse(|| core_written(term, frame))),
-        Occurrence::Again(key) => decorated(
-            vec![("shared", shared_key(key))],
-            tree(crate::Subterm::Held),
-        ),
+        Occurrence::Again(key) => {
+            decorated_operand(vec![("shared", shared_key(key))], Operand::Placeholder)
+        }
     }
 }
 
 /// `written` named `key`: the field joins the decorator `written` is under, where it is under one, since a node's fields are stated together.
 fn named<D: Rendered>(key: u64, written: crate::Term<D>) -> crate::Term<D> {
-    if let crate::Subterm::Core(form) = written.as_subterm()
-        && let Some(CoreForm::Decorated(Decorated { fields, term })) = D::form_core(form)
+    if let crate::Subterm::Form(form) = written.as_subterm()
+        && let Some(CoreForm::Decorated(Decorated { fields, operand })) = D::form_core(form)
     {
         let mut fields = fields.clone();
         fields.extend(decoration_fields(vec![("share", shared_key(key))]));
         return core_form(CoreForm::Decorated(Decorated {
             fields,
-            term: term.clone(),
+            operand: operand.clone(),
         }));
     }
 
@@ -151,12 +149,12 @@ pub fn tree<D: Rendered>(node: crate::Subterm<D>) -> crate::Term<D> {
 
 /// A form of Curios/Core, as a tree.
 pub fn core_form<D: Rendered>(form: CoreForm<D>) -> crate::Term<D> {
-    tree(crate::Subterm::Core(D::core(form)))
+    tree(crate::Subterm::Form(D::core(form)))
 }
 
 /// A token as the shown spelling writes it, which no grammar reads.
 pub fn verbatim<D: Rendered>(leave: D::Leave, text: impl Into<String>) -> crate::Term<D> {
-    tree(crate::Subterm::Core(D::spelled(leave, text.into())))
+    tree(crate::Subterm::Form(D::spelled(leave, text.into())))
 }
 
 /// The name `text` spells: a path where every segment of it is a word, absolute where it leads with `/`, and a spelled token where it is not one. A tree a reader reads back holds no such token, so a text that is no path of words is refused there as the compiler's own fault.
@@ -207,10 +205,11 @@ pub fn hexadecimal<D: Rendered>(magnitude: impl Into<Natural>, digits: usize) ->
     }))
 }
 
-/// A string literal of `text`.
-pub fn string<D: Rendered>(text: impl Into<String>) -> crate::Term<D> {
-    tree(crate::Subterm::ProofLiteral(ProofLiteral::Str(
-        StrLit::line(text),
+/// A string literal of `text`, a program's sugar.
+pub fn string<D: Rendered>(leave: D::Leave, text: impl Into<String>) -> crate::Term<D> {
+    tree(crate::Subterm::ProofLiteral(D::sugar(
+        leave,
+        ProofLiteral::Str(StrLit::line(text)),
     )))
 }
 
@@ -240,25 +239,6 @@ pub fn called<D: Rendered>(head: crate::Term<D>, terms: Vec<crate::Term<D>>) -> 
     call(head, explicit(terms))
 }
 
-/// A variant that holds fields, as a structure's literal is written: `Implicit { func = …, binder = None }`.
-pub fn literal_of<D: Rendered>(head: &str, fields: Vec<(&str, crate::Term<D>)>) -> crate::Term<D> {
-    tree(crate::Subterm::StructLit(StructLit {
-        head: Name::new(false, Qualifier::from(vec![head.to_string()])),
-        params: None,
-        spread: None,
-        entries: fields
-            .into_iter()
-            .map(|(label, value)| {
-                StructLitEntry::Field(TupleField {
-                    label: Some(label.to_string().into()),
-                    func_params: None,
-                    value,
-                })
-            })
-            .collect(),
-    }))
-}
-
 /// One field a decorator sets: its Core label and the value it is set to.
 pub type Decoration<D = Shown> = (&'static str, CoreValue<D>);
 
@@ -270,6 +250,22 @@ pub fn value<D: Rendered>(term: crate::Term<D>) -> CoreValue<D> {
 /// A word as a decorator's field holds one, `Hole`.
 pub fn word_value<D: Rendered>(text: impl Into<String>) -> CoreValue<D> {
     value(word(text))
+}
+
+/// A text as a decorator's field holds one, `"x"`: a binder's or a field's name, a host's function.
+pub fn text_value<D: Rendered>(text: impl Into<String>) -> CoreValue<D> {
+    CoreValue::Text(StrLit::line(text))
+}
+
+/// A variant of Core's that holds fields, as a decorator's field holds one: its word where it states none, and each it states between braces after it otherwise, `Implicit { callee = …, position = 0 }`.
+pub fn record<D: Rendered>(name: &str, fields: Vec<Decoration<D>>) -> CoreValue<D> {
+    match fields.is_empty() {
+        true => word_value(name),
+        false => CoreValue::Variant {
+            name: crate::Label::from(name),
+            fields: decoration_fields(fields),
+        },
+    }
 }
 
 /// A struct-valued field's value: the fields of it that differ from the template's, between braces.
@@ -329,9 +325,17 @@ impl<D: Rendered> Frame<'_, D> {
 
 /// `node` under a decorator setting each of `fields`.
 pub fn decorated<D: Rendered>(fields: Vec<Decoration<D>>, node: crate::Term<D>) -> crate::Term<D> {
+    decorated_operand(fields, Operand::Term(node))
+}
+
+/// `operand` under a decorator setting each of `fields`: a term, or `_` or `?`, which stand nowhere else.
+pub fn decorated_operand<D: Rendered>(
+    fields: Vec<Decoration<D>>,
+    operand: Operand<D>,
+) -> crate::Term<D> {
     core_form(CoreForm::Decorated(Decorated {
         fields: decoration_fields(fields),
-        term: node,
+        operand,
     }))
 }
 
@@ -435,18 +439,18 @@ pub fn lambda_parameters<D: Rendered>(
     minting: Frame<'_, D>,
     params: &mut Vec<FuncParam<D>>,
 ) -> crate::Term<D> {
-    if cursor.entry().is_none() {
+    let Some(entry) = cursor.entry() else {
         return sub(cursor.body().expect("a cursor past every entry"), minting);
-    }
+    };
     let label = minting.label(cursor.label());
     let core = minting.label_fields(cursor.label());
     let plicity = plicities
         .get(cursor.args().len())
         .copied()
         .unwrap_or(Plicity::Explicit);
-    let annotation = match minting.core_text() {
-        true => cursor.entry().map(|entry| sub(entry.domain, minting)),
-        false => None,
+    let annotation = match minting.reader() {
+        Some(leave) => D::omitted(leave),
+        None => D::stated(sub(entry.domain, minting)),
     };
     // Asked before the cursor moves past the binder it asks about.
     let used = cursor.binder_used();
@@ -476,6 +480,8 @@ pub fn string_literal<D: Rendered>(
     fields: &[Term],
     spelling: &Rc<Spelling>,
 ) -> Option<crate::Term<D>> {
+    // Curios/Core writes the structure, a string being a program's sugar.
+    let leave = D::leave()?;
     if spelling.string_declaration() != Some(name) {
         return None;
     }
@@ -488,9 +494,7 @@ pub fn string_literal<D: Rendered>(
 
     // A diagnostic quoting a page of text whole says nothing a prefix does not, and a report is where this spelling is read: the rest is counted rather than shown.
     let shown = text.chars().count();
-    if let Some(leave) = D::leave()
-        && shown > ELIDED_LITERAL_CHARACTERS
-    {
+    if shown > ELIDED_LITERAL_CHARACTERS {
         let head: String = text.chars().take(ELIDED_LITERAL_CHARACTERS).collect();
         return Some(verbatim(
             leave,
@@ -502,7 +506,7 @@ pub fn string_literal<D: Rendered>(
         ));
     }
 
-    Some(string(text))
+    Some(string(leave, text))
 }
 
 /// A string's characters under the surface's escapes, so a rendered literal reads back as the one it came from.

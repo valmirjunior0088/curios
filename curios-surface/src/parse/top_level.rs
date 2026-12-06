@@ -7,6 +7,7 @@ use {
         parse_func_type_param, parse_identifier, parse_keyword, parse_keyword_at,
         parse_let_signature, parse_literal, parse_mark, parse_name, parse_named_premise,
         parse_prop, parse_terminator, parse_type, parse_word_raw, parse_written_word, raised,
+        sugar,
     },
     crate::{
         CasePayloadParam, ConceptField, DOC_BEFORE_NOTHING, Doc, FuncTypeParam, GroupItem,
@@ -916,20 +917,26 @@ pub fn parse_concept_field<'a, D: Grammar>(state: ParserState<'a>) -> Parsed<'a,
     let method = D::parse_fields
         .and(parse_declared_label)
         .and(
-            parse_literal("(")
-                .and_keep(sep_by0_trailing(parse_func_type_param, || {
-                    parse_literal(",")
-                }))
-                .and_drop(parse_literal(")"))
-                .and_drop(parse_literal("->"))
-                // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
-                .flat_map(members)
-                // As in `parse_tuple_type_field`: past the `->` or the `:` a type must follow, so the refusal is this one rather than the `}` the field list falls back to.
-                .and(commit(parse_term::<D>))
-                .map(|(params, output): (Vec<FuncTypeParam<D>>, Term<D>)| (Some(params), output))
-                .or(parse_literal(":")
-                    .and_keep(commit(parse_term::<D>))
-                    .map(|type_| (None, type_))),
+            sugar::<D, _>(
+                parse_literal("(")
+                    .and_keep(sep_by0_trailing(parse_func_type_param, || {
+                        parse_literal(",")
+                    }))
+                    .and_drop(parse_literal(")"))
+                    .and_drop(parse_literal("->"))
+                    // Past the arrow the list is this sugar's, so a member it refuses is its own to report.
+                    .flat_map(members),
+            )
+            // As in `parse_tuple_type_field`: past the `->` or the `:` a type must follow, so the refusal is this one rather than the `}` the field list falls back to.
+            .and(commit(parse_term::<D>))
+            .map(
+                |(params, output): (D::Sugar<Vec<FuncTypeParam<D>>>, Term<D>)| {
+                    (Some(params), output)
+                },
+            )
+            .or(parse_literal(":")
+                .and_keep(commit(parse_term::<D>))
+                .map(|type_| (None, type_))),
         )
         .map(
             |((core, label), (func_params, type_)): ((D::Fields, Label), _)| ConceptField {

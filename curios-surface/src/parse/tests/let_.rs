@@ -226,7 +226,7 @@ fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
     };
 
     let held = first("let cons(head, @_, (a, b)) = whole; head");
-    let Pattern::Variant { tag, args } = &held.binder else {
+    let Pattern::Variant(VariantPattern { tag, args }) = &held.binder else {
         panic!("expected a constructor pattern, got {:?}", held.binder);
     };
     assert_eq!(tag.as_str(), "cons");
@@ -251,11 +251,11 @@ fn a_let_tells_a_constructor_pattern_from_a_local_function_at_its_arrow() {
     assert!(matches!(untyped.binder, Pattern::Binder(_)));
     assert!(matches!(
         &untyped.signature,
-        LetSignature::Lambda { params, output: None, .. } if params.len() == 1
+        LetSignature::Lambda(LambdaSignature { params, output: None, .. }) if params.len() == 1
     ));
 
     let parenthesized = first("let wrap(n: Nat) -> (Nat) => n; wrap(1)");
-    let LetSignature::Func { output, body, .. } = &parenthesized.signature else {
+    let LetSignature::Func(FuncSignature { output, body, .. }) = &parenthesized.signature else {
         panic!("expected a function, got {:?}", parenthesized.signature);
     };
     assert!(

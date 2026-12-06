@@ -5,11 +5,10 @@ use {
     crate::{CoreText, Faithful, Refusal, Spellable, Spelling, parse_whole_term},
     curios_common::{Qualifier, Source},
     curios_core::{
-        Arm, Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
-        Intrinsic, Item, Let, Level, Many, Match, Matrix, MetavarId, MetavarOrigin, Nat, Nominal,
-        Nominals, Pattern, Proj, Quality, QualityParam, Row, Scope, Sort, StructDecl, Subterm,
-        Telescope, Term, UniverseContext, UniverseParam, Universes, Var, WitnessId, WitnessKey,
-        WitnessOrigin, WrittenAt,
+        Build, CalleeId, Cases, Definitions, Field, Free, Func, FuncType, Global, HeadKey,
+        Intrinsic, Item, Let, Level, Match, MetavarId, MetavarOrigin, Nat, Nominal, Nominals, Proj,
+        Quality, QualityParam, Sort, StructDecl, Subterm, Telescope, Term, UniverseContext,
+        UniverseParam, Universes, Var, WitnessId, WitnessKey, WitnessOrigin,
     },
     curios_module::SYNTAX,
     curios_num::{Floating, Integer, Rounding},
@@ -191,9 +190,9 @@ fn a_witness_is_named_by_its_concept_and_key() {
     );
 }
 
-/// A method named by its path is written as that path under the node it is, and a goal a call of it opened states the method as its concept and field.
+/// A goal a call of a method opened states the method as its concept and field.
 #[test]
-fn a_method_named_by_its_path_is_its_path_under_its_node() {
+fn a_goal_a_method_opened_states_its_concept_and_field() {
     let show = global(&["std", "Show", "Show"]);
     let goal = Term::metavar_birthed(
         MetavarId(3),
@@ -208,12 +207,8 @@ fn a_method_named_by_its_path_is_its_path_under_its_node() {
     );
 
     assert_eq!(
-        written(&Term::method(show, "show")),
-        "#{node = Method} /std/Show/Show/show"
-    );
-    assert_eq!(
         written(&goal),
-        "#{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = \"show\" }, role = None }} ?"
+        "#{id = 3, origin = Witness { func = Method { concept = /std/Show/Show, field = \"show\" } }} ?"
     );
 }
 
@@ -328,50 +323,6 @@ fn an_unnamed_binder_that_states_its_label_is_written_as_a_wildcard() {
     };
     assert_eq!(telescope.proofs(), [false, true]);
     assert_eq!(telescope.labels(), ["x", ""]);
-}
-
-/// A row writes each place by the word its function gives the binder, and a bare `_` is a wildcard, which binds nothing: a place whose word is not its binder's is refused.
-#[test]
-fn a_rows_places_are_its_functions_words_and_a_bare_underscore_is_a_wildcard() {
-    let m = Free::local(1, Some("m"));
-    let numeral = |n: usize| Term::intrinsic(Intrinsic::Nat(Nat::new(n)));
-    let term = Term::matrix(Matrix {
-        head: numeral(1),
-        arms: vec![
-            Arm {
-                alternatives: vec![Row::new(
-                    Pattern::Binder,
-                    Vec::new(),
-                    Scope::close(Many(1), &[&m], Term::free_var(&m)),
-                    WrittenAt::default(),
-                )],
-            },
-            Arm {
-                alternatives: vec![Row::new(
-                    Pattern::WILDCARD,
-                    Vec::new(),
-                    Scope::constant(Many(0), numeral(0)),
-                    WrittenAt::default(),
-                )],
-            },
-        ],
-    });
-
-    assert_eq!(
-        written(&term),
-        "#{node = Matrix} match 1 | m => (m) => m | _ => () => 0 end"
-    );
-    assert_eq!(read_back(&term), term);
-    assert!(matches!(
-        refused("#{node = Matrix} match 1 | m => (n) => n | _ => () => 0 end").0,
-        Refusal::Malformed(what) if what.contains("places")
-    ));
-}
-
-/// A lambda's parameter states its domain, which a program's leaves to the elaborator.
-#[test]
-fn a_lambda_states_each_domain() {
-    assert!(matches!(refused("(x) => x").0, Refusal::Malformed(_)));
 }
 
 /// A decorator states only fields its node holds, each once, and a node only a form of its shape fills.

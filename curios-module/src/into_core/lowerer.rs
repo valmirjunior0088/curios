@@ -9,10 +9,11 @@ use {
     curios_core::Build,
     curios_num::Binary,
     curios_surface::{
-        Apply, Blank, BytesSegment, Field, FuncParam, FuncTypeParam, Hiding, Intrinsic, Label, Let,
-        LetBinding, LetGroup, LetSignature, ListEntry, Literal, Name, NumLit, Pattern,
-        PatternField, ProofLiteral, StructLit, StructLitEntry, Subterm, Term, TupleField,
-        TuplePattern, func_sugar_params, func_sugar_type_params,
+        Apply, Blank, BytesSegment, Field, FuncParam, FuncSignature, FuncTypeParam, Hiding,
+        Intrinsic, Label, Let, LetBinding, LetGroup, LetSignature, ListEntry, Literal, Name,
+        NumLit, Pattern, PatternField, ProofLiteral, StructLit, StructLitEntry, StructPattern,
+        Subterm, Term, TupleField, TuplePattern, VariantPattern, func_sugar_params,
+        func_sugar_type_params,
     },
     std::{
         cell::{Cell, RefCell},
@@ -226,7 +227,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
     /// `written` with its parameters minted, when it is the function-definition sugar: what [`Self::signature_type`] and [`Self::signature_value`] lower, in whichever order the site needs.
     pub fn signature<'s>(&self, written: &'s LetSignature) -> Signature<'s> {
         let leaves = match written {
-            LetSignature::Func { params, .. } => self.mint_written(
+            LetSignature::Func(FuncSignature { params, .. }) => self.mint_written(
                 param_labels(&func_sugar_params(params)),
                 curios_core::Binds::Parameter,
             ),
@@ -242,7 +243,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         signature: &Signature,
         declared: Option<&Span>,
     ) -> Result<curios_core::Term, Error> {
-        let LetSignature::Func { params, output, .. } = signature.written else {
+        let LetSignature::Func(FuncSignature { params, output, .. }) = signature.written else {
             return self.term(&signature.written.type_());
         };
         // Read off the lambda the sugar's body is, whose patterns are the ones `signature` minted its leaves from: a member with no binder is that lambda's `_`, one leaf nothing can name.
@@ -279,7 +280,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
         lower_value: impl FnOnce(&Term) -> Result<curios_core::Term, Error>,
     ) -> Result<curios_core::Term, Error> {
         match signature.written {
-            LetSignature::Func { params, body, .. } => {
+            LetSignature::Func(FuncSignature { params, body, .. }) => {
                 self.abstract_value(&func_sugar_params(params), &signature.leaves, body)
             }
             LetSignature::Name { body, .. } => lower_value(body),
@@ -783,16 +784,16 @@ impl<'a, 'b> Lowerer<'a, 'b> {
             Subterm::Type => self.context.sort(span, curios_core::SortForm::Type)?,
             Subterm::Prop => self.context.sort(span, curios_core::SortForm::Prop)?,
             Subterm::Sort => self.context.sort(span, curios_core::SortForm::Sort)?,
-            Subterm::Hole => self.context.hole(),
+            Subterm::Hole(()) => self.context.hole(),
             // A held place: `@_` and `use _` say nothing, and elaboration fills the slot as one left out is.
-            Subterm::Held => self.context.hole(),
+            Subterm::Held(()) => self.context.hole(),
             // A written goal `?`: a hole, but one zonk reports what elaboration determined for instead of splicing.
-            Subterm::Goal => {
+            Subterm::Goal(()) => {
                 self.saw_goal.set(true);
                 self.context.goal()
             }
-            Subterm::Derive => curios_core::Term::derive(),
-            Subterm::Core(form) => match *form {},
+            Subterm::Derive(()) => curios_core::Term::derive(),
+            Subterm::Form(form) => match *form {},
             // A registry-synthesized literal (string or list) desugars via the meta-emitter to a proof-carrying construction (see `proof_literal`), never a core intrinsic.
             Subterm::ProofLiteral(literal) => self.proof_literal(literal)?,
             Subterm::Literal(literal) => curios_core::Term::intrinsic(self.literal(span, literal)?),
@@ -1607,7 +1608,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         })
                         .collect::<Result<_, Error>>()?,
                 ),
-                Pattern::Struct { head, fields } => curios_core::Pattern::Struct {
+                Pattern::Struct(StructPattern { head, fields }) => curios_core::Pattern::Struct {
                     head: head.join(),
                     structure: match self.resolve_nominal(head)? {
                         Ok(structure) => curios_core::Mention::Declaration(structure),
@@ -1624,7 +1625,7 @@ impl<'a, 'b> Lowerer<'a, 'b> {
                         })
                         .collect::<Result<_, Error>>()?,
                 },
-                Pattern::Variant { tag, args } => curios_core::Pattern::Variant {
+                Pattern::Variant(VariantPattern { tag, args }) => curios_core::Pattern::Variant {
                     tag: curios_core::Atom::from(tag.as_str()),
                     at: self.written_at(tag),
                     args: args
@@ -2007,11 +2008,11 @@ fn pattern_labels(pattern: &Pattern) -> Vec<(Option<String>, Option<Span>)> {
             .iter()
             .flat_map(|field| pattern_labels(&field.value))
             .collect(),
-        Pattern::Struct { fields, .. } => fields
+        Pattern::Struct(StructPattern { fields, .. }) => fields
             .iter()
             .flat_map(|(_, field)| pattern_labels(&field.value))
             .collect(),
-        Pattern::Variant { args, .. } => args
+        Pattern::Variant(VariantPattern { args, .. }) => args
             .iter()
             .flat_map(|(_, arg)| pattern_labels(arg))
             .collect(),
@@ -2037,11 +2038,11 @@ impl<'p> Compound<'p> {
         match pattern {
             Pattern::Binder(_) | Pattern::Wildcard(_) => None,
             Pattern::Tuple(tuple) => Some(Self::Tuple { pattern, tuple }),
-            Pattern::Struct { head, .. } => Some(Self::Held {
+            Pattern::Struct(StructPattern { head, .. }) => Some(Self::Held {
                 pattern,
                 head: head.span(),
             }),
-            Pattern::Variant { tag, .. } => Some(Self::Held {
+            Pattern::Variant(VariantPattern { tag, .. }) => Some(Self::Held {
                 pattern,
                 head: tag.span(),
             }),
@@ -2066,7 +2067,7 @@ fn holds_constructor(pattern: &Pattern) -> bool {
         Pattern::Tuple(TuplePattern { fields, .. }) => {
             fields.iter().any(|field| holds_constructor(&field.value))
         }
-        Pattern::Struct { fields, .. } => fields
+        Pattern::Struct(StructPattern { fields, .. }) => fields
             .iter()
             .any(|(_, field)| holds_constructor(&field.value)),
         Pattern::Variant { .. } => true,

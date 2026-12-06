@@ -7,7 +7,7 @@ use {
         TopLet, TopTest, WordAt, bracketed, core_written, decoration_fields, family_declared,
         from_core, level_spelled, nested, print_core_entry, print_core_item, print_core_term,
         print_shown, print_shown_entry, print_shown_item, print_term, reader_level,
-        record_declared, spellings_reaching, string, tree, universe_context_written, value,
+        record_declared, spellings_reaching, text_value, tree, universe_context_written, value,
         word_value,
     },
     curios_abi::{ForeignFunction, StdioCodes},
@@ -2331,7 +2331,7 @@ fn foreign_declared<D: Rendered>(
 ) -> TopForeign<D> {
     let mut fields = Vec::<Decoration<D>>::new();
     if definition.name.qualifier().map(Qualifier::join).as_deref() != Some(function.name.as_str()) {
-        fields.push(("name", value(string(function.name.as_str()))));
+        fields.push(("name", text_value(function.name.as_str())));
     }
     if implied {
         fields.extend(island_field(definition, spelling));
@@ -2460,7 +2460,7 @@ impl Member<'_> {
             vis_pub: false,
             label: declared_label(&definition.name),
             signature: LetSignature::Name {
-                type_: Some(written(&definition.type_)),
+                type_: D::stated(written(&definition.type_)),
                 body: written(&definition.body),
             },
         }
