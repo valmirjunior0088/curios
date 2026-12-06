@@ -121,29 +121,6 @@ let take(
         end
     end;
 
--- Whether `b` begins with the bytes `p`.
-let leads(p: Bytes, b: Bytes) -> Bool =>
-    let matched =
-        Bytes/fold(
-            p,
-            (0, true),
-            (x: Byte, at: {Nat, Bool}) =>
-                (
-                    at.0 + 1,
-                    at.1
-                        && match Bytes/try_get(b, at.0)
-                        | some(y) => y == x
-                        | none() => false
-                        end));
-    matched.1;
-
--- The bytes of `b` after its first `k`, or none where it holds no more.
-let after(b: Bytes, k: Nat) -> Bytes =>
-    match Bool/holds(k <= Bytes/length(b))
-    | some(ok) => Bytes/drop(b, k, @ok)
-    | none() => 0x[]
-    end;
-
 -- The short names `lookup` holds, `-c`, each by the bytes of its character beside its spelling and its claim.
 let shorts(lookup: Map(Str, Claim)) -> List({Bytes, Str, Claim}) =>
     List/concat_map(
@@ -154,6 +131,17 @@ let shorts(lookup: Map(Str, Claim)) -> List({Bytes, Str, Claim}) =>
             | _ => []
             end);
 
+-- The first of `names` whose character `body` begins with, beside its claim and what follows it.
+let leading(names: List({Bytes, Str, Claim}), body: Bytes) -> Option({Str, Claim, Bytes}) =>
+    match names
+    | [] => Option/none()
+    | [(character, spelled, claim), ..others] =>
+        match Bytes/strip_prefix(body, character)
+        | some(rest) => Option/some((spelled, claim, rest))
+        | none() => leading(others, body)
+        end
+    end;
+
 -- The short names glued in `body`, each read off its front by the bytes of its character: a switch read and the rest read on, and a name taking a value taking what follows it. A byte no name begins is refused as the token `whole` and stepped over, so a name after it, help's among them, is still read.
 let cluster(
     names: List({Bytes, Str, Claim}),
@@ -162,19 +150,18 @@ let cluster(
     whole: Bytes,
     more: List(Bytes),
 ) -> {Raw, List(Bytes)} =>
-    match Bytes/length(body) == 0
-    | true => (raw, more)
-    | false =>
-        match List/find(names, (name: {Bytes, Str, Claim}) => leads(name.0, body))
+    match body
+    | 0x[] => (raw, more)
+    | 0x[_, ..beyond] =>
+        match leading(names, body)
         | none() =>
             cluster(
                 names,
                 refuse(raw, Failure/unknown_option(Str/of_bytes_lossy(whole), Option/none())),
-                after(body, 1),
+                beyond,
                 whole,
                 more)
-        | some((character, spelled, claim)) =>
-            let rest = after(body, Bytes/length(character));
+        | some((spelled, claim, rest)) =>
             match claim
             | valued(_) =>
                 let attached =
@@ -219,9 +206,9 @@ let step(
         match
         | literal || token == 0x['-'] || numeric(token) => positional()
         | token == 0x['-', '-'] => step(lookup, raw, true, more, group)
-        | leads(0x['-', '-'], token) =>
+        | some(long) = Bytes/strip_prefix(token, 0x['-', '-']) =>
             let (name, attached) =
-                match Bytes/split(after(token, 2), '=')
+                match Bytes/split(long, '=')
                 | [n, v, ..vs] => (n, Option/some(Bytes/join(0x['='], [v, ..vs])))
                 | [n] => (n, Option/none())
                 | [] => (0x[], Option/none())
@@ -249,8 +236,8 @@ let step(
                     step(lookup, next, false, remaining, group)
                 end
             end
-        | leads(0x['-'], token) =>
-            let (next, remaining) = cluster(shorts(lookup), raw, after(token, 1), token, more);
+        | some(glued) = Bytes/strip_prefix(token, 0x['-']) =>
+            let (next, remaining) = cluster(shorts(lookup), raw, glued, token, more);
             step(lookup, next, false, remaining, group)
         | _ => positional()
         end

@@ -32,6 +32,15 @@ test bytes_fold_sums_bytes =>
 test bytes_show_as_hexadecimal =>
     Test/equal(Show/show(0x[0x0F, 0xA0, 0x00]), "0fa000");
 
+-- A prefix is stripped where the run begins with it, the empty one from any run and a run from itself, and nothing is answered where it differs or is the longer.
+test a_prefix_is_stripped_only_where_the_run_begins_with_it =>
+    Test/all([
+        Test/equal(Bytes/strip_prefix(0x['-', '-', 'a'], 0x['-', '-']), Option/some(0x['a'])),
+        Test/equal(Bytes/strip_prefix(0x['a', 'b'], 0x[]), Option/some(0x['a', 'b'])),
+        Test/equal(Bytes/strip_prefix(0x['a', 'b'], 0x['a', 'b']), Option/some(0x[])),
+        Test/equal(Bytes/strip_prefix(0x['a', 'b'], 0x['b']), Option/none()),
+        Test/equal(Bytes/strip_prefix(0x['-'], 0x['-', '-']), Option/none())]);
+
 -- The orders of `Bytes` and `Str` walk both runs' structure, so a type may name them: each is stated reflexive here, a statement an index walked upward under a guard is refused for.
 let bytes_order_is_reflexive(a: Bytes) -> Eq()(Bytes/ord(a, a), Ordering/eq()) =>
     Ord/refl(a);

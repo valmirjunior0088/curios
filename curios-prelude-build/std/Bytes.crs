@@ -190,6 +190,14 @@ pub let of_nat_inj(a: Nat, b: Nat, same: Eq()(of_nat(a), of_nat(b))) -> Eq()(a, 
 pub let drop(b: Bytes, k: Nat, @ok: Holds(k <= length(b))) -> Bytes =>
     slice(b, k, length(b) - k);
 
+--- `b` without `prefix` at its front, or `none` when it does not begin with it.
+pub let strip_prefix(b: Bytes, prefix: Bytes) -> Option(Bytes) =>
+    match Bool/holds(length(prefix) <= length(b))
+    | some(fits), slice(b, 0, length(prefix), @fits) == prefix =>
+        Option/some(drop(b, length(prefix), @fits))
+    | _ => Option/none()
+    end;
+
 -- An `xor` against a run of all-ones bytes as long as this one, so the width is a fact about the operand rather than a number written here. `Bytes/length` reduces a fill to its own count, so the equal-length bound the `xor` states discharges without a guard.
 --- Every bit of every byte flipped.
 pub let not(b: Bytes) -> Bytes =>
