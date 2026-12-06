@@ -70,12 +70,12 @@ fn errno_failure(errno: rustix::io::Errno) -> Failure {
 }
 
 /// Whether `argv`, `cwd` and `env` can name a program at all: an empty `argv` names none, a NUL fits in no C string, and an environment entry needs a name before its `=`.
-fn valid(argv: &[Box<[u8]>], cwd: &[u8], env: &[Box<[u8]>]) -> bool {
+fn valid(argv: &[Box<[u8]>], cwd: Option<&[u8]>, env: &[Box<[u8]>]) -> bool {
     let no_nul = |bytes: &[u8]| !bytes.contains(&0);
 
     !argv.is_empty()
         && argv.iter().all(|arg| no_nul(arg))
-        && no_nul(cwd)
+        && cwd.is_none_or(no_nul)
         && env
             .iter()
             .all(|entry| no_nul(entry) && !entry.is_empty() && entry[0] != b'=')
@@ -139,10 +139,10 @@ fn reap(mut child: std::process::Child, end: &Mutex<End>) {
         Some(exited.and_then(|()| child.wait().map(child_exit).map_err(failure_from_error)));
 }
 
-/// Start the program `argv[0]` with the arguments after it, in `cwd` unless it is empty, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. Arguments no program can take are refused with `EINVAL` before anything is made.
+/// Start the program `argv[0]` with the arguments after it, in `cwd` where there is one and in the parent's directory otherwise, with `env`'s `NAME=VALUE` entries laid over the inherited environment (an entry without `=` names a variable set to the empty string), and each standard stream wired as its mode says. Arguments no program can take are refused with `EINVAL` before anything is made, and a directory the system cannot enter, an empty path among them, fails as the system fails it.
 pub fn spawn(
     argv: &[Box<[u8]>],
-    cwd: &[u8],
+    cwd: Option<&[u8]>,
     env: &[Box<[u8]>],
     (stdin, stdout, stderr): (StdioMode, StdioMode, StdioMode),
 ) -> Result<Spawned, Failure> {
@@ -155,7 +155,7 @@ pub fn spawn(
 
     command.args(args.iter().map(|arg| std::ffi::OsStr::from_bytes(arg)));
 
-    if !cwd.is_empty() {
+    if let Some(cwd) = cwd {
         command.current_dir(std::ffi::OsStr::from_bytes(cwd));
     }
 

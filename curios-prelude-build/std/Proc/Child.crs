@@ -37,8 +37,8 @@ let env_checked(env: List({Bytes, Bytes})) -> Result(Io/Error, {}) =>
 let piped(s: Proc/Stdio) -> Bool =>
     match s | piped() => true | _ => false end;
 
---- Start a program from its arguments, a working directory, environment entries and a `/sys/stdio_mode` code for each standard stream: `ok` beside the child's handle and a handle for each stream, or the status of the failure.
-foreign proc_spawn(List(Bytes), Bytes, List(Bytes), Nat, Nat, Nat) -> {
+--- Start a program from its arguments, a working directory or none for this process's, environment entries and a `/sys/stdio_mode` code for each standard stream: `ok` beside the child's handle and a handle for each stream, or the status of the failure.
+foreign proc_spawn(List(Bytes), Option(Bytes), List(Bytes), Nat, Nat, Nat) -> {
     status: Nat,
     child: Handle,
     stdin: Handle,
@@ -51,7 +51,7 @@ pub let spawn(s: Io/Scope, p: Proc) -> Try(Io, Io/Error, Child) =>
     let reply =
         proc_spawn(
             [Path/to_bytes(p.program), ..p.args],
-            match p.cwd | some(dir) => Path/to_bytes(dir) | none() => 0x[] end,
+            Option/map(p.cwd, Path/to_bytes),
             List/map(p.env, env_entry),
             stdio_of(p.stdin),
             stdio_of(p.stdout),

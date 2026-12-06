@@ -1571,12 +1571,17 @@ impl HostOps for MockHost {
     fn proc_spawn(
         &self,
         argv: Vec<Box<[u8]>>,
-        _cwd: Box<[u8]>,
+        cwd: Option<Box<[u8]>>,
         _env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
         stderr: StdioMode,
     ) -> Result<ChildHandles, Failure> {
+        // An empty path names no directory, which the system fails as one it cannot find; any other is taken as given, a scripted child having no directory to be in.
+        if cwd.is_some_and(|directory| directory.is_empty()) {
+            return Err(Failure::NotFound);
+        }
+
         // An unscripted program is one the host cannot find, as an unknown path is to `file_open`; the script is keyed by `argv[0]`.
         let Some(script) = argv
             .first()

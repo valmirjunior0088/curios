@@ -22,7 +22,7 @@ fn a_piped_child_stream_is_filed_non_blocking() {
     } = host
         .proc_spawn(
             vec![Box::from(*b"/bin/cat")],
-            Box::default(),
+            None,
             vec![],
             StdioMode::Pipe,
             StdioMode::Pipe,
@@ -74,7 +74,7 @@ fn a_write_holds_what_its_pipe_has_no_room_for_until_flushes_hand_it_on() {
     } = host
         .proc_spawn(
             vec![Box::from(*b"/bin/cat")],
-            Box::default(),
+            None,
             vec![],
             StdioMode::Pipe,
             StdioMode::Pipe,
@@ -131,7 +131,7 @@ fn a_drain_that_fails_is_answered_once_and_drops_what_was_held() {
     } = host
         .proc_spawn(
             vec![Box::from(*b"/bin/sleep"), Box::from(*b"0.2")],
-            Box::default(),
+            None,
             vec![],
             StdioMode::Pipe,
             StdioMode::Null,
@@ -177,7 +177,7 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
     } = host
         .proc_spawn(
             vec![Box::from(*b"/bin/echo"), Box::from(*b"hi")],
-            Box::default(),
+            None,
             vec![],
             StdioMode::Inherit,
             StdioMode::Pipe,
@@ -202,7 +202,7 @@ fn a_child_is_reaped_through_its_handle_and_its_piped_output_read() {
 fn quiet(host: &OsHost, argv: &[&[u8]]) -> Result<Handle, Failure> {
     host.proc_spawn(
         argv.iter().map(|&arg| Box::from(arg)).collect(),
-        Box::default(),
+        None,
         vec![],
         StdioMode::Null,
         StdioMode::Null,
@@ -247,10 +247,10 @@ fn spawning_refuses_what_no_program_can_be() {
     const EINVAL: u32 = 22;
 
     let host = OsHost::with_args(vec![]);
-    let spawn = |argv: Vec<Box<[u8]>>, env: Vec<Box<[u8]>>| {
+    let spawn = |argv: Vec<Box<[u8]>>, cwd: Option<Box<[u8]>>, env: Vec<Box<[u8]>>| {
         host.proc_spawn(
             argv,
-            Box::default(),
+            cwd,
             env,
             StdioMode::Null,
             StdioMode::Null,
@@ -259,14 +259,71 @@ fn spawning_refuses_what_no_program_can_be() {
     };
     let refused = Err(Failure::Other(EINVAL));
 
-    assert_eq!(spawn(vec![], vec![]), refused);
-    assert_eq!(spawn(vec![Box::from(*b"/bin/e\0cho")], vec![]), refused);
+    assert_eq!(spawn(vec![], None, vec![]), refused);
     assert_eq!(
-        spawn(vec![Box::from(*b"/bin/echo")], vec![Box::from(*b"=x")]),
+        spawn(vec![Box::from(*b"/bin/e\0cho")], None, vec![]),
         refused
     );
     assert_eq!(
-        spawn(vec![Box::from(*b"/bin/echo")], vec![Box::default()]),
+        spawn(
+            vec![Box::from(*b"/bin/echo")],
+            Some(Box::from(*b"/t\0mp")),
+            vec![]
+        ),
         refused
+    );
+    assert_eq!(
+        spawn(
+            vec![Box::from(*b"/bin/echo")],
+            None,
+            vec![Box::from(*b"=x")]
+        ),
+        refused
+    );
+    assert_eq!(
+        spawn(vec![Box::from(*b"/bin/echo")], None, vec![Box::default()]),
+        refused
+    );
+}
+
+/// A child starts in the directory it is given and in the parent's where it is given none, and a directory the system cannot enter fails the spawn as the system fails it: an empty path names no directory, and is `NotFound` as a path nothing is at is, never the parent's.
+#[test]
+fn a_child_starts_in_its_directory_or_fails_as_the_system_fails_it() {
+    let host = OsHost::with_args(vec![]);
+    let spawn = |cwd: Option<&[u8]>| {
+        host.proc_spawn(
+            vec![Box::from(*b"/bin/pwd"), Box::from(*b"-P")],
+            cwd.map(Box::from),
+            vec![],
+            StdioMode::Null,
+            StdioMode::Pipe,
+            StdioMode::Null,
+        )
+    };
+    let written = |spawned: ChildHandles| {
+        let stdout = spawned.stdout.expect("stdout was piped");
+
+        ended(&host, &spawned.child);
+        assert_eq!(host.proc_wait(spawned.child), Ok(ChildExit::Code(0)));
+        let line = host.handle_read(stdout.clone(), 4096);
+        host.handle_close(stdout);
+
+        line
+    };
+
+    assert_eq!(
+        written(spawn(Some(&b"/"[..])).unwrap()),
+        Ok(Some(Box::from(*b"/\n")))
+    );
+    let parent = [&host.proc_cwd().unwrap()[..], &b"\n"[..]].concat();
+    assert_eq!(
+        written(spawn(None).unwrap()),
+        Ok(Some(parent.into_boxed_slice()))
+    );
+
+    assert_eq!(spawn(Some(&b""[..])).err(), Some(Failure::NotFound));
+    assert_eq!(
+        spawn(Some(&b"/no/such/directory"[..])).err(),
+        Some(Failure::NotFound)
     );
 }

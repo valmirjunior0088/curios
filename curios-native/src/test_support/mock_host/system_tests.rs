@@ -210,6 +210,28 @@ fn a_spawn_answers_exactly_the_streams_it_piped() {
     );
 }
 
+/// A spawn given an empty path for its directory fails as the native host's does, the system finding no directory there, and starts nothing; given none, or any other, the scripted child starts.
+#[test]
+fn a_spawn_in_an_empty_directory_fails_as_the_system_fails_it() {
+    let (host, _io) = MockHost::builder()
+        .children([("greet", "hello", "", ChildExit::Code(0))])
+        .build();
+    let spawn = |cwd: Option<&[u8]>| {
+        host.proc_spawn(
+            vec![Box::from(*b"greet")],
+            cwd.map(Box::from),
+            vec![],
+            StdioMode::Null,
+            StdioMode::Null,
+            StdioMode::Null,
+        )
+    };
+
+    assert_eq!(spawn(Some(&b""[..])).err(), Some(Failure::NotFound));
+    assert!(spawn(Some(&b"/srv"[..])).is_ok());
+    assert!(spawn(None).is_ok());
+}
+
 /// A wait that readies nothing sleeps until its soonest deadline, after which that deadline is ready and a later one is not; a wait on watches alone that readies nothing is refused, since nothing would end it.
 #[test]
 fn a_wait_sleeps_to_its_soonest_deadline_and_one_nothing_can_end_is_refused() {

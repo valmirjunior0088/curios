@@ -1827,7 +1827,7 @@ impl HostOps for OsHost {
     fn proc_spawn(
         &self,
         argv: Vec<Box<[u8]>>,
-        cwd: Box<[u8]>,
+        cwd: Option<Box<[u8]>>,
         env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,
@@ -1838,7 +1838,7 @@ impl HostOps for OsHost {
             stdin,
             stdout,
             stderr,
-        } = os_child::spawn(&argv, &cwd, &env, (stdin, stdout, stderr))?;
+        } = os_child::spawn(&argv, cwd.as_deref(), &env, (stdin, stdout, stderr))?;
 
         // Each piped stream's parent end, non-blocking already, filed as a `Descriptor` the stream rows serve as they serve any pipe.
         let file = |fd: Option<OwnedFd>| fd.map(|fd| mint(OsResource::Descriptor(Arc::new(fd))));

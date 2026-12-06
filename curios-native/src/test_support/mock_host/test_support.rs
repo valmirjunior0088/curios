@@ -43,7 +43,7 @@ pub fn watched(host: &MockHost, handle: &Handle, readable: bool, writable: bool)
 pub fn spawned(host: &MockHost, program: &[u8]) -> ChildHandles {
     host.proc_spawn(
         vec![program.to_vec().into()],
-        Box::default(),
+        None,
         vec![],
         StdioMode::Inherit,
         StdioMode::Pipe,

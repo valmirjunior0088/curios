@@ -78,7 +78,7 @@ impl<H: HostOps> HostFront for TestHost<H> {
     fn proc_spawn(
         &self,
         argv: Vec<Box<[u8]>>,
-        cwd: Box<[u8]>,
+        cwd: Option<Box<[u8]>>,
         env: Vec<Box<[u8]>>,
         stdin: StdioMode,
         stdout: StdioMode,

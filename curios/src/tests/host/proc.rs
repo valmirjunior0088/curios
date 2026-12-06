@@ -273,6 +273,25 @@ fn status_reports_a_signal_and_an_unknown_program_is_not_found() {
     assert_eq!(io.output(), b"signaled(9) not_found");
 }
 
+// A child's directory crosses as what its `Proc` holds: one that names none starts its child in this process's, and an empty path, which names no directory, fails as the system fails it rather than standing for the parent's.
+#[test]
+fn a_child_given_an_empty_directory_is_not_started_in_the_parents() {
+    let source = child_program(
+        r#"
+            let here = Proc/status(Proc/new("greet", []))!;
+            let nowhere = Try/run(Proc/status(Proc { ..Proc/new("greet", []), cwd = Option/some(Path/of_str("")) }))!;
+            let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
+            Try/pure(Str/join(" ", [Show/show(here), shown]))
+        "#,
+    );
+
+    let (system, io) = MockHost::builder()
+        .children([("greet", "", "", ChildExit::Code(0))])
+        .build();
+    run_text(&source, system).expect("expected result");
+    assert_eq!(io.output(), b"exited(0) not_found");
+}
+
 // A child spawned into a scope is killed when the scope is cancelled: a timeout drops the scope while it waits on a sleep the child would outlast, and the mock records the program name when the kill does.
 #[test]
 fn a_cancelled_scope_kills_the_child_spawned_into_it() {

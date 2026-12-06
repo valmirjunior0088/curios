@@ -71,6 +71,39 @@ fn a_child_receives_an_argument_that_is_no_text_unchanged() {
     assert_eq!(written, b"\xFFa\n");
 }
 
+// A child given an empty path for its directory is not started: the system finds no directory there, and the failure is the program's to read, where a `Proc` that names none starts its child in this process's.
+#[test]
+fn a_real_child_given_an_empty_directory_fails_as_the_system_fails_it() {
+    let root = Temporary::new("host", "os-directory");
+    std::fs::create_dir_all(&root).expect("a directory of its own");
+    let report = root.join("report");
+    let path = report.to_str().expect("a UTF-8 temporary path");
+    let source = fill!(
+        r#"
+        use /std/{Str, Option, Show, Try, Io, Path, File, Proc}
+        let program() -> Try(Io, Io/Error, {}) =>
+            let echo = Proc { ..Proc/new("/bin/echo", []), stdout = Proc/Stdio/null() };
+            let here = Proc/status(echo)!;
+            let nowhere = Try/run(Proc/status(Proc { ..echo, cwd = Option/some(Path/of_str("")) }))!;
+            let shown = match nowhere | success(e) => Show/show(e) | failure(e) => Show/show(e) end;
+            File/write_all(Path/of_str("${path}"), Str/to_bytes(Str/join(" ", [Show/show(here), shown])));
+        let main() -> Io({}) =>
+            let r = Try/run(program())!;
+            match r
+            | failure(e) => /std/print(Show/show(e))
+            | success(_) => Io/pure(())
+            end;
+        main()
+        "#,
+        path
+    );
+
+    run_text(&source, OsHost::with_args(vec![])).expect("expected result");
+
+    let written = std::fs::read(&report).expect("the program wrote its report");
+    assert_eq!(written, b"exited(0) not_found");
+}
+
 /// The children the programs below wait on and write to, each through the stream its pipe gives, and a mebibyte of `a` to write: past what a pipe holds, so a write to a child that has not read yet waits.
 const PIPED: &str = r#"
     use /std/{Nat, Bytes, Str, Option, Result, Show, Try, Io, Path, File, Proc}

@@ -41,7 +41,7 @@ fn a_child_that_inherits_an_output_is_a_write_and_one_that_inherits_none_is_not(
         let _ = HostOps::proc_spawn(
             &host,
             vec![Box::from(*b"child")],
-            Box::default(),
+            None,
             Vec::new(),
             StdioMode::Inherit,
             stdout,

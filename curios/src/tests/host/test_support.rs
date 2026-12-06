@@ -62,7 +62,7 @@ impl HostFront for Failing {
         SocketListen: fn socket_listen(addr: Box<[u8]>) -> Handle;
         SocketAccept: fn socket_accept(h: Handle) -> Handle;
         TlsServerConfig: fn tls_server_config(cert: Box<[u8]>, key: Box<[u8]>) -> Handle;
-        ProcSpawn: fn proc_spawn(argv: Vec<Box<[u8]>>, cwd: Box<[u8]>, env: Vec<Box<[u8]>>, stdin: StdioMode, stdout: StdioMode, stderr: StdioMode) -> ChildHandles;
+        ProcSpawn: fn proc_spawn(argv: Vec<Box<[u8]>>, cwd: Option<Box<[u8]>>, env: Vec<Box<[u8]>>, stdin: StdioMode, stdout: StdioMode, stderr: StdioMode) -> ChildHandles;
         ProcWait: fn proc_wait(child: Handle) -> ChildExit;
         ProcKill: fn proc_kill(child: Handle) -> ();
     }
